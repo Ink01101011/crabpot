@@ -23,3 +23,5 @@ CI validates the project skeleton now and will run Rust formatting, linting and 
 ## License
 
 [MIT](LICENSE)
+
+See [licensing policy](docs/legal/licensing.md), [generated code and runtime](docs/legal/generated-code.md), and [third-party notice inventory](THIRD_PARTY_NOTICES.md). Distribution compliance review is pending compiler import.

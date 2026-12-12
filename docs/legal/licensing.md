@@ -1,0 +1,9 @@
+# Licensing policy
+
+CrabPot software is MIT licensed. The existing LICENSE identifies kktestdev; do not change the holder without confirmation of ownership. On import from bantamkit release/1.0.0 tools/ts2py*, record the exact upstream commit, preserve its MIT notice (Copyright (c) 2026 Ink01101011), all file-level notices and applicable contributor and dependency notices. Do not imply ownership transfer or remove notices. Review the actual imported tree before release.
+
+## Distribution gates
+
+Inventory direct and transitive Rust, Node and Python dependencies, including bundled and statically linked components. Record versions, SPDX expressions, source, required notices and obligations. Review unknown, copyleft, custom and dual-license terms individually; no blanket approval. Run cargo deny check licenses locally once Cargo manifests and lockfile exist; review the policy and pin the tool version before enforcing. Audit other ecosystems separately. A passing scanner is not proof of compliance.
+
+Ship the full MIT license and all applicable upstream/third-party license texts and notices in native archives, npm launcher/platform tarballs and Python distributions. Verify the exact final artifacts, including embedded runtime. Block publication until inventory, notices and artifact verification are complete. See generated-code.md and branding.md. No dependency audit has been completed yet.
