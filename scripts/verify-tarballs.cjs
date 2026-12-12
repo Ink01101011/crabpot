@@ -16,6 +16,7 @@ const output=process.argv[3] && path.resolve(process.argv[3]);
 const tmp=output || fs.mkdtempSync(path.join(os.tmpdir(),'crabpot-tarballs-'));
 if(output) fs.mkdirSync(output);
 const verified=[];
+const packedNames=new Set(), packedFiles=new Set();
 let success=false;
 const npm=process.platform==='win32'?'npm.cmd':'npm';
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -23,6 +24,9 @@ try {
  const pack=(dir,expected)=>{
   const result=JSON.parse(execFileSync(npm,['pack','--json','--offline','--ignore-scripts','--pack-destination',tmp],{cwd:dir,encoding:'utf8',shell:process.platform==='win32'}))[0];
   assert.deepEqual(result.files.map(f=>f.path).sort(),expected.sort());
+  assert.match(result.filename,/^[a-zA-Z0-9._-]+\.tgz$/);
+  assert.ok(!packedNames.has(result.name)&&!packedFiles.has(result.filename),'Duplicate package identity');
+  packedNames.add(result.name);packedFiles.add(result.filename);
   const bytes=fs.readFileSync(path.join(tmp,result.filename));
   assert.equal(result.integrity,'sha512-'+crypto.createHash('sha512').update(bytes).digest('base64'));
   verified.push({name:result.name,version:result.version,file:result.filename,sha256:hash(bytes),integrity:result.integrity});
@@ -31,7 +35,7 @@ try {
  const read=(tar,file)=>execFileSync(process.platform==='win32'?'python':'python3',['-c','import sys,tarfile; t=tarfile.open(sys.argv[1]); sys.stdout.buffer.write(t.extractfile("package/"+sys.argv[2]).read())',tar,file],{maxBuffer:128*1024*1024});
  const license=fs.readFileSync(path.join(__dirname,'../LICENSE'));
  for(const a of manifest.artifacts){
-  const suffix=targets[a.target]; assert.ok(suffix);
+  assert.ok(Object.hasOwn(targets,a.target)); const suffix=targets[a.target];
   const [platform,cpu]=suffix.split('-');
   const exe='bin/crabpot'+(platform==='win32'?'.exe':'');
   assert.equal(a.file,suffix+'/'+exe);

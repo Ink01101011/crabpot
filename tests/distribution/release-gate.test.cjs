@@ -11,7 +11,9 @@ test('notice bundle rejects tampering and unsafe names',()=>{
  try{const b=Buffer.from('Synthetic license text');fs.writeFileSync(path.join(d,'example.txt'),b);
  const e={file:'example.txt',sha256:crypto.createHash('sha256').update(b).digest('hex')};
  const out=path.join(d,'out');bundle(d,out,[e]);assert.deepEqual(fs.readFileSync(path.join(out,e.file)),b);
- assert.throws(()=>bundle(d,out,[e]));assert.throws(()=>bundle(d,path.join(d,'bad'),[{...e,file:'../example.txt'}]));
+ assert.throws(()=>bundle(d,out,[e]));
+ assert.throws(()=>bundle(d,path.join(d,'bad'),[{...e,file:'CON.txt'}]));
+ assert.throws(()=>bundle(d,path.join(d,'bad'),[e,{...e,file:'EXAMPLE.txt'}]));assert.throws(()=>bundle(d,path.join(d,'bad'),[{...e,file:'../example.txt'}]));
  assert.throws(()=>bundle(d,path.join(d,'bad'),[{...e,sha256:'0'.repeat(64)}]));
  }finally{fs.rmSync(d,{recursive:true,force:true});}
 });

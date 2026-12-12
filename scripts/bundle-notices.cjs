@@ -6,7 +6,8 @@ function bundle(source,output,entries){
  const names=new Set();
  const files=entries.map(e=>{
   assert.match(e.file,/^[A-Za-z0-9][A-Za-z0-9._-]*\.txt$/);
-  assert.ok(!names.has(e.file));names.add(e.file);
+  assert.ok(!names.has(e.file.toLowerCase()));names.add(e.file.toLowerCase());
+  assert.ok(!/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(e.file),'Reserved Windows filename');
   assert.match(e.sha256,/^[a-f0-9]{64}$/);
   const p=path.join(source,e.file);assert.ok(fs.lstatSync(p).isFile());
   const bytes=fs.readFileSync(p);assert.ok(bytes.length);
