@@ -2,7 +2,7 @@
 
 npm is the intended primary registry. Names crabpot and @crabpot are candidates only. Confirm ownership, scope permissions and existing versions with npm view and authenticated registry administration. A 404 is not ownership proof. crates.io and Python runtime distribution remain separate.
 
-Run node scripts/release-plan.cjs STAGING VERSION NAME @SCOPE to verify staged packages and print the intended order. This is a local preflight, not a registry availability check or authorization to publish. It does not establish binary provenance.
+Run node scripts/release-plan.cjs STAGING VERSION NAME @SCOPE NEW_VERIFIED_DIR to verify staged packages and print the intended order. The new directory retains exact verified tarballs and verified-tarballs.json with SHA256 and SHA512 integrity. Recheck hashes immediately before any future publication. This is a local preflight, not a registry availability check or authorization to publish. It does not establish binary provenance.
 
 Before enabling publication:
 - Import the actual compiler; pin toolchain; commit lockfiles; pass native and no-Rust consumer tests.
