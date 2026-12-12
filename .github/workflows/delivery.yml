@@ -11,27 +11,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            artifact: crabpot-linux
-            binary: crabpot
-          - os: macos-latest
-            artifact: crabpot-macos
-            binary: crabpot
-          - os: windows-latest
-            artifact: crabpot-windows
-            binary: crabpot.exe
+          - {os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, binary: crabpot}
+          - {os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, binary: crabpot}
+          - {os: macos-15-intel, target: x86_64-apple-darwin, binary: crabpot}
+          - {os: macos-14, target: aarch64-apple-darwin, binary: crabpot}
+          - {os: windows-2022, target: x86_64-pc-windows-msvc, binary: crabpot.exe}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
       - name: Require standalone compiler
         shell: bash
         run: test -f Cargo.toml && test -f Cargo.lock
-      - name: Set up Rust
-        run: rustup toolchain install stable --profile minimal
       - name: Build release binary
-        run: cargo +stable build --locked --release --bin crabpot
+        run: cargo +stable build --locked --release --target ${{ matrix.target }} --bin crabpot
+      - name: Native smoke test
+        shell: bash
+        run: target/${{ matrix.target }}/release/${{ matrix.binary }} --version
+      - name: Archive and verify
+        run: python scripts/archive-artifact.py ${{ matrix.target }} target/${{ matrix.target }}/release/${{ matrix.binary }} dist
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: target/release/${{ matrix.binary }}
+          name: crabpot-${{ matrix.target }}
+          path: dist/
           if-no-files-found: error
