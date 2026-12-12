@@ -1,14 +1,16 @@
 """Create and verify a native archive, without publishing."""
 import hashlib
+import json
 import pathlib
 import sys
 import tarfile
 import zipfile
 
-TARGETS = {
-    "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
-    "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
-}
+TARGETS = {target for _, target in json.loads((pathlib.Path(__file__).resolve().parents[1] / 'config/platforms.json').read_text(encoding='utf-8'))}
+
+def require(condition):
+    if not condition:
+        raise ValueError('Artifact verification failed')
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -30,9 +32,9 @@ def archive(target, binary, output):
             z.write(binary, expected)
             z.write(license_file, "LICENSE")
         with zipfile.ZipFile(dest) as z:
-            assert sorted(z.namelist()) == sorted([expected, "LICENSE"])
-            assert z.read(expected) == binary.read_bytes()
-            assert z.read("LICENSE") == license_file.read_bytes()
+            require(sorted(z.namelist()) == sorted([expected, "LICENSE"]))
+            require(z.read(expected) == binary.read_bytes())
+            require(z.read("LICENSE") == license_file.read_bytes())
     else:
         with tarfile.open(dest, "x:gz") as t:
             info = t.gettarinfo(str(binary), expected)
@@ -41,13 +43,13 @@ def archive(target, binary, output):
                 t.addfile(info, f)
             t.add(license_file, arcname="LICENSE")
         with tarfile.open(dest, "r:gz") as t:
-            assert sorted(t.getnames()) == sorted([expected, "LICENSE"])
-            assert t.getmember(expected).mode == 0o755
-            assert t.extractfile(expected).read() == binary.read_bytes()
-            assert t.extractfile("LICENSE").read() == license_file.read_bytes()
+            require(sorted(t.getnames()) == sorted([expected, "LICENSE"]))
+            require(t.getmember(expected).mode == 0o755)
+            require(t.extractfile(expected).read() == binary.read_bytes())
+            require(t.extractfile("LICENSE").read() == license_file.read_bytes())
     checksum = dest.with_name(dest.name + ".sha256")
     checksum.write_text(digest(dest.read_bytes()) + "  " + dest.name + "\n", encoding="ascii")
-    assert checksum.read_text().split()[0] == digest(dest.read_bytes())
+    require(checksum.read_text().split()[0] == digest(dest.read_bytes()))
     print(dest)
 
 if __name__ == "__main__":
