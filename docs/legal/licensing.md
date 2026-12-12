@@ -1,6 +1,6 @@
 # Licensing policy
 
-CrabPot software is MIT licensed. The existing LICENSE identifies kktestdev; do not change the holder without confirmation of ownership. On import from bantamkit release/1.0.0 tools/ts2py*, record the exact upstream commit, preserve its MIT notice (Copyright (c) 2026 Ink01101011), all file-level notices and applicable contributor and dependency notices. Do not imply ownership transfer or remove notices. Review the actual imported tree before release.
+CrabPot software is MIT licensed. The project owner confirmed kktestdev as CrabPot's copyright holder on 2026-12-12. Preserve existing upstream and third-party notices; this confirmation does not establish ownership of imported code. On import from bantamkit release/1.0.0 tools/ts2py*, record the exact upstream commit, preserve its MIT notice (Copyright (c) 2026 Ink01101011), all file-level notices and applicable contributor and dependency notices. Do not imply ownership transfer or remove notices. Review the actual imported tree before release.
 
 ## Distribution gates
 
