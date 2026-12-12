@@ -1,0 +1,15 @@
+# Publishing runbook (not enabled)
+
+npm is the intended primary registry. Names crabpot and @crabpot are candidates only. Confirm ownership, scope permissions and existing versions with npm view and authenticated registry administration. A 404 is not ownership proof. crates.io and Python runtime distribution remain separate.
+
+Run node scripts/release-plan.cjs STAGING VERSION NAME @SCOPE to verify staged packages and print the intended order. This is a local preflight, not a registry availability check or authorization to publish. It does not establish binary provenance.
+
+Before enabling publication:
+- Import the actual compiler; pin toolchain; commit lockfiles; pass native and no-Rust consumer tests.
+- Approve exact package names, version, source commit, native artifact hashes and final tarball hashes. Preserve the exact verified tarballs; do not repack during publishing.
+- Bootstrap each npm package under the approved owner using a separately authorized initial publication. Configure trusted publisher for the exact repository, workflow filename and protected environment. Confirm current npm CLI/OIDC requirements before activation.
+- Use a manual workflow with contents: read and id-token: write only in the protected publishing job. Require reviewer approval, restrict release refs, and serialize publishing. Never accept arbitrary artifact URLs or publish from PR code. Verify provenance and artifact identity.
+- Check every name/version against the registry before writing. Abort on existing versions or ambiguous registry/network errors. Publish platform packages first, verify each exact version and integrity, then publish launcher. Use next for prereleases; latest for stable only after approval.
+- On partial failure stop; record published versions and integrity. Do not overwrite or automatically unpublish. Resume only with explicit approval and verified matching existing artifacts, or use a new version.
+
+No publishing workflow is enabled yet: registry ownership, real artifacts, protected environment and exact-tarball handoff are missing. Do not add tokens to the repository. Manual GitHub Actions builds remain optional; local checks remain the default.
