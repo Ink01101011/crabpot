@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate project skeleton
+        run: |
+          test -s README.md
+          test -s ROADMAP.md
+          test -s LICENSE
+          python3 -c 'import xml.etree.ElementTree as E; E.parse("assets/logo.svg")'
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check compiler availability
+        id: manifest
+        shell: bash
+        run: |
+          if test -f Cargo.toml; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Compiler not imported yet; Rust checks skipped.'
+          fi
+      - name: Install Rust components
+        if: steps.manifest.outputs.present == 'true'
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Format
+        if: steps.manifest.outputs.present == 'true'
+        run: cargo +stable fmt --all -- --check
+      - name: Lint
+        if: steps.manifest.outputs.present == 'true'
+        run: cargo +stable clippy --locked --all-targets --all-features -- -D warnings
+      - name: Test
+        if: steps.manifest.outputs.present == 'true'
+        run: cargo +stable test --locked --all-features

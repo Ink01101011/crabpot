@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">CrabPot</title><desc id="desc">A rust-orange crab in a dark cooking pot with golden glass noodles.</desc>
+  <g fill="none" stroke="#E3B65C" stroke-width="12" stroke-linecap="round">
+    <path d="M193 116c-26-25 24-37 0-66M256 106c-26-25 24-37 0-66M319 116c-26-25 24-37 0-66"/>
+  </g>
+  <g stroke="#A53F25" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M186 222 138 188l-17-38m205 72 48-34 17-38" fill="none"/>
+    <path d="M140 177c-42 5-65-29-49-65l27 27 21-40c30 18 32 60 1 78Zm232 0c42 5 65-29 49-65l-27 27-21-40c-30 18-32 60-1 78Z" fill="#F47745"/>
+    <path d="M164 240c0-48 42-76 92-76s92 28 92 76v33H164Z" fill="#EF6838"/>
+    <path d="M229 176v-19m54 19v-19" fill="none"/>
+  </g>
+  <g fill="#20272B"><circle cx="229" cy="156" r="12"/><circle cx="283" cy="156" r="12"/><path d="M245 218h22" stroke="#20272B" stroke-width="6" stroke-linecap="round"/></g>
+  <path d="M66 260h380l-35 134c-7 27-31 46-59 46H160c-28 0-52-19-59-46Z" fill="#27363D"/>
+  <rect x="48" y="249" width="416" height="31" rx="15" fill="#4A5B61"/>
+  <g fill="none" stroke="#F0C46A" stroke-linecap="round" stroke-width="10"><path d="M143 274c23 30 71-17 98 13s-25 63-50 27-55 27-14 46 74-20 99 11"/><path d="M369 274c-23 30-71-17-98 13s25 63 50 27 55 27 14 46-74-20-99 11"/></g>
+  <path d="M48 289H27a16 16 0 0 0 0 32h54m383-32h21a16 16 0 0 1 0 32h-54" fill="none" stroke="#4A5B61" stroke-width="14" stroke-linecap="round"/>
+  <path d="M216 409h80" stroke="#EF6838" stroke-width="9" stroke-linecap="round"/>
+</svg>
