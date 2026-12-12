@@ -10,7 +10,7 @@ const entries = targets.map(([suffix,target]) => {
  const [os,cpu] = suffix.split('-');
  const exe = os === 'win32' ? 'crabpot.exe' : 'crabpot';
  const source = path.join(input,target,exe);
- if (!fs.statSync(source).isFile() || !fs.statSync(source).size) throw Error('Invalid artifact: '+source);
+ if (!fs.lstatSync(source).isFile() || !fs.statSync(source).size) throw Error('Invalid artifact: '+source);
  return {suffix,target,os,cpu,exe,source,packageName:scope+'/cli-'+suffix};
 });
 fs.mkdirSync(output);
