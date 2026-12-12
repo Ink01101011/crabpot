@@ -22,6 +22,7 @@ if(compiler) {
  run('cargo',['test','--locked','--all-features']);
  }
 } else console.log('Compiler not imported; compiler checks skipped.');
+run(process.execPath,['--test','tests/distribution/provenance.test.cjs']);
 if(mode==='quick') process.exit(0);
 run(process.execPath,['--test','tests/distribution/tarballs.test.cjs']);
 const host=spawnSync('rustc',['-vV'],{encoding:'utf8'});
