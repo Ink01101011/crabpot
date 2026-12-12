@@ -5,11 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const [version, name, scope, input, output] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version || '') || !/^[a-z0-9][a-z0-9-]*$/.test(name || '') || !/^@[a-z0-9][a-z0-9-]*$/.test(scope || '') || !input || !output) throw Error('Usage: package-release.cjs VERSION NAME @SCOPE INPUT_DIR NEW_OUTPUT_DIR');
-const targets = [
- ['darwin-arm64','aarch64-apple-darwin'], ['darwin-x64','x86_64-apple-darwin'],
- ['linux-x64','x86_64-unknown-linux-gnu'], ['linux-arm64','aarch64-unknown-linux-gnu'],
- ['win32-x64','x86_64-pc-windows-msvc']
-];
+const targets = require('../config/platforms.json');
 const entries = targets.map(([suffix,target]) => {
  const [os,cpu] = suffix.split('-');
  const exe = os === 'win32' ? 'crabpot.exe' : 'crabpot';

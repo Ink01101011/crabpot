@@ -7,12 +7,16 @@ const root=path.resolve(process.argv[2]||'');
 if(!process.argv[2]) throw Error('Usage: verify-tarballs.cjs STAGING_DIR');
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.json')));
 const launcher=JSON.parse(fs.readFileSync(path.join(root,'launcher/package.json')));
-const targets={'x86_64-unknown-linux-gnu':'linux-x64','aarch64-unknown-linux-gnu':'linux-arm64','x86_64-apple-darwin':'darwin-x64','aarch64-apple-darwin':'darwin-arm64','x86_64-pc-windows-msvc':'win32-x64'};
+const targets=Object.fromEntries(require('../config/platforms.json').map(([suffix,target])=>[target,suffix]));
 assert.equal(manifest.artifacts.length,5);
 assert.equal(new Set(manifest.artifacts.map(a=>a.target)).size,5);
 assert.equal(launcher.version,manifest.version);
 assert.equal(Object.keys(launcher.optionalDependencies).length,5);
-const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'crabpot-tarballs-'));
+const output=process.argv[3] && path.resolve(process.argv[3]);
+const tmp=output || fs.mkdtempSync(path.join(os.tmpdir(),'crabpot-tarballs-'));
+if(output) fs.mkdirSync(output);
+const verified=[];
+let success=false;
 const npm=process.platform==='win32'?'npm.cmd':'npm';
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 try {
@@ -21,6 +25,7 @@ try {
   assert.deepEqual(result.files.map(f=>f.path).sort(),expected.sort());
   const bytes=fs.readFileSync(path.join(tmp,result.filename));
   assert.equal(result.integrity,'sha512-'+crypto.createHash('sha512').update(bytes).digest('base64'));
+  verified.push({name:result.name,version:result.version,file:result.filename,sha256:hash(bytes),integrity:result.integrity});
   return path.join(tmp,result.filename);
  };
  const read=(tar,file)=>execFileSync(process.platform==='win32'?'python':'python3',['-c','import sys,tarfile; t=tarfile.open(sys.argv[1]); sys.stdout.buffer.write(t.extractfile("package/"+sys.argv[2]).read())',tar,file],{maxBuffer:128*1024*1024});
@@ -45,5 +50,7 @@ try {
  assert.deepEqual(JSON.parse(read(tar,'package.json')),launcher);
  assert.deepEqual(read(tar,'LICENSE'),license);
  assert.deepEqual(read(tar,'launcher.cjs'),fs.readFileSync(path.join(__dirname,'../packages/npm/launcher.cjs')));
+ if(output) fs.writeFileSync(path.join(output,'verified-tarballs.json'),JSON.stringify({version:manifest.version,packages:verified},null,2)+'\n',{flag:'wx'});
+ success=true;
  console.log('Verified six npm tarballs');
-} finally {fs.rmSync(tmp,{recursive:true,force:true});}
+} finally {if(!output || !success) fs.rmSync(tmp,{recursive:true,force:true});}
