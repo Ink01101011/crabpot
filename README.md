@@ -18,7 +18,7 @@ See [ROADMAP.md](ROADMAP.md) for the extraction plan and release criteria.
 
 ## Development
 
-CI validates the project skeleton now and will run Rust formatting, linting and tests once a root `Cargo.toml` is added. The delivery workflow builds version-tagged binaries as artifacts; publishing is a separate manual action.
+Development is local-first on release/0.1.0. Install Node 20+, npm, Python 3 and Rust; run `npm install` to configure Husky (lockfile bootstrap pending), `npm run check:quick` for quick checks and `npm run check` for full checks. Optional `npm run check:managers` exercises installed package managers. GitHub workflows on this branch are manual only. No publishing workflow is enabled. See [audit and release gates](docs/release/infrastructure-audit.md).
 
 ## License
 
