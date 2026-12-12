@@ -23,6 +23,7 @@ if(compiler) {
  }
 } else console.log('Compiler not imported; compiler checks skipped.');
 if(mode==='quick') process.exit(0);
+run(process.execPath,['--test','tests/distribution/tarballs.test.cjs']);
 const host=spawnSync('rustc',['-vV'],{encoding:'utf8'});
 if(host.error || host.status!==0) throw Error('rustc required');
 const target=host.stdout.match(/^host: (.+)$/m)?.[1]?.trim();
