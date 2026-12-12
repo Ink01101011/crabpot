@@ -1,5 +1,5 @@
 'use strict';
-// Read-only registry preflight. Never publishes.
+// Local package preflight. Never publishes.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const [dir,version,name,scope]=process.argv.slice(2);
@@ -11,6 +11,7 @@ const entries=suffixes.map(s=>({dir:s,name:scope+'/cli-'+s})).concat({dir:'launc
 for(const e of entries){
  const p=JSON.parse(fs.readFileSync(path.join(dir,e.dir,'package.json')));
  assert.equal(p.name,e.name);assert.equal(p.version,version);assert.equal(p.private,undefined);
+ assert.equal(p.publishConfig?.access,'public');
 }
 execFileSync(process.execPath,[path.join(__dirname,'verify-tarballs.cjs'),dir],{stdio:'inherit'});
 console.log(JSON.stringify({version,tag:version.includes('-')?'next':'latest',registry:'https://registry.npmjs.org/',publishOrder:entries},null,2));
