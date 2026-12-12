@@ -1,0 +1,23 @@
+name: Distribution fixture
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build isolated fixture
+        shell: bash
+        run: rustc tests/distribution/fixture.rs -o fixture.exe
+      - name: Pack and install locally
+        run: node scripts/package-fixture.cjs fixture.exe
