@@ -8,7 +8,7 @@ function verify(dir){
   assert.equal(p.version,m.version);
   assert.ok(typeof p.name==='string' && !names.has(p.name)); names.add(p.name);
   assert.match(p.file,/^[a-zA-Z0-9._-]+\.tgz$/);
-  assert.ok(!files.has(p.file)); files.add(p.file);
+  assert.ok(!files.has(p.file.toLowerCase())); files.add(p.file.toLowerCase());
   const file=path.join(dir,p.file);
   assert.ok(fs.lstatSync(file).isFile());
   const b=fs.readFileSync(file);
