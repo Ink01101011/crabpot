@@ -13,3 +13,7 @@ Before enabling publication:
 - On partial failure stop; record published versions and integrity. Do not overwrite or automatically unpublish. Resume only with explicit approval and verified matching existing artifacts, or use a new version.
 
 No publishing workflow is enabled yet: registry ownership, real artifacts, protected environment and exact-tarball handoff are missing. Do not add tokens to the repository. Manual GitHub Actions builds remain optional; local checks remain the default.
+
+## Fail-closed release gate
+
+The release-plan command and local/native delivery paths intentionally fail until authenticated provenance, audited notices and approval integration are implemented. Staging and fixture verification remain available for development only. `release-gate.cjs` provides staged native header/hash checks and approved-manifest digest revalidation; an independently trusted digest is required. `bundle-notices.cjs SOURCE NEW_OUTPUT INVENTORY_JSON` prepares a flat bundle of inventoried .txt files with SHA256 checks; it does not yet insert notices into distributions. No bypass flag or publishing action is provided.

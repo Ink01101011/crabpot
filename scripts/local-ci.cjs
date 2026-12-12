@@ -9,6 +9,7 @@ const run=(cmd,args,opts={})=>{
  if(r.error) throw r.error;
  if(r.status!==0) throw Error(cmd+' failed: '+r.status);
 };
+if(mode==='release') require('./release-gate.cjs').requireReleaseReady();
 const python=process.platform==='win32'?'python':'python3';
 for(const file of ['README.md','ROADMAP.md','LICENSE']) if(!fs.statSync(file).size) throw Error('Empty '+file);
 run(python,['-c','import xml.etree.ElementTree as E; E.parse("assets/logo.svg")']);
@@ -23,6 +24,7 @@ if(compiler) {
  }
 } else console.log('Compiler not imported; compiler checks skipped.');
 run(process.execPath,['--test','tests/distribution/provenance.test.cjs']);
+run(process.execPath,['--test','tests/distribution/release-gate.test.cjs']);
 if(mode==='quick') process.exit(0);
 run(process.execPath,['--test','tests/distribution/tarballs.test.cjs']);
 const host=spawnSync('rustc',['-vV'],{encoding:'utf8'});
