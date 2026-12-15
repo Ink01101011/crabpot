@@ -16,27 +16,60 @@ jobs:
           python3 -c 'import xml.etree.ElementTree as E; E.parse("assets/logo.svg")'
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.14', '3.15']
+    defaults:
+      run:
+        working-directory: prototype
     steps:
       - uses: actions/checkout@v4
-      - name: Check compiler availability
-        id: manifest
-        shell: bash
-        run: |
-          if test -f Cargo.toml; then
-            echo 'present=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'present=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::Compiler not imported yet; Rust checks skipped.'
-          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
       - name: Install Rust components
-        if: steps.manifest.outputs.present == 'true'
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
       - name: Format
-        if: steps.manifest.outputs.present == 'true'
-        run: cargo +stable fmt --all -- --check
+        run: cargo +1.100.1 fmt --all -- --check
       - name: Lint
-        if: steps.manifest.outputs.present == 'true'
-        run: cargo +stable clippy --locked --all-targets --all-features -- -D warnings
-      - name: Test
-        if: steps.manifest.outputs.present == 'true'
-        run: cargo +stable test --locked --all-features
+        run: cargo +1.100.1 clippy --locked --all-targets --all-features -- -D warnings
+      - name: Test (including loopback networking)
+        run: cargo +1.100.1 test --locked --all-features --no-fail-fast
+  bantamkit-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Ink01101011/bantamkit
+          ref: 7a760ea689482f8617cdd3a682abbf2ce8a418be
+          path: .integration/bantamkit
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install Rust
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Overlay CrabPot compiler and host sources
+        run: |
+          cp -a prototype/. .integration/bantamkit/tools/ts2py/
+          cp -a tools/ts2py-bantamkit/. .integration/bantamkit/tools/ts2py-bantamkit/
+          # The integration checkout retains the upstream two-crate directory layout.
+          sed -i 's|path = "../../prototype"|path = "../ts2py"|' .integration/bantamkit/tools/ts2py-bantamkit/Cargo.toml
+      - name: Build upstream TypeScript test inputs
+        working-directory: .integration/bantamkit/runtime-ts
+        run: npm ci && npm run build && npm run sync-assets
+      - name: Install upstream Python test dependencies
+        run: python -m pip install 'httpx>=0.27' 'jsonschema>=4.21' 'pyyaml>=6.0'
+      - name: Run host integration tests
+        working-directory: .integration/bantamkit
+        run: cargo +1.100.1 test --locked --manifest-path tools/ts2py-bantamkit/Cargo.toml --no-fail-fast
