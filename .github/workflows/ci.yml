@@ -36,6 +36,7 @@ jobs:
       - name: Lint
         run: cargo +1.100.1 clippy --locked --all-targets --all-features -- -D warnings
       - name: Test (including loopback networking)
+        timeout-minutes: 5
         run: cargo +1.100.1 test --locked --all-features --no-fail-fast
       - name: Build and CLI smoke
         run: |

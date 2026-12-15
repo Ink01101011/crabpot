@@ -5564,6 +5564,9 @@ def _js_run_sync(coro):
     worker = threading.Thread(
         target=contextvars.copy_context().run, args=(work,), name="crabpot-run-sync"
     )
+    # Snapshot before starting the worker: its first hand-off can already be queued
+    # before Thread.start() returns. Sampling afterwards loses that hand-off.
+    base = len(getattr(host, "_ready", ()))
     worker.start()
     try:
         # J103-UX3 (review 2, minor): the kept body may wait on work only this thread's loop can
@@ -5572,7 +5575,6 @@ def _js_run_sync(coro):
         # `_JS_RUN_SYNC_STALL` seconds of it, instead of waiting for ever.
         import time
 
-        base = len(getattr(host, "_ready", ()))
         since = None
         while not done.wait(0.25):
             if loops and _js_run_sync_stalled(host, base, loops[0]):
@@ -5834,10 +5836,35 @@ def _js_jobs_run_in_executor(loop, executor, func, *args):
     waits on one of its own executor jobs is not stalled (`_js_run_sync_stalled`)."""
     import asyncio
 
-    future = asyncio.BaseEventLoop.run_in_executor(loop, executor, func, *args)
+    source = asyncio.BaseEventLoop.run_in_executor(loop, executor, func, *args)
+    future = loop.create_future()
     count = loop._js_threads
     count[0] += 1
-    future.add_done_callback(lambda _done: count.__setitem__(0, count[0] - 1))
+
+    def deliver(done):
+        count[0] -= 1
+        if done.cancelled():
+            future.cancel()
+            return
+        error = done.exception()
+        if future.done():
+            return
+        if error is not None:
+            future.set_exception(error)
+        else:
+            future.set_result(done.result())
+
+    def completed(done):
+        # An executor can finish before asyncio attaches its callback. Always
+        # deliver through the macrotask queue, even when source is already done.
+        loop.call_soon_threadsafe(deliver, done)
+
+    def cancelled(done):
+        if done.cancelled():
+            source.cancel()
+
+    source.add_done_callback(completed)
+    future.add_done_callback(cancelled)
     return future
 
 

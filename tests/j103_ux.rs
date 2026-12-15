@@ -952,3 +952,44 @@ fn function_and_regexp_properties_answer_as_node_or_refuse() {
         .collect();
     assert_eq!(py, expected);
 }
+
+#[test]
+fn completed_executor_work_remains_a_macrotask() {
+    let dir = scratch("executor-macrotask");
+    std::fs::write(dir.join("runtime.py"), crabpot::RUNTIME).unwrap();
+    let script = r#"
+import asyncio, concurrent.futures
+import runtime as r
+
+class ImmediateExecutor(concurrent.futures.Executor):
+    def submit(self, fn, *args, **kwargs):
+        future = concurrent.futures.Future()
+        future.set_result(fn(*args, **kwargs))
+        return future
+
+async def main():
+    loop = asyncio.get_running_loop()
+    observed = []
+    pending = loop.run_in_executor(ImmediateExecutor(), lambda: 'done')
+    assert not pending.done(), 'completed executor work was delivered synchronously'
+    pending.add_done_callback(lambda _: observed.append('executor'))
+    for _ in range(20):
+        await asyncio.sleep(0)
+        assert not observed, observed
+    assert await pending == 'done'
+    await asyncio.sleep(0)
+    assert observed == ['executor'], observed
+
+with asyncio.Runner() as runner:
+    r._js_jobs_first(runner.get_loop())
+    runner.run(main())
+"#;
+    let result = Command::new(python())
+        .arg("-c")
+        .arg(script)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    stdout(result, "executor regression");
+    std::fs::remove_dir_all(dir).unwrap();
+}
