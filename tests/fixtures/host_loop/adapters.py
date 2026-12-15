@@ -6,6 +6,7 @@
 import asyncio
 import os
 import socket
+import threading
 
 from __RUNTIME__ import _js_eager_factory, _JsError
 
@@ -54,7 +55,19 @@ async def read_one():
 
 
 async def from_thread():
-    await asyncio.get_running_loop().run_in_executor(None, os.stat, ".")
+    loop = asyncio.get_running_loop()
+    gate = threading.Event()
+
+    def stat_after_dispatch():
+        if not gate.wait(5):
+            raise TimeoutError("executor fixture was not dispatched")
+        return os.stat(".")
+
+    pending = loop.run_in_executor(None, stat_after_dispatch)
+    # The Node oracle is asynchronous; ensure the Python adapter really yields,
+    # even on a fast runner where stat would otherwise complete inline.
+    loop.call_soon(gate.set)
+    await pending
     return "f"
 
 

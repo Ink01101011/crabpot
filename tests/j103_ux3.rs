@@ -897,7 +897,8 @@ fn regex_repeats_that_stay_accepted_answer_as_node() {
 // ever; it is now refused after `_JS_RUN_SYNC_STALL` seconds. A body waiting on its own executor
 // job, or on a timer, is not stalled, whatever else is handed to the host loop meanwhile.
 
-const STALL_DRIVER: &str = r#"import asyncio, sys, threading, time
+const STALL_DRIVER: &str = r#"import asyncio, sys, threading, time, faulthandler
+faulthandler.dump_traceback_later(15, exit=True)
 sys.path.insert(0, sys.argv[1])
 from pkg import main as m, _crabpot_runtime as r
 r._JS_RUN_SYNC_STALL[0] = 0.5
@@ -908,8 +909,21 @@ async def main():
     async def on_host():
         return "from-host!"
 
+    queued = threading.Event()
+    original_start = threading.Thread.start
+
     async def needs_host(x):
-        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(on_host(), host))
+        pending = asyncio.run_coroutine_threadsafe(on_host(), host)
+        queued.set()
+        return await asyncio.wrap_future(pending)
+
+    def start_after_handoff(worker):
+        original_start(worker)
+        if worker.name == "crabpot-run-sync":
+            assert queued.wait(3), "worker did not queue the host handoff"
+            threading.Thread.start = original_start
+
+    threading.Thread.start = start_after_handoff
 
     async def own_thread(x):
         # an unrelated thread hands the blocked host loop a callback meanwhile
