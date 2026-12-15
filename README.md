@@ -6,7 +6,15 @@
 
 ## Status
 
-Standalone project in preparation. The compiler implementation has not yet been imported, and no installation or CLI commands are available yet.
+Compiler prototype imported from Bantamkit's `release/1.0.0` at [`7a760ea`](https://github.com/Ink01101011/bantamkit/commit/7a760ea689482f8617cdd3a682abbf2ce8a418be). The standalone Rust compiler is in [`prototype/`](prototype/); the Bantamkit-specific host inputs and regression tests are in [`tools/ts2py-bantamkit/`](tools/ts2py-bantamkit/). This is an upstream snapshot, not a published CrabPot release.
+
+To test the standalone compiler locally (Rust, Python 3 and Node are required):
+
+```sh
+cargo test --locked --manifest-path prototype/Cargo.toml
+```
+
+Host integration tests reference Bantamkit's runtime and fixtures outside the imported directories; those upstream dependencies are not included. See [import notes](prototype/IMPORT.md).
 
 ## Concept
 
