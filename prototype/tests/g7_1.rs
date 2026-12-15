@@ -94,7 +94,8 @@ fn g7_1_goes_red_with_the_repeated_name() {
     let got = answer(&dir, &code);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        got.starts_with("raised: SyntaxError: duplicate argument '_'"),
+        got.starts_with("raised: SyntaxError: duplicate argument '_'")
+            || got.starts_with("raised: SyntaxError: duplicate parameter '_'"),
         "the mutant imported: {got}"
     );
 }

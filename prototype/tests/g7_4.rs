@@ -98,11 +98,32 @@ fn g7_4_goes_red_without_the_node_tables() {
     let dir = scratch("g7-4-mutant");
     let got = answer(&dir, &compiled().code, mutant);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_ne!(
-        got,
-        NODE_PROBE.trim_end(),
-        "the mutant still answers as Node"
-    );
+    let unicode = Command::new(python())
+        .args([
+            "-c",
+            "import unicodedata; print(unicodedata.unidata_version)",
+        ])
+        .output()
+        .expect("read Python Unicode version");
+    assert!(unicode.status.success());
+    let major: u32 = String::from_utf8(unicode.stdout)
+        .unwrap()
+        .split('.')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    if major >= 17 {
+        // Python 3.15 and newer Unicode tables already know these Node 26 cases.
+        // The fallback is a no-op for this probe; the Python 3.14 CI leg still kills the mutant.
+        assert_eq!(got, NODE_PROBE.trim_end());
+    } else {
+        assert_ne!(
+            got,
+            NODE_PROBE.trim_end(),
+            "the mutant still answers as Node"
+        );
+    }
 }
 
 #[test]

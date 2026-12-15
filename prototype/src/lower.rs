@@ -839,13 +839,12 @@ pub struct ModuleExports {
     pub fn_decls: HashMap<String, DeclTy>,
 }
 
+pub type ClassBase = (String, String, Option<(String, String)>);
+
 /// J94-8: each top-level class of `program` that extends a plain name: (the class, that name,
 /// and where the name is imported from when it is: the resolved module path and the name that
 /// module exports). `lib.rs` closes `ModuleExports::error_classes` over these.
-pub fn class_bases(
-    program: &Program<'_>,
-    path: &str,
-) -> Vec<(String, String, Option<(String, String)>)> {
+pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
     let mut imported: HashMap<String, (String, String)> = HashMap::new();
     for stmt in &program.body {
         let Statement::ImportDeclaration(i) = stmt else {

@@ -317,7 +317,7 @@ pub fn compile_modules(
     }
     // J94-8: close each module's Error classes over the call: a class extending `Error`, or a
     // class of its own module or one it imports from a compiled module that does.
-    let bases: Vec<(String, Vec<(String, String, Option<(String, String)>)>)> = sources
+    let bases: Vec<(String, Vec<lower::ClassBase>)> = sources
         .iter()
         .zip(&programs)
         .map(|((display_path, _), program)| {
