@@ -28,6 +28,10 @@ See [ROADMAP.md](ROADMAP.md) for the extraction plan and release criteria.
 
 Development is local-first on release/0.1.0. Install Node 20+, npm, Python 3 and Rust; run `npm install` to configure Husky (lockfile bootstrap pending), `npm run check:quick` for quick checks and `npm run check` for full checks. Optional `npm run check:managers` exercises installed package managers. GitHub workflows on this branch are manual only. No publishing workflow is enabled. See [audit and release gates](docs/release/infrastructure-audit.md).
 
+## Contributing and supporting
+
+CrabPot welcomes [contributions](CONTRIBUTING.md) and [project support](FUNDING.md).
+
 ## License
 
 [MIT](LICENSE)
