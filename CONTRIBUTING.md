@@ -22,20 +22,20 @@ npm install
 
 If the active development branch changes in the future, use the branch indicated by the maintainers instead.
 
-The standalone compiler lives in `prototype/`; project-specific Bantamkit adapters and tests live in `tools/ts2py-bantamkit/`. Do not introduce Bantamkit-specific assumptions into the standalone compiler.
+The standalone compiler lives at the repository root. Keep `src/`, `python/crabpot/`, `tests/`, and generic adapter fixtures independent of any consuming application.
 
 ## Checks
 
 Run these checks before opening a pull request:
 
 ```sh
-cargo fmt --manifest-path prototype/Cargo.toml --all -- --check
-cargo clippy --manifest-path prototype/Cargo.toml --locked --all-targets --all-features -- -D warnings
-cargo test --manifest-path prototype/Cargo.toml --locked --no-fail-fast
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --no-fail-fast
 npm run check:quick
 ```
 
-Use `TS2PY_PYTHON` to select a specific Python interpreter. Run `npm run check` for the full local project checks. Some regression tests require a local loopback socket; run them on an environment that permits it. The manual GitHub CI workflow checks both Python versions and runs Bantamkit host integration against the pinned upstream checkout. Do not silently skip failures or treat skipped optional mypyc checks as native compilation evidence.
+Use `CRABPOT_PYTHON` to select a specific Python interpreter. Run `npm run check` for the full local project checks. Some regression tests require a local loopback socket; run them on an environment that permits it. The manual GitHub CI workflow checks both Python versions and runs standalone generic adapter integration. Do not silently skip failures or treat skipped optional mypyc checks as native compilation evidence.
 
 ## Making changes
 

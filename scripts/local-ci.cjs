@@ -14,16 +14,15 @@ const python=process.platform==='win32'?'python':'python3';
 for(const file of ['README.md','ROADMAP.md','LICENSE']) if(!fs.statSync(file).size) throw Error('Empty '+file);
 run(python,['-c','import xml.etree.ElementTree as E; E.parse("assets/logo.svg")']);
 run(process.execPath,['--test','tests/distribution/package-release.test.cjs']);
-const compilerRoot=fs.existsSync('Cargo.toml')?'.':'prototype';
-const compiler=fs.existsSync(path.join(compilerRoot,'Cargo.toml'));
-if(compiler) {
- if(!fs.existsSync(path.join(compilerRoot,'Cargo.lock'))) throw Error('Cargo.lock required');
- run('cargo',['fmt','--all','--','--check'],{cwd:compilerRoot});
+const compiler=fs.existsSync('Cargo.toml');
+if(!compiler || !fs.existsSync('Cargo.lock')) throw Error('Root compiler manifest and lockfile required');
+{
+ run('cargo',['fmt','--all','--','--check']);
  if(mode!=='quick'){
- run('cargo',['clippy','--locked','--all-targets','--all-features','--','-D','warnings'],{cwd:compilerRoot});
- run('cargo',['test','--locked','--all-features'],{cwd:compilerRoot});
+ run('cargo',['clippy','--locked','--all-targets','--all-features','--','-D','warnings']);
+ run('cargo',['test','--locked','--all-features']);
  }
-} else console.log('Compiler not imported; compiler checks skipped.');
+}
 run(process.execPath,['--test','tests/distribution/provenance.test.cjs']);
 run(process.execPath,['--test','tests/distribution/release-gate.test.cjs']);
 if(mode==='quick') process.exit(0);

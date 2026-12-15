@@ -26,3 +26,11 @@ rustc-ice-*.txt
 # Local development
 node_modules/
 dist/
+
+# Python local artifacts
+__pycache__/
+*.py[cod]
+.venv/
+
+# Generated outputs from example commands
+/generated/
