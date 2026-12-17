@@ -446,3 +446,37 @@ mirror the source tree, with relative imports between them) is a change
 to the compiler's output layout, which the A3 decision reserves for
 owner approval. After it come `export *` in the `index.ts` modules,
 `defaultCompareFn`'s builtins and the remaining A3 diagnostics.
+
+### B3 checkpoint 5: opt-in package layout (owner ruling 2026-12-17)
+
+Checkpoint 4 is merged. The owner chose an **opt-in** package-qualified
+output over a new default or renaming consumer files. With
+`--package-root DIR` (`Options::package_root`), each input below `DIR`
+compiles to the Python module its path names: directories become
+packages, `index.ts` its directory's `__init__.py`, segments are spelled
+as bindings (`function-type` -> `function_type`), imports between inputs
+are relative across packages, and a relative runtime or adapter module is
+read from the output directory at every depth. Names Python could not
+import (a non-identifier segment, an input outside the root, a module
+and a package of one name, two spellings of one name) are refused with
+nothing written. Without the flag, output is byte-for-byte the flat
+layout (`Compiled::file` is then `<stem>.py`).
+
+`tests/package_layout.rs`: a six-module nested closure (hyphenated file,
+`index.ts` package importing a sibling and a parent module, camelCase
+files, an erased type import) compiles twice to identical bytes, lands in
+the expected files and runs on Python; the flat layout's names and
+imports are unchanged; six refusals; and the CLI writes the packages,
+runs, and refuses `-o` with a package root.
+
+**Measured on the actual mergeSort closure** (exsorted 1.2.3, unchanged
+sources, `--package-root src`): the module-naming refusals are gone.
+What remains is code, not layout: `export *` in `utils/assertion/index.ts`
+(mergeSort imports `assertArrayInput` through it), arrow-function values
+and `Number` in `constants/index.ts`, and `Date` (`instanceof`,
+`getTime`, `toISOString`) in `utils/defaultCompareFn.ts`. NO-GO for full
+closure remains; next is `export *` re-exports.
+
+Contribution checks: fmt, clippy, full Cargo suite (247 passed, 0
+failed), `npm run check:quick` and the portable probe passed on Python
+3.15.2; the probe's flat generated SHA-256s equal checkpoint 4's.

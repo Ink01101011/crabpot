@@ -11,6 +11,8 @@ crabpot --emit-adapters adapters.py --config crabpot.toml
 
 Single input uses `-o` / `--output`. Multiple inputs use `--out-dir` (create the directory first). One Python module is written per input stem. By default runtime helpers are embedded; `--runtime-module MODULE` imports an explicitly supplied module. `--adapter-module MODULE` customizes the generic adapter import. Optional `--config FILE` declares a generic host contract.
 
+ADLC B3 (#27, owner ruling 2026-12-17): with `--out-dir`, the opt-in `--package-root DIR` writes a package layout instead of one flat module per stem. Every input must lie below `DIR` (compared as the inputs' printed paths are, relative to the enclosing Git checkout). A directory below it becomes a Python package under the output directory, `index.ts` that directory's `__init__.py`, and each path segment is spelled as a binding is (`mergeSort.ts` -> `merge_sort.py`, `function-type.ts` -> `function_type.py`). Imports between the inputs are relative across packages (`from ...utils.assertion import ...`), and a relative `--runtime-module` / `--adapter-module` (`._crabpot_runtime`) is read from the output directory at every depth. A directory without `index.ts` gets no `__init__.py`: Python imports it as a namespace package. A segment that is still not a Python identifier (`1st`, `class`), an input outside `DIR`, and two inputs that become one Python name (`a.ts` with `a/index.ts` or `a/b.ts`; `foo-bar.ts` with `foo_bar.ts`) are refused, nothing written. `-o` takes no `--package-root` (exit 2).
+
 | Exit | Meaning |
 |---|---|
 | 0 | success |

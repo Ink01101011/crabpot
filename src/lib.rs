@@ -115,15 +115,95 @@ pub struct Options {
     pub adapter_module: Option<String>,
     /// #337: what the project being compiled supplies (`host.rs`); empty by default.
     pub host: Arc<Host>,
+    /// ADLC B3 (#27, owner ruling 2026-12-17): opt-in package layout. Every input must lie under
+    /// this directory (as its path is printed); each compiles to the Python module its path below
+    /// it names (`Compiled::file`), `index.ts` to its directory's `__init__.py`, and imports
+    /// between them are relative across packages. `None` keeps the flat layout (one module per
+    /// input, named after its stem).
+    pub package_root: Option<String>,
 }
 
 /// One compiled module (J86).
 pub struct Compiled {
     /// The TypeScript path, as printed.
     pub path: String,
-    /// The Python module name (the file's stem): `<py_module>.py`.
+    /// The Python module name (the file's stem): `<py_module>.py`. ADLC B3 (#27): in the package
+    /// layout, its dotted path below the package root (empty for the root's `__init__`).
     pub py_module: String,
+    /// ADLC B3 (#27): the file to write it to, relative to the output directory: `<stem>.py`, or
+    /// in the package layout `a/b/name.py` / `a/b/__init__.py`.
+    pub file: String,
     pub code: String,
+}
+
+/// ADLC B3 (#27): where a module lands in the package layout.
+struct Layout {
+    /// Its dotted path below the package root (`utils.assertion` for `utils/assertion/index.ts`).
+    dotted: Vec<String>,
+    /// It is a package's `__init__` (an `index.ts`).
+    init: bool,
+}
+
+impl Layout {
+    /// The package its relative imports start from.
+    fn package(&self) -> Vec<String> {
+        if self.init {
+            self.dotted.clone()
+        } else {
+            self.dotted[..self.dotted.len() - 1].to_vec()
+        }
+    }
+
+    fn file(&self) -> String {
+        let mut parts = self.dotted.clone();
+        if self.init {
+            parts.push("__init__".to_string());
+        }
+        format!("{}.py", parts.join("/"))
+    }
+}
+
+/// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
+/// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
+/// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
+/// Python identifier, or a path outside the root, is an error line.
+fn package_layout(display_path: &str, root: &str) -> Result<Layout, String> {
+    let root = root.trim_end_matches('/');
+    let below = if root.is_empty() || root == "." {
+        Some(display_path)
+    } else {
+        display_path.strip_prefix(&format!("{root}/"))
+    };
+    let Some(below) = below.and_then(|b| b.strip_suffix(".ts")) else {
+        return Err(format!(
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file below the package root {root}"
+        ));
+    };
+    let mut dotted = Vec::new();
+    for segment in below.split('/') {
+        let py = pyfmt::snake_case(&segment.replace(['-', '.'], "_"));
+        if !is_identifier(&py) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: {segment} is not a Python identifier ({py})"
+            ));
+        }
+        dotted.push(py);
+    }
+    let init = dotted.last().is_some_and(|last| last == "index");
+    if init {
+        dotted.pop();
+    }
+    Ok(Layout { dotted, init })
+}
+
+/// ADLC B3 (#27): a relative module (`._crabpot_runtime`) as seen from a package `depth` levels
+/// below the output directory; an absolute one unchanged.
+fn deepen(module: &str, depth: usize) -> String {
+    if module.starts_with('.') {
+        format!("{}{module}", ".".repeat(depth))
+    } else {
+        module.to_string()
+    }
 }
 
 /// Compile `source` (whose path, as printed in the header and in diagnostics, is `display_path`).
@@ -230,16 +310,50 @@ pub fn compile_modules(
         }
     }
     let mut stems = Vec::new();
+    // ADLC B3 (#27): each module's place in the package layout, when one is asked for.
+    let mut layouts: HashMap<String, Layout> = HashMap::new();
     // J89-5a: each module's own non-exported classes' method names (`scan_module`).
     let mut private_methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut exported_methods: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        let stem = py_module_name(display_path);
-        if !is_identifier(&stem) || stems.contains(&stem) {
-            errors.push(format!(
-                "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
-            ));
-        }
+        let stem = match &options.package_root {
+            None => {
+                let stem = py_module_name(display_path);
+                if !is_identifier(&stem) || stems.contains(&stem) {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
+                    ));
+                }
+                stem
+            }
+            Some(root) => match package_layout(display_path, root) {
+                Ok(layout) => {
+                    let dotted = layout.dotted.join(".");
+                    // A module `a.b` and a package `a.b` (or a module inside it) are one name in
+                    // Python: `a/b.py` and `a/b/` cannot both be imported.
+                    let clash = layouts.iter().find(|(_, other)| {
+                        let (short, long) = if other.dotted.len() <= layout.dotted.len() {
+                            (*other, &layout)
+                        } else {
+                            (&layout, *other)
+                        };
+                        long.dotted.starts_with(&short.dotted)
+                            && (short.dotted.len() == long.dotted.len() || !short.init)
+                    });
+                    if let Some((other, _)) = clash {
+                        errors.push(format!(
+                            "{display_path}:1:1: unsupported module name: {dotted} is not a distinct Python module (it collides with {other})"
+                        ));
+                    }
+                    layouts.insert(display_path.to_string(), layout);
+                    dotted
+                }
+                Err(line) => {
+                    errors.push(line);
+                    String::new()
+                }
+            },
+        };
         stems.push(stem.clone());
         let (names, methods, private) = lower::scan_module(program);
         // J103-UM5: the exported functions kept async, each under its private Python name.
@@ -265,6 +379,7 @@ pub fn compile_modules(
             display_path.to_string(),
             lower::ModuleExports {
                 py_module: stem,
+                dotted: layouts.get(*display_path).map(|l| l.dotted.clone()),
                 type_names: lower::exported_type_names(program),
                 names,
                 generators: lower::generator_names(program),
@@ -457,6 +572,12 @@ pub fn compile_modules(
                 cyclic_imports,
                 ..ctx.clone()
             };
+            // ADLC B3 (#27): imports start from this module's package in the package layout.
+            if let Some(layout) = layouts.get(*display_path) {
+                let package = layout.package();
+                module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                module_ctx.package = Some(package);
+            }
             if let Some(private) = private_methods.get(*display_path) {
                 module_ctx.class_methods.extend(private.iter().cloned());
             }
@@ -540,9 +661,12 @@ pub fn compile_modules(
             }));
             continue;
         }
-        let code = emit(source, display_path, options, &lowerer, &body);
+        let layout = layouts.get(*display_path);
+        let depth = layout.map_or(0, |l| l.package().len());
+        let code = emit(source, display_path, options, depth, &lowerer, &body);
         out.push(Compiled {
             path: display_path.to_string(),
+            file: layout.map_or_else(|| format!("{stem}.py"), Layout::file),
             py_module: stem,
             code,
         });
@@ -557,6 +681,7 @@ fn emit(
     source: &str,
     display_path: &str,
     options: &Options,
+    depth: usize,
     lowerer: &lower::Lowerer<'_>,
     body: &str,
 ) -> String {
@@ -671,6 +796,7 @@ fn emit(
                 })
                 .collect();
             if !used.is_empty() {
+                let module = deepen(module, depth);
                 out.push_str(&format!("from {module} import (  # noqa: F401\n"));
                 for name in used {
                     out.push_str(&format!("    {name},\n"));
