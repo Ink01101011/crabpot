@@ -2,24 +2,37 @@
 
 <h1 align="center">CrabPot</h1>
 <p align="center"><em>Just let it cook.</em></p>
-<p align="center">A Rust-powered TypeScript-to-Python compiler.</p>
+<p align="center">A standalone Rust-powered TypeScript-to-Python compiler.</p>
 
 ## Status
 
-Standalone project in preparation. The compiler implementation has not yet been imported, and no installation or CLI commands are available yet.
+CrabPot 0.1.0 is in development. It is a standalone Rust crate and CLI, with an embedded standard-library-only Python runtime. It supports an explicit TypeScript subset, not the entire language. No package or binary has been published.
 
-## Concept
+## Build and try
 
-TypeScript goes in, Rust does the cooking, Python comes out. The mascot is inspired by Thai crab with glass noodles (ปูอบวุ้นเส้น).
+Use Rust 1.100.1, Node 26.13.0 and Python 3.14 or 3.15 for development validation.
 
-## Roadmap
+```sh
+cargo build --locked
+cargo run --locked -- --version
+cargo run --locked -- examples/add.ts -o /tmp/add.py
+python3 -c 'import sys; sys.path.insert(0, "/tmp"); from add import add; print(add(20, 22))'
+```
 
-See [ROADMAP.md](ROADMAP.md) for the extraction plan and release criteria.
+The generated module contains the runtime by default. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
 
 ## Development
 
-CI validates the project skeleton now and will run Rust formatting, linting and tests once a root `Cargo.toml` is added. The delivery workflow builds version-tagged binaries as artifacts; publishing is a separate manual action.
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --no-fail-fast
+```
+
+The root Cargo manifest is the only compiler package. `src/` contains the compiler and CLI, `python/crabpot/` the runtime source, `tests/` compiler and distribution tests, `examples/` sample programs, and `packages/` distribution tooling. No external host application is needed. See [architecture](docs/compiler/architecture.md) and [contributing](CONTRIBUTING.md).
+
+For project infrastructure use `npm install`, `npm run check:quick` and `npm run check`. CI is manual-only. See [roadmap](ROADMAP.md), [funding](FUNDING.md) and [release gates](docs/release/infrastructure-audit.md). Publishing remains blocked.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md), [generated-code policy](docs/legal/generated-code.md), and [migration and provenance](docs/release/compiler-import.md).

@@ -6,11 +6,14 @@ CrabPot is a standalone Rust-powered TypeScript-to-Python compiler. This roadmap
 
 - [x] Create standalone repository and MIT license.
 - [x] Establish identity, README and logo.
-- [x] Define CI and release-artifact workflows.
+- [x] Implement local-first CI/Husky, native matrix, staging and tarball verification (execution evidence pending).
+- [x] Prepare package manager harness, registry runbook and license policy.
+- [ ] Complete infrastructure validation, lockfiles and release gates (see docs/release/infrastructure-audit.md).
 - [ ] Inventory the upstream compiler's source, tests, dependencies and licenses when extraction is authorized.
-- [ ] Import the compiler and preserve applicable attribution and history.
-- [ ] Remove integration-specific assumptions; establish a standalone Cargo package and CLI contract.
-- [ ] Document supported syntax and known limitations.
+- [x] Import the compiler snapshot and preserve upstream attribution (full directory history remains tracked separately).
+- [x] Establish a standalone root Cargo package and CLI contract; remove host-specific code and CI dependencies.
+- [ ] Complete audit of historical implementation references and migration verification.
+- [x] Document supported syntax and known limitations.
 
 ## 0.2.0 — Cook consistently
 

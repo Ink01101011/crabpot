@@ -1,0 +1,32 @@
+name: Native matrix fixture
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, binary: crabpot}
+          - {os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, binary: crabpot}
+          - {os: macos-15-intel, target: x86_64-apple-darwin, binary: crabpot}
+          - {os: macos-14, target: aarch64-apple-darwin, binary: crabpot}
+          - {os: windows-2022, target: x86_64-pc-windows-msvc, binary: crabpot.exe}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - name: Build isolated fixture
+        run: rustc +stable --target ${{ matrix.target }} tests/distribution/fixture.rs -o ${{ matrix.binary }}
+      - name: Execute native fixture
+        shell: bash
+        run: |
+          test "$(./${{ matrix.binary }} --version)" = "fixture-only 0.0.0"
+      - name: Archive and verify fixture
+        run: python scripts/archive-artifact.py ${{ matrix.target }} ${{ matrix.binary }} dist

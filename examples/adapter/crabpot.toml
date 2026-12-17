@@ -1,0 +1,8 @@
+adapter_source = "adapters.py"
+
+[[adapter]]
+module = "examples/adapter/helpers.ts"
+name = "twice"
+py_name = "twice"
+kind = "function"
+why = "Both implementations multiply the number by two."
