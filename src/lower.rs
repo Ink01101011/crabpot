@@ -7646,6 +7646,18 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_instanceof({}, _JsMap)", value.code), ATOM)
                     }
+                    // ADLC B3 (#27): `x instanceof Date`, the builtin. The subset holds a Date only
+                    // inside the fused forms (`new Date(ms).toISOString()`, `.getUTC<Field>()`),
+                    // never as a value, and no host value is lifted to one: false for every value
+                    // (`_js_is_date`, which still evaluates `x`).
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if id.name == "Date"
+                            && !self.is_local("Date")
+                            && !self.scopes.iter().any(|s| s.contains("Date"))
+                            && !self.classes.contains_key("Date")) =>
+                    {
+                        Py::boolean(format!("_js_is_date({})", value.code), ATOM)
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
@@ -9686,6 +9698,22 @@ impl<'s> Lowerer<'s> {
                 let builtin = METHODS.iter().find(|(name, ..)| *name == method);
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
+                // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
+                // `if (a instanceof Date) { a.getTime() ... }`): a Date value, which the subset
+                // never holds (`_js_is_date`), so `_js_date_method` refuses it at run time.
+                if !class_method
+                    && c.arguments.is_empty()
+                    && matches!(method, "getTime" | "toISOString")
+                {
+                    let receiver = self.expr(&m.object);
+                    let code = format!("_js_date_method({}, {})", receiver.code, py_str(method));
+                    let ret = if method == "getTime" {
+                        Ret::Num
+                    } else {
+                        Ret::Str
+                    };
+                    return returned(ret, code);
+                }
                 let Some(&(_, min, max, callback, ret)) = builtin else {
                     if class_method {
                         // J86: a method a compiled class (or an adapter class) declares.

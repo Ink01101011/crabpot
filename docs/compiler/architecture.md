@@ -539,3 +539,35 @@ Date`, `getTime`, `toISOString`). NO-GO for full closure remains.
 Contribution checks: fmt, clippy, full Cargo suite (253 passed, 0
 failed), `npm run check:quick` and the portable probe passed on Python
 3.15.2; the probe's generated SHA-256s equal checkpoint 6's.
+
+### B3 checkpoint 8: `Date` tests in `defaultCompareFn`; the mergeSort closure compiles
+
+Checkpoint 7 is merged (#38). The subset already held a Date only inside
+fused forms (`new Date(ms).toISOString()`, `.getUTC<Field>()`), never as
+a value. Keeping that, `x instanceof Date` (the builtin) is false for
+every value (`_js_is_date`, `x` still evaluated), and `x.getTime()` /
+`x.toISOString()` of any other receiver, where no compiled class
+declares the method, is `_js_date_method`, refused at run time. Real
+Date values stay outside the subset; a branch under `instanceof Date`
+compiles and is never taken.
+
+`tests/date_values.rs`: a `getTypeRank`-shaped function and a Date-only
+branch match Node (`[1,3,7,8,"plain","plain","1970-01-01T00:00:00.000Z"]`),
+a Date method reached with a plain object is the run-time refusal, and a
+compiled class named `Date` is still that class (`[true,42]`).
+
+**Measured on the actual mergeSort closure** (exsorted 1.2.3, unchanged
+sources, `--package-root src`): **all seven modules compile** (no
+refusal). A driver compiled with them and run on Python 3.15.2, against
+the same sources on Node 26.13.0 (extensions added for Node's loader),
+prints the same line for numbers with NaN and -0, strings, mixed types
+(null, undefined, booleans, arrays, objects), a custom comparator,
+stability, an empty array, nested values, and the non-array error.
+This is one sort and its closure; B3 stays NO-GO until the full
+dependency closure ex-workflow uses compiles with Node/Python parity
+(next: measure that closure: other sorts, `keySelector`, overloads).
+
+Contribution checks: fmt, clippy, full Cargo suite (256 passed, 0
+failed), `npm run check:quick` and the portable probe passed on Python
+3.15.2; of the probe's generated SHA-256s only the runtime's changed
+(the two helpers), every compiled module's equals checkpoint 7's.
