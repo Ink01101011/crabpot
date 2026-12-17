@@ -681,9 +681,19 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 - J90-3: a RE-EXPORT, `export { a, type T } from './m.js'` (`storage/index.ts`), binds each value
   name as `import { a } from './m.js'` would (a compiled module of the run, at the end of the module
   when it is in a cycle, or an adapter row) and exports it; a type is dropped. A renamed re-export,
-  `export *`, and a name neither a compiled module nor an adapter row provides are refused. Another
-  compiled module cannot import a name THROUGH the re-export (the re-exporting module's export table
-  lists only what it declares): such an import is refused as one the module does not export.
+  and a name neither a compiled module nor an adapter row provides are refused. ADLC B3 (#27):
+  another compiled module of the call can import a name THROUGH a re-export from a compiled module
+  (the export tables are closed over re-exports, `close_re_exports`); a class imported that way is
+  refused (`import of the class K through a re-export in ./m`: import it from its declaring module),
+  since its declared fields and Error ancestry are keyed by that module.
+- ADLC B3 (#27): `export * from './m'`, `m` a compiled module of the call, exports every value and
+  type name `m` exports (through its own re-exports too, chains and cycles included) but `default`
+  and the names the module exports itself; each value is imported from `m` and exported, as
+  `export { a } from './m'` would be. A name two `export *` provide from different declarations is
+  ambiguous and exported by neither (an import of it is refused as one the module does not export,
+  as TypeScript refuses it), unless an explicit `export { a } from` names it. `export type *` is
+  erased. `export * as ns`, an import attribute, a source that is not a compiled module of the call,
+  and a kept async function are refused.
 - J90-3: a CONSTANT of a namespace-imported Node module (`path.sep` under `import * as path from
   'node:path'`) is its adapter row of kind `Constant`, read by name; any other member read of the
   namespace stays refused.

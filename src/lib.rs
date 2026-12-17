@@ -381,6 +381,7 @@ pub fn compile_modules(
                 py_module: stem,
                 dotted: layouts.get(*display_path).map(|l| l.dotted.clone()),
                 type_names: lower::exported_type_names(program),
+                re_exports: Default::default(),
                 names,
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
@@ -392,6 +393,15 @@ pub fn compile_modules(
                 fn_decls: HashMap::new(),
             },
         );
+    }
+    // ADLC B3 (#27): what each module exports through `export { a } from` and `export * from`.
+    {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::close_re_exports(&mut ctx.modules, &pairs);
     }
     // J103-U5: the declared types the read and async checks use (`class_registry`).
     class_registry(&mut ctx, sources, &programs, &options.host.adapters);

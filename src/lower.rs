@@ -811,6 +811,11 @@ pub struct ModuleExports {
     /// ADLC B3 (#27): in the package layout, the module's dotted path below the package root
     /// (`lib.rs`); `None` in the flat layout, where `py_module` is its sibling module's name.
     pub dotted: Option<Vec<String>>,
+    /// ADLC B3 (#27): the value names the module exports through a re-export, `export { a } from`
+    /// or `export * from` (`close_re_exports`): name -> (the compiled module it is imported from,
+    /// the module that declares it, it came through `export *`). Its entry in `names` is that
+    /// module's. In source-name order, so the generated imports are stable.
+    pub re_exports: BTreeMap<String, (String, String, bool)>,
     /// ADLC B3 (#27): the type aliases and interfaces the module exports (`exported_type_names`).
     /// An import of one without `type` names no value: TypeScript erases it, as `import type`.
     pub type_names: HashSet<String>,
@@ -2612,6 +2617,12 @@ impl<'s> Lowerer<'s> {
             Statement::ExportFromDeclaration(e) => {
                 if !e.export_kind.is_type() {
                     self.re_export(e);
+                }
+            }
+            // ADLC B3 (#27): `export * from './m'` (`export type *` exports types only).
+            Statement::ExportAllDeclaration(e) => {
+                if !e.export_kind.is_type() {
+                    self.export_star(e);
                 }
             }
             // Resolved in pass 1 (`import`), through a compiled module or the adapter seam.
@@ -11032,6 +11043,15 @@ impl<'s> Lowerer<'s> {
                     self.refuse(s.span, construct);
                     continue;
                 };
+                // ADLC B3 (#27): a class's declared fields and Error ancestry are keyed by the
+                // module that declares it; through a re-export they are not followed yet.
+                if is_class && module.re_exports.contains_key(imported) {
+                    let construct = format!(
+                        "import of the class {imported} through a re-export in {spec} (import it from the module that declares it)"
+                    );
+                    self.refuse(s.span, construct);
+                    continue;
+                }
                 // J103-UM5: a kept export is imported under its private name (the kept body):
                 // awaited for real from a kept body, crossed into from a boundary.
                 let kept = module.kept.get(imported).cloned();
@@ -11285,6 +11305,70 @@ impl<'s> Lowerer<'s> {
                 continue;
             };
             self.claim(local, &py, specifier.span);
+            if !self.exports.contains(&py) {
+                self.exports.push(py);
+            }
+        }
+    }
+
+    /// ADLC B3 (#27): `export * from './m'`, `m` a compiled module of the call: every value name
+    /// the module exports through this statement (`close_re_exports`: not `default`, not a name
+    /// it exports itself, not an ambiguous one) is imported from `m` and exported, as
+    /// `export { a, b } from './m'` would be. `export * as ns`, an import attribute, a source
+    /// that is no compiled module of the call, and a kept async function are refused.
+    fn export_star(&mut self, e: &ExportAllDeclaration<'_>) {
+        if e.exported.is_some() {
+            self.refuse(e.span, "export * as a namespace");
+            return;
+        }
+        if e.with_clause.is_some() {
+            self.refuse(e.span, "re-export with an import attribute");
+            return;
+        }
+        let Some(spec) = e.source.value.as_str() else {
+            self.refuse(e.span, "re-export specifier with a lone surrogate");
+            return;
+        };
+        let Some((path, module)) = self
+            .resolve_compiled(spec)
+            .and_then(|path| self.ctx.modules.get(&path).cloned().map(|m| (path, m)))
+        else {
+            self.refuse(
+                e.span,
+                "export * from a module not compiled in the same call",
+            );
+            return;
+        };
+        let names: Vec<String> = self
+            .ctx
+            .modules
+            .get(&self.ctx.path)
+            .map(|me| {
+                me.re_exports
+                    .iter()
+                    .filter(|(_, (via, _, star))| *star && *via == path)
+                    .map(|(name, _)| name.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for name in names {
+            if module.kept.contains_key(&name) {
+                self.refuse(e.span, KEPT_RE_EXPORT_REFUSAL);
+                continue;
+            }
+            let Some((py, _)) = module.names.get(&name).cloned() else {
+                continue;
+            };
+            let into = if self.ctx.cyclic_imports.contains(&path) {
+                self.cyclic_py.insert(py.clone());
+                &mut self.late_imports
+            } else {
+                &mut self.imports
+            };
+            into.entry(module_ref(&self.ctx, &module))
+                .or_default()
+                .insert(py.clone());
+            self.claim(&name, &py, e.span);
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
@@ -12536,6 +12620,18 @@ pub fn compiled_imports(
             }
             continue;
         }
+        // ADLC B3 (#27): so does `export * from` (its names are imported where they are written).
+        if let Statement::ExportAllDeclaration(e) = stmt
+            && !e.export_kind.is_type()
+        {
+            if let Some(spec) = e.source.value.as_str()
+                && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+                && modules.contains_key(&target)
+            {
+                out.insert(target);
+            }
+            continue;
+        }
         let Statement::ImportDeclaration(i) = stmt else {
             continue;
         };
@@ -13070,6 +13166,164 @@ pub fn promise_params(
 /// What a module offers the others of its call: its exports, the method names its EXPORTED
 /// classes declare (they reach every module of the call), and the method names its other classes
 /// declare (J89-5a: they dispatch in this module only, as an `ImportedClass` adapter's do).
+/// ADLC B3 (#27): close every module's export table over its re-exports, as ECMAScript's
+/// `GetExportedNames` does, among the compiled modules of the call: `export { a } from './m'`
+/// exports what `m` exports as `a`, and `export * from './m'` every name `m` exports but
+/// `default` and the names the module exports itself (declared, or named by a re-export). A name
+/// two `export *` provide from different declaring modules is ambiguous, exported by neither (an
+/// import of it is refused, as TypeScript refuses it). Types follow the same rules
+/// (`type_names`). Repeated until nothing changes, so chains and cycles of `export *` settle.
+/// A source that is not a compiled module of the call adds nothing (its lowering refuses it).
+pub fn close_re_exports(
+    modules: &mut HashMap<String, ModuleExports>,
+    programs: &[(&str, &Program<'_>)],
+) {
+    // Per module: (source module, Some(named) | None for `export *`), in source order.
+    type ReExport = (String, Option<Vec<String>>);
+    let mut decls: Vec<(String, Vec<ReExport>)> = Vec::new();
+    for (path, program) in programs {
+        let mut list = Vec::new();
+        for stmt in &program.body {
+            let (spec, names) = match stmt {
+                Statement::ExportFromDeclaration(e) if !e.export_kind.is_type() => (
+                    e.source.value.as_str(),
+                    Some(
+                        e.specifiers
+                            .iter()
+                            .filter(|s| {
+                                !s.export_kind.is_type() && s.exported.name() == s.local.name()
+                            })
+                            .map(|s| s.local.name().to_string())
+                            .collect::<Vec<_>>(),
+                    ),
+                ),
+                Statement::ExportAllDeclaration(e)
+                    if !e.export_kind.is_type() && e.exported.is_none() =>
+                {
+                    (e.source.value.as_str(), None)
+                }
+                _ => continue,
+            };
+            let Some(spec) = spec else { continue };
+            if let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+                && modules.contains_key(&target)
+                && target != *path
+            {
+                list.push((target, names));
+            }
+        }
+        decls.push((path.to_string(), list));
+    }
+    // The names each module declares and exports itself: never replaced by a re-export.
+    let own: HashMap<String, HashSet<String>> = modules
+        .iter()
+        .map(|(path, m)| {
+            let mut names: HashSet<String> = m.names.keys().cloned().collect();
+            names.extend(m.type_names.iter().cloned());
+            (path.clone(), names)
+        })
+        .collect();
+    let mut ambiguous: HashMap<String, HashSet<String>> = HashMap::new();
+    loop {
+        let mut grew = false;
+        for (path, list) in &decls {
+            // Explicit re-exports first: `export *` never replaces one.
+            let mut ordered: Vec<&ReExport> = list.iter().filter(|d| d.1.is_some()).collect();
+            ordered.extend(list.iter().filter(|d| d.1.is_none()));
+            for (source, named) in ordered {
+                let from = modules[source].clone();
+                let star = named.is_none();
+                let values: Vec<String> = match named {
+                    Some(names) => names.clone(),
+                    None => from.names.keys().cloned().collect(),
+                };
+                let types: Vec<String> = match named {
+                    Some(names) => names
+                        .iter()
+                        .filter(|n| from.type_names.contains(*n))
+                        .cloned()
+                        .collect(),
+                    None => from.type_names.iter().cloned().collect(),
+                };
+                let module = modules.get_mut(path).expect("a module of the call");
+                for name in values {
+                    if name == "default" || own[path].contains(&name) {
+                        continue;
+                    }
+                    let Some(entry) = from.names.get(&name).cloned() else {
+                        continue;
+                    };
+                    let origin = from
+                        .re_exports
+                        .get(&name)
+                        .map_or_else(|| source.clone(), |(_, o, _)| o.clone());
+                    // An explicit re-export settles a name `export *` left ambiguous.
+                    let lost = star && ambiguous.get(path).is_some_and(|a| a.contains(&name));
+                    match module.re_exports.get(&name) {
+                        _ if lost => {}
+                        Some((_, seen, was_star)) if *seen == origin && (star || !*was_star) => {}
+                        Some((_, _, true)) if !star => {
+                            module.names.insert(name.clone(), entry);
+                            module.generators.remove(&name);
+                            module.asyncs.remove(&name);
+                            if from.generators.contains(&name) {
+                                module.generators.insert(name.clone());
+                            }
+                            if from.asyncs.contains(&name) {
+                                module.asyncs.insert(name.clone());
+                            }
+                            module
+                                .re_exports
+                                .insert(name, (source.clone(), origin, false));
+                            grew = true;
+                        }
+                        Some((_, _, true)) if star => {
+                            // Two `export *` of different bindings: ambiguous, exported by neither.
+                            module.re_exports.remove(&name);
+                            module.names.remove(&name);
+                            ambiguous
+                                .entry(path.clone())
+                                .or_default()
+                                .insert(name.clone());
+                            grew = true;
+                        }
+                        Some(_) => {}
+                        None => {
+                            if !star && let Some(a) = ambiguous.get_mut(path) {
+                                a.remove(&name);
+                            }
+                            module.names.insert(name.clone(), entry);
+                            if from.generators.contains(&name) {
+                                module.generators.insert(name.clone());
+                            }
+                            if from.asyncs.contains(&name) {
+                                module.asyncs.insert(name.clone());
+                            }
+                            module
+                                .re_exports
+                                .insert(name, (source.clone(), origin, star));
+                            grew = true;
+                        }
+                    }
+                }
+                for name in types {
+                    if own[path].contains(&name) || module.type_names.contains(&name) {
+                        continue;
+                    }
+                    module.type_names.insert(name.clone());
+                    if let Some(fields) = from.type_fields.get(&name) {
+                        module.type_fields.insert(name, fields.clone());
+                    }
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+}
+
 /// ADLC B3 (#27): the type aliases and interfaces `program` exports, declared exported or named
 /// by a local `export { T }` / `export type { T }`. A value of the same name is not a type here.
 pub fn exported_type_names(program: &Program<'_>) -> HashSet<String> {
