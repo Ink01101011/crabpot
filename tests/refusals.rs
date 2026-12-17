@@ -180,8 +180,8 @@ fn other_refusals() {
         "t.ts:2:10: unsupported global window: window",
     );
     assert_refused(
-        "export function f(): void {\n  let i = 0;\n  i++;\n}\n",
-        "t.ts:3:3: unsupported update expression (++/--): i++",
+        "export function f(o: { n: number }): void {\n  o.n++;\n}\n",
+        "t.ts:2:3: unsupported update of anything but a local name: o.n++",
     );
     assert_refused(
         "export function f(): number {\n  const _js_x = 1;\n  return _js_x;\n}\n",

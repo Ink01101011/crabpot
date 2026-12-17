@@ -57,7 +57,7 @@ export function probe(value: unknown): string {
 }
 
 #[test]
-fn module_binding_keeps_its_name_when_it_matches_generated_body() {
+fn module_binding_keeps_its_name_when_it_matches_a_typed_body_name() {
     let source = r#"
 export function rank(x: number): number { return x + 1; }
 const _rank__typed = 100;

@@ -160,6 +160,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `o.k = e`, `o[k] = e` (statement) | `_js_put(o, "k", e)` | sets a key on a plain object (`__proto__` is refused at run time: JS would set the prototype); on a class instance (J86) the attribute, a TypeError on a frozen one |
 | `xs[i] = e` on an array (J89-2) | `_js_put(xs, i, e)` | an index inside the array, or exactly its length (an append); a write past the end (a hole) or a non-index key on an array is outside the subset at run time |
 | `this.x = e` (J86) | `self.x = e` | a declared member; a TypeError once `Object.freeze(this)` ran |
+| `i++;`, `++i;`, `i--;`, `--i;` (ADLC B3, #27; `i` a local) | `i = _js_inc(i)` / `_js_dec(i)` (`_js_num(i + 1)` when `i` is proven a number), as the C-style `for` update | ToNumeric then plus or minus one; afterwards `i` is proven a number at most (never still an index: `i--` may leave `[0, 2**53)`), and nothing when it was not proven a number (it may be a BigInt); an update of anything but a local name is refused |
 | `if / else if / else` | `if / elif / else` | condition through ToBoolean (below) |
 | `while (c)` | `while c:` | condition through ToBoolean |
 | `for (;;)` (J86) | `while True:` | |
@@ -184,6 +185,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | Construct | Lowering | Preserved |
 |---|---|---|
 | number literal | `int` when integral and below 2^53, else float literal | |
+| `i++` / `i--` / `++i` / `--i` as a value (ADLC B3, #27; `i` a local) | postfix `((_js_uN := i), (i := _js_num(_js_uN + 1)))[0]`, prefix `(i := _js_num(i + 1))` when `i` is proven a number; else postfix `((_js_uN := _js_to_numeric(i)), (i := _js_inc(_js_uN)))[0]`, prefix `(i := _js_inc(i))` | JS's order of evaluation and exceptions (the walrus runs where the update does), ToPrimitive once, and the old (ToNumeric) or new value; a BigInt raises the subset's `TypeError` as `i++;` does. Only where `i` is named nowhere else in its expression, declaration, `return` or `throw` statement, and not inside a callback, a lambda (the right side of `&&` / `\|\|` / `??`) or a comprehension; anything else (a property, a loop header, a second read of `i`) is refused |
 | string literal | double-quoted `str`; lone surrogates as `\udxxx` | |
 | template literal `` `a${x}b` `` | `"a" + _js_str(x) + "b"` | substitutions stringify as JS `String()`: `3.0` is `3`, `1e21` is `1e+21`, `null` is `null` |
 | `true` / `false` / `null` / `undefined` | `True` / `False` / `None` / `_JS_UNDEFINED` | |
@@ -1459,8 +1461,8 @@ arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback tha
 inline arrow nor a module function or adapter named directly,
 destructuring with defaults, rest elements, nesting or computed keys, rest parameters, optional
 chaining other than one member read (J87-3), loose equality `==` other than against
-`null`/`undefined`, `**` other than of two integer literals with an exact result (J87-3), `void`, `delete`, unary `+`, `++`/`--` anywhere but a C-style
-`for` update on a local name (J89-2), typed arrays (`Float64Array`, `DataView`), compound assignment
+`null`/`undefined`, `**` other than of two integer literals with an exact result (J87-3), `void`, `delete`, unary `+`, `++`/`--` of anything but
+a local name, or used as a value other than as the Expressions table allows (ADLC B3, #27), typed arrays (`Float64Array`, `DataView`), compound assignment
 other than `+=` `-=` `*=` on a local, `this.x` or a property of a local (J88-2), assignment inside an expression (other than a chain of `=`
 between locals), assignment to a module-level name other than a module `let` from a module
 function (J89-2), a module-level `let` without an initializer, the comma operator, `switch` fallthrough between non-empty cases, a
