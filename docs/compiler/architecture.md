@@ -410,3 +410,39 @@ yet. Next blocker for both sorts is the multi-module closure itself
 (source module mapping of relative imports and type-only imports), then
 overloads (`keySelector`, `radixSort`), `defaultCompareFn`'s builtins and
 the remaining A3 diagnostics. Keep B3 open and B4/integration gated.
+
+### B3 checkpoint 4: extensionless module resolution and erased type imports
+
+Checkpoint 3 is merged. The exsorted and ex-flow sources import without
+an extension and import types without `type`; both were refused for any
+multi-module call. Two generic resolution rules close that gap, with no
+change to the output layout:
+
+- An extensionless relative import resolves among the modules of the
+  same call only, in TypeScript's order: the path, `<path>.ts`, then
+  `<path>/index.ts`. Nothing on disk outside the call is probed, so an
+  import naming no input is refused exactly as before
+  (`lower::resolve_module`, every former `resolve_specifier` caller).
+- A type alias or interface a compiled module exports, imported without
+  `type`, is erased like `import type`; used as a value it is refused as
+  an unknown global (`ModuleExports::type_names`).
+
+`tests/module_resolution.rs` failed 3 of 3 before and passes 4 of 4
+after: extensionless and type imports from nested directories, a
+directory import resolving to its `index.ts`, `x.ts` taking precedence
+over `x/index.ts`, and three refusals (a module outside the call, a type
+used as a value, an unexported type). Each package is compiled twice with
+identical bytes and executed on Python. Contribution checks: fmt, clippy,
+full Cargo suite (243 passed, 0 failed) and `npm run check:quick` passed
+on Python 3.15.2; the portable probe still passes with eleven refusals.
+
+**Measured next blocker (decision needed).** Passing the actual mergeSort
+closure at exsorted 1.2.3 (mergeSort, `types/function-type`,
+`utils/assertion/{index,assertArrayInput,assertNumber}`,
+`constants/index`, `utils/defaultCompareFn`) now stops at the flat output
+naming: `function-type` is not a Python identifier and two inputs are
+named `index`. A package-qualified output layout (Python packages that
+mirror the source tree, with relative imports between them) is a change
+to the compiler's output layout, which the A3 decision reserves for
+owner approval. After it come `export *` in the `index.ts` modules,
+`defaultCompareFn`'s builtins and the remaining A3 diagnostics.

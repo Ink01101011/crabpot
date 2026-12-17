@@ -661,6 +661,16 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `runtime-ts/src/memory/m.ts`; if that is one of the inputs, the import is
   `from .m import <a's Python name>` (classes keep their name). The modules form a package, so
   `--runtime-module` (and the adapter module) must be importable from it.
+- ADLC B3 (#27): an import without an extension (`'../util/twice'`, `'../util'`) resolves as
+  TypeScript resolves it, among the modules of the run only, in TypeScript's order: the path itself,
+  then `<path>.ts`, then `<path>/index.ts`. Nothing outside the run is probed: a path that names
+  none of the inputs is an import with no compiled module, refused (below) unless an adapter row
+  names it. The flat output naming still applies, so two inputs named `index.ts`, or a file stem
+  that is not a Python identifier (`function-type.ts`), are refused as module names.
+- ADLC B3 (#27): a type alias or interface a compiled module exports (declared `export type` /
+  `export interface`, or named by a local `export { T }`), imported without `type`
+  (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
+  unknown global, refused. A type the module declares but does not export is refused as before.
 - J90-2: two (or more) modules of one run may import each other (an import cycle: `hotindex.ts`
   and `memory/store.ts`). An import whose module imports this one back, directly or not (value
   imports only), is written at the END of the Python module (`from .m import a  # noqa: E402`), on
