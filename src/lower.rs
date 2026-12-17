@@ -2427,7 +2427,7 @@ impl<'s> Lowerer<'s> {
                             self.declare_global(id.name.as_str(), exported, id.span);
                         }
                         let public = exported || listed.contains(id.name.as_str());
-                        self.add_sig(id.name.as_str(), public, &f.params, id.span);
+                        self.add_sig(id.name.as_str(), public, &f.params);
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
                         if f.generator
@@ -2457,7 +2457,7 @@ impl<'s> Lowerer<'s> {
                             let public = exported || listed.contains(id.name.as_str());
                             match &d.init {
                                 Some(Expression::ArrowFunctionExpression(a)) => {
-                                    self.add_sig(id.name.as_str(), public, &a.params, id.span);
+                                    self.add_sig(id.name.as_str(), public, &a.params);
                                     if v.kind == VariableDeclarationKind::Const
                                         && is_entries_alias(a)
                                     {
@@ -2526,6 +2526,8 @@ impl<'s> Lowerer<'s> {
                 _ => {}
             }
         }
+
+        self.allocate_typed_names();
 
         let mut items: Vec<Vec<String>> = Vec::new();
         for stmt in &program.body {
@@ -2706,7 +2708,7 @@ impl<'s> Lowerer<'s> {
 
     /// J87: record a module function's signature; one whose parameters carry a provable annotation
     /// gets a typed body (and, when wrapped, a guarded entry under its own name).
-    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>, span: Span) {
+    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>) {
         let py = self.globals[name].clone();
         let facts: Vec<Option<Fact>> = params
             .items
@@ -2729,16 +2731,45 @@ impl<'s> Lowerer<'s> {
             exported,
             params: facts,
         };
-        if sig.typed() {
-            if exported {
-                self.observed.wrapped.insert(name.to_string());
-            }
-            if exported || self.assume.wrapped.contains(name) {
-                let owner = format!("{name} (its typed body)");
-                self.claim(&owner, &sig.typed_py.clone(), span);
-            }
+        if sig.typed() && exported {
+            self.observed.wrapped.insert(name.to_string());
         }
         self.sigs.insert(name.to_string(), sig);
+    }
+
+    /// Reserve typed implementation names only after all source-level module
+    /// bindings are claimed. Preserve the ordinary spelling when available;
+    /// two distinct functions may share that spelling (f and _f), so give the
+    /// later implementation a deterministic private name instead of refusing.
+    fn allocate_typed_names(&mut self) {
+        let mut names: Vec<String> = self
+            .sigs
+            .keys()
+            .filter(|name| self.is_wrapped(name))
+            .cloned()
+            .collect();
+        // Public wrappers keep their usual internal spelling where possible.
+        names.sort_by(|a, b| {
+            self.sigs[b]
+                .exported
+                .cmp(&self.sigs[a].exported)
+                .then_with(|| a.cmp(b))
+        });
+        for name in names {
+            let sig = self.sigs.get_mut(&name).expect("recorded signature");
+            let owner = format!("{name} (its typed body)");
+            if self.owners.contains_key(&sig.typed_py) {
+                let base = format!("_js_typed_body_{}_impl", sig.py);
+                let mut candidate = base.clone();
+                let mut suffix = 0;
+                while self.owners.contains_key(&candidate) {
+                    suffix += 1;
+                    candidate = format!("{base}_{suffix}");
+                }
+                sig.typed_py = candidate;
+            }
+            self.owners.insert(sig.typed_py.clone(), owner);
+        }
     }
 
     fn is_wrapped(&self, name: &str) -> bool {

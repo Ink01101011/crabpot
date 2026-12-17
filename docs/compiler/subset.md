@@ -416,7 +416,10 @@ JS's answer for it (`tests/types.rs` calls an exported function with an array wh
 annotation says `string`). Optional and defaulted parameters are not guarded. Class methods,
 constructors and closures have untyped bodies only. A call into another compiled module goes
 through that module's guarded entry, and its result proves nothing. The typed body's name is
-`_<name>__typed`; a collision with a source name is refused like any other.
+`_<name>__typed` when available. If two typed implementations or a module-level source binding
+would claim that name, a deterministic private implementation name is allocated instead. Actual
+source identifiers that fold to the same Python name still cause a refusal; the generated name
+is not a public API.
 
 **Not proof**, anywhere: `any`, `unknown`, `as`, `!`, `satisfies`, a return-type annotation, a
 union the path does not cover, and any value from `JSON.parse`, an adapter or another module.

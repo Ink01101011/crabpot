@@ -20,7 +20,7 @@ INPUTS = {
 REFUSALS = {
     "overload": ("export function size(x: string): number;\nexport function size(x: string): number { return x.length; }", "function overload"),
     "round": ("export function round(x: number): number { return Math.round(x); }", "Math.round"),
-    "collision": ("export function mergeSort(x: number): number { return _mergeSort(x); }\nfunction _mergeSort(x: number): number { return x; }", "name collision"),
+    "source_collision": ("export function fooBar(x: number): number { return x; }\nexport function foo_bar(x: number): number { return x; }", "name collision"),
     "increment": ("export function take(xs: number[]): number { let i = 0; return xs[i++]; }", "update expression"),
     "dynamic": ("export function keyed(key: string, value: number): object { return {[key]: value}; }", "computed property key"),
     "regex": ("export function match(s: string): boolean { return new RegExp('a', 'u').test(s); }", "RegExp with flags"),
@@ -68,6 +68,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--consumer", required=True, type=Path, help="local ex-workflow Git checkout containing the pinned revision")
     parser.add_argument("--compiler", required=True, type=Path, help="Crabpot binary built from the reviewed compiler source")
+    parser.add_argument("--node-oracle", action="store_true", help="also run the installed, version-checked dependency reference on Node (not Python parity)")
     args = parser.parse_args()
     consumer = args.consumer.resolve()
     compiler = str(args.compiler.resolve())
@@ -111,6 +112,23 @@ def main():
             (work / folder).mkdir()
             (work / folder / "index.ts").write_text(f"export function {folder}(): number {{ return 1; }}", encoding="utf-8")
         evidence["refusals"]["duplicate_stem"] = check_refusal(compiler, work, "duplicate_stem", ["a/index.ts", "b/index.ts"], "not a distinct Python identifier")
+    if args.node_oracle:
+        lock = run(["git", "show", f"{REVISION}:pnpm-lock.yaml"], consumer).stdout
+        expected_versions = {"ex-flow": "1.1.1", "exsorted": "1.2.3"}
+        require(lock == (consumer / "pnpm-lock.yaml").read_bytes(), "consumer lock differs from pin")
+        for package, version in expected_versions.items():
+            installed = json.loads((consumer / "node_modules" / package / "package.json").read_bytes())
+            require(installed["version"] == version, f"wrong installed {package} version")
+        oracle = (FIXTURES / "scheduler-oracle.mjs").read_text(encoding="utf-8")
+        node = run(["node", "--input-type=module", "-e", oracle], consumer).stdout
+        require(node == run(["node", "--input-type=module", "-e", oracle], consumer).stdout, "non-deterministic dependency oracle")
+        evidence["node_only_dependency_reference"] = {
+            "versions": expected_versions,
+            "pnpm_lock_sha256": digest(lock),
+            "fixture_sha256": digest(oracle.encode()),
+            "results": json.loads(node),
+            "scope": "installed package reference only; not authentication or Python parity",
+        }
     evidence["result"] = "PASS bounded slice; NO-GO full closure"
     print(json.dumps(evidence, ensure_ascii=False, indent=2))
 
