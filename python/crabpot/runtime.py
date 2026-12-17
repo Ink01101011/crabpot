@@ -4194,6 +4194,22 @@ def _js_civil(days):
     return year + (month <= 2), month, day
 
 
+def _js_is_date(value) -> bool:
+    """ADLC B3 (#27): `value instanceof Date`. The subset holds a Date only inside the fused forms
+    (`new Date(ms).toISOString()`, `new Date(ms).getUTC<Field>()`), never as a value, and `fromJs`
+    lifts no host value to one, so no value is a Date. `value` is evaluated by the call."""
+    return False
+
+
+def _js_date_method(value, method):
+    """ADLC B3 (#27): `value.getTime()` / `value.toISOString()` of a receiver that is not
+    `new Date(...)`: in JS a Date's method (or whatever the receiver holds under that name). No
+    value of the subset is a Date (`_js_is_date`), so it is outside the subset at run time."""
+    raise TypeError(
+        f"crabpot: .{method}() of {type(value).__name__} is outside the subset (a Date value)"
+    )
+
+
 def _js_date_to_iso(value):
     """`new Date(value).toISOString()` for a number (a boolean or `null` read through ToNumber,
     `undefined` as NaN; a string, which `Date.parse` would read, is outside the subset): TimeClip
