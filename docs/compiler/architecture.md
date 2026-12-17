@@ -480,3 +480,34 @@ closure remains; next is `export *` re-exports.
 Contribution checks: fmt, clippy, full Cargo suite (247 passed, 0
 failed), `npm run check:quick` and the portable probe passed on Python
 3.15.2; the probe's flat generated SHA-256s equal checkpoint 4's.
+
+### B3 checkpoint 6: `export *` re-exports
+
+Checkpoint 5 is merged (#36). Every module's export table is now closed
+over its re-exports among the call's compiled modules
+(`lower::close_re_exports`, ECMAScript `GetExportedNames`): `export *`
+carries every name of its source but `default` and the module's own,
+through chains and cycles; two `export *` of different declarations make
+a name ambiguous (exported by neither) unless an explicit
+`export { a } from` names it. A module can now import a name through
+`export *` or `export { a } from` (J90-3 refused the latter); a class
+imported through a re-export is refused, as its declared fields and Error
+ancestry are keyed by its declaring module. `export * from` is an edge of
+the import graph, so cycles through it import late.
+
+`tests/export_star.rs`: a chain with a shadowing own export, a value and
+an erased type through two levels (`[[100,2],10]`); an explicit
+re-export settling an ambiguous name (`["b",1]`); a cycle of `export *`
+(`["x","y","x"]`); refusals for an ambiguous import, `export * as ns`, a
+source outside the call, and a class through a re-export.
+
+**Measured on the actual mergeSort closure** (exsorted 1.2.3,
+`--package-root src`): `utils/assertion/index.ts` now compiles and
+mergeSort imports `assertArrayInput` through it. What remains:
+arrow-function values and `Number` in `constants/index.ts`, and `Date`
+(`instanceof`, `getTime`, `toISOString`) in `utils/defaultCompareFn.ts`.
+NO-GO for full closure remains.
+
+Contribution checks: fmt, clippy, full Cargo suite (251 passed, 0
+failed), `npm run check:quick` and the portable probe passed on Python
+3.15.2; the probe's generated SHA-256s equal checkpoint 5's.
