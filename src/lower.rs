@@ -1324,6 +1324,8 @@ pub struct Lowerer<'s> {
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
     /// it may hold an update expression whose value is used (`update_expr`).
     stmt_spans: Vec<(Span, bool)>,
+    /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
+    module_init: bool,
     /// J91-1 (#341): per Python name, what the last read of it proved, stamped with `fact_seq`
     /// when it was read. A guarded expansion takes an operand's fact only from a read made while
     /// lowering that very expression (`proven`): every operand it would test is a name read there.
@@ -1570,6 +1572,7 @@ impl<'s> Lowerer<'s> {
             lambda_caps: Vec::new(),
             hot_tmp: 0,
             stmt_spans: Vec::new(),
+            module_init: false,
             name_facts: HashMap::new(),
             fact_seq: 0,
             dict_split_general: None,
@@ -2584,6 +2587,20 @@ impl<'s> Lowerer<'s> {
 
     /// J90-2: refuse a module-level initializer whose Python reads a name imported in a cycle:
     /// it runs while the module is executed, and the cycle may not have bound that name yet.
+    /// ADLC B3 (#27): a module-level initializer, any arrow used as a value inside it (an object
+    /// literal's member, `{ f: (x: number) => ... }`) a module-level `def` written before it.
+    fn module_init_expr(&mut self, init: &Expression<'_>, out: &mut Vec<String>) -> Py {
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+        let saved_init = std::mem::replace(&mut self.module_init, true);
+        let value = self.expr(init);
+        self.module_init = saved_init;
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.extend(pre);
+        value
+    }
+
     fn module_eval_use(&mut self, code: &str, span: Span) {
         let mut hit: Vec<&String> = self
             .cyclic_py
@@ -2671,7 +2688,7 @@ impl<'s> Lowerer<'s> {
                             self.refuse(d.span, "module-level let bound to a function");
                             continue;
                         }
-                        let value = self.expr(init);
+                        let value = self.module_init_expr(init, out);
                         self.module_eval_use(&value.code, d.span);
                         out.push(format!("{name} = {}", value.code));
                     }
@@ -2692,7 +2709,7 @@ impl<'s> Lowerer<'s> {
                             self.module_function(id.name.as_str(), FnSource::Arrow(a), out);
                         }
                         Some(init) => {
-                            let value = self.expr(init);
+                            let value = self.module_init_expr(init, out);
                             self.module_eval_use(&value.code, d.span);
                             out.push(format!("{name} = {}", value.code));
                             // J87: a frozen array keeps what its elements are; any other const
@@ -6620,14 +6637,23 @@ impl<'s> Lowerer<'s> {
                 // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
                 if let Expression::Identifier(id) = strip(&m.object)
                     && id.name == "Number"
-                    && m.property.name == "MAX_SAFE_INTEGER"
+                    && matches!(
+                        m.property.name.as_str(),
+                        "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER"
+                    )
                     && !self.is_local("Number")
                 {
+                    // ADLC B3 (#27): and `Number.MIN_SAFE_INTEGER`.
+                    let value = if m.property.name == "MAX_SAFE_INTEGER" {
+                        "9007199254740991"
+                    } else {
+                        "(-9007199254740991)"
+                    };
                     return Py {
                         is_num: true,
                         is_double: true,
                         pure: true,
-                        ..Py::atom("9007199254740991")
+                        ..Py::atom(value)
                     };
                 }
                 if self.is_process_env(&m.object) {
@@ -12014,7 +12040,9 @@ impl<'s> Lowerer<'s> {
             };
             return self.refuse(a.span, construct);
         }
-        if self.in_callback > 0 || self.scopes.is_empty() {
+        // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
+        // the binding (`module_init`).
+        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
