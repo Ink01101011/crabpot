@@ -284,3 +284,67 @@ requirements, including async/host-specific boundaries; no Python replacement
 is introduced. B3 remains open until the actual minimum reachable
 cross-repository closure and negative scheduler cases are verified.
 Do not unblock B4, F1, F2 or integration/release on this checkpoint alone.
+
+### B3 checkpoint 2: typed implementation naming and downstream Node oracle
+
+Checkpoint 1 is merged. The generic collision from A3 is now resolved on
+the experimental branch: distinct module functions such as `rank` and
+`_rank` may require typed bodies with the same preferred generated name.
+Reserve all real module bindings first, allocate wrapped implementation
+names in a deterministic order, and choose a private alternative on a
+collision. The public entry and actual source bindings keep their names;
+genuine source-name folding collisions still fail closed. No consumer
+name, algorithm, adapter or public compiler interface is changed.
+
+The regression in `tests/typed_name_collision.rs` initially refused the
+public/private pair. After the fix, proven numeric and unproven string
+calls match Node, a source binding occupying the preferred typed name
+keeps its value, and a real source-name collision remains refused.
+The checkpoint 1 probe now exercises that formerly refused construct as
+a positive case; its collision refusal instead checks real source folding.
+
+The original exsorted mergeSort source (A3 SHA-256
+`891eaa19e6d7b2c7e4eb1ab66aafae48df973588e59bb3916085cdfe68ef0c74`)
+was passed unchanged to the checkpoint 1 and checkpoint 2 binaries.
+Both exited 1 with no generated file. The diagnostic at 24:10
+(typed implementation name collision) is gone; unresolved imports and
+postfix update expressions at 41:24 and 43:25 are unchanged.
+The actual algorithm therefore still cannot be emitted.
+
+For an independent Node reference on an ex-workflow checkout with its
+locked dependencies already installed:
+
+```sh
+cargo build --locked
+python3 scripts/check-portable-dependency.py \
+  --consumer ../ex-workflow --compiler target/debug/crabpot --node-oracle
+```
+
+This optional reference invokes the actual installed ex-flow 1.1.1
+and exsorted 1.2.3 public APIs. It checks installed versions and the
+consumer pnpm lock file against the pinned Git revision, executes twice,
+and reports reference values and hashes; it does not authenticate the
+installed package contents or claim Python parity for these packages.
+Observed on Node 26.13.0 (Python 3.15.2 for the existing portable probe):
+
+| Node-only case | Observed reference |
+|---|---|
+| Diamond with equal-priority middle nodes | Batches [A], [C,B], [D]; sequence A,C,B,D |
+| Priority ordering | high,middle,low |
+| Cycle | ExFlowRuntimeError, EXFLOW_CYCLE_DETECTED |
+| Missing dependency | ExFlowRuntimeError, EXFLOW_UNKNOWN_DEPENDENCY |
+| mergeSort and radixSort, equal and negative keys | b,d,a,c; new array, original a,b,c,d |
+| timSort, same input | b,d,a,c; same array mutated |
+
+The existing compiled consumer slice still matches all seven Node cases;
+its generic oracle now includes the typed name pair, with answers 6
+and "a1". Four generated modules plus the shared runtime remain
+deterministic; ten refusal cases continue to emit no partial outputs.
+
+**NO-GO remains:** this checkpoint resolves one generic compiler blocker
+and establishes an independent downstream reference, not a complete
+compiler closure. Next work must address update expressions (including
+evaluation order), source/module mappings, overloads and remaining A3
+diagnostics. Scheduler and sort outputs above must later match generated
+Python for the real canonical source closure, not a manually ported
+algorithm. Keep B3 open and B4/integration gated.
