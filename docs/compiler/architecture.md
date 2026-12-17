@@ -511,3 +511,31 @@ NO-GO for full closure remains.
 Contribution checks: fmt, clippy, full Cargo suite (251 passed, 0
 failed), `npm run check:quick` and the portable probe passed on Python
 3.15.2; the probe's generated SHA-256s equal checkpoint 5's.
+
+### B3 checkpoint 7: arrow values in module-level initializers
+
+Checkpoint 6 is merged (#37). An arrow function used as a value in a
+module-level `const` / `let` initializer (an object literal's member, an
+array element) is now a module-level `def` written before the binding,
+as one inside a function already was (J88-2); it reads module bindings
+when called and may not assign a module-level `let`.
+`Number.MIN_SAFE_INTEGER` joins `MAX_SAFE_INTEGER`. Calling such a member
+as a property (`o.f(x)`) stays refused; exsorted only passes these
+members on as values (`guardRange(range, max, ERROR_MESSAGES.X)`).
+
+`tests/module_arrow_values.rs`: an `ERROR_MESSAGES`-shaped object
+(template arrows, a block arrow reading a module `let` another function
+assigns, the two safe-integer bounds in a template) and an array of
+arrows, imported and called through local bindings, matching Node
+(`["plain","too large (max: 10)",6,7,"between -9007199254740991 and
+9007199254740991",12,"too large (max: 7)"]`); `let f = () => ...` stays
+refused.
+
+**Measured on the actual mergeSort closure** (exsorted 1.2.3,
+`--package-root src`): `constants/index.ts` now compiles. The only
+refusals left are `Date` in `utils/defaultCompareFn.ts` (`instanceof
+Date`, `getTime`, `toISOString`). NO-GO for full closure remains.
+
+Contribution checks: fmt, clippy, full Cargo suite (253 passed, 0
+failed), `npm run check:quick` and the portable probe passed on Python
+3.15.2; the probe's generated SHA-256s equal checkpoint 6's.
