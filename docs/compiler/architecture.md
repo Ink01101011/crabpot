@@ -348,3 +348,65 @@ evaluation order), source/module mappings, overloads and remaining A3
 diagnostics. Scheduler and sort outputs above must later match generated
 Python for the real canonical source closure, not a manually ported
 algorithm. Keep B3 open and B4/integration gated.
+
+### B3 checkpoint 3: update expressions of a local and their facts
+
+Checkpoint 2 is merged. `++` / `--` of a local name is now part of the
+generic subset (`docs/compiler/subset.md`), with no consumer-specific
+condition:
+
+- As a statement (`i++;`), lowered exactly as the existing C-style `for`
+  update (J89-2).
+- As a value (`xs[i++]`, `arr[dest++] = left[leftIndex++]`,
+  `const old = i--`, `return ++i`), lowered to a Python assignment
+  expression evaluated where JS evaluates the update, so the order of
+  effects and exceptions and the old (postfix) or new (prefix) value are
+  kept. A local not proven a number goes through ToNumeric once
+  (`_js_to_numeric`, then `_js_inc` / `_js_dec`); a BigInt still raises the
+  subset's own `TypeError`, which no JS `catch` sees.
+- Fail closed for everything else: a property (`o.n++`, `count[d]++`), a
+  second mention of the name in the same statement (`xs[i] + xs[i++]`,
+  `xs[i] = ys[i++]`), a loop header (`while (xs[i++] > 0)`), a callback, a
+  lambda (the right side of `&&` / `||` / `??`) or a comprehension.
+
+**Compiler defect found and fixed.** On the checkpoint 2 base, the
+existing `for (let i = 2; i > -3; i--)` update kept `i`'s index fact, so a
+guard without `0 <=` read `xs[-1]` as Python's last element where JS
+reads `undefined` (Node `[30,20,10,null,null]`, Python
+`[30,20,10,30,20]`). Every update now binds the new value as a number at
+most (nothing, for a target not proven a number), as an assignment
+does. `tests/update_expression.rs` covers the loop, statement and value
+forms of this regression.
+
+`tests/typed_name_collision.rs` (checkpoint 2) named a test with a word
+the package boundary test forbids; it is renamed, so `tests/boundary.rs`
+passes again.
+
+The original exsorted sources at 1.2.3 (mergeSort SHA-256
+`891eaa19e6d7b2c7e4eb1ab66aafae48df973588e59bb3916085cdfe68ef0c74`,
+timSort `9736cfc32fd9b6045bd3944ba2ca5edbb5b8c45ea656a92df194fc651a5d21ac`)
+were passed unchanged to the checkpoint 3 binary. Both still exit 1 with
+no generated file, but every remaining diagnostic is an unresolved import
+(four each: `CompareFn`, `SortedArray`, `assertArrayInput`,
+`defaultCompareFn`); the update expressions at mergeSort 41:24 / 43:25
+and timSort 195:11 to 202:24 are accepted. radixSort (`count[digit]++`,
+`--count[digit]`) and ex-flow (`frame.next++`) update properties, which
+stay refused, alongside their other A3 blockers.
+
+The portable probe's generic oracle adds a two-pointer merge
+(`[1,2,4,4,4,8,9]`) and a countdown past index 0 (`[30,20,10,null,null]`),
+both equal on Node and generated Python. Its `increment` refusal now
+checks a property update, and `increment_read_twice` a second mention of
+the name: eleven refusal cases, each without partial output. Two runs on
+Python 3.15.2 / Node 26.13.0 gave identical evidence; generated SHA-256:
+`generic.py` `5517e889141042658dd493a320a8be341d2082b6516765bf79b4b2a16069130b`,
+runtime `03c2d10d6ef947f46f952fcf1f52a2a89b5c8f96878c7c6979d10d1006d16452`
+(unchanged). Contribution checks on this branch: fmt, clippy, full Cargo
+suite (239 passed, 0 failed, loopback targets included) and
+`npm run check:quick` passed.
+
+**NO-GO remains:** no module of the real dependency closure is emitted
+yet. Next blocker for both sorts is the multi-module closure itself
+(source module mapping of relative imports and type-only imports), then
+overloads (`keySelector`, `radixSort`), `defaultCompareFn`'s builtins and
+the remaining A3 diagnostics. Keep B3 open and B4/integration gated.

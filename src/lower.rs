@@ -1298,6 +1298,9 @@ pub struct Lowerer<'s> {
     lambda_caps: Vec<(usize, BTreeSet<String>)>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
+    /// it may hold an update expression whose value is used (`update_expr`).
+    stmt_spans: Vec<(Span, bool)>,
     /// J91-1 (#341): per Python name, what the last read of it proved, stamped with `fact_seq`
     /// when it was read. A guarded expansion takes an operand's fact only from a read made while
     /// lowering that very expression (`proven`): every operand it would test is a name read there.
@@ -1543,6 +1546,7 @@ impl<'s> Lowerer<'s> {
             genexp_scopes: Vec::new(),
             lambda_caps: Vec::new(),
             hot_tmp: 0,
+            stmt_spans: Vec::new(),
             name_facts: HashMap::new(),
             fact_seq: 0,
             dict_split_general: None,
@@ -3737,7 +3741,17 @@ impl<'s> Lowerer<'s> {
         let start = out.len();
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        // ADLC B3 (#27): a statement lowered once, its expressions in JS order (no loop header).
+        let updates = matches!(
+            s,
+            Statement::ExpressionStatement(_)
+                | Statement::VariableDeclaration(_)
+                | Statement::ReturnStatement(_)
+                | Statement::ThrowStatement(_)
+        );
+        self.stmt_spans.push((s.span(), updates));
         self.stmt_inner(s, indent, out);
+        self.stmt_spans.pop();
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
         if !pre.is_empty() {
@@ -3766,9 +3780,9 @@ impl<'s> Lowerer<'s> {
                     self.yields += 1;
                     out.push(format!("{p}yield {}", value.code));
                 }
-                Expression::UpdateExpression(u) => {
-                    self.refuse(u.span, "update expression (++/--)");
-                }
+                // ADLC B3 (#27): `i++;` / `++i;` / `i--;` / `--i;`, its value unused: as a C-style
+                // `for` update (J89-2), `i` a local name.
+                Expression::UpdateExpression(u) => self.update_stmt(u, indent, out),
                 other => {
                     self.statement_call = matches!(other, Expression::CallExpression(_));
                     // J90-PF: the call's statement form first; else `expr`'s own (`hot`).
@@ -4270,7 +4284,97 @@ impl<'s> Lowerer<'s> {
                 target.code
             )
         };
+        // ADLC B3 (#27): the binding now holds a number that may leave the binding's former range
+        // (`i--` below an index's 0): bound as any assignment is, so no index fact outlives it
+        // (else a guard dropping `0 <=` read `xs[-1]` as Python's last element). A target not
+        // proven a number may be a BigInt: nothing is known of it.
+        self.bind(
+            id.name.as_str(),
+            if target.is_num {
+                Fact::num()
+            } else {
+                Fact::default()
+            },
+        );
         out.push(format!("{}{} = {code}", pad(indent), target.code));
+    }
+
+    /// ADLC B3 (#27): `i++` / `i--` (the old value) or `++i` / `--i` (the new value) used as a
+    /// value, `i` a local: `((t := i), (i := _js_num(t + 1)))[0]` or `(i := _js_num(i + 1))` when
+    /// `i` is proven a number, else `((t := _js_to_numeric(i)), (i := _js_inc(t)))[0]` (ToNumeric
+    /// once, as JS; a BigInt raises `_js_inc`'s subset error, as `i++;` does) or `(i := _js_inc(i))`.
+    /// Python evaluates the walrus where JS evaluates the update, so the
+    /// order of every effect and exception is kept. Refused unless the innermost statement is an
+    /// expression, declaration, `return` or `throw` statement naming `i` nowhere else (so no other
+    /// read in it can see either value, whatever order the lowering reads operands in), and
+    /// refused inside a lambda, callback or comprehension, where `:=` binds another scope or is a
+    /// SyntaxError. The value is impure, so no expansion reads it twice.
+    fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
+        const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
+            return self.refuse(u.span, REFUSAL);
+        };
+        let name = id.name.as_str();
+        let scoped = self.no_walrus == 0
+            && self.hot_comp == 0
+            && self.in_callback == 0
+            && self.lambda_caps.is_empty()
+            && self.genexp_scopes.is_empty();
+        let alone = match self.stmt_spans.last() {
+            Some((span, true)) => {
+                let text = &self.src[span.start as usize..span.end as usize];
+                word_count(text, name) == 1
+            }
+            _ => false,
+        };
+        if !scoped || !alone {
+            return self.refuse(u.span, REFUSAL);
+        }
+        let target = self.local_target(name, id.span);
+        let plus = u.operator == UpdateOperator::Increment;
+        let i = target.code.clone();
+        if !target.is_num {
+            self.check_carried(name, &target);
+            // `_js_inc` / `_js_dec` returns a number or raises, as in `update_stmt`.
+            self.bind(name, Fact::num());
+            let helper = if plus { "_js_inc" } else { "_js_dec" };
+            let code = if u.prefix {
+                format!("({i} := {helper}({i}))")
+            } else {
+                self.hot_tmp += 1;
+                let t = format!("_js_u{}", self.hot_tmp);
+                format!("(({t} := _js_to_numeric({i})), ({i} := {helper}({t})))[0]")
+            };
+            return Py {
+                code,
+                prec: ATOM,
+                is_num: true,
+                pure: false,
+                ..Py::default()
+            };
+        }
+        // As `update_stmt`: the binding's new value is a number, nothing more.
+        self.bind(name, Fact::num());
+        let op = if plus { "+" } else { "-" };
+        if u.prefix {
+            Py {
+                code: format!("({i} := _js_num({i} {op} 1))"),
+                prec: ATOM,
+                is_num: true,
+                is_double: true,
+                pure: false,
+                ..Py::default()
+            }
+        } else {
+            self.hot_tmp += 1;
+            let t = format!("_js_u{}", self.hot_tmp);
+            Py {
+                code: format!("(({t} := {i}), ({i} := _js_num({t} {op} 1)))[0]"),
+                prec: ATOM,
+                pure: false,
+                ..target
+            }
+        }
     }
 
     /// J87-3: `for (let i = a; test; i -= 1) body` -> `i = a` / `while test:` / body / update. The
@@ -7000,7 +7104,7 @@ impl<'s> Lowerer<'s> {
             Expression::AssignmentExpression(a) => {
                 self.refuse(a.span, "assignment inside an expression")
             }
-            Expression::UpdateExpression(u) => self.refuse(u.span, "update expression (++/--)"),
+            Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
             Expression::SequenceExpression(s) => self.refuse(s.span, "comma operator"),
             Expression::TaggedTemplateExpression(t) => self.refuse(t.span, "tagged template"),
@@ -14642,6 +14746,18 @@ fn split_params(params: &str) -> Vec<&str> {
         out.push(params[from..].trim());
     }
     out
+}
+
+/// ADLC B3 (#27): how many times `name` stands as a whole JS identifier token in `text` (a
+/// string, a comment or a property of that spelling counts too: the test errs toward refusing).
+fn word_count(text: &str, name: &str) -> usize {
+    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(name)
+        .filter(|(at, _)| {
+            !text[..*at].chars().next_back().is_some_and(ident)
+                && !text[at + name.len()..].chars().next().is_some_and(ident)
+        })
+        .count()
 }
 
 /// `word` appears in `line` as a whole identifier.
