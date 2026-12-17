@@ -1,5 +1,7 @@
 //! `crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config crabpot.toml]`
 //! `crabpot <a.ts> <b.ts> ... --out-dir <dir> --runtime-module MODULE [--adapter-module MODULE]`
+//! `[--package-root <dir>]` (ADLC B3, #27): the inputs' directories below `<dir>` become Python
+//! packages under `--out-dir` (`index.ts` its directory's `__init__.py`); see `Options::package_root`.
 //! `crabpot --emit-runtime <runtime.py>` / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
 //!
 //! `--config` names the host file (`host.rs`): the adapter rows, the adapter module, the names the
@@ -13,7 +15,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
+pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
 
 /// The command line, given its arguments (without the program name).
 pub fn run(args: Vec<String>) -> ExitCode {
@@ -27,6 +29,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
     let mut runtime_out: Option<String> = None;
     let mut adapters_out: Option<String> = None;
     let mut config: Option<String> = None;
+    let mut package_root: Option<String> = None;
     let mut options = crate::Options::default();
     let mut i = 0;
     while i < args.len() {
@@ -50,6 +53,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
             "--config" => {
                 config = value(i);
+                i += 1;
+            }
+            "--package-root" => {
+                package_root = value(i);
                 i += 1;
             }
             "--emit-runtime" => {
@@ -103,7 +110,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         }
     }
     let usable = match (&output, &out_dir) {
-        (Some(_), None) => inputs.len() == 1,
+        (Some(_), None) => inputs.len() == 1 && package_root.is_none(),
         (None, Some(_)) => !inputs.is_empty(),
         _ => false,
     };
@@ -119,6 +126,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
         return ExitCode::from(2);
     }
 
+    // The root is spelled as the inputs' paths are printed (`display_path`), so it matches them
+    // whatever directory the compiler runs from.
+    options.package_root = package_root.map(|root| display_path(Path::new(&root)));
     let mut sources = Vec::new();
     for input in &inputs {
         match std::fs::read_to_string(input) {
@@ -138,9 +148,17 @@ pub fn run(args: Vec<String>) -> ExitCode {
             for module in modules {
                 let target = match (&output, &out_dir) {
                     (Some(path), _) => PathBuf::from(path),
-                    (None, Some(dir)) => Path::new(dir).join(format!("{}.py", module.py_module)),
+                    (None, Some(dir)) => Path::new(dir).join(&module.file),
                     (None, None) => unreachable!("checked above"),
                 };
+                // ADLC B3 (#27): a package's directory (no `__init__.py` is written for a
+                // directory without an `index.ts`: Python imports it as a namespace package).
+                if let Some(parent) = target.parent()
+                    && let Err(err) = std::fs::create_dir_all(parent)
+                {
+                    eprintln!("crabpot: cannot create {}: {err}", parent.display());
+                    return ExitCode::from(2);
+                }
                 if let Err(err) = std::fs::write(&target, module.code) {
                     eprintln!("crabpot: cannot write {}: {err}", target.display());
                     return ExitCode::from(2);

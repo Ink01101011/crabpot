@@ -808,6 +808,9 @@ fn returned(ret: Ret, code: String) -> Py {
 pub struct ModuleExports {
     /// The Python module name (the TypeScript file's stem).
     pub py_module: String,
+    /// ADLC B3 (#27): in the package layout, the module's dotted path below the package root
+    /// (`lib.rs`); `None` in the flat layout, where `py_module` is its sibling module's name.
+    pub dotted: Option<Vec<String>>,
     /// ADLC B3 (#27): the type aliases and interfaces the module exports (`exported_type_names`).
     /// An import of one without `type` names no value: TypeScript erases it, as `import type`.
     pub type_names: HashSet<String>,
@@ -908,6 +911,9 @@ pub fn class_bases_in(
 pub struct ModuleCtx {
     /// This module's path, as printed (`src/memory/factfile.ts`).
     pub path: String,
+    /// ADLC B3 (#27): in the package layout, the package this module's relative imports start
+    /// from (its directory's, or its own for an `__init__`); `None` in the flat layout.
+    pub package: Option<Vec<String>>,
     /// Every compiled module, by its normalised `.ts` path.
     pub modules: HashMap<String, ModuleExports>,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
@@ -11055,7 +11061,7 @@ impl<'s> Lowerer<'s> {
                 } else {
                     &mut self.imports
                 };
-                into.entry(format!(".{}", module.py_module))
+                into.entry(module_ref(&self.ctx, &module))
                     .or_default()
                     .insert(entry);
                 self.globals.insert(local.to_string(), py.clone());
@@ -11257,7 +11263,7 @@ impl<'s> Lowerer<'s> {
                 } else {
                     &mut self.imports
                 };
-                into.entry(format!(".{}", module.py_module))
+                into.entry(module_ref(&self.ctx, &module))
                     .or_default()
                     .insert(py.clone());
                 py
@@ -12568,6 +12574,22 @@ pub fn resolve_module(importer: &str, spec: &str, known: &dyn Fn(&str) -> bool) 
         .into_iter()
         .find(|candidate| known(candidate))
         .or(Some(joined))
+}
+
+/// The relative module an import of compiled `target` names from the module `ctx` lowers:
+/// `.<stem>` in the flat layout; ADLC B3 (#27) in the package layout, up from this module's
+/// package to the one both share, then down to the target (`from ....utils.assertion import`,
+/// `from . import` for this package's own `__init__`).
+fn module_ref(ctx: &ModuleCtx, target: &ModuleExports) -> String {
+    let (Some(from), Some(to)) = (&ctx.package, &target.dotted) else {
+        return format!(".{}", target.py_module);
+    };
+    let common = from.iter().zip(to).take_while(|(a, b)| a == b).count();
+    format!(
+        "{}{}",
+        ".".repeat(1 + from.len() - common),
+        to[common..].join(".")
+    )
 }
 
 pub fn resolve_specifier(importer: &str, spec: &str) -> Option<String> {

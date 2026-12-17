@@ -665,8 +665,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   TypeScript resolves it, among the modules of the run only, in TypeScript's order: the path itself,
   then `<path>.ts`, then `<path>/index.ts`. Nothing outside the run is probed: a path that names
   none of the inputs is an import with no compiled module, refused (below) unless an adapter row
-  names it. The flat output naming still applies, so two inputs named `index.ts`, or a file stem
-  that is not a Python identifier (`function-type.ts`), are refused as module names.
+  names it. In the flat layout two inputs named `index.ts`, or a file stem that is not a Python
+  identifier (`function-type.ts`), are refused as module names; the opt-in package layout
+  (`--package-root`, [CLI](cli.md)) maps both to packages and modules instead.
 - ADLC B3 (#27): a type alias or interface a compiled module exports (declared `export type` /
   `export interface`, or named by a local `export { T }`), imported without `type`
   (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
