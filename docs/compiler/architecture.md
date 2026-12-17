@@ -221,3 +221,66 @@ the installed alpha binary's local provenance and executable checksum were
 verified, then the original source probes executed. Run repository
 contribution checks on the experimental branch before opening its PR.
 No feature implementation, publication or release claim is made.
+
+### B3 checkpoint 1: reproducible portable slice (not full closure)
+
+The opt-in `scripts/check-portable-dependency.py` probe reads the two
+ex-workflow source files identified in A3 directly from their pinned Git
+revision, verifies their SHA-256 before compilation, and stages unchanged
+bytes as `src/independence.ts` and `src/frozen.ts`. The test driver imports
+both modules; it does not implement their behavior. The standalone
+`generic.ts` fixture checks generic semantics, not exsorted or ExFlow.
+
+From the Crabpot repository root, with a local ex-workflow clone containing
+the revision from the A3 manifest:
+
+```sh
+cargo build --locked
+python3 scripts/check-portable-dependency.py \
+  --consumer ../ex-workflow --compiler target/debug/crabpot
+```
+
+Node and Python are mandatory; use `CRABPOT_PYTHON` to select the Python
+interpreter. The script has no network dependency and does not modify either
+checkout. It stages the original source and generic fixtures in a temporary
+directory, runs the compiler twice with the same relative source paths and
+`--runtime-module ._crabpot_runtime`, and compares all emitted Python
+module and shared runtime SHA-256 values. The entry drivers are
+`generated.probe.probe` and `generated.generic.oracle`. Node executes
+the same TypeScript drivers directly; Python executes the generated
+modules. Each JSON output is compared byte-for-byte. Source diagnostics
+refer to the staged paths; the source manifest maps them back to the two
+original paths and revision. No arbitrary path remapping/bundling is implied.
+
+Measured locally on macOS arm64, Node 26.13.0, Python 3.15.2,
+Rust 1.100.1, Crabpot 0.1.0 debug build:
+compiler SHA-256
+`6ceab4ac051986c391def8d3fbd63f764889e27682dd912ebce64238f45c0804`
+from the A3 checkout `99c1faf98022bf60cb6fa03911ac54d44c9dd55d`
+(compiler source identical to the candidate release in A3).
+Shared emitted runtime SHA-256
+`03c2d10d6ef947f46f952fcf1f52a2a89b5c8f96878c7c6979d10d1006d16452`.
+The executable hash identifies the binary actually exercised, not a promise of
+byte-identical native builds across machines. The script reports the current
+checkout and binary hash separately; it does not authenticate their relationship.
+
+| Check | Observed result |
+|---|---|
+| Actual dependency slice | 2 unchanged modules plus driver; 7 Node/Python matching validation cases, including undefined/null and Unicode identity |
+| Generic fixture | Stable sort with aliasing: b,d,a,c; TypeError classification; JSON omits undefined; astral character UTF-16 length 2 |
+| Determinism | 4 generated modules and 1 runtime match across two runs |
+| Fail-closed | 10 refusal cases: the 8 syntax/naming repros in A3, unresolved import and duplicate stem; each exits 1, each output directory remains empty even with a valid module in the same invocation |
+| Generic host contracts | Existing compiler adapter tests remain the owner; this slice needs no native adapter |
+
+The probe intentionally treats known refusals as expected inventory evidence:
+if compiler behavior changes, re-evaluate the associated fixture and oracle
+instead of quietly updating a diagnostic. It does not claim a successful
+translation of these semantics or the whole dependency graph.
+
+**Remaining no-go:** no ex-flow scheduler (ties/cycles), exsorted algorithm,
+full module/package namespace, schema or public API closure emitted yet.
+The A3 table owns the remaining generic construct gaps and source preparation
+requirements, including async/host-specific boundaries; no Python replacement
+is introduced. B3 remains open until the actual minimum reachable
+cross-repository closure and negative scheduler cases are verified.
+Do not unblock B4, F1, F2 or integration/release on this checkpoint alone.
