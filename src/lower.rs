@@ -808,6 +808,9 @@ fn returned(ret: Ret, code: String) -> Py {
 pub struct ModuleExports {
     /// The Python module name (the TypeScript file's stem).
     pub py_module: String,
+    /// ADLC B3 (#27): the type aliases and interfaces the module exports (`exported_type_names`).
+    /// An import of one without `type` names no value: TypeScript erases it, as `import type`.
+    pub type_names: HashSet<String>,
     /// Source name -> (Python name, is a class).
     pub names: HashMap<String, (String, bool)>,
     /// J89-4a: the module's generator functions (`function*`), by source name.
@@ -845,6 +848,15 @@ pub type ClassBase = (String, String, Option<(String, String)>);
 /// and where the name is imported from when it is: the resolved module path and the name that
 /// module exports). `lib.rs` closes `ModuleExports::error_classes` over these.
 pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
+    class_bases_in(program, path, &|_| false)
+}
+
+/// ADLC B3 (#27): `class_bases`, an extensionless import resolved among `known` (`resolve_module`).
+pub fn class_bases_in(
+    program: &Program<'_>,
+    path: &str,
+    known: &dyn Fn(&str) -> bool,
+) -> Vec<ClassBase> {
     let mut imported: HashMap<String, (String, String)> = HashMap::new();
     for stmt in &program.body {
         let Statement::ImportDeclaration(i) = stmt else {
@@ -856,7 +868,7 @@ pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
         let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
             continue;
         };
-        let Some(target) = resolve_specifier(path, spec) else {
+        let Some(target) = resolve_module(path, spec, known) else {
             continue;
         };
         for s in specifiers {
@@ -10948,6 +10960,13 @@ impl<'s> Lowerer<'s> {
 // -------------------------------------------------------------------- J86: modules and classes
 
 impl<'s> Lowerer<'s> {
+    /// ADLC B3 (#27): the module `spec` names from this one, extensionless specifiers resolved
+    /// among the modules of the call (`resolve_module`).
+    fn resolve_compiled(&self, spec: &str) -> Option<String> {
+        let modules = &self.ctx.modules;
+        resolve_module(&self.ctx.path, spec, &|m| modules.contains_key(m))
+    }
+
     /// A value import: from a compiled module (`from .<module> import <names>`), or through the
     /// adapter seam (`adapters.rs`). Anything else is refused, naming the import.
     fn import(&mut self, i: &ImportDeclaration<'_>) {
@@ -10963,7 +10982,7 @@ impl<'s> Lowerer<'s> {
             self.refuse(i.span, "side-effect import");
             return;
         };
-        let resolved = resolve_specifier(&self.ctx.path, spec);
+        let resolved = self.resolve_compiled(spec);
         for specifier in specifiers {
             // J88-2: `import * as fs from 'node:fs'`: `fs.name(...)` is that module's adapter row.
             if let ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) = specifier
@@ -10996,6 +11015,10 @@ impl<'s> Lowerer<'s> {
                 .and_then(|path| self.ctx.modules.get(path))
                 .cloned();
             if let Some(module) = compiled {
+                // ADLC B3 (#27): a type the module exports, imported without `type`: erased.
+                if !module.names.contains_key(imported) && module.type_names.contains(imported) {
+                    continue;
+                }
                 let Some((py, is_class)) = module.names.get(imported).cloned() else {
                     let construct = format!(
                         "import of {imported} from {spec}, which that module does not export"
@@ -11156,7 +11179,8 @@ impl<'s> Lowerer<'s> {
         let Some(specifiers) = &i.specifiers else {
             return;
         };
-        let Some(module) = resolve_specifier(&self.ctx.path, spec)
+        let Some(module) = self
+            .resolve_compiled(spec)
             .as_ref()
             .and_then(|path| self.ctx.modules.get(path))
         else {
@@ -11197,7 +11221,7 @@ impl<'s> Lowerer<'s> {
             self.refuse(e.span, "re-export specifier with a lone surrogate");
             return;
         };
-        let resolved = resolve_specifier(&self.ctx.path, spec);
+        let resolved = self.resolve_compiled(spec);
         for specifier in &e.specifiers {
             if specifier.export_kind.is_type() {
                 continue;
@@ -12397,7 +12421,7 @@ pub fn class_keys(
             let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
                 continue;
             };
-            let Some(target) = resolve_specifier(path, spec) else {
+            let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m)) else {
                 continue;
             };
             for specifier in specifiers {
@@ -12477,7 +12501,7 @@ pub fn imported_modules(
             _ => continue,
         };
         if let Some(spec) = source.value.as_str()
-            && let Some(target) = resolve_specifier(path, spec)
+            && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
@@ -12499,7 +12523,7 @@ pub fn compiled_imports(
             && e.specifiers.iter().any(|s| !s.export_kind.is_type())
         {
             if let Some(spec) = e.source.value.as_str()
-                && let Some(target) = resolve_specifier(path, spec)
+                && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
                 && modules.contains_key(&target)
             {
                 out.insert(target);
@@ -12522,13 +12546,28 @@ pub fn compiled_imports(
             continue;
         }
         if let Some(spec) = i.source.value.as_str()
-            && let Some(target) = resolve_specifier(path, spec)
+            && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
         }
     }
     out
+}
+
+/// ADLC B3 (#27): `resolve_specifier`, then, where that names no module of the call, TypeScript's
+/// extensionless lookup among the modules of the call only (`known`), in its order: `<path>.ts`,
+/// then `<path>/index.ts`. A path matching no compiled module stays as `resolve_specifier` gives
+/// it, so the import is refused as before; nothing outside the call is ever probed.
+pub fn resolve_module(importer: &str, spec: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    let joined = resolve_specifier(importer, spec)?;
+    if known(&joined) || spec.starts_with("node:") || joined.ends_with(".ts") {
+        return Some(joined);
+    }
+    [format!("{joined}.ts"), format!("{joined}/index.ts")]
+        .into_iter()
+        .find(|candidate| known(candidate))
+        .or(Some(joined))
 }
 
 pub fn resolve_specifier(importer: &str, spec: &str) -> Option<String> {
@@ -13009,6 +13048,39 @@ pub fn promise_params(
 /// What a module offers the others of its call: its exports, the method names its EXPORTED
 /// classes declare (they reach every module of the call), and the method names its other classes
 /// declare (J89-5a: they dispatch in this module only, as an `ImportedClass` adapter's do).
+/// ADLC B3 (#27): the type aliases and interfaces `program` exports, declared exported or named
+/// by a local `export { T }` / `export type { T }`. A value of the same name is not a type here.
+pub fn exported_type_names(program: &Program<'_>) -> HashSet<String> {
+    let mut declared = HashSet::new();
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let (decl, exported) = match stmt {
+            Statement::ExportDeclaration(e) => (Some(&e.declaration), true),
+            _ => (stmt.as_declaration(), false),
+        };
+        let name = match decl {
+            Some(Declaration::TSTypeAliasDeclaration(a)) => a.id.name.as_str(),
+            Some(Declaration::TSInterfaceDeclaration(i)) => i.id.name.as_str(),
+            _ => continue,
+        };
+        declared.insert(name.to_string());
+        if exported {
+            out.insert(name.to_string());
+        }
+    }
+    for stmt in &program.body {
+        if let Statement::ExportNamedDeclaration(e) = stmt {
+            for specifier in &e.specifiers {
+                let local = specifier.local.name().to_string();
+                if declared.contains(&local) && specifier.exported.name() == local.as_str() {
+                    out.insert(local);
+                }
+            }
+        }
+    }
+    out
+}
+
 pub type ModuleScan = (
     HashMap<String, (String, bool)>,
     HashSet<String>,

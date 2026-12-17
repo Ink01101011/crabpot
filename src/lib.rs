@@ -265,6 +265,7 @@ pub fn compile_modules(
             display_path.to_string(),
             lower::ModuleExports {
                 py_module: stem,
+                type_names: lower::exported_type_names(program),
                 names,
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
@@ -323,7 +324,9 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases(program, display_path),
+                lower::class_bases_in(program, display_path, &|m| {
+                    sources.iter().any(|(path, _)| *path == m)
+                }),
             )
         })
         .collect();
