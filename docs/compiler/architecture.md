@@ -16,3 +16,208 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 The parser is OXC. Only the documented subset is lowered; unsupported syntax is a diagnostic, never a speculative translation. Node is the semantic oracle for the fixtures. No consuming application is needed to build the compiler or run its tests.
 
 The source tree is the development package for 0.1.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
+
+
+## Experimental downstream compatibility audit (ADLC A3, #26)
+
+Status: proposed, 2026-12-17. This is a bounded **no-go for integrated
+ADLC Python distribution today**, not a release gate change or an
+application-specific compiler design. The next compiler research/build task
+is [B3 (#27)](https://github.com/Ink01101011/crabpot/issues/27).
+[ADLC A1](https://github.com/Ink01101011/ex-workflow/issues/59) owns the live
+dependency index and architectural decision. No change to the compiler,
+standalone release, consumer code, artifact or public API is authorized here.
+
+### Reproduction manifest
+
+| Input | Pinned revision / evidence |
+|---|---|
+| ex-workflow 1.4.2 | [`7b26d0bc5f3cea94aecf6f184f2aaadab7eeb7c8`](https://github.com/Ink01101011/ex-workflow/tree/7b26d0bc5f3cea94aecf6f184f2aaadab7eeb7c8). Local A1 checkout has identical src/package/lock diff to that revision; it contains only the ADR append. |
+| ex-flow 1.1.1 | [`5490108745ecc0ce4a084fbd9211f28ede507955`](https://github.com/Ink01101011/ex-flow/tree/5490108745ecc0ce4a084fbd9211f28ede507955), actual Git ref `1.1.1`, verified package version. ex-flow uses exsorted base mergeSort and non-compare radixSort. |
+| exsorted 1.2.3 | [`a32224305b41141693f9c8cbc55a02b53d0534bc`](https://github.com/Ink01101011/exsorted/tree/a32224305b41141693f9c8cbc55a02b53d0534bc), actual Git ref `1.2.3`, verified package version. |
+| npm lock | ex-flow 1.1.1 with exsorted 1.2.3 peer; ex-flow integrity `sha512-GvuNmklNSqFubamGRN3Iy8ixDfdt4d9jyl86erzZSpopy5fR+SFXxnX+UuRyv8qwKQAz2MdMylD3Gbivm3PiOQ==`; exsorted `sha512-ginLKl4mx74j3mnEoIGs0xy3APzRq8+uSWdxTq8HmMoDKbZ2XW1Cp8KSLdPa9MVEJ7taL9e6jqLhHCEmP+3j3A==`. These lock integrities identify registry artifacts, not Git source reproducibility. |
+| Crabpot source contract | [`5513ddc9ea410ca355d15b4a821f4239111a9bba`](https://github.com/Ink01101011/crabpot/tree/5513ddc9ea410ca355d15b4a821f4239111a9bba) release/0.1.0: docs/compiler/{subset,adapters,cli}.md. |
+| Tested compiler executable | Installed npm prerelease `crabpot 0.1.0-alpha.0`, `BUILD-PROVENANCE.json` reports source [`a11e137776dfb7d8e34a4643d769f28b231e6825`](https://github.com/Ink01101011/crabpot/tree/a11e137776dfb7d8e34a4643d769f28b231e6825), version-only difference from candidate above; measured SHA-256 `9ecb7e05cb33864d1d2a6b1f394484e2c82bbcfe1063ecd046d98a055b89fb9b` matches provenance. macOS arm64, rustc 1.100.1 in local build record (not an authenticated attestation). Node 26.13.0, Python 3.15.2 for semantic probes. |
+| Options | For each input `crabpot <original-source-path> -o <fresh-output.py>` (embedded runtime, no host adapters/config, otherwise defaults). Duplicate-stem probe `crabpot a/index.ts b/index.ts --out-dir out`. New output directory per probe; refusals exit 1, no generated target. No assumption of successful cross-module closure when individual imports are absent. |
+
+Bantamkit release 1.0.0 remains a separate gate; existing extraction and
+distribution issues #1/#3/#4/#5/#6/#17 and Bantamkit #337 are reused,
+not re-created. A3 does not require shipment of a second compiler.
+
+### Reachability and portability inventory
+
+Static TypeScript AST traversal from the twelve public ex-workflow package
+entries in tsup.config.ts, plus CLI bin, follows relative imports/re-exports
+(including type-only edges) and counts unique source modules per entry.
+This is a conservative source reachability inventory, not a bundler's
+runtime tree-shaking manifest.
+
+| Entry | Reachable local files | Bare specifiers / boundary |
+|---|---:|---|
+| root | 30 | ex-flow |
+| types | 3 | none; type-only metadata |
+| scrum | 27 | ex-flow, exsorted |
+| kanban | 32 | ex-flow, exsorted |
+| waterfall | 36 | ex-flow, exsorted |
+| investigation | 31 | ex-flow |
+| experimentation | 30 | ex-flow |
+| schema | 8 | none; generated schema/validator |
+| registry | 78 | ex-flow, exsorted |
+| policies | 30 | ex-flow |
+| adapters | 11 | node:crypto, node:fs/promises, node:path |
+| cli | 95 | ex-flow, exsorted and three Node builtins |
+| CLI bin | 95 | same as CLI |
+
+Union = **102 local source modules**; duplicate stems: index (10), types
+(2), state (3), registry (3), record (3), policies (2), rules (6),
+ceremonies (5), config (5), metrics (4), roles (5), stages (5).
+The compiler emits one Python module per input stem, so a flat entire-source
+build cannot work without an explicit generic module identity/layout plan.
+A root-level generated `types.py` also shadows the Python stdlib `types`
+module; a package-relative generated layout/import namespace is required,
+not a change to domain logic.
+
+The ex-workflow pure core/common/interface/methodology code is the portable
+candidate. The actual direct dependency edges are
+`src/core/planner.ts -> ex-flow` (ExFlow, ExFlowRuntimeError, options);
+`src/methodologies/kanban/{metrics,board,reports,index}.ts`,
+`waterfall/traceability.ts`, `scrum/ceremonies.ts -> exsorted` (timSort).
+ex-flow's `src/core/exFlow.ts` reaches mergeSort from exsorted/base and
+radixSort from exsorted/non-compare, preset config, constants, errors and
+types. Inspecting the pinned exsorted roots: index -> sorted/types/utils;
+standard exports tim/gnome/shell/intro/block; the needed timSort, mergeSort
+and radixSort use comparator/key-selector, assertions and key-cache helpers.
+Full export-star breadth is not needed for this closure; retain only the
+source reachable from actual consumed public functions with explicit
+traceable package/module mapping. React is not an imported entrypoint.
+
+| Construct / semantic requirement | Observed source or boundary | Required treatment |
+|---|---|---|
+| Type erasure, overloads and module forms | ex-workflow core/planner/budget overloads; ex-flow default exports/imports, renamed re-exports and inferred type imports; exsorted export-star and radix/keyGetter overloads | Generic lowering/tooling or behavior-preserving source refactor; do not flatten independent exports without a namespace map. |
+| Collections, ordering, identity, callbacks | independence Set/order, frozen own keys/undefined; ExFlow maps, batch ties, comparator closure, resource/fairness, numeric radix keys; timSort stable in-place vs merge/radix new-array semantics | Exact shared semantic fixtures, preserve stable order/aliasing, JS identity/undefined vs null and key order; never replace scheduler or sort algorithm with handwritten Python domain code. |
+| JSON/schema, regex, numeric behavior, errors | WorkflowError payload/throw, `assertId` pattern and reserved names; schema validator optional chain and flagged RegExp; Math.round, Object.values, computed keys, ++/-- | Preserve error code/fix and rejection order, Unicode/regex semantics, JS rounding and edge values; explicit generic support or refactor with TS equivalence tests. |
+| Host/time/platform | Node filesystem/crypto/path only in outer adapters/CLI; core nowOf and planner Date.parse; exsorted default comparator Date semantics; ex-flow structuredClone | Inject clock, workspace and transport ports; use native adapters only for true platform services with specified semantics. Generic date/clone operations require conformance or explicit rejection; not an excuse for a second domain engine. |
+| Async | CLI/adapters use promises, async fs and host lifecycle, not core dispatch; alpha subset has documented erasure/configured mixed mode | Do not erase async at the host boundary without observing cancellation/errors/order, keep host-specific I/O out of pure slice. #6 controls async semantics. |
+| Public surface | source export/re-export names, JSON schemas, CLI and error types | Native packaging/shim may map snake_case to public API equivalently; no implicit compatibility claim. Dedicated Python namespace, schema and API surface parity tests. |
+
+### Measured compiler probes and results
+
+Original source passed unchanged to the installed compiler. The dependency
+files below were fetched at the pinned commits and staged locally with
+their original bytes/paths. SHA-256, exit status and representative
+diagnostics (line:column from that input) are recorded below. Import
+diagnostics in single-module probes are **unresolved closure**, not proof
+that a specific named import would fail with a correct multi-module build.
+Non-import diagnostics establish blockers independently.
+
+| Module (repo-relative) | SHA-256 | Exit / evidence |
+|---|---|---|
+| ex-workflow src/common/independence.ts | `9b80043dae3dd44d0919c50ff5454c94a3d34295ae388519e532de35cb41f9f7` | 0; generated independence_conflicts, parity below |
+| ex-workflow src/common/frozen.ts | `b6951cae2e7d43627fb3310945a81dca44f6137316eb76f16886ae4895638a4f` | 0; generated frozen_changes, parity below |
+| ex-workflow src/core/types.ts | `f2e04c5b3d1c23c19c7d17cb843c9e42219d4892562ef60e82797424a2500d81` | 0; type-only emit is not runtime proof; flat Python name shadows stdlib |
+| ex-workflow src/core/budget.ts | `0e68d907d29adb622a12c88aa823edc3b74fcc5df4c7750a40cf511eb45e2c76` | 1; 37:8 and 43:8 unsupported function overload signature; 72:10 unsupported builtin call Math.round |
+| ex-workflow src/core/errors.ts | `e326a6f93ebf69bce1a875580f2834effcf79158edff78f1ad38acc846a479ed` | 1; 14:3 unsupported constructor in a class that extends Error whose first statement is not super(...); 16:5 unsupported super(...) anywhere but as the first statement of a constructor |
+| ex-workflow src/core/planner.ts | `9a4d6547ca4c144a7e2b382e659f1741b59ad3b209dbd853dbae5398fa68db18` | 1; 1:10 unsupported import of ExFlow from ex-flow: no compiled module and no declared adapter; 22:8 overload; 96:19 unsupported builtin call Object.values; 132:51 unsupported builtin call Date.parse; 173:15 unsupported builtin method .candidates; 334:31 unsupported computed property key |
+| ex-workflow src/schema/validate.ts | `ca173f9330fc9b33aa2c51b25ae907f9cedc7a9148bfe003f47cfe16196d06e8` | 1; 1:10 unresolved fail import; 70:17 unsupported optional chaining other than one member read; 132:42 unsupported new RegExp with flags |
+| ex-workflow src/index.ts | `d841326e53085078d369bc26c2e7d8b03050f7b4b1f70e3e2dfb2959b5191b61` | 1; 2:1 unsupported export *; unresolved re-exports |
+| ex-flow src/core/exFlow.ts | `7932beb584d17a4e794b52c5a2e281633c04acea50e73c12c4d5b0f3c6d7f524` | 1; 1:10/2:10 unresolved sort imports; 5:8 unsupported default or namespace import; 172:60 unsupported function defined inside a loop; 373:23 unsupported builtin method .tieBreaker; 386:14 unsupported builtin method .localeCompare; 682:44 unsupported update expression (++/--); 723:5 unsupported compound assignment to a property of anything but a local; 737:14 unsupported builtin call globalThis.structuredClone; 758:1 unsupported export default |
+| ex-flow src/core/presets.ts | `50cf2ebd8821a06dba5338030059e7ad361dacabd524a1a622fdd0540f69f3ad` | 1; 1:10/32/47/65 unresolved type imports; classify module/type preprocessing, no claim of independent syntax refusal |
+| ex-flow src/errors/exFlowRuntimeError.ts | `e5fd8df1f2e262a629e3aa820774fd0180aabc80ac80d1328597f015cb0d3fdc` | 1; 16:1 unsupported export default; unresolved imports |
+| ex-flow src/index.ts | `ae07570f0952933a4f1b50b9bb46a491260c322e282e895a1249db64b80d968b` | 1; 5:10 unsupported renamed re-export: default as ExFlow; 6:10, 10:10 same shape |
+| exsorted src/index.ts | `94ca7dcd126741421e42dca43efa74dc803dc3262f0e92efd0c32f90d40bc068` | 1; 1:1, 2:1, 3:1 unsupported export * |
+| exsorted src/sorted/base/merge/mergeSort.ts | `891eaa19e6d7b2c7e4eb1ab66aafae48df973588e59bb3916085cdfe68ef0c74` | 1; 24:10 unsupported name collision (mergeSort (its typed body) and _mergeSort (its typed body) both lower to _merge_sort__typed); 41:24,43:25 unsupported update expression (++/--) |
+| exsorted src/sorted/non-compare/radix/radixSort.ts | `32070ad5fa7b52edb54ca1a4647c1f28805e234560e3424038667e35c25fb410` | 1; 8:8,9:8 overload; 43:17 unsupported builtin method .fill; 44:18,45:22 unsupported new Array; 49:5,58:22 update expression |
+| exsorted src/sorted/standard/tim/timSort.ts | `9736cfc32fd9b6045bd3944ba2ca5edbb8c45ea656a92df194fc651a5d21ac` | 1; 195:11,195:26,197:11,197:25,202:9,202:24 unsupported update expression (++/--) (plus unresolved imports) |
+| exsorted src/utils/defaultCompareFn.ts | `e80a419d0f817b18c452827d05ebfa8d3cbe333fff808ac1366ae6f8fc7f61ed` | 1; 26:7 unsupported instanceof anything but a compiled or Error class; 27:19 unsupported builtin method .getTime; 79:19 unsupported builtin method .toISOString |
+| exsorted src/utils/keySelector.ts | `641f697edd3bb948f4c70c140278eed1e2f71f39f95c416a7d1493451c047261` | 1; 5:8,6:8 unsupported function overload signature |
+
+**Result: 3 of 18 source modules emitted; 15 refused.** The type-only emit
+does not imply runtime parity. For the two genuine pure slices, compiled
+Python executed in an isolated module path; Node oracle was the original
+ex-workflow 1.4.2 dist. Captured normalized results exactly equal (5 cases):
+
+| Case | Both TS and generated Python |
+|---|---|
+| independence ordered/deduped/case-sensitive conflict, verifiers A,B,A,a and workers A,a | ["A","a"] |
+| independent verifier B vs worker A | [] |
+| frozen values a="1", b=2 vs a="1", b=3 | ["b"] |
+| absent supplied record (JS undefined / runtime _JS_UNDEFINED) | ["a","b"] |
+| explicit keys [b,a], supplied a changed | ["a"] |
+
+Independent generated source SHA-256
+`39a9d9364d856d68a30730fa77ec33ec86f10b78c9ed2559d19453be1c1dac73`;
+frozen generated `df9a15fd2d71c5bf7c7e64bc58255fd136e1f146c8a4b37a63a14b4887f28d62`.
+Initial combined output directory imported generated types.py instead of
+stdlib types and Python raised ImportError for MappingProxyType; isolating
+the two tested modules resolved it, which establishes a packaging hazard
+rather than a semantic failure of either function. No full DAG path emitted,
+so no DAG runtime parity claim. The minimal duplicate-stem test below
+proves the flat-module limitation without relying on the entire app.
+
+### Generic minimal repros, classification and B3 handoff
+
+Each snippet is source to a fresh file and `crabpot <file.ts> -o <file.py>`;
+these are generic reproduction inputs, not committed modifications or
+application-specific compiler conditions. Each observed refusal exited 1.
+
+| Reproduction source / input | Exact diagnostic summary | Classification / required expected behavior |
+|---|---|---|
+| `export function size(x: string): number; export function size(x: string): number { return x.length; }` (signature and body on separate lines) | overload.ts:1:8 unsupported function overload signature | Generic support/type erasure or consumer refactor retaining public overload types, behavior equivalence. |
+| `export function round(x: number): number { return Math.round(x); }` | math.ts:1:51 unsupported builtin call Math.round | Generic builtin gap; preserve JS ties toward +∞, negative zero; do not substitute Python round. |
+| `export function mergeSort(x: number): number { return _mergeSort(x); }` newline `function _mergeSort(x: number): number { return x; }` | collision.ts:2:10 unsupported name collision ... both lower to _merge_sort__typed | Generic proven naming collision/unsupported; compiler should generate unique deterministic names or explicit consumer rename while preserving public aliases. |
+| `export function take(xs: number[]): number { let i = 0; return xs[i++]; }` | increment.ts:1:67 unsupported update expression (++/--) | Generic subset limitation or TS refactor preserving evaluation order/old value. |
+| `export function keyed(key: string, value: number): object { return {[key]: value}; }` | dynamic.ts:1:69 unsupported computed property key | Generic object semantics or equivalent TS refactor, including reserved keys. |
+| `export function match(s: string): boolean { return new RegExp('a', 'u').test(s); }` | reg.ts:1:52 unsupported new RegExp with flags | Generic flag support or explicitly scoped consumer refactor with Unicode tests. |
+| `export function first(xs: number[][]): number[] \| undefined { return xs[0]?.filter(x=>x>0); }` | optional.ts:1:70 unsupported optional chaining other than one member read | Generic optional-call lowering or refactor preserving undefined and short circuit. |
+| `export class CustomError extends Error { constructor(message: string) { if (!message) throw new Error('empty'); super(message); } }` | constructor.ts:1:42 unsupported constructor in a class that extends Error whose first statement is not super(...); 1:113 unsupported super(...) anywhere but as first statement | Consumer refactor only with error-order/observable semantics test, or generic compiler support. |
+| a/index.ts exports one() → 1, b/index.ts exports two() → 2; invoke both with --out-dir out | b/index.ts:1:1 unsupported module name: index is not a distinct Python identifier | Generic package/namespace tooling, no ambiguous output; package-qualified identity required, collision refusal is correct. |
+
+Additional confirmed categories: ex-flow default/renamed re-exports and
+exsorted export-star are documented non-goals of current subset, not
+surprise compiler bugs. Resolve via generic source-module preparation
+with export/alias maps or approved equivalent consumer refactors.
+Non-import capability gaps (Object.values, Date.parse, callback members,
+closures inside loops, compound assignments, structuredClone, localeCompare,
+Date comparator, new Array/fill) require independently measured generic
+fixtures; decide support versus source refactor based on scope. Node fs,
+crypto, path, system time and actual execution use native adapter contracts
+only. A hand-written Python ExFlow or sorting substitute would duplicate
+business behavior and is rejected. Unsupported source should continue to
+fail closed, not emit best-effort code.
+
+### Decision
+
+**GO** for bounded B3 generic source-closure and adapter research using the
+above existing compiler issues and regression seeds. **NO-GO** for consuming
+Crabpot as a proven compiler of the full ADLC workflow closure or publishing
+Python artifacts now. Prefer source packages pinned to immutable source
+revisions, explicit actual-reachable imports, package-qualified output
+and verified shared runtime helper (one version/hash), over opaque external
+domain adapters or compiling minified npm JS. A generic package bundling
+or TS preprocessing stage must preserve TS semantics and provide source
+diagnostics/mapping, with independently testable Node oracle; do not rewrite
+business rules into Python. If consumer source simplifications prove
+necessary, review them in the owning repository after identifying exact
+probes; no dependency repo change in A3. Any new public dependency/package
+layout requires owner approval.
+
+MIT license texts were checked for ex-flow and exsorted at pinned refs;
+Crabpot and ex-workflow are MIT. Preserve source copyright/license notices
+and compiler/runtime third-party notices with generated distribution;
+record source manifest, locked dependency integrity, generated helper
+version and SHA, compiler provenance and native target. Verify #4 runtime
+helper packaging and #5 pinned consumption when required; #6 async
+boundaries and #17 release/import gates remain separate. Current evidence
+is macOS arm64 only, not a registry/cross-platform certification.
+
+B3 must close the actual graph compilation proof with source hashes,
+module maps, generic fixtures, stable sort/aliasing, errors, DAG order,
+cycle/refusal, budget, role/evidence checks and supported Node/Python
+targets. Fail closed on missing construct, unmapped import or divergence.
+F1 later tests final application artifacts after integration. This audit
+did not execute the entire compiler test suite: the local Crabpot Git
+checkout is main skeleton and lacks the pinned release source commit;
+the installed alpha binary's local provenance and executable checksum were
+verified, then the original source probes executed. Run repository
+contribution checks on the experimental branch before opening its PR.
+No feature implementation, publication or release claim is made.
