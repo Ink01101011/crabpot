@@ -611,6 +611,9 @@ def _js_put(obj, key, value):
                 return
             raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
         raise TypeError("crabpot: a property write on an array is outside the subset")
+    if type(obj) is _JS_HOLEY_CLASS:
+        _js_put_holey(obj, key, value)
+        return
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key.startswith("_") or key in _JS_OBJECT_PROTO_NAMES:
@@ -1268,6 +1271,8 @@ def _js_m_test(receiver, text):
 def _js_array(method, receiver):
     if not isinstance(receiver, list):
         raise _js_outside(method, receiver)
+    if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes and method not in _JS_HOLE_BLIND:
+        raise _js_holes_outside(f".{method}()")
     return receiver
 
 
@@ -1341,6 +1346,10 @@ def _js_m_flatMap(receiver, callback):
         if index < len(items):
             value = callback(items[index], index, items)
             if type(value) is list:
+                out.extend(value)
+            elif type(value) is _JS_HOLEY_CLASS:
+                # ADLC B3 (#27): flattening skips a hole, so one with holes left is refused.
+                _js_no_holes(".flatMap()", value)
                 out.extend(value)
             else:
                 out.append(value)
@@ -1714,6 +1723,7 @@ def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_index_of(receiver, search, position)
     if isinstance(receiver, list):
+        _js_no_holes(".indexOf()", receiver)
         length = len(receiver)
         start = _js_to_integer(position)
         if start == _js_math.inf:
@@ -3091,6 +3101,9 @@ def _js_own_property_names(value):
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
+        if type(value) is _JS_HOLEY_CLASS and value._js_holes:
+            # ADLC B3 (#27): a hole is no own property.
+            return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
         return [str(index) for index in range(len(value))]
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
@@ -3159,7 +3172,7 @@ def _js_object_has_own(obj, key):
         if key == "length":
             return True
         index = _js_index_key(key)
-        return index is not None and index < _js_len(obj)
+        return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
@@ -3219,7 +3232,7 @@ def _js_in(key, obj):
     if isinstance(obj, list):
         index = _js_index_key(key)
         if index is not None:
-            return 0 <= index < len(obj)
+            return 0 <= index < len(obj) and not _js_is_hole(obj, index)
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
@@ -3529,6 +3542,7 @@ def _js_py_value(value):
             return int(value)
         return value
     if isinstance(value, list):
+        _js_no_holes("lifting an array", value)
         return [_js_py_value(item) for item in value]
     if isinstance(value, dict):
         return {key: _js_py_value(item) for key, item in value.items()}
@@ -3752,6 +3766,7 @@ def _js_m_keys(receiver):
     if isinstance(receiver, _JsSet):
         return list(receiver)
     if isinstance(receiver, list):
+        _js_no_holes(".lastIndexOf()", receiver)
         return list(range(len(receiver)))
     raise _js_outside("keys", receiver)
 
@@ -3947,7 +3962,8 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))"
         )
     out = []
-    if type(items) is list:
+    if type(items) is list or type(items) is _JS_HOLEY_CLASS:
+        # ADLC B3 (#27): a hole reads as `undefined`, which its slot holds.
         index = 0
         while index < len(items):
             value = items[index]
@@ -4560,6 +4576,80 @@ def _js_array_filled(length, value):
             raise _JsRangeError("Invalid array length")
         return [value] * int(length)
     return [value]
+
+
+@_mypyc_attr(native_class=False)
+class _JsHoleyArray(list):
+    """ADLC B3 (#27): what `new Array(n)` makes: `n` slots, each a hole until written. A hole's
+    slot holds `_JS_UNDEFINED`, so whatever reads it as JS reads a hole (an index, a for-of, a
+    spread, `join`, JSON) answers as JS does. `_js_holes` counts the holes left and `_js_hole_at`
+    marks them (1: a hole). What tells a hole from `undefined` (forEach, map, filter, reduce,
+    some, every, indexOf, sort, slice, reverse, splice, ...) raises outside the subset while any
+    hole is left; `Object.keys`, `in` and `Object.hasOwn` leave a hole out, as JS does. With none
+    left it is an array like any other. Only `_js_put` writes a slot (the generated code's own
+    writes test `type(xs) is list`), and no write makes a hole, so the count only goes down."""
+
+    __slots__ = ("_js_holes", "_js_hole_at")
+
+
+_JS_HOLEY_CLASS: type = _JsHoleyArray
+
+# ADLC B3 (#27): the `_js_array` methods that answer the same for a hole as for `undefined`
+# (`push` appends past every hole).
+_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "join"})
+
+
+def _js_array_holey(length):
+    """ADLC B3 (#27): `new Array(n)` / `Array(n)`: a number `n` is an array length (a whole number
+    in [0, 2**32 - 1], else Node's RangeError) and gives `n` holes; any other `n` is the
+    one-element array `[n]`."""
+    if _js_is_number(length):
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        n = int(length)
+        out = _JsHoleyArray([_JS_UNDEFINED] * n)
+        out._js_holes = n
+        out._js_hole_at = bytearray(b"\x01") * n
+        return out
+    return [length]
+
+
+def _js_is_hole(obj, index):
+    """ADLC B3 (#27): whether index `index` of the array `obj` is a hole."""
+    if type(obj) is not _JS_HOLEY_CLASS or not obj._js_holes:
+        return False
+    marks = obj._js_hole_at
+    return 0 <= index < len(marks) and index < len(obj) and marks[index] == 1
+
+
+def _js_holes_outside(what):
+    return TypeError(f"crabpot: {what} on an array with holes is outside the subset")
+
+
+def _js_no_holes(what, value):
+    """ADLC B3 (#27): refuses `value`, an array with a hole left, where a hole and `undefined`
+    answer differently."""
+    if type(value) is _JS_HOLEY_CLASS and value._js_holes:
+        raise _js_holes_outside(what)
+
+
+def _js_put_holey(obj, key, value):
+    """ADLC B3 (#27): `xs[i] = value` on an array `new Array(n)` made: as `_js_put` writes a list
+    (an index within it or exactly its length), the slot no longer a hole."""
+    index = _js_index_key(key)
+    if index is None or _js_str(index) != _js_str(key) or not -1 < index < 2**32 - 1:
+        raise TypeError("crabpot: a property write on an array is outside the subset")
+    if index < len(obj):
+        obj[index] = value
+        marks = obj._js_hole_at
+        if obj._js_holes and index < len(marks) and marks[index] == 1:
+            marks[index] = 0
+            obj._js_holes -= 1
+        return
+    if index == len(obj):
+        obj.append(value)
+        return
+    raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
 
 
 def _js_update_at(obj, key, delta, prefix):
