@@ -75,3 +75,25 @@ print("ok")
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// `.length` and `[0]` of a `keys()` / `values()` iterator are refused with a crabpot message at
+/// run time (JS answers `undefined`), not a bare Python `TypeError`.
+#[test]
+fn length_and_index_of_an_iterator_are_labelled_refusals() {
+    for (name, body) in [
+        ("len", "String((it as any).length)"),
+        ("idx", "String((it as any)[0])"),
+    ] {
+        let source = format!(
+            "export function probe(): string {{\n  const m = new Map<number, number>([[1, 2]]);\n  const it = m.values();\n  return {body};\n}}\n"
+        );
+        let module = format!("x6i{name}");
+        let path = format!("src/{module}.ts");
+        let err = b3_support::try_run(&module, &[(path.as_str(), &source)], &module)
+            .expect_err("an iterator's length or index is refused");
+        assert!(
+            err.contains("crabpot:") && err.contains("outside the subset"),
+            "{err}"
+        );
+    }
+}

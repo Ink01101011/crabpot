@@ -13074,6 +13074,10 @@ impl<'s> Lowerer<'s> {
                     for param in &m.value.params.items {
                         found.extend(param.decorators.iter().map(|d| d.span));
                     }
+                    // oxc keeps a rest parameter's decorators on `params.rest`, not in `items`.
+                    if let Some(rest) = &m.value.params.rest {
+                        found.extend(rest.decorators.iter().map(|d| d.span));
+                    }
                 }
                 ClassElement::PropertyDefinition(p) => {
                     found.extend(p.decorators.iter().map(|d| d.span));

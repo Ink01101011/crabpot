@@ -4,7 +4,7 @@ mod b3_support;
 
 #[test]
 fn every_decorator_position_is_refused_naming_the_decorator() {
-    let cases: [(&str, &str); 14] = [
+    let cases: [(&str, &str); 17] = [
         ("@dec class A { x = 1; }", "decorator @dec"),
         (
             "class A { @dec m(): number { return 1; } }",
@@ -37,6 +37,15 @@ fn every_decorator_position_is_refused_naming_the_decorator() {
         (
             "class A { m(a: number, @dec() p: number): number { return p; } }",
             "decorator @dec()",
+        ),
+        ("class A { m(@dec ...x: number[]) {} }", "decorator @dec"),
+        (
+            "class A { constructor(@dec ...x: number[]) {} }",
+            "decorator @dec",
+        ),
+        (
+            "class A { static m(@dec ...x: number[]) {} }",
+            "decorator @dec",
         ),
         ("export @dec class A {}", "decorator @dec"),
         ("@dec export class A {}", "decorator @dec"),

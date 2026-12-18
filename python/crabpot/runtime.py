@@ -1648,9 +1648,9 @@ def _js_m_entries(receiver):
     if isinstance(receiver, list):
         return [[index, item] for index, item in enumerate(receiver)]
     if isinstance(receiver, _JsMap):
-        return iter(receiver)
+        return _JsLiveIter(iter(receiver))
     if isinstance(receiver, _JsSet):
-        return ([item, item] for item, _ in _js_live_walk(receiver))
+        return _JsLiveIter(([item, item] for item, _ in _js_live_walk(receiver)))
     raise _js_outside("entries", receiver)
 
 
@@ -3637,6 +3637,33 @@ def _js_destructure_param(value, count, after_object):
 
 
 _JS_GENERATOR_TYPE: type = type(_x for _x in ())
+
+
+class _JsLiveIter:
+    """ADLC B3 (#27), X6F1: what `m.keys()`, `.values()` and `.entries()` of a Map or Set answer: the
+    live walk, iterated once by a loop, a spread or `Array.from`. The compiler may type the call a
+    list, so `.length` and `[i]` reach `len()` and `[]` here: they raise the subset's refusal, as
+    every other use of an iterator object does (JS answers `undefined` for both)."""
+
+    __slots__ = ("_walk",)
+
+    def __init__(self, walk):
+        self._walk = walk
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._walk)
+
+    def __len__(self):
+        raise TypeError("crabpot: .length of a Map or Set iterator is outside the subset")
+
+    def __getitem__(self, index):
+        raise TypeError("crabpot: indexing a Map or Set iterator is outside the subset")
+
+
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
 # the answer depends on the stack, so a run-time refusal.
@@ -3649,7 +3676,7 @@ def _js_spread_args(value, text, last):
     items, a generator's yields. Anything else is V8's TypeError, worded with the source text `text`
     of the spread when it is the `last` argument (None when the subset does not model how V8
     prints it: a run-time refusal), and by the value's kind otherwise."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         items = list(value)
         if len(items) > _JS_SPREAD_ARGS_MAX:
             raise TypeError("crabpot: spreading this many arguments is outside the subset")
@@ -3704,7 +3731,7 @@ def _js_iterable(value):
     `Object.fromEntries(value)`, `Promise.all(value)`): an array, a string, a Map, a Set, a
     generator or any other Python iterable is its own iteration; a plain object (its keys are not
     items), a number, a boolean, a BigInt, a function, `null` and `undefined` are V8's TypeError."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return value
     _js_not_iterable(value)
     if hasattr(value, "__iter__"):
@@ -3729,7 +3756,7 @@ def _js_spread_list(value, text, call):
     their number. What does not iterate is V8's TypeError, `<text> is not iterable` (for a `call`
     operand, `<callee> is not a function or its return value is not iterable`); `text` None (an
     operand V8 prints in a form the subset does not model) is a run-time refusal."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return list(value)
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
@@ -4479,9 +4506,9 @@ def _js_m_values(receiver):
     values, a Set's items or an array's elements, in order. A Map's or a Set's are walked live as
     the loop runs (ADLC B3 (#27), X6); an array's are a fresh list."""
     if isinstance(receiver, _JsMap):
-        return (value for _, value in _js_live_walk(receiver))
+        return _JsLiveIter((value for _, value in _js_live_walk(receiver)))
     if isinstance(receiver, _JsSet):
-        return (item for item, _ in _js_live_walk(receiver))
+        return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
         return list(receiver)
     raise _js_outside("values", receiver)
@@ -4492,9 +4519,9 @@ def _js_m_keys(receiver):
     indexes, in order: a Map's or a Set's walked live (ADLC B3 (#27), X6), an array's indexes a
     fresh list."""
     if isinstance(receiver, _JsMap):
-        return (key for key, _ in _js_live_walk(receiver))
+        return _JsLiveIter((key for key, _ in _js_live_walk(receiver)))
     if isinstance(receiver, _JsSet):
-        return (item for item, _ in _js_live_walk(receiver))
+        return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
         _js_no_holes(".lastIndexOf()", receiver)
         return list(range(len(receiver)))
@@ -4771,7 +4798,7 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if isinstance(items, (str, _JsSet, _JsMap, _JS_GENERATOR_TYPE)):
+    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)):
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
         return out
