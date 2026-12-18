@@ -288,7 +288,76 @@ def do_compile(args, checkouts, scratch):
 DRIVER = ROOT / "tests/fixtures/b3_closure/driver.ts"
 HOOKS = ROOT / "tests/fixtures/b3_closure/node-hooks.mjs"
 DRIVER_TARGET = "src/b3_driver.ts"
-SCENARIO = re.compile(r'lines\.push\(line\("([^"]+)"')
+SCENARIO = re.compile(r'^\s*lines\.push\(line\("([^"]+)"', re.M)
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+# The parity scenarios, in order, pinned: a driver.ts that lists fewer, more, other or reordered scenarios fails, so a
+# shortened driver cannot give a PASS. An intended change to the scenarios updates this pin (and FAMILY_COUNTS) in the
+# same commit as driver.ts.
+PARITY_SCENARIOS = (
+    "a.priority-descending",
+    "a.priority-ascending",
+    "a.deadline-earliest",
+    "a.deadline-latest",
+    "a.weight-higher",
+    "a.weight-lower",
+    "a.deadline-then-weight",
+    "a.custom-tie-breaker",
+    "a.fallback-insertion",
+    "a.fallback-id-asc",
+    "a.fallback-id-desc",
+    "a.fallback-mixed-ascii",
+    "a.level-caps",
+    "a.level-resource-only",
+    "a.throughput-caps",
+    "a.throughput-aging",
+    "a.throughput-aging-ascending",
+    "a.require-caps",
+    "a.presets",
+    "a.clone-modes",
+    "a.plan-throughput",
+    "a.plan-level",
+    "a.plan-deadline-weight",
+    "a.plan-deadline-latest",
+    "a.plan-custom-tie",
+    "a.plan-capped",
+    "a.plan-max-aging",
+    "a.plan-id-fallback",
+    "a.plan-briefs",
+    "a.brief-direct",
+    "b.cycle",
+    "b.self-cycle",
+    "b.missing-dependency",
+    "b.duplicate-id",
+    "b.invalid-concurrency",
+    "b.invalid-concurrency-fraction",
+    "b.invalid-deferral",
+    "b.invalid-resource-cap",
+    "b.missing-resource-cap",
+    "b.reserved-field",
+    "b.custom-clone-missing",
+    "b.planner-wraps-cycle",
+    "b.planner-no-deliver",
+    "b.duplicate-item",
+    "b.invalid-item-id",
+    "b.unknown-dependency-item",
+    "c.stable-equal-keys",
+    "c.odd-priorities",
+    "c.nan-priorities",
+    "c.negative-zero-keys",
+    "d.workflow-errors",
+    "d.exflow-errors",
+    "d.observability",
+    "e.undefined-fields",
+    "e.sparse-slots",
+    "e.undefined-in-errors",
+    "e.brief-json",
+    "e.numbers-in-json",
+    "f.unicode-insertion",
+    "f.unicode-errors",
+    "f.unicode-throughput",
+)
+FAMILY_COUNTS = {"a": 30, "b": 16, "c": 4, "d": 3, "e": 5, "f": 3}
+ID_ASC_REFUSAL = "TypeError: crabpot: localeCompare of text outside ASCII is outside the subset"
 # A scenario of these families must answer with a result; family b (negative cases) must answer with an error. A scenario
 # that answers the other way on both sides proves nothing, so it is a driver defect, never a pass.
 ERROR_FAMILY = "b."
@@ -301,7 +370,7 @@ PY_ID_ASC = (
     "    getattr(b3_driver, sys.argv[2])()\n"
     "except TypeError as error:\n"
     "    print(type(error).__name__ + ': ' + str(error))\n"
-    "    sys.exit(0 if 'localeCompare' in str(error) else 3)\n"
+    "    sys.exit(0)\n"
     "sys.exit(4)\n"
 )
 PY_MAIN = (
@@ -314,10 +383,20 @@ NODE_MAIN = "import(process.argv[1]).then((m) => process.stdout.write(m.main()))
 
 
 def driver_scenarios():
-    names = SCENARIO.findall(DRIVER.read_text(encoding="utf-8"))
-    require(names, f"{DRIVER} lists no scenario")
-    require(len(set(names)) == len(names), "driver lists a scenario twice")
-    return names
+    """The pinned scenario list; the driver's own list (comments stripped) must be exactly it."""
+    counts = {}
+    for name in PARITY_SCENARIOS:
+        counts[name[0]] = counts.get(name[0], 0) + 1
+    require(counts == FAMILY_COUNTS, f"parity: the pinned scenarios per family are {counts}, not {FAMILY_COUNTS}")
+    require(len(set(PARITY_SCENARIOS)) == len(PARITY_SCENARIOS), "parity: the pinned scenarios repeat a name")
+    listed = SCENARIO.findall(COMMENTS.sub("", DRIVER.read_text(encoding="utf-8")))
+    require(
+        listed == list(PARITY_SCENARIOS),
+        f"parity: driver.ts lists {len(listed)} scenarios, not the {len(PARITY_SCENARIOS)} pinned: "
+        f"missing {[n for n in PARITY_SCENARIOS if n not in listed][:5]}, extra {[n for n in listed if n not in PARITY_SCENARIOS][:5]}"
+        + ("" if sorted(listed) != sorted(PARITY_SCENARIOS) else ", same names in another order"),
+    )
+    return list(PARITY_SCENARIOS)
 
 
 def parse_lines(label, data, names):
@@ -389,8 +468,8 @@ def do_parity(args, checkouts, scratch):
         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"), expected=None, what="parity: python id-asc ruling",
     )
     require(
-        ruling.returncode == 0,
-        f"parity: non-ASCII ids under id-asc must raise TypeError mentioning localeCompare (exit {ruling.returncode}): "
+        ruling.returncode == 0 and ruling.stdout.decode().strip() == ID_ASC_REFUSAL,
+        f"parity: non-ASCII ids under id-asc must raise exactly {ID_ASC_REFUSAL!r} (exit {ruling.returncode}): "
         f"{(ruling.stdout + ruling.stderr).decode(errors='replace').strip()[-300:]}",
         report,
     )

@@ -115,6 +115,79 @@ class ClosureScript(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout[:300])
             self.assertIn("where scenario a.priority-descending belongs", result.stderr)
 
+    @staticmethod
+    def root_with_driver(tmp, edit):
+        """A copy of the script and its fixtures whose driver.ts is `edit(text)`."""
+        root = Path(tmp) / "root"
+        (root / "scripts").mkdir(parents=True)
+        (root / "python/crabpot").mkdir(parents=True)
+        (root / "tests/fixtures/b3_closure").mkdir(parents=True)
+        shutil.copy(ROOT / "scripts/adlc-b3-closure.py", root / "scripts")
+        shutil.copy(ROOT / "python/crabpot/runtime.py", root / "python/crabpot")
+        for name in ("inputs.sha256", "node-hooks.mjs"):
+            shutil.copy(ROOT / "tests/fixtures/b3_closure" / name, root / "tests/fixtures/b3_closure")
+        text = (ROOT / "tests/fixtures/b3_closure/driver.ts").read_text()
+        (root / "tests/fixtures/b3_closure/driver.ts").write_text(edit(text))
+        return root
+
+    def assert_pin_fails(self, edit):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = script("parity", COMPILER, self.root_with_driver(tmp, edit))
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertNotIn('"parity": "PASS"', result.stdout)
+            self.assertIn("pinned", result.stderr)
+
+    def test_parity_fails_when_the_driver_is_cut_to_16_scenarios(self):
+        def cut(text):
+            lines, kept = text.split("\n"), 0
+            out = []
+            for line in lines:
+                if line.lstrip().startswith("lines.push(line("):
+                    kept += 1
+                    if kept > 16:
+                        continue
+                out.append(line)
+            return "\n".join(out)
+        self.assert_pin_fails(cut)
+
+    def test_parity_fails_when_the_driver_has_an_extra_scenario(self):
+        self.assert_pin_fails(lambda t: t.replace(
+            '  lines.push(line("a.priority-descending", priorityDescending));',
+            '  lines.push(line("a.priority-descending", priorityDescending));\n  lines.push(line("a.extra", priorityDescending));'))
+
+    def test_parity_fails_when_a_scenario_is_renamed_in_the_driver(self):
+        self.assert_pin_fails(lambda t: t.replace('"a.weight-lower"', '"a.weight-lowest"'))
+
+    def test_parity_fails_when_two_scenarios_swap_places(self):
+        def swap(text):
+            one = '  lines.push(line("a.weight-higher", weightHigher));\n'
+            two = '  lines.push(line("a.weight-lower", weightLower));\n'
+            return text.replace(one + two, two + one)
+        self.assert_pin_fails(swap)
+
+    def test_parity_ignores_a_scenario_named_in_a_comment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.root_with_driver(tmp, lambda t: t.replace(
+                "export function main(): string {", '// lines.push(line("a.in-a-comment", x));\nexport function main(): string {'))
+            result = script("parity", COMPILER, root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_parity_fails_when_the_id_asc_refusal_text_differs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            patch = Path(tmp) / "patch.py"
+            patch.write_text(
+                "import pathlib, sys\nroot = pathlib.Path(sys.argv[1])\nfor f in (root.rglob('*.py') if root.is_dir() else [root]):\n"
+                "    t = f.read_text()\n    if 'outside ASCII is outside' in t:\n"
+                "        f.write_text(t.replace('text outside ASCII is outside', 'text beyond ASCII is outside'))\n"
+            )
+            # The refusal text lives in the runtime, which the script emits in a second call (`--emit-runtime FILE`).
+            different = stub(tmp, "text.sh", f'{ROOT}/target/debug/crabpot "$@" || exit $?\n'
+                             'for a in "$@"; do [ "$p" = "--out-dir" ] && o=$a; [ "$p" = "--emit-runtime" ] && r=$a; p=$a; done\n'
+                             f'[ -n "$o" ] && python3 {patch} "$o"\n[ -n "$r" ] && python3 {patch} "$r"\nexit 0\n')
+            result = script("parity", different)
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertIn("must raise exactly", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
