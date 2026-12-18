@@ -1897,6 +1897,38 @@ def _js_string_receiver(method, receiver):
     return receiver
 
 
+# ADLC B3 (#27, owner ruling 2026-12-18): ICU's root collation for ASCII, as Node 26.13.0's
+# default locale (`en-US`) answers it: C0 controls and DEL are ignorable; every other character
+# has the primary weight of its place below, a letter's upper case the same one as its lower case.
+_JS_COLLATION_ORDER: _Final = (
+    "\t\n\x0b\x0c\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz"
+)
+_JS_COLLATION_PRIMARY: _Final = {ch: i + 1 for i, ch in enumerate(_JS_COLLATION_ORDER)}
+_JS_COLLATION_PRIMARY.update(
+    {ch.upper(): _JS_COLLATION_PRIMARY[ch] for ch in "abcdefghijklmnopqrstuvwxyz"}
+)
+
+
+def _js_m_localeCompare(receiver, that):
+    """ADLC B3 (#27, owner ruling 2026-12-18): `s.localeCompare(t)` with no locales or options:
+    -1, 0 or 1 by ICU's root collation, level by level: the primary weights of both strings
+    (ignorables skipped), then the case of each letter (lower case first). A string outside ASCII
+    is refused at run time: its order needs ICU's full tables, which the subset does not carry."""
+    text = _js_string_receiver("localeCompare", receiver)
+    other = that if isinstance(that, str) else _js_str(that)
+    if not (text.isascii() and other.isascii()):
+        raise TypeError("crabpot: localeCompare of text outside ASCII is outside the subset")
+    primary = _JS_COLLATION_PRIMARY
+    a = [primary[ch] for ch in text if ch in primary]
+    b = [primary[ch] for ch in other if ch in primary]
+    if a == b:
+        a = [ch.isupper() for ch in text if ch in primary]
+        b = [ch.isupper() for ch in other if ch in primary]
+    if a == b:
+        return 0
+    return -1 if a < b else 1
+
+
 def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
     """`s.indexOf(search, position)` in UTF-16 code units (strings only). J89-2: also
     `buf.indexOf(byte, offset)` on a Buffer, `byte` a number. J93-3: also `a.indexOf(x, from)` on

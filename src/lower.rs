@@ -505,6 +505,9 @@ const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
     ("at", 0, 1, None, Ret::Any),
     ("findIndex", 1, 1, Some(0), Ret::Num),
     ("flat", 0, 1, None, Ret::List),
+    // ADLC B3 (#27, owner ruling 2026-12-18): ASCII by ICU's root collation, other text refused at
+    // run time; locales and options arguments are refused (max 1 argument).
+    ("localeCompare", 1, 1, None, Ret::Num),
 ];
 
 /// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
