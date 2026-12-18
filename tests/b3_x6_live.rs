@@ -80,9 +80,17 @@ print("ok")
 /// run time (JS answers `undefined`), not a bare Python `TypeError`.
 #[test]
 fn length_and_index_of_an_iterator_are_labelled_refusals() {
-    for (name, body) in [
-        ("len", "String((it as any).length)"),
-        ("idx", "String((it as any)[0])"),
+    for (name, body, label) in [
+        (
+            "len",
+            "String((it as any).length)",
+            ".length of a Map or Set iterator",
+        ),
+        (
+            "idx",
+            "String((it as any)[0])",
+            "[i] of a Map or Set iterator",
+        ),
     ] {
         let source = format!(
             "export function probe(): string {{\n  const m = new Map<number, number>([[1, 2]]);\n  const it = m.values();\n  return {body};\n}}\n"
@@ -92,7 +100,7 @@ fn length_and_index_of_an_iterator_are_labelled_refusals() {
         let err = b3_support::try_run(&module, &[(path.as_str(), &source)], &module)
             .expect_err("an iterator's length or index is refused");
         assert!(
-            err.contains("crabpot:") && err.contains("outside the subset"),
+            err.contains(&format!("crabpot: {label} is outside the subset")),
             "{err}"
         );
     }

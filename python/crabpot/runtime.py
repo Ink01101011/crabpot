@@ -797,7 +797,13 @@ def _js_re_replace(text, pattern, replacement):
 def _js_list_at(items, key):
     """`_js_get(items, key)` for a `list`: the element at a plain int index."""
     if type(key) is int:
-        return items[key] if 0 <= key < len(items) else _JS_UNDEFINED
+        try:
+            size = len(items)
+        except TypeError:
+            if type(items) is _JsLiveIter:
+                raise TypeError(_JS_ITER_INDEX_REFUSAL) from None
+            raise
+        return items[key] if 0 <= key < size else _JS_UNDEFINED
     return _js_get(items, key)
 
 
@@ -3639,6 +3645,9 @@ def _js_destructure_param(value, count, after_object):
 _JS_GENERATOR_TYPE: type = type(_x for _x in ())
 
 
+_JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of a Map or Set iterator is outside the subset"
+
+
 class _JsLiveIter:
     """ADLC B3 (#27), X6F1: what `m.keys()`, `.values()` and `.entries()` of a Map or Set answer: the
     live walk, iterated once by a loop, a spread or `Array.from`. The compiler may type the call a
@@ -3660,7 +3669,7 @@ class _JsLiveIter:
         raise TypeError("crabpot: .length of a Map or Set iterator is outside the subset")
 
     def __getitem__(self, index):
-        raise TypeError("crabpot: indexing a Map or Set iterator is outside the subset")
+        raise TypeError(_JS_ITER_INDEX_REFUSAL)
 
 
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter)
