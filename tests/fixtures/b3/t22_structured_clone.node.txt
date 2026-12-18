@@ -1,1 +1,1 @@
-[false,true,true,false,false,true,true,true,"[\"a\"]",false,"[[\"k\",[1,2]]]","refused"]
+[false,true,true,false,false,true,true,true,"[\"a\"]",false,"[[\"k\",[1,2]]]",false,"[[1,2]]"]

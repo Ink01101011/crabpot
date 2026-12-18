@@ -5351,6 +5351,58 @@ def _js_no_holes(what, value):
         raise _js_holes_outside(what)
 
 
+def _js_structured_clone(value):
+    """ADLC B3 (#27), R2.22 (owner ruling 2026-12-18): `structuredClone(value)` over the subset's
+    values: a primitive is itself; a plain object (`dict`), an array (`list`, holes kept), a `Map`
+    and a `Set` are copied deeply, each source container copied once, so cycles and shared
+    references keep their shape. The copy is never frozen, as Node's is not. A class instance, a
+    function, or any other value (a WeakMap, an Error) is refused at run time (JS would throw a
+    DataCloneError for a function and drop an instance's prototype)."""
+    memo = {}
+
+    def clone(v):
+        if v is None or v is _JS_UNDEFINED or isinstance(v, (bool, int, float, str, _JsBigInt)):
+            return v
+        done = memo.get(id(v))
+        if done is not None:
+            return done
+        kind = type(v)
+        if kind is dict:
+            out = memo[id(v)] = {}
+            for key, item in v.items():
+                out[key] = clone(item)
+            return out
+        if kind is list:
+            out = memo[id(v)] = []
+            out.extend([clone(item) for item in v])
+            return out
+        if kind is _JS_HOLEY_CLASS:
+            out = memo[id(v)] = _JsHoleyArray()
+            out.extend([clone(item) for item in v])
+            out._js_holes = v._js_holes
+            out._js_hole_at = bytearray(v._js_hole_at)
+            return out
+        if kind is _JsMap:
+            out = memo[id(v)] = _JsMap()
+            for key, item in v:
+                out.set(clone(key), clone(item))
+            return out
+        if kind is _JsSet:
+            out = memo[id(v)] = _JsSet()
+            for item in v:
+                out.add(clone(item))
+            return out
+        if callable(v):
+            what = _js_typeof(v)
+        elif isinstance(v, _JS_OBJECT_CLASS):
+            what = v._js_name
+        else:
+            what = type(v).__name__
+        raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
+
+    return clone(value)
+
+
 def _js_put_holey(obj, key, value):
     """ADLC B3 (#27): `xs[i] = value` on an array `new Array(n)` made: as `_js_put` writes a list
     (an index within it or exactly its length), the slot no longer a hole."""

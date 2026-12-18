@@ -811,6 +811,8 @@ const GLOBAL_CALLS: &[(&str, &str, usize, usize, Ret)] = &[
     ("Number", "_js_number", 0, 1, Ret::Num),
     ("String", "_js_str", 1, 1, Ret::Str),
     ("parseInt", "_js_parse_int", 1, 2, Ret::Num),
+    // ADLC B3 (#27), R2.22: `structuredClone(value)`; an options argument is refused.
+    ("structuredClone", "_js_structured_clone", 1, 1, Ret::Any),
 ];
 
 fn returned(ret: Ret, code: String) -> Py {
@@ -4010,6 +4012,32 @@ impl<'s> Lowerer<'s> {
 
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
+    }
+
+    /// ADLC B3 (#27), R2.22: `name` is the host's own global, not a local, a module name, an
+    /// import or a class of this program.
+    fn is_host_global(&self, name: &str) -> bool {
+        !self.is_local(name)
+            && !self.sigs.contains_key(name)
+            && !self.classes.contains_key(name)
+            && !self.namespaces.contains_key(name)
+    }
+
+    /// ADLC B3 (#27), R2.22: `structuredClone` or `globalThis.structuredClone`, the one global
+    /// function value the subset knows (`typeof` of it is `"function"`).
+    fn is_structured_clone(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => {
+                id.name == "structuredClone" && self.is_host_global("structuredClone")
+            }
+            Expression::StaticMemberExpression(m) => {
+                !m.optional
+                    && m.property.name == "structuredClone"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "globalThis" && self.is_host_global("globalThis"))
+            }
+            _ => false,
+        }
     }
 
     // ---------------------------------------------------------------- statements
@@ -9008,6 +9036,14 @@ impl<'s> Lowerer<'s> {
                 }
             }
             UnaryOperator::Typeof => {
+                // ADLC B3 (#27), R2.22: `typeof structuredClone` / `typeof globalThis.structuredClone`.
+                if self.is_structured_clone(&u.argument) {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("function"))
+                    };
+                }
                 let value = self.expr(&u.argument);
                 Py {
                     is_str: true,
@@ -11964,6 +12000,20 @@ impl<'s> Lowerer<'s> {
     }
 
     fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
+        // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
+        if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
+            if c.arguments.len() != 1 {
+                return self.refuse(c.span, "argument count for structuredClone()");
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return returned(
+                Ret::Any,
+                format!("_js_structured_clone({})", args.join(", ")),
+            );
+        }
         // J88-2: a function of a namespace-imported Node module, or a Node global's static
         // (`Buffer.from`): its adapter row, called with the arguments as given.
         let adapter = match self.namespaces.get(object) {

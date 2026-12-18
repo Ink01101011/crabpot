@@ -37,10 +37,7 @@ export function probe(): string {
     mc.get("k") === shared,
     JSON.stringify([...mc]),
   ];
-  try {
-    structuredClone({ f: () => 1 });
-  } catch (e) {
-    out.push("refused");
-  }
+  const sc = structuredClone(new Set<number[]>([shared]));
+  out.push([...sc][0] === shared, JSON.stringify([...sc]));
   return JSON.stringify(out);
 }
