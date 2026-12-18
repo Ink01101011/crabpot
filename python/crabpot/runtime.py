@@ -5358,24 +5358,49 @@ def _js_no_holes(what, value):
 _JS_CLONE_DEPTH: _Final = 1000
 
 
+def _js_structured_clone_fill(source, out):
+    """ADLC B3 (#27), F2: `_js_structured_clone`'s filler for one container, a generator: it yields
+    each child in V8's order (property / element order; a Map's key, then its value; a Set's
+    items) and receives that child's copy back, once the child's own subtree is walked."""
+    kind = type(source)
+    if kind is dict:
+        for key, item in source.items():
+            out[key] = yield item
+    elif kind is _JsMap:
+        for key, item in source:
+            copied_key = yield key
+            out.set(copied_key, (yield item))
+    elif kind is _JsSet:
+        for item in source:
+            out.add((yield item))
+    else:
+        for item in source:
+            out.append((yield item))
+
+
 def _js_structured_clone(value):
     """ADLC B3 (#27), R2.22 (owner ruling 2026-12-18): `structuredClone(value)` over the subset's
     values: a primitive is itself; a plain object (`dict`), an array (`list`, holes kept), a `Map`
     and a `Set` are copied deeply, each source container copied once, so cycles and shared
     references keep their shape. The copy is never frozen, as Node's is not. A class instance, a
     function, or any other value (a WeakMap, an Error) is refused at run time (JS would throw a
-    DataCloneError for a function and drop an instance's prototype). Iterative (an explicit
-    stack), so no nesting depth reaches Python's recursion limit; each container's empty copy is
-    made and memoised when first met, and filled when taken off the stack."""
-    memo = {}
-    todo = []
+    DataCloneError for a function and drop an instance's prototype).
 
-    def shell(v, depth):
+    Iterative, and in V8's own order: a pre-order, depth-first walk, a new container entered
+    before its next sibling (an explicit stack of fillers). The nesting depth is the stack's depth
+    at that moment, so a shared container met again (a memo hit) never deepens the walk; past
+    `_JS_CLONE_DEPTH` the clone is refused, as Node would throw a RangeError somewhere beyond."""
+    memo = {}
+
+    def visit(v):
+        """`(copy, filler)`: a primitive or an already-seen container answers its copy and no
+        filler; a new container its empty copy (memoised at once, so a cycle finds it) and the
+        generator that fills it."""
         if v is None or v is _JS_UNDEFINED or isinstance(v, (bool, int, float, str, _JsBigInt)):
-            return v
+            return v, None
         done = memo.get(id(v))
         if done is not None:
-            return done
+            return done, None
         kind = type(v)
         if kind is dict:
             out = {}
@@ -5397,31 +5422,33 @@ def _js_structured_clone(value):
             else:
                 what = type(v).__name__
             raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
-        if depth > _JS_CLONE_DEPTH:
+        memo[id(v)] = out
+        return out, _js_structured_clone_fill(v, out)
+
+    result, filler = visit(value)
+    stack = []
+    send = None
+    if filler is not None:
+        stack.append((filler, result))
+    while stack:
+        filler, mine = stack[-1]
+        try:
+            child = filler.send(send)
+        except StopIteration:
+            stack.pop()
+            send = mine
+            continue
+        copy, inner = visit(child)
+        if inner is None:
+            send = copy
+            continue
+        stack.append((inner, copy))
+        if len(stack) > _JS_CLONE_DEPTH:
             raise TypeError(
                 f"crabpot: structuredClone nesting deeper than {_JS_CLONE_DEPTH} levels"
                 " is outside the subset"
             )
-        memo[id(v)] = out
-        todo.append((v, out, depth))
-        return out
-
-    result = shell(value, 1)
-    while todo:
-        source, out, depth = todo.pop()
-        depth += 1
-        kind = type(source)
-        if kind is dict:
-            for key, item in source.items():
-                out[key] = shell(item, depth)
-        elif kind is _JsMap:
-            for key, item in source:
-                out.set(shell(key, depth), shell(item, depth))
-        elif kind is _JsSet:
-            for item in source:
-                out.add(shell(item, depth))
-        else:
-            out.extend([shell(item, depth) for item in source])
+        send = None
     return result
 
 

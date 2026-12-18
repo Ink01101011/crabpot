@@ -844,6 +844,7 @@ fn is_mapped_global(name: &str) -> bool {
                 | "isFinite"
                 | "parseFloat"
                 | "Atomics"
+                | "Float64Array"
                 | "Buffer"
                 | "console"
                 | "process"

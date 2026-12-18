@@ -147,3 +147,39 @@ fn function_scoped_declaration_of_a_global_name_still_answers_as_node() {
     let got = b3_support::run("t22i", &[("src/t22i.ts", source)], "t22i");
     assert_eq!(got.trim(), "[8,99]");
 }
+
+/// B3-T22F2: V8 walks depth-first, so a DAG whose nodes are all one level from the root but
+/// chained to each other is as deep as the chain. A breadth-first depth measure answers where
+/// Node throws a RangeError.
+const DAG: &str = "interface N { next?: N }\n\
+    export function probe(): string {\n\
+      const nodes: N[] = [];\n\
+      for (let i = 0; i <= COUNT; i++) { nodes.push({}); }\n\
+      for (let i = 0; i < COUNT; i++) { nodes[i].next = nodes[i + 1]; }\n\
+      const c = structuredClone({ all: nodes });\n\
+      return JSON.stringify([c.all.length, c.all[0].next === c.all[1]]);\n\
+    }\n";
+
+#[test]
+fn dag_depth_is_measured_along_the_depth_first_walk() {
+    let source = DAG.replace("COUNT", "5000");
+    let err = b3_support::try_run("t22k", &[("src/t22k.ts", &source)], "t22k").unwrap_err();
+    assert!(
+        err.contains("structuredClone nesting deeper than 1000 levels is outside the subset"),
+        "{err}"
+    );
+}
+
+#[test]
+fn dag_within_the_limit_answers_as_node() {
+    const DAG_TS: &str = include_str!("fixtures/b3/t22_structured_clone_dag.ts");
+    const DAG_NODE: &str = include_str!("fixtures/b3/t22_structured_clone_dag.node.txt");
+    let got = b3_support::run("t22l", &[("src/t22l.ts", DAG_TS)], "t22l");
+    assert_eq!(got, DAG_NODE);
+}
+
+#[test]
+fn float64_array_binding_in_a_block_is_refused() {
+    let source = "export function probe(): string {\n  let a = 0;\n  { const Float64Array = 1; a = Float64Array; }\n  return String(a);\n}\n";
+    b3_support::refused(&[("src/t22m.ts", source)], "`Float64Array`");
+}
