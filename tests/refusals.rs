@@ -130,14 +130,11 @@ fn other_refusals() {
         "t.ts:2:10: unsupported loose equality other than == null: a == 1",
     );
     assert_refused(
-        // J87-3 / ADLC B3 (#27): member reads and method calls after optional links are accepted
-        // (`a?.b.c`, `a?.b?.join(",")`, `tests/optional_chain.rs`); an optional call is not.
-        "export function f(a: any): unknown {\n  return a?.();\n}\n",
-        "t.ts:2:10: unsupported optional call: a?.()",
-    );
-    assert_refused(
-        "export function f(a: any): unknown {\n  return a?.b.m?.();\n}\n",
-        "t.ts:2:10: unsupported optional call: a?.b.m?.()",
+        // J87-3 / ADLC B3 (#27): member reads, method calls and optional calls after optional
+        // links are accepted (`a?.b.c`, `a?.b?.join(",")`, `a?.()`, `tests/optional_chain.rs`,
+        // `tests/b3_optional_call.rs`); a builtin method of an optional call's callee is not.
+        "export function f(a: any): unknown {\n  return a.m?.call(a);\n}\n",
+        "t.ts:2:10: unsupported builtin method .call: a.m?.call(a)",
     );
     assert_refused(
         "export function f(a: number): number {\n  return a ** 2;\n}\n",

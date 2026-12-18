@@ -7500,7 +7500,8 @@ impl<'s> Lowerer<'s> {
     /// lowered (itself a chain, when it holds an optional link), and the rest of the chain inside
     /// `_js_opt_then(object, lambda p: rest)`, with `p` standing for that object: `undefined`, and
     /// nothing more evaluated, when the object is null or undefined, as JS short-circuits the
-    /// whole chain. An optional call (`f?.()`, `o.m?.()`) stays refused.
+    /// whole chain. An optional call (`f?.()`, `o.f?.()`) is such a link: its callee is the object, and
+    /// the arguments are lowered inside the lambda, so a short circuit never evaluates them.
     fn chain_general(&mut self, c: &ChainExpression<'_>) -> Option<Py> {
         let (inner, simple) = match &c.expression {
             ChainElement::StaticMemberExpression(m) => (
@@ -7519,21 +7520,20 @@ impl<'s> Lowerer<'s> {
                 },
                 m.optional && !has_optional(&m.object),
             ),
-            ChainElement::CallExpression(call) => {
-                if call.optional || has_optional_call(&call.callee) {
-                    return Some(self.refuse(call.span, "optional call"));
-                }
-                (last_optional(&call.callee), false)
-            }
+            ChainElement::CallExpression(call) => (
+                if call.optional {
+                    Some(&call.callee)
+                } else {
+                    last_optional(&call.callee)
+                },
+                false,
+            ),
             _ => return None,
         };
         if simple {
             return None;
         }
         let inner = inner?;
-        if has_optional_call(inner) {
-            return Some(self.refuse(c.span, "optional call"));
-        }
         let object = self.opt_expr(inner);
         let name = format!("_js_c{}", self.tmp);
         self.tmp += 1;
@@ -9686,12 +9686,53 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// ADLC B3 (#27), R2.6: the optional call `callee?.(args)` inside its chain's `_js_opt_then`
+    /// lambda (`chain_general`), where the lambda's parameter stands for the callee's value, which
+    /// is neither null nor undefined: it is called when it is a function, else Node's
+    /// `<text> is not a function` (V8's text, `?.` included, as `callee_text_opt` renders it).
+    fn optional_call(&mut self, c: &CallExpression<'_>) -> Py {
+        let Some(name) = self.substituted(&c.callee) else {
+            return self.refuse(c.span, "optional call");
+        };
+        if self.is_promise_binding(&c.callee) {
+            return self.refuse(c.span, "optional call of a Promise-returning function");
+        }
+        // A method read as a value (`xs.join?.(",")`) is no property: it stays refused.
+        let method = match strip(&c.callee) {
+            Expression::StaticMemberExpression(m) => Some((&m.object, m.property.name.as_str())),
+            Expression::ComputedMemberExpression(m) => match strip(&m.expression) {
+                Expression::StringLiteral(key) => key.value.as_str().map(|k| (&m.object, k)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((object, name)) = method
+            && self.is_method_name(object, name)
+            && !self.declared_data(object, name)
+        {
+            let construct = method_as_value(name);
+            return self.refuse(c.span, construct);
+        }
+        let Some(text) = callee_text_opt(&c.callee) else {
+            return self.refuse(
+                c.span,
+                "a call whose callee V8 words differently in `is not a function`",
+            );
+        };
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        let mut all = vec![name, py_str(&text)];
+        all.extend(args);
+        Py::atom(format!("_js_call_value({})", all.join(", ")))
+    }
+
     fn call(&mut self, c: &CallExpression<'_>) -> Py {
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
         if c.optional {
-            return self.refuse(c.span, "optional call");
+            return self.optional_call(c);
         }
         // J103-U4: the `super(...)` an Error subclass's constructor opens with is its base's
         // `__init__`; `this` is not bound while its arguments are evaluated.
@@ -15283,6 +15324,53 @@ fn callee_text(e: &Expression<'_>) -> Option<String> {
     }
 }
 
+/// ADLC B3 (#27), R2.6: `callee_text` for the callee of an optional call, where V8 prints the `?.`
+/// of an optional link as written (`o?.a.z`, `o.a?.z`, `o?.[k]`) and a call as `callee(...)`. A
+/// parenthesized or cast part that holds an optional link prints `(intermediate value)`: `None`.
+fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
+    let dot = |optional: bool| if optional { "?." } else { "." };
+    let bracket = |optional: bool| if optional { "?." } else { "" };
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::ThisExpression(_) => Some("this".to_string()),
+        Expression::StaticMemberExpression(m) => Some(format!(
+            "{}{}{}",
+            callee_text_opt(&m.object)?,
+            dot(m.optional),
+            m.property.name
+        )),
+        Expression::ComputedMemberExpression(m) => {
+            let object = callee_text_opt(&m.object)?;
+            match strip(&m.expression) {
+                Expression::StringLiteral(key) => {
+                    let name = key.value.as_str()?;
+                    let word = !name.is_empty()
+                        && !name.starts_with(|c: char| c.is_ascii_digit())
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+                    word.then(|| format!("{object}{}{name}", dot(m.optional)))
+                }
+                Expression::NumericLiteral(n)
+                    if n.value.fract() == 0.0 && (0.0..1e15).contains(&n.value) =>
+                {
+                    Some(format!(
+                        "{object}{}[{}]",
+                        bracket(m.optional),
+                        n.value as u64
+                    ))
+                }
+                Expression::Identifier(id) => {
+                    Some(format!("{object}{}[{}]", bracket(m.optional), id.name))
+                }
+                _ => None,
+            }
+        }
+        Expression::CallExpression(c) => Some(format!("{}(...)", callee_text_opt(&c.callee)?)),
+        other => (!has_optional(other)).then(|| callee_text(other)).flatten(),
+    }
+}
+
 fn is_nullish_literal(e: &Expression<'_>) -> bool {
     match strip(e) {
         Expression::NullLiteral(_) => true,
@@ -16346,16 +16434,6 @@ fn has_optional(e: &Expression<'_>) -> bool {
     }
 }
 
-/// An optional call (`f?.()`) anywhere in the member / call chain `e`.
-fn has_optional_call(e: &Expression<'_>) -> bool {
-    match strip(e) {
-        Expression::StaticMemberExpression(m) => has_optional_call(&m.object),
-        Expression::ComputedMemberExpression(m) => has_optional_call(&m.object),
-        Expression::CallExpression(call) => call.optional || has_optional_call(&call.callee),
-        _ => false,
-    }
-}
-
 /// ADLC B3 (#27): the object of the outermost optional link of the member / call chain `e`.
 fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
     match strip(e) {
@@ -16363,6 +16441,7 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
         Expression::StaticMemberExpression(m) => last_optional(&m.object),
         Expression::ComputedMemberExpression(m) if m.optional => Some(&m.object),
         Expression::ComputedMemberExpression(m) => last_optional(&m.object),
+        Expression::CallExpression(call) if call.optional => Some(&call.callee),
         Expression::CallExpression(call) => last_optional(&call.callee),
         _ => None,
     }

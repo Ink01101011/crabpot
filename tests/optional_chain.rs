@@ -59,10 +59,10 @@ fn the_exflow_constructs_answer_as_node() {
 
 #[test]
 fn the_rest_stays_refused() {
-    // An optional call.
+    // A builtin method of an optional call's callee (`.call`).
     refused(
-        "export function f(o: { m?: () => number }): unknown { return o.m?.(); }\n",
-        "unsupported optional call",
+        "export function f(o: { m?: () => number }): unknown { return o.m?.call(o); }\n",
+        "unsupported builtin method .call",
     );
     // A default that reads its own binding (a ReferenceError in JS).
     refused(

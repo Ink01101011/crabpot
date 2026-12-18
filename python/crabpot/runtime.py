@@ -2929,6 +2929,17 @@ def _js_call_member(receiver, key, text):
     return fn
 
 
+def _js_call_value(fn, text, *args):
+    """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
+    `<text> is not a function` unless it is one; a compiled class called without `new` is outside
+    the subset."""
+    if isinstance(fn, type):
+        raise TypeError("crabpot: calling a class without new is outside the subset")
+    if _js_typeof(fn) != "function":
+        raise _JsTypeError(f"{text} is not a function")
+    return fn(*args)
+
+
 # ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
 # object or array is recorded by identity (the value is kept, so its id stays unique).
 _JS_FROZEN: dict = {}
