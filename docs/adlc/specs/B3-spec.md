@@ -120,8 +120,8 @@ Proof: `python3 scripts/adlc-b3-closure.py evidence ...` (T24).
 `docs/adlc/b3-coverage.md` lists: the 83 compiled files; what is not compiled and why (ex-workflow outside
 `src/core` + `src/common`, ex-flow `react/` and `playground.ts`, exsorted modules ex-flow does not reach); adapters
 and Node builtins used (none expected); every run-time refusal point the closure can reach (non-ASCII
-`localeCompare`, `structuredClone` of an instance or function, `Date.parse` of a non-ISO or local date-time, writes
-to frozen values on the compiled fast path) with the ruling behind each; the baseline and final refusal counts.
+`localeCompare`, `structuredClone` of an instance or function, `Date.parse` of a non-ISO or local date-time)
+ with the ruling behind each; the baseline and final refusal counts.
 Proof: the file exists, and the reviewer checks each list against `scripts/adlc-b3-closure.py evidence` (T26).
 
 ### R8 — Diagnostics and source mapping documented

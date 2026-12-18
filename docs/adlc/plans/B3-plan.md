@@ -115,9 +115,14 @@ plain object or array is recorded by identity. Implementation:
    mutators the same (`Cannot add property 1, object is not extensible` for `push` onto `[1]`). Check each message
    against `node -e` before pinning it in a test; extend the fixture only with cases whose messages you verified.
    Guard with `if _JS_FROZEN and id(obj) in _JS_FROZEN:` so programs that never freeze pay one truthiness test.
-4. The compiler's inline fast-path writes (`d[k] = v` on a value proven a dict, `xs[i] = v` under `type(xs) is list`)
-   are **not** guarded: state this as a Known limit in your subset entry (a write to a frozen plain object or array
-   through a typed fast path succeeds in Python where strict-mode JS throws).
+4. The compiler's inline fast-path writes and mutations must be guarded too (orchestrator ruling, 2026-12-18:
+   crabpot answers exactly as Node or refuses, so an unguarded fast path is not allowed as a known limit). Every
+   inline write or mutation the compiler emits on a value proven a dict or a list (`d[k] = v`, `xs[i] = v`, an inline
+   `append`/`pop`/augmented assignment, a `del`) is preceded by the guard `_JS_FROZEN and _js_frozen_write(obj, key)`.
+   `_js_frozen_write` raises the same `_JsTypeError` the runtime helpers raise and returns `False` otherwise, so a
+   program that never freezes pays one truthiness test per write. Add a fixture case for each fast-path shape
+   (a property write, an index write, an inline push, a compound assignment) on a frozen value: each must throw the
+   Node TypeError. Do not add a Known limit for this.
 5. If `module-level Object.freeze({...})` or a module-level call to a local function (the fixture's `deepFreeze`)
    is refused for a reason other than this task, apply the fixture rule from Conventions.
 
