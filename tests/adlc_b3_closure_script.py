@@ -73,11 +73,6 @@ class ClosureScript(unittest.TestCase):
         result = script("compile", COMPILER)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    # BLOCKED (B3-T25): the compiled closure does not yet run the driver on Python. `Map.prototype.forEach` (ex-flow's
-    # `inDegree.forEach`) and `array.length = 0` (ex-flow's `remaining.length = 0`) raise "outside the subset" at run
-    # time. With both patched by hand in scratch output, all 61 scenarios match Node byte for byte. This becomes an
-    # unexpected success, and fails, once the compiler supports them: then delete the decorator.
-    @unittest.expectedFailure
     def test_the_real_parity_passes(self):
         result = script("parity", COMPILER)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -88,7 +83,8 @@ class ClosureScript(unittest.TestCase):
             wrong = self.rewriting_stub(tmp, '"n-"', '"m-"')
             result = script("parity", wrong)
             self.assertNotEqual(result.returncode, 0, result.stdout[:300])
-            self.assertIn("parity", result.stderr)
+            self.assertIn("scenarios differ from Node", result.stderr)
+            self.assertIn('"parity": "FAIL"', result.stdout)
             self.assertNotIn('"parity": "PASS"', result.stdout)
 
     @staticmethod
@@ -108,6 +104,8 @@ class ClosureScript(unittest.TestCase):
                          '[ -n "$o" ] && [ -f "$o/b3_driver.py" ] && echo \'raise RuntimeError("boom")\' >> "$o/b3_driver.py"\nexit 0\n')
             result = script("parity", crash)
             self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertIn("parity: python driver", result.stderr)
+            self.assertIn("boom", result.stderr)
             self.assertNotIn('"parity": "PASS"', result.stdout)
 
     def test_parity_fails_when_a_scenario_is_dropped(self):
@@ -115,7 +113,7 @@ class ClosureScript(unittest.TestCase):
             drop = self.rewriting_stub(tmp, '"a.priority-descending"', '"a.dropped"')
             result = script("parity", drop)
             self.assertNotEqual(result.returncode, 0, result.stdout[:300])
-            self.assertIn("parity", result.stderr)
+            self.assertIn("where scenario a.priority-descending belongs", result.stderr)
 
 
 if __name__ == "__main__":

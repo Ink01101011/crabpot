@@ -519,7 +519,7 @@ def main():
     parser.add_argument("--keep", type=Path, help="write scratch output under this fresh directory instead of a temp dir")
     args = parser.parse_args()
     args.compiler = str(args.compiler.resolve())
-    args.python = os.environ.get("CRABPOT_PYTHON", "python3")
+    args.python = os.environ.get("CRABPOT_PYTHON") or shutil.which("python3.15") or "python3"
     checkouts = {
         "ex-workflow": args.ex_workflow.expanduser().resolve(),
         "ex-flow": args.ex_flow.expanduser().resolve(),
