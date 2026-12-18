@@ -620,6 +620,12 @@ def _js_put(obj, key, value):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key.startswith("_") or key in _JS_OBJECT_PROTO_NAMES:
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+        accessor = getattr(type(obj), key, None)
+        if type(accessor) is property and accessor.fset is None:
+            # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
+            raise _JsTypeError(
+                f"Cannot set property {key} of #<{obj._js_name}> which has only a getter"
+            )
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):

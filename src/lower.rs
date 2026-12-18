@@ -3718,8 +3718,10 @@ impl<'s> Lowerer<'s> {
     }
 
     /// ADLC B3 (#27): a pure chain: a local or module name, `this`, or a non-optional static
-    /// member of a pure chain (`this.m.hits`, `metrics.hits`). Reading one has no side effect in the
-    /// subset (no getters), so `o.k op= v` and `o.k++` may name it twice.
+    /// member of a pure chain (`this.m.hits`, `metrics.hits`). A class getter may run code (and
+    /// count its reads), so a chain is evaluated exactly once: `o.k++` passes it to one runtime
+    /// helper, `o.k op= v` stores it in a temporary first. What stays refused is any receiver that
+    /// is not such a chain (a call, a computed member).
     fn pure_chain(&self, e: &Expression<'_>) -> bool {
         match strip(e) {
             Expression::Identifier(id) => self.is_local(id.name.as_str()),
@@ -6159,7 +6161,15 @@ impl<'s> Lowerer<'s> {
                         );
                         return;
                     }
-                    let object = self.expr(&m.object);
+                    let mut object = self.expr(&m.object);
+                    // The receiver chain runs once (a getter in it counts its reads): a name is
+                    // read as often as it likes, anything longer is held in a temporary.
+                    if !matches!(strip(&m.object), Expression::Identifier(_)) {
+                        self.tmp += 1;
+                        let t = format!("_js_t{}", self.tmp);
+                        out.push(format!("{p}{t} = {}", object.code));
+                        object = Py::atom(t);
+                    }
                     let key = py_str(m.property.name.as_str());
                     let current = Py::atom(format!("_js_get({}, {key})", object.code));
                     let value = self.assigned_value(op, current, &a.right);

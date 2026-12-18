@@ -94,3 +94,63 @@ fn computed_or_call_receivers_and_logical_assignment_stay_refused() {
         b3_support::refused(&[("src/t10r.ts", body)], needle);
     }
 }
+
+/// Node 26.13.0's answer for `GETTERS`: a getter in the chain runs once per statement, and a write
+/// to a getter-only property is Node's TypeError, for `=`, `+=` and `++`.
+const GETTERS: &str = r####"class Inner { n: number = 1; }
+class G {
+  reads = 0;
+  inner = new Inner();
+  get v(): Inner { this.reads++; return this.inner; }
+  get w(): number { return 5; }
+}
+export function probe(): string {
+  const out: unknown[] = [];
+  const g1 = new G();
+  g1.v.n++;
+  g1.v.n += 2;
+  out.push(g1.reads, g1.inner.n);
+  const g2 = new G();
+  out.push(g2.v.n++, ++g2.v.n, g2.reads);
+  const g3 = new G();
+  g3.v.n *= 4;
+  g3.v.n -= 1;
+  out.push(g3.reads, g3.inner.n);
+  const g4: any = new G();
+  try { g4.w++; out.push("no throw"); } catch (e) { out.push((e as Error).constructor.name, (e as Error).message); }
+  try { g4.w += 1; out.push("no throw"); } catch (e) { out.push((e as Error).constructor.name, (e as Error).message); }
+  try { g4.w = 1; out.push("no throw"); } catch (e) { out.push((e as Error).constructor.name, (e as Error).message); }
+  return JSON.stringify(out);
+}
+"####;
+
+#[test]
+fn getter_in_chain_is_read_once_per_statement() {
+    let got = b3_support::run("t10g", &[("src/t10g.ts", GETTERS)], "t10g");
+    assert_eq!(
+        got,
+        "[2,4,1,3,2,2,3,\"TypeError\",\"Cannot set property w of #<G> which has only a getter\",\"TypeError\",\"Cannot set property w of #<G> which has only a getter\",\"TypeError\",\"Cannot set property w of #<G> which has only a getter\"]\n"
+    );
+}
+
+/// A chain rooted at an imported module-level `export const` object.
+const CFG: &str = "export const cfg = { hits: { n: 1 }, label: \"x\" };\n";
+const USER: &str = r####"import { cfg } from "./cfg";
+export function probe(): string {
+  cfg.hits.n += 4;
+  cfg.hits.n++;
+  const old = cfg.hits.n--;
+  cfg.label += "y";
+  return JSON.stringify([cfg, old]);
+}
+"####;
+
+#[test]
+fn imported_binding_root_answers_as_node() {
+    let got = b3_support::run(
+        "t10i",
+        &[("src/cfg.ts", CFG), ("src/user.ts", USER)],
+        "user",
+    );
+    assert_eq!(got, "[{\"hits\":{\"n\":5},\"label\":\"xy\"},6]\n");
+}
