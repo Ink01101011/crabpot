@@ -1281,9 +1281,21 @@ def _js_array(method, receiver):
     return receiver
 
 
+def _js_bounded(items):
+    """ADLC B3 (#27): the elements of `items` up to the length it has now, each read live when
+    reached (what a callback method visits: the length once, then `items[i]`); a comprehension over
+    it ends early if the list shrinks, as the methods that skip a missing index do."""
+    return _js_itertools.islice(items, len(items))
+
+
 def _js_m_every(receiver, callback):
     items = _js_array("every", receiver)
-    return all(_js_truthy(callback(item, index, items)) for index, item in enumerate(items))
+    # ADLC B3 (#27): the length is read once; each step reads live, an index the callback made
+    # disappear is skipped (HasProperty).
+    for index in range(len(items)):
+        if index < len(items) and not _js_truthy(callback(items[index], index, items)):
+            return False
+    return True
 
 
 def _js_every_integer(receiver):
@@ -1322,13 +1334,19 @@ _JS_STR_ONLY: _Final = frozenset({str})
 
 def _js_m_some(receiver, callback):
     items = _js_array("some", receiver)
-    return any(_js_truthy(callback(item, index, items)) for index, item in enumerate(items))
+    for index in range(len(items)):
+        if index < len(items) and _js_truthy(callback(items[index], index, items)):
+            return True
+    return False
 
 
 def _js_m_find(receiver, callback):
     """`.find`: the first match, or `undefined` — never `None`, which is `null`."""
     items = _js_array("find", receiver)
-    for index, item in enumerate(items):
+    # ADLC B3 (#27): the length is read once; find reads every index, one past the end as
+    # `undefined`.
+    for index in range(len(items)):
+        item = items[index] if index < len(items) else _JS_UNDEFINED
         if _js_truthy(callback(item, index, items)):
             return item
     return _JS_UNDEFINED
@@ -1336,7 +1354,28 @@ def _js_m_find(receiver, callback):
 
 def _js_m_map(receiver, callback):
     items = _js_array("map", receiver)
-    return [callback(item, index, items) for index, item in enumerate(items)]
+    # ADLC B3 (#27): the length is read once; an index the callback made disappear is a hole in
+    # the answer.
+    length = len(items)
+    out = []
+    missing = None
+    for index in range(length):
+        if index < len(items):
+            out.append(callback(items[index], index, items))
+        else:
+            out.append(_JS_UNDEFINED)
+            if missing is None:
+                missing = []
+            missing.append(index)
+    if missing is None:
+        return out
+    holey = _JsHoleyArray(out)
+    holey._js_holes = len(missing)
+    marks = bytearray(length)
+    for index in missing:
+        marks[index] = 1
+    holey._js_hole_at = marks
+    return holey
 
 
 def _js_m_flatMap(receiver, callback):
@@ -1383,7 +1422,8 @@ def _js_m_findIndex(receiver, callback):
     """ADLC B3 (#27): `.findIndex(cb)`: the first index whose `cb(item, index, a)` is truthy, else
     -1."""
     items = _js_array("findIndex", receiver)
-    for index, item in enumerate(items):
+    for index in range(len(items)):
+        item = items[index] if index < len(items) else _JS_UNDEFINED
         if _js_truthy(callback(item, index, items)):
             return index
     return -1
@@ -1395,17 +1435,20 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
     items = _js_array("flat", receiver)
     levels = 1 if depth is _JS_UNDEFINED else _js_to_integer(depth)
     out = []
-
-    def spread(values, level):
+    # An explicit stack of (iterator, remaining depth): no recursion, so any nesting is flattened
+    # (Node itself throws a RangeError past about 10000 levels).
+    stack = [(iter(items), levels)]
+    while stack:
+        values, level = stack[-1]
         for value in values:
             if level > 0 and isinstance(value, list):
                 if type(value) is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)
-                spread(value, level - 1)
-            else:
-                out.append(value)
-
-    spread(items, levels)
+                stack.append((iter(value), level - 1))
+                break
+            out.append(value)
+        else:
+            stack.pop()
     return out
 
 
@@ -2097,7 +2140,13 @@ def _js_m_pop(receiver):
 
 def _js_m_filter(receiver, callback):
     items = _js_array("filter", receiver)
-    return [item for index, item in enumerate(items) if _js_truthy(callback(item, index, items))]
+    out = []
+    for index in range(len(items)):
+        if index < len(items):
+            item = items[index]
+            if _js_truthy(callback(item, index, items)):
+                out.append(item)
+    return out
 
 
 # ---------------------------------------------------------------- J86: numbers
@@ -4552,6 +4601,9 @@ def _js_constructor_of(value):
     hand-written caller passed its Python class name (what `type(exc).__name__` reads)."""
     if value is None or value is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+    if type(value) is dict and "constructor" in value:
+        # ADLC B3 (#27): an own data property named `constructor` is what the read answers.
+        return value["constructor"]
     if isinstance(value, _JS_OBJECT_CLASS):
         name = type(value)._js_name
     elif isinstance(value, bool):
