@@ -640,6 +640,11 @@ def _js_put(obj, key, value):
     obj[key] = value
 
 
+# ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
+# that many slots would exhaust memory, so past this the write is outside the subset).
+_JS_HOLE_GROWTH_MAX: _Final = 2**24
+
+
 def _js_set_length(obj, value):
     """ADLC B3 (#27), X5: `xs.length = value` on an array (the frozen guard has run). `value` must
     be a whole number in [0, 2**32 - 1] once converted (ToNumber of a primitive), else V8's
@@ -670,6 +675,10 @@ def _js_set_length(obj, value):
         return
     if type(obj) is not _JS_HOLEY_CLASS:
         raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
+    if n > _JS_HOLE_GROWTH_MAX:
+        raise TypeError(
+            "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+        )
     obj.extend([_JS_UNDEFINED] * (n - size))
     obj._js_hole_at.extend(b"\x01" * (n - size))
     obj._js_holes += n - size

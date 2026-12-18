@@ -19,3 +19,20 @@ fn growing_a_plain_array_through_length_is_refused_at_run_time() {
         "{err}"
     );
 }
+
+/// REV F1 (9): a hole array grows through `length` up to 2**24 slots; past it the write is
+/// refused at run time (V8 would allow 2**32 - 1, which would exhaust memory here).
+#[test]
+fn growing_a_hole_array_past_the_cap_is_refused() {
+    let big = "export function probe(): string {\n  const a = new Array<number>(2);\n  a.length = 20000000;\n  return String(a.length);\n}\n";
+    let err = b3_support::try_run("x5b", &[("src/x5b.ts", big)], "x5b").unwrap_err();
+    assert!(
+        err.contains("past 2**24") && err.contains("outside the subset"),
+        "{err}"
+    );
+    let ok = "export function probe(): string {\n  const a = new Array<number>(2);\n  a.length = 1000;\n  return String(a.length);\n}\n";
+    assert_eq!(
+        b3_support::run("x5c", &[("src/x5c.ts", ok)], "x5c").trim_end(),
+        "1000"
+    );
+}
