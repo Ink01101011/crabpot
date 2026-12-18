@@ -3595,6 +3595,11 @@ impl<'s> Lowerer<'s> {
                 self.collect_nested(&w.body, stack, all);
                 self.collect_loops -= 1;
             }
+            Statement::DoWhileStatement(w) => {
+                self.collect_loops += 1;
+                self.collect_nested(&w.body, stack, all);
+                self.collect_loops -= 1;
+            }
             Statement::ForStatement(f) => {
                 self.collect_loops += 1;
                 stack.push(HashSet::new());
@@ -4204,6 +4209,7 @@ impl<'s> Lowerer<'s> {
         let is_loop = matches!(
             s,
             Statement::WhileStatement(_)
+                | Statement::DoWhileStatement(_)
                 | Statement::ForStatement(_)
                 | Statement::ForOfStatement(_)
         );
@@ -4465,6 +4471,8 @@ impl<'s> Lowerer<'s> {
                 self.body(&w.body, indent + 1, out);
                 self.breaks.pop();
             }
+            // ADLC B3 (#27), R2.17.
+            Statement::DoWhileStatement(w) => self.do_while(w, indent, out),
             // J86: `for (;;)` only; a C-style loop with a clause stays refused.
             Statement::ForStatement(f)
                 if f.init.is_none() && f.test.is_none() && f.update.is_none() =>
@@ -5224,6 +5232,45 @@ impl<'s> Lowerer<'s> {
             pure: false,
             ..Py::atom(format!("_js_array_holey({})", length.code))
         })
+    }
+
+    /// ADLC B3 (#27), R2.17: `do S while (c)`. The body runs once before the test, so with no
+    /// `continue` in it the test closes the body: `while True:` / `S` / `if not (c): break`. JS's
+    /// `continue` jumps to the test, which a Python `continue` would skip, so a body with one
+    /// moves the test to the top of every iteration but the first (as a `for` update does, see
+    /// `c_for_loop`): `first = True` / `while True:` / `if first: first = False` /
+    /// `elif not (c): break` / `S`. A body binding is per iteration (loop closures,
+    /// `loop_decls`); the test cannot read one (block scope), and a function in the test is refused.
+    fn do_while(&mut self, w: &DoWhileStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let (p, inner, deep) = (pad(indent), pad(indent + 1), pad(indent + 2));
+        let mut body = Vec::new();
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&w.body, indent + 1, &mut body);
+        self.breaks.pop();
+        let test = self.condition(&w.test);
+        if !self.pre.is_empty() {
+            self.refuse(
+                w.test.span(),
+                "do-while test that needs statements before it",
+            );
+            return;
+        }
+        if !continues_out(&w.body) {
+            out.push(format!("{p}while True:"));
+            out.extend(body);
+            out.push(format!("{inner}if not ({test}):"));
+            out.push(format!("{deep}break"));
+            return;
+        }
+        let first = format!("_js_first{}", self.tmp);
+        self.tmp += 1;
+        out.push(format!("{p}{first} = True"));
+        out.push(format!("{p}while True:"));
+        out.push(format!("{inner}if {first}:"));
+        out.push(format!("{deep}{first} = False"));
+        out.push(format!("{inner}elif not ({test}):"));
+        out.push(format!("{deep}break"));
+        out.extend(body);
     }
 
     /// J87-3: `for (let i = a; test; i -= 1) body` -> `i = a` / `while test:` / body / update. The
@@ -16702,6 +16749,7 @@ fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
             }
         }
         Statement::WhileStatement(w) => loop_decls(&w.body, out),
+        Statement::DoWhileStatement(w) => loop_decls(&w.body, out),
         Statement::ForStatement(f) => {
             if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                 declaration(v, true, out);
