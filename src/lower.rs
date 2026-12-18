@@ -7833,7 +7833,32 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                     if p.computed {
-                        self.refuse(p.span, "computed property key");
+                        if p.method {
+                            self.refuse(p.span, "computed property key");
+                            continue;
+                        }
+                        // ADLC B3 (#27), R2.8: `[expr]: value`. A Python dict display evaluates
+                        // each key then its value, in source order; a later duplicate keeps the
+                        // first position, as in JS. An integer-like key reads back in index order
+                        // (`_js_own_keys`). A string literal folds; any other key is ToPropertyKey
+                        // at run time. No fact is kept for an object with such a key.
+                        let Some(key) = p.key.as_expression() else {
+                            self.refuse(p.span, "computed property key");
+                            continue;
+                        };
+                        let key = match strip(key) {
+                            Expression::StringLiteral(s) => match s.value.as_str() {
+                                Some(text) => py_str(text),
+                                None => {
+                                    self.refuse(s.span, "property key with a lone surrogate");
+                                    continue;
+                                }
+                            },
+                            other => format!("_js_property_key({})", self.expr(other).code),
+                        };
+                        let value = self.expr(&p.value);
+                        items.push(format!("{key}: {}", value.code));
+                        spread = true;
                         continue;
                     }
                     let key = match &p.key {

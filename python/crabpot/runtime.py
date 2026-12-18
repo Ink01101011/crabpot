@@ -3446,6 +3446,17 @@ def _js_is_primitive_key(key) -> bool:
     return isinstance(key, (bool, int, float, _JsBigInt)) or key is None or key is _JS_UNDEFINED
 
 
+def _js_property_key(key):
+    """ADLC B3 (#27): ToPropertyKey of a computed key: a string as it is; a number, boolean, null,
+    undefined or BigInt as `String(key)` (so `-0` is "0" and 1.5 is "1.5"); an object or array,
+    whose key is its `toString()`, is outside the subset."""
+    if type(key) is str:
+        return key
+    if _js_is_primitive_key(key):
+        return _js_str(key)
+    raise TypeError("crabpot: a computed property key that is not a primitive is outside the subset")
+
+
 def _js_object_has_own(obj, key):
     """`Object.hasOwn(obj, key)`: an OWN property only, never what `Object.prototype` gives; so a
     plain object answers for its own keys, `__proto__` included, an array or a string for an index
