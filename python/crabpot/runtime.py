@@ -1362,6 +1362,53 @@ def _js_m_flatMap(receiver, callback):
     return out
 
 
+def _js_m_at(receiver, index=_JS_UNDEFINED):
+    """ADLC B3 (#27): `xs.at(i)` / `s.at(i)`: ToIntegerOrInfinity(i), a negative index counted
+    from the end; out of range is `undefined`. A string answers its UTF-16 code unit there."""
+    if isinstance(receiver, str):
+        items = receiver if receiver.isascii() else _js_code_units(receiver)
+    elif isinstance(receiver, list):
+        items = receiver
+    else:
+        raise _js_outside("at", receiver)
+    k = _js_to_integer(index)
+    if k < 0:
+        k += len(items)
+    if not 0 <= k < len(items):
+        return _JS_UNDEFINED
+    return items[int(k)]
+
+
+def _js_m_findIndex(receiver, callback):
+    """ADLC B3 (#27): `.findIndex(cb)`: the first index whose `cb(item, index, a)` is truthy, else
+    -1."""
+    items = _js_array("findIndex", receiver)
+    for index, item in enumerate(items):
+        if _js_truthy(callback(item, index, items)):
+            return index
+    return -1
+
+
+def _js_m_flat(receiver, depth=_JS_UNDEFINED):
+    """ADLC B3 (#27): `.flat(depth)`: `depth` (default 1, ToIntegerOrInfinity) levels of nested
+    arrays spread into one new array; anything else is kept as it is."""
+    items = _js_array("flat", receiver)
+    levels = 1 if depth is _JS_UNDEFINED else _js_to_integer(depth)
+    out = []
+
+    def spread(values, level):
+        for value in values:
+            if level > 0 and isinstance(value, list):
+                if type(value) is _JS_HOLEY_CLASS:
+                    _js_no_holes(".flat()", value)
+                spread(value, level - 1)
+            else:
+                out.append(value)
+
+    spread(items, levels)
+    return out
+
+
 def _js_m_push(receiver, *items):
     if _JS_FROZEN and id(receiver) in _JS_FROZEN:
         _js_frozen_array("push", receiver, items)
@@ -4762,7 +4809,7 @@ _JS_HOLEY_CLASS: type = _JsHoleyArray
 
 # ADLC B3 (#27): the `_js_array` methods that answer the same for a hole as for `undefined`
 # (`push` appends past every hole).
-_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "join"})
+_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "findIndex", "join"})
 
 
 def _js_array_holey(length):

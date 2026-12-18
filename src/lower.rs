@@ -493,6 +493,10 @@ const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
     ("matchAll", 1, 1, None, Ret::List),
     ("replaceAll", 2, 2, None, Ret::Str),
     ("toExponential", 0, 0, None, Ret::Str),
+    // ADLC B3 (#27): `at` (arrays and strings), `findIndex`, `flat`.
+    ("at", 0, 1, None, Ret::Any),
+    ("findIndex", 1, 1, Some(0), Ret::Num),
+    ("flat", 0, 1, None, Ret::List),
 ];
 
 /// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
