@@ -3487,6 +3487,53 @@ def _js_destructure_param(value, count, after_object):
     raise TypeError("crabpot: destructuring this array parameter value is outside the subset")
 
 
+_JS_GENERATOR_TYPE: type = type(_x for _x in ())
+# ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
+# RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
+# the answer depends on the stack, so a run-time refusal.
+_JS_SPREAD_ARGS_MAX: _Final = 100000
+
+
+def _js_spread_args(value, text, last):
+    """ADLC B3 (#27), R2.14: the arguments `f(...value)` passes, through the iterator: an array's
+    elements (a hole as `undefined`), a string's code points, a Map's `[key, value]` entries, a Set's
+    items, a generator's yields. Anything else is V8's TypeError, worded with the source text `text`
+    of the spread when it is the `last` argument (None when the subset does not model how V8
+    prints it: a run-time refusal), and by the value's kind otherwise."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+        items = list(value)
+        if len(items) > _JS_SPREAD_ARGS_MAX:
+            raise TypeError("crabpot: spreading this many arguments is outside the subset")
+        return items
+    nullish = value is None or value is _JS_UNDEFINED
+    if last:
+        if nullish:
+            if text is None:
+                raise TypeError(
+                    "crabpot: spreading a null or undefined value of this expression is outside the subset"
+                )
+            raise _JsTypeError(f"{text} is not iterable (cannot read property {_js_str(value)})")
+        if isinstance(value, (bool, int, float, _JsBigInt, dict)) or callable(value):
+            raise _JsTypeError(
+                "Spread syntax requires ...iterable[Symbol.iterator] to be a function"
+            )
+        raise TypeError("crabpot: spreading this value is outside the subset")
+    tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+    if nullish:
+        raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
+    if isinstance(value, bool):
+        raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
+    if isinstance(value, (int, float)):
+        raise _JsTypeError(f"number {_js_str(value)}{tail}")
+    if isinstance(value, _JsBigInt):
+        raise _JsTypeError("bigint" + tail)
+    if type(value) is dict:
+        raise _JsTypeError("object" + tail)
+    if callable(value):
+        raise _JsTypeError("function" + tail)
+    raise TypeError("crabpot: spreading this value is outside the subset")
+
+
 def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`

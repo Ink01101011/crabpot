@@ -1202,6 +1202,9 @@ pub struct Lowerer<'s> {
     statement_call: bool,
     /// J89-4a: a spread argument must be an array PROVEN a list (`a.splice(i, n, ...xs)`).
     spread_list: bool,
+    /// ADLC B3 (#27), R2.14: the next `args_py` lowers `...xs` into a call of a compiled function,
+    /// method or class as `*_js_spread_args(xs, ...)`.
+    spread_call: bool,
     /// J89-4a: lowering the body of a `function*` (a module generator function): a `yield`
     /// statement is allowed and a `return` takes no value.
     in_generator: bool,
@@ -1608,6 +1611,7 @@ impl<'s> Lowerer<'s> {
             implemented: HashSet::new(),
             statement_call: false,
             spread_list: false,
+            spread_call: false,
             in_generator: false,
             yields: 0,
             try_depth: 0,
@@ -3150,6 +3154,7 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             out.push(format!("        return {typed}({})", bare.join(", ")));
         }
+        Self::rest_param_line(params, 1, out);
         self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
         match (source, statements) {
@@ -3233,6 +3238,17 @@ impl<'s> Lowerer<'s> {
                 self.bind_decl(id.name.as_str(), fact);
                 self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
             }
+        }
+        // ADLC B3 (#27), R2.14: a rest parameter is always a list (`rest_param_line`).
+        if let Some(rest) = &params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+        {
+            let fact = Fact {
+                list: true,
+                ..Fact::default()
+            };
+            self.bind_decl(id.name.as_str(), fact);
+            self.declare_annotation(id.name.as_str(), rest.type_annotation.as_deref());
         }
     }
 
@@ -3467,10 +3483,32 @@ impl<'s> Lowerer<'s> {
             };
             names.push((id.name.to_string(), spelled));
         }
+        // ADLC B3 (#27), R2.14: `...name` is Python's `*name`; the body's first line makes it a
+        // list (`rest_param_line`). Any other rest form (`...[a, b]`) stays refused.
         if let Some(rest) = &params.rest {
-            self.refuse(rest.span, "rest parameter");
+            match &rest.rest.argument {
+                BindingPattern::BindingIdentifier(id) => {
+                    let py = py_name(id.name.as_str(), false, false);
+                    self.claim(id.name.as_str(), &py, id.span);
+                    names.push((id.name.to_string(), format!("*{py}")));
+                }
+                _ => {
+                    self.refuse(rest.span, "rest parameter that is a destructuring pattern");
+                }
+            }
         }
         names
+    }
+
+    /// ADLC B3 (#27), R2.14: `name = list(name)`, the first line of a body whose last parameter is
+    /// `...name`: Python hands the extra arguments over as a tuple, JS as a fresh mutable array.
+    fn rest_param_line(params: &FormalParameters<'_>, indent: usize, out: &mut Vec<String>) {
+        if let Some(rest) = &params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+        {
+            let py = py_name(id.name.as_str(), false, false);
+            out.push(format!("{}{py} = list({py})", pad(indent)));
+        }
     }
 
     // ---------------------------------------------------------------- binding analysis
@@ -8832,9 +8870,31 @@ impl<'s> Lowerer<'s> {
         spread_ok: bool,
     ) -> Option<Vec<Py>> {
         let spread_list = std::mem::take(&mut self.spread_list);
+        let spread_call = std::mem::take(&mut self.spread_call);
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
+                if let Argument::SpreadElement(spread) = arg
+                    && spread_call
+                {
+                    // ADLC B3 (#27), R2.14: `f(...xs)` iterates `xs` as JS does (`_js_spread_args`),
+                    // in order with the other arguments; V8 words a null or undefined `xs` with the
+                    // source text of the spread (as `callee_text` prints it) when it is the last
+                    // argument, and without it otherwise.
+                    self.generator_call_ok =
+                        matches!(strip(&spread.argument), Expression::CallExpression(_));
+                    self.seal_next(&spread.argument, Seal::Use);
+                    let value = self.expr(&spread.argument);
+                    self.generator_call_ok = false;
+                    let text =
+                        callee_text(&spread.argument).map_or("None".to_string(), |t| py_str(&t));
+                    let last = if i + 1 == args.len() { "True" } else { "False" };
+                    out.push(Py::atom(format!(
+                        "*_js_spread_args({}, {text}, {last})",
+                        value.code
+                    )));
+                    continue;
+                }
                 if let Argument::SpreadElement(spread) = arg
                     && spread_ok
                 {
@@ -8940,8 +9000,14 @@ impl<'s> Lowerer<'s> {
                 .as_expression()
                 .expect("an arrow body is a block or an expression"),
         };
-        if a.params.rest.is_some() {
-            return self.refuse(a.span, "rest parameter");
+        // ADLC B3 (#27), R2.14: a rest parameter that is a plain name; any other form stays
+        // refused.
+        let mut rest: Option<(String, Span)> = None;
+        if let Some(r) = &a.params.rest {
+            let BindingPattern::BindingIdentifier(id) = &r.rest.argument else {
+                return self.refuse(r.span, "rest parameter that is a destructuring pattern");
+            };
+            rest = Some((id.name.to_string(), id.span));
         }
         // ADLC B3 (#27), R2.13: an object pattern parameter is unpacked by statements, so the
         // arrow is the nested `def` an arrow used as a value is (a lambda has no statements).
@@ -8954,6 +9020,11 @@ impl<'s> Lowerer<'s> {
         {
             return self.hoisted_arrow(a);
         }
+        let rest: Option<(String, String)> = rest.map(|(name, span)| {
+            let py = py_name(&name, false, false);
+            self.claim(&name, &py, span);
+            (name, py)
+        });
         let mut params: Vec<String> = Vec::new();
         let mut scope: HashSet<String> = HashSet::new();
         // (argument name, the names it destructures into)
@@ -8994,10 +9065,25 @@ impl<'s> Lowerer<'s> {
             }
         }
         let callback_params: Vec<String> = scope.iter().cloned().collect();
+        if let Some((name, _)) = &rest {
+            scope.insert(name.clone());
+        }
         // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
         let element = self.sort_elem.take().unwrap_or_default();
         self.open_lambda();
         self.push_scope(scope, a.span.start);
+        if let Some((name, _)) = &rest {
+            self.bind_decl(
+                name,
+                Fact {
+                    list: true,
+                    ..Fact::default()
+                },
+            );
+            if let Some(key) = self.var_key(name) {
+                self.consts.insert(key);
+            }
+        }
         for name in callback_params {
             self.bind(&name, element.clone());
             // J90-P: an expression body cannot assign a parameter (an assignment inside an
@@ -9021,6 +9107,11 @@ impl<'s> Lowerer<'s> {
         self.pop_scope();
         let binds = self.lambda_binds();
         let mut code = value.at(TERNARY);
+        // ADLC B3 (#27), R2.14: the rest parameter is the tuple `*_js_rest` caught; the body sees
+        // it as a fresh list, bound by a lambda around it.
+        if let Some((_, py)) = &rest {
+            code = format!("(lambda {py}: {code})(list(_js_rest))");
+        }
         for (arg, names) in unpack.iter().rev() {
             code = format!(
                 "(lambda {}: {code})(*_js_destructure({arg}, {}))",
@@ -9031,7 +9122,9 @@ impl<'s> Lowerer<'s> {
         // G7-1 (J95-3): a parameter spelled `_` (`rows.map((_, i) => i)`) takes the name the
         // extra arguments are caught in, so they go to `*_js_extra`; Python refuses a repeated
         // parameter name, so `lambda _, i, *_:` would not even import.
-        if params.iter().any(|p| p == "_") {
+        if rest.is_some() {
+            params.push("*_js_rest".to_string());
+        } else if params.iter().any(|p| p == "_") {
             params.push("*_js_extra".to_string());
         } else {
             params.push("*_".to_string());
@@ -9165,14 +9258,18 @@ impl<'s> Lowerer<'s> {
     /// argument is proven, else its guarded entry (which the call makes it need). The result
     /// carries what the body (or both bodies) proved of its returns.
     fn module_call(&mut self, name: &str, sig: &Sig, c: &CallExpression<'_>) -> Py {
+        self.spread_call = true;
         let Some(args) = self.args_py(&c.arguments, None, false) else {
             return Py::atom("None");
         };
         let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
-        let proven = sig.params.iter().enumerate().all(|(i, need)| match need {
-            None => true,
-            Some(need) => args.get(i).is_some_and(|a| a.fact().covers(need)),
-        });
+        // ADLC B3 (#27), R2.14: after a spread, an argument's position is not its parameter's.
+        let spread = codes.iter().any(|c| c.starts_with('*'));
+        let proven = !spread
+            && sig.params.iter().enumerate().all(|(i, need)| match need {
+                None => true,
+                Some(need) => args.get(i).is_some_and(|a| a.fact().covers(need)),
+            });
         let ret = |typed: bool| Key::Ret {
             name: name.to_string(),
             typed,
@@ -10275,6 +10372,7 @@ impl<'s> Lowerer<'s> {
                 "a call whose callee V8 words differently in `is not a function`",
             );
         };
+        self.spread_call = true;
         let Some(args) = self.args(&c.arguments, None, false) else {
             return Py::atom("None");
         };
@@ -10505,6 +10603,7 @@ impl<'s> Lowerer<'s> {
                     }
                     return Py::atom(format!("{}({})", callee.code, codes.join(", ")));
                 }
+                self.spread_call = true;
                 let Some(lowered) = self.args_py(&c.arguments, None, false) else {
                     return Py::atom("None");
                 };
@@ -10558,6 +10657,7 @@ impl<'s> Lowerer<'s> {
                         .as_ref()
                         .is_some_and(|class| class.members.contains(method));
                     if !declared && field {
+                        self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
@@ -10568,6 +10668,7 @@ impl<'s> Lowerer<'s> {
                             format!("this.{method}() for a method the class does not declare");
                         return self.refuse(c.span, construct);
                     }
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -10672,6 +10773,7 @@ impl<'s> Lowerer<'s> {
                     && !self.is_scoped(func.as_str())
                 {
                     let receiver = self.expr(&m.object);
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -10704,6 +10806,7 @@ impl<'s> Lowerer<'s> {
                     && !self.is_scoped(object.name.as_str())
                     && let Some(py) = self.classes.get(object.name.as_str()).cloned()
                 {
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -10732,6 +10835,7 @@ impl<'s> Lowerer<'s> {
                     if class_method {
                         // J86: a method a compiled class (or an adapter class) declares.
                         let receiver = self.expr(&m.object);
+                        self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
@@ -10757,6 +10861,7 @@ impl<'s> Lowerer<'s> {
                             );
                         };
                         let receiver = self.expr(&m.object);
+                        self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
@@ -11734,12 +11839,19 @@ impl<'s> Lowerer<'s> {
             for arg in &c.arguments {
                 match arg {
                     Argument::SpreadElement(spread) => {
+                        // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
+                        self.generator_call_ok =
+                            matches!(strip(&spread.argument), Expression::CallExpression(_));
                         let value = self.expr(&spread.argument);
-                        if !value.is_list {
-                            return self
-                                .refuse(spread.span, "spread of a value not proven an array");
-                        }
-                        codes.push(format!("*{}", value.at(ATOM)));
+                        self.generator_call_ok = false;
+                        let text = callee_text(&spread.argument)
+                            .map_or("None".to_string(), |t| py_str(&t));
+                        let last = if std::ptr::eq(arg, c.arguments.last().expect("one")) {
+                            "True"
+                        } else {
+                            "False"
+                        };
+                        codes.push(format!("*_js_spread_args({}, {text}, {last})", value.code));
                     }
                     other => {
                         let e = other.as_expression().expect("not a spread");
@@ -11937,6 +12049,8 @@ impl<'s> Lowerer<'s> {
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
         };
+        // ADLC B3 (#27), R2.14: `new C(...xs)` of a compiled class.
+        self.spread_call = !shadowed && self.classes.contains_key(name);
         let Some(lowered) = self.args_py(&n.arguments, None, false) else {
             return Py::atom("None");
         };
@@ -12812,7 +12926,9 @@ impl<'s> Lowerer<'s> {
             // Extra constructor arguments are ignored in JS. G7-1 (J95-X): a parameter spelled `_`
             // (`constructor(_: number, b: number)`) takes the name they are caught in, so they go to
             // `*_js_extra`, as an arrow callback's do; `def __init__(self, _, b, *_)` would not import.
-            if params.iter().any(|(_, py)| py == "_") {
+            if params.iter().any(|(_, py)| py.starts_with('*')) {
+                // ADLC B3 (#27), R2.14: a rest parameter already catches the extra arguments.
+            } else if params.iter().any(|(_, py)| py == "_") {
                 signature.push("*_js_extra".to_string());
             } else {
                 signature.push("*_".to_string());
@@ -12878,6 +12994,7 @@ impl<'s> Lowerer<'s> {
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
+                    Self::rest_param_line(&ctor.value.params, 2, out);
                     self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
                     self.super_base = Some(base.to_string());
@@ -13012,6 +13129,7 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
+            Self::rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
@@ -13063,6 +13181,7 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push("    @staticmethod".to_string());
             out.push(format!("    def {key}({}):", join_params(&names)));
+            Self::rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
@@ -13299,7 +13418,7 @@ impl<'s> Lowerer<'s> {
         let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
-                if !py.ends_with("=_JS_UNDEFINED") {
+                if !py.ends_with("=_JS_UNDEFINED") && !py.starts_with('*') {
                     py.push_str("=_JS_UNDEFINED");
                 }
             }
@@ -13334,6 +13453,7 @@ impl<'s> Lowerer<'s> {
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
+        Self::rest_param_line(a.params, indent + 1, &mut body_out);
         self.param_defaults(a.params, &names, indent + 1, &mut body_out);
         self.hoist_params(a.params, indent + 1, &mut body_out);
         match &a.body {
@@ -13377,8 +13497,12 @@ impl<'s> Lowerer<'s> {
             Vec::new()
         };
         let params = join_params(&names);
-        // Use the reserved prefix so a source parameter named `_` cannot collide.
-        let mut signature = if params.is_empty() {
+        // Use the reserved prefix so a source parameter named `_` cannot collide. ADLC B3 (#27),
+        // R2.14: a rest parameter (`*name`) is the catch-all itself; the loop bindings follow it
+        // as keyword-only parameters, as they follow `*_js_extra`.
+        let mut signature = if names.iter().any(|(_, py)| py.starts_with('*')) {
+            params
+        } else if params.is_empty() {
             "*_js_extra".to_string()
         } else {
             format!("{params}, *_js_extra")

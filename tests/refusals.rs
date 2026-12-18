@@ -335,10 +335,11 @@ fn g1_refusals() {
         "export function f(n: number): number {\n  let i = 0;\n  for (i = 1; i < n; i += 1) {}\n  return i;\n}\n",
         "t.ts:3:8: unsupported C-style for loop init other than a let declaration: i = 1",
     );
-    // `Math.max(...x)` over anything not proven an array (a Python `*` of a dict is its keys).
+    // ADLC B3 (#27), R2.14: `Math.max(...x)` iterates `x` as JS does (`_js_spread_args`); a spread
+    // into a builtin of fixed arity is still refused.
     assert_refused(
-        "export function f(x: any): number {\n  return Math.max(...x);\n}\n",
-        "t.ts:2:19: unsupported spread of a value not proven an array: ...x",
+        "export function f(x: any): number {\n  return Math.abs(...x);\n}\n",
+        "t.ts:2:19: unsupported spread argument: ...x",
     );
     assert_refused(
         "export class A {}\nexport class B extends A {}\n",
