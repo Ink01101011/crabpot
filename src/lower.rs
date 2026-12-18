@@ -4542,7 +4542,7 @@ impl<'s> Lowerer<'s> {
     /// argument each): `_js_array_filled(n, v)`, `n` then `v` evaluated as JS evaluates them. A
     /// number `n` must be an array length (else Node's `RangeError: Invalid array length`) and
     /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
-    /// `[v]`. `new Array(n)` alone (holes) stays refused.
+    /// `[v]`. `new Array(n)` alone is `array_holey`.
     fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
             return None;
@@ -4555,12 +4555,7 @@ impl<'s> Lowerer<'s> {
             Expression::CallExpression(a) if !a.optional => (&a.callee, &a.arguments),
             _ => return None,
         };
-        if !matches!(strip(callee), Expression::Identifier(id) if id.name == "Array")
-            || self.is_local("Array")
-            || self.scopes.iter().any(|s| s.contains("Array"))
-            || self.globals.contains_key("Array")
-            || args.len() != 1
-        {
+        if !self.builtin_array(callee) || args.len() != 1 {
             return None;
         }
         let (Some(length), Some(value)) = (args[0].as_expression(), c.arguments[0].as_expression())
@@ -4573,6 +4568,35 @@ impl<'s> Lowerer<'s> {
             is_list: true,
             pure: false,
             ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
+        })
+    }
+
+    /// `callee` names the builtin `Array` (no binding of this module or scope shadows it).
+    fn builtin_array(&self, callee: &Expression<'_>) -> bool {
+        matches!(strip(callee), Expression::Identifier(id) if id.name == "Array")
+            && !self.is_local("Array")
+            && !self.scopes.iter().any(|s| s.contains("Array"))
+            && !self.globals.contains_key("Array")
+    }
+
+    /// ADLC B3 (#27, owner ruling: a list that tracks its holes): `new Array(n)` / `Array(n)` (the
+    /// builtin `Array`, one argument): `_js_array_holey(n)`, `n` holes (a `_JsHoleyArray`; Node's
+    /// `RangeError` for an invalid length), or `[n]` for any other `n`. A hole reads as
+    /// `undefined`; what tells a hole from `undefined` raises outside the subset at run time while
+    /// any is left. The value carries no list fact: every inline path for a list tests
+    /// `type(xs) is list`, which a `_JsHoleyArray` fails, so it takes the runtime's helpers.
+    fn array_holey(
+        &mut self,
+        callee: &Expression<'_>,
+        args: &oxc_allocator::Vec<'_, Argument<'_>>,
+    ) -> Option<Py> {
+        if !self.builtin_array(callee) || args.len() != 1 {
+            return None;
+        }
+        let length = self.expr(args[0].as_expression()?);
+        Some(Py {
+            pure: false,
+            ..Py::atom(format!("_js_array_holey({})", length.code))
         })
     }
 
@@ -9545,6 +9569,11 @@ impl<'s> Lowerer<'s> {
         if let Some(filled) = self.array_filled(c) {
             return filled;
         }
+        if !c.optional
+            && let Some(holey) = self.array_holey(&c.callee, &c.arguments)
+        {
+            return holey;
+        }
         match strip(&c.callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
@@ -10985,6 +11014,9 @@ impl<'s> Lowerer<'s> {
     }
 
     fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
+        if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
+            return holey;
+        }
         let Expression::Identifier(id) = strip(&n.callee) else {
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);

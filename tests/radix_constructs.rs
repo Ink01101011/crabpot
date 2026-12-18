@@ -1,6 +1,6 @@
 //! ADLC B3 (#27): the constructs exsorted's radixSort closure needs. A function's overload
 //! signatures are erased when the module implements it; `new Array(n).fill(v)` / `Array(n).fill(v)`
-//! is `n` copies of `v` (never a hole; Node's RangeError for an invalid length; a non-number `n`
+//! is `n` copies of `v` (no hole; Node's RangeError for an invalid length; a non-number `n`
 //! is `[n]`, filled); `o[k]++` / `--o[k]` (`o` a local, `k` a local or a literal) reads, ToNumeric
 //! once, puts back and answers the new or old value; a one-argument `Math` function is a callback
 //! by name (`xs.map(Math.abs)`). The expected values are Node 26.13.0's, pinned below.
@@ -59,9 +59,9 @@ fn the_rest_stays_refused() {
         "export function g(): number;\n",
         "unsupported function overload signature",
     );
-    // `new Array(n)` alone holds holes.
+    // `new Array` with other than one argument (`tests/holey_array.rs` has one).
     refused(
-        "export function f(n: number): number[] { return new Array<number>(n); }\n",
+        "export function f(): number[] { return new Array<number>(1, 2); }\n",
         "unsupported new Array",
     );
     // `.fill` with a range is no fresh fill.
