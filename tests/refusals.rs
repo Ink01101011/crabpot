@@ -130,18 +130,14 @@ fn other_refusals() {
         "t.ts:2:10: unsupported loose equality other than == null: a == 1",
     );
     assert_refused(
-        // J87-3: one optional member read is accepted (`a?.b`); a link after it, an optional call
-        // and two optional links are not.
-        "export function f(a: any): unknown {\n  return a?.b.c;\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.b.c",
-    );
-    assert_refused(
-        "export function f(a: any): unknown {\n  return a?.b?.c;\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.b?.c",
-    );
-    assert_refused(
+        // J87-3 / ADLC B3 (#27): member reads and method calls after optional links are accepted
+        // (`a?.b.c`, `a?.b?.join(",")`, `tests/optional_chain.rs`); an optional call is not.
         "export function f(a: any): unknown {\n  return a?.();\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.()",
+        "t.ts:2:10: unsupported optional call: a?.()",
+    );
+    assert_refused(
+        "export function f(a: any): unknown {\n  return a?.b.m?.();\n}\n",
+        "t.ts:2:10: unsupported optional call: a?.b.m?.()",
     );
     assert_refused(
         "export function f(a: number): number {\n  return a ** 2;\n}\n",

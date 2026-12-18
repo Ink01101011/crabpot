@@ -1344,6 +1344,9 @@ pub struct Lowerer<'s> {
     no_walrus: usize,
     /// J90-P6: lowering an inline callback's body (a comprehension element): no expansion.
     hot_comp: usize,
+    /// ADLC B3 (#27): the links of an optional chain lowered inside its `_js_opt_then` lambda: the
+    /// span of the object the optional link reads, and the lambda's parameter that stands for it.
+    chain_subst: Vec<(Span, String)>,
     /// J93-PF (#316 G5): indices into `scopes` of the scopes a generator expression binds (the
     /// parameter of an inline `every` / `some`, `all(... for u in xs)` / `any(...)`).
     genexp_scopes: Vec<usize>,
@@ -1601,6 +1604,7 @@ impl<'s> Lowerer<'s> {
             in_fallback: 0,
             no_walrus: 0,
             hot_comp: 0,
+            chain_subst: Vec::new(),
             genexp_scopes: Vec::new(),
             lambda_caps: Vec::new(),
             hot_tmp: 0,
@@ -3358,8 +3362,9 @@ impl<'s> Lowerer<'s> {
                     self.declare_pattern(&property.value, stack, all);
                 }
             }
-            // Refused where the declaration is lowered.
-            _ => {}
+            // ADLC B3 (#27): `{ k = d }` declares `k` (a default anywhere else is refused where the
+            // declaration is lowered).
+            BindingPattern::AssignmentPattern(a) => self.declare_pattern(&a.left, stack, all),
         }
     }
 
@@ -4568,6 +4573,55 @@ impl<'s> Lowerer<'s> {
             is_list: true,
             pure: false,
             ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
+        })
+    }
+
+    /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
+    /// `Object.hasOwn(o, k)`: `_js_object_has_own`. The two convert `o` and `k` in the other order,
+    /// which no one sees unless converting `k` runs code, so `k` must be proven a string or a
+    /// number.
+    fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(has) = strip(&call.object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(proto) = strip(&has.object) else {
+            return None;
+        };
+        if c.optional
+            || call.optional
+            || has.optional
+            || proto.optional
+            || call.property.name != "call"
+            || has.property.name != "hasOwnProperty"
+            || proto.property.name != "prototype"
+            || !matches!(strip(&proto.object), Expression::Identifier(o) if o.name == "Object")
+            || self.is_local("Object")
+            || self.scopes.iter().any(|s| s.contains("Object"))
+            || self.globals.contains_key("Object")
+            || c.arguments.len() != 2
+        {
+            return None;
+        }
+        let (Some(object), Some(key)) = (
+            c.arguments[0].as_expression(),
+            c.arguments[1].as_expression(),
+        ) else {
+            return None;
+        };
+        let object = self.expr(object);
+        let key = self.expr(key);
+        if !(key.is_str || key.is_num) {
+            return Some(self.refuse(
+                c.span,
+                "Object.prototype.hasOwnProperty.call with a key not proven a string or a number",
+            ));
+        }
+        Some(Py {
+            is_bool: true,
+            ..Py::atom(format!("_js_object_has_own({}, {})", object.code, key.code))
         })
     }
 
@@ -6331,6 +6385,9 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- expressions
 
     fn expr(&mut self, e: &Expression<'_>) -> Py {
+        if let Some(name) = self.substituted(e) {
+            return Py::atom(name);
+        }
         // J103-U4: `this.x`, `this.m()`, `this[k]` in the arguments of a constructor's `super(...)`.
         if self.before_super
             && let Some(span) = this_root(e)
@@ -6652,6 +6709,429 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    fn static_member(&mut self, m: &StaticMemberExpression<'_>) -> Py {
+        if m.optional && self.substituted(&m.object).is_none() {
+            return self.refuse(m.span, "optional chaining");
+        }
+        // J103-UM4: a held field is read only in its class's kept methods.
+        if let Some(refused) = self.held_read(m) {
+            return refused;
+        }
+        // J103-U4: `new.target.name` in a constructor: the constructing class's name.
+        if let Expression::NewTarget(_) = strip(&m.object) {
+            if m.property.name == "name"
+                && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len())
+            {
+                return Py {
+                    is_str: true,
+                    ..Py::atom("_js_new_target_name(self)")
+                };
+            }
+            return self.refuse(
+                m.span,
+                "new.target other than new.target.name in a constructor",
+            );
+        }
+        // J103-C1: an async member is only ever called (`call` sees every call of it).
+        // J103-CX: or read where `allow_async_read` allows it (a `null` or truth test).
+        if self.ctx.async_members.contains(m.property.name.as_str())
+            && !self.async_read_ok.contains(&m.span)
+            && !self.declared_sync(&m.object, m.property.name.as_str(), false)
+        {
+            return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
+        }
+        // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Number"
+            && !self.is_local("Number")
+            && let Some(value) = match m.property.name.as_str() {
+                "MAX_SAFE_INTEGER" => Some("9007199254740991"),
+                // ADLC B3 (#27): and the other number constants (each double's exact shortest
+                // repr, as Python's `float` prints it).
+                "MIN_SAFE_INTEGER" => Some("(-9007199254740991)"),
+                "POSITIVE_INFINITY" => Some("_JS_INFINITY"),
+                "NEGATIVE_INFINITY" => Some("(-_JS_INFINITY)"),
+                "NaN" => Some("_JS_NAN"),
+                "EPSILON" => Some("2.220446049250313e-16"),
+                "MAX_VALUE" => Some("1.7976931348623157e+308"),
+                "MIN_VALUE" => Some("5e-324"),
+                _ => None,
+            }
+        {
+            return Py {
+                is_num: true,
+                is_double: true,
+                pure: true,
+                ..Py::atom(value)
+            };
+        }
+        if self.is_process_env(&m.object) {
+            let key = py_str(m.property.name.as_str());
+            return self.process_env_read(key, m.span);
+        }
+        // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
+        // row, read by name. Anything else of the namespace stays refused below.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && !self.is_scoped(id.name.as_str())
+            && let Some(module) = self.namespaces.get(id.name.as_str()).cloned()
+            && let Some(adapter) = self.ctx.adapters.import(&module, m.property.name.as_str())
+            && adapter.kind == AdapterKind::Constant
+        {
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return Py {
+                pure: true,
+                ..Py::atom(adapter.py_name.to_string())
+            };
+        }
+        // J89-3: a Float64Array's `.length` (fixed when it is made); nothing else of it.
+        if let Some(name) = self.typed_array(&m.object) {
+            if m.property.name != "length" {
+                let construct = format!("a Float64Array's .{}", m.property.name);
+                return self.refuse(m.span, construct);
+            }
+            let py = py_name(&name, false, false);
+            return Py {
+                pure: true,
+                ..returned(Ret::Num, format!("len({py})"))
+            };
+        }
+        // J88-2: `process.env` itself as a value (a default parameter): a snapshot of the
+        // environment taken where it is read (`process_env_all`), which a read-only use
+        // cannot tell from the live object.
+        if m.property.name == "env"
+            && matches!(strip(&m.object), Expression::Identifier(p) if p.name == "process")
+            && !self.is_local("process")
+        {
+            let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
+                return self.refuse(m.span, "process.env as a value: no declared adapter");
+            };
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return Py::atom(format!("{}()", adapter.py_name));
+        }
+        // J88-2: `process.pid`, the adapter.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && m.property.name == "pid"
+            && !self.is_local("process")
+        {
+            let Some(adapter) = self.ctx.adapters.global("process.pid") else {
+                return self.refuse(m.span, "process.pid: no declared adapter");
+            };
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return returned(Ret::Num, format!("{}()", adapter.py_name));
+        }
+        // J88-2: `x.constructor`, as an object whose `name` is the constructor's name
+        // (`_js_constructor_of`); the function itself is never handed out.
+        if m.property.name == "constructor"
+            && !matches!(strip(&m.object), Expression::ThisExpression(_))
+        {
+            let object = self.expr(&m.object);
+            return Py::atom(format!("_js_constructor_of({})", object.code));
+        }
+        // J86-R finding 3: this arm is never a call's callee (`call` takes that member
+        // itself), so a callable name here is a method read as a value.
+        // J87: unless the receiver's declared type makes the member a data field.
+        if self.is_method_name(&m.object, m.property.name.as_str())
+            && !self.declared_data(&m.object, m.property.name.as_str())
+            && !self.declared_sync(&m.object, m.property.name.as_str(), true)
+            && !self.match_data(&m.object, m.property.name.as_str())
+            && !self.decl_field(&m.object, m.property.name.as_str())
+        {
+            let construct = method_as_value(m.property.name.as_str());
+            return self.refuse(m.span, construct);
+        }
+        // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
+        // identity (`Object.getPrototypeOf(o) === Object.prototype`).
+        if let Expression::ThisExpression(_) = strip(&m.object) {
+            return self.this_member(m.property.name.as_str(), m.span);
+        }
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Object"
+            && m.property.name == "prototype"
+            && !self.is_local("Object")
+        {
+            return Py {
+                pure: true,
+                ..Py::atom("_JS_OBJECT_PROTOTYPE")
+            };
+        }
+        // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
+        if matches!(m.property.name.as_str(), "length" | "size") {
+            self.seal_next(&m.object, Seal::Use);
+        }
+        self.str_spread = None;
+        let object = self.member_object(&m.object);
+        // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
+        // by code point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is
+        // not built. (JS counts code points too, the J94-3P for-of argument.)
+        if let Some(arg) = self.str_spread.take()
+            && m.property.name == "length"
+            && matches!(strip(&m.object), Expression::ArrayExpression(_))
+            && object.code == format!("[*{arg}]")
+        {
+            return len_idx(returned(Ret::Num, format!("len({arg})")));
+        }
+        // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
+        if object.top {
+            let read = match m.property.name.as_str() {
+                "length" => format!("_js_len({})", object.code),
+                "size" => format!("_js_size({})", object.code),
+                prop => format!("_js_get({}, {})", object.code, py_str(prop)),
+            };
+            return Py::atom(read).with_fact(None);
+        }
+        match m.property.name.as_str() {
+            // A known number only on a known string: on any other receiver `.length` is
+            // whatever the object holds (`{length: '1'}`), so it is compared, added and
+            // equated through the runtime, as any unknown value is (J85-R2 L1).
+            // J87: a proven `str` counts UTF-16 units without the dispatch; a proven list
+            // is its Python length.
+            "length" if object.is_str => match self.units_of(&m.object, true) {
+                Some(units) => len_idx(returned(Ret::Num, format!("len({units})"))),
+                None => len_idx(returned(Ret::Num, format!("_js_str_len({})", object.code))),
+            },
+            // J94-4P: `s.split(sep).length` (the call itself, `_js_m_split(s, sep)`) is
+            // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a
+            // non-empty `str` separator of a `str`, else the general call's `len`.
+            "length"
+                if object.is_list
+                    && let Some(inner) = object
+                        .code
+                        .strip_prefix("_js_m_split(")
+                        .and_then(|c| c.strip_suffix(')'))
+                        .filter(|i| one_expression(i)) =>
+            {
+                len_idx(returned(Ret::Num, format!("_js_split_len({inner})")))
+            }
+            "length" if object.is_list => {
+                len_idx(returned(Ret::Num, format!("len({})", object.code)))
+            }
+            "length" => Py::atom(format!("_js_len({})", object.code)),
+            "size" => Py::atom(format!("_js_size({})", object.code)),
+            prop => {
+                // J103-U3: a receiver proven a `dict` (`dict_read`).
+                let read = self.dict_read(&object, prop).unwrap_or_else(|| {
+                    Py::atom(format!("_js_get({}, {})", object.code, py_str(prop)))
+                });
+                self.frozen_member(&object, read)
+            }
+        }
+    }
+
+    /// `o[k]` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    fn computed_member(&mut self, m: &ComputedMemberExpression<'_>) -> Py {
+        if m.optional && self.substituted(&m.object).is_none() {
+            return self.refuse(m.span, "optional chaining");
+        }
+        // J87-3: `process.env[name]`, through the adapter.
+        if self.is_process_env(&m.object) {
+            let key = self.expr(&m.expression);
+            return self.process_env_read(key.code, m.span);
+        }
+        // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
+        // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
+        // loop variable, the element itself.
+        if let Some(name) = self.typed_array(&m.object) {
+            let py = py_name(&name, false, false);
+            if self.is_fast_index(&m.expression)
+                && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
+            {
+                let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
+                return Py {
+                    pure: true,
+                    ..Py::atom(format!("{py}[{var}]")).with_fact(Some(&Fact::f64()))
+                };
+            }
+            let key = self.expr(&m.expression);
+            return Py::atom(format!("_js_ta_get({py}, {})", key.code))
+                .with_fact(Some(&Fact::or_undefined(Fact::f64())));
+        }
+        // J89-3: in the proven copy of a counted loop, an element of a plain array its guard
+        // checked (`_js_doubles`): a proven number. J90-P3: at `i + c` too, and an element
+        // of an array the guard only bounds-checked, read as it is (proving nothing).
+        if let Some(c) = self.fast_offset(&m.expression)
+            && let Expression::Identifier(id) = strip(&m.object)
+            && let Some(fast) = self.fast.as_ref()
+            && (fast.plain.contains(id.name.as_str()) || fast.pass.contains(id.name.as_str()))
+        {
+            let fact = if fast.plain.contains(id.name.as_str()) {
+                Fact::num()
+            } else {
+                Fact::default()
+            };
+            let py = py_name(id.name.as_str(), false, false);
+            let var = py_name(&fast.var, false, false);
+            let at = if c == 0 { var } else { format!("{var} + {c}") };
+            return Py {
+                pure: true,
+                ..Py::atom(format!("{py}[{at}]")).with_fact(Some(&fact))
+            };
+        }
+        // A literal key is a name (`xs['map']`); a computed one is checked at run time
+        // (`_js_get` raises on a method name the receiver's JS type carries).
+        if let Expression::StringLiteral(key) = strip(&m.expression)
+            && let Some(name) = key.value.as_str()
+            && self.is_method_name(&m.object, name)
+            && !self.declared_data(&m.object, name)
+            && !self.decl_field(&m.object, name)
+            && !self.record_read(&m.object, name)
+        {
+            let construct = method_as_value(name);
+            return self.refuse(m.span, construct);
+        }
+        let literal_index = match strip(&m.expression) {
+            Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
+                Some(n.value as usize)
+            }
+            _ => None,
+        };
+        let object = if literal_index.is_some() {
+            match strip_parens(&m.object) {
+                Expression::Identifier(id) if self.is_scoped(id.name.as_str()) => {
+                    self.peek(&m.object)
+                }
+                _ => self.member_object(&m.object),
+            }
+        } else {
+            self.member_object(&m.object)
+        };
+        let key = self.expr(&m.expression);
+        if object.top || key.top {
+            return Py::atom(format!("_js_get({}, {})", object.code, key.code)).with_fact(None);
+        }
+        // J103-U3: `o['k']`, `o` proven a `dict` (`dict_read`).
+        if let Expression::StringLiteral(k) = strip(&m.expression)
+            && let Some(k) = k.value.as_str()
+            && let Some(read) = self.dict_read(&object, k)
+        {
+            return self.frozen_member(&object, read);
+        }
+        // J94-4P: a module `const` bound to a plain object literal (`plain_objects`, a
+        // `dict` whatever was done to it) read by a name proven a `str`: the dict's own
+        // value or `undefined`, which is `_js_get`'s first branch for that pair, unless the
+        // key names an `Object.prototype` member, which `_js_get` itself answers (its own
+        // value, or the refusal of the inherited one).
+        if key.is_str
+            && is_name(&key.code)
+            && let Expression::Identifier(id) = strip_parens(&m.object)
+            && !self.is_scoped(id.name.as_str())
+            && self.plain_objects.contains(id.name.as_str())
+        {
+            let (o, k) = (&object.code, &key.code);
+            // A key that is one code point (a for-of `const` over a proven `str`) names no
+            // `Object.prototype` member: each of those names is longer.
+            let read = if self.is_code_point(&m.expression) {
+                Py::atom(format!("{o}.get({k}, _JS_UNDEFINED)"))
+            } else {
+                Py::new(
+                    format!(
+                        "{o}.get({k}, _JS_UNDEFINED) if {k} not in _JS_OBJECT_PROTO_NAMES else _js_get({o}, {k})"
+                    ),
+                    TERNARY,
+                )
+            };
+            return self.frozen_member(&object, read);
+        }
+        // J87: an index into a proven `str` is a `str` or `undefined`.
+        let unit = |code: Py| Py {
+            nn: Some(Box::new(Fact::str_())),
+            no_null: true,
+            ..code
+        };
+        // J87: a hoisted view is indexed inline (a simple key) or by `_js_units_at`.
+        if let Some(units) = self.units_of(&m.object, object.is_str) {
+            if let Some(k) = literal_index {
+                return unit(Py::new(
+                    format!("{units}[{k}] if len({units}) > {k} else _JS_UNDEFINED"),
+                    TERNARY,
+                ));
+            }
+            if key.pure && key.prec == ATOM {
+                let k = &key.code;
+                return unit(Py::new(
+                    format!(
+                        "{units}[{k}] if type({k}) is int and 0 <= {k} < len({units}) else _js_str_at({}, {k})",
+                        object.code
+                    ),
+                    TERNARY,
+                ));
+            }
+            return unit(Py::atom(format!(
+                "_js_units_at({units}, {}, {})",
+                object.code, key.code
+            )));
+        }
+        // J87: an index into a proven `str` or list skips the receiver dispatch.
+        if object.is_str {
+            return unit(Py::atom(format!(
+                "_js_str_at({}, {})",
+                object.code, key.code
+            )));
+        }
+        // J87: a literal index into a fresh (or held) array of known length is that element.
+        if object.is_list
+            && let (Some(k), Some(tuple)) = (literal_index, &object.tuple)
+            && let Some(element) = tuple.get(k)
+        {
+            // Shallow: the element's own array may be mutated through this one.
+            let element = element.shallow();
+            return Py::atom(format!("{}[{k}]", object.at(ATOM))).with_fact(Some(&element));
+        }
+        if object.is_list {
+            return Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
+        }
+        // J90-PF: inside a loop body, a read by a key proven a number, of a receiver and a
+        // key that are names: the list's element when the receiver is a list and the key
+        // an int index inside it (`_js_get`'s own branch for that pair), else `_js_get`.
+        let index_literal =
+            literal_index.is_some() && is_int_literal(&key.code) && key.code.len() < 16;
+        let read = if key.is_num
+            && self.hot_here()
+            && is_name(&object.code)
+            && (is_name(&key.code) || index_literal)
+        {
+            let (o, k) = (&object.code, &key.code);
+            // J91-1 (#341): less the tests a key proven a safe int (or an index) answers.
+            // J91-2: an index keeps `type(k) is int`, the test mypyc narrows `k` by (no
+            // test is left for a literal, which mypyc already types an int).
+            let k_test = if index_literal {
+                format!("{k} < len({o})")
+            } else if key.is_idx && !key.top {
+                format!("type({k}) is int and {k} < len({o})")
+            } else {
+                // J91-2: a safe int that is not an index keeps every test (its sign
+                // test, and `type(k) is int` for mypyc).
+                format!("type({k}) is int and 0 <= {k} < len({o})")
+            };
+            Py::atom(format!(
+                "({o}[{k}] if type({o}) is list and {k_test} else _js_get({o}, {k}))"
+            ))
+        } else {
+            Py::atom(format!("_js_get({}, {})", object.code, key.code))
+        };
+        // J87: element 0 of what `exec` returned is the matched `str` (reading it from
+        // `null` is the TypeError JS raises too).
+        if object.is_match
+            && matches!(strip(&m.expression), Expression::NumericLiteral(n) if n.value == 0.0)
+        {
+            return Py {
+                is_str: true,
+                ..read
+            };
+        }
+        self.frozen_member(&object, read)
+    }
+
     fn expr_inner(&mut self, e: &Expression<'_>) -> Py {
         match e {
             Expression::BooleanLiteral(b) => Py {
@@ -6780,427 +7260,8 @@ impl<'s> Lowerer<'s> {
             }
             Expression::CallExpression(c) => self.call(c),
             Expression::NewExpression(n) => self.new_expr(n),
-            Expression::StaticMemberExpression(m) => {
-                if m.optional {
-                    return self.refuse(m.span, "optional chaining");
-                }
-                // J103-UM4: a held field is read only in its class's kept methods.
-                if let Some(refused) = self.held_read(m) {
-                    return refused;
-                }
-                // J103-U4: `new.target.name` in a constructor: the constructing class's name.
-                if let Expression::NewTarget(_) = strip(&m.object) {
-                    if m.property.name == "name"
-                        && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len())
-                    {
-                        return Py {
-                            is_str: true,
-                            ..Py::atom("_js_new_target_name(self)")
-                        };
-                    }
-                    return self.refuse(
-                        m.span,
-                        "new.target other than new.target.name in a constructor",
-                    );
-                }
-                // J103-C1: an async member is only ever called (`call` sees every call of it).
-                // J103-CX: or read where `allow_async_read` allows it (a `null` or truth test).
-                if self.ctx.async_members.contains(m.property.name.as_str())
-                    && !self.async_read_ok.contains(&m.span)
-                    && !self.declared_sync(&m.object, m.property.name.as_str(), false)
-                {
-                    return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
-                }
-                // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "Number"
-                    && matches!(
-                        m.property.name.as_str(),
-                        "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER"
-                    )
-                    && !self.is_local("Number")
-                {
-                    // ADLC B3 (#27): and `Number.MIN_SAFE_INTEGER`.
-                    let value = if m.property.name == "MAX_SAFE_INTEGER" {
-                        "9007199254740991"
-                    } else {
-                        "(-9007199254740991)"
-                    };
-                    return Py {
-                        is_num: true,
-                        is_double: true,
-                        pure: true,
-                        ..Py::atom(value)
-                    };
-                }
-                if self.is_process_env(&m.object) {
-                    let key = py_str(m.property.name.as_str());
-                    return self.process_env_read(key, m.span);
-                }
-                // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
-                // row, read by name. Anything else of the namespace stays refused below.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && !self.is_scoped(id.name.as_str())
-                    && let Some(module) = self.namespaces.get(id.name.as_str()).cloned()
-                    && let Some(adapter) =
-                        self.ctx.adapters.import(&module, m.property.name.as_str())
-                    && adapter.kind == AdapterKind::Constant
-                {
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return Py {
-                        pure: true,
-                        ..Py::atom(adapter.py_name.to_string())
-                    };
-                }
-                // J89-3: a Float64Array's `.length` (fixed when it is made); nothing else of it.
-                if let Some(name) = self.typed_array(&m.object) {
-                    if m.property.name != "length" {
-                        let construct = format!("a Float64Array's .{}", m.property.name);
-                        return self.refuse(m.span, construct);
-                    }
-                    let py = py_name(&name, false, false);
-                    return Py {
-                        pure: true,
-                        ..returned(Ret::Num, format!("len({py})"))
-                    };
-                }
-                // J88-2: `process.env` itself as a value (a default parameter): a snapshot of the
-                // environment taken where it is read (`process_env_all`), which a read-only use
-                // cannot tell from the live object.
-                if m.property.name == "env"
-                    && matches!(strip(&m.object), Expression::Identifier(p) if p.name == "process")
-                    && !self.is_local("process")
-                {
-                    let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
-                        return self.refuse(m.span, "process.env as a value: no declared adapter");
-                    };
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return Py::atom(format!("{}()", adapter.py_name));
-                }
-                // J88-2: `process.pid`, the adapter.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "process"
-                    && m.property.name == "pid"
-                    && !self.is_local("process")
-                {
-                    let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                        return self.refuse(m.span, "process.pid: no declared adapter");
-                    };
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return returned(Ret::Num, format!("{}()", adapter.py_name));
-                }
-                // J88-2: `x.constructor`, as an object whose `name` is the constructor's name
-                // (`_js_constructor_of`); the function itself is never handed out.
-                if m.property.name == "constructor"
-                    && !matches!(strip(&m.object), Expression::ThisExpression(_))
-                {
-                    let object = self.expr(&m.object);
-                    return Py::atom(format!("_js_constructor_of({})", object.code));
-                }
-                // J86-R finding 3: this arm is never a call's callee (`call` takes that member
-                // itself), so a callable name here is a method read as a value.
-                // J87: unless the receiver's declared type makes the member a data field.
-                if self.is_method_name(&m.object, m.property.name.as_str())
-                    && !self.declared_data(&m.object, m.property.name.as_str())
-                    && !self.declared_sync(&m.object, m.property.name.as_str(), true)
-                    && !self.match_data(&m.object, m.property.name.as_str())
-                    && !self.decl_field(&m.object, m.property.name.as_str())
-                {
-                    let construct = method_as_value(m.property.name.as_str());
-                    return self.refuse(m.span, construct);
-                }
-                // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
-                // identity (`Object.getPrototypeOf(o) === Object.prototype`).
-                if let Expression::ThisExpression(_) = strip(&m.object) {
-                    return self.this_member(m.property.name.as_str(), m.span);
-                }
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "Object"
-                    && m.property.name == "prototype"
-                    && !self.is_local("Object")
-                {
-                    return Py {
-                        pure: true,
-                        ..Py::atom("_JS_OBJECT_PROTOTYPE")
-                    };
-                }
-                // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
-                if matches!(m.property.name.as_str(), "length" | "size") {
-                    self.seal_next(&m.object, Seal::Use);
-                }
-                self.str_spread = None;
-                let object = self.member_object(&m.object);
-                // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
-                // by code point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is
-                // not built. (JS counts code points too, the J94-3P for-of argument.)
-                if let Some(arg) = self.str_spread.take()
-                    && m.property.name == "length"
-                    && matches!(strip(&m.object), Expression::ArrayExpression(_))
-                    && object.code == format!("[*{arg}]")
-                {
-                    return len_idx(returned(Ret::Num, format!("len({arg})")));
-                }
-                // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
-                if object.top {
-                    let read = match m.property.name.as_str() {
-                        "length" => format!("_js_len({})", object.code),
-                        "size" => format!("_js_size({})", object.code),
-                        prop => format!("_js_get({}, {})", object.code, py_str(prop)),
-                    };
-                    return Py::atom(read).with_fact(None);
-                }
-                match m.property.name.as_str() {
-                    // A known number only on a known string: on any other receiver `.length` is
-                    // whatever the object holds (`{length: '1'}`), so it is compared, added and
-                    // equated through the runtime, as any unknown value is (J85-R2 L1).
-                    // J87: a proven `str` counts UTF-16 units without the dispatch; a proven list
-                    // is its Python length.
-                    "length" if object.is_str => match self.units_of(&m.object, true) {
-                        Some(units) => len_idx(returned(Ret::Num, format!("len({units})"))),
-                        None => {
-                            len_idx(returned(Ret::Num, format!("_js_str_len({})", object.code)))
-                        }
-                    },
-                    // J94-4P: `s.split(sep).length` (the call itself, `_js_m_split(s, sep)`) is
-                    // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a
-                    // non-empty `str` separator of a `str`, else the general call's `len`.
-                    "length"
-                        if object.is_list
-                            && let Some(inner) = object
-                                .code
-                                .strip_prefix("_js_m_split(")
-                                .and_then(|c| c.strip_suffix(')'))
-                                .filter(|i| one_expression(i)) =>
-                    {
-                        len_idx(returned(Ret::Num, format!("_js_split_len({inner})")))
-                    }
-                    "length" if object.is_list => {
-                        len_idx(returned(Ret::Num, format!("len({})", object.code)))
-                    }
-                    "length" => Py::atom(format!("_js_len({})", object.code)),
-                    "size" => Py::atom(format!("_js_size({})", object.code)),
-                    prop => {
-                        // J103-U3: a receiver proven a `dict` (`dict_read`).
-                        let read = self.dict_read(&object, prop).unwrap_or_else(|| {
-                            Py::atom(format!("_js_get({}, {})", object.code, py_str(prop)))
-                        });
-                        self.frozen_member(&object, read)
-                    }
-                }
-            }
-            Expression::ComputedMemberExpression(m) => {
-                if m.optional {
-                    return self.refuse(m.span, "optional chaining");
-                }
-                // J87-3: `process.env[name]`, through the adapter.
-                if self.is_process_env(&m.object) {
-                    let key = self.expr(&m.expression);
-                    return self.process_env_read(key.code, m.span);
-                }
-                // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
-                // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
-                // loop variable, the element itself.
-                if let Some(name) = self.typed_array(&m.object) {
-                    let py = py_name(&name, false, false);
-                    if self.is_fast_index(&m.expression)
-                        && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
-                    {
-                        let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
-                        return Py {
-                            pure: true,
-                            ..Py::atom(format!("{py}[{var}]")).with_fact(Some(&Fact::f64()))
-                        };
-                    }
-                    let key = self.expr(&m.expression);
-                    return Py::atom(format!("_js_ta_get({py}, {})", key.code))
-                        .with_fact(Some(&Fact::or_undefined(Fact::f64())));
-                }
-                // J89-3: in the proven copy of a counted loop, an element of a plain array its guard
-                // checked (`_js_doubles`): a proven number. J90-P3: at `i + c` too, and an element
-                // of an array the guard only bounds-checked, read as it is (proving nothing).
-                if let Some(c) = self.fast_offset(&m.expression)
-                    && let Expression::Identifier(id) = strip(&m.object)
-                    && let Some(fast) = self.fast.as_ref()
-                    && (fast.plain.contains(id.name.as_str())
-                        || fast.pass.contains(id.name.as_str()))
-                {
-                    let fact = if fast.plain.contains(id.name.as_str()) {
-                        Fact::num()
-                    } else {
-                        Fact::default()
-                    };
-                    let py = py_name(id.name.as_str(), false, false);
-                    let var = py_name(&fast.var, false, false);
-                    let at = if c == 0 { var } else { format!("{var} + {c}") };
-                    return Py {
-                        pure: true,
-                        ..Py::atom(format!("{py}[{at}]")).with_fact(Some(&fact))
-                    };
-                }
-                // A literal key is a name (`xs['map']`); a computed one is checked at run time
-                // (`_js_get` raises on a method name the receiver's JS type carries).
-                if let Expression::StringLiteral(key) = strip(&m.expression)
-                    && let Some(name) = key.value.as_str()
-                    && self.is_method_name(&m.object, name)
-                    && !self.declared_data(&m.object, name)
-                    && !self.decl_field(&m.object, name)
-                    && !self.record_read(&m.object, name)
-                {
-                    let construct = method_as_value(name);
-                    return self.refuse(m.span, construct);
-                }
-                let literal_index = match strip(&m.expression) {
-                    Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
-                        Some(n.value as usize)
-                    }
-                    _ => None,
-                };
-                let object = if literal_index.is_some() {
-                    match strip_parens(&m.object) {
-                        Expression::Identifier(id) if self.is_scoped(id.name.as_str()) => {
-                            self.peek(&m.object)
-                        }
-                        _ => self.member_object(&m.object),
-                    }
-                } else {
-                    self.member_object(&m.object)
-                };
-                let key = self.expr(&m.expression);
-                if object.top || key.top {
-                    return Py::atom(format!("_js_get({}, {})", object.code, key.code))
-                        .with_fact(None);
-                }
-                // J103-U3: `o['k']`, `o` proven a `dict` (`dict_read`).
-                if let Expression::StringLiteral(k) = strip(&m.expression)
-                    && let Some(k) = k.value.as_str()
-                    && let Some(read) = self.dict_read(&object, k)
-                {
-                    return self.frozen_member(&object, read);
-                }
-                // J94-4P: a module `const` bound to a plain object literal (`plain_objects`, a
-                // `dict` whatever was done to it) read by a name proven a `str`: the dict's own
-                // value or `undefined`, which is `_js_get`'s first branch for that pair, unless the
-                // key names an `Object.prototype` member, which `_js_get` itself answers (its own
-                // value, or the refusal of the inherited one).
-                if key.is_str
-                    && is_name(&key.code)
-                    && let Expression::Identifier(id) = strip_parens(&m.object)
-                    && !self.is_scoped(id.name.as_str())
-                    && self.plain_objects.contains(id.name.as_str())
-                {
-                    let (o, k) = (&object.code, &key.code);
-                    // A key that is one code point (a for-of `const` over a proven `str`) names no
-                    // `Object.prototype` member: each of those names is longer.
-                    let read = if self.is_code_point(&m.expression) {
-                        Py::atom(format!("{o}.get({k}, _JS_UNDEFINED)"))
-                    } else {
-                        Py::new(
-                            format!(
-                                "{o}.get({k}, _JS_UNDEFINED) if {k} not in _JS_OBJECT_PROTO_NAMES else _js_get({o}, {k})"
-                            ),
-                            TERNARY,
-                        )
-                    };
-                    return self.frozen_member(&object, read);
-                }
-                // J87: an index into a proven `str` is a `str` or `undefined`.
-                let unit = |code: Py| Py {
-                    nn: Some(Box::new(Fact::str_())),
-                    no_null: true,
-                    ..code
-                };
-                // J87: a hoisted view is indexed inline (a simple key) or by `_js_units_at`.
-                if let Some(units) = self.units_of(&m.object, object.is_str) {
-                    if let Some(k) = literal_index {
-                        return unit(Py::new(
-                            format!("{units}[{k}] if len({units}) > {k} else _JS_UNDEFINED"),
-                            TERNARY,
-                        ));
-                    }
-                    if key.pure && key.prec == ATOM {
-                        let k = &key.code;
-                        return unit(Py::new(
-                            format!(
-                                "{units}[{k}] if type({k}) is int and 0 <= {k} < len({units}) else _js_str_at({}, {k})",
-                                object.code
-                            ),
-                            TERNARY,
-                        ));
-                    }
-                    return unit(Py::atom(format!(
-                        "_js_units_at({units}, {}, {})",
-                        object.code, key.code
-                    )));
-                }
-                // J87: an index into a proven `str` or list skips the receiver dispatch.
-                if object.is_str {
-                    return unit(Py::atom(format!(
-                        "_js_str_at({}, {})",
-                        object.code, key.code
-                    )));
-                }
-                // J87: a literal index into a fresh (or held) array of known length is that element.
-                if object.is_list
-                    && let (Some(k), Some(tuple)) = (literal_index, &object.tuple)
-                    && let Some(element) = tuple.get(k)
-                {
-                    // Shallow: the element's own array may be mutated through this one.
-                    let element = element.shallow();
-                    return Py::atom(format!("{}[{k}]", object.at(ATOM))).with_fact(Some(&element));
-                }
-                if object.is_list {
-                    return Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
-                }
-                // J90-PF: inside a loop body, a read by a key proven a number, of a receiver and a
-                // key that are names: the list's element when the receiver is a list and the key
-                // an int index inside it (`_js_get`'s own branch for that pair), else `_js_get`.
-                let index_literal =
-                    literal_index.is_some() && is_int_literal(&key.code) && key.code.len() < 16;
-                let read = if key.is_num
-                    && self.hot_here()
-                    && is_name(&object.code)
-                    && (is_name(&key.code) || index_literal)
-                {
-                    let (o, k) = (&object.code, &key.code);
-                    // J91-1 (#341): less the tests a key proven a safe int (or an index) answers.
-                    // J91-2: an index keeps `type(k) is int`, the test mypyc narrows `k` by (no
-                    // test is left for a literal, which mypyc already types an int).
-                    let k_test = if index_literal {
-                        format!("{k} < len({o})")
-                    } else if key.is_idx && !key.top {
-                        format!("type({k}) is int and {k} < len({o})")
-                    } else {
-                        // J91-2: a safe int that is not an index keeps every test (its sign
-                        // test, and `type(k) is int` for mypyc).
-                        format!("type({k}) is int and 0 <= {k} < len({o})")
-                    };
-                    Py::atom(format!(
-                        "({o}[{k}] if type({o}) is list and {k_test} else _js_get({o}, {k}))"
-                    ))
-                } else {
-                    Py::atom(format!("_js_get({}, {})", object.code, key.code))
-                };
-                // J87: element 0 of what `exec` returned is the matched `str` (reading it from
-                // `null` is the TypeError JS raises too).
-                if object.is_match
-                    && matches!(strip(&m.expression), Expression::NumericLiteral(n) if n.value == 0.0)
-                {
-                    return Py {
-                        is_str: true,
-                        ..read
-                    };
-                }
-                self.frozen_member(&object, read)
-            }
+            Expression::StaticMemberExpression(m) => self.static_member(m),
+            Expression::ComputedMemberExpression(m) => self.computed_member(m),
             Expression::RegExpLiteral(r) => self.regex(r),
             Expression::ParenthesizedExpression(p) => self.expr(&p.expression),
             // J103-CX: a cast's object type is held to `check_inline_async` as an annotation is.
@@ -7356,13 +7417,8 @@ impl<'s> Lowerer<'s> {
     /// (`_js_opt_get`: `undefined` when `o` is null or undefined, else the read). An optional call,
     /// a link after the optional one (`o?.k.j`) and a chain of them stay refused.
     fn chain(&mut self, c: &ChainExpression<'_>) -> Py {
-        fn has_optional(e: &Expression<'_>) -> bool {
-            match strip(e) {
-                Expression::StaticMemberExpression(m) => m.optional || has_optional(&m.object),
-                Expression::ComputedMemberExpression(m) => m.optional || has_optional(&m.object),
-                Expression::CallExpression(call) => call.optional || has_optional(&call.callee),
-                _ => false,
-            }
+        if let Some(general) = self.chain_general(c) {
+            return general;
         }
         let (object, key, optional, span) = match &c.expression {
             ChainElement::StaticMemberExpression(m) => {
@@ -7396,6 +7452,101 @@ impl<'s> Lowerer<'s> {
             (None, _) => unreachable!("a static member read"),
         };
         Py::atom(format!("_js_opt_get({}, {key})", object.code))
+    }
+
+    /// ADLC B3 (#27): an optional chain `chain` does not lower as one optional member read: links
+    /// after the optional one (`o?.k.j`), several optional links (`o?.k?.j`) and a method called
+    /// on an optional link (`o?.k?.join(",")`). The object of the outermost optional link is
+    /// lowered (itself a chain, when it holds an optional link), and the rest of the chain inside
+    /// `_js_opt_then(object, lambda p: rest)`, with `p` standing for that object: `undefined`, and
+    /// nothing more evaluated, when the object is null or undefined, as JS short-circuits the
+    /// whole chain. An optional call (`f?.()`, `o.m?.()`) stays refused.
+    fn chain_general(&mut self, c: &ChainExpression<'_>) -> Option<Py> {
+        let (inner, simple) = match &c.expression {
+            ChainElement::StaticMemberExpression(m) => (
+                if m.optional {
+                    Some(&m.object)
+                } else {
+                    last_optional(&m.object)
+                },
+                m.optional && !has_optional(&m.object),
+            ),
+            ChainElement::ComputedMemberExpression(m) => (
+                if m.optional {
+                    Some(&m.object)
+                } else {
+                    last_optional(&m.object)
+                },
+                m.optional && !has_optional(&m.object),
+            ),
+            ChainElement::CallExpression(call) => {
+                if call.optional || has_optional_call(&call.callee) {
+                    return Some(self.refuse(call.span, "optional call"));
+                }
+                (last_optional(&call.callee), false)
+            }
+            _ => return None,
+        };
+        if simple {
+            return None;
+        }
+        let inner = inner?;
+        if has_optional_call(inner) {
+            return Some(self.refuse(c.span, "optional call"));
+        }
+        let object = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        let rest = match &c.expression {
+            ChainElement::StaticMemberExpression(m) => self.static_member(m),
+            ChainElement::ComputedMemberExpression(m) => self.computed_member(m),
+            ChainElement::CallExpression(call) => self.call(call),
+            _ => unreachable!("matched above"),
+        };
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Some(Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {})",
+            object.code,
+            rest.at(TERNARY)
+        )))
+    }
+
+    /// ADLC B3 (#27): `e`, a link inside an optional chain, as `chain_general` lowers the chain.
+    fn opt_expr(&mut self, e: &Expression<'_>) -> Py {
+        let Some(inner) = last_optional(e) else {
+            return self.expr(e);
+        };
+        let object = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        let rest = self.expr(e);
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {})",
+            object.code,
+            rest.at(TERNARY)
+        ))
+    }
+
+    /// ADLC B3 (#27): the lambda parameter standing for `e` inside an optional chain, if any.
+    fn substituted(&self, e: &Expression<'_>) -> Option<String> {
+        if self.chain_subst.is_empty() {
+            return None;
+        }
+        let span = strip_parens(e).span();
+        self.chain_subst
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == span)
+            .map(|(_, name)| name.clone())
     }
 
     /// J87-3: `e` is `process.env`, with `process` the Node global (not a binding).
@@ -9569,6 +9720,9 @@ impl<'s> Lowerer<'s> {
         if let Some(filled) = self.array_filled(c) {
             return filled;
         }
+        if let Some(own) = self.has_own_property_call(c) {
+            return own;
+        }
         if !c.optional
             && let Some(holey) = self.array_holey(&c.callee, &c.arguments)
         {
@@ -9728,7 +9882,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Expression::StaticMemberExpression(m) => {
-                if m.optional {
+                if m.optional && self.substituted(&m.object).is_none() {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
@@ -12617,11 +12771,15 @@ impl<'s> Lowerer<'s> {
             tmp
         };
         for property in &o.properties {
-            let (Some(key), false, BindingPattern::BindingIdentifier(id)) = (
-                property_key_name(&property.key),
-                property.computed,
-                &property.value,
-            ) else {
+            // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
+            // when the property reads `undefined` (not `null`), as JS's destructuring does.
+            let (target, default) = match &property.value {
+                BindingPattern::AssignmentPattern(a) => (&a.left, Some(&a.right)),
+                other => (other, None),
+            };
+            let (Some(key), false, BindingPattern::BindingIdentifier(id)) =
+                (property_key_name(&property.key), property.computed, target)
+            else {
                 self.refuse(property.span, "nested, computed or defaulted destructuring");
                 continue;
             };
@@ -12630,13 +12788,26 @@ impl<'s> Lowerer<'s> {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
-            self.bind(id.name.as_str(), Fact::default());
+            let target = py_name(id.name.as_str(), false, false);
             out.push(format!(
-                "{}{} = _js_get({source}, {})",
+                "{}{target} = _js_get({source}, {})",
                 pad(indent),
-                py_name(id.name.as_str(), false, false),
                 py_str(&key)
             ));
+            if let Some(default) = default {
+                if word_count(self.text(default.span()), id.name.as_str()) > 0 {
+                    // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
+                    self.refuse(
+                        property.span,
+                        "destructuring default that names its own binding",
+                    );
+                    continue;
+                }
+                let value = self.expr(default);
+                out.push(format!("{}if {target} is _JS_UNDEFINED:", pad(indent)));
+                out.push(format!("{}{target} = {}", pad(indent + 1), value.code));
+            }
+            self.bind(id.name.as_str(), Fact::default());
         }
     }
 
@@ -16023,6 +16194,38 @@ fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, String>> {
         table.insert(key.name.to_string(), value.name.to_string());
     }
     if table.is_empty() { None } else { Some(table) }
+}
+
+/// An optional link anywhere in the member / call chain `e`.
+fn has_optional(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) => m.optional || has_optional(&m.object),
+        Expression::ComputedMemberExpression(m) => m.optional || has_optional(&m.object),
+        Expression::CallExpression(call) => call.optional || has_optional(&call.callee),
+        _ => false,
+    }
+}
+
+/// An optional call (`f?.()`) anywhere in the member / call chain `e`.
+fn has_optional_call(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) => has_optional_call(&m.object),
+        Expression::ComputedMemberExpression(m) => has_optional_call(&m.object),
+        Expression::CallExpression(call) => call.optional || has_optional_call(&call.callee),
+        _ => false,
+    }
+}
+
+/// ADLC B3 (#27): the object of the outermost optional link of the member / call chain `e`.
+fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) if m.optional => Some(&m.object),
+        Expression::StaticMemberExpression(m) => last_optional(&m.object),
+        Expression::ComputedMemberExpression(m) if m.optional => Some(&m.object),
+        Expression::ComputedMemberExpression(m) => last_optional(&m.object),
+        Expression::CallExpression(call) => last_optional(&call.callee),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

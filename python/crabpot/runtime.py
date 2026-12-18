@@ -3354,6 +3354,14 @@ def _js_m_reduce(receiver, callback, *initial):
     return accumulator
 
 
+def _js_opt_then(obj, then):
+    """ADLC B3 (#27): `obj?.<rest of the chain>`: `undefined` when `obj` is null or undefined (the
+    rest short-circuited, never evaluated), else `then(obj)`, the rest."""
+    if obj is None or obj is _JS_UNDEFINED:
+        return _JS_UNDEFINED
+    return then(obj)
+
+
 def _js_opt_get(obj, key):
     """`obj?.[key]` / `obj?.key`: `undefined` when `obj` is null or undefined, else the read."""
     if obj is None or obj is _JS_UNDEFINED:
