@@ -279,28 +279,9 @@ fn regex_python_cannot_compile() {
 /// method any compiled or adapter class declares. Any other name reads as data, as before.
 #[test]
 fn method_read_as_a_value() {
+    // B3-T4: a builtin-method name no class declares reads through `_js_get` and is refused at
+    // run time on a receiver that carries the method (tests/b3_member_data.rs).
     for (source, expected) in [
-        (
-            "export function f(a: Map<string, number>): unknown {\n  const g = a.get;\n  return g;\n}\n",
-            "t.ts:2:13: unsupported method .get read as a value (a method may only be called directly): a.get",
-        ),
-        (
-            "export function f(a: Map<string, number>): boolean {\n  return a.get === a.get;\n}\n",
-            "t.ts:2:10: unsupported method .get read as a value (a method may only be called directly): a.get",
-        ),
-        (
-            "export function f(s: string): unknown {\n  return s.slice;\n}\n",
-            "t.ts:2:10: unsupported method .slice read as a value (a method may only be called directly): s.slice",
-        ),
-        (
-            "export function f(xs: number[]): unknown {\n  return [xs.push];\n}\n",
-            "t.ts:2:11: unsupported method .push read as a value (a method may only be called directly): xs.push",
-        ),
-        // Not in the subset's call table, still a builtin method: refused, not read as undefined.
-        (
-            "export function f(s: string): unknown {\n  return s.trim;\n}\n",
-            "t.ts:2:10: unsupported method .trim read as a value (a method may only be called directly): s.trim",
-        ),
         (
             "export function f(xs: number[]): unknown {\n  return xs['map'];\n}\n",
             "t.ts:2:10: unsupported method .map read as a value (a method may only be called directly): xs['map']",
@@ -316,8 +297,8 @@ fn method_read_as_a_value() {
         ),
         // Passing one along is reading it as a value too.
         (
-            "function g(x: unknown): unknown {\n  return x;\n}\nexport function f(s: string): unknown {\n  return g(s.startsWith);\n}\n",
-            "t.ts:5:12: unsupported method .startsWith read as a value (a method may only be called directly): s.startsWith",
+            "export class A {\n  m(): number {\n    return 1;\n  }\n}\nfunction g(x: unknown): unknown {\n  return x;\n}\nexport function f(a: A): unknown {\n  return g(a.m);\n}\n",
+            "t.ts:10:12: unsupported method .m read as a value (a method may only be called directly): a.m",
         ),
     ] {
         assert_refused(source, expected);

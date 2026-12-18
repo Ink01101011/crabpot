@@ -6866,7 +6866,11 @@ impl<'s> Lowerer<'s> {
         // J86-R finding 3: this arm is never a call's callee (`call` takes that member
         // itself), so a callable name here is a method read as a value.
         // J87: unless the receiver's declared type makes the member a data field.
+        // B3-T4: a name that no compiled or adapter class defines as a method reads through
+        // `_js_get`, which refuses at run time on a receiver whose JS type carries the method.
         if self.is_method_name(&m.object, m.property.name.as_str())
+            && (matches!(strip(&m.object), Expression::ThisExpression(_))
+                || self.is_class_method_name(m.property.name.as_str()))
             && !self.declared_data(&m.object, m.property.name.as_str())
             && !self.declared_sync(&m.object, m.property.name.as_str(), true)
             && !self.match_data(&m.object, m.property.name.as_str())
@@ -12443,6 +12447,15 @@ impl<'s> Lowerer<'s> {
             || METHODS.iter().any(|(m, ..)| *m == name)
             || match &self.ctx.read_methods {
                 // J103-U5 (row 4): scoped to the classes that can reach this module by import.
+                Some(names) => names.contains(name),
+                None => self.ctx.class_methods.contains(name),
+            }
+    }
+
+    /// Whether a compiled or adapter class defines `name` as a method.
+    fn is_class_method_name(&self, name: &str) -> bool {
+        self.imported_methods.contains(name)
+            || match &self.ctx.read_methods {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }

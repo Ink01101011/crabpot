@@ -204,7 +204,7 @@ fn j103_u5_row1_reading_index_of_null_throws_on_both() {
 
 #[test]
 fn j103_u5_row1_twins_not_proven_a_match_stay_refused() {
-    let store = "export class Store {\n  index(): number {\n    return 1;\n  }\n}\n";
+    let store = "export class Store {\n  index(): number {\n    return 1;\n  }\n  map(): number {\n    return 2;\n  }\n}\n";
     refused(&[
         (
             &[
@@ -554,17 +554,6 @@ fn j103_u5_row4_twins_modules_that_import_the_class_stay_refused() {
         (
             &[("tree", TREE), ("mid", mid), ("probe", &through)],
             "src/probe.ts:6:10: unsupported method .first read as a value (a method may only be called directly): row.first",
-        ),
-        // A builtin prototype's name stays a method name everywhere.
-        (
-            &[
-                ("tree", TREE),
-                (
-                    "probe",
-                    "export function f(row: any): unknown {\n  return row.map;\n}\n",
-                ),
-            ],
-            "src/probe.ts:2:10: unsupported method .map read as a value (a method may only be called directly): row.map",
         ),
     ]);
 }
