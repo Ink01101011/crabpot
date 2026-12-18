@@ -877,12 +877,15 @@ class _JsMap:
         # `entries` parameter left out reaches here as `_JS_UNDEFINED`.
         if entries is not None and entries is not _JS_UNDEFINED:
             held = self._entries
-            for entry in entries:
+            # ADLC B3 (#27), X3: iterated as JS does (a plain object is not iterable), each entry
+            # an object.
+            for entry in _js_iterable(entries):
                 # J90-2: a `[key, value]` list with a string key, the common entry, set inline (a
                 # string is its own `_js_key`); anything else through `set`, as before.
                 if type(entry) is list and len(entry) >= 2 and type(entry[0]) is str:
                     held[entry[0]] = entry[1]
                 else:
+                    _js_map_entry(entry)
                     self.set(_js_get(entry, 0), _js_get(entry, 1))
 
     def has(self, key):
@@ -956,7 +959,8 @@ class _JsSet:
             self._items = dict(zip(items, items, strict=True))
             return
         if items is not None and items is not _JS_UNDEFINED:
-            for item in items:
+            # ADLC B3 (#27), X3: iterated as JS does (a plain object is not iterable).
+            for item in _js_iterable(items):
                 self.add(item)
 
     def has(self, item):
@@ -3518,14 +3522,25 @@ def _js_spread_args(value, text, last):
                 "Spread syntax requires ...iterable[Symbol.iterator] to be a function"
             )
         raise TypeError("crabpot: spreading this value is outside the subset")
-    tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if text is not None and text.endswith("(...)"):
         # V8 words a call operand by its callee, whatever the value is.
         callee = text[:-5]
         if "(...)" in callee:
             raise TypeError("crabpot: spreading a value of this call is outside the subset")
-        raise _JsTypeError(callee + tail)
-    if nullish:
+        raise _JsTypeError(callee + _JS_NOT_ITERABLE)
+    _js_not_iterable(value)
+    raise TypeError("crabpot: spreading this value is outside the subset")
+
+
+_JS_NOT_ITERABLE: _Final = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+
+
+def _js_not_iterable(value):
+    """ADLC B3 (#27), X3: V8's TypeError for a value that does not iterate, worded by its kind
+    (`undefined`, `object null`, `boolean true`, `number 5`, `bigint`, `object`, `function`); a
+    value of any other kind returns, for the caller to refuse."""
+    tail = _JS_NOT_ITERABLE
+    if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
     if isinstance(value, bool):
         raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
@@ -3537,7 +3552,31 @@ def _js_spread_args(value, text, last):
         raise _JsTypeError("object" + tail)
     if callable(value):
         raise _JsTypeError("function" + tail)
-    raise TypeError("crabpot: spreading this value is outside the subset")
+
+
+def _js_iterable(value):
+    """ADLC B3 (#27), X3: `value` to iterate the JS way (`new Set(value)`, `new Map(value)`,
+    `Object.fromEntries(value)`, `Promise.all(value)`): an array, a string, a Map, a Set, a
+    generator or any other Python iterable is its own iteration; a plain object (its keys are not
+    items), a number, a boolean, a BigInt, a function, `null` and `undefined` are V8's TypeError."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+        return value
+    _js_not_iterable(value)
+    if hasattr(value, "__iter__"):
+        return value
+    raise TypeError("crabpot: iterating this value is outside the subset")
+
+
+def _js_map_entry(entry):
+    """ADLC B3 (#27), X3: a `new Map(...)` / `Object.fromEntries(...)` entry must be an object
+    (V8: "Iterator value x is not an entry object"); returned as it is."""
+    if (
+        isinstance(entry, (str, bool, int, float, _JsBigInt))
+        or entry is None
+        or entry is _JS_UNDEFINED
+    ):
+        raise _JsTypeError(f"Iterator value {_js_str(entry)} is not an entry object")
+    return entry
 
 
 def _js_spread_list(value, text, call):
@@ -3636,10 +3675,11 @@ def _js_object_from_entries(entries):
     property (CreateDataProperty, so `__proto__` is a key, not the prototype), a repeated key
     keeping its first position and its last value, a missing value `undefined` (J87-3F). Any
     other iterable or entry, whose JS answer the subset does not model, raises."""
-    if not isinstance(entries, list):
-        raise TypeError("crabpot: Object.fromEntries of anything but an array is outside the subset")
+    if entries is None or entries is _JS_UNDEFINED:
+        raise _JsTypeError("undefined is not iterable")
     out = {}
-    for entry in entries:
+    for entry in _js_iterable(entries):
+        _js_map_entry(entry)
         if not isinstance(entry, list):
             raise TypeError("crabpot: an Object.fromEntries entry not an array is outside the subset")
         key = _js_get(entry, 0)
@@ -7110,7 +7150,13 @@ def _js_combine(items, kind):
 
     loop = asyncio.get_running_loop()
     out = _js_future(loop)
-    members = [_js_promise(item) for item in items]
+    try:
+        iterated = list(_js_iterable(items))
+    except _JsTypeError as error:
+        # ADLC B3 (#27), X3: a value that does not iterate is a rejection, as in JS.
+        out.set_exception(error)
+        return out
+    members = [_js_promise(item) for item in iterated]
     book = getattr(loop, "_js_members", None)
     if book is not None:
         for member in members:
