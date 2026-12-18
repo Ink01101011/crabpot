@@ -71,7 +71,7 @@ fn g7_1_underscore_parameter_answers_like_node() {
     for want in [
         "lambda _, i, *_js_extra: i",
         "lambda a, _, *_js_extra:",
-        "[_js_len(_) for _ in xs]",
+        "[_js_len(_) for _ in _js_bounded_map(xs)]",
         "lambda a, x, *_: ",
         "def __init__(self, _, b, *_js_extra):",
         "def __init__(self, a, b, *_):",

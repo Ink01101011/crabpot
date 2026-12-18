@@ -206,7 +206,7 @@ export function main(): string {
       out.push(radix(-n, r));
     }
   }
-  for (const r of [1, 37, 0, 2.9, NaN]) out.push(radix(1.5, r));
+  for (const bad of [1, 37, 0, 2.9, NaN]) out.push(radix(1.5, bad));
   return out.join(',');
 }
 "#;

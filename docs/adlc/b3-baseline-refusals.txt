@@ -1,0 +1,115 @@
+ex-workflow/src/common/compare-runs.ts:156:60: unsupported update of anything but a local name or an element of a local: m.humanInterventions++
+ex-workflow/src/common/compare-runs.ts:157:35: unsupported update of anything but a local name or an element of a local: m.reworks++
+ex-workflow/src/common/compare-runs.ts:158:38: unsupported update of anything but a local name or an element of a local: m.escalations++
+ex-workflow/src/common/compare-runs.ts:160:20: unsupported builtin call Object.values: Object.values(items)
+ex-workflow/src/common/compare-runs.ts:161:55: unsupported update of anything but a local name or an element of a local: m.itemsDone++
+ex-workflow/src/common/compare-runs.ts:233:28: unsupported assignment inside an expression: g = { metrics: [], passed: 0, ran: new Map(), failed: new Set() }
+ex-workflow/src/common/compare-runs.ts:240:7: unsupported update of anything but a local name or an element of a local: g.passed++
+ex-workflow/src/common/compare-runs.ts:251:53: unsupported destructuring parameter: [variant, g]
+ex-workflow/src/common/compare-runs.ts:252:15: unsupported global g: g
+ex-workflow/src/common/compare-runs.ts:255:31: unsupported global g: g
+ex-workflow/src/common/compare-runs.ts:255:71: unsupported global variant: variant
+ex-workflow/src/common/compare-runs.ts:256:48: unsupported global g: g
+ex-workflow/src/common/compare-runs.ts:257:45: unsupported global g: g
+ex-workflow/src/common/compare-runs.ts:259:7: unsupported global variant: variant
+ex-workflow/src/common/compare-runs.ts:261:15: unsupported global g: g
+ex-workflow/src/common/compare-runs.ts:263:28: unsupported global g: g
+ex-workflow/src/common/context/repo-change.ts:64:22: unsupported builtin call Object.values: Object.values(res.state.items)
+ex-workflow/src/common/context/snapshot.ts:138:17: unsupported destructuring parameter: { source, ...rest }: ContextAssumption
+ex-workflow/src/common/context/snapshot.ts:139:3: unsupported global source: source
+ex-workflow/src/common/context/snapshot.ts:141:12: unsupported global rest: rest
+ex-workflow/src/common/context/snapshot.ts:143:14: unsupported global source: source
+ex-workflow/src/common/context/snapshot.ts:144:15: unsupported global source: source
+ex-workflow/src/common/context/snapshot.ts:144:43: unsupported global source: source
+ex-workflow/src/common/context/snapshot.ts:147:7: unsupported global rest: rest
+ex-workflow/src/common/context/snapshot.ts:175:58: unsupported assignment inside an expression: workers ??= workersOf(state, item)
+ex-workflow/src/common/context/snapshot.ts:205:46: unsupported function defined inside a loop: (x) => x[0]
+ex-workflow/src/common/deep-freeze.ts:6:55: unsupported builtin call Object.isFrozen: Object.isFrozen(value)
+ex-workflow/src/common/deep-freeze.ts:7:21: unsupported builtin call Object.values: Object.values(value)
+ex-workflow/src/common/risk/escalation.ts:101:43: unsupported assignment inside an expression: workers ??= workersOf(state, item)
+ex-workflow/src/common/risk/options.ts:22:19: unsupported new WeakSet: new WeakSet<object>()
+ex-workflow/src/core/accounting.ts:93:9: unsupported object destructuring with a rest element or nothing to bind: { estimate: _drop, ...rest }
+ex-workflow/src/core/accounting.ts:95:8: unsupported global rest: rest
+ex-workflow/src/core/authors.ts:66:67: unsupported builtin method .at: pre.at(-1)
+ex-workflow/src/core/brief.ts:33:59: unsupported method .at read as a value (a method may only be called directly): ev.at
+ex-workflow/src/core/brief.ts:92:9: unsupported method .at read as a value (a method may only be called directly): p.at
+ex-workflow/src/core/brief.ts:95:45: unsupported builtin call Object.values: Object.values(state.items)
+ex-workflow/src/core/brief.ts:111:21: unsupported builtin method .invariants: methodology.invariants(state, item)
+ex-workflow/src/core/brief.ts:120:19: unsupported optional call: methodology.briefContext?.(state, item)
+ex-workflow/src/core/brief.ts:154:32: unsupported method .at read as a value (a method may only be called directly): ev.at
+ex-workflow/src/core/brief.ts:162:85: unsupported method .at read as a value (a method may only be called directly): p.at
+ex-workflow/src/core/budget.ts:72:10: unsupported builtin call Math.round: Math.round(mode === "per-call" ? median : median * w)
+ex-workflow/src/core/complete.ts:202:11: unsupported object destructuring with a rest element or nothing to bind: { iteration: _drop, ...rest }
+ex-workflow/src/core/complete.ts:205:12: unsupported global rest: rest
+ex-workflow/src/core/complete.ts:246:17: unsupported optional call: methodology.escalateGate?.(s, item, stage.gate)
+ex-workflow/src/core/complete.ts:343:38: unsupported builtin method .afterComplete: methodology.afterComplete(s, id, at)
+ex-workflow/src/core/errors.ts:14:3: unsupported constructor in a class that extends Error whose first statement is not super(...): constructor(code: ErrorCode, message: string, fix: string, extra: WorkflowErrorE ...
+ex-workflow/src/core/errors.ts:16:5: unsupported super(...) anywhere but as the first statement of a constructor: super(message)
+ex-workflow/src/core/event-index.ts:25:15: unsupported new WeakMap: new WeakMap<object, { n: number; last: unknown; index: EventIndex }>()
+ex-workflow/src/core/gate-escalation.ts:12:10: unsupported comma operator: req && (q = (q as { capability?: unknown } | null | undefined)?.capability), ...
+ex-workflow/src/core/gate-escalation.ts:16:19: unsupported builtin method .flat: [extra].flat()
+ex-workflow/src/core/gate-escalation.ts:52:3: unsupported do-while: do e = state.events[--at]; ...
+ex-workflow/src/core/gates.ts:70:10: unsupported assignment inside an expression: authors ??= authorsOf(state, item)
+ex-workflow/src/core/gates.ts:230:40: unsupported builtin method .afterDecide: methodology.afterDecide(next, entry, decision, by, note, at)
+ex-workflow/src/core/items/blockers.ts:92:15: unsupported builtin method .findIndex: item.blockers.findIndex((b) => b.id === blockerId && !b.clearedAt)
+ex-workflow/src/core/items/blockers.ts:120:9: unsupported object destructuring with a rest element or nothing to bind: { role: _r, ...noRole }
+ex-workflow/src/core/items/blockers.ts:130:38: unsupported global noRole: noRole
+ex-workflow/src/core/items/record.ts:12:47: unsupported computed property key: [item.id]: item
+ex-workflow/src/core/items/record.ts:91:9: unsupported object destructuring with a rest element or nothing to bind: { stage: _s, ...rest }
+ex-workflow/src/core/items/record.ts:96:8: unsupported global rest: rest
+ex-workflow/src/core/items/stage.ts:20:15: unsupported builtin method .findIndex: state.stages.findIndex((s) => s.id === stageId)
+ex-workflow/src/core/methodology.ts:34:17: unsupported builtin method .check: rule.check(state, action)
+ex-workflow/src/core/methodology.ts:85:18: unsupported builtin method .validateConfig: m.validateConfig(input.config)
+ex-workflow/src/core/methodology.ts:86:34: unsupported builtin method .defaultStages: m.defaultStages(config)
+ex-workflow/src/core/methodology.ts:87:32: unsupported builtin method .defaultRoles: m.defaultRoles(config)
+ex-workflow/src/core/methodology.ts:152:17: unsupported builtin method .validateConfig: methodology.validateConfig({ ...before, ...patch })
+ex-workflow/src/core/methodology.ts:179:45: unsupported builtin method .afterConfigChange: methodology.afterConfigChange(s2, at)
+ex-workflow/src/core/planner.ts:1:10: unsupported import of ExFlow from ex-flow, which that module does not export: ExFlow
+ex-workflow/src/core/planner.ts:1:18: unsupported import of ExFlowRuntimeError from ex-flow, which that module does not export: ExFlowRuntimeError
+ex-workflow/src/core/planner.ts:96:19: unsupported builtin call Object.values: Object.values(state.roles)
+ex-workflow/src/core/planner.ts:132:51: unsupported builtin call Date.parse: Date.parse(i.deadline)
+ex-workflow/src/core/planner.ts:173:15: unsupported builtin method .candidates: methodology.candidates(state)
+ex-workflow/src/core/planner.ts:186:14: unsupported builtin method .plannerOptions: methodology.plannerOptions(state)
+ex-workflow/src/core/planner.ts:204:18: unsupported new ExFlow: new ExFlow<NodeData>(options)
+ex-workflow/src/core/planner.ts:210:9: unsupported instanceof anything but a compiled or Error class: e instanceof ExFlowRuntimeError
+ex-workflow/src/core/planner.ts:225:22: unsupported builtin call Object.values: Object.values(state.items)
+ex-workflow/src/core/planner.ts:227:21: unsupported builtin call Object.values: Object.values(state.items)
+ex-workflow/src/core/planner.ts:240:7: unsupported builtin call Object.values: Object.values(state.items)
+ex-workflow/src/core/planner.ts:262:48: unsupported builtin method .dispatchStage: po.dispatchStage(item)
+ex-workflow/src/core/planner.ts:276:39: unsupported builtin method .wipLimitOf: po.wipLimitOf(stage, item)
+ex-workflow/src/core/planner.ts:334:31: unsupported computed property key: [item.id]: { ...next.items[item.id]!, role: role.id }
+ex-workflow/src/core/policies.ts:60:7: unsupported switch case that falls through: case "no-open-blockers": { ...
+ex-workflow/src/core/policies.ts:70:7: unsupported switch case that falls through: case "dependencies-done": { ...
+ex-workflow/src/core/policies.ts:80:7: unsupported switch case that falls through: case "custom": { ...
+ex-workflow/src/core/roles/guards.ts:45:10: unsupported builtin call Object.values: Object.values(state.roles)
+ex-workflow/src/core/roles/guards.ts:51:65: unsupported rest parameter: ...caps: Capability[]
+ex-workflow/src/core/roles/guards.ts:54:20: unsupported builtin call caps.some: caps.some((c) => hasCapability(role, c))
+ex-workflow/src/core/roles/guards.ts:59:70: unsupported rest parameter: ...caps: Capability[]
+ex-workflow/src/core/roles/guards.ts:60:25: unsupported spread argument: ...caps
+ex-workflow/src/core/roles/guards.ts:61:21: unsupported builtin call Object.values: Object.values(state.roles)
+ex-workflow/src/core/roles/guards.ts:62:22: unsupported builtin call caps.some: caps.some((c) => hasCapability(r, c))
+ex-workflow/src/core/roles/guards.ts:66:35: unsupported builtin call caps.map: caps.map((c) => `"${c}"`)
+ex-workflow/src/core/roles/lookup.ts:15:10: unsupported builtin call Object.values: Object.values(state.roles)
+ex-workflow/src/core/roles/lookup.ts:25:10: unsupported builtin call Object.values: Object.values(state.roles)
+ex-workflow/src/core/roles/registry.ts:33:53: unsupported computed property key: [role.id]: role
+ex-workflow/src/core/roles/registry.ts:67:16: unsupported builtin call Object.values: Object.values(state.items)
+ex-workflow/src/core/rules.ts:16:5: unsupported object method or accessor: check(state, action: Action): Violation[] { ...
+ex-workflow/src/core/rules.ts:29:5: unsupported object method or accessor: check(state, action: Action): Violation[] { ...
+ex-flow/core/configBuilder.ts:13:11: unsupported object destructuring with a rest element or nothing to bind: { cloneFn: _cloneFn, ...rest }
+ex-flow/core/configBuilder.ts:15:10: unsupported global rest: rest
+ex-flow/core/configBuilder.ts:22:11: unsupported object destructuring with a rest element or nothing to bind: { cloneFn: _cloneFn, ...rest }
+ex-flow/core/configBuilder.ts:24:10: unsupported global rest: rest
+ex-flow/core/exFlow.ts:172:60: unsupported function defined inside a loop: (neighborId) => { ...
+ex-flow/core/exFlow.ts:240:72: unsupported function defined inside a loop: (neighborId) => { ...
+ex-flow/core/exFlow.ts:373:23: unsupported builtin method .tieBreaker: this.options.tieBreaker(a.sourceNode, b.sourceNode)
+ex-flow/core/exFlow.ts:386:14: unsupported builtin method .localeCompare: aId.localeCompare(bId)
+ex-flow/core/exFlow.ts:389:14: unsupported builtin method .localeCompare: bId.localeCompare(aId)
+ex-flow/core/exFlow.ts:682:44: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: frame.next++
+ex-flow/core/exFlow.ts:723:5: unsupported compound assignment to a property of anything but a local: metrics.constraintHits.resourceCaps += selection.resourceConstraintSkips
+ex-flow/core/exFlow.ts:724:5: unsupported compound assignment to a property of anything but a local: metrics.constraintHits.concurrencyCap += selection.concurrencyConstraintSkips
+ex-flow/core/exFlow.ts:731:18: unsupported global globalThis: globalThis
+ex-flow/core/exFlow.ts:737:14: unsupported builtin call globalThis.structuredClone: globalThis.structuredClone(data)
+ex-flow/core/exFlow.ts:747:14: unsupported builtin method .cloneFn: this.options.cloneFn(data)
+ex-flow/index.ts:5:10: unsupported renamed re-export: default as ExFlow
+ex-flow/index.ts:6:10: unsupported renamed re-export: default as ExFlowConfigBuilder
+ex-flow/index.ts:10:10: unsupported renamed re-export: default as ExFlowRuntimeError

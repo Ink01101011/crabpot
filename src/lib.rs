@@ -19,6 +19,7 @@ use oxc_span::{SourceType, Span};
 use sha2::{Digest, Sha256};
 
 pub use host::{Host, PythonArgs, Rebound};
+pub use lower::Package;
 
 /// The runtime support module, pure stdlib (`python/crabpot/runtime.py`). Inlined into the output
 /// unless `runtime_module` names a module to import it from (`--emit-runtime` writes this text to
@@ -115,15 +116,121 @@ pub struct Options {
     pub adapter_module: Option<String>,
     /// #337: what the project being compiled supplies (`host.rs`); empty by default.
     pub host: Arc<Host>,
+    /// ADLC B3 (#27, owner ruling 2026-12-17): opt-in package layout. Every input must lie under
+    /// this directory (as its path is printed); each compiles to the Python module its path below
+    /// it names (`Compiled::file`), `index.ts` to its directory's `__init__.py`, and imports
+    /// between them are relative across packages. `None` keeps the flat layout (one module per
+    /// input, named after its stem).
+    pub package_root: Option<String>,
+    /// ADLC B3 (#27, owner ruling 2026-12-18): packages mapped opt-in for bare specifiers
+    /// (`--package`). A module whose path, as printed, starts `<name>/` belongs to package `name`
+    /// and compiles to the Python package `<name>` beside the root's modules (the package layout
+    /// only). Empty: a bare specifier names no compiled module.
+    pub packages: Vec<Package>,
 }
 
 /// One compiled module (J86).
 pub struct Compiled {
     /// The TypeScript path, as printed.
     pub path: String,
-    /// The Python module name (the file's stem): `<py_module>.py`.
+    /// The Python module name (the file's stem): `<py_module>.py`. ADLC B3 (#27): in the package
+    /// layout, its dotted path below the package root (empty for the root's `__init__`).
     pub py_module: String,
+    /// ADLC B3 (#27): the file to write it to, relative to the output directory: `<stem>.py`, or
+    /// in the package layout `a/b/name.py` / `a/b/__init__.py`.
+    pub file: String,
     pub code: String,
+}
+
+/// ADLC B3 (#27): where a module lands in the package layout.
+struct Layout {
+    /// Its dotted path below the package root (`utils.assertion` for `utils/assertion/index.ts`).
+    dotted: Vec<String>,
+    /// It is a package's `__init__` (an `index.ts`).
+    init: bool,
+}
+
+impl Layout {
+    /// The package its relative imports start from.
+    fn package(&self) -> Vec<String> {
+        if self.init {
+            self.dotted.clone()
+        } else {
+            self.dotted[..self.dotted.len() - 1].to_vec()
+        }
+    }
+
+    fn file(&self) -> String {
+        let mut parts = self.dotted.clone();
+        if self.init {
+            parts.push("__init__".to_string());
+        }
+        format!("{}.py", parts.join("/"))
+    }
+}
+
+/// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
+/// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
+/// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
+/// Python identifier, or a path outside the root, is an error line.
+fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Result<Layout, String> {
+    // ADLC B3 (#27): a mapped package's module is `<name>/...`, its own Python package `<name>`.
+    if let Some(package) = packages
+        .iter()
+        .find(|p| display_path.starts_with(&format!("{}/", p.name)))
+    {
+        let mut layout = package_layout(&display_path[package.name.len() + 1..], ".", &[])
+            .map_err(|_| {
+                format!(
+                    "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file whose path is Python identifiers"
+                )
+            })?;
+        let name = pyfmt::snake_case(&package.name.replace(['-', '.'], "_"));
+        if !is_identifier(&name) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: package {} is not a Python identifier ({name})",
+                package.name
+            ));
+        }
+        layout.dotted.insert(0, name);
+        return Ok(layout);
+    }
+    let root = root.trim_end_matches('/');
+    let below = if root.is_empty() || root == "." {
+        Some(display_path)
+    } else {
+        display_path.strip_prefix(&format!("{root}/"))
+    };
+    let Some(below) = below.and_then(|b| b.strip_suffix(".ts")) else {
+        return Err(format!(
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file below the package root {root}"
+        ));
+    };
+    let mut dotted = Vec::new();
+    for segment in below.split('/') {
+        let py = pyfmt::snake_case(&segment.replace(['-', '.'], "_"));
+        if !is_identifier(&py) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: {segment} is not a Python identifier ({py})"
+            ));
+        }
+        dotted.push(py);
+    }
+    let init = dotted.last().is_some_and(|last| last == "index");
+    if init {
+        dotted.pop();
+    }
+    Ok(Layout { dotted, init })
+}
+
+/// ADLC B3 (#27): a relative module (`._crabpot_runtime`) as seen from a package `depth` levels
+/// below the output directory; an absolute one unchanged.
+fn deepen(module: &str, depth: usize) -> String {
+    if module.starts_with('.') {
+        format!("{}{module}", ".".repeat(depth))
+    } else {
+        module.to_string()
+    }
 }
 
 /// Compile `source` (whose path, as printed in the header and in diagnostics, is `display_path`).
@@ -146,6 +253,13 @@ pub fn compile_modules(
     sources: &[(&str, &str)],
     options: &Options,
 ) -> Result<Vec<Compiled>, Vec<String>> {
+    // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
+    if !options.packages.is_empty() && options.package_root.is_none() {
+        return Err(vec![
+            "crabpot: a mapped package (--package) needs the package layout (--package-root)"
+                .to_string(),
+        ]);
+    }
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut errors = Vec::new();
     let mut programs = Vec::new();
@@ -192,6 +306,7 @@ pub fn compile_modules(
             .unwrap_or_else(|| "._crabpot_adapters".to_string()),
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
+        packages: options.packages.clone(),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -230,16 +345,50 @@ pub fn compile_modules(
         }
     }
     let mut stems = Vec::new();
+    // ADLC B3 (#27): each module's place in the package layout, when one is asked for.
+    let mut layouts: HashMap<String, Layout> = HashMap::new();
     // J89-5a: each module's own non-exported classes' method names (`scan_module`).
     let mut private_methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut exported_methods: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        let stem = py_module_name(display_path);
-        if !is_identifier(&stem) || stems.contains(&stem) {
-            errors.push(format!(
-                "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
-            ));
-        }
+        let stem = match &options.package_root {
+            None => {
+                let stem = py_module_name(display_path);
+                if !is_identifier(&stem) || stems.contains(&stem) {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
+                    ));
+                }
+                stem
+            }
+            Some(root) => match package_layout(display_path, root, &options.packages) {
+                Ok(layout) => {
+                    let dotted = layout.dotted.join(".");
+                    // A module `a.b` and a package `a.b` (or a module inside it) are one name in
+                    // Python: `a/b.py` and `a/b/` cannot both be imported.
+                    let clash = layouts.iter().find(|(_, other)| {
+                        let (short, long) = if other.dotted.len() <= layout.dotted.len() {
+                            (*other, &layout)
+                        } else {
+                            (&layout, *other)
+                        };
+                        long.dotted.starts_with(&short.dotted)
+                            && (short.dotted.len() == long.dotted.len() || !short.init)
+                    });
+                    if let Some((other, _)) = clash {
+                        errors.push(format!(
+                            "{display_path}:1:1: unsupported module name: {dotted} is not a distinct Python module (it collides with {other})"
+                        ));
+                    }
+                    layouts.insert(display_path.to_string(), layout);
+                    dotted
+                }
+                Err(line) => {
+                    errors.push(line);
+                    String::new()
+                }
+            },
+        };
         stems.push(stem.clone());
         let (names, methods, private) = lower::scan_module(program);
         // J103-UM5: the exported functions kept async, each under its private Python name.
@@ -261,10 +410,17 @@ pub fn compile_modules(
         private_methods.insert(display_path.to_string(), private);
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
+        // ADLC B3 (#27): `export default <name>` exports `default` when `name` is declared here.
+        let default_of =
+            lower::default_export_name(program).filter(|_| names.contains_key("default"));
         ctx.modules.insert(
             display_path.to_string(),
             lower::ModuleExports {
                 py_module: stem,
+                dotted: layouts.get(*display_path).map(|l| l.dotted.clone()),
+                type_names: lower::exported_type_names(program),
+                re_exports: Default::default(),
+                re_names: Default::default(),
                 names,
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
@@ -274,11 +430,64 @@ pub fn compile_modules(
                 kept: kept_exports,
                 class_keys: Default::default(),
                 fn_decls: HashMap::new(),
+                default_of,
             },
         );
     }
+    // ADLC B3 (#27): what each module exports through `export { a } from` and `export * from`.
+    {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
+    }
+    // ADLC B3 (#27, owner ruling 2026-12-18): the modules a barrel loads that nothing kept needs,
+    // proved load-pure (`barrel_skips`), are left out: not lowered, not written, and the names
+    // the kept modules re-export through them dropped (no kept module imports one).
+    let skipped = {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::barrel_skips(&ctx.modules, &pairs, &options.packages)
+    };
+    let (sources, programs, stems) = {
+        let mut kept_sources: Vec<(&str, &str)> = Vec::new();
+        let mut kept_programs = Vec::new();
+        let mut kept_stems = Vec::new();
+        for ((source, program), stem) in sources.iter().zip(programs).zip(stems) {
+            if !skipped.contains(source.0) {
+                kept_sources.push(*source);
+                kept_programs.push(program);
+                kept_stems.push(stem);
+            }
+        }
+        (kept_sources, kept_programs, kept_stems)
+    };
+    for path in &skipped {
+        ctx.modules.remove(path);
+    }
+    for m in ctx.modules.values_mut() {
+        let gone: Vec<String> = m
+            .re_exports
+            .iter()
+            .filter(|(_, (via, origin, _))| skipped.contains(via) || skipped.contains(origin))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in gone {
+            m.re_exports.remove(&name);
+            m.re_names.remove(&name);
+            m.names.remove(&name);
+            m.generators.remove(&name);
+            m.asyncs.remove(&name);
+        }
+    }
+    ctx.skipped = skipped;
     // J103-U5: the declared types the read and async checks use (`class_registry`).
-    class_registry(&mut ctx, sources, &programs, &options.host.adapters);
+    class_registry(&mut ctx, &sources, &programs, &options.host.adapters);
     // J103-C1: what is called async in any module of the call, once every module's Promise
     // aliases are known (an interface member may be typed by another module's alias).
     for program in &programs {
@@ -323,7 +532,9 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases(program, display_path),
+                lower::class_bases_in(program, display_path, &options.packages, &|m| {
+                    sources.iter().any(|(path, _)| *path == m)
+                }),
             )
         })
         .collect();
@@ -332,10 +543,12 @@ pub fn compile_modules(
         for (path, classes) in &bases {
             for (class, base, from) in classes {
                 let is_error = match from {
-                    Some((module, name)) => ctx
-                        .modules
-                        .get(module)
-                        .is_some_and(|m| m.error_classes.contains(name)),
+                    Some((module, name)) => {
+                        let (at, name) = lower::origin_of(&ctx.modules, module, name);
+                        ctx.modules
+                            .get(&at)
+                            .is_some_and(|m| m.error_classes.contains(m.declared(&name)))
+                    }
                     None => base == "Error" || ctx.modules[path].error_classes.contains(base),
                 };
                 if is_error
@@ -357,7 +570,7 @@ pub fn compile_modules(
     for ((display_path, _), program) in sources.iter().zip(&programs) {
         edges.insert(
             display_path.to_string(),
-            lower::compiled_imports(program, display_path, &ctx.modules),
+            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages),
         );
     }
     let reaches = |from: &str, to: &str| -> bool {
@@ -390,7 +603,7 @@ pub fn compile_modules(
         for ((display_path, _), program) in sources.iter().zip(&programs) {
             every.insert(
                 display_path.to_string(),
-                lower::imported_modules(program, display_path, &ctx.modules),
+                lower::imported_modules(program, display_path, &ctx.modules, &options.packages),
             );
         }
         let adapter_methods: HashSet<String> = options
@@ -454,6 +667,12 @@ pub fn compile_modules(
                 cyclic_imports,
                 ..ctx.clone()
             };
+            // ADLC B3 (#27): imports start from this module's package in the package layout.
+            if let Some(layout) = layouts.get(*display_path) {
+                let package = layout.package();
+                module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                module_ctx.package = Some(package);
+            }
             if let Some(private) = private_methods.get(*display_path) {
                 module_ctx.class_methods.extend(private.iter().cloned());
             }
@@ -537,9 +756,12 @@ pub fn compile_modules(
             }));
             continue;
         }
-        let code = emit(source, display_path, options, &lowerer, &body);
+        let layout = layouts.get(*display_path);
+        let depth = layout.map_or(0, |l| l.package().len());
+        let code = emit(source, display_path, options, depth, &lowerer, &body);
         out.push(Compiled {
             path: display_path.to_string(),
+            file: layout.map_or_else(|| format!("{stem}.py"), Layout::file),
             py_module: stem,
             code,
         });
@@ -554,6 +776,7 @@ fn emit(
     source: &str,
     display_path: &str,
     options: &Options,
+    depth: usize,
     lowerer: &lower::Lowerer<'_>,
     body: &str,
 ) -> String {
@@ -668,6 +891,7 @@ fn emit(
                 })
                 .collect();
             if !used.is_empty() {
+                let module = deepen(module, depth);
                 out.push_str(&format!("from {module} import (  # noqa: F401\n"));
                 for name in used {
                     out.push_str(&format!("    {name},\n"));
@@ -1066,7 +1290,7 @@ fn class_registry(
     let mut keyed: Vec<(String, BTreeMap<String, String>)> = Vec::new();
     for ((display_path, _), program) in sources.iter().zip(programs) {
         let decls = types::TypeDecls::read(program);
-        let keys = lower::class_keys(program, display_path, &ctx.modules, adapters);
+        let keys = lower::class_keys(program, display_path, &ctx.modules, &ctx.packages, adapters);
         for (name, mut info) in types::class_infos(program, &decls) {
             for (field, t) in std::mem::take(&mut info.ref_fields) {
                 if keys.contains_key(&t) {
@@ -1171,7 +1395,13 @@ fn class_registry(
             continue;
         }
         let decls = types::TypeDecls::read(&parsed.program);
-        let keys = lower::class_keys(&parsed.program, module, &ctx.modules, adapters);
+        let keys = lower::class_keys(
+            &parsed.program,
+            module,
+            &ctx.modules,
+            &ctx.packages,
+            adapters,
+        );
         let found = lower::fn_decls(&parsed.program, &decls, &keys, &infos);
         for row in &adapters.rows {
             if row.module.as_deref() == Some(module)

@@ -15,6 +15,7 @@ import re as _js_re
 import struct as _js_struct
 import sys as _js_sys
 import time as _js_time
+import types as _js_types
 import unicodedata as _js_unicodedata
 from typing import Any as _JsAny  # noqa: F401 -- re-exported to the generated modules
 from typing import ClassVar as _ClassVar
@@ -596,9 +597,14 @@ def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
     other key on an array is a property, both outside the subset."""
+    if _JS_FROZEN and (type(obj) is list or isinstance(obj, (dict, list))):
+        _js_frozen_write(obj, key)
     if type(obj) is list:
         if type(key) is int and 0 <= key < len(obj):
             obj[key] = value
+            return
+        if key == "length" and type(key) is str:
+            _js_set_length(obj, value)
             return
         index = _js_index_key(key)
         canonical = index is not None and _js_str(index) == _js_str(key)
@@ -611,10 +617,19 @@ def _js_put(obj, key, value):
                 return
             raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
         raise TypeError("crabpot: a property write on an array is outside the subset")
+    if type(obj) is _JS_HOLEY_CLASS:
+        _js_put_holey(obj, key, value)
+        return
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key.startswith("_") or key in _JS_OBJECT_PROTO_NAMES:
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+        accessor = getattr(type(obj), key, None)
+        if type(accessor) is property and accessor.fset is None:
+            # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
+            raise _JsTypeError(
+                f"Cannot set property {key} of #<{obj._js_name}> which has only a getter"
+            )
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
@@ -625,6 +640,50 @@ def _js_put(obj, key, value):
     obj[key] = value
 
 
+# ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
+# that many slots would exhaust memory, so past this the write is outside the subset).
+_JS_HOLE_GROWTH_MAX: _Final = 2**24
+
+
+def _js_set_length(obj, value):
+    """ADLC B3 (#27), X5: `xs.length = value` on an array (the frozen guard has run). `value` must
+    be a whole number in [0, 2**32 - 1] once converted (ToNumber of a primitive), else V8's
+    `RangeError: Invalid array length`; an object is outside the subset (its `valueOf` would run
+    twice in V8). A shorter length cuts the array in place (an alias sees it); the same length
+    changes nothing; a longer one adds holes, which only an array made by `new Array(n)` can hold,
+    so on any other array it is outside the subset."""
+    if isinstance(value, _JsBigInt):
+        raise _JsTypeError("Cannot convert a BigInt value to a number")
+    if not (
+        value is None
+        or value is _JS_UNDEFINED
+        or isinstance(value, (bool, int, float, str))
+    ):
+        raise TypeError("crabpot: assigning an object to an array's length is outside the subset")
+    number = _js_to_number(value)
+    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
+        raise _JsRangeError("Invalid array length")
+    n = int(number)
+    size = len(obj)
+    if n == size:
+        return
+    if n < size:
+        del obj[n:]
+        if type(obj) is _JS_HOLEY_CLASS:
+            del obj._js_hole_at[n:]
+            obj._js_holes = obj._js_hole_at.count(1)
+        return
+    if type(obj) is not _JS_HOLEY_CLASS:
+        raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
+    if n > _JS_HOLE_GROWTH_MAX:
+        raise TypeError(
+            "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+        )
+    obj.extend([_JS_UNDEFINED] * (n - size))
+    obj._js_hole_at.extend(b"\x01" * (n - size))
+    obj._js_holes += n - size
+
+
 def _js_delete(obj, key):
     """J94-8: `delete obj[key]` / `delete obj.key` on a plain object: its own key removed when
     there (written again later, it is appended last, where JS puts a re-added property), and
@@ -632,7 +691,10 @@ def _js_delete(obj, key):
     receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
     the subset."""
     if isinstance(obj, dict):
-        obj.pop(key if isinstance(key, str) else _js_str(key), None)
+        key = key if isinstance(key, str) else _js_str(key)
+        if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
+            raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
+        obj.pop(key, None)
         return True
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
@@ -744,7 +806,13 @@ def _js_re_replace(text, pattern, replacement):
 def _js_list_at(items, key):
     """`_js_get(items, key)` for a `list`: the element at a plain int index."""
     if type(key) is int:
-        return items[key] if 0 <= key < len(items) else _JS_UNDEFINED
+        try:
+            size = len(items)
+        except TypeError:
+            if type(items) is _JsLiveIter:
+                raise TypeError(_JS_ITER_INDEX_REFUSAL) from None
+            raise
+        return items[key] if 0 <= key < size else _JS_UNDEFINED
     return _js_get(items, key)
 
 
@@ -841,11 +909,12 @@ class _JsMap:
     built from an object whose array-index keys come first in JS): the first iteration or write
     puts them in `_js_own_keys`' order (`_settle`); a read by key needs no order."""
 
-    __slots__ = ("_entries", "_keys")
+    __slots__ = ("_entries", "_keys", "_watch")
 
     def __init__(self, entries=None):
         self._entries = {}
         self._keys = None
+        self._watch = None
         # J90-P: a list of `[str, value, ...]` lists (what `Object.entries` of a plain object
         # makes) at C speed: the loop below's answer for exactly those entries, a repeated key
         # keeping its first position and its last value.
@@ -863,12 +932,15 @@ class _JsMap:
         # `entries` parameter left out reaches here as `_JS_UNDEFINED`.
         if entries is not None and entries is not _JS_UNDEFINED:
             held = self._entries
-            for entry in entries:
+            # ADLC B3 (#27), X3: iterated as JS does (a plain object is not iterable), each entry
+            # an object.
+            for entry in _js_iterable(entries):
                 # J90-2: a `[key, value]` list with a string key, the common entry, set inline (a
                 # string is its own `_js_key`); anything else through `set`, as before.
                 if type(entry) is list and len(entry) >= 2 and type(entry[0]) is str:
                     held[entry[0]] = entry[1]
                 else:
+                    _js_map_entry(entry)
                     self.set(_js_get(entry, 0), _js_get(entry, 1))
 
     def has(self, key):
@@ -906,23 +978,21 @@ class _JsMap:
         tag = _js_key(key)
         if self._keys is not None:
             self._keys.pop(tag, None)
-        return self._entries.pop(tag, _JS_ABSENT) is not _JS_ABSENT
+        found = self._entries.pop(tag, _JS_ABSENT) is not _JS_ABSENT
+        if found and self._watch is not None:
+            for gone in self._watch:
+                gone.add(tag)
+        return found
 
     def __len__(self):
         return len(self._entries)
 
     def __iter__(self):
-        # J90-2: an entry deleted before the loop reaches it is not visited, and one whose value
-        # was set meanwhile is visited with that value, as a JS Map iterator does (entries added
-        # during the loop are still not visited: Known limits in SUBSET.md).
-        if self._keys is _JS_REORDER:
-            self._settle()
-        entries = self._entries
-        keys = self._keys
-        for tag in list(entries):
-            value = entries.get(tag, _JS_ABSENT)
-            if value is not _JS_ABSENT:
-                yield [tag if keys is None else keys.get(tag, tag), value]
+        # ADLC B3 (#27), X6: walked live as V8's table walk is (`_js_live_walk`): an entry added
+        # during the loop is visited, one deleted before the loop reaches it is not, one set
+        # meanwhile is visited with that value.
+        for key, value in _js_live_walk(self):
+            yield [key, value]
 
 
 _JS_ABSENT: _Final = object()
@@ -932,17 +1002,19 @@ _JS_REORDER: _Final = object()
 class _JsSet:
     """`Set`: insertion-ordered, SameValueZero membership."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "_watch")
 
     def __init__(self, items=None):
         self._items = {}
+        self._watch = None
         # J90-P4: a list of `str`s (each its own `_js_key`) at once: the loop's dict, a repeated
         # string keeping its first position (its value an equal string).
         if type(items) is list and set(map(type, items)) <= _JS_STR_ONLY:
             self._items = dict(zip(items, items, strict=True))
             return
         if items is not None and items is not _JS_UNDEFINED:
-            for item in items:
+            # ADLC B3 (#27), X3: iterated as JS does (a plain object is not iterable).
+            for item in _js_iterable(items):
                 self.add(item)
 
     def has(self, item):
@@ -959,6 +1031,9 @@ class _JsSet:
         tag = _js_key(item)
         if tag in self._items:
             del self._items[tag]
+            if self._watch is not None:
+                for gone in self._watch:
+                    gone.add(tag)
             return True
         return False
 
@@ -966,11 +1041,80 @@ class _JsSet:
         return len(self._items)
 
     def __iter__(self):
-        # J90-2: an item deleted before the loop reaches it is not visited, as in JS.
-        items = self._items
-        for tag in list(items):
-            if tag in items:
-                yield items[tag]
+        # ADLC B3 (#27), X6: walked live (`_js_live_walk`), as a JS Set iterator is.
+        for item, _ in _js_live_walk(self):
+            yield item
+
+
+_JS_BOUND_METHOD: _Final = _js_types.MethodType
+
+
+def _js_weak_key(key):
+    """ADLC B3 (#27): a value JS lets be a weak key: an object, array, Map, Set, class instance or
+    function (never a primitive). A bound method is made afresh at every access in Python (JS
+    answers one function), so identity could not be kept: outside the subset."""
+    if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS)):
+        return True
+    if callable(key):
+        if isinstance(key, _JS_BOUND_METHOD):
+            raise TypeError("crabpot: a bound method as a WeakMap/WeakSet key is outside the subset")
+        return True
+    return False
+
+
+class _JsWeakMap:
+    """ADLC B3 (#27): `WeakMap`, keyed by identity. A `dict` or `list` cannot be held weakly in
+    Python, so each key stays alive while it is in the map (its `id` stays unique, never reused for
+    another object); what JS lets the collector drop is never observable through the subset (no
+    size, no iteration)."""
+
+    __slots__ = ("_entries",)
+
+    def __init__(self):
+        self._entries = {}
+
+    def __iter__(self):
+        raise TypeError("crabpot: iterating a WeakMap is outside the subset")
+
+    def get(self, key):
+        hit = self._entries.get(id(key)) if _js_weak_key(key) else None
+        return _JS_UNDEFINED if hit is None else hit[1]
+
+    def set(self, key, value):
+        if not _js_weak_key(key):
+            raise _JsTypeError("Invalid value used as weak map key")
+        self._entries[id(key)] = (key, value)
+        return self
+
+    def has(self, key):
+        return _js_weak_key(key) and id(key) in self._entries
+
+    def delete(self, key):
+        return _js_weak_key(key) and self._entries.pop(id(key), None) is not None
+
+
+class _JsWeakSet:
+    """ADLC B3 (#27): `WeakSet`, by identity, its items kept alive as `_JsWeakMap`'s keys are."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self):
+        self._items = {}
+
+    def __iter__(self):
+        raise TypeError("crabpot: iterating a WeakSet is outside the subset")
+
+    def add(self, item):
+        if not _js_weak_key(item):
+            raise _JsTypeError("Invalid value used in weak set")
+        self._items[id(item)] = item
+        return self
+
+    def has(self, item):
+        return _js_weak_key(item) and id(item) in self._items
+
+    def delete(self, item):
+        return _js_weak_key(item) and self._items.pop(id(item), None) is not None
 
 
 def _js_outside(method, receiver):
@@ -986,14 +1130,14 @@ def _js_m_has(receiver, key):
             return key in receiver._entries
         if kind is _JsSet:
             return key in receiver._items
-    if isinstance(receiver, (_JsMap, _JsSet)):
+    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.has(key)
     raise _js_outside("has", receiver)
 
 
 def _js_m_delete(receiver, key):
     """J90-2: `m.delete(k)` on a Map or a Set."""
-    if isinstance(receiver, (_JsMap, _JsSet)):
+    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.delete(key)
     raise _js_outside("delete", receiver)
 
@@ -1005,7 +1149,7 @@ def _js_m_get(receiver, key):
         type(key) is str or (type(key) is int and _JS_SAFE_MIN <= key <= _JS_SAFE_MAX)
     ):
         return receiver._entries.get(key, _JS_UNDEFINED)
-    if isinstance(receiver, _JsMap):
+    if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.get(key)
     raise _js_outside("get", receiver)
 
@@ -1020,7 +1164,7 @@ def _js_m_set(receiver, key, value):
     ):
         receiver._entries[key] = value
         return receiver
-    if isinstance(receiver, _JsMap):
+    if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.set(key, value)
     raise _js_outside("set", receiver)
 
@@ -1030,7 +1174,7 @@ def _js_m_add(receiver, item):
     if type(receiver) is _JsSet and type(item) is str:
         receiver._items.setdefault(item, item)
         return receiver
-    if isinstance(receiver, _JsSet):
+    if isinstance(receiver, (_JsSet, _JsWeakSet)):
         return receiver.add(item)
     raise _js_outside("add", receiver)
 
@@ -1268,12 +1412,26 @@ def _js_m_test(receiver, text):
 def _js_array(method, receiver):
     if not isinstance(receiver, list):
         raise _js_outside(method, receiver)
+    if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes and method not in _JS_HOLE_BLIND:
+        raise _js_holes_outside(f".{method}()")
     return receiver
+
+
+def _js_bounded(items):
+    """ADLC B3 (#27): the elements of `items` up to the length it has now, each read live when
+    reached (what a callback method visits: the length once, then `items[i]`); a comprehension over
+    it ends early if the list shrinks, as the methods that skip a missing index do."""
+    return _js_itertools.islice(items, len(items))
 
 
 def _js_m_every(receiver, callback):
     items = _js_array("every", receiver)
-    return all(_js_truthy(callback(item, index, items)) for index, item in enumerate(items))
+    # ADLC B3 (#27): the length is read once; each step reads live, an index the callback made
+    # disappear is skipped (HasProperty).
+    for index in range(len(items)):
+        if index < len(items) and not _js_truthy(callback(items[index], index, items)):
+            return False
+    return True
 
 
 def _js_every_integer(receiver):
@@ -1312,13 +1470,19 @@ _JS_STR_ONLY: _Final = frozenset({str})
 
 def _js_m_some(receiver, callback):
     items = _js_array("some", receiver)
-    return any(_js_truthy(callback(item, index, items)) for index, item in enumerate(items))
+    for index in range(len(items)):
+        if index < len(items) and _js_truthy(callback(items[index], index, items)):
+            return True
+    return False
 
 
 def _js_m_find(receiver, callback):
     """`.find`: the first match, or `undefined` — never `None`, which is `null`."""
     items = _js_array("find", receiver)
-    for index, item in enumerate(items):
+    # ADLC B3 (#27): the length is read once; find reads every index, one past the end as
+    # `undefined`.
+    for index in range(len(items)):
+        item = items[index] if index < len(items) else _JS_UNDEFINED
         if _js_truthy(callback(item, index, items)):
             return item
     return _JS_UNDEFINED
@@ -1326,7 +1490,27 @@ def _js_m_find(receiver, callback):
 
 def _js_m_map(receiver, callback):
     items = _js_array("map", receiver)
-    return [callback(item, index, items) for index, item in enumerate(items)]
+    # ADLC B3 (#27): the length is read once, each step reads live. An index the callback made
+    # disappear is a hole in Node's answer, which crabpot has no typed list for: refused.
+    out = []
+    for index in range(len(items)):
+        if index >= len(items):
+            raise _js_map_shrunk()
+        out.append(callback(items[index], index, items))
+    return out
+
+
+def _js_map_shrunk():
+    return TypeError("crabpot: a receiver shrunk during map is outside the subset")
+
+
+def _js_bounded_map(items):
+    """ADLC B3 (#27): `_js_bounded` for a `map` comprehension: the receiver shrinking before its
+    first-read length is reached is refused (Node's answer has a hole there)."""
+    for index in range(len(items)):
+        if index >= len(items):
+            raise _js_map_shrunk()
+        yield items[index]
 
 
 def _js_m_flatMap(receiver, callback):
@@ -1342,13 +1526,80 @@ def _js_m_flatMap(receiver, callback):
             value = callback(items[index], index, items)
             if type(value) is list:
                 out.extend(value)
+            elif type(value) is _JS_HOLEY_CLASS:
+                # ADLC B3 (#27): flattening skips a hole, so one with holes left is refused.
+                _js_no_holes(".flatMap()", value)
+                out.extend(value)
             else:
                 out.append(value)
         index += 1
     return out
 
 
+def _js_m_at(receiver, index=_JS_UNDEFINED):
+    """ADLC B3 (#27): `xs.at(i)` / `s.at(i)`: ToIntegerOrInfinity(i), a negative index counted
+    from the end; out of range is `undefined`. A string answers its UTF-16 code unit there."""
+    if isinstance(receiver, str):
+        items = receiver if receiver.isascii() else _js_code_units(receiver)
+    elif isinstance(receiver, list):
+        items = receiver
+    else:
+        raise _js_outside("at", receiver)
+    k = _js_to_integer(index)
+    if k < 0:
+        k += len(items)
+    if not 0 <= k < len(items):
+        return _JS_UNDEFINED
+    return items[int(k)]
+
+
+def _js_m_findIndex(receiver, callback):
+    """ADLC B3 (#27): `.findIndex(cb)`: the first index whose `cb(item, index, a)` is truthy, else
+    -1."""
+    items = _js_array("findIndex", receiver)
+    for index in range(len(items)):
+        item = items[index] if index < len(items) else _JS_UNDEFINED
+        if _js_truthy(callback(item, index, items)):
+            return index
+    return -1
+
+
+def _js_m_flat(receiver, depth=_JS_UNDEFINED):
+    """ADLC B3 (#27): `.flat(depth)`: `depth` (default 1, ToIntegerOrInfinity) levels of nested
+    arrays spread into one new array; anything else is kept as it is."""
+    items = _js_array("flat", receiver)
+    levels = 1 if depth is _JS_UNDEFINED else _js_to_integer(depth)
+    out = []
+    # An explicit stack of (iterator, remaining depth). Node's own limit is a RangeError at a stack
+    # depth that varies; crabpot answers up to 1000 levels (Node always does) and refuses past
+    # that, and refuses an array that holds itself.
+    stack = [(iter(items), levels)]
+    open_ids = {id(items)}
+    holders = [items]
+    while stack:
+        values, level = stack[-1]
+        for value in values:
+            if level > 0 and isinstance(value, list):
+                if type(value) is _JS_HOLEY_CLASS:
+                    _js_no_holes(".flat()", value)
+                if id(value) in open_ids:
+                    raise TypeError("crabpot: flat() of a cyclic array is outside the subset")
+                if len(stack) >= 1000:
+                    raise TypeError("crabpot: flat() deeper than 1000 levels is outside the subset")
+                open_ids.add(id(value))
+                holders.append(value)
+                stack.append((iter(value), level - 1))
+                break
+            out.append(value)
+        else:
+            stack.pop()
+            open_ids.discard(id(holders.pop()))
+    return out
+
+
 def _js_m_push(receiver, *items):
+    if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+        _js_frozen_array("push", receiver, items)
     if type(receiver) is list:
         # J86-5: `_js_array` passes a list unchanged.
         receiver.extend(items)
@@ -1412,7 +1663,9 @@ def _js_m_entries(receiver):
     if isinstance(receiver, list):
         return [[index, item] for index, item in enumerate(receiver)]
     if isinstance(receiver, _JsMap):
-        return list(receiver)
+        return _JsLiveIter(iter(receiver))
+    if isinstance(receiver, _JsSet):
+        return _JsLiveIter(([item, item] for item, _ in _js_live_walk(receiver)))
     raise _js_outside("entries", receiver)
 
 
@@ -1433,6 +1686,9 @@ def _js_sorted_keys(value, compare):
 def _js_m_sort(receiver, compare=_JS_UNDEFINED):
     """`.sort`: stable, in place, returns the array; `undefined` last; NaN from `compare` is 0."""
     items = _js_array("sort", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("sort", items, () if compare is _JS_UNDEFINED else (compare,))
+        return items
     present = [item for item in items if item is not _JS_UNDEFINED]
     missing = len(items) - len(present)
     if compare is _JS_UNDEFINED:
@@ -1532,7 +1788,7 @@ def _js_json(value):
     if isinstance(value, list):
         parts = [_js_json(item) for item in value]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
-    if isinstance(value, (_JsMap, _JsSet)):
+    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return "{}"
     if isinstance(value, dict):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
@@ -1697,6 +1953,38 @@ def _js_string_receiver(method, receiver):
     return receiver
 
 
+# ADLC B3 (#27, owner ruling 2026-12-18): ICU's root collation for ASCII, as Node 26.13.0's
+# default locale (`en-US`) answers it: C0 controls and DEL are ignorable; every other character
+# has the primary weight of its place below, a letter's upper case the same one as its lower case.
+_JS_COLLATION_ORDER: _Final = (
+    "\t\n\x0b\x0c\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz"
+)
+_JS_COLLATION_PRIMARY: _Final = {ch: i + 1 for i, ch in enumerate(_JS_COLLATION_ORDER)}
+_JS_COLLATION_PRIMARY.update(
+    {ch.upper(): _JS_COLLATION_PRIMARY[ch] for ch in "abcdefghijklmnopqrstuvwxyz"}
+)
+
+
+def _js_m_localeCompare(receiver, that):
+    """ADLC B3 (#27, owner ruling 2026-12-18): `s.localeCompare(t)` with no locales or options:
+    -1, 0 or 1 by ICU's root collation, level by level: the primary weights of both strings
+    (ignorables skipped), then the case of each letter (lower case first). A string outside ASCII
+    is refused at run time: its order needs ICU's full tables, which the subset does not carry."""
+    text = _js_string_receiver("localeCompare", receiver)
+    other = that if isinstance(that, str) else _js_str(that)
+    if not (text.isascii() and other.isascii()):
+        raise TypeError("crabpot: localeCompare of text outside ASCII is outside the subset")
+    primary = _JS_COLLATION_PRIMARY
+    a = [primary[ch] for ch in text if ch in primary]
+    b = [primary[ch] for ch in other if ch in primary]
+    if a == b:
+        a = [ch.isupper() for ch in text if ch in primary]
+        b = [ch.isupper() for ch in other if ch in primary]
+    if a == b:
+        return 0
+    return -1 if a < b else 1
+
+
 def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
     """`s.indexOf(search, position)` in UTF-16 code units (strings only). J89-2: also
     `buf.indexOf(byte, offset)` on a Buffer, `byte` a number. J93-3: also `a.indexOf(x, from)` on
@@ -1714,6 +2002,7 @@ def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_index_of(receiver, search, position)
     if isinstance(receiver, list):
+        _js_no_holes(".indexOf()", receiver)
         length = len(receiver)
         start = _js_to_integer(position)
         if start == _js_math.inf:
@@ -2014,18 +2303,29 @@ def _js_regexp_dynamic(*parts):
 
 def _js_m_reverse(receiver):
     items = _js_array("reverse", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("reverse", items, ())
+        return items
     items.reverse()
     return items
 
 
 def _js_m_pop(receiver):
     items = _js_array("pop", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("pop", items, ())
     return items.pop() if items else _JS_UNDEFINED
 
 
 def _js_m_filter(receiver, callback):
     items = _js_array("filter", receiver)
-    return [item for index, item in enumerate(items) if _js_truthy(callback(item, index, items))]
+    out = []
+    for index in range(len(items)):
+        if index < len(items):
+            item = items[index]
+            if _js_truthy(callback(item, index, items)):
+                out.append(item)
+    return out
 
 
 # ---------------------------------------------------------------- J86: numbers
@@ -2776,15 +3076,176 @@ def _js_dispatch(receiver, name, builtin, *args):
     return builtin(receiver, *args)
 
 
+def _js_call_member(receiver, key, text):
+    """ADLC B3 (#27): the function of `receiver.key(...)` where `key` is neither a builtin method
+    nor a method a compiled class declares: the property's value (a plain object's own key, a
+    class instance's field), which the caller then calls with the arguments. The receiver is read
+    first, so a nullish one is Node's TypeError for the read before any argument runs; a value
+    that is not a function answers a callable that raises Node's `<text> is not a function` once
+    the arguments are evaluated. No `this` is passed: the subset has no function that reads one
+    (object methods using `this` are refused). A compiled class called without `new` is outside
+    the subset."""
+    if receiver is None or receiver is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
+    fn = _js_get(receiver, key)
+    if isinstance(fn, type):
+        raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
+    if _js_typeof(fn) != "function":
+
+        def not_callable(*_args):
+            raise _JsTypeError(f"{text} is not a function")
+
+        return not_callable
+    return fn
+
+
+def _js_call_value(fn, text, *args):
+    """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
+    `<text> is not a function` unless it is one; a compiled class called without `new` is outside
+    the subset."""
+    if isinstance(fn, type):
+        raise TypeError("crabpot: calling a class without new is outside the subset")
+    if _js_typeof(fn) != "function":
+        raise _JsTypeError(f"{text} is not a function")
+    return fn(*args)
+
+
+# ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
+# object or array is recorded by identity (the value is kept, so its id stays unique).
+_JS_FROZEN: dict = {}
+
+
 def _js_freeze(value):
-    """`Object.freeze(value)` on a class instance (a plain object or array is outside the
-    subset)."""
-    if not isinstance(value, _JS_OBJECT_CLASS):
-        raise TypeError(
-            "crabpot: Object.freeze of anything but a class instance is outside the subset"
+    """`Object.freeze(value)`: a class instance is flagged; a plain object or an array is recorded
+    by identity; a primitive is answered unchanged, as JS does. Anything else is outside the
+    subset."""
+    if isinstance(value, _JS_OBJECT_CLASS):
+        object.__setattr__(value, "_js_frozen", True)
+        return value
+    if isinstance(value, (dict, list)):
+        _JS_FROZEN[id(value)] = value
+        return value
+    if _js_is_primitive(value):
+        return value
+    raise TypeError(
+        "crabpot: Object.freeze of anything but an object, an array or a primitive is outside"
+        " the subset"
+    )
+
+
+def _js_is_primitive(value):
+    return (
+        value is None
+        or value is _JS_UNDEFINED
+        or isinstance(value, (bool, int, float, str, _JsBigInt))
+    )
+
+
+def _js_is_frozen(value):
+    """`Object.isFrozen(value)`: a primitive is frozen; an object or an array is when
+    `Object.freeze` recorded it."""
+    if isinstance(value, _JS_OBJECT_CLASS):
+        return value._js_frozen
+    if isinstance(value, (dict, list)):
+        return id(value) in _JS_FROZEN
+    if _js_is_primitive(value):
+        return True
+    raise TypeError(
+        "crabpot: Object.isFrozen of anything but an object, an array or a primitive is outside"
+        " the subset"
+    )
+
+
+def _js_frozen_error(obj, key, exists):
+    """The TypeError strict-mode JS raises for a write to a frozen `obj` at `key`: `exists`, the
+    property is read only; else the object is not extensible."""
+    shape = "[object Array]" if isinstance(obj, list) else "#<Object>"
+    if exists:
+        return _JsTypeError(f"Cannot assign to read only property '{key}' of object '{shape}'")
+    return _JsTypeError(f"Cannot add property {key}, object is not extensible")
+
+
+def _js_frozen_write(obj, key):
+    """A write of `key` on `obj`: `False` when `obj` is not frozen, else the TypeError JS raises.
+    Compiled fast paths call it as `_JS_FROZEN and _js_frozen_write(obj, key)`."""
+    if id(obj) not in _JS_FROZEN:
+        return False
+    key = key if isinstance(key, str) else _js_str(key)
+    if isinstance(obj, list):
+        exists = key == "length" or (
+            key.isdigit()
+            and str(int(key)) == key
+            and int(key) < len(obj)
+            and not _js_is_hole(obj, int(key))
         )
-    object.__setattr__(value, "_js_frozen", True)
-    return value
+    else:
+        exists = key in obj
+    raise _js_frozen_error(obj, key, exists)
+
+
+def _js_frozen_array(method, receiver, args):
+    """A mutator `receiver.method(...args)` on a frozen array: the TypeError JS raises at the
+    first write the method makes, or nothing when it writes nothing. ECMA-262's steps, per
+    method; a call whose first write this does not follow raises outside the subset."""
+    n = len(receiver)
+    read_only = lambda index: _js_frozen_error(receiver, index, True)  # noqa: E731
+    length_error = lambda: read_only("length")  # noqa: E731
+    if method == "push":
+        if not args:
+            raise length_error()
+        raise _js_frozen_error(receiver, n, False)
+    if method == "unshift":
+        if not args:
+            raise length_error()
+        # Existing elements move up first, from the end; an empty array goes straight to index 0.
+        raise _js_frozen_error(receiver, n + len(args) - 1 if n else 0, False)
+    if method == "pop":
+        if n == 0:
+            raise length_error()
+        raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+    if method == "reverse":
+        if n < 2:
+            return
+        raise read_only(0)
+    if method == "sort":
+        if n < 2:
+            return
+        # The comparator runs on a copy first, as V8 sorts a copy and writes it back.
+        _js_m_sort(list(receiver), *args)
+        raise read_only(0)
+    if method == "copyWithin":
+        target, start = args[0], args[1]
+        end = args[2] if len(args) > 2 else _JS_UNDEFINED
+        to = _js_slice_bound(target, n, 0)
+        frm = _js_slice_bound(start, n, 0)
+        final = _js_slice_bound(end, n, n)
+        count = min(final - frm, n - to)
+        if count <= 0:
+            return
+        if frm < to < frm + count:
+            raise read_only(int(to + count - 1))
+        raise read_only(int(to))
+    if method == "splice":
+        begin = _js_slice_bound(args[0], n, 0)
+        items = args[2:]
+        if len(args) == 1:
+            count = n - begin
+        else:
+            count = min(max(_js_to_integer(args[1]), 0), n - begin)
+        count = int(count)
+        begin = int(begin)
+        added = len(items)
+        if added < count:
+            if begin < n - count:
+                raise read_only(begin + added)
+            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+        if added > count:
+            if n - count > begin:
+                raise _js_frozen_error(receiver, n - count + added - 1, False)
+        if added:
+            raise _js_frozen_error(receiver, begin, begin < n and not _js_is_hole(receiver, begin))
+        raise length_error()
+    raise TypeError(f"crabpot: .{method}() on a frozen array is outside the subset")
 
 
 @_mypyc_attr(native_class=False)
@@ -3091,10 +3552,22 @@ def _js_own_property_names(value):
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
+        if type(value) is _JS_HOLEY_CLASS and value._js_holes:
+            # ADLC B3 (#27): a hole is no own property.
+            return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
         return [str(index) for index in range(len(value))]
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
     if isinstance(value, _JS_OBJECT_CLASS):
+        if isinstance(value, _JsError):
+            # ADLC B3 (#27): an Error's own `message` (and `stack`) is not enumerable, unless
+            # a subclass declares a field of that name (a class field defines an enumerable own).
+            hidden = {"message", "stack"}
+            for cls in type(value).__mro__:
+                if cls is _JsError:
+                    break
+                hidden -= cls.__dict__.get("_js_own", frozenset())
+            return [key for key in value.__dict__ if not key.startswith("_") and key not in hidden]
         return [key for key in value.__dict__ if not key.startswith("_")]
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
@@ -3122,6 +3595,206 @@ def _js_object_entries(value):
     return [[key, _js_get(value, key)] for key in _js_own_property_names(value)]
 
 
+def _js_object_values(value):
+    """ADLC B3 (#27): `Object.values(value)`: the own enumerable string-keyed values, in
+    `Object.keys` order (array indices ascending first); `null` / `undefined` raise Node's
+    TypeError, a primitive other than a string has none."""
+    if type(value) is dict and set(map(type, value)) <= _JS_STR_ONLY and not any(map(str.isdigit, value)):
+        # J90-P: no key is an array index, so the dict's own order is `Object.keys`' order.
+        return list(value.values())
+    return [_js_get(value, key) for key in _js_own_property_names(value)]
+
+
+def _js_destructure_guard(value, text, key):
+    """ADLC B3 (#27), R2.12: `const { key, ...rest } = value` on `null` / `undefined`: V8's
+    TypeError, worded with the source text (`text`, None when the subset does not model how V8
+    prints it, which raises) and the first property `key` (None when there is none)."""
+    if value is None or value is _JS_UNDEFINED:
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a null or undefined value of this expression is outside the subset"
+            )
+        what = _js_str(value)
+        if key is None:
+            raise _JsTypeError(f"Cannot destructure '{text}' as it is {what}.")
+        raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
+
+
+def _js_destructure_param_guard(value, key):
+    """ADLC B3 (#27), R2.13: a parameter `{ key, ... }` given `null` / `undefined`: V8's TypeError,
+    worded with the value (`undefined`, `object null`) and the first property `key` (None: none)."""
+    if value is None or value is _JS_UNDEFINED:
+        what = "undefined" if value is _JS_UNDEFINED else "object null"
+        was = _js_str(value)
+        if key is None:
+            raise _JsTypeError(f"Cannot destructure '{what}' as it is {was}.")
+        raise _JsTypeError(f"Cannot destructure property '{key}' of '{what}' as it is {was}.")
+
+
+def _js_destructure_param(value, count, after_object):
+    """ADLC B3 (#27), R2.13: the first `count` items a parameter `[a, b]` reads: `_js_destructure`
+    for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
+    object; a run-time refusal for any other value and for `null` / `undefined` after an object
+    pattern parameter, where V8 words it as a property read."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _js_destructure(value, count)
+    tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+    if value is None or value is _JS_UNDEFINED:
+        if not after_object:
+            raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
+    elif isinstance(value, bool):
+        raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
+    elif isinstance(value, (int, float)):
+        raise _JsTypeError(f"number {_js_str(value)}{tail}")
+    elif type(value) is dict:
+        raise _JsTypeError("object" + tail)
+    raise TypeError("crabpot: destructuring this array parameter value is outside the subset")
+
+
+_JS_GENERATOR_TYPE: type = type(_x for _x in ())
+
+
+_JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of a Map or Set iterator is outside the subset"
+
+
+class _JsLiveIter:
+    """ADLC B3 (#27), X6F1: what `m.keys()`, `.values()` and `.entries()` of a Map or Set answer: the
+    live walk, iterated once by a loop, a spread or `Array.from`. The compiler may type the call a
+    list, so `.length` and `[i]` reach `len()` and `[]` here: they raise the subset's refusal, as
+    every other use of an iterator object does (JS answers `undefined` for both)."""
+
+    __slots__ = ("_walk",)
+
+    def __init__(self, walk):
+        self._walk = walk
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._walk)
+
+    def __len__(self):
+        raise TypeError("crabpot: .length of a Map or Set iterator is outside the subset")
+
+    def __getitem__(self, index):
+        raise TypeError(_JS_ITER_INDEX_REFUSAL)
+
+
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter)
+# ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
+# RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
+# the answer depends on the stack, so a run-time refusal.
+_JS_SPREAD_ARGS_MAX: _Final = 100000
+
+
+def _js_spread_args(value, text, last):
+    """ADLC B3 (#27), R2.14: the arguments `f(...value)` passes, through the iterator: an array's
+    elements (a hole as `undefined`), a string's code points, a Map's `[key, value]` entries, a Set's
+    items, a generator's yields. Anything else is V8's TypeError, worded with the source text `text`
+    of the spread when it is the `last` argument (None when the subset does not model how V8
+    prints it: a run-time refusal), and by the value's kind otherwise."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        items = list(value)
+        if len(items) > _JS_SPREAD_ARGS_MAX:
+            raise TypeError("crabpot: spreading this many arguments is outside the subset")
+        return items
+    nullish = value is None or value is _JS_UNDEFINED
+    if last:
+        if nullish:
+            if text is None:
+                raise TypeError(
+                    "crabpot: spreading a null or undefined value of this expression is outside the subset"
+                )
+            raise _JsTypeError(f"{text} is not iterable (cannot read property {_js_str(value)})")
+        if isinstance(value, (bool, int, float, _JsBigInt, dict)) or callable(value):
+            raise _JsTypeError(
+                "Spread syntax requires ...iterable[Symbol.iterator] to be a function"
+            )
+        raise TypeError("crabpot: spreading this value is outside the subset")
+    if text is not None and text.endswith("(...)"):
+        # V8 words a call operand by its callee, whatever the value is.
+        callee = text[:-5]
+        if "(...)" in callee:
+            raise TypeError("crabpot: spreading a value of this call is outside the subset")
+        raise _JsTypeError(callee + _JS_NOT_ITERABLE)
+    _js_not_iterable(value)
+    raise TypeError("crabpot: spreading this value is outside the subset")
+
+
+_JS_NOT_ITERABLE: _Final = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+
+
+def _js_not_iterable(value):
+    """ADLC B3 (#27), X3: V8's TypeError for a value that does not iterate, worded by its kind
+    (`undefined`, `object null`, `boolean true`, `number 5`, `bigint`, `object`, `function`); a
+    value of any other kind returns, for the caller to refuse."""
+    tail = _JS_NOT_ITERABLE
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
+    if isinstance(value, bool):
+        raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
+    if isinstance(value, (int, float)):
+        raise _JsTypeError(f"number {_js_str(value)}{tail}")
+    if isinstance(value, _JsBigInt):
+        raise _JsTypeError("bigint" + tail)
+    if type(value) is dict:
+        raise _JsTypeError("object" + tail)
+    if callable(value):
+        raise _JsTypeError("function" + tail)
+
+
+def _js_iterable(value):
+    """ADLC B3 (#27), X3: `value` to iterate the JS way (`new Set(value)`, `new Map(value)`,
+    `Object.fromEntries(value)`, `Promise.all(value)`): an array, a string, a Map, a Set, a
+    generator or any other Python iterable is its own iteration; a plain object (its keys are not
+    items), a number, a boolean, a BigInt, a function, `null` and `undefined` are V8's TypeError."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return value
+    _js_not_iterable(value)
+    if hasattr(value, "__iter__"):
+        return value
+    raise TypeError("crabpot: iterating this value is outside the subset")
+
+
+def _js_map_entry(entry):
+    """ADLC B3 (#27), X3: a `new Map(...)` / `Object.fromEntries(...)` entry must be an object
+    (V8: "Iterator value x is not an entry object"); returned as it is."""
+    if (
+        isinstance(entry, (str, bool, int, float, _JsBigInt))
+        or entry is None
+        or entry is _JS_UNDEFINED
+    ):
+        raise _JsTypeError(f"Iterator value {_js_str(entry)} is not an entry object")
+    return entry
+
+
+def _js_spread_list(value, text, call):
+    """ADLC B3 (#27): the items `[...value]` holds: as `_js_spread_args` iterates, with no limit on
+    their number. What does not iterate is V8's TypeError, `<text> is not iterable` (for a `call`
+    operand, `<callee> is not a function or its return value is not iterable`); `text` None (an
+    operand V8 prints in a form the subset does not model) is a run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return list(value)
+    if text is None or (
+        not isinstance(value, (bool, int, float, _JsBigInt, dict))
+        and value is not None
+        and value is not _JS_UNDEFINED
+        and not callable(value)
+    ):
+        raise TypeError("crabpot: spreading this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+    raise _JsTypeError(f"{text} is not iterable")
+
+
+def _js_object_rest(value, taken):
+    """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
+    enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
+    order. The subset has no symbol keys and no own accessors, so there is nothing else to copy."""
+    return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
+
+
 def _js_map_entries(value):
     """J90-P: `new Map(Object.entries(value))`. A plain object with string keys only is read
     straight into the Map's entries, in `_js_own_keys`' order (each key its own `_js_key`); any
@@ -3142,6 +3815,17 @@ def _js_is_primitive_key(key) -> bool:
     return isinstance(key, (bool, int, float, _JsBigInt)) or key is None or key is _JS_UNDEFINED
 
 
+def _js_property_key(key):
+    """ADLC B3 (#27): ToPropertyKey of a computed key: a string as it is; a number, boolean, null,
+    undefined or BigInt as `String(key)` (so `-0` is "0" and 1.5 is "1.5"); an object or array,
+    whose key is its `toString()`, is outside the subset."""
+    if type(key) is str:
+        return key
+    if _js_is_primitive_key(key):
+        return _js_str(key)
+    raise TypeError("crabpot: a computed property key that is not a primitive is outside the subset")
+
+
 def _js_object_has_own(obj, key):
     """`Object.hasOwn(obj, key)`: an OWN property only, never what `Object.prototype` gives; so a
     plain object answers for its own keys, `__proto__` included, an array or a string for an index
@@ -3159,7 +3843,7 @@ def _js_object_has_own(obj, key):
         if key == "length":
             return True
         index = _js_index_key(key)
-        return index is not None and index < _js_len(obj)
+        return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
@@ -3181,10 +3865,11 @@ def _js_object_from_entries(entries):
     property (CreateDataProperty, so `__proto__` is a key, not the prototype), a repeated key
     keeping its first position and its last value, a missing value `undefined` (J87-3F). Any
     other iterable or entry, whose JS answer the subset does not model, raises."""
-    if not isinstance(entries, list):
-        raise TypeError("crabpot: Object.fromEntries of anything but an array is outside the subset")
+    if entries is None or entries is _JS_UNDEFINED:
+        raise _JsTypeError("undefined is not iterable")
     out = {}
-    for entry in entries:
+    for entry in _js_iterable(entries):
+        _js_map_entry(entry)
         if not isinstance(entry, list):
             raise TypeError("crabpot: an Object.fromEntries entry not an array is outside the subset")
         key = _js_get(entry, 0)
@@ -3219,7 +3904,7 @@ def _js_in(key, obj):
     if isinstance(obj, list):
         index = _js_index_key(key)
         if index is not None:
-            return 0 <= index < len(obj)
+            return 0 <= index < len(obj) and not _js_is_hole(obj, index)
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
@@ -3253,18 +3938,113 @@ def _js_destructure(value, count):
         raise _JsTypeError(f"{_js_str(value)} is not iterable")
     if isinstance(value, list):
         items = value[:count]
-    elif isinstance(value, (str, _JsMap, _JsSet)):
+    elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        # ADLC B3 (#27), X6F2: lazily, as V8 steps an iterator: `next` is called once per item the
+        # pattern names (a hole too), never for one it does not, and once the iterator is done a
+        # later name reads `undefined` without another call. A Map or Set iterator (`m.keys()`)
+        # is not closed here, so the next destructuring of it resumes where this one stopped.
         items = []
-        for item in value:
-            if len(items) == count:
+        walk = iter(value)
+        for _ in range(count):
+            try:
+                items.append(next(walk))
+            except StopIteration:
                 break
-            items.append(item)
     else:
         raise _JsTypeError("object is not iterable")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
 
 
 # ------------------------------------------------------------ J87-3 (#316 G1): pricing, jobbudget
+
+
+def _js_round(value):
+    """`Math.round`: ToNumber, then the nearest integer, a tie toward +Infinity; NaN, the
+    infinities and the sign of a zero kept, so `Math.round(-0.4)` is -0 (ECMA-262 21.3.2.28)."""
+    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
+        return value
+    if type(value) is not float:
+        value = _js_math_arg(value)
+    if type(value) is int or value != value or value in (_js_math.inf, -_js_math.inf):
+        return value
+    if -0.5 <= value < 0 or (value == 0 and _js_math.copysign(1.0, value) < 0):
+        return -0.0
+    whole = _js_math.floor(value)
+    if value - whole >= 0.5:
+        whole += 1
+    return _js_double_out(float(whole))
+
+
+# ASCII only: `\d` must not match other Unicode digits, which `int()` would then read as values.
+_JS_DATE_ISO: _Final = _js_re.compile(
+    r"([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?"
+    r"(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?)?\Z",
+    _js_re.ASCII,
+)
+
+
+def _js_date_parse(text):
+    """`Date.parse(text)` for ECMA-262's Date Time String Format (21.4.1.32): a date-only form is
+    UTC; a date-time form needs `Z` or an offset, since without one JS reads local time, which the
+    subset does not model. A day up to 31 runs into the next month, as V8 lets it. A date-only
+    string with a field out of its ISO range is refused: V8 falls back to a local-time parse there.
+    A date-time form out of range, or past the ±8.64e15 time value, is NaN in every zone. Any other
+    string (V8's implementation-defined fallback formats) is refused at run time, never guessed."""
+    if not isinstance(text, str):
+        raise TypeError("crabpot: Date.parse of anything but a string is outside the subset")
+    m = _JS_DATE_ISO.match(text)
+    if m is None:
+        raise TypeError(
+            f"crabpot: Date.parse of {text!r}, not an ISO date-time string, is outside the subset"
+        )
+    year_s, month, day, hour, minute, second, frac, zone = m.groups()
+    if hour is not None and zone is None:
+        raise TypeError(
+            "crabpot: Date.parse of a local date-time (no Z or offset) is outside the subset"
+        )
+    if hour is None and (
+        year_s == "-000000" or not 1 <= int(month or 1) <= 12 or not 1 <= int(day or 1) <= 31
+    ):
+        # A date-only string with a field outside its ISO range: V8 falls back to its legacy parser,
+        # which reads it as local time, so the answer depends on the zone. Refused, never NaN.
+        raise TypeError(
+            f"crabpot: Date.parse of {text!r}, a date-only string outside its ISO range (V8 reads it"
+            " as local time), is outside the subset"
+        )
+    if year_s == "-000000":
+        # A date-time form with Z or an offset: NaN in every time zone (probed).
+        return _js_math.nan
+    year = int(year_s)
+    month = int(month or 1)
+    day = int(day or 1)
+    hour = int(hour or 0)
+    minute = int(minute or 0)
+    second = int(second or 0)
+    ms = int((frac or "0")[:3].ljust(3, "0"))
+    if not (1 <= month <= 12 and minute <= 59 and second <= 59):
+        return _js_math.nan
+    if hour > 24 or (hour == 24 and (minute or second or ms)):
+        return _js_math.nan
+    if not 1 <= day <= 31:
+        # V8 takes any day up to 31 and lets it run into the next month (`2023-02-29` is March 1).
+        return _js_math.nan
+    # Days from 1970-01-01 to `year-month-day` (proleptic Gregorian, any sign of year).
+    y = year - (month <= 2)
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    days = era * 146097 + doe - 719468
+    t = ((days * 24 + hour) * 60 + minute) * 60000 + second * 1000 + ms
+    if zone not in (None, "Z"):
+        sign = 1 if zone[0] == "+" else -1
+        oh, om = int(zone[1:3]), int(zone[4:6])
+        if oh > 23 or om > 59:
+            return _js_math.nan
+        t -= sign * (oh * 60 + om) * 60000
+    if abs(t) > 8.64e15:
+        return _js_math.nan
+    return t
 
 
 def _js_number_is_finite(value):
@@ -3301,6 +4081,8 @@ def _js_m_splice(receiver, start, *rest):
     """`a.splice(start, deleteCount?, ...items)`: in place; returns the removed elements. `start`
     and `deleteCount` are ToIntegerOrInfinity, clamped as JS clamps them."""
     items = _js_array("splice", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("splice", items, (start, *rest))
     length = len(items)
     begin = _js_to_integer(start)
     if begin == -_js_math.inf:
@@ -3339,6 +4121,14 @@ def _js_m_reduce(receiver, callback, *initial):
             accumulator = callback(accumulator, items[index], index, items)
         index += 1
     return accumulator
+
+
+def _js_opt_then(obj, then):
+    """ADLC B3 (#27): `obj?.<rest of the chain>`: `undefined` when `obj` is null or undefined (the
+    rest short-circuited, never evaluated), else `then(obj)`, the rest."""
+    if obj is None or obj is _JS_UNDEFINED:
+        return _JS_UNDEFINED
+    return then(obj)
 
 
 def _js_opt_get(obj, key):
@@ -3529,6 +4319,7 @@ def _js_py_value(value):
             return int(value)
         return value
     if isinstance(value, list):
+        _js_no_holes("lifting an array", value)
         return [_js_py_value(item) for item in value]
     if isinstance(value, dict):
         return {key: _js_py_value(item) for key, item in value.items()}
@@ -3736,30 +4527,104 @@ def _js_m_trim(receiver):
 
 def _js_m_values(receiver):
     """`m.values()` spread at once (`[...m.values()]`, `for (const v of m.values())`): a Map's
-    values, a Set's items or an array's elements, in order, as a fresh list."""
+    values, a Set's items or an array's elements, in order. A Map's or a Set's are walked live as
+    the loop runs (ADLC B3 (#27), X6); an array's are a fresh list."""
     if isinstance(receiver, _JsMap):
-        return [value for _, value in receiver]
-    if isinstance(receiver, (_JsSet, list)):
+        return _JsLiveIter((value for _, value in _js_live_walk(receiver)))
+    if isinstance(receiver, _JsSet):
+        return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
+    if isinstance(receiver, list):
         return list(receiver)
     raise _js_outside("values", receiver)
 
 
 def _js_m_keys(receiver):
     """`m.keys()` iterated or spread at once (J89-4a): a Map's keys, a Set's items or an array's
-    indexes, in order, as a fresh list (a snapshot, as `values` is)."""
+    indexes, in order: a Map's or a Set's walked live (ADLC B3 (#27), X6), an array's indexes a
+    fresh list."""
     if isinstance(receiver, _JsMap):
-        return [key for key, _ in receiver]
+        return _JsLiveIter((key for key, _ in _js_live_walk(receiver)))
     if isinstance(receiver, _JsSet):
-        return list(receiver)
+        return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
+        _js_no_holes(".lastIndexOf()", receiver)
         return list(range(len(receiver)))
     raise _js_outside("keys", receiver)
 
 
+def _js_live_walk(receiver):
+    """ADLC B3 (#27), X5/X6: the live walk of a Map (yielding `(key, value)`) or a Set (`(item,
+    item)`) that V8's table iteration makes, one step per entry: an entry added meanwhile is
+    visited, one deleted before the walk reaches it is not, one deleted and added again is visited
+    again at the end, and `clear()` ends the walk (what is added after it is visited). `queue`
+    holds the tags still to visit; `visited` those the walk has passed and the table still holds.
+    Nothing changing the table's order or size (a `set` of a held key aside) leaves it as it is; a
+    `delete` or `clear` tells `gone` (the collection's `_watch`), a plain add shows as growth at
+    the end of the table. The watcher is taken off when the walk ends or is closed (a `break`, a
+    `return` or a throw out of the loop that drives it)."""
+    is_map = isinstance(receiver, _JsMap)
+    if is_map and receiver._keys is _JS_REORDER:
+        receiver._settle()
+    table = receiver._entries if is_map else receiver._items
+    keys = receiver._keys if is_map else None
+    queue = list(table)
+    visited = set()
+    gone = set()
+    if receiver._watch is None:
+        receiver._watch = [gone]
+    else:
+        receiver._watch.append(gone)
+    size = len(table)
+    index = 0
+    try:
+        while index < len(queue):
+            tag = queue[index]
+            index += 1
+            if tag not in table:
+                continue
+            visited.add(tag)
+            value = table[tag]
+            if is_map:
+                yield (tag if keys is None else keys.get(tag, tag)), value
+            else:
+                yield value, value
+            if gone:
+                # A delete or clear: what the walk passed and the table still holds comes first in
+                # the table, the rest (and anything deleted and added again) after it.
+                visited.difference_update(gone)
+                gone.clear()
+                queue = list(table)
+                index = len(visited)
+            elif len(table) != size:
+                # Entries were only added, at the end of the table.
+                queue.extend(reversed(list(_js_itertools.islice(reversed(table), len(table) - size))))
+            size = len(table)
+            if is_map:
+                keys = receiver._keys
+    finally:
+        left = [other for other in receiver._watch if other is not gone]
+        receiver._watch = left or None
+
+
+def _js_collection_for_each(receiver, callback):
+    """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
+    s)`), over the live walk (`_js_live_walk`)."""
+    if type(receiver) is _JsMap:
+        for key, value in _js_live_walk(receiver):
+            callback(value, key, receiver)
+    else:
+        for item, _ in _js_live_walk(receiver):
+            callback(item, item, receiver)
+    return _JS_UNDEFINED
+
+
 def _js_m_forEach(receiver, callback):
-    """`a.forEach(cb)` (J89-4a), an array only: `cb(item, index, a)` for each index below the
+    """`a.forEach(cb)` (J89-4a) on an array: `cb(item, index, a)` for each index below the
     length read once at the start that is still present when reached (one the callback removed is
-    skipped, as JS skips a missing index); answers `undefined`."""
+    skipped, as JS skips a missing index); answers `undefined`. A Map or a Set is walked live
+    (`_js_collection_for_each`)."""
+    if type(receiver) is _JsMap or type(receiver) is _JsSet:
+        return _js_collection_for_each(receiver, callback)
     items = _js_array("forEach", receiver)
     for index in range(len(items)):
         if index < len(items):
@@ -3774,6 +4639,8 @@ def _js_m_copyWithin(receiver, target, start, end=_JS_UNDEFINED):
     which is what JS's direction-aware loop amounts to on an array without holes. Answers the
     array."""
     items = _js_array("copyWithin", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("copyWithin", items, (target, start, end))
     length = len(items)
 
     def bound(value, default):
@@ -3947,14 +4814,15 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))"
         )
     out = []
-    if type(items) is list:
+    if type(items) is list or type(items) is _JS_HOLEY_CLASS:
+        # ADLC B3 (#27): a hole reads as `undefined`, which its slot holds.
         index = 0
         while index < len(items):
             value = items[index]
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if isinstance(items, (str, _JsSet, _JsMap)):
+    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)):
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
         return out
@@ -4033,6 +4901,8 @@ def _js_fround(value):
 def _js_m_unshift(receiver, *items):
     """`xs.unshift(...items)`: the items put in front, in order; the new length."""
     items_list = _js_array("unshift", receiver)
+    if _JS_FROZEN and id(items_list) in _JS_FROZEN:
+        _js_frozen_array("unshift", items_list, items)
     items_list[0:0] = items
     return len(items_list)
 
@@ -4040,10 +4910,16 @@ def _js_m_unshift(receiver, *items):
 def _js_m_clear(receiver):
     """`m.clear()` on a Map or a Set: every entry removed (in place, so a loop over it ends)."""
     if isinstance(receiver, _JsMap):
+        if receiver._watch is not None:
+            for gone in receiver._watch:
+                gone.update(receiver._entries)
         receiver._entries.clear()
         receiver._keys = None
         return _JS_UNDEFINED
     if isinstance(receiver, _JsSet):
+        if receiver._watch is not None:
+            for gone in receiver._watch:
+                gone.update(receiver._items)
         receiver._items.clear()
         return _JS_UNDEFINED
     raise _js_outside("clear", receiver)
@@ -4194,6 +5070,22 @@ def _js_civil(days):
     return year + (month <= 2), month, day
 
 
+def _js_is_date(value) -> bool:
+    """ADLC B3 (#27): `value instanceof Date`. The subset holds a Date only inside the fused forms
+    (`new Date(ms).toISOString()`, `new Date(ms).getUTC<Field>()`), never as a value, and `fromJs`
+    lifts no host value to one, so no value is a Date. `value` is evaluated by the call."""
+    return False
+
+
+def _js_date_method(value, method):
+    """ADLC B3 (#27): `value.getTime()` / `value.toISOString()` of a receiver that is not
+    `new Date(...)`: in JS a Date's method (or whatever the receiver holds under that name). No
+    value of the subset is a Date (`_js_is_date`), so it is outside the subset at run time."""
+    raise TypeError(
+        f"crabpot: .{method}() of {type(value).__name__} is outside the subset (a Date value)"
+    )
+
+
 def _js_date_to_iso(value):
     """`new Date(value).toISOString()` for a number (a boolean or `null` read through ToNumber,
     `undefined` as NaN; a string, which `Date.parse` would read, is outside the subset): TimeClip
@@ -4279,32 +5171,48 @@ def _js_object_assign(target, *sources):
 
 
 def _js_constructor_of(value):
-    """`value.constructor`, read only for its `name`: a plain object's is `Object`, an array's
-    `Array`, a compiled class's or a built-in Error's its JS name, a Python exception a
-    hand-written caller passed its Python class name (what `type(exc).__name__` reads)."""
+    """`value.constructor` as a value: an own data property of a plain object, else the compiled
+    class of an instance of one. Any other (a built-in's constructor is a function crabpot never
+    hands out) is outside the subset; `.constructor.name` is `_js_constructor_name`."""
     if value is None or value is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+    if type(value) is dict and "constructor" in value:
+        return value["constructor"]
+    if isinstance(value, _JS_OBJECT_CLASS) or (
+        isinstance(value, BaseException) and "_js_name" in type(value).__dict__
+    ):
+        return type(value)
+    raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
+
+
+def _js_constructor_name(value):
+    """`value.constructor.name`: the constructor's JS name (a plain object's is `Object`, an
+    array's `Array`, a compiled class's or a built-in Error's its JS name, a Python exception a
+    hand-written caller passed its Python class name); an own `constructor` property is read for
+    its `name`."""
+    if value is None or value is _JS_UNDEFINED:
+        raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+    if type(value) is dict and "constructor" in value:
+        return _js_get(value["constructor"], "name")
     if isinstance(value, _JS_OBJECT_CLASS):
-        name = type(value)._js_name
-    elif isinstance(value, bool):
-        name = "Boolean"
-    elif isinstance(value, (int, float)):
-        name = "Number"
-    elif isinstance(value, str):
-        name = "String"
-    elif isinstance(value, list):
-        name = "Array"
-    elif isinstance(value, dict):
-        name = "Object"
-    elif isinstance(value, _JsMap):
-        name = "Map"
-    elif isinstance(value, _JsSet):
-        name = "Set"
-    elif isinstance(value, BaseException):
-        name = type(value).__name__
-    else:
-        raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
-    return {"name": name}
+        return type(value)._js_name
+    if isinstance(value, bool):
+        return "Boolean"
+    if isinstance(value, (int, float)):
+        return "Number"
+    if isinstance(value, str):
+        return "String"
+    if isinstance(value, list):
+        return "Array"
+    if isinstance(value, dict):
+        return "Object"
+    if isinstance(value, _JsMap):
+        return "Map"
+    if isinstance(value, _JsSet):
+        return "Set"
+    if isinstance(value, BaseException):
+        return type(value).__name__
+    raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
 
 
 def _js_json_gap(space):
@@ -4343,7 +5251,7 @@ def _js_json_full(value, replacer, gap):
             return _js_json_quote(value)
         if isinstance(value, _JsBigInt):
             raise _JsTypeError("Do not know how to serialize a BigInt")
-        if isinstance(value, (_JsMap, _JsSet)):
+        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
             items = []
         elif isinstance(value, (list, dict)):
             items = None
@@ -4533,6 +5441,229 @@ def _js_dec(value):
     if isinstance(value, _JsBigInt):
         raise TypeError("crabpot: -- on a BigInt is outside the subset")
     return _js_num(_js_to_number(_js_to_primitive(value)) - 1)
+
+
+def _js_prop_update(obj, key, delta, prefix):
+    """ADLC B3 (#27): `o.k++` / `o.k--` / `++o.k` / `--o.k` as a value: the old value read once,
+    ToNumeric'd, plus `delta` (1 or -1), written back with `_js_put`; the answer is the new
+    value when `prefix`, else the old one as a number (`"5"` answers 5)."""
+    old = _js_get(obj, key)
+    if isinstance(old, _JsBigInt):
+        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
+    old = _js_num(_js_to_number(_js_to_primitive(old)))
+    new = _js_num(old + delta)
+    _js_put(obj, key, new)
+    return new if prefix else old
+
+
+def _js_array_filled(length, value):
+    """ADLC B3 (#27): `new Array(n).fill(v)`: a number `n` is an array length (a whole number in
+    [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the
+    one-element array `[n]`, filled: `[v]`."""
+    if _js_is_number(length):
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        return [value] * int(length)
+    return [value]
+
+
+@_mypyc_attr(native_class=False)
+class _JsHoleyArray(list):
+    """ADLC B3 (#27): what `new Array(n)` makes: `n` slots, each a hole until written. A hole's
+    slot holds `_JS_UNDEFINED`, so whatever reads it as JS reads a hole (an index, a for-of, a
+    spread, `join`, JSON) answers as JS does. `_js_holes` counts the holes left and `_js_hole_at`
+    marks them (1: a hole). What tells a hole from `undefined` (forEach, map, filter, reduce,
+    some, every, indexOf, sort, slice, reverse, splice, ...) raises outside the subset while any
+    hole is left; `Object.keys`, `in` and `Object.hasOwn` leave a hole out, as JS does. With none
+    left it is an array like any other. Only `_js_put` writes a slot (the generated code's own
+    writes test `type(xs) is list`), and no write makes a hole, so the count only goes down."""
+
+    __slots__ = ("_js_holes", "_js_hole_at")
+
+
+_JS_HOLEY_CLASS: type = _JsHoleyArray
+
+# ADLC B3 (#27): the `_js_array` methods that answer the same for a hole as for `undefined`
+# (`push` appends past every hole).
+_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "findIndex", "join"})
+
+
+def _js_array_holey(length):
+    """ADLC B3 (#27): `new Array(n)` / `Array(n)`: a number `n` is an array length (a whole number
+    in [0, 2**32 - 1], else Node's RangeError) and gives `n` holes; any other `n` is the
+    one-element array `[n]`."""
+    if _js_is_number(length):
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        n = int(length)
+        if n > _JS_HOLE_GROWTH_MAX:
+            raise TypeError(
+                "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+            )
+        out = _JsHoleyArray([_JS_UNDEFINED] * n)
+        out._js_holes = n
+        out._js_hole_at = bytearray(b"\x01") * n
+        return out
+    return [length]
+
+
+def _js_is_hole(obj, index):
+    """ADLC B3 (#27): whether index `index` of the array `obj` is a hole."""
+    if type(obj) is not _JS_HOLEY_CLASS or not obj._js_holes:
+        return False
+    marks = obj._js_hole_at
+    return 0 <= index < len(marks) and index < len(obj) and marks[index] == 1
+
+
+def _js_holes_outside(what):
+    return TypeError(f"crabpot: {what} on an array with holes is outside the subset")
+
+
+def _js_no_holes(what, value):
+    """ADLC B3 (#27): refuses `value`, an array with a hole left, where a hole and `undefined`
+    answer differently."""
+    if type(value) is _JS_HOLEY_CLASS and value._js_holes:
+        raise _js_holes_outside(what)
+
+
+# ADLC B3 (#27), F1: Node throws a RangeError for a clone nested ~2385 levels deep (a plain object
+# chain; arrays, Maps and Sets go deeper) with its default stack, ~1194 with a 500 KB one. The
+# subset refuses past 1000 levels (a level is a container on the path from the root, the root
+# being level 1), so it never answers where Node throws.
+_JS_CLONE_DEPTH: _Final = 1000
+
+
+def _js_structured_clone_fill(source, out):
+    """ADLC B3 (#27), F2: `_js_structured_clone`'s filler for one container, a generator: it yields
+    each child in V8's order (property / element order; a Map's key, then its value; a Set's
+    items) and receives that child's copy back, once the child's own subtree is walked."""
+    kind = type(source)
+    if kind is dict:
+        # V8's own-key order (array indices ascending, then insertion order), as `Object.keys`
+        # answers it (`_js_own_keys`); a key kept as it is in the copy.
+        lookup = {key if isinstance(key, str) else _js_str(key): key for key in source}
+        for name in _js_own_keys(source):
+            key = lookup[name]
+            out[key] = yield source[key]
+    elif kind is _JsMap:
+        for key, item in source:
+            copied_key = yield key
+            out.set(copied_key, (yield item))
+    elif kind is _JsSet:
+        for item in source:
+            out.add((yield item))
+    else:
+        for item in source:
+            out.append((yield item))
+
+
+def _js_structured_clone(value):
+    """ADLC B3 (#27), R2.22 (owner ruling 2026-12-18): `structuredClone(value)` over the subset's
+    values: a primitive is itself; a plain object (`dict`), an array (`list`, holes kept), a `Map`
+    and a `Set` are copied deeply, each source container copied once, so cycles and shared
+    references keep their shape. The copy is never frozen, as Node's is not. A class instance, a
+    function, or any other value (a WeakMap, an Error) is refused at run time (JS would throw a
+    DataCloneError for a function and drop an instance's prototype).
+
+    Iterative, and in V8's own order: a pre-order, depth-first walk, a new container entered
+    before its next sibling (an explicit stack of fillers). The nesting depth is the stack's depth
+    at that moment, so a shared container met again (a memo hit) never deepens the walk; past
+    `_JS_CLONE_DEPTH` the clone is refused, as Node would throw a RangeError somewhere beyond."""
+    memo = {}
+
+    def visit(v):
+        """`(copy, filler)`: a primitive or an already-seen container answers its copy and no
+        filler; a new container its empty copy (memoised at once, so a cycle finds it) and the
+        generator that fills it."""
+        if v is None or v is _JS_UNDEFINED or isinstance(v, (bool, int, float, str, _JsBigInt)):
+            return v, None
+        done = memo.get(id(v))
+        if done is not None:
+            return done, None
+        kind = type(v)
+        if kind is dict:
+            out = {}
+        elif kind is list:
+            out = []
+        elif kind is _JS_HOLEY_CLASS:
+            out = _JsHoleyArray()
+            out._js_holes = v._js_holes
+            out._js_hole_at = bytearray(v._js_hole_at)
+        elif kind is _JsMap:
+            out = _JsMap()
+        elif kind is _JsSet:
+            out = _JsSet()
+        else:
+            if callable(v):
+                what = _js_typeof(v)
+            elif isinstance(v, _JS_OBJECT_CLASS):
+                what = v._js_name
+            else:
+                what = type(v).__name__
+            raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
+        memo[id(v)] = out
+        return out, _js_structured_clone_fill(v, out)
+
+    result, filler = visit(value)
+    stack = []
+    send = None
+    if filler is not None:
+        stack.append((filler, result))
+    while stack:
+        filler, mine = stack[-1]
+        try:
+            child = filler.send(send)
+        except StopIteration:
+            stack.pop()
+            send = mine
+            continue
+        copy, inner = visit(child)
+        if inner is None:
+            send = copy
+            continue
+        stack.append((inner, copy))
+        if len(stack) > _JS_CLONE_DEPTH:
+            raise TypeError(
+                f"crabpot: structuredClone nesting deeper than {_JS_CLONE_DEPTH} levels"
+                " is outside the subset"
+            )
+        send = None
+    return result
+
+
+def _js_put_holey(obj, key, value):
+    """ADLC B3 (#27): `xs[i] = value` on an array `new Array(n)` made: as `_js_put` writes a list
+    (an index within it or exactly its length), the slot no longer a hole."""
+    if key == "length" and type(key) is str:
+        _js_set_length(obj, value)
+        return
+    index = _js_index_key(key)
+    if index is None or _js_str(index) != _js_str(key) or not -1 < index < 2**32 - 1:
+        raise TypeError("crabpot: a property write on an array is outside the subset")
+    if index < len(obj):
+        obj[index] = value
+        marks = obj._js_hole_at
+        if obj._js_holes and index < len(marks) and marks[index] == 1:
+            marks[index] = 0
+            obj._js_holes -= 1
+        return
+    if index == len(obj):
+        obj.append(value)
+        return
+    raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
+
+
+def _js_update_at(obj, key, delta, prefix):
+    """ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`: the element read once and
+    ToNumeric once, the number plus `delta` put back (`_js_put`), and the expression's value: the
+    new number (prefix) or the old one (postfix)."""
+    old = _js_get(obj, key)
+    if isinstance(old, _JsBigInt):
+        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
+    old = _js_to_number(_js_to_primitive(old))
+    new = _js_num(old + delta)
+    _js_put(obj, key, new)
+    return new if prefix else old
 
 
 def _js_m_charCodeAt(receiver, position=_JS_UNDEFINED):
@@ -5250,21 +6381,18 @@ def _js_rows(items, n, wanted):
     of it is `item[k]`); anything else is read as the general lowering reads it: `_js_get` of each
     wanted index, in order (a hole is never read).
 
-    J90-PF: two names over a plain Map (not a subclass) whose every key is its own tag (`_keys is
-    None`, so not waiting to be settled either): `_JsMap.__iter__`'s own walk, each `[key, value]`
-    pair yielded as a tuple (the loop unpacks it at once, so its type is never seen). The keys are
-    listed at the first item, as `__iter__` lists them, and an entry deleted meanwhile is not
-    visited."""
-    if n == 2 and type(items) is _JsMap and items._keys is None:
-        entries = items._entries
-        for tag in list(entries):
-            value = entries.get(tag, _JS_ABSENT)
-            if value is not _JS_ABSENT:
-                yield tag, value
+    J90-PF: two names over a plain Map (not a subclass): `_JsMap.__iter__`'s own live walk, each
+    `[key, value]` pair yielded as a tuple (the loop unpacks it at once, so its type is never
+    seen)."""
+    if n == 2 and type(items) is _JsMap:
+        # ADLC B3 (#27), X6: the live walk, each pair a tuple.
+        yield from _js_live_walk(items)
         return
     for item in items:
         if type(item) is list and len(item) >= n:
             yield item if len(item) == n else item[:n]
+        elif isinstance(item, _JS_ITER_TYPES):
+            yield _js_destructure(item, n)
         else:
             yield [_js_get(item, k) if k in wanted else None for k in range(n)]
 
@@ -5277,6 +6405,9 @@ def _js_row(item, n, wanted):
     this for every other item."""
     if type(item) is list and len(item) >= n:
         return item[:n]
+    if isinstance(item, _JS_ITER_TYPES):
+        # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
+        return _js_destructure(item, n)
     return [_js_get(item, k) if k in wanted else None for k in range(n)]
 
 
@@ -5288,6 +6419,8 @@ def _js_sort_keyed(items, key, descending, compare):
     difference being 0; so do two infinities of one sign, whose difference is NaN, read as 0).
     Otherwise, and when computing a key raises (JS may never have compared that item), the
     general sort with `compare`."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
         try:
             keys = list(map(key, items))
@@ -5305,6 +6438,8 @@ def _js_sort_num(items, descending, compare):
     item its own key. A list of two or more plain ints a double holds exactly is sorted by value:
     `_js_sort_keyed`'s stable order by key, since items that tie are equal ints and no order of
     them differs from another. Anything else: `_js_sort_keyed`, as before."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if (
         type(items) is list
         and len(items) > 1
@@ -5346,6 +6481,8 @@ def _js_sort_lex(items, parts, compare):
     when its keys tie: two infinities of one sign; `cmpCodepoint` is `str` order), so every stable
     sort gives V8's order: stably by each key, the last first. Otherwise, and when computing a
     key raises, the general sort with `compare`."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
         try:
             cols = [list(map(key, items)) for key, _, _ in parts]
@@ -5372,6 +6509,8 @@ def _js_sort_by_f64(items, keys, descending, compare):
     order: ascending by index, then stably by key. Otherwise (a NaN key makes the comparator
     inconsistent) V8's own sort runs with `compare` (`_js_v8_sort`), so the order is still V8's.
     Anything but a list is the general `.sort`'s refusal."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list:
         if not items:
             return items
@@ -6487,7 +7626,13 @@ def _js_combine(items, kind):
 
     loop = asyncio.get_running_loop()
     out = _js_future(loop)
-    members = [_js_promise(item) for item in items]
+    try:
+        iterated = list(_js_iterable(items))
+    except _JsTypeError as error:
+        # ADLC B3 (#27), X3: a value that does not iterate is a rejection, as in JS.
+        out.set_exception(error)
+        return out
+    members = [_js_promise(item) for item in iterated]
     book = getattr(loop, "_js_members", None)
     if book is not None:
         for member in members:

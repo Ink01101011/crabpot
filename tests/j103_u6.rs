@@ -614,11 +614,8 @@ fn j103_u6_b5_a_renamed_import_answers_as_node() {
 fn j103_u6_b5_twins_stay_refused() {
     refused(&[
         (
-            &[
-                ("b5a", B5_A),
-                ("t", "export { statusLine as line } from './b5a.js';\n"),
-            ],
-            "src/t.ts:1:10: unsupported renamed re-export: statusLine as line",
+            &[("b5a", B5_A), ("t", "export * as line from './b5a.js';\n")],
+            "src/t.ts:1:1: unsupported export * as a namespace: export * as line from './b5a.js';",
         ),
         (
             &[

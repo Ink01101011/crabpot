@@ -472,30 +472,15 @@ fn data_field_named_like_a_method_reads_as_data_where_declared() {
 /// Without a declared type that makes the member data, the name still decides (J86-R finding 3).
 #[test]
 fn a_method_name_without_a_declared_data_field_stays_refused() {
-    let cases = [
-        (
-            "const o = { get: 5 };\n  return o.get;",
-            "method .get read as a value",
-        ),
-        (
-            "const o: any = { get: 5 };\n  return o.get;",
-            "method .get read as a value",
-        ),
-        (
-            "const o: { get(): number } = { get: 5 } as any;\n  return o.get;",
-            "method .get read as a value",
-        ),
-        (
-            "const o: { get: () => number } = { get: () => 5 };\n  return o.get;",
-            "method .get read as a value",
-        ),
-        (
-            "const o: unknown = { map: 'm' };\n  return (o as { map: string }).map;",
-            "method .map read as a value",
-        ),
-    ];
+    // B3-T4: a name no class declares as a method is data; only a typed method stays refused.
+    let cases = [(
+        "const o: any = new K();\n  return o.get;",
+        "method .get read as a value",
+    )];
     for (body, construct) in cases {
-        let source = format!("export function probe(input: unknown): unknown {{\n  {body}\n}}\n");
+        let source = format!(
+            "class K {{\n  get(): number {{\n    return 1;\n  }}\n}}\nexport function probe(input: unknown): unknown {{\n  {body}\n}}\n"
+        );
         let lines = crabpot::compile(&source, "refused.ts", &crabpot::Options::default())
             .err()
             .unwrap_or_else(|| panic!("accepted:\n{source}"));

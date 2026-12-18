@@ -41,8 +41,8 @@ fn class() {
     // J103-U4: a constructor in a class that extends Error is accepted when it opens with
     // `super(...)` (`tests/j103_u4.rs`); one that does not is refused.
     assert_refused(
-        "export class E extends Error { constructor(m: string) { const x = m; super(x); } }\n",
-        "t.ts:1:32: unsupported constructor in a class that extends Error whose first statement is not super(...): constructor(m: string) { const x = m; super(x); }",
+        "export class E extends Error { constructor(m: string) { const x = m; } }\n",
+        "t.ts:1:32: unsupported constructor in a class that extends Error whose first statement is not super(...): constructor(m: string) { const x = m; }",
     );
 }
 
@@ -118,8 +118,8 @@ fn unsupported_builtin_calls() {
         "t.ts:2:10: unsupported builtin method .trimEnd: s.trimEnd()",
     );
     assert_refused(
-        "export function f(): number {\n  return Math.round(1.5);\n}\n",
-        "t.ts:2:10: unsupported builtin call Math.round: Math.round(1.5)",
+        "export function f(): number {\n  return Math.log(1.5);\n}\n",
+        "t.ts:2:10: unsupported builtin call Math.log: Math.log(1.5)",
     );
 }
 
@@ -130,18 +130,11 @@ fn other_refusals() {
         "t.ts:2:10: unsupported loose equality other than == null: a == 1",
     );
     assert_refused(
-        // J87-3: one optional member read is accepted (`a?.b`); a link after it, an optional call
-        // and two optional links are not.
-        "export function f(a: any): unknown {\n  return a?.b.c;\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.b.c",
-    );
-    assert_refused(
-        "export function f(a: any): unknown {\n  return a?.b?.c;\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.b?.c",
-    );
-    assert_refused(
-        "export function f(a: any): unknown {\n  return a?.();\n}\n",
-        "t.ts:2:10: unsupported optional chaining other than one member read: a?.()",
+        // J87-3 / ADLC B3 (#27): member reads, method calls and optional calls after optional
+        // links are accepted (`a?.b.c`, `a?.b?.join(",")`, `a?.()`, `tests/optional_chain.rs`,
+        // `tests/b3_optional_call.rs`); a builtin method of an optional call's callee is not.
+        "export function f(a: any): unknown {\n  return a.m?.call(a);\n}\n",
+        "t.ts:2:10: unsupported builtin method .call: a.m?.call(a)",
     );
     assert_refused(
         "export function f(a: number): number {\n  return a ** 2;\n}\n",
@@ -180,8 +173,8 @@ fn other_refusals() {
         "t.ts:2:10: unsupported global window: window",
     );
     assert_refused(
-        "export function f(): void {\n  let i = 0;\n  i++;\n}\n",
-        "t.ts:3:3: unsupported update expression (++/--): i++",
+        "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
+        "t.ts:2:3: unsupported update of anything but a local name or an element of a local: g().n++",
     );
     assert_refused(
         "export function f(): number {\n  const _js_x = 1;\n  return _js_x;\n}\n",
@@ -283,28 +276,9 @@ fn regex_python_cannot_compile() {
 /// method any compiled or adapter class declares. Any other name reads as data, as before.
 #[test]
 fn method_read_as_a_value() {
+    // B3-T4: a builtin-method name no class declares reads through `_js_get` and is refused at
+    // run time on a receiver that carries the method (tests/b3_member_data.rs).
     for (source, expected) in [
-        (
-            "export function f(a: Map<string, number>): unknown {\n  const g = a.get;\n  return g;\n}\n",
-            "t.ts:2:13: unsupported method .get read as a value (a method may only be called directly): a.get",
-        ),
-        (
-            "export function f(a: Map<string, number>): boolean {\n  return a.get === a.get;\n}\n",
-            "t.ts:2:10: unsupported method .get read as a value (a method may only be called directly): a.get",
-        ),
-        (
-            "export function f(s: string): unknown {\n  return s.slice;\n}\n",
-            "t.ts:2:10: unsupported method .slice read as a value (a method may only be called directly): s.slice",
-        ),
-        (
-            "export function f(xs: number[]): unknown {\n  return [xs.push];\n}\n",
-            "t.ts:2:11: unsupported method .push read as a value (a method may only be called directly): xs.push",
-        ),
-        // Not in the subset's call table, still a builtin method: refused, not read as undefined.
-        (
-            "export function f(s: string): unknown {\n  return s.trim;\n}\n",
-            "t.ts:2:10: unsupported method .trim read as a value (a method may only be called directly): s.trim",
-        ),
         (
             "export function f(xs: number[]): unknown {\n  return xs['map'];\n}\n",
             "t.ts:2:10: unsupported method .map read as a value (a method may only be called directly): xs['map']",
@@ -320,8 +294,8 @@ fn method_read_as_a_value() {
         ),
         // Passing one along is reading it as a value too.
         (
-            "function g(x: unknown): unknown {\n  return x;\n}\nexport function f(s: string): unknown {\n  return g(s.startsWith);\n}\n",
-            "t.ts:5:12: unsupported method .startsWith read as a value (a method may only be called directly): s.startsWith",
+            "export class A {\n  m(): number {\n    return 1;\n  }\n}\nfunction g(x: unknown): unknown {\n  return x;\n}\nexport function f(a: A): unknown {\n  return g(a.m);\n}\n",
+            "t.ts:10:12: unsupported method .m read as a value (a method may only be called directly): a.m",
         ),
     ] {
         assert_refused(source, expected);
@@ -361,10 +335,11 @@ fn g1_refusals() {
         "export function f(n: number): number {\n  let i = 0;\n  for (i = 1; i < n; i += 1) {}\n  return i;\n}\n",
         "t.ts:3:8: unsupported C-style for loop init other than a let declaration: i = 1",
     );
-    // `Math.max(...x)` over anything not proven an array (a Python `*` of a dict is its keys).
+    // ADLC B3 (#27), R2.14: `Math.max(...x)` iterates `x` as JS does (`_js_spread_args`); a spread
+    // into a builtin of fixed arity is still refused.
     assert_refused(
-        "export function f(x: any): number {\n  return Math.max(...x);\n}\n",
-        "t.ts:2:19: unsupported spread of a value not proven an array: ...x",
+        "export function f(x: any): number {\n  return Math.abs(...x);\n}\n",
+        "t.ts:2:19: unsupported spread argument: ...x",
     );
     assert_refused(
         "export class A {}\nexport class B extends A {}\n",
@@ -387,7 +362,7 @@ fn g2_refusals() {
     // A namespace import of anything but a Node builtin.
     assert_refused(
         "import * as m from './m.js';\nexport const x = 1;\n",
-        "t.ts:1:8: unsupported default or namespace import: * as m",
+        "t.ts:1:8: unsupported namespace import: * as m",
     );
     // `Atomics.wait` on anything but a fresh buffer: a notify could end it early.
     assert_refused(
@@ -396,8 +371,8 @@ fn g2_refusals() {
     );
     // A compound assignment through anything but a local object.
     assert_refused(
-        "export function f(o: { a: { n: number } }): void {\n  o.a.n += 1;\n}\n",
-        "t.ts:2:3: unsupported compound assignment to a property of anything but a local: o.a.n += 1",
+        "export function f(g: () => { n: number }): void {\n  g().n += 1;\n}\n",
+        "t.ts:2:3: unsupported compound assignment to a property of anything but a local: g().n += 1",
     );
     // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
     assert_refused(
@@ -420,7 +395,7 @@ fn g3_refusals() {
     );
     // `x++` as a loop update is lowered for a local name only.
     assert_refused(
-        "export function f(o: { n: number }): void {\n  for (; o.n < 3; o.n++) {}\n}\n",
-        "t.ts:2:19: unsupported update of anything but a local name: o.n++",
+        "export function f(g: () => { n: number }): void {\n  for (; g().n < 3; g().n++) {}\n}\n",
+        "t.ts:2:21: unsupported update of anything but a local name or an element of a local: g().n++",
     );
 }

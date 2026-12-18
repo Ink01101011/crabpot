@@ -32,6 +32,14 @@ const MUL: u8 = 12;
 const UNARY: u8 = 13;
 const ATOM: u8 = 16;
 
+/// ADLC B3 (#27), R2.13: what a destructuring pattern unpacks: a declaration's initializer, or a
+/// parameter's positional temporary (`true`: an object pattern parameter comes before it).
+#[derive(Clone, Copy)]
+enum PatternSource<'a, 'b> {
+    Init(Option<&'a Expression<'b>>),
+    Param(&'a str, bool),
+}
+
 /// A lowered expression and what is statically known about its value.
 #[derive(Clone, Default)]
 struct Py {
@@ -493,6 +501,13 @@ const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
     ("matchAll", 1, 1, None, Ret::List),
     ("replaceAll", 2, 2, None, Ret::Str),
     ("toExponential", 0, 0, None, Ret::Str),
+    // ADLC B3 (#27): `at` (arrays and strings), `findIndex`, `flat`.
+    ("at", 0, 1, None, Ret::Any),
+    ("findIndex", 1, 1, Some(0), Ret::Num),
+    ("flat", 0, 1, None, Ret::List),
+    // ADLC B3 (#27, owner ruling 2026-12-18): ASCII by ICU's root collation, other text refused at
+    // run time; locales and options arguments are refused (max 1 argument).
+    ("localeCompare", 1, 1, None, Ret::Num),
 ];
 
 /// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
@@ -710,7 +725,11 @@ const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
     ("Math", "min", "_js_min", 0, usize::MAX, Ret::Num),
     ("Object", "keys", "_js_object_keys", 1, 1, Ret::Any),
     ("Object", "entries", "_js_object_entries", 1, 1, Ret::Any),
+    // ADLC B3 (#27): `Object.values`, in `Object.keys` order.
+    ("Object", "values", "_js_object_values", 1, 1, Ret::Any),
     ("Object", "freeze", "_js_freeze", 1, 1, Ret::Any),
+    // ADLC B3 (#27), R2.2: `Object.isFrozen` of an object, an array or a primitive.
+    ("Object", "isFrozen", "_js_is_frozen", 1, 1, Ret::Bool),
     (
         "Object",
         "getPrototypeOf",
@@ -738,6 +757,9 @@ const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
         Ret::Bool,
     ),
     ("Math", "trunc", "_js_trunc", 1, 1, Ret::Num),
+    // ADLC B3 (#27): `Math.round`, and `Date.parse` of an ISO date-time string.
+    ("Math", "round", "_js_round", 1, 1, Ret::Num),
+    ("Date", "parse", "_js_date_parse", 1, 1, Ret::Num),
     // J87-3F (#316 G1: own-key price lookups).
     ("Object", "hasOwn", "_js_object_has_own", 2, 2, Ret::Bool),
     (
@@ -789,7 +811,48 @@ const GLOBAL_CALLS: &[(&str, &str, usize, usize, Ret)] = &[
     ("Number", "_js_number", 0, 1, Ret::Num),
     ("String", "_js_str", 1, 1, Ret::Str),
     ("parseInt", "_js_parse_int", 1, 2, Ret::Num),
+    // ADLC B3 (#27), R2.22: `structuredClone(value)`; an options argument is refused.
+    ("structuredClone", "_js_structured_clone", 1, 1, Ret::Any),
 ];
+
+/// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
+/// function scope, so a binding of one of these names in a nested block would leak into every
+/// use of the global after the block; such a binding is refused where it is declared.
+fn is_mapped_global(name: &str) -> bool {
+    GLOBAL_CALLS.iter().any(|(n, ..)| *n == name)
+        || STATIC_CALLS.iter().any(|(o, ..)| *o == name)
+        || matches!(
+            name,
+            "globalThis"
+                | "undefined"
+                | "NaN"
+                | "Infinity"
+                | "Map"
+                | "Set"
+                | "WeakMap"
+                | "WeakSet"
+                | "Date"
+                | "Error"
+                | "TypeError"
+                | "RangeError"
+                | "SyntaxError"
+                | "Promise"
+                | "RegExp"
+                | "Symbol"
+                | "Boolean"
+                | "isNaN"
+                | "isFinite"
+                | "parseFloat"
+                | "Atomics"
+                | "Float64Array"
+                | "Buffer"
+                | "console"
+                | "process"
+                | "setTimeout"
+                | "clearTimeout"
+                | "queueMicrotask"
+        )
+}
 
 fn returned(ret: Ret, code: String) -> Py {
     Py {
@@ -808,6 +871,21 @@ fn returned(ret: Ret, code: String) -> Py {
 pub struct ModuleExports {
     /// The Python module name (the TypeScript file's stem).
     pub py_module: String,
+    /// ADLC B3 (#27): in the package layout, the module's dotted path below the package root
+    /// (`lib.rs`); `None` in the flat layout, where `py_module` is its sibling module's name.
+    pub dotted: Option<Vec<String>>,
+    /// ADLC B3 (#27): the value names the module exports through a re-export, `export { a } from`
+    /// or `export * from` (`close_re_exports`): name -> (the compiled module it is imported from,
+    /// the module that declares it, it came through `export *`). Its entry in `names` is that
+    /// module's. In source-name order, so the generated imports are stable.
+    pub re_exports: BTreeMap<String, (String, String, bool)>,
+    /// ADLC B3 (#27): for each `re_exports` name, the name it has in the module it is imported
+    /// from, and the name it has in the module that declares it (`export { default as X }` and
+    /// `export { a as b }` rename it; `origin_of` follows them).
+    pub re_names: BTreeMap<String, (String, String)>,
+    /// ADLC B3 (#27): the type aliases and interfaces the module exports (`exported_type_names`).
+    /// An import of one without `type` names no value: TypeScript erases it, as `import type`.
+    pub type_names: HashSet<String>,
     /// Source name -> (Python name, is a class).
     pub names: HashMap<String, (String, bool)>,
     /// J89-4a: the module's generator functions (`function*`), by source name.
@@ -837,6 +915,38 @@ pub struct ModuleExports {
     pub class_keys: BTreeMap<String, String>,
     /// J103-U5: each module-level function's declared return type (`fn_decls`).
     pub fn_decls: HashMap<String, DeclTy>,
+    /// ADLC B3 (#27): the module-level name `export default <name>;` exports as `default`
+    /// (`default_export_name`). `names["default"]` is that name's entry; every other fact of it
+    /// stays under the declared name (`declared`).
+    pub default_of: Option<String>,
+}
+
+impl ModuleExports {
+    /// ADLC B3 (#27): the name the module declares for an export: `default` is the name
+    /// `export default <name>` names, any other export is itself.
+    pub fn declared<'a>(&'a self, exported: &'a str) -> &'a str {
+        match &self.default_of {
+            Some(name) if exported == "default" => name,
+            _ => exported,
+        }
+    }
+}
+
+/// ADLC B3 (#27): the module that declares what `module` exports as `name`, and the name it
+/// exports it as there (`re_exports`, `re_names`): `(module, name)` itself when it declares it.
+pub fn origin_of(
+    modules: &HashMap<String, ModuleExports>,
+    module: &str,
+    name: &str,
+) -> (String, String) {
+    match modules.get(module).and_then(|m| {
+        let (_, origin, _) = m.re_exports.get(name)?;
+        let (_, at) = m.re_names.get(name)?;
+        Some((origin.clone(), at.clone()))
+    }) {
+        Some(found) => found,
+        None => (module.to_string(), name.to_string()),
+    }
 }
 
 pub type ClassBase = (String, String, Option<(String, String)>);
@@ -845,6 +955,16 @@ pub type ClassBase = (String, String, Option<(String, String)>);
 /// and where the name is imported from when it is: the resolved module path and the name that
 /// module exports). `lib.rs` closes `ModuleExports::error_classes` over these.
 pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
+    class_bases_in(program, path, &[], &|_| false)
+}
+
+/// ADLC B3 (#27): `class_bases`, an extensionless import resolved among `known` (`resolve_module`).
+pub fn class_bases_in(
+    program: &Program<'_>,
+    path: &str,
+    packages: &[Package],
+    known: &dyn Fn(&str) -> bool,
+) -> Vec<ClassBase> {
     let mut imported: HashMap<String, (String, String)> = HashMap::new();
     for stmt in &program.body {
         let Statement::ImportDeclaration(i) = stmt else {
@@ -856,17 +976,25 @@ pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
         let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
             continue;
         };
-        let Some(target) = resolve_specifier(path, spec) else {
+        let Some(target) = resolve_module(path, spec, packages, known) else {
             continue;
         };
         for s in specifiers {
-            if let ImportDeclarationSpecifier::ImportSpecifier(s) = s
-                && !s.import_kind.is_type()
-            {
-                imported.insert(
-                    s.local.name.to_string(),
-                    (target.clone(), s.imported.name().to_string()),
-                );
+            match s {
+                ImportDeclarationSpecifier::ImportSpecifier(s) if !s.import_kind.is_type() => {
+                    imported.insert(
+                        s.local.name.to_string(),
+                        (target.clone(), s.imported.name().to_string()),
+                    );
+                }
+                // ADLC B3 (#27): `default`, read through `ModuleExports::declared`.
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                    imported.insert(
+                        d.local.name.to_string(),
+                        (target.clone(), "default".to_string()),
+                    );
+                }
+                _ => {}
             }
         }
     }
@@ -896,8 +1024,16 @@ pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
 pub struct ModuleCtx {
     /// This module's path, as printed (`src/memory/factfile.ts`).
     pub path: String,
+    /// ADLC B3 (#27): in the package layout, the package this module's relative imports start
+    /// from (its directory's, or its own for an `__init__`); `None` in the flat layout.
+    pub package: Option<Vec<String>>,
     /// Every compiled module, by its normalised `.ts` path.
     pub modules: HashMap<String, ModuleExports>,
+    /// ADLC B3 (#27): the packages mapped for bare specifiers (`Options::packages`).
+    pub packages: Vec<Package>,
+    /// ADLC B3 (#27, owner ruling 2026-12-18): the modules of the call left out (`barrel_skips`):
+    /// an `export *` of one re-exports nothing.
+    pub skipped: HashSet<String>,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
@@ -1034,6 +1170,9 @@ enum BreakTarget {
 
 pub struct Lowerer<'s> {
     src: &'s str,
+    /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
+    /// order (`program.comments`), so a textual check can read code without them.
+    comments: Vec<Span>,
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
     regexes: Vec<(String, bool)>,
@@ -1059,6 +1198,18 @@ pub struct Lowerer<'s> {
     pub exports: Vec<String>,
     /// Local scopes, innermost last: a function's locals, then each enclosing lambda's params.
     scopes: Vec<HashSet<String>>,
+    /// ADLC B3 (#27): per scope, the names declared more than once in its function, one of them in
+    /// a nested block outside any loop (see `check_block_capture`).
+    scope_redecl: Vec<HashSet<String>>,
+    /// What `declare_pattern` counted since the last `push_scope`: name -> (declarations, one in a
+    /// nested non-loop block).
+    decl_tally: HashMap<String, (u32, bool)>,
+    /// ADLC B3 (#27): per name, whether any declaration of it in the function being collected is a
+    /// `const` (a write to the name is then refused, so a `let` twin in another block is refused too).
+    decl_const: HashMap<String, bool>,
+    /// ADLC B3 (#27): the `const` names of each scope in `scopes`: assigning one throws in JS.
+    scope_const: Vec<HashSet<String>>,
+    collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
     tmp: usize,
@@ -1127,10 +1278,16 @@ pub struct Lowerer<'s> {
     decl_tys: HashMap<(u32, String), DeclTy>,
     /// J103-U5: an imported function's module and exported name, by local name.
     imported_from: HashMap<String, (String, String)>,
+    /// ADLC B3 (#27): the module-level functions declared with a body (an overload signature of
+    /// one of them is erased).
+    implemented: HashSet<String>,
     /// J87: the call being lowered is a whole expression statement.
     statement_call: bool,
     /// J89-4a: a spread argument must be an array PROVEN a list (`a.splice(i, n, ...xs)`).
     spread_list: bool,
+    /// ADLC B3 (#27), R2.14: the next `args_py` lowers `...xs` into a call of a compiled function,
+    /// method or class as `*_js_spread_args(xs, ...)`.
+    spread_call: bool,
     /// J89-4a: lowering the body of a `function*` (a module generator function): a `yield`
     /// statement is allowed and a `return` takes no value.
     in_generator: bool,
@@ -1289,6 +1446,9 @@ pub struct Lowerer<'s> {
     no_walrus: usize,
     /// J90-P6: lowering an inline callback's body (a comprehension element): no expansion.
     hot_comp: usize,
+    /// ADLC B3 (#27): the links of an optional chain lowered inside its `_js_opt_then` lambda: the
+    /// span of the object the optional link reads, and the lambda's parameter that stands for it.
+    chain_subst: Vec<(Span, String)>,
     /// J93-PF (#316 G5): indices into `scopes` of the scopes a generator expression binds (the
     /// parameter of an inline `every` / `some`, `all(... for u in xs)` / `any(...)`).
     genexp_scopes: Vec<usize>,
@@ -1296,8 +1456,17 @@ pub struct Lowerer<'s> {
     /// and the generator-expression variables its body reads, which it binds as defaults
     /// (`lambda u=u: ...`, `open_lambda` / `lambda_binds`).
     lambda_caps: Vec<(usize, BTreeSet<String>)>,
+    /// ADLC B3 (#27), R2.9: the loops being lowered in the current function, innermost last.
+    loops: Vec<LoopFrame>,
+    /// ADLC B3 (#27), R2.9: the nested functions being lowered, innermost last.
+    def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
+    /// it may hold an update expression whose value is used (`update_expr`).
+    stmt_spans: Vec<(Span, bool)>,
+    /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
+    module_init: bool,
     /// J91-1 (#341): per Python name, what the last read of it proved, stamped with `fact_seq`
     /// when it was read. A guarded expansion takes an operand's fact only from a read made while
     /// lowering that very expression (`proven`): every operand it would test is a name read there.
@@ -1416,6 +1585,50 @@ impl Sig {
     }
 }
 
+/// ADLC B3 (#27): what `nested_def_closure` needs of an arrow or an object-literal method.
+struct Closure<'b, 'a> {
+    span: Span,
+    is_async: bool,
+    params: &'b FormalParameters<'a>,
+    body: ClosureBody<'b, 'a>,
+}
+
+enum ClosureBody<'b, 'a> {
+    Block(&'b FunctionBody<'a>),
+    Expr(&'b Expression<'a>),
+}
+
+/// ADLC B3 (#27), R2.9: a `let` / `const` (or catch parameter) declared inside a loop statement:
+/// JS gives each iteration its own binding of it.
+#[derive(Clone)]
+struct LoopDecl {
+    is_const: bool,
+    /// The end of the declaring statement: a function defined before it would read it in its TDZ,
+    /// and the `def` is written before its own statement, so before a declaration it shares.
+    end: u32,
+    /// Declared in a C-style `for` head, which JS copies from one iteration to the next.
+    head: bool,
+}
+
+/// ADLC B3 (#27), R2.9: a loop being lowered: what it declares per iteration, the names assigned
+/// in it, and the loop-scoped names functions defined in it read (checked once the loop is done,
+/// when every assignment has been seen).
+struct LoopFrame {
+    decls: HashMap<String, LoopDecl>,
+    assigned: HashSet<String>,
+    captures: Vec<(String, Span)>,
+}
+
+/// ADLC B3 (#27), R2.9: a nested function being lowered: the index of its own scope, how many
+/// catch bindings were in force, the names it reads and assigns that belong to an enclosing scope.
+struct DefFrame {
+    scope: usize,
+    catches: usize,
+    reads: BTreeSet<String>,
+    assigns: BTreeSet<String>,
+    catch_read: bool,
+}
+
 /// J87: which function body a lowering is emitting.
 #[derive(Clone, Copy)]
 enum FnSource<'b, 'a> {
@@ -1436,6 +1649,7 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
+            comments: Vec::new(),
             refusals: Vec::new(),
             regexes: Vec::new(),
             globals: HashMap::new(),
@@ -1447,6 +1661,11 @@ impl<'s> Lowerer<'s> {
             catch_params: Vec::new(),
             exports: Vec::new(),
             scopes: Vec::new(),
+            scope_redecl: Vec::new(),
+            decl_tally: HashMap::new(),
+            decl_const: HashMap::new(),
+            scope_const: Vec::new(),
+            collect_loops: 0,
             owners: HashMap::new(),
             tmp: 0,
             ctx,
@@ -1478,8 +1697,10 @@ impl<'s> Lowerer<'s> {
             declared_sync: HashMap::new(),
             decl_tys: HashMap::new(),
             imported_from: HashMap::new(),
+            implemented: HashSet::new(),
             statement_call: false,
             spread_list: false,
+            spread_call: false,
             in_generator: false,
             yields: 0,
             try_depth: 0,
@@ -1540,9 +1761,14 @@ impl<'s> Lowerer<'s> {
             in_fallback: 0,
             no_walrus: 0,
             hot_comp: 0,
+            chain_subst: Vec::new(),
             genexp_scopes: Vec::new(),
             lambda_caps: Vec::new(),
+            loops: Vec::new(),
+            def_frames: Vec::new(),
             hot_tmp: 0,
+            stmt_spans: Vec::new(),
+            module_init: false,
             name_facts: HashMap::new(),
             fact_seq: 0,
             dict_split_general: None,
@@ -1606,11 +1832,42 @@ impl<'s> Lowerer<'s> {
     fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
+        self.scope_const.push(
+            std::mem::take(&mut self.decl_const)
+                .into_iter()
+                .filter(|(_, c)| *c)
+                .map(|(n, _)| n)
+                .collect(),
+        );
+        let tally = std::mem::take(&mut self.decl_tally);
+        self.scope_redecl.push(
+            tally
+                .into_iter()
+                .filter(|(_, (count, nested))| *count > 1 && *nested)
+                .map(|(name, _)| name)
+                .collect(),
+        );
+    }
+
+    /// ADLC B3 (#27): Python has function scope, JS block scope. A closure over a binding of a
+    /// nested block would read a later redeclaration of the same name in the function (`{ let y; f
+    /// = () => y }  let y = 2`), so such a closure is refused at compile time.
+    fn check_block_capture(&mut self, name: &str, at: usize, span: Span) {
+        let closure = self.def_frames.iter().any(|f| at < f.scope)
+            || self.lambda_caps.iter().any(|(opened, _)| at < *opened);
+        if closure && self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
+            self.refuse(
+                span,
+                "closure over a block-scoped binding whose name is declared again in this function",
+            );
+        }
     }
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.scope_redecl.pop();
         self.scope_owner.pop();
+        self.scope_const.pop();
     }
 
     /// J93-PF (#316 G5): a lambda's body is lowered next; `lambda_binds` closes it.
@@ -1625,6 +1882,13 @@ impl<'s> Lowerer<'s> {
     /// called before its element is done (`lib.rs`, the `B023` note), so the value bound when it is
     /// made is the value the closure would read; its call is unchanged (a thunk is called with no
     /// argument, a callback's default follows its `*_`, so no argument a helper passes reaches it).
+    /// The lines `pre` gained since `mark` (the `def`s an expression hoisted), moved to `indent`.
+    fn take_pre(&mut self, mark: usize, indent: usize) -> Vec<String> {
+        let lines = self.pre.split_off(mark.min(self.pre.len()));
+        let extra = pad(indent.saturating_sub(self.cur_indent));
+        lines.into_iter().map(|l| format!("{extra}{l}")).collect()
+    }
+
     fn open_lambda(&mut self) {
         self.lambda_caps.push((self.scopes.len(), BTreeSet::new()));
     }
@@ -2226,7 +2490,10 @@ impl<'s> Lowerer<'s> {
                             .ctx
                             .modules
                             .get(module)
-                            .filter(|m| m.names.contains_key(exported))
+                            .filter(|m| {
+                                m.names.contains_key(exported)
+                                    || m.default_of.as_deref() == Some(exported.as_str())
+                            })
                             .and_then(|m| m.fn_decls.get(exported)),
                         // J103-UX2 (e5): an adapter function's declared return type.
                         None if self.adapter_decls.contains_key(name) => {
@@ -2348,6 +2615,19 @@ impl<'s> Lowerer<'s> {
         &self.src[span.start as usize..span.end as usize]
     }
 
+    /// ADLC B3 (#27), R2.24: the source text of `span` with every comment inside it blanked to
+    /// ASCII spaces of the same byte length, so a textual scan reads only code (a comment still
+    /// separates the tokens around it, as in JS).
+    fn code_text(&self, span: Span) -> String {
+        let mut bytes = self.text(span).as_bytes().to_vec();
+        for c in &self.comments {
+            if c.start >= span.start && c.end <= span.end {
+                bytes[(c.start - span.start) as usize..(c.end - span.start) as usize].fill(b' ');
+            }
+        }
+        String::from_utf8(bytes).expect("a comment span ends on a character boundary")
+    }
+
     /// Record that `src` is spelled `py`, refusing a reserved prefix or a fold of two names.
     fn claim(&mut self, src: &str, py: &str, span: Span) {
         if src.starts_with("_js") || src.starts_with("_Js") || src.starts_with("_JS") {
@@ -2370,8 +2650,21 @@ impl<'s> Lowerer<'s> {
 
     /// Lower a whole program to the module body (everything below `__all__`).
     pub fn program(&mut self, program: &Program<'_>) -> String {
+        self.comments = program.comments.iter().map(|c| c.span).collect();
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
+        for stmt in &program.body {
+            let decl = match stmt {
+                Statement::ExportDeclaration(e) => Some(&e.declaration),
+                _ => stmt.as_declaration(),
+            };
+            if let Some(Declaration::FunctionDeclaration(f)) = decl
+                && f.body.is_some()
+                && let Some(id) = &f.id
+            {
+                self.implemented.insert(id.name.to_string());
+            }
+        }
         let mut listed: HashSet<String> = HashSet::new();
         for stmt in &program.body {
             if let Statement::ExportNamedDeclaration(e) = stmt {
@@ -2427,7 +2720,7 @@ impl<'s> Lowerer<'s> {
                             self.declare_global(id.name.as_str(), exported, id.span);
                         }
                         let public = exported || listed.contains(id.name.as_str());
-                        self.add_sig(id.name.as_str(), public, &f.params, id.span);
+                        self.add_sig(id.name.as_str(), public, &f.params);
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
                         if f.generator
@@ -2457,7 +2750,7 @@ impl<'s> Lowerer<'s> {
                             let public = exported || listed.contains(id.name.as_str());
                             match &d.init {
                                 Some(Expression::ArrowFunctionExpression(a)) => {
-                                    self.add_sig(id.name.as_str(), public, &a.params, id.span);
+                                    self.add_sig(id.name.as_str(), public, &a.params);
                                     if v.kind == VariableDeclarationKind::Const
                                         && is_entries_alias(a)
                                     {
@@ -2527,6 +2820,8 @@ impl<'s> Lowerer<'s> {
             }
         }
 
+        self.allocate_typed_names();
+
         let mut items: Vec<Vec<String>> = Vec::new();
         for stmt in &program.body {
             let mut out = Vec::new();
@@ -2555,6 +2850,20 @@ impl<'s> Lowerer<'s> {
 
     /// J90-2: refuse a module-level initializer whose Python reads a name imported in a cycle:
     /// it runs while the module is executed, and the cycle may not have bound that name yet.
+    /// ADLC B3 (#27): a module-level initializer, any arrow used as a value inside it (an object
+    /// literal's member, `{ f: (x: number) => ... }`) a module-level `def` written before it.
+    fn module_init_expr(&mut self, init: &Expression<'_>, out: &mut Vec<String>) -> Py {
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+        let saved_init = std::mem::replace(&mut self.module_init, true);
+        let value = self.expr(init);
+        self.module_init = saved_init;
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.extend(pre);
+        value
+    }
+
     fn module_eval_use(&mut self, code: &str, span: Span) {
         let mut hit: Vec<&String> = self
             .cyclic_py
@@ -2590,6 +2899,13 @@ impl<'s> Lowerer<'s> {
                     self.re_export(e);
                 }
             }
+            // ADLC B3 (#27): `export * from './m'` (`export type *` exports types only).
+            Statement::ExportAllDeclaration(e) => {
+                if !e.export_kind.is_type() {
+                    self.export_star(e);
+                }
+            }
+            Statement::ExportDefaultDeclaration(e) => self.export_default(e),
             // Resolved in pass 1 (`import`), through a compiled module or the adapter seam.
             Statement::ImportDeclaration(_) => {}
             Statement::EmptyStatement(_) => {}
@@ -2612,6 +2928,9 @@ impl<'s> Lowerer<'s> {
                 };
                 match &f.body {
                     Some(_) => self.module_function(id.name.as_str(), FnSource::Decl(f), out),
+                    // ADLC B3 (#27): an overload signature is a type: erased when the module
+                    // implements the function (TypeScript puts the implementation last).
+                    None if !f.declare && self.implemented.contains(id.name.as_str()) => {}
                     None => {
                         self.refuse(f.span, "function overload signature");
                     }
@@ -2636,7 +2955,7 @@ impl<'s> Lowerer<'s> {
                             self.refuse(d.span, "module-level let bound to a function");
                             continue;
                         }
-                        let value = self.expr(init);
+                        let value = self.module_init_expr(init, out);
                         self.module_eval_use(&value.code, d.span);
                         out.push(format!("{name} = {}", value.code));
                     }
@@ -2657,7 +2976,7 @@ impl<'s> Lowerer<'s> {
                             self.module_function(id.name.as_str(), FnSource::Arrow(a), out);
                         }
                         Some(init) => {
-                            let value = self.expr(init);
+                            let value = self.module_init_expr(init, out);
                             self.module_eval_use(&value.code, d.span);
                             out.push(format!("{name} = {}", value.code));
                             // J87: a frozen array keeps what its elements are; any other const
@@ -2706,7 +3025,7 @@ impl<'s> Lowerer<'s> {
 
     /// J87: record a module function's signature; one whose parameters carry a provable annotation
     /// gets a typed body (and, when wrapped, a guarded entry under its own name).
-    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>, span: Span) {
+    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>) {
         let py = self.globals[name].clone();
         let facts: Vec<Option<Fact>> = params
             .items
@@ -2729,16 +3048,45 @@ impl<'s> Lowerer<'s> {
             exported,
             params: facts,
         };
-        if sig.typed() {
-            if exported {
-                self.observed.wrapped.insert(name.to_string());
-            }
-            if exported || self.assume.wrapped.contains(name) {
-                let owner = format!("{name} (its typed body)");
-                self.claim(&owner, &sig.typed_py.clone(), span);
-            }
+        if sig.typed() && exported {
+            self.observed.wrapped.insert(name.to_string());
         }
         self.sigs.insert(name.to_string(), sig);
+    }
+
+    /// Reserve typed implementation names only after all source-level module
+    /// bindings are claimed. Preserve the ordinary spelling when available;
+    /// two distinct functions may share that spelling (f and _f), so give the
+    /// later implementation a deterministic private name instead of refusing.
+    fn allocate_typed_names(&mut self) {
+        let mut names: Vec<String> = self
+            .sigs
+            .keys()
+            .filter(|name| self.is_wrapped(name))
+            .cloned()
+            .collect();
+        // Public wrappers keep their usual internal spelling where possible.
+        names.sort_by(|a, b| {
+            self.sigs[b]
+                .exported
+                .cmp(&self.sigs[a].exported)
+                .then_with(|| a.cmp(b))
+        });
+        for name in names {
+            let sig = self.sigs.get_mut(&name).expect("recorded signature");
+            let owner = format!("{name} (its typed body)");
+            if self.owners.contains_key(&sig.typed_py) {
+                let base = format!("_js_typed_body_{}_impl", sig.py);
+                let mut candidate = base.clone();
+                let mut suffix = 0;
+                while self.owners.contains_key(&candidate) {
+                    suffix += 1;
+                    candidate = format!("{base}_{suffix}");
+                }
+                sig.typed_py = candidate;
+            }
+            self.owners.insert(sig.typed_py.clone(), owner);
+        }
     }
 
     fn is_wrapped(&self, name: &str) -> bool {
@@ -2890,7 +3238,7 @@ impl<'s> Lowerer<'s> {
             }
         };
         let names = self.params(params);
-        let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+        let mut locals = self.param_locals(params, &names);
         if let Some(statements) = statements {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
@@ -2940,7 +3288,8 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             out.push(format!("        return {typed}({})", bare.join(", ")));
         }
-        self.param_defaults(params, 1, out);
+        Self::rest_param_line(params, 1, out);
+        self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
         match (source, statements) {
             (_, Some(statements)) => {
@@ -2967,7 +3316,9 @@ impl<'s> Lowerer<'s> {
                     .body
                     .as_expression()
                     .expect("an arrow body is a block or an expression");
+                let mark = self.pre.len();
                 let value = self.expr(expr);
+                out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
             }
@@ -3022,6 +3373,17 @@ impl<'s> Lowerer<'s> {
                 self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
             }
         }
+        // ADLC B3 (#27), R2.14: a rest parameter is always a list (`rest_param_line`).
+        if let Some(rest) = &params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+        {
+            let fact = Fact {
+                list: true,
+                ..Fact::default()
+            };
+            self.bind_decl(id.name.as_str(), fact);
+            self.declare_annotation(id.name.as_str(), rest.type_annotation.as_deref());
+        }
     }
 
     /// J87: the hoisted UTF-16 views of the parameters, at the top of a body.
@@ -3060,19 +3422,165 @@ impl<'s> Lowerer<'s> {
     fn param_defaults(
         &mut self,
         params: &FormalParameters<'_>,
+        names: &[(String, String)],
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        for p in &params.items {
-            let (Some(init), BindingPattern::BindingIdentifier(id)) = (&p.initializer, &p.pattern)
-            else {
-                continue;
-            };
-            let name = py_name(id.name.as_str(), false, false);
-            let value = self.expr(init);
-            out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
-            out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
+        for (i, p) in params.items.iter().enumerate() {
+            match &p.pattern {
+                BindingPattern::BindingIdentifier(id) => {
+                    let Some(init) = &p.initializer else {
+                        continue;
+                    };
+                    // ADLC B3 (#27), R2.13: beside a pattern parameter, a default is held to the
+                    // same scope rules (`param_default_hazard`).
+                    if params.items.iter().any(|q| {
+                        matches!(
+                            q.pattern,
+                            BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                        )
+                    }) && let Some(span) = self.param_default_hazard(params, i)
+                    {
+                        self.refuse(
+                            span,
+                            "parameter default that reads a later binding or a body local",
+                        );
+                        continue;
+                    }
+                    let name = py_name(id.name.as_str(), false, false);
+                    let value = self.expr(init);
+                    out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
+                    out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
+                }
+                pattern => {
+                    // ADLC B3 (#27), R2.13: params bind left to right, each default evaluated at
+                    // call time, only for `undefined`; then the pattern unpacks the temporary.
+                    let Some((_, spelled)) = names.get(i) else {
+                        continue;
+                    };
+                    let temp = spelled.split('=').next().unwrap_or(spelled).to_string();
+                    if let Some(span) = self.param_default_hazard(params, i) {
+                        self.refuse(
+                            span,
+                            "parameter default that reads a later binding or a body local",
+                        );
+                        continue;
+                    }
+                    if let Some(init) = &p.initializer {
+                        let value = self.expr(init);
+                        out.push(format!("{}if {temp} is _JS_UNDEFINED:", pad(indent)));
+                        out.push(format!("{}{temp} = {}", pad(indent + 1), value.code));
+                    }
+                    match pattern {
+                        BindingPattern::ObjectPattern(o) => {
+                            self.object_pattern_decl(
+                                o,
+                                PatternSource::Param(&temp, false),
+                                p.span,
+                                indent,
+                                out,
+                            );
+                        }
+                        BindingPattern::ArrayPattern(a) => {
+                            // V8 words a nullish array parameter differently after an object
+                            // pattern one: not modelled, so a run-time refusal there.
+                            let after_object = params.items[..i]
+                                .iter()
+                                .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_)));
+                            self.array_pattern_decl(
+                                a,
+                                PatternSource::Param(&temp, after_object),
+                                p.span,
+                                indent,
+                                out,
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            }
         }
+    }
+
+    /// ADLC B3 (#27), R2.13: the span of a default of pattern parameter `at` that JS reads in
+    /// parameter scope but Python would read as another local: a binding a later parameter (or a
+    /// later property of the same pattern) makes (a ReferenceError in JS), or a body local (the
+    /// outer name in JS).
+    fn param_default_hazard(&self, params: &FormalParameters<'_>, at: usize) -> Option<Span> {
+        let mut bound: Vec<Vec<String>> = Vec::new();
+        for p in &params.items {
+            let mut names = Vec::new();
+            binding_names(&p.pattern, &mut names);
+            bound.push(names);
+        }
+        let mut param_names: HashSet<&str> = HashSet::new();
+        for names in &bound {
+            param_names.extend(names.iter().map(String::as_str));
+        }
+        let body_only: Vec<&String> = self
+            .scopes
+            .last()
+            .into_iter()
+            .flatten()
+            .filter(|n| !param_names.contains(n.as_str()))
+            .collect();
+        let p = &params.items[at];
+        let check = |default: &Expression<'_>, later: Vec<&String>| -> Option<Span> {
+            let text = self.text(default.span());
+            let reads = |n: &String| word_count(text, n) > 0;
+            (later.into_iter().any(reads) || body_only.iter().copied().any(reads))
+                .then(|| default.span())
+        };
+        let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
+        if let Some(init) = &p.initializer {
+            let own: Vec<&String> = bound[at].iter().chain(after.iter().copied()).collect();
+            if let Some(span) = check(init, own) {
+                return Some(span);
+            }
+        }
+        if let BindingPattern::ObjectPattern(o) = &p.pattern {
+            for (k, property) in o.properties.iter().enumerate() {
+                let BindingPattern::AssignmentPattern(d) = &property.value else {
+                    continue;
+                };
+                let mut later: Vec<String> = Vec::new();
+                for rest in &o.properties[k..] {
+                    binding_names(&rest.value, &mut later);
+                }
+                if let Some(rest) = &o.rest {
+                    binding_names(&rest.argument, &mut later);
+                }
+                let later: Vec<&String> = later.iter().chain(after.iter().copied()).collect();
+                if let Some(span) = check(&d.right, later) {
+                    return Some(span);
+                }
+            }
+        }
+        None
+    }
+
+    /// ADLC B3 (#27), R2.13: the locals of a parameter list: the named parameters and every name a
+    /// pattern parameter binds.
+    fn param_locals(
+        &mut self,
+        params: &FormalParameters<'_>,
+        names: &[(String, String)],
+    ) -> HashSet<String> {
+        let mut locals: HashSet<String> = names
+            .iter()
+            .filter(|(src, _)| !src.is_empty())
+            .map(|(src, _)| src.clone())
+            .collect();
+        for p in &params.items {
+            if matches!(
+                p.pattern,
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+            ) {
+                let mut stack = vec![locals.clone()];
+                self.declare_pattern(&p.pattern, false, &mut stack, &mut locals);
+            }
+        }
+        locals
     }
 
     /// Parameter list: `(source name, python spelling)`. An optional parameter defaults to
@@ -3081,7 +3589,23 @@ impl<'s> Lowerer<'s> {
         let mut names = Vec::new();
         for p in &params.items {
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
-                self.refuse(p.span, "destructuring parameter");
+                // ADLC B3 (#27), R2.13: an object or array pattern is a positional temporary the
+                // body's first lines unpack (`param_defaults`), a default (`= {}`) applied to it
+                // first. Any other form stays refused.
+                if !matches!(
+                    p.pattern,
+                    BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                ) {
+                    self.refuse(p.span, "destructuring parameter");
+                }
+                let temp = format!("_js_arg{}", self.tmp);
+                self.tmp += 1;
+                let spelled = if p.initializer.is_some() {
+                    format!("{temp}=_JS_UNDEFINED")
+                } else {
+                    temp
+                };
+                names.push((String::new(), spelled));
                 continue;
             };
             let py = py_name(id.name.as_str(), false, false);
@@ -3093,10 +3617,32 @@ impl<'s> Lowerer<'s> {
             };
             names.push((id.name.to_string(), spelled));
         }
+        // ADLC B3 (#27), R2.14: `...name` is Python's `*name`; the body's first line makes it a
+        // list (`rest_param_line`). Any other rest form (`...[a, b]`) stays refused.
         if let Some(rest) = &params.rest {
-            self.refuse(rest.span, "rest parameter");
+            match &rest.rest.argument {
+                BindingPattern::BindingIdentifier(id) => {
+                    let py = py_name(id.name.as_str(), false, false);
+                    self.claim(id.name.as_str(), &py, id.span);
+                    names.push((id.name.to_string(), format!("*{py}")));
+                }
+                _ => {
+                    self.refuse(rest.span, "rest parameter that is a destructuring pattern");
+                }
+            }
         }
         names
+    }
+
+    /// ADLC B3 (#27), R2.14: `name = list(name)`, the first line of a body whose last parameter is
+    /// `...name`: Python hands the extra arguments over as a tuple, JS as a fresh mutable array.
+    fn rest_param_line(params: &FormalParameters<'_>, indent: usize, out: &mut Vec<String>) {
+        if let Some(rest) = &params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+        {
+            let py = py_name(id.name.as_str(), false, false);
+            out.push(format!("{}{py} = list({py})", pad(indent)));
+        }
     }
 
     // ---------------------------------------------------------------- binding analysis
@@ -3135,7 +3681,12 @@ impl<'s> Lowerer<'s> {
         match s {
             Statement::VariableDeclaration(v) => {
                 for d in &v.declarations {
-                    self.declare_pattern(&d.id, stack, all);
+                    self.declare_pattern(
+                        &d.id,
+                        v.kind == VariableDeclarationKind::Const,
+                        stack,
+                        all,
+                    );
                 }
             }
             Statement::BlockStatement(b) => self.collect_block(&b.body, stack, all),
@@ -3145,20 +3696,42 @@ impl<'s> Lowerer<'s> {
                     self.collect_nested(alt, stack, all);
                 }
             }
-            Statement::WhileStatement(w) => self.collect_nested(&w.body, stack, all),
+            Statement::WhileStatement(w) => {
+                self.collect_loops += 1;
+                self.collect_nested(&w.body, stack, all);
+                self.collect_loops -= 1;
+            }
+            Statement::DoWhileStatement(w) => {
+                self.collect_loops += 1;
+                self.collect_nested(&w.body, stack, all);
+                self.collect_loops -= 1;
+            }
             Statement::ForStatement(f) => {
+                self.collect_loops += 1;
                 stack.push(HashSet::new());
                 if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     for d in &v.declarations {
-                        self.declare_pattern(&d.id, stack, all);
+                        self.declare_pattern(
+                            &d.id,
+                            v.kind == VariableDeclarationKind::Const,
+                            stack,
+                            all,
+                        );
                     }
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_loops -= 1;
             }
             Statement::TryStatement(t) => {
                 self.collect_block(&t.block.body, stack, all);
                 if let Some(handler) = &t.handler {
+                    if let Some(param) = &handler.param
+                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
+                        && is_mapped_global(id.name.as_str())
+                    {
+                        self.refuse_block_shadow(id.name.as_str(), id.span);
+                    }
                     self.collect_block(&handler.body.body, stack, all);
                 }
                 if let Some(finalizer) = &t.finalizer {
@@ -3177,22 +3750,40 @@ impl<'s> Lowerer<'s> {
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
+                self.collect_loops += 1;
                 stack.push(HashSet::new());
                 if let ForStatementLeft::VariableDeclaration(v) = &f.left {
                     for d in &v.declarations {
-                        self.declare_pattern(&d.id, stack, all);
+                        self.declare_pattern(
+                            &d.id,
+                            v.kind == VariableDeclarationKind::Const,
+                            stack,
+                            all,
+                        );
                     }
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_loops -= 1;
             }
             _ => {}
         }
     }
 
+    /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
+    fn refuse_block_shadow(&mut self, name: &str, span: Span) {
+        self.refuse(
+            span,
+            format!(
+                "block-scoped binding `{name}` shadows a global the compiler maps to a runtime helper (declare it at the function's own level or rename it)"
+            ),
+        );
+    }
+
     fn declare_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
+        konst: bool,
         stack: &mut [HashSet<String>],
         all: &mut HashSet<String>,
     ) {
@@ -3203,12 +3794,21 @@ impl<'s> Lowerer<'s> {
                     self.refuse(id.span, "shadowed binding");
                     return;
                 }
+                // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
+                if stack.len() > 2 && is_mapped_global(&name) {
+                    self.refuse_block_shadow(&name, id.span);
+                    return;
+                }
                 if self.globals.contains_key(&name) {
                     self.refuse(id.span, "local binding that shadows a module-level name");
                     return;
                 }
                 let py = py_name(&name, false, false);
                 self.claim(&name, &py, id.span);
+                let tally = self.decl_tally.entry(name.clone()).or_default();
+                tally.0 += 1;
+                tally.1 |= stack.len() > 2 && self.collect_loops == 0;
+                *self.decl_const.entry(name.clone()).or_insert(false) |= konst;
                 stack
                     .last_mut()
                     .expect("a block is open")
@@ -3217,16 +3817,23 @@ impl<'s> Lowerer<'s> {
             }
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
-                    self.declare_pattern(element, stack, all);
+                    self.declare_pattern(element, konst, stack, all);
                 }
             }
             BindingPattern::ObjectPattern(o) => {
                 for property in &o.properties {
-                    self.declare_pattern(&property.value, stack, all);
+                    self.declare_pattern(&property.value, konst, stack, all);
+                }
+                // ADLC B3 (#27), R2.12: `...rest` is a binding of the pattern.
+                if let Some(rest) = &o.rest {
+                    self.declare_pattern(&rest.argument, konst, stack, all);
                 }
             }
-            // Refused where the declaration is lowered.
-            _ => {}
+            // ADLC B3 (#27): `{ k = d }` declares `k` (a default anywhere else is refused where the
+            // declaration is lowered).
+            BindingPattern::AssignmentPattern(a) => {
+                self.declare_pattern(&a.left, konst, stack, all)
+            }
         }
     }
 
@@ -3238,10 +3845,21 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
-        if let Some((_, caught)) = self.catch_params.iter().rev().find(|(n, _)| n == name) {
-            return Py::atom(caught.clone());
+        if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
+            for frame in &mut self.def_frames {
+                if index < frame.catches {
+                    frame.catch_read = true;
+                }
+            }
+            return Py::atom(self.catch_params[index].1.clone());
         }
         if let Some(at) = self.scopes.iter().rposition(|scope| scope.contains(name)) {
+            for frame in &mut self.def_frames {
+                if at < frame.scope {
+                    frame.reads.insert(name.to_string());
+                }
+            }
+            self.check_block_capture(name, at, span);
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = py_name(name, false, false);
@@ -3511,8 +4129,48 @@ impl<'s> Lowerer<'s> {
         self.scopes.iter().any(|scope| scope.contains(name))
     }
 
+    /// ADLC B3 (#27): a pure chain: a local or module name, `this`, or a non-optional static
+    /// member of a pure chain (`this.m.hits`, `metrics.hits`). A class getter may run code (and
+    /// count its reads), so a chain is evaluated exactly once: `o.k++` passes it to one runtime
+    /// helper, `o.k op= v` stores it in a temporary first. What stays refused is any receiver that
+    /// is not such a chain (a call, a computed member).
+    fn pure_chain(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => self.is_local(id.name.as_str()),
+            Expression::ThisExpression(_) => true,
+            Expression::StaticMemberExpression(m) => !m.optional && self.pure_chain(&m.object),
+            _ => false,
+        }
+    }
+
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
+    }
+
+    /// ADLC B3 (#27), R2.22: `name` is the host's own global, not a local, a module name, an
+    /// import or a class of this program.
+    fn is_host_global(&self, name: &str) -> bool {
+        !self.is_local(name)
+            && !self.sigs.contains_key(name)
+            && !self.classes.contains_key(name)
+            && !self.namespaces.contains_key(name)
+    }
+
+    /// ADLC B3 (#27), R2.22: `structuredClone` or `globalThis.structuredClone`, the one global
+    /// function value the subset knows (`typeof` of it is `"function"`).
+    fn is_structured_clone(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => {
+                id.name == "structuredClone" && self.is_host_global("structuredClone")
+            }
+            Expression::StaticMemberExpression(m) => {
+                !m.optional
+                    && m.property.name == "structuredClone"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "globalThis" && self.is_host_global("globalThis"))
+            }
+            _ => false,
+        }
     }
 
     // ---------------------------------------------------------------- statements
@@ -3706,7 +4364,43 @@ impl<'s> Lowerer<'s> {
         let start = out.len();
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        // ADLC B3 (#27): a statement lowered once, its expressions in JS order (no loop header).
+        let updates = matches!(
+            s,
+            Statement::ExpressionStatement(_)
+                | Statement::VariableDeclaration(_)
+                | Statement::ReturnStatement(_)
+                | Statement::ThrowStatement(_)
+        );
+        self.stmt_spans.push((s.span(), updates));
+        let is_loop = matches!(
+            s,
+            Statement::WhileStatement(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::ForOfStatement(_)
+        );
+        if is_loop {
+            let mut decls = HashMap::new();
+            loop_decls(s, &mut decls);
+            self.loops.push(LoopFrame {
+                decls,
+                assigned: HashSet::new(),
+                captures: Vec::new(),
+            });
+        }
         self.stmt_inner(s, indent, out);
+        if is_loop {
+            let frame = self.loops.pop().expect("pushed above");
+            for (name, span) in &frame.captures {
+                if frame.decls[name].is_const || !frame.assigned.contains(name) {
+                    continue;
+                }
+                let why = format!("it reads `{name}`, a `let` the loop assigns after declaring it");
+                self.refuse_loop_def(*span, &why);
+            }
+        }
+        self.stmt_spans.pop();
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
         if !pre.is_empty() {
@@ -3714,45 +4408,71 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn stmt_inner(&mut self, s: &Statement<'_>, indent: usize, out: &mut Vec<String>) {
+    /// An expression statement. ADLC B3 (#27): a comma expression is one statement per operand,
+    /// in order (each operand's value is discarded as the statement discards it).
+    fn expr_statement(&mut self, e: &Expression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
-        match s {
-            Statement::ExpressionStatement(e) => match &e.expression {
-                Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
-                // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
-                // (what a `next(v)` would send) is discarded as the statement discards it.
-                // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
-                // (its `finally` runs, no `catch` sees it), where Python closes it when it is
-                // collected, with a GeneratorExit raised at the `yield`.
-                Expression::YieldExpression(y)
-                    if self.in_generator
-                        && !y.delegate
-                        && y.argument.is_some()
-                        && self.try_depth == 0 =>
-                {
-                    let arg = y.argument.as_ref().expect("checked above");
-                    let value = self.expr(arg);
-                    self.yields += 1;
-                    out.push(format!("{p}yield {}", value.code));
+        if let Expression::SequenceExpression(seq) = strip_parens(e) {
+            for operand in &seq.expressions {
+                let saved_pre = std::mem::take(&mut self.pre);
+                let start = out.len();
+                self.expr_statement(operand, indent, out);
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                if !pre.is_empty() {
+                    out.splice(start..start, pre);
                 }
-                Expression::UpdateExpression(u) => {
-                    self.refuse(u.span, "update expression (++/--)");
-                }
-                other => {
-                    self.statement_call = matches!(other, Expression::CallExpression(_));
-                    // J90-PF: the call's statement form first; else `expr`'s own (`hot`).
-                    let since = self.fact_seq;
-                    let value = self.expr_inner(other);
-                    self.statement_call = false;
-                    match self.hot_stmt(&value.code, &p, since) {
-                        Some(lines) => out.extend(lines),
-                        None => {
-                            let value = self.hot(value, since);
-                            out.push(format!("{p}{}", value.code));
+            }
+            return;
+        }
+        match e {
+            Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
+            // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
+            // (what a `next(v)` would send) is discarded as the statement discards it.
+            // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
+            // (its `finally` runs, no `catch` sees it), where Python closes it when it is
+            // collected, with a GeneratorExit raised at the `yield`.
+            Expression::YieldExpression(y)
+                if self.in_generator
+                    && !y.delegate
+                    && y.argument.is_some()
+                    && self.try_depth == 0 =>
+            {
+                let arg = y.argument.as_ref().expect("checked above");
+                let value = self.expr(arg);
+                self.yields += 1;
+                out.push(format!("{p}yield {}", value.code));
+            }
+            // ADLC B3 (#27): `i++;` / `++i;` / `i--;` / `--i;`, its value unused: as a C-style
+            // `for` update (J89-2), `i` a local name.
+            Expression::UpdateExpression(u) => self.update_stmt(u, indent, out),
+            other => {
+                self.statement_call = matches!(other, Expression::CallExpression(_));
+                // J90-PF: the call's statement form first; else `expr`'s own (`hot`).
+                let since = self.fact_seq;
+                let value = self.expr_inner(other);
+                self.statement_call = false;
+                match self.hot_stmt(&value.code, &p, since) {
+                    Some(lines) => out.extend(lines),
+                    None => {
+                        let value = self.hot(value, since);
+                        // ADLC B3 (#27): a push's frozen-write guard stands on its own line.
+                        match value.code.strip_prefix("_JS_FROZEN and _js_frozen_write(") {
+                            Some(rest) if let Some((guard, call)) = rest.split_once("); ") => {
+                                out.push(format!("{p}_JS_FROZEN and _js_frozen_write({guard})"));
+                                out.push(format!("{p}{call}"));
+                            }
+                            _ => out.push(format!("{p}{}", value.code)),
                         }
                     }
                 }
-            },
+            }
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &Statement<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        match s {
+            Statement::ExpressionStatement(e) => self.expr_statement(&e.expression, indent, out),
             Statement::VariableDeclaration(v) => self.var_decl(v, indent, out),
             // J89-4a: in a generator, `return;` ends it; a value it would return is refused (no
             // compiled consumer reads it).
@@ -3918,6 +4638,8 @@ impl<'s> Lowerer<'s> {
                 self.body(&w.body, indent + 1, out);
                 self.breaks.pop();
             }
+            // ADLC B3 (#27), R2.17.
+            Statement::DoWhileStatement(w) => self.do_while(w, indent, out),
             // J86: `for (;;)` only; a C-style loop with a clause stays refused.
             Statement::ForStatement(f)
                 if f.init.is_none() && f.test.is_none() && f.update.is_none() =>
@@ -4217,8 +4939,19 @@ impl<'s> Lowerer<'s> {
     /// `_js_inc(x)` / `_js_dec(x)` (ToNumeric, then plus or minus one: a string `"1"` becomes 2,
     /// where `x += 1` would concatenate), or `_js_num(x + 1)` when `x` is proven a number.
     fn update_stmt(&mut self, u: &UpdateExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        if let Some(code) = self.update_element(u) {
+            out.push(format!("{}{code}", pad(indent)));
+            return;
+        }
+        if let Some(code) = self.update_property(u) {
+            out.push(format!("{}{code}", pad(indent)));
+            return;
+        }
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
-            self.refuse(u.span, "update of anything but a local name");
+            self.refuse(
+                u.span,
+                "update of anything but a local name or an element of a local",
+            );
             return;
         };
         let target = self.local_target(id.name.as_str(), id.span);
@@ -4239,7 +4972,472 @@ impl<'s> Lowerer<'s> {
                 target.code
             )
         };
+        // ADLC B3 (#27): the binding now holds a number that may leave the binding's former range
+        // (`i--` below an index's 0): bound as any assignment is, so no index fact outlives it
+        // (else a guard dropping `0 <=` read `xs[-1]` as Python's last element). A target not
+        // proven a number may be a BigInt: nothing is known of it.
+        self.bind(
+            id.name.as_str(),
+            if target.is_num {
+                Fact::num()
+            } else {
+                Fact::default()
+            },
+        );
         out.push(format!("{}{} = {code}", pad(indent), target.code));
+    }
+
+    /// ADLC B3 (#27), R2.11: an identifier assignment used as a value, lowered with an assignment
+    /// expression (`:=`): `x = e` is `(x := e)`, `x op= e` is `(x := <x op e>)`, and the logical
+    /// forms keep their short circuit: `x ??= e` is `(x if not _js_is_nullish(x) else (x := e))`,
+    /// `x ||= e` is `(x if _js_truthy(x) else (x := e))`, `x &&= e` is
+    /// `((x := e) if _js_truthy(x) else x)`. The value is the right-hand side (or the unchanged
+    /// `x`), never a re-read. Python binds a walrus in the enclosing function, so it is refused
+    /// wherever that is not the scope JS assigns: inside a lambda, callback, comprehension or
+    /// generator expression, for a name that is not a local of the function being lowered (a
+    /// module-level `let`), and for any target but a plain identifier (member targets and
+    /// destructuring are the statement forms). The value is impure, so no expansion reads it twice,
+    /// and `local_target` records the write (nonlocal, loop closures, hoisted views, facts).
+    fn walrus_ok(&self) -> bool {
+        self.no_walrus == 0
+            && self.hot_comp == 0
+            && self.in_callback == 0
+            && self.lambda_caps.is_empty()
+            && self.genexp_scopes.is_empty()
+    }
+
+    /// ADLC B3 (#27): the comma operator as a value: `(e1, ..., en)[-1]`. Python evaluates a
+    /// tuple's elements left to right, so every operand runs (an impure or throwing one included,
+    /// its value discarded) and the last is the value; the lowering reads the operands in the same
+    /// order, so a binding or fact one assigns is what the next sees. Only the last operand's fact
+    /// is the value's. An assignment operand follows the walrus rules of `assign_expr`.
+    fn sequence(&mut self, s: &SequenceExpression<'_>) -> Py {
+        let mut codes = Vec::with_capacity(s.expressions.len());
+        let mut last = Py::default();
+        for e in &s.expressions {
+            // An update operand names its variable once in its own span; every other mention in
+            // the statement lies in this sequence, whose operands run in source order, so the
+            // update may stand where `alone` (a statement naming the variable once) would refuse.
+            let mut pushed = false;
+            if let Expression::UpdateExpression(u) = strip(e) {
+                let name = match &u.argument {
+                    SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => {
+                        Some(id.name.as_str())
+                    }
+                    SimpleAssignmentTarget::ComputedMemberExpression(m) => match strip(&m.object) {
+                        Expression::Identifier(o) => Some(o.name.as_str()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let (Some(name), Some((outer, true))) = (name, self.stmt_spans.last().copied()) {
+                    let text = |span: Span| &self.src[span.start as usize..span.end as usize];
+                    if word_count(text(outer), name) == word_count(text(s.span), name)
+                        && word_count(text(e.span()), name) == 1
+                    {
+                        self.stmt_spans.push((e.span(), true));
+                        pushed = true;
+                    }
+                }
+            }
+            last = self.expr(e);
+            if pushed {
+                self.stmt_spans.pop();
+            }
+            codes.push(last.code.clone());
+        }
+        Py {
+            code: format!("({})[-1]", codes.join(", ")),
+            prec: ATOM,
+            pure: false,
+            ..last
+        }
+    }
+
+    fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
+        const REFUSAL: &str = "assignment inside an expression";
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
+            return self.refuse(a.span, REFUSAL);
+        };
+        let name = id.name.as_str();
+        if !(self.walrus_ok() && self.is_scoped(name)) {
+            return self.refuse(a.span, REFUSAL);
+        }
+        // J103-CX: a binding annotated Promise-callable may be assigned one.
+        if a.operator == AssignmentOperator::Assign && self.async_locals.contains(name) {
+            self.allow_async_read(&a.right);
+        }
+        let op = match a.operator {
+            AssignmentOperator::Assign
+            | AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd => None,
+            AssignmentOperator::Addition => Some(BinaryOperator::Addition),
+            AssignmentOperator::Subtraction => Some(BinaryOperator::Subtraction),
+            AssignmentOperator::Multiplication => Some(BinaryOperator::Multiplication),
+            _ => return self.refuse(a.span, "compound assignment operator"),
+        };
+        let target = self.local_target(name, id.span);
+        let x = target.code.clone();
+        let combined = match a.operator {
+            AssignmentOperator::Assign => self.expr(&a.right),
+            AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd => {
+                // The right side runs only where the target is not kept: it is lowered inline (a
+                // conditional expression), so its own walrus binds this function's scope.
+                let right = self.expr(&a.right);
+                self.check_carried(name, &right);
+                self.bind(name, right.fact().shallow());
+                let code = match a.operator {
+                    AssignmentOperator::LogicalNullish => format!(
+                        "({x} if not _js_is_nullish({x}) else ({x} := {}))",
+                        right.code
+                    ),
+                    AssignmentOperator::LogicalOr => {
+                        format!("({x} if _js_truthy({x}) else ({x} := {}))", right.code)
+                    }
+                    _ => format!("(({x} := {}) if _js_truthy({x}) else {x})", right.code),
+                };
+                return Py::atom(code);
+            }
+            _ => {
+                let right = self.expr(&a.right);
+                arith(op.expect("compound operator"), target, right)
+            }
+        };
+        self.check_carried(name, &combined);
+        // The binding keeps the flags only (its array may be mutated after this point), and so
+        // does the value: it is what `x` holds, reachable through `x` from here on.
+        self.bind(name, combined.fact().shallow());
+        Py {
+            code: format!("({x} := {})", combined.code),
+            prec: ATOM,
+            pure: false,
+            own: false,
+            tuple: None,
+            elem: None,
+            returns: None,
+            ..combined
+        }
+    }
+
+    /// ADLC B3 (#27): `i++` / `i--` (the old value) or `++i` / `--i` (the new value) used as a
+    /// value, `i` a local: `((t := i), (i := _js_num(t + 1)))[0]` or `(i := _js_num(i + 1))` when
+    /// `i` is proven a number, else `((t := _js_to_numeric(i)), (i := _js_inc(t)))[0]` (ToNumeric
+    /// once, as JS; a BigInt raises `_js_inc`'s subset error, as `i++;` does) or `(i := _js_inc(i))`.
+    /// Python evaluates the walrus where JS evaluates the update, so the
+    /// order of every effect and exception is kept. Refused unless the innermost statement is an
+    /// expression, declaration, `return` or `throw` statement naming `i` nowhere else (so no other
+    /// read in it can see either value, whatever order the lowering reads operands in), and
+    /// refused inside a lambda, callback or comprehension, where `:=` binds another scope or is a
+    /// SyntaxError. The value is impure, so no expansion reads it twice.
+    fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
+        const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
+        if let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument {
+            // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the
+            // update, `o` named nowhere else in its statement (no other read sees either value).
+            let alone = match (self.stmt_spans.last(), strip(&m.object)) {
+                (Some((span, true)), Expression::Identifier(o)) => {
+                    let text = &self.src[span.start as usize..span.end as usize];
+                    word_count(text, o.name.as_str()) == 1
+                }
+                _ => false,
+            };
+            if alone && let Some(code) = self.update_element(u) {
+                return Py {
+                    code,
+                    prec: ATOM,
+                    is_num: true,
+                    pure: false,
+                    ..Py::default()
+                };
+            }
+            return self.refuse(u.span, REFUSAL);
+        }
+        if let Some(code) = self.update_property(u) {
+            return Py {
+                code,
+                prec: ATOM,
+                is_num: true,
+                pure: false,
+                ..Py::default()
+            };
+        }
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
+            return self.refuse(u.span, REFUSAL);
+        };
+        let name = id.name.as_str();
+        let scoped = self.no_walrus == 0
+            && self.hot_comp == 0
+            && self.in_callback == 0
+            && self.lambda_caps.is_empty()
+            && self.genexp_scopes.is_empty();
+        let alone = match self.stmt_spans.last() {
+            Some((span, true)) => {
+                let text = &self.src[span.start as usize..span.end as usize];
+                word_count(text, name) == 1
+            }
+            _ => false,
+        };
+        if !scoped || !alone {
+            return self.refuse(u.span, REFUSAL);
+        }
+        let target = self.local_target(name, id.span);
+        let plus = u.operator == UpdateOperator::Increment;
+        let i = target.code.clone();
+        if !target.is_num {
+            self.check_carried(name, &target);
+            // `_js_inc` / `_js_dec` returns a number or raises, as in `update_stmt`.
+            self.bind(name, Fact::num());
+            let helper = if plus { "_js_inc" } else { "_js_dec" };
+            let code = if u.prefix {
+                format!("({i} := {helper}({i}))")
+            } else {
+                self.hot_tmp += 1;
+                let t = format!("_js_u{}", self.hot_tmp);
+                format!("(({t} := _js_to_numeric({i})), ({i} := {helper}({t})))[0]")
+            };
+            return Py {
+                code,
+                prec: ATOM,
+                is_num: true,
+                pure: false,
+                ..Py::default()
+            };
+        }
+        // As `update_stmt`: the binding's new value is a number, nothing more.
+        self.bind(name, Fact::num());
+        let op = if plus { "+" } else { "-" };
+        if u.prefix {
+            Py {
+                code: format!("({i} := _js_num({i} {op} 1))"),
+                prec: ATOM,
+                is_num: true,
+                is_double: true,
+                pure: false,
+                ..Py::default()
+            }
+        } else {
+            self.hot_tmp += 1;
+            let t = format!("_js_u{}", self.hot_tmp);
+            Py {
+                code: format!("(({t} := {i}), ({i} := _js_num({t} {op} 1)))[0]"),
+                prec: ATOM,
+                pure: false,
+                ..target
+            }
+        }
+    }
+
+    /// ADLC B3 (#27): `chain.k++` / `--chain.k` / ..., `chain` a pure chain: `_js_prop_update(chain,
+    /// "k", ±1, prefix)` reads the property once, ToNumeric once, writes the number back with
+    /// `_js_put` (frozen guard, key order and class-instance rules included) and answers the new
+    /// value (prefix) or the old one as a number. `None` for any other target.
+    fn update_property(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
+        let SimpleAssignmentTarget::StaticMemberExpression(m) = &u.argument else {
+            return None;
+        };
+        if m.optional || m.property.name == "lastIndex" || !self.pure_chain(&m.object) {
+            return None;
+        }
+        let object = self.expr(&m.object);
+        let delta = if u.operator == UpdateOperator::Increment {
+            "1"
+        } else {
+            "-1"
+        };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(format!(
+            "_js_prop_update({}, {}, {delta}, {prefix})",
+            object.code,
+            py_str(m.property.name.as_str())
+        ))
+    }
+
+    /// ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`, `o` a local and `k` a local or a
+    /// literal (as `o[k] += v`): `_js_update_at(o, k, ±1, prefix)` reads the element, ToNumeric
+    /// once (a BigInt is outside the subset, as for `x++`), puts the number plus or minus one back
+    /// (`_js_put`: an array element in range or an append, never a hole) and answers the new
+    /// value (prefix) or the old one (postfix). `None` for any other target.
+    fn update_element(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
+        let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument else {
+            return None;
+        };
+        if m.optional {
+            return None;
+        }
+        let local = |e: &Expression<'_>, this: &Self| matches!(strip(e), Expression::Identifier(id) if this.is_scoped(id.name.as_str()));
+        let simple_key = local(&m.expression, self)
+            || matches!(
+                strip(&m.expression),
+                Expression::StringLiteral(_) | Expression::NumericLiteral(_)
+            );
+        if !local(&m.object, self) || !simple_key || self.typed_array(&m.object).is_some() {
+            return None;
+        }
+        let object = self.expr(&m.object);
+        let key = self.expr(&m.expression);
+        let delta = if u.operator == UpdateOperator::Increment {
+            "1"
+        } else {
+            "-1"
+        };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(format!(
+            "_js_update_at({}, {}, {delta}, {prefix})",
+            object.code, key.code
+        ))
+    }
+
+    /// ADLC B3 (#27): `new Array(n).fill(v)` / `Array(n).fill(v)` (the builtin `Array`, one
+    /// argument each): `_js_array_filled(n, v)`, `n` then `v` evaluated as JS evaluates them. A
+    /// number `n` must be an array length (else Node's `RangeError: Invalid array length`) and
+    /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
+    /// `[v]`. `new Array(n)` alone is `array_holey`.
+    fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        if m.property.name != "fill" || m.optional || c.arguments.len() != 1 {
+            return None;
+        }
+        let (callee, args) = match strip(&m.object) {
+            Expression::NewExpression(n) => (&n.callee, &n.arguments),
+            Expression::CallExpression(a) if !a.optional => (&a.callee, &a.arguments),
+            _ => return None,
+        };
+        if !self.builtin_array(callee) || args.len() != 1 {
+            return None;
+        }
+        let (Some(length), Some(value)) = (args[0].as_expression(), c.arguments[0].as_expression())
+        else {
+            return None;
+        };
+        let length = self.expr(length);
+        let value = self.expr(value);
+        Some(Py {
+            is_list: true,
+            pure: false,
+            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
+        })
+    }
+
+    /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
+    /// `Object.hasOwn(o, k)`: `_js_object_has_own`. The two convert `o` and `k` in the other order,
+    /// which no one sees unless converting `k` runs code, so `k` must be proven a string or a
+    /// number.
+    fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(has) = strip(&call.object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(proto) = strip(&has.object) else {
+            return None;
+        };
+        if c.optional
+            || call.optional
+            || has.optional
+            || proto.optional
+            || call.property.name != "call"
+            || has.property.name != "hasOwnProperty"
+            || proto.property.name != "prototype"
+            || !matches!(strip(&proto.object), Expression::Identifier(o) if o.name == "Object")
+            || self.is_local("Object")
+            || self.scopes.iter().any(|s| s.contains("Object"))
+            || self.globals.contains_key("Object")
+            || c.arguments.len() != 2
+        {
+            return None;
+        }
+        let (Some(object), Some(key)) = (
+            c.arguments[0].as_expression(),
+            c.arguments[1].as_expression(),
+        ) else {
+            return None;
+        };
+        let object = self.expr(object);
+        let key = self.expr(key);
+        if !(key.is_str || key.is_num) {
+            return Some(self.refuse(
+                c.span,
+                "Object.prototype.hasOwnProperty.call with a key not proven a string or a number",
+            ));
+        }
+        Some(Py {
+            is_bool: true,
+            ..Py::atom(format!("_js_object_has_own({}, {})", object.code, key.code))
+        })
+    }
+
+    /// `callee` names the builtin `Array` (no binding of this module or scope shadows it).
+    fn builtin_array(&self, callee: &Expression<'_>) -> bool {
+        matches!(strip(callee), Expression::Identifier(id) if id.name == "Array")
+            && !self.is_local("Array")
+            && !self.scopes.iter().any(|s| s.contains("Array"))
+            && !self.globals.contains_key("Array")
+    }
+
+    /// ADLC B3 (#27, owner ruling: a list that tracks its holes): `new Array(n)` / `Array(n)` (the
+    /// builtin `Array`, one argument): `_js_array_holey(n)`, `n` holes (a `_JsHoleyArray`; Node's
+    /// `RangeError` for an invalid length), or `[n]` for any other `n`. A hole reads as
+    /// `undefined`; what tells a hole from `undefined` raises outside the subset at run time while
+    /// any is left. The value carries no list fact: every inline path for a list tests
+    /// `type(xs) is list`, which a `_JsHoleyArray` fails, so it takes the runtime's helpers.
+    fn array_holey(
+        &mut self,
+        callee: &Expression<'_>,
+        args: &oxc_allocator::Vec<'_, Argument<'_>>,
+    ) -> Option<Py> {
+        if !self.builtin_array(callee) || args.len() != 1 {
+            return None;
+        }
+        let length = self.expr(args[0].as_expression()?);
+        Some(Py {
+            pure: false,
+            ..Py::atom(format!("_js_array_holey({})", length.code))
+        })
+    }
+
+    /// ADLC B3 (#27), R2.17: `do S while (c)`. The body runs once before the test, so with no
+    /// `continue` in it the test closes the body: `while True:` / `S` / `if not (c): break`. JS's
+    /// `continue` jumps to the test, which a Python `continue` would skip, so a body with one
+    /// moves the test to the top of every iteration but the first (as a `for` update does, see
+    /// `c_for_loop`): `first = True` / `while True:` / `if first: first = False` /
+    /// `elif not (c): break` / `S`. A body binding is per iteration (loop closures,
+    /// `loop_decls`); the test cannot read one (block scope), and a function in the test is refused.
+    fn do_while(&mut self, w: &DoWhileStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let (p, inner, deep) = (pad(indent), pad(indent + 1), pad(indent + 2));
+        let mut body = Vec::new();
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&w.body, indent + 1, &mut body);
+        self.breaks.pop();
+        let test = self.condition(&w.test);
+        if !self.pre.is_empty() {
+            self.refuse(
+                w.test.span(),
+                "do-while test that needs statements before it",
+            );
+            return;
+        }
+        if !continues_out(&w.body) {
+            out.push(format!("{p}while True:"));
+            out.extend(body);
+            out.push(format!("{inner}if not ({test}):"));
+            out.push(format!("{deep}break"));
+            return;
+        }
+        let first = format!("_js_first{}", self.tmp);
+        self.tmp += 1;
+        out.push(format!("{p}{first} = True"));
+        out.push(format!("{p}while True:"));
+        out.push(format!("{inner}if {first}:"));
+        out.push(format!("{deep}{first} = False"));
+        out.push(format!("{inner}elif not ({test}):"));
+        out.push(format!("{deep}break"));
+        out.extend(body);
     }
 
     /// J87-3: `for (let i = a; test; i -= 1) body` -> `i = a` / `while test:` / body / update. The
@@ -4293,16 +5491,28 @@ impl<'s> Lowerer<'s> {
             Inc(&'b UpdateExpression<'a>),
             Assign(&'b AssignmentExpression<'a>),
         }
-        let update = match &f.update {
-            None => None,
-            Some(Expression::UpdateExpression(u)) => Some(Update::Inc(u)),
-            Some(Expression::AssignmentExpression(a)) => Some(Update::Assign(a)),
-            Some(other) => {
-                self.refuse(
-                    other.span(),
-                    "C-style for loop update other than an assignment",
-                );
-                return;
+        // ADLC B3 (#27): `i++, j--`: each operand an update or assignment, run in order.
+        let mut updates = Vec::new();
+        match &f.update {
+            None => {}
+            Some(e) => {
+                let operands: Vec<&Expression<'_>> = match strip_parens(e) {
+                    Expression::SequenceExpression(seq) => seq.expressions.iter().collect(),
+                    other => vec![other],
+                };
+                for operand in operands {
+                    match strip_parens(operand) {
+                        Expression::UpdateExpression(u) => updates.push(Update::Inc(u)),
+                        Expression::AssignmentExpression(a) => updates.push(Update::Assign(a)),
+                        other => {
+                            self.refuse(
+                                other.span(),
+                                "C-style for loop update other than an assignment",
+                            );
+                            return;
+                        }
+                    }
+                }
             }
         };
         let test = match &f.test {
@@ -4322,13 +5532,18 @@ impl<'s> Lowerer<'s> {
             self.body(&f.body, indent + 1, out);
             self.breaks.pop();
             self.narrow.truncate(narrowed);
-            match (&counter, update) {
-                (Some((_, name, step, span)), _) => {
+            match &counter {
+                Some((_, name, step, span)) => {
                     self.counter_step(name, *step, *span, indent + 1, out)
                 }
-                (None, Some(Update::Inc(u))) => self.update_stmt(u, indent + 1, out),
-                (None, Some(Update::Assign(a))) => self.assignment(a, indent + 1, out),
-                (None, None) => {}
+                None => {
+                    for u in &updates {
+                        match u {
+                            Update::Inc(u) => self.update_stmt(u, indent + 1, out),
+                            Update::Assign(a) => self.assignment(a, indent + 1, out),
+                        }
+                    }
+                }
             }
             return;
         }
@@ -4345,13 +5560,18 @@ impl<'s> Lowerer<'s> {
         self.breaks.pop();
         self.narrow.truncate(narrowed);
         let mut step = Vec::new();
-        match (&counter, update) {
-            (Some((_, name, stride, span)), _) => {
+        match &counter {
+            Some((_, name, stride, span)) => {
                 self.counter_step(name, *stride, *span, indent + 2, &mut step)
             }
-            (None, Some(Update::Inc(u))) => self.update_stmt(u, indent + 2, &mut step),
-            (None, Some(Update::Assign(a))) => self.assignment(a, indent + 2, &mut step),
-            (None, None) => {}
+            None => {
+                for u in &updates {
+                    match u {
+                        Update::Inc(u) => self.update_stmt(u, indent + 2, &mut step),
+                        Update::Assign(a) => self.assignment(a, indent + 2, &mut step),
+                    }
+                }
+            }
         }
         if step.is_empty() {
             step.push(format!("{deep}pass"));
@@ -5295,11 +6515,23 @@ impl<'s> Lowerer<'s> {
             let id = match &d.id {
                 BindingPattern::BindingIdentifier(id) => id,
                 BindingPattern::ArrayPattern(a) => {
-                    self.array_pattern_decl(a, d.init.as_ref(), d.span, indent, out);
+                    self.array_pattern_decl(
+                        a,
+                        PatternSource::Init(d.init.as_ref()),
+                        d.span,
+                        indent,
+                        out,
+                    );
                     continue;
                 }
                 BindingPattern::ObjectPattern(o) => {
-                    self.object_pattern_decl(o, d.init.as_ref(), d.span, indent, out);
+                    self.object_pattern_decl(
+                        o,
+                        PatternSource::Init(d.init.as_ref()),
+                        d.span,
+                        indent,
+                        out,
+                    );
                     continue;
                 }
                 _ => {
@@ -5493,10 +6725,8 @@ impl<'s> Lowerer<'s> {
                     {
                         current = next;
                     }
-                    Expression::AssignmentExpression(next) => {
-                        self.refuse(next.span, "compound assignment inside an expression");
-                        return;
-                    }
+                    // ADLC B3 (#27): a compound assignment ends the chain; it is the value
+                    // (`assign_expr`), the targets before it take that value.
                     _ => break,
                 }
             }
@@ -5588,15 +6818,22 @@ impl<'s> Lowerer<'s> {
             AssignmentTarget::StaticMemberExpression(m) => {
                 if op.is_some() {
                     // J88-2: `o.k op= v` on a local object: read, combine, put back.
-                    if !matches!(strip(&m.object), Expression::Identifier(id) if self.is_scoped(id.name.as_str()))
-                    {
+                    if !self.pure_chain(&m.object) {
                         self.refuse(
                             a.span,
                             "compound assignment to a property of anything but a local",
                         );
                         return;
                     }
-                    let object = self.expr(&m.object);
+                    let mut object = self.expr(&m.object);
+                    // The receiver chain runs once (a getter in it counts its reads): a name is
+                    // read as often as it likes, anything longer is held in a temporary.
+                    if !matches!(strip(&m.object), Expression::Identifier(_)) {
+                        self.tmp += 1;
+                        let t = format!("_js_t{}", self.tmp);
+                        out.push(format!("{p}{t} = {}", object.code));
+                        object = Py::atom(t);
+                    }
                     let key = py_str(m.property.name.as_str());
                     let current = Py::atom(format!("_js_get({}, {key})", object.code));
                     let value = self.assigned_value(op, current, &a.right);
@@ -5688,6 +6925,8 @@ impl<'s> Lowerer<'s> {
                     let py = py_name(id.name.as_str(), false, false);
                     let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
                     let value = self.expr(&a.right);
+                    // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
+                    out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
                     out.push(format!("{p}{py}[{var}] = {}", value.code));
                     return;
                 }
@@ -5973,6 +7212,9 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- expressions
 
     fn expr(&mut self, e: &Expression<'_>) -> Py {
+        if let Some(name) = self.substituted(e) {
+            return Py::atom(name);
+        }
         // J103-U4: `this.x`, `this.m()`, `this[k]` in the arguments of a constructor's `super(...)`.
         if self.before_super
             && let Some(span) = this_root(e)
@@ -6170,8 +7412,10 @@ impl<'s> Lowerer<'s> {
                 let x = &args[1];
                 // J91-2 (#341): `type(a) is list` stays even for a proven list, the test mypyc
                 // narrows the receiver by (to `PyList_Append`; without it, a generic method call).
+                // ADLC B3 (#27): a frozen array is never appended to inline; the helper raises
+                // Node's TypeError for it.
                 format!(
-                    "({a}.append({x}) or len({a}) if type({a}) is list else _js_m_push({a}, {x}))"
+                    "({a}.append({x}) or len({a}) if type({a}) is list and not (_JS_FROZEN and id({a}) in _JS_FROZEN) else _js_m_push({a}, {x}))"
                 )
             }
             _ => {
@@ -6260,7 +7504,9 @@ impl<'s> Lowerer<'s> {
             ("_js_m_push", [xs, _]) if name(xs) => {
                 let item = &args[1];
                 Some(vec![
-                    format!("{p}if type({xs}) is list:"),
+                    format!(
+                        "{p}if type({xs}) is list and not (_JS_FROZEN and id({xs}) in _JS_FROZEN):"
+                    ),
                     format!("{q}{xs}.append({item})"),
                     format!("{p}else:"),
                     format!("{q}{code}"),
@@ -6282,7 +7528,9 @@ impl<'s> Lowerer<'s> {
                     return None;
                 };
                 // J91-2 (#341): the list test stays for a proven list (mypyc's narrowing).
-                let list_test = format!("type({xs}) is list and ");
+                let list_test = format!(
+                    "type({xs}) is list and not (_JS_FROZEN and id({xs}) in _JS_FROZEN) and "
+                );
                 Some(vec![
                     format!("{p}if {list_test}{i_test}:"),
                     format!("{q}{xs}[{i}] = {v}"),
@@ -6292,6 +7540,444 @@ impl<'s> Lowerer<'s> {
             }
             _ => None,
         }
+    }
+
+    /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    fn static_member(&mut self, m: &StaticMemberExpression<'_>) -> Py {
+        if m.optional && self.substituted(&m.object).is_none() {
+            return self.refuse(m.span, "optional chaining");
+        }
+        // J103-UM4: a held field is read only in its class's kept methods.
+        if let Some(refused) = self.held_read(m) {
+            return refused;
+        }
+        // J103-U4: `new.target.name` in a constructor: the constructing class's name.
+        if let Expression::NewTarget(_) = strip(&m.object) {
+            if m.property.name == "name"
+                && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len())
+            {
+                return Py {
+                    is_str: true,
+                    ..Py::atom("_js_new_target_name(self)")
+                };
+            }
+            return self.refuse(
+                m.span,
+                "new.target other than new.target.name in a constructor",
+            );
+        }
+        // J103-C1: an async member is only ever called (`call` sees every call of it).
+        // J103-CX: or read where `allow_async_read` allows it (a `null` or truth test).
+        if self.ctx.async_members.contains(m.property.name.as_str())
+            && !self.async_read_ok.contains(&m.span)
+            && !self.declared_sync(&m.object, m.property.name.as_str(), false)
+        {
+            return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
+        }
+        // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Number"
+            && !self.is_local("Number")
+            && let Some(value) = match m.property.name.as_str() {
+                "MAX_SAFE_INTEGER" => Some("9007199254740991"),
+                // ADLC B3 (#27): and the other number constants (each double's exact shortest
+                // repr, as Python's `float` prints it).
+                "MIN_SAFE_INTEGER" => Some("(-9007199254740991)"),
+                "POSITIVE_INFINITY" => Some("_JS_INFINITY"),
+                "NEGATIVE_INFINITY" => Some("(-_JS_INFINITY)"),
+                "NaN" => Some("_JS_NAN"),
+                "EPSILON" => Some("2.220446049250313e-16"),
+                "MAX_VALUE" => Some("1.7976931348623157e+308"),
+                "MIN_VALUE" => Some("5e-324"),
+                _ => None,
+            }
+        {
+            return Py {
+                is_num: true,
+                is_double: true,
+                pure: true,
+                ..Py::atom(value)
+            };
+        }
+        if self.is_process_env(&m.object) {
+            let key = py_str(m.property.name.as_str());
+            return self.process_env_read(key, m.span);
+        }
+        // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
+        // row, read by name. Anything else of the namespace stays refused below.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && !self.is_scoped(id.name.as_str())
+            && let Some(module) = self.namespaces.get(id.name.as_str()).cloned()
+            && let Some(adapter) = self.ctx.adapters.import(&module, m.property.name.as_str())
+            && adapter.kind == AdapterKind::Constant
+        {
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return Py {
+                pure: true,
+                ..Py::atom(adapter.py_name.to_string())
+            };
+        }
+        // J89-3: a Float64Array's `.length` (fixed when it is made); nothing else of it.
+        if let Some(name) = self.typed_array(&m.object) {
+            if m.property.name != "length" {
+                let construct = format!("a Float64Array's .{}", m.property.name);
+                return self.refuse(m.span, construct);
+            }
+            let py = py_name(&name, false, false);
+            return Py {
+                pure: true,
+                ..returned(Ret::Num, format!("len({py})"))
+            };
+        }
+        // J88-2: `process.env` itself as a value (a default parameter): a snapshot of the
+        // environment taken where it is read (`process_env_all`), which a read-only use
+        // cannot tell from the live object.
+        if m.property.name == "env"
+            && matches!(strip(&m.object), Expression::Identifier(p) if p.name == "process")
+            && !self.is_local("process")
+        {
+            let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
+                return self.refuse(m.span, "process.env as a value: no declared adapter");
+            };
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return Py::atom(format!("{}()", adapter.py_name));
+        }
+        // J88-2: `process.pid`, the adapter.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && m.property.name == "pid"
+            && !self.is_local("process")
+        {
+            let Some(adapter) = self.ctx.adapters.global("process.pid") else {
+                return self.refuse(m.span, "process.pid: no declared adapter");
+            };
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return returned(Ret::Num, format!("{}()", adapter.py_name));
+        }
+        // ADLC B3 (#27, B3-X1F1): `x.constructor.name` is the constructor's JS name
+        // (`_js_constructor_name`); the constructor itself is read by the arm below.
+        if m.property.name == "name"
+            && let Expression::StaticMemberExpression(inner) = strip(&m.object)
+            && inner.property.name == "constructor"
+            && !inner.optional
+            && !matches!(strip(&inner.object), Expression::ThisExpression(_))
+        {
+            let object = self.expr(&inner.object);
+            return Py::atom(format!("_js_constructor_name({})", object.code));
+        }
+        // J88-2: `x.constructor` as a value: an own data property, else a compiled class
+        // (`_js_constructor_of`); a built-in's constructor is refused at run time.
+        if m.property.name == "constructor"
+            && !matches!(strip(&m.object), Expression::ThisExpression(_))
+        {
+            let object = self.expr(&m.object);
+            return Py::atom(format!("_js_constructor_of({})", object.code));
+        }
+        // J86-R finding 3: this arm is never a call's callee (`call` takes that member
+        // itself), so a callable name here is a method read as a value.
+        // J87: unless the receiver's declared type makes the member a data field.
+        // B3-T4: a name that no compiled or adapter class defines as a method reads through
+        // `_js_get`, which refuses at run time on a receiver whose JS type carries the method.
+        if self.is_method_name(&m.object, m.property.name.as_str())
+            && (matches!(strip(&m.object), Expression::ThisExpression(_))
+                || self.is_class_method_name(m.property.name.as_str()))
+            && !self.declared_data(&m.object, m.property.name.as_str())
+            && !self.declared_sync(&m.object, m.property.name.as_str(), true)
+            && !self.match_data(&m.object, m.property.name.as_str())
+            && !self.decl_field(&m.object, m.property.name.as_str())
+        {
+            let construct = method_as_value(m.property.name.as_str());
+            return self.refuse(m.span, construct);
+        }
+        // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
+        // identity (`Object.getPrototypeOf(o) === Object.prototype`).
+        if let Expression::ThisExpression(_) = strip(&m.object) {
+            return self.this_member(m.property.name.as_str(), m.span);
+        }
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Object"
+            && m.property.name == "prototype"
+            && !self.is_local("Object")
+        {
+            return Py {
+                pure: true,
+                ..Py::atom("_JS_OBJECT_PROTOTYPE")
+            };
+        }
+        // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
+        if matches!(m.property.name.as_str(), "length" | "size") {
+            self.seal_next(&m.object, Seal::Use);
+        }
+        self.str_spread = None;
+        let object = self.member_object(&m.object);
+        // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
+        // by code point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is
+        // not built. (JS counts code points too, the J94-3P for-of argument.)
+        if let Some(arg) = self.str_spread.take()
+            && m.property.name == "length"
+            && matches!(strip(&m.object), Expression::ArrayExpression(_))
+            && object.code == format!("[*{arg}]")
+        {
+            return len_idx(returned(Ret::Num, format!("len({arg})")));
+        }
+        // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
+        if object.top {
+            let read = match m.property.name.as_str() {
+                "length" => format!("_js_len({})", object.code),
+                "size" => format!("_js_size({})", object.code),
+                prop => format!("_js_get({}, {})", object.code, py_str(prop)),
+            };
+            return Py::atom(read).with_fact(None);
+        }
+        match m.property.name.as_str() {
+            // A known number only on a known string: on any other receiver `.length` is
+            // whatever the object holds (`{length: '1'}`), so it is compared, added and
+            // equated through the runtime, as any unknown value is (J85-R2 L1).
+            // J87: a proven `str` counts UTF-16 units without the dispatch; a proven list
+            // is its Python length.
+            "length" if object.is_str => match self.units_of(&m.object, true) {
+                Some(units) => len_idx(returned(Ret::Num, format!("len({units})"))),
+                None => len_idx(returned(Ret::Num, format!("_js_str_len({})", object.code))),
+            },
+            // J94-4P: `s.split(sep).length` (the call itself, `_js_m_split(s, sep)`) is
+            // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a
+            // non-empty `str` separator of a `str`, else the general call's `len`.
+            "length"
+                if object.is_list
+                    && let Some(inner) = object
+                        .code
+                        .strip_prefix("_js_m_split(")
+                        .and_then(|c| c.strip_suffix(')'))
+                        .filter(|i| one_expression(i)) =>
+            {
+                len_idx(returned(Ret::Num, format!("_js_split_len({inner})")))
+            }
+            "length" if object.is_list => {
+                len_idx(returned(Ret::Num, format!("len({})", object.code)))
+            }
+            "length" => Py::atom(format!("_js_len({})", object.code)),
+            "size" => Py::atom(format!("_js_size({})", object.code)),
+            prop => {
+                // J103-U3: a receiver proven a `dict` (`dict_read`).
+                let read = self.dict_read(&object, prop).unwrap_or_else(|| {
+                    Py::atom(format!("_js_get({}, {})", object.code, py_str(prop)))
+                });
+                self.frozen_member(&object, read)
+            }
+        }
+    }
+
+    /// `o[k]` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    fn computed_member(&mut self, m: &ComputedMemberExpression<'_>) -> Py {
+        if m.optional && self.substituted(&m.object).is_none() {
+            return self.refuse(m.span, "optional chaining");
+        }
+        // J87-3: `process.env[name]`, through the adapter.
+        if self.is_process_env(&m.object) {
+            let key = self.expr(&m.expression);
+            return self.process_env_read(key.code, m.span);
+        }
+        // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
+        // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
+        // loop variable, the element itself.
+        if let Some(name) = self.typed_array(&m.object) {
+            let py = py_name(&name, false, false);
+            if self.is_fast_index(&m.expression)
+                && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
+            {
+                let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
+                return Py {
+                    pure: true,
+                    ..Py::atom(format!("{py}[{var}]")).with_fact(Some(&Fact::f64()))
+                };
+            }
+            let key = self.expr(&m.expression);
+            return Py::atom(format!("_js_ta_get({py}, {})", key.code))
+                .with_fact(Some(&Fact::or_undefined(Fact::f64())));
+        }
+        // J89-3: in the proven copy of a counted loop, an element of a plain array its guard
+        // checked (`_js_doubles`): a proven number. J90-P3: at `i + c` too, and an element
+        // of an array the guard only bounds-checked, read as it is (proving nothing).
+        if let Some(c) = self.fast_offset(&m.expression)
+            && let Expression::Identifier(id) = strip(&m.object)
+            && let Some(fast) = self.fast.as_ref()
+            && (fast.plain.contains(id.name.as_str()) || fast.pass.contains(id.name.as_str()))
+        {
+            let fact = if fast.plain.contains(id.name.as_str()) {
+                Fact::num()
+            } else {
+                Fact::default()
+            };
+            let py = py_name(id.name.as_str(), false, false);
+            let var = py_name(&fast.var, false, false);
+            let at = if c == 0 { var } else { format!("{var} + {c}") };
+            return Py {
+                pure: true,
+                ..Py::atom(format!("{py}[{at}]")).with_fact(Some(&fact))
+            };
+        }
+        // A literal key is a name (`xs['map']`); a computed one is checked at run time
+        // (`_js_get` raises on a method name the receiver's JS type carries).
+        if let Expression::StringLiteral(key) = strip(&m.expression)
+            && let Some(name) = key.value.as_str()
+            && self.is_method_name(&m.object, name)
+            && !self.declared_data(&m.object, name)
+            && !self.decl_field(&m.object, name)
+            && !self.record_read(&m.object, name)
+        {
+            let construct = method_as_value(name);
+            return self.refuse(m.span, construct);
+        }
+        let literal_index = match strip(&m.expression) {
+            Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
+                Some(n.value as usize)
+            }
+            _ => None,
+        };
+        let object = if literal_index.is_some() {
+            match strip_parens(&m.object) {
+                Expression::Identifier(id) if self.is_scoped(id.name.as_str()) => {
+                    self.peek(&m.object)
+                }
+                _ => self.member_object(&m.object),
+            }
+        } else {
+            self.member_object(&m.object)
+        };
+        let key = self.expr(&m.expression);
+        if object.top || key.top {
+            return Py::atom(format!("_js_get({}, {})", object.code, key.code)).with_fact(None);
+        }
+        // J103-U3: `o['k']`, `o` proven a `dict` (`dict_read`).
+        if let Expression::StringLiteral(k) = strip(&m.expression)
+            && let Some(k) = k.value.as_str()
+            && let Some(read) = self.dict_read(&object, k)
+        {
+            return self.frozen_member(&object, read);
+        }
+        // J94-4P: a module `const` bound to a plain object literal (`plain_objects`, a
+        // `dict` whatever was done to it) read by a name proven a `str`: the dict's own
+        // value or `undefined`, which is `_js_get`'s first branch for that pair, unless the
+        // key names an `Object.prototype` member, which `_js_get` itself answers (its own
+        // value, or the refusal of the inherited one).
+        if key.is_str
+            && is_name(&key.code)
+            && let Expression::Identifier(id) = strip_parens(&m.object)
+            && !self.is_scoped(id.name.as_str())
+            && self.plain_objects.contains(id.name.as_str())
+        {
+            let (o, k) = (&object.code, &key.code);
+            // A key that is one code point (a for-of `const` over a proven `str`) names no
+            // `Object.prototype` member: each of those names is longer.
+            let read = if self.is_code_point(&m.expression) {
+                Py::atom(format!("{o}.get({k}, _JS_UNDEFINED)"))
+            } else {
+                Py::new(
+                    format!(
+                        "{o}.get({k}, _JS_UNDEFINED) if {k} not in _JS_OBJECT_PROTO_NAMES else _js_get({o}, {k})"
+                    ),
+                    TERNARY,
+                )
+            };
+            return self.frozen_member(&object, read);
+        }
+        // J87: an index into a proven `str` is a `str` or `undefined`.
+        let unit = |code: Py| Py {
+            nn: Some(Box::new(Fact::str_())),
+            no_null: true,
+            ..code
+        };
+        // J87: a hoisted view is indexed inline (a simple key) or by `_js_units_at`.
+        if let Some(units) = self.units_of(&m.object, object.is_str) {
+            if let Some(k) = literal_index {
+                return unit(Py::new(
+                    format!("{units}[{k}] if len({units}) > {k} else _JS_UNDEFINED"),
+                    TERNARY,
+                ));
+            }
+            if key.pure && key.prec == ATOM {
+                let k = &key.code;
+                return unit(Py::new(
+                    format!(
+                        "{units}[{k}] if type({k}) is int and 0 <= {k} < len({units}) else _js_str_at({}, {k})",
+                        object.code
+                    ),
+                    TERNARY,
+                ));
+            }
+            return unit(Py::atom(format!(
+                "_js_units_at({units}, {}, {})",
+                object.code, key.code
+            )));
+        }
+        // J87: an index into a proven `str` or list skips the receiver dispatch.
+        if object.is_str {
+            return unit(Py::atom(format!(
+                "_js_str_at({}, {})",
+                object.code, key.code
+            )));
+        }
+        // J87: a literal index into a fresh (or held) array of known length is that element.
+        if object.is_list
+            && let (Some(k), Some(tuple)) = (literal_index, &object.tuple)
+            && let Some(element) = tuple.get(k)
+        {
+            // Shallow: the element's own array may be mutated through this one.
+            let element = element.shallow();
+            return Py::atom(format!("{}[{k}]", object.at(ATOM))).with_fact(Some(&element));
+        }
+        if object.is_list {
+            return Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
+        }
+        // J90-PF: inside a loop body, a read by a key proven a number, of a receiver and a
+        // key that are names: the list's element when the receiver is a list and the key
+        // an int index inside it (`_js_get`'s own branch for that pair), else `_js_get`.
+        let index_literal =
+            literal_index.is_some() && is_int_literal(&key.code) && key.code.len() < 16;
+        let read = if key.is_num
+            && self.hot_here()
+            && is_name(&object.code)
+            && (is_name(&key.code) || index_literal)
+        {
+            let (o, k) = (&object.code, &key.code);
+            // J91-1 (#341): less the tests a key proven a safe int (or an index) answers.
+            // J91-2: an index keeps `type(k) is int`, the test mypyc narrows `k` by (no
+            // test is left for a literal, which mypyc already types an int).
+            let k_test = if index_literal {
+                format!("{k} < len({o})")
+            } else if key.is_idx && !key.top {
+                format!("type({k}) is int and {k} < len({o})")
+            } else {
+                // J91-2: a safe int that is not an index keeps every test (its sign
+                // test, and `type(k) is int` for mypyc).
+                format!("type({k}) is int and 0 <= {k} < len({o})")
+            };
+            Py::atom(format!(
+                "({o}[{k}] if type({o}) is list and {k_test} else _js_get({o}, {k}))"
+            ))
+        } else {
+            Py::atom(format!("_js_get({}, {})", object.code, key.code))
+        };
+        // J87: element 0 of what `exec` returned is the matched `str` (reading it from
+        // `null` is the TypeError JS raises too).
+        if object.is_match
+            && matches!(strip(&m.expression), Expression::NumericLiteral(n) if n.value == 0.0)
+        {
+            return Py {
+                is_str: true,
+                ..read
+            };
+        }
+        self.frozen_member(&object, read)
     }
 
     fn expr_inner(&mut self, e: &Expression<'_>) -> Py {
@@ -6422,418 +8108,8 @@ impl<'s> Lowerer<'s> {
             }
             Expression::CallExpression(c) => self.call(c),
             Expression::NewExpression(n) => self.new_expr(n),
-            Expression::StaticMemberExpression(m) => {
-                if m.optional {
-                    return self.refuse(m.span, "optional chaining");
-                }
-                // J103-UM4: a held field is read only in its class's kept methods.
-                if let Some(refused) = self.held_read(m) {
-                    return refused;
-                }
-                // J103-U4: `new.target.name` in a constructor: the constructing class's name.
-                if let Expression::NewTarget(_) = strip(&m.object) {
-                    if m.property.name == "name"
-                        && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len())
-                    {
-                        return Py {
-                            is_str: true,
-                            ..Py::atom("_js_new_target_name(self)")
-                        };
-                    }
-                    return self.refuse(
-                        m.span,
-                        "new.target other than new.target.name in a constructor",
-                    );
-                }
-                // J103-C1: an async member is only ever called (`call` sees every call of it).
-                // J103-CX: or read where `allow_async_read` allows it (a `null` or truth test).
-                if self.ctx.async_members.contains(m.property.name.as_str())
-                    && !self.async_read_ok.contains(&m.span)
-                    && !self.declared_sync(&m.object, m.property.name.as_str(), false)
-                {
-                    return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
-                }
-                // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "Number"
-                    && m.property.name == "MAX_SAFE_INTEGER"
-                    && !self.is_local("Number")
-                {
-                    return Py {
-                        is_num: true,
-                        is_double: true,
-                        pure: true,
-                        ..Py::atom("9007199254740991")
-                    };
-                }
-                if self.is_process_env(&m.object) {
-                    let key = py_str(m.property.name.as_str());
-                    return self.process_env_read(key, m.span);
-                }
-                // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
-                // row, read by name. Anything else of the namespace stays refused below.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && !self.is_scoped(id.name.as_str())
-                    && let Some(module) = self.namespaces.get(id.name.as_str()).cloned()
-                    && let Some(adapter) =
-                        self.ctx.adapters.import(&module, m.property.name.as_str())
-                    && adapter.kind == AdapterKind::Constant
-                {
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return Py {
-                        pure: true,
-                        ..Py::atom(adapter.py_name.to_string())
-                    };
-                }
-                // J89-3: a Float64Array's `.length` (fixed when it is made); nothing else of it.
-                if let Some(name) = self.typed_array(&m.object) {
-                    if m.property.name != "length" {
-                        let construct = format!("a Float64Array's .{}", m.property.name);
-                        return self.refuse(m.span, construct);
-                    }
-                    let py = py_name(&name, false, false);
-                    return Py {
-                        pure: true,
-                        ..returned(Ret::Num, format!("len({py})"))
-                    };
-                }
-                // J88-2: `process.env` itself as a value (a default parameter): a snapshot of the
-                // environment taken where it is read (`process_env_all`), which a read-only use
-                // cannot tell from the live object.
-                if m.property.name == "env"
-                    && matches!(strip(&m.object), Expression::Identifier(p) if p.name == "process")
-                    && !self.is_local("process")
-                {
-                    let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
-                        return self.refuse(m.span, "process.env as a value: no declared adapter");
-                    };
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return Py::atom(format!("{}()", adapter.py_name));
-                }
-                // J88-2: `process.pid`, the adapter.
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "process"
-                    && m.property.name == "pid"
-                    && !self.is_local("process")
-                {
-                    let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                        return self.refuse(m.span, "process.pid: no declared adapter");
-                    };
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert(adapter.py_name.to_string());
-                    return returned(Ret::Num, format!("{}()", adapter.py_name));
-                }
-                // J88-2: `x.constructor`, as an object whose `name` is the constructor's name
-                // (`_js_constructor_of`); the function itself is never handed out.
-                if m.property.name == "constructor"
-                    && !matches!(strip(&m.object), Expression::ThisExpression(_))
-                {
-                    let object = self.expr(&m.object);
-                    return Py::atom(format!("_js_constructor_of({})", object.code));
-                }
-                // J86-R finding 3: this arm is never a call's callee (`call` takes that member
-                // itself), so a callable name here is a method read as a value.
-                // J87: unless the receiver's declared type makes the member a data field.
-                if self.is_method_name(&m.object, m.property.name.as_str())
-                    && !self.declared_data(&m.object, m.property.name.as_str())
-                    && !self.declared_sync(&m.object, m.property.name.as_str(), true)
-                    && !self.match_data(&m.object, m.property.name.as_str())
-                    && !self.decl_field(&m.object, m.property.name.as_str())
-                {
-                    let construct = method_as_value(m.property.name.as_str());
-                    return self.refuse(m.span, construct);
-                }
-                // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
-                // identity (`Object.getPrototypeOf(o) === Object.prototype`).
-                if let Expression::ThisExpression(_) = strip(&m.object) {
-                    return self.this_member(m.property.name.as_str(), m.span);
-                }
-                if let Expression::Identifier(id) = strip(&m.object)
-                    && id.name == "Object"
-                    && m.property.name == "prototype"
-                    && !self.is_local("Object")
-                {
-                    return Py {
-                        pure: true,
-                        ..Py::atom("_JS_OBJECT_PROTOTYPE")
-                    };
-                }
-                // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
-                if matches!(m.property.name.as_str(), "length" | "size") {
-                    self.seal_next(&m.object, Seal::Use);
-                }
-                self.str_spread = None;
-                let object = self.member_object(&m.object);
-                // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
-                // by code point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is
-                // not built. (JS counts code points too, the J94-3P for-of argument.)
-                if let Some(arg) = self.str_spread.take()
-                    && m.property.name == "length"
-                    && matches!(strip(&m.object), Expression::ArrayExpression(_))
-                    && object.code == format!("[*{arg}]")
-                {
-                    return len_idx(returned(Ret::Num, format!("len({arg})")));
-                }
-                // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
-                if object.top {
-                    let read = match m.property.name.as_str() {
-                        "length" => format!("_js_len({})", object.code),
-                        "size" => format!("_js_size({})", object.code),
-                        prop => format!("_js_get({}, {})", object.code, py_str(prop)),
-                    };
-                    return Py::atom(read).with_fact(None);
-                }
-                match m.property.name.as_str() {
-                    // A known number only on a known string: on any other receiver `.length` is
-                    // whatever the object holds (`{length: '1'}`), so it is compared, added and
-                    // equated through the runtime, as any unknown value is (J85-R2 L1).
-                    // J87: a proven `str` counts UTF-16 units without the dispatch; a proven list
-                    // is its Python length.
-                    "length" if object.is_str => match self.units_of(&m.object, true) {
-                        Some(units) => len_idx(returned(Ret::Num, format!("len({units})"))),
-                        None => {
-                            len_idx(returned(Ret::Num, format!("_js_str_len({})", object.code)))
-                        }
-                    },
-                    // J94-4P: `s.split(sep).length` (the call itself, `_js_m_split(s, sep)`) is
-                    // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a
-                    // non-empty `str` separator of a `str`, else the general call's `len`.
-                    "length"
-                        if object.is_list
-                            && let Some(inner) = object
-                                .code
-                                .strip_prefix("_js_m_split(")
-                                .and_then(|c| c.strip_suffix(')'))
-                                .filter(|i| one_expression(i)) =>
-                    {
-                        len_idx(returned(Ret::Num, format!("_js_split_len({inner})")))
-                    }
-                    "length" if object.is_list => {
-                        len_idx(returned(Ret::Num, format!("len({})", object.code)))
-                    }
-                    "length" => Py::atom(format!("_js_len({})", object.code)),
-                    "size" => Py::atom(format!("_js_size({})", object.code)),
-                    prop => {
-                        // J103-U3: a receiver proven a `dict` (`dict_read`).
-                        let read = self.dict_read(&object, prop).unwrap_or_else(|| {
-                            Py::atom(format!("_js_get({}, {})", object.code, py_str(prop)))
-                        });
-                        self.frozen_member(&object, read)
-                    }
-                }
-            }
-            Expression::ComputedMemberExpression(m) => {
-                if m.optional {
-                    return self.refuse(m.span, "optional chaining");
-                }
-                // J87-3: `process.env[name]`, through the adapter.
-                if self.is_process_env(&m.object) {
-                    let key = self.expr(&m.expression);
-                    return self.process_env_read(key.code, m.span);
-                }
-                // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
-                // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
-                // loop variable, the element itself.
-                if let Some(name) = self.typed_array(&m.object) {
-                    let py = py_name(&name, false, false);
-                    if self.is_fast_index(&m.expression)
-                        && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
-                    {
-                        let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
-                        return Py {
-                            pure: true,
-                            ..Py::atom(format!("{py}[{var}]")).with_fact(Some(&Fact::f64()))
-                        };
-                    }
-                    let key = self.expr(&m.expression);
-                    return Py::atom(format!("_js_ta_get({py}, {})", key.code))
-                        .with_fact(Some(&Fact::or_undefined(Fact::f64())));
-                }
-                // J89-3: in the proven copy of a counted loop, an element of a plain array its guard
-                // checked (`_js_doubles`): a proven number. J90-P3: at `i + c` too, and an element
-                // of an array the guard only bounds-checked, read as it is (proving nothing).
-                if let Some(c) = self.fast_offset(&m.expression)
-                    && let Expression::Identifier(id) = strip(&m.object)
-                    && let Some(fast) = self.fast.as_ref()
-                    && (fast.plain.contains(id.name.as_str())
-                        || fast.pass.contains(id.name.as_str()))
-                {
-                    let fact = if fast.plain.contains(id.name.as_str()) {
-                        Fact::num()
-                    } else {
-                        Fact::default()
-                    };
-                    let py = py_name(id.name.as_str(), false, false);
-                    let var = py_name(&fast.var, false, false);
-                    let at = if c == 0 { var } else { format!("{var} + {c}") };
-                    return Py {
-                        pure: true,
-                        ..Py::atom(format!("{py}[{at}]")).with_fact(Some(&fact))
-                    };
-                }
-                // A literal key is a name (`xs['map']`); a computed one is checked at run time
-                // (`_js_get` raises on a method name the receiver's JS type carries).
-                if let Expression::StringLiteral(key) = strip(&m.expression)
-                    && let Some(name) = key.value.as_str()
-                    && self.is_method_name(&m.object, name)
-                    && !self.declared_data(&m.object, name)
-                    && !self.decl_field(&m.object, name)
-                    && !self.record_read(&m.object, name)
-                {
-                    let construct = method_as_value(name);
-                    return self.refuse(m.span, construct);
-                }
-                let literal_index = match strip(&m.expression) {
-                    Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
-                        Some(n.value as usize)
-                    }
-                    _ => None,
-                };
-                let object = if literal_index.is_some() {
-                    match strip_parens(&m.object) {
-                        Expression::Identifier(id) if self.is_scoped(id.name.as_str()) => {
-                            self.peek(&m.object)
-                        }
-                        _ => self.member_object(&m.object),
-                    }
-                } else {
-                    self.member_object(&m.object)
-                };
-                let key = self.expr(&m.expression);
-                if object.top || key.top {
-                    return Py::atom(format!("_js_get({}, {})", object.code, key.code))
-                        .with_fact(None);
-                }
-                // J103-U3: `o['k']`, `o` proven a `dict` (`dict_read`).
-                if let Expression::StringLiteral(k) = strip(&m.expression)
-                    && let Some(k) = k.value.as_str()
-                    && let Some(read) = self.dict_read(&object, k)
-                {
-                    return self.frozen_member(&object, read);
-                }
-                // J94-4P: a module `const` bound to a plain object literal (`plain_objects`, a
-                // `dict` whatever was done to it) read by a name proven a `str`: the dict's own
-                // value or `undefined`, which is `_js_get`'s first branch for that pair, unless the
-                // key names an `Object.prototype` member, which `_js_get` itself answers (its own
-                // value, or the refusal of the inherited one).
-                if key.is_str
-                    && is_name(&key.code)
-                    && let Expression::Identifier(id) = strip_parens(&m.object)
-                    && !self.is_scoped(id.name.as_str())
-                    && self.plain_objects.contains(id.name.as_str())
-                {
-                    let (o, k) = (&object.code, &key.code);
-                    // A key that is one code point (a for-of `const` over a proven `str`) names no
-                    // `Object.prototype` member: each of those names is longer.
-                    let read = if self.is_code_point(&m.expression) {
-                        Py::atom(format!("{o}.get({k}, _JS_UNDEFINED)"))
-                    } else {
-                        Py::new(
-                            format!(
-                                "{o}.get({k}, _JS_UNDEFINED) if {k} not in _JS_OBJECT_PROTO_NAMES else _js_get({o}, {k})"
-                            ),
-                            TERNARY,
-                        )
-                    };
-                    return self.frozen_member(&object, read);
-                }
-                // J87: an index into a proven `str` is a `str` or `undefined`.
-                let unit = |code: Py| Py {
-                    nn: Some(Box::new(Fact::str_())),
-                    no_null: true,
-                    ..code
-                };
-                // J87: a hoisted view is indexed inline (a simple key) or by `_js_units_at`.
-                if let Some(units) = self.units_of(&m.object, object.is_str) {
-                    if let Some(k) = literal_index {
-                        return unit(Py::new(
-                            format!("{units}[{k}] if len({units}) > {k} else _JS_UNDEFINED"),
-                            TERNARY,
-                        ));
-                    }
-                    if key.pure && key.prec == ATOM {
-                        let k = &key.code;
-                        return unit(Py::new(
-                            format!(
-                                "{units}[{k}] if type({k}) is int and 0 <= {k} < len({units}) else _js_str_at({}, {k})",
-                                object.code
-                            ),
-                            TERNARY,
-                        ));
-                    }
-                    return unit(Py::atom(format!(
-                        "_js_units_at({units}, {}, {})",
-                        object.code, key.code
-                    )));
-                }
-                // J87: an index into a proven `str` or list skips the receiver dispatch.
-                if object.is_str {
-                    return unit(Py::atom(format!(
-                        "_js_str_at({}, {})",
-                        object.code, key.code
-                    )));
-                }
-                // J87: a literal index into a fresh (or held) array of known length is that element.
-                if object.is_list
-                    && let (Some(k), Some(tuple)) = (literal_index, &object.tuple)
-                    && let Some(element) = tuple.get(k)
-                {
-                    // Shallow: the element's own array may be mutated through this one.
-                    let element = element.shallow();
-                    return Py::atom(format!("{}[{k}]", object.at(ATOM))).with_fact(Some(&element));
-                }
-                if object.is_list {
-                    return Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
-                }
-                // J90-PF: inside a loop body, a read by a key proven a number, of a receiver and a
-                // key that are names: the list's element when the receiver is a list and the key
-                // an int index inside it (`_js_get`'s own branch for that pair), else `_js_get`.
-                let index_literal =
-                    literal_index.is_some() && is_int_literal(&key.code) && key.code.len() < 16;
-                let read = if key.is_num
-                    && self.hot_here()
-                    && is_name(&object.code)
-                    && (is_name(&key.code) || index_literal)
-                {
-                    let (o, k) = (&object.code, &key.code);
-                    // J91-1 (#341): less the tests a key proven a safe int (or an index) answers.
-                    // J91-2: an index keeps `type(k) is int`, the test mypyc narrows `k` by (no
-                    // test is left for a literal, which mypyc already types an int).
-                    let k_test = if index_literal {
-                        format!("{k} < len({o})")
-                    } else if key.is_idx && !key.top {
-                        format!("type({k}) is int and {k} < len({o})")
-                    } else {
-                        // J91-2: a safe int that is not an index keeps every test (its sign
-                        // test, and `type(k) is int` for mypyc).
-                        format!("type({k}) is int and 0 <= {k} < len({o})")
-                    };
-                    Py::atom(format!(
-                        "({o}[{k}] if type({o}) is list and {k_test} else _js_get({o}, {k}))"
-                    ))
-                } else {
-                    Py::atom(format!("_js_get({}, {})", object.code, key.code))
-                };
-                // J87: element 0 of what `exec` returned is the matched `str` (reading it from
-                // `null` is the TypeError JS raises too).
-                if object.is_match
-                    && matches!(strip(&m.expression), Expression::NumericLiteral(n) if n.value == 0.0)
-                {
-                    return Py {
-                        is_str: true,
-                        ..read
-                    };
-                }
-                self.frozen_member(&object, read)
-            }
+            Expression::StaticMemberExpression(m) => self.static_member(m),
+            Expression::ComputedMemberExpression(m) => self.computed_member(m),
             Expression::RegExpLiteral(r) => self.regex(r),
             Expression::ParenthesizedExpression(p) => self.expr(&p.expression),
             // J103-CX: a cast's object type is held to `check_inline_async` as an annotation is.
@@ -6966,12 +8242,10 @@ impl<'s> Lowerer<'s> {
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
             Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
-            Expression::AssignmentExpression(a) => {
-                self.refuse(a.span, "assignment inside an expression")
-            }
-            Expression::UpdateExpression(u) => self.refuse(u.span, "update expression (++/--)"),
+            Expression::AssignmentExpression(a) => self.assign_expr(a),
+            Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
-            Expression::SequenceExpression(s) => self.refuse(s.span, "comma operator"),
+            Expression::SequenceExpression(s) => self.sequence(s),
             Expression::TaggedTemplateExpression(t) => self.refuse(t.span, "tagged template"),
             // J86: a BigInt is `_JsBigInt` (exact, never equal to a number).
             // J103-U2: a fresh `_JsBigInt` itself (`types::Fact::big`).
@@ -6989,13 +8263,8 @@ impl<'s> Lowerer<'s> {
     /// (`_js_opt_get`: `undefined` when `o` is null or undefined, else the read). An optional call,
     /// a link after the optional one (`o?.k.j`) and a chain of them stay refused.
     fn chain(&mut self, c: &ChainExpression<'_>) -> Py {
-        fn has_optional(e: &Expression<'_>) -> bool {
-            match strip(e) {
-                Expression::StaticMemberExpression(m) => m.optional || has_optional(&m.object),
-                Expression::ComputedMemberExpression(m) => m.optional || has_optional(&m.object),
-                Expression::CallExpression(call) => call.optional || has_optional(&call.callee),
-                _ => false,
-            }
+        if let Some(general) = self.chain_general(c) {
+            return general;
         }
         let (object, key, optional, span) = match &c.expression {
             ChainElement::StaticMemberExpression(m) => {
@@ -7029,6 +8298,101 @@ impl<'s> Lowerer<'s> {
             (None, _) => unreachable!("a static member read"),
         };
         Py::atom(format!("_js_opt_get({}, {key})", object.code))
+    }
+
+    /// ADLC B3 (#27): an optional chain `chain` does not lower as one optional member read: links
+    /// after the optional one (`o?.k.j`), several optional links (`o?.k?.j`) and a method called
+    /// on an optional link (`o?.k?.join(",")`). The object of the outermost optional link is
+    /// lowered (itself a chain, when it holds an optional link), and the rest of the chain inside
+    /// `_js_opt_then(object, lambda p: rest)`, with `p` standing for that object: `undefined`, and
+    /// nothing more evaluated, when the object is null or undefined, as JS short-circuits the
+    /// whole chain. An optional call (`f?.()`, `o.f?.()`) is such a link: its callee is the object, and
+    /// the arguments are lowered inside the lambda, so a short circuit never evaluates them.
+    fn chain_general(&mut self, c: &ChainExpression<'_>) -> Option<Py> {
+        let (inner, simple) = match &c.expression {
+            ChainElement::StaticMemberExpression(m) => (
+                if m.optional {
+                    Some(&m.object)
+                } else {
+                    last_optional(&m.object)
+                },
+                m.optional && !has_optional(&m.object),
+            ),
+            ChainElement::ComputedMemberExpression(m) => (
+                if m.optional {
+                    Some(&m.object)
+                } else {
+                    last_optional(&m.object)
+                },
+                m.optional && !has_optional(&m.object),
+            ),
+            ChainElement::CallExpression(call) => (
+                if call.optional {
+                    Some(&call.callee)
+                } else {
+                    last_optional(&call.callee)
+                },
+                false,
+            ),
+            _ => return None,
+        };
+        if simple {
+            return None;
+        }
+        let inner = inner?;
+        let object = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        let rest = match &c.expression {
+            ChainElement::StaticMemberExpression(m) => self.static_member(m),
+            ChainElement::ComputedMemberExpression(m) => self.computed_member(m),
+            ChainElement::CallExpression(call) => self.call(call),
+            _ => unreachable!("matched above"),
+        };
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Some(Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {})",
+            object.code,
+            rest.at(TERNARY)
+        )))
+    }
+
+    /// ADLC B3 (#27): `e`, a link inside an optional chain, as `chain_general` lowers the chain.
+    fn opt_expr(&mut self, e: &Expression<'_>) -> Py {
+        let Some(inner) = last_optional(e) else {
+            return self.expr(e);
+        };
+        let object = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        let rest = self.expr(e);
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {})",
+            object.code,
+            rest.at(TERNARY)
+        ))
+    }
+
+    /// ADLC B3 (#27): the lambda parameter standing for `e` inside an optional chain, if any.
+    fn substituted(&self, e: &Expression<'_>) -> Option<String> {
+        if self.chain_subst.is_empty() {
+            return None;
+        }
+        let span = strip_parens(e).span();
+        self.chain_subst
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == span)
+            .map(|(_, name)| name.clone())
     }
 
     /// J87-3: `e` is `process.env`, with `process` the Node global (not a binding).
@@ -7177,7 +8541,25 @@ impl<'s> Lowerer<'s> {
                     self.seal_next(&s.argument, Seal::Use);
                     let value = self.expr(&s.argument);
                     self.generator_call_ok = false;
-                    items.push(format!("*{}", value.at(ATOM)));
+                    // ADLC B3 (#27): a value proven an array, a string or a Map, or a `new Set`,
+                    // iterates as Python's `*` does; anything else through `_js_spread_list`, which
+                    // is Node's TypeError for what does not iterate (a dict's keys are not items).
+                    let raw = value.is_list
+                        || value.is_str
+                        || value.is_map
+                        || value.code.starts_with("_JsSet(");
+                    if raw {
+                        items.push(format!("*{}", value.at(ATOM)));
+                    } else {
+                        let (text, call) = match strip(&s.argument) {
+                            Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+                            other => (callee_text(other), "False"),
+                        };
+                        let text = text
+                            .filter(|t| !t.contains("(...)"))
+                            .map_or("None".to_string(), |t| py_str(&t));
+                        items.push(format!("*_js_spread_list({}, {text}, {call})", value.code));
+                    }
                     spread = true;
                     if a.elements.len() == 1 && value.is_str && !value.top {
                         single_str = Some(value.at(ATOM));
@@ -7233,12 +8615,63 @@ impl<'s> Lowerer<'s> {
                     spread = true;
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
-                    if p.method || p.kind != PropertyKind::Init {
+                    if p.kind != PropertyKind::Init {
                         self.refuse(p.span, "object method or accessor");
                         continue;
                     }
+                    if p.method {
+                        // ADLC B3 (#27), R2.7: a plain method that names no `this`, `super`,
+                        // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
+                        let plain = match &p.value {
+                            Expression::FunctionExpression(f)
+                                if !f.r#async
+                                    && !f.generator
+                                    && f.this_param.is_none()
+                                    && f.body.is_some() =>
+                            {
+                                Some(f)
+                            }
+                            _ => None,
+                        };
+                        let Some(f) = plain else {
+                            self.refuse(p.span, "object method or accessor");
+                            continue;
+                        };
+                        // R2.24: a comment that names `this` (or `super`, `arguments`,
+                        // `new.target`) is not a use of it.
+                        let text = self.code_text(f.span);
+                        if names_receiver(&text) {
+                            self.refuse(p.span, "object method that uses this, super or arguments");
+                            continue;
+                        }
+                    }
                     if p.computed {
-                        self.refuse(p.span, "computed property key");
+                        if p.method {
+                            self.refuse(p.span, "computed property key");
+                            continue;
+                        }
+                        // ADLC B3 (#27), R2.8: `[expr]: value`. A Python dict display evaluates
+                        // each key then its value, in source order; a later duplicate keeps the
+                        // first position, as in JS. An integer-like key reads back in index order
+                        // (`_js_own_keys`). A string literal folds; any other key is ToPropertyKey
+                        // at run time. No fact is kept for an object with such a key.
+                        let Some(key) = p.key.as_expression() else {
+                            self.refuse(p.span, "computed property key");
+                            continue;
+                        };
+                        let key = match strip(key) {
+                            Expression::StringLiteral(s) => match s.value.as_str() {
+                                Some(text) => py_str(text),
+                                None => {
+                                    self.refuse(s.span, "property key with a lone surrogate");
+                                    continue;
+                                }
+                            },
+                            other => format!("_js_property_key({})", self.expr(other).code),
+                        };
+                        let value = self.expr(&p.value);
+                        items.push(format!("{key}: {}", value.code));
+                        spread = true;
                         continue;
                     }
                     let key = match &p.key {
@@ -7259,7 +8692,10 @@ impl<'s> Lowerer<'s> {
                         self.refuse(p.span, "integer-like property key");
                         continue;
                     }
-                    let value = self.expr(&p.value);
+                    let value = match &p.value {
+                        Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
+                        other => self.expr(other),
+                    };
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -7456,6 +8892,18 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_instanceof({}, _JsMap)", value.code), ATOM)
                     }
+                    // ADLC B3 (#27): `x instanceof Date`, the builtin. The subset holds a Date only
+                    // inside the fused forms (`new Date(ms).toISOString()`, `.getUTC<Field>()`),
+                    // never as a value, and no host value is lifted to one: false for every value
+                    // (`_js_is_date`, which still evaluates `x`).
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if id.name == "Date"
+                            && !self.is_local("Date")
+                            && !self.scopes.iter().any(|s| s.contains("Date"))
+                            && !self.classes.contains_key("Date")) =>
+                    {
+                        Py::boolean(format!("_js_is_date({})", value.code), ATOM)
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
@@ -7582,11 +9030,52 @@ impl<'s> Lowerer<'s> {
             }
             LogicalOperator::Coalesce => self.length_ok = false,
         }
-        self.open_lambda();
+        // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
+        // lambda binds the lambda's own scope. It stays inline, in a conditional expression
+        // (Python evaluates the test first, then only the branch taken).
+        let inline = has_assign(&l.right);
+        if !inline {
+            self.open_lambda();
+        }
         let right = self.expr(&l.right);
-        let binds = self.lambda_binds();
+        let binds = if inline {
+            Vec::new()
+        } else {
+            self.lambda_binds()
+        };
         self.length_ok = length_ok;
         self.narrow.truncate(depth);
+        if inline && self.walrus_ok() {
+            self.hot_tmp += 1;
+            let holder = format!("_js_u{}", self.hot_tmp);
+            let code = match l.operator {
+                LogicalOperator::And => format!(
+                    "({} if _js_truthy({holder} := {}) else {holder})",
+                    right.code, left.code
+                ),
+                LogicalOperator::Or => format!(
+                    "({holder} if _js_truthy({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+                LogicalOperator::Coalesce => format!(
+                    "({holder} if not _js_is_nullish({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+            };
+            let both = if l.operator == LogicalOperator::Coalesce && !left.top {
+                let defined = left.fact().defined().unwrap_or_default();
+                Py::atom("")
+                    .with_fact(Some(&defined))
+                    .meet_into(&right, Py::atom(code))
+            } else {
+                left.meet_into(&right, Py::atom(code))
+            };
+            return Py {
+                is_bool: false,
+                pure: false,
+                ..both
+            };
+        }
         match l.operator {
             LogicalOperator::And | LogicalOperator::Or if left.is_bool && right.is_bool => {
                 let (op, prec) = if l.operator == LogicalOperator::And {
@@ -7682,6 +9171,14 @@ impl<'s> Lowerer<'s> {
                 }
             }
             UnaryOperator::Typeof => {
+                // ADLC B3 (#27), R2.22: `typeof structuredClone` / `typeof globalThis.structuredClone`.
+                if self.is_structured_clone(&u.argument) {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("function"))
+                    };
+                }
                 let value = self.expr(&u.argument);
                 Py {
                     is_str: true,
@@ -7747,19 +9244,34 @@ impl<'s> Lowerer<'s> {
         spread_ok: bool,
     ) -> Option<Vec<Py>> {
         let spread_list = std::mem::take(&mut self.spread_list);
+        let spread_call = std::mem::take(&mut self.spread_call);
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
                 if let Argument::SpreadElement(spread) = arg
-                    && spread_ok
+                    && (spread_call || spread_ok)
                 {
-                    // J86: `a.push(...xs)` spreads any iterable, as a Python `*xs` does.
+                    // ADLC B3 (#27), R2.14: `f(...xs)` iterates `xs` as JS does (`_js_spread_args`),
+                    // in order with the other arguments; V8 words a null or undefined `xs` with the
+                    // source text of the spread (as `callee_text` prints it) when it is the last
+                    // argument, and without it otherwise.
+                    self.generator_call_ok =
+                        matches!(strip(&spread.argument), Expression::CallExpression(_));
+                    self.seal_next(&spread.argument, Seal::Use);
                     let value = self.expr(&spread.argument);
+                    self.generator_call_ok = false;
+                    // `a.splice(i, n, ...xs)` takes an array proven to be one.
                     if spread_list && !value.is_list {
                         self.refuse(spread.span, "spread of a value not proven an array");
                         return None;
                     }
-                    out.push(Py::atom(format!("*{}", value.at(ATOM))));
+                    let text =
+                        callee_text(&spread.argument).map_or("None".to_string(), |t| py_str(&t));
+                    let last = if i + 1 == args.len() { "True" } else { "False" };
+                    out.push(Py::atom(format!(
+                        "*_js_spread_args({}, {text}, {last})",
+                        value.code
+                    )));
                     continue;
                 }
                 self.refuse(arg.span(), "spread argument");
@@ -7790,6 +9302,24 @@ impl<'s> Lowerer<'s> {
                                 callee.code,
                                 pass.join(", ")
                             ),
+                            LAMBDA,
+                        ));
+                    }
+                    // ADLC B3 (#27): a one-argument `Math` function by name (`xs.map(Math.abs)`):
+                    // called with the callback's first argument, the rest ignored as JS's
+                    // `Math.abs` ignores them.
+                    Expression::StaticMemberExpression(m)
+                        if matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
+                            && !self.is_local("Math")
+                            && !self.scopes.iter().any(|s| s.contains("Math"))
+                            && !self.globals.contains_key("Math")
+                            && let Some((_, _, helper, 1, 1, _)) =
+                                STATIC_CALLS.iter().find(|(o, method, ..)| {
+                                    *o == "Math" && *method == m.property.name.as_str()
+                                }) =>
+                    {
+                        out.push(Py::new(
+                            format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
                             LAMBDA,
                         ));
                     }
@@ -7837,9 +9367,31 @@ impl<'s> Lowerer<'s> {
                 .as_expression()
                 .expect("an arrow body is a block or an expression"),
         };
-        if a.params.rest.is_some() {
-            return self.refuse(a.span, "rest parameter");
+        // ADLC B3 (#27), R2.14: a rest parameter that is a plain name; any other form stays
+        // refused.
+        let mut rest: Option<(String, Span)> = None;
+        if let Some(r) = &a.params.rest {
+            let BindingPattern::BindingIdentifier(id) = &r.rest.argument else {
+                return self.refuse(r.span, "rest parameter that is a destructuring pattern");
+            };
+            rest = Some((id.name.to_string(), id.span));
         }
+        // ADLC B3 (#27), R2.13: an object pattern parameter is unpacked by statements, so the
+        // arrow is the nested `def` an arrow used as a value is (a lambda has no statements).
+        if a.params
+            .items
+            .iter()
+            .any(|p| matches!(p.pattern, BindingPattern::ObjectPattern(_)))
+            && self.in_callback == 0
+            && (!self.scopes.is_empty() || self.module_init)
+        {
+            return self.hoisted_arrow(a);
+        }
+        let rest: Option<(String, String)> = rest.map(|(name, span)| {
+            let py = py_name(&name, false, false);
+            self.claim(&name, &py, span);
+            (name, py)
+        });
         let mut params: Vec<String> = Vec::new();
         let mut scope: HashSet<String> = HashSet::new();
         // (argument name, the names it destructures into)
@@ -7880,10 +9432,25 @@ impl<'s> Lowerer<'s> {
             }
         }
         let callback_params: Vec<String> = scope.iter().cloned().collect();
+        if let Some((name, _)) = &rest {
+            scope.insert(name.clone());
+        }
         // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
         let element = self.sort_elem.take().unwrap_or_default();
         self.open_lambda();
         self.push_scope(scope, a.span.start);
+        if let Some((name, _)) = &rest {
+            self.bind_decl(
+                name,
+                Fact {
+                    list: true,
+                    ..Fact::default()
+                },
+            );
+            if let Some(key) = self.var_key(name) {
+                self.consts.insert(key);
+            }
+        }
         for name in callback_params {
             self.bind(&name, element.clone());
             // J90-P: an expression body cannot assign a parameter (an assignment inside an
@@ -7907,6 +9474,11 @@ impl<'s> Lowerer<'s> {
         self.pop_scope();
         let binds = self.lambda_binds();
         let mut code = value.at(TERNARY);
+        // ADLC B3 (#27), R2.14: the rest parameter is the tuple `*_js_rest` caught; the body sees
+        // it as a fresh list, bound by a lambda around it.
+        if let Some((_, py)) = &rest {
+            code = format!("(lambda {py}: {code})(list(_js_rest))");
+        }
         for (arg, names) in unpack.iter().rev() {
             code = format!(
                 "(lambda {}: {code})(*_js_destructure({arg}, {}))",
@@ -7917,7 +9489,9 @@ impl<'s> Lowerer<'s> {
         // G7-1 (J95-3): a parameter spelled `_` (`rows.map((_, i) => i)`) takes the name the
         // extra arguments are caught in, so they go to `*_js_extra`; Python refuses a repeated
         // parameter name, so `lambda _, i, *_:` would not even import.
-        if params.iter().any(|p| p == "_") {
+        if rest.is_some() {
+            params.push("*_js_rest".to_string());
+        } else if params.iter().any(|p| p == "_") {
             params.push("*_js_extra".to_string());
         } else {
             params.push("*_".to_string());
@@ -8051,14 +9625,18 @@ impl<'s> Lowerer<'s> {
     /// argument is proven, else its guarded entry (which the call makes it need). The result
     /// carries what the body (or both bodies) proved of its returns.
     fn module_call(&mut self, name: &str, sig: &Sig, c: &CallExpression<'_>) -> Py {
+        self.spread_call = true;
         let Some(args) = self.args_py(&c.arguments, None, false) else {
             return Py::atom("None");
         };
         let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
-        let proven = sig.params.iter().enumerate().all(|(i, need)| match need {
-            None => true,
-            Some(need) => args.get(i).is_some_and(|a| a.fact().covers(need)),
-        });
+        // ADLC B3 (#27), R2.14: after a spread, an argument's position is not its parameter's.
+        let spread = codes.iter().any(|c| c.starts_with('*'));
+        let proven = !spread
+            && sig.params.iter().enumerate().all(|(i, need)| match need {
+                None => true,
+                Some(need) => args.get(i).is_some_and(|a| a.fact().covers(need)),
+            });
         let ret = |typed: bool| Key::Ret {
             name: name.to_string(),
             typed,
@@ -8121,9 +9699,20 @@ impl<'s> Lowerer<'s> {
         match method {
             "push" if receiver.is_list && !args.is_empty() => {
                 if as_statement && args.len() == 1 {
-                    // The new length is discarded, so appending is the whole effect.
+                    // The new length is discarded, so appending is the whole effect. ADLC B3
+                    // (#27): a frozen receiver raises Node's TypeError first (`_js_frozen_write`
+                    // answers `False` otherwise); a receiver that
+                    // reading twice could change goes through the helper, which checks it.
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code, args[0].code
+                        )));
+                    }
                     return Some(Py::atom(format!(
-                        "{}.append({})",
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.append({})",
+                        receiver.code,
+                        receiver.code,
                         receiver.at(ATOM),
                         args[0].code
                     )));
@@ -8132,8 +9721,17 @@ impl<'s> Lowerer<'s> {
                     // J90-PF: several items: `_js_m_push`'s own `extend` of them, in order (the
                     // receiver is read first, then each item, as JS reads them).
                     let items: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code,
+                            items.join(", ")
+                        )));
+                    }
                     return Some(Py::atom(format!(
-                        "{}.extend(({},))",
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.extend(({},))",
+                        receiver.code,
+                        receiver.code,
                         receiver.at(ATOM),
                         items.join(", ")
                     )));
@@ -8872,6 +10470,25 @@ impl<'s> Lowerer<'s> {
         Py::atom(format!("{helper}({})", members.code))
     }
 
+    /// ADLC B3 (#27): a promise handler (`.then(v => v + x)`) runs when the promise settles, which
+    /// may be after the iteration that made it ends: a `lambda` would read the loop binding's
+    /// last value. Inside a loop it is a `def` with the keyword-only defaults of R2.9 (what
+    /// `hoisted_arrow` writes), as a stored arrow is; where that cannot be (a handler nested in
+    /// a callback) it is refused.
+    fn handler(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        let in_loop = self.breaks.contains(&BreakTarget::Loop);
+        if a.r#async || !in_loop || a.body.as_expression().is_none() {
+            return self.callback(a);
+        }
+        if self.in_callback > 0 || self.scopes.is_empty() {
+            return self.refuse(
+                a.span,
+                "promise handler in a callback inside a loop (it may run after the iteration)",
+            );
+        }
+        self.hoisted_arrow(a)
+    }
+
     /// J103-UM2: `p.then(f, g)`, `p.catch(g)`, `p.finally(h)` on a promise of a kept function:
     /// `_js_then(p, f, g)` / `_js_then(p, None, g)` / `_js_finally(p, h)`, each handler an inline
     /// arrow (an async one an `async def`, started where JS calls it), `then`'s first `undefined`.
@@ -8904,7 +10521,7 @@ impl<'s> Lowerer<'s> {
                     } else if let Some(body) = a.body.as_expression() {
                         self.promise_slots.insert(strip(body).span());
                     }
-                    handlers.push(self.callback(a).code);
+                    handlers.push(self.handler(a).code);
                 }
                 Some(Expression::Identifier(id))
                     if id.name == "undefined" && at == 0 && name == "then" =>
@@ -8942,7 +10559,18 @@ impl<'s> Lowerer<'s> {
         let indent = self.cur_indent;
         self.nested_def_with(&name, a, indent, &mut lines, true);
         self.pre.extend(lines);
-        Py::new(format!("lambda *_js_a: _js_start({name}(*_js_a))"), LAMBDA)
+        // ADLC B3 (#27): in a loop the `def` is rebound each iteration, and the lambda runs when
+        // the promise settles: it binds this iteration's function (keyword-only, after `*_js_a`).
+        let bound = if self.breaks.contains(&BreakTarget::Loop) {
+            format!(", _js_f={name}")
+        } else {
+            String::new()
+        };
+        let call = if bound.is_empty() { &name } else { "_js_f" };
+        Py::new(
+            format!("lambda *_js_a{bound}: _js_start({call}(*_js_a))"),
+            LAMBDA,
+        )
     }
 
     /// J103-UM3: the host-callback parameters of a registration adapter `callee` (an imported name,
@@ -9078,12 +10706,54 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// ADLC B3 (#27), R2.6: the optional call `callee?.(args)` inside its chain's `_js_opt_then`
+    /// lambda (`chain_general`), where the lambda's parameter stands for the callee's value, which
+    /// is neither null nor undefined: it is called when it is a function, else Node's
+    /// `<text> is not a function` (V8's text, `?.` included, as `callee_text_opt` renders it).
+    fn optional_call(&mut self, c: &CallExpression<'_>) -> Py {
+        let Some(name) = self.substituted(&c.callee) else {
+            return self.refuse(c.span, "optional call");
+        };
+        if self.is_promise_binding(&c.callee) {
+            return self.refuse(c.span, "optional call of a Promise-returning function");
+        }
+        // A method read as a value (`xs.join?.(",")`) is no property: it stays refused.
+        let method = match strip(&c.callee) {
+            Expression::StaticMemberExpression(m) => Some((&m.object, m.property.name.as_str())),
+            Expression::ComputedMemberExpression(m) => match strip(&m.expression) {
+                Expression::StringLiteral(key) => key.value.as_str().map(|k| (&m.object, k)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((object, name)) = method
+            && self.is_method_name(object, name)
+            && !self.declared_data(object, name)
+        {
+            let construct = method_as_value(name);
+            return self.refuse(c.span, construct);
+        }
+        let Some(text) = callee_text_opt(&c.callee) else {
+            return self.refuse(
+                c.span,
+                "a call whose callee V8 words differently in `is not a function`",
+            );
+        };
+        self.spread_call = true;
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        let mut all = vec![name, py_str(&text)];
+        all.extend(args);
+        Py::atom(format!("_js_call_value({})", all.join(", ")))
+    }
+
     fn call(&mut self, c: &CallExpression<'_>) -> Py {
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
         if c.optional {
-            return self.refuse(c.span, "optional call");
+            return self.optional_call(c);
         }
         // J103-U4: the `super(...)` an Error subclass's constructor opens with is its base's
         // `__init__`; `this` is not bound while its arguments are evaluated.
@@ -9168,6 +10838,17 @@ impl<'s> Lowerer<'s> {
                 ));
                 return self.refuse(c.span, construct);
             }
+        }
+        if let Some(filled) = self.array_filled(c) {
+            return filled;
+        }
+        if let Some(own) = self.has_own_property_call(c) {
+            return own;
+        }
+        if !c.optional
+            && let Some(holey) = self.array_holey(&c.callee, &c.arguments)
+        {
+            return holey;
         }
         match strip(&c.callee) {
             Expression::Identifier(id) => {
@@ -9279,7 +10960,7 @@ impl<'s> Lowerer<'s> {
                                         "spread of a value not proven an array",
                                     );
                                 }
-                                codes.push(format!("*{}", value.at(ATOM)));
+                                codes.push(format!("*_js_spread_args({}, None, True)", value.code));
                             }
                             other => {
                                 let e = other.as_expression().expect("not a spread");
@@ -9289,6 +10970,7 @@ impl<'s> Lowerer<'s> {
                     }
                     return Py::atom(format!("{}({})", callee.code, codes.join(", ")));
                 }
+                self.spread_call = true;
                 let Some(lowered) = self.args_py(&c.arguments, None, false) else {
                     return Py::atom("None");
                 };
@@ -9323,7 +11005,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Expression::StaticMemberExpression(m) => {
-                if m.optional {
+                if m.optional && self.substituted(&m.object).is_none() {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
@@ -9342,6 +11024,7 @@ impl<'s> Lowerer<'s> {
                         .as_ref()
                         .is_some_and(|class| class.members.contains(method));
                     if !declared && field {
+                        self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
@@ -9352,6 +11035,7 @@ impl<'s> Lowerer<'s> {
                             format!("this.{method}() for a method the class does not declare");
                         return self.refuse(c.span, construct);
                     }
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -9456,6 +11140,7 @@ impl<'s> Lowerer<'s> {
                     && !self.is_scoped(func.as_str())
                 {
                     let receiver = self.expr(&m.object);
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -9488,6 +11173,7 @@ impl<'s> Lowerer<'s> {
                     && !self.is_scoped(object.name.as_str())
                     && let Some(py) = self.classes.get(object.name.as_str()).cloned()
                 {
+                    self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
@@ -9496,10 +11182,27 @@ impl<'s> Lowerer<'s> {
                 let builtin = METHODS.iter().find(|(name, ..)| *name == method);
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
+                // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
+                // `if (a instanceof Date) { a.getTime() ... }`): a Date value, which the subset
+                // never holds (`_js_is_date`), so `_js_date_method` refuses it at run time.
+                if !class_method
+                    && c.arguments.is_empty()
+                    && matches!(method, "getTime" | "toISOString")
+                {
+                    let receiver = self.expr(&m.object);
+                    let code = format!("_js_date_method({}, {})", receiver.code, py_str(method));
+                    let ret = if method == "getTime" {
+                        Ret::Num
+                    } else {
+                        Ret::Str
+                    };
+                    return returned(ret, code);
+                }
                 let Some(&(_, min, max, callback, ret)) = builtin else {
                     if class_method {
                         // J86: a method a compiled class (or an adapter class) declares.
                         let receiver = self.expr(&m.object);
+                        self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
@@ -9514,6 +11217,29 @@ impl<'s> Lowerer<'s> {
                             "_js_invoke"
                         };
                         return Py::atom(format!("{helper}({})", all.join(", ")));
+                    }
+                    // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
+                    // property holding a function, checked when the call runs.
+                    if !JS_METHOD_NAMES.contains(&method) {
+                        let Some(text) = callee_text(&c.callee) else {
+                            return self.refuse(
+                                c.span,
+                                "a call whose callee V8 words differently in `is not a function`",
+                            );
+                        };
+                        let receiver = self.expr(&m.object);
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        // The receiver is read before the arguments run, as in JS.
+                        return Py::atom(format!(
+                            "_js_call_member({}, {}, {})({})",
+                            receiver.code,
+                            py_str(method),
+                            py_str(&text),
+                            args.join(", ")
+                        ));
                     }
                     let construct = format!("builtin method .{method}");
                     return self.refuse(c.span, construct);
@@ -9629,6 +11355,14 @@ impl<'s> Lowerer<'s> {
                         receiver.at(OR + 1)
                     } else {
                         format!("_js_array({}, {})", py_str(method), receiver.code)
+                    };
+                    // ADLC B3 (#27, B3-X1F1): always bounded: any callback may reach the receiver
+                    // (a call, a getter), and Node reads the length once; `map` refuses a
+                    // receiver that shrinks (its answer would have a hole).
+                    let items = if method == "map" {
+                        format!("_js_bounded_map({items})")
+                    } else {
+                        format!("_js_bounded({items})")
                     };
                     self.hot_comp += 1;
                     let (param, value) = self.inline_callback(
@@ -10401,6 +12135,20 @@ impl<'s> Lowerer<'s> {
     }
 
     fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
+        // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
+        if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
+            if c.arguments.len() != 1 {
+                return self.refuse(c.span, "argument count for structuredClone()");
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return returned(
+                Ret::Any,
+                format!("_js_structured_clone({})", args.join(", ")),
+            );
+        }
         // J88-2: a function of a namespace-imported Node module, or a Node global's static
         // (`Buffer.from`): its adapter row, called with the arguments as given.
         let adapter = match self.namespaces.get(object) {
@@ -10472,12 +12220,19 @@ impl<'s> Lowerer<'s> {
             for arg in &c.arguments {
                 match arg {
                     Argument::SpreadElement(spread) => {
+                        // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
+                        self.generator_call_ok =
+                            matches!(strip(&spread.argument), Expression::CallExpression(_));
                         let value = self.expr(&spread.argument);
-                        if !value.is_list {
-                            return self
-                                .refuse(spread.span, "spread of a value not proven an array");
-                        }
-                        codes.push(format!("*{}", value.at(ATOM)));
+                        self.generator_call_ok = false;
+                        let text = callee_text(&spread.argument)
+                            .map_or("None".to_string(), |t| py_str(&t));
+                        let last = if std::ptr::eq(arg, c.arguments.last().expect("one")) {
+                            "True"
+                        } else {
+                            "False"
+                        };
+                        codes.push(format!("*_js_spread_args({}, {text}, {last})", value.code));
                     }
                     other => {
                         let e = other.as_expression().expect("not a spread");
@@ -10593,6 +12348,9 @@ impl<'s> Lowerer<'s> {
     }
 
     fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
+        if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
+            return holey;
+        }
         let Expression::Identifier(id) = strip(&n.callee) else {
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
@@ -10656,6 +12414,20 @@ impl<'s> Lowerer<'s> {
                     )
                 }
                 "RegExp" => return self.dynamic_regex(n),
+                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
+                "WeakMap" | "WeakSet" => {
+                    if !n.arguments.is_empty() {
+                        return self.refuse(n.span, format!("{name} with entries"));
+                    }
+                    Some(
+                        if name == "WeakMap" {
+                            "_JsWeakMap"
+                        } else {
+                            "_JsWeakSet"
+                        }
+                        .to_string(),
+                    )
+                }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
                         self.imports
@@ -10672,6 +12444,8 @@ impl<'s> Lowerer<'s> {
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
         };
+        // ADLC B3 (#27), R2.14: `new C(...xs)` of a compiled class.
+        self.spread_call = !shadowed && self.classes.contains_key(name);
         let Some(lowered) = self.args_py(&n.arguments, None, false) else {
             return Py::atom("None");
         };
@@ -10813,6 +12587,15 @@ impl<'s> Lowerer<'s> {
 // -------------------------------------------------------------------- J86: modules and classes
 
 impl<'s> Lowerer<'s> {
+    /// ADLC B3 (#27): the module `spec` names from this one, extensionless specifiers resolved
+    /// among the modules of the call (`resolve_module`).
+    fn resolve_compiled(&self, spec: &str) -> Option<String> {
+        let modules = &self.ctx.modules;
+        resolve_module(&self.ctx.path, spec, &self.ctx.packages, &|m| {
+            modules.contains_key(m)
+        })
+    }
+
     /// A value import: from a compiled module (`from .<module> import <names>`), or through the
     /// adapter seam (`adapters.rs`). Anything else is refused, naming the import.
     fn import(&mut self, i: &ImportDeclaration<'_>) {
@@ -10828,7 +12611,7 @@ impl<'s> Lowerer<'s> {
             self.refuse(i.span, "side-effect import");
             return;
         };
-        let resolved = resolve_specifier(&self.ctx.path, spec);
+        let resolved = self.resolve_compiled(spec);
         for specifier in specifiers {
             // J88-2: `import * as fs from 'node:fs'`: `fs.name(...)` is that module's adapter row.
             if let ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) = specifier
@@ -10843,46 +12626,69 @@ impl<'s> Lowerer<'s> {
                 }
                 continue;
             }
-            let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier else {
-                self.refuse(specifier.span(), "default or namespace import");
-                continue;
+            // ADLC B3 (#27): `import X from './m'` imports what `m` exports as `default`.
+            let (imported, local, span) = match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                    if s.import_kind.is_type() {
+                        continue;
+                    }
+                    (s.imported.name().to_string(), s.local.name.as_str(), s.span)
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                    ("default".to_string(), d.local.name.as_str(), d.span)
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => {
+                    self.refuse(ns.span, "namespace import");
+                    continue;
+                }
             };
-            if s.import_kind.is_type() {
-                continue;
-            }
-            // J103-U6 (B5): `import { a as b }` binds `b` to what `a` names there: the Python
-            // import `from .m import a as b` (`b` in Python spelling), every fact of `a` kept
-            // under `b`. Not renamed: `imported` is `local`, and the import is `from .m import a`.
-            let imported = s.imported.name();
             let imported = imported.as_str();
-            let local = s.local.name.as_str();
             let compiled = resolved
                 .as_ref()
                 .and_then(|path| self.ctx.modules.get(path))
                 .cloned();
             if let Some(module) = compiled {
+                // ADLC B3 (#27): a type the module exports, imported without `type`: erased.
+                if !module.names.contains_key(imported) && module.type_names.contains(imported) {
+                    continue;
+                }
+                // The module that declares it, through any chain of re-exports, and the name it
+                // declares (`default` is the name `export default` names): what a class's fields,
+                // Error ancestry and the like are keyed by.
+                let (origin, origin_name) = match &resolved {
+                    Some(path) => origin_of(&self.ctx.modules, path, imported),
+                    None => (String::new(), imported.to_string()),
+                };
+                let origin_module = self.ctx.modules.get(&origin).unwrap_or(&module).clone();
+                let reexported = resolved.as_ref().is_some_and(|path| *path != origin)
+                    || origin_name != imported;
+                let declared = origin_module.declared(&origin_name).to_string();
+                let declared = declared.as_str();
                 let Some((py, is_class)) = module.names.get(imported).cloned() else {
                     let construct = format!(
                         "import of {imported} from {spec}, which that module does not export"
                     );
-                    self.refuse(s.span, construct);
+                    self.refuse(span, construct);
                     continue;
                 };
                 // J103-UM5: a kept export is imported under its private name (the kept body):
                 // awaited for real from a kept body, crossed into from a boundary.
-                let kept = module.kept.get(imported).cloned();
+                let kept = module
+                    .kept
+                    .get(if reexported { imported } else { declared })
+                    .cloned();
                 let (py, entry) = match &kept {
-                    Some(k) if imported == local => (k.clone(), k.clone()),
+                    Some(k) if declared == local => (k.clone(), k.clone()),
                     Some(k) => {
                         let alias = kept_py_name(&py_name(local, true, false));
                         (alias.clone(), format!("{k} as {alias}"))
                     }
-                    None => renamed_py(imported, local, py, is_class),
+                    None => renamed_py(declared, local, py, is_class),
                 };
-                self.claim(local, &py, s.span);
+                self.claim(local, &py, span);
                 if let Some(path) = &resolved {
                     self.imported_from
-                        .insert(local.to_string(), (path.clone(), imported.to_string()));
+                        .insert(local.to_string(), (origin.clone(), declared.to_string()));
                     if kept.is_some() {
                         self.kept_callees.insert(local.to_string());
                         self.kept_imports.insert(local.to_string(), path.clone());
@@ -10897,20 +12703,20 @@ impl<'s> Lowerer<'s> {
                 } else {
                     &mut self.imports
                 };
-                into.entry(format!(".{}", module.py_module))
+                into.entry(module_ref(&self.ctx, &module))
                     .or_default()
                     .insert(entry);
                 self.globals.insert(local.to_string(), py.clone());
-                if let Some(fact) = module.rets.get(imported) {
+                if let Some(fact) = origin_module.rets.get(declared) {
                     self.imported_rets.insert(local.to_string(), fact.clone());
                 }
-                if module.generators.contains(imported) {
+                if origin_module.generators.contains(declared) {
                     self.generator_fns.insert(local.to_string());
                 }
-                if module.asyncs.contains(imported) {
+                if origin_module.asyncs.contains(declared) {
                     self.async_fns.insert(local.to_string());
                 }
-                if is_class && module.error_classes.contains(imported) {
+                if is_class && origin_module.error_classes.contains(declared) {
                     self.error_classes.insert(local.to_string());
                 }
                 if is_class {
@@ -10927,7 +12733,7 @@ impl<'s> Lowerer<'s> {
                         !matches!(adapter.kind, AdapterKind::Function | AdapterKind::Constant);
                     let (py, entry) =
                         renamed_py(imported, local, adapter.py_name.to_string(), class);
-                    self.claim(local, &py, s.span);
+                    self.claim(local, &py, span);
                     self.imports
                         .entry(self.ctx.adapter_module.clone())
                         .or_default()
@@ -11002,7 +12808,7 @@ impl<'s> Lowerer<'s> {
                     let construct = format!(
                         "import of {imported} from {spec}: no compiled module and no declared adapter"
                     );
-                    self.refuse(s.span, construct);
+                    self.refuse(span, construct);
                     // Bound anyway, so each use is not refused again as an unknown global.
                     self.globals
                         .insert(local.to_string(), py_name(local, true, false));
@@ -11021,7 +12827,8 @@ impl<'s> Lowerer<'s> {
         let Some(specifiers) = &i.specifiers else {
             return;
         };
-        let Some(module) = resolve_specifier(&self.ctx.path, spec)
+        let Some(module) = self
+            .resolve_compiled(spec)
             .as_ref()
             .and_then(|path| self.ctx.modules.get(path))
         else {
@@ -11062,17 +12869,15 @@ impl<'s> Lowerer<'s> {
             self.refuse(e.span, "re-export specifier with a lone surrogate");
             return;
         };
-        let resolved = resolve_specifier(&self.ctx.path, spec);
+        let resolved = self.resolve_compiled(spec);
         for specifier in &e.specifiers {
             if specifier.export_kind.is_type() {
                 continue;
             }
             let local = specifier.local.name();
-            if specifier.exported.name() != local {
-                self.refuse(specifier.span, "renamed re-export");
-                continue;
-            }
             let local = local.as_str();
+            let exported = specifier.exported.name();
+            let exported = exported.as_str();
             let compiled = resolved
                 .as_ref()
                 .and_then(|path| self.ctx.modules.get(path))
@@ -11089,6 +12894,21 @@ impl<'s> Lowerer<'s> {
                     self.refuse(specifier.span, KEPT_RE_EXPORT_REFUSAL);
                     continue;
                 }
+                // ADLC B3 (#27): the module's export table must list this re-export: a name it
+                // exports twice (another re-export of it, or a declaration) is a link error in
+                // Node, refused here.
+                let listed = self.ctx.modules.get(&self.ctx.path).is_some_and(|me| {
+                    me.re_exports
+                        .get(exported)
+                        .is_some_and(|(via, _, star)| !*star && Some(via) == resolved.as_ref())
+                });
+                if !listed {
+                    let construct = format!(
+                        "re-export of {exported} from {spec}, a name this module already exports"
+                    );
+                    self.refuse(specifier.span, construct);
+                    continue;
+                }
                 let cyclic = resolved
                     .as_ref()
                     .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
@@ -11098,7 +12918,7 @@ impl<'s> Lowerer<'s> {
                 } else {
                     &mut self.imports
                 };
-                into.entry(format!(".{}", module.py_module))
+                into.entry(module_ref(&self.ctx, &module))
                     .or_default()
                     .insert(py.clone());
                 py
@@ -11119,10 +12939,107 @@ impl<'s> Lowerer<'s> {
                 self.refuse(specifier.span, construct);
                 continue;
             };
-            self.claim(local, &py, specifier.span);
+            self.claim(exported, &py, specifier.span);
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
+        }
+    }
+
+    /// ADLC B3 (#27): `export * from './m'`, `m` a compiled module of the call: every value name
+    /// the module exports through this statement (`close_re_exports`: not `default`, not a name
+    /// it exports itself, not an ambiguous one) is imported from `m` and exported, as
+    /// `export { a, b } from './m'` would be. `export * as ns`, an import attribute, a source
+    /// that is no compiled module of the call, and a kept async function are refused.
+    fn export_star(&mut self, e: &ExportAllDeclaration<'_>) {
+        if e.exported.is_some() {
+            self.refuse(e.span, "export * as a namespace");
+            return;
+        }
+        if e.with_clause.is_some() {
+            self.refuse(e.span, "re-export with an import attribute");
+            return;
+        }
+        let Some(spec) = e.source.value.as_str() else {
+            self.refuse(e.span, "re-export specifier with a lone surrogate");
+            return;
+        };
+        // A module `barrel_skips` left out re-exports nothing (no kept module needs its names).
+        let skipped = &self.ctx.skipped;
+        let modules = &self.ctx.modules;
+        let left_out = resolve_module(&self.ctx.path, spec, &self.ctx.packages, &|m| {
+            modules.contains_key(m) || skipped.contains(m)
+        })
+        .is_some_and(|path| skipped.contains(&path));
+        if left_out {
+            return;
+        }
+        let resolved = self.resolve_compiled(spec);
+        let Some((path, module)) =
+            resolved.and_then(|path| self.ctx.modules.get(&path).cloned().map(|m| (path, m)))
+        else {
+            self.refuse(
+                e.span,
+                "export * from a module not compiled in the same call",
+            );
+            return;
+        };
+        let names: Vec<String> = self
+            .ctx
+            .modules
+            .get(&self.ctx.path)
+            .map(|me| {
+                me.re_exports
+                    .iter()
+                    .filter(|(_, (via, _, star))| *star && *via == path)
+                    .map(|(name, _)| name.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for name in names {
+            if module.kept.contains_key(&name) {
+                self.refuse(e.span, KEPT_RE_EXPORT_REFUSAL);
+                continue;
+            }
+            let Some((py, _)) = module.names.get(&name).cloned() else {
+                continue;
+            };
+            let into = if self.ctx.cyclic_imports.contains(&path) {
+                self.cyclic_py.insert(py.clone());
+                &mut self.late_imports
+            } else {
+                &mut self.imports
+            };
+            into.entry(module_ref(&self.ctx, &module))
+                .or_default()
+                .insert(py.clone());
+            self.claim(&name, &py, e.span);
+            if !self.exports.contains(&py) {
+                self.exports.push(py);
+            }
+        }
+    }
+
+    /// ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` this module
+    /// declares (`scan_module`): `default` is that name, exported as `export { name }` would be
+    /// (no code; another compiled module imports it as `import X from`). Every other form (a
+    /// declaration, an expression, an imported or `let` name) is refused.
+    fn export_default(&mut self, e: &ExportDefaultDeclaration<'_>) {
+        let declared = self
+            .ctx
+            .modules
+            .get(&self.ctx.path)
+            .and_then(|me| me.default_of.clone());
+        let py = declared.and_then(|name| self.globals.get(&name).cloned());
+        let Some(py) = py else {
+            self.refuse(
+                e.span,
+                "export default of anything but a class, function or const this module declares",
+            );
+            return;
+        };
+        if !self.exports.contains(&py) {
+            self.exports.push(py);
         }
     }
 
@@ -11158,6 +13075,9 @@ impl<'s> Lowerer<'s> {
     /// initialised in declaration order at the start of `__init__` (after the base's, as JS does
     /// for a derived class), then the constructor body runs.
     fn class_decl(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
+        if self.refuse_decorators(c) {
+            return;
+        }
         let start = out.len();
         self.class_decl_body(c, out);
         let lines = out.split_off(start);
@@ -11173,6 +13093,43 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push(format!("_js_class_doc({py}, {})", py_str(doc)));
         }
+    }
+
+    /// ADLC B3 (#27), X6: every decorator of a class, in any position (the class, a method, a
+    /// getter or setter, a field, an `accessor`, a method or constructor parameter), is refused
+    /// before anything of the class is lowered, naming it (`@d`, `@d.e(1)`): none could run.
+    /// Answers whether one was found.
+    fn refuse_decorators(&mut self, c: &Class<'_>) -> bool {
+        let mut found: Vec<Span> = c.decorators.iter().map(|d| d.span).collect();
+        for element in &c.body.body {
+            match element {
+                ClassElement::MethodDefinition(m) => {
+                    found.extend(m.decorators.iter().map(|d| d.span));
+                    for param in &m.value.params.items {
+                        found.extend(param.decorators.iter().map(|d| d.span));
+                    }
+                    // oxc keeps a rest parameter's decorators on `params.rest`, not in `items`.
+                    if let Some(rest) = &m.value.params.rest {
+                        found.extend(rest.decorators.iter().map(|d| d.span));
+                    }
+                }
+                ClassElement::PropertyDefinition(p) => {
+                    found.extend(p.decorators.iter().map(|d| d.span));
+                }
+                ClassElement::AccessorProperty(p) => {
+                    found.extend(p.decorators.iter().map(|d| d.span));
+                }
+                ClassElement::StaticBlock(_) | ClassElement::TSIndexSignature(_) => {}
+            }
+        }
+        for span in &found {
+            let name = self.text(*span).trim().to_string();
+            self.refuse(
+                *span,
+                format!("decorator {name} (decorators are outside the subset)"),
+            );
+        }
+        !found.is_empty()
     }
 
     fn class_decl_body(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
@@ -11283,6 +13240,20 @@ impl<'s> Lowerer<'s> {
                     match m.kind {
                         // J103-U4: an Error subclass's constructor opens with `super(...)`.
                         MethodDefinitionKind::Constructor => {
+                            // ADLC B3 (#27, B3-X4): a parameter property (`public` / `private` /
+                            // `protected` / `readonly` / `override` on a constructor parameter)
+                            // makes an own field tsc and Node set; the subset does not, so refuse.
+                            if let Some(p) =
+                                m.value.params.items.iter().find(|p| {
+                                    p.accessibility.is_some() || p.readonly || p.r#override
+                                })
+                            {
+                                self.refuse(
+                                    p.span,
+                                    "constructor parameter property (public/private/protected/readonly) is outside the subset",
+                                );
+                                continue;
+                            }
                             constructor = Some(m);
                         }
                         MethodDefinitionKind::Method | MethodDefinitionKind::Get => {
@@ -11371,8 +13342,7 @@ impl<'s> Lowerer<'s> {
                 match constructor {
                     Some(ctor) => {
                         let names = self.params(&ctor.value.params);
-                        let mut locals: HashSet<String> =
-                            names.iter().map(|(src, _)| src.clone()).collect();
+                        let mut locals = self.param_locals(&ctor.value.params, &names);
                         let statements: &[Statement<'_>] = ctor
                             .value
                             .body
@@ -11387,25 +13357,43 @@ impl<'s> Lowerer<'s> {
             // J103-U4: an Error subclass's constructor: `super(...)` is its first statement, and
             // the only `super` (ES2022 order: the base constructor, then the class's fields, then
             // the rest of the body). `opening` is that statement, `body` the rest.
-            let (opening, body): (&[Statement<'_>], &[Statement<'_>]) = match constructor {
-                Some(ctor) if is_error => {
-                    if body.first().is_some_and(opens_with_super) {
-                        (&body[..1], &body[1..])
-                    } else {
-                        self.refuse(
+            // ADLC B3 (#27), R2.18: statements before `super(...)` (the prologue) may compute its
+            // arguments or throw (no instance then); they run first. Any that names `this`,
+            // `super`, `new.target` or `return`s is refused, as is a second or nested `super`.
+            let (prologue, opening, body): (&[Statement<'_>], &[Statement<'_>], &[Statement<'_>]) =
+                match constructor {
+                    Some(ctor) if is_error => {
+                        if let Some(at) = body.iter().position(opens_with_super) {
+                            let before = &body[..at];
+                            let bad = before.iter().any(|st| {
+                                let text = self.text(st.span());
+                                mentions(text, "this")
+                                    || mentions(text, "super")
+                                    || mentions(text, "return")
+                                    || text.replace(' ', "").contains("new.target")
+                            });
+                            if bad {
+                                self.refuse(
+                                ctor.span,
+                                "constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return",
+                            );
+                            }
+                            (before, &body[at..=at], &body[at + 1..])
+                        } else {
+                            self.refuse(
                             ctor.span,
                             "constructor in a class that extends Error whose first statement is not super(...)",
                         );
-                        (&[], body)
+                            (&[], &[], body)
+                        }
                     }
-                }
-                _ => (&[], body),
-            };
+                    _ => (&[], &[], body),
+                };
             // J103-U4: a `[[python_args]]` class's constructor passes its parameters to `super`
             // unchanged; Python's `__init__` takes any arguments, as `Exception`'s does.
             let forwards = match (constructor, &python_args) {
                 (Some(ctor), Some(_)) => {
-                    let ok = super_forwards(opening, &ctor.value.params);
+                    let ok = prologue.is_empty() && super_forwards(opening, &ctor.value.params);
                     if !ok && !opening.is_empty() {
                         self.refuse(
                             ctor.span,
@@ -11421,7 +13409,9 @@ impl<'s> Lowerer<'s> {
             // Extra constructor arguments are ignored in JS. G7-1 (J95-X): a parameter spelled `_`
             // (`constructor(_: number, b: number)`) takes the name they are caught in, so they go to
             // `*_js_extra`, as an arrow callback's do; `def __init__(self, _, b, *_)` would not import.
-            if params.iter().any(|(_, py)| py == "_") {
+            if params.iter().any(|(_, py)| py.starts_with('*')) {
+                // ADLC B3 (#27), R2.14: a rest parameter already catches the extra arguments.
+            } else if params.iter().any(|(_, py)| py == "_") {
                 signature.push("*_js_extra".to_string());
             } else {
                 signature.push("*_".to_string());
@@ -11476,6 +13466,7 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("    def __init__({}):", signature.join(", ")));
             }
             let owner = constructor.map_or(c.span.start, |ctor| ctor.span.start);
+            let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), is_error));
@@ -11486,8 +13477,10 @@ impl<'s> Lowerer<'s> {
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
-                    self.param_defaults(&ctor.value.params, 2, out);
+                    Self::rest_param_line(&ctor.value.params, 2, out);
+                    self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
+                    self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
                     self.block(opening, 2, out);
                     self.super_base = None;
@@ -11495,11 +13488,36 @@ impl<'s> Lowerer<'s> {
             }
             for field in &fields {
                 let key = property_key_name(&field.key).expect("checked by member_name");
+                // ADLC B3 (#27): an arrow (or object method) a field initializer holds is a nested
+                // `def` written inside `__init__`, just before the field's assignment: each
+                // instance gets its own function, which closes over `self` as a constructor-body
+                // arrow does.
+                let saved_pre = std::mem::take(&mut self.pre);
+                let saved_indent = std::mem::replace(&mut self.cur_indent, 2);
                 let value = match &field.value {
                     Some(init) => self.expr(init).code,
                     // ES2022 class fields: a declared field is an own property holding undefined.
                     None => "_JS_UNDEFINED".to_string(),
                 };
+                self.cur_indent = saved_indent;
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                // A field initializer does not see the constructor's parameters or locals, but
+                // Python's `__init__` scope does: a bare name both declare would read the
+                // constructor's, where JS reads the module's.
+                if let Some(init) = &field.value {
+                    let text = format!("{}\n{value}", pre.join("\n"));
+                    let shadowed = ctor_names
+                        .iter()
+                        .chain(params.iter().map(|(_, py)| py))
+                        .find(|name| reads_bare_name(&text, name));
+                    if let Some(name) = shadowed {
+                        let construct = format!(
+                            "class field initializer that reads `{name}`, also declared by the constructor"
+                        );
+                        self.refuse(init.span(), construct);
+                    }
+                }
+                out.extend(pre);
                 out.push(format!("        self.{key} = {value}"));
             }
             self.block(body, 2, out);
@@ -11537,7 +13555,7 @@ impl<'s> Lowerer<'s> {
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
             let names = self.params(&f.params);
-            let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+            let mut locals = self.param_locals(&f.params, &names);
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
@@ -11595,7 +13613,8 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
-            self.param_defaults(&f.params, 2, out);
+            Self::rest_param_line(&f.params, 2, out);
+            self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
             if !ends_in_exit(statements) {
@@ -11637,7 +13656,7 @@ impl<'s> Lowerer<'s> {
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
             let names = self.params(&f.params);
-            let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+            let mut locals = self.param_locals(&f.params, &names);
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
@@ -11646,7 +13665,8 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push("    @staticmethod".to_string());
             out.push(format!("    def {key}({}):", join_params(&names)));
-            self.param_defaults(&f.params, 2, out);
+            Self::rest_param_line(&f.params, 2, out);
+            self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
             if !ends_in_exit(statements) {
@@ -11693,6 +13713,15 @@ impl<'s> Lowerer<'s> {
             || METHODS.iter().any(|(m, ..)| *m == name)
             || match &self.ctx.read_methods {
                 // J103-U5 (row 4): scoped to the classes that can reach this module by import.
+                Some(names) => names.contains(name),
+                None => self.ctx.class_methods.contains(name),
+            }
+    }
+
+    /// Whether a compiled or adapter class defines `name` as a method.
+    fn is_class_method_name(&self, name: &str) -> bool {
+        self.imported_methods.contains(name)
+            || match &self.ctx.read_methods {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }
@@ -11765,7 +13794,9 @@ impl<'s> Lowerer<'s> {
             };
             return self.refuse(a.span, construct);
         }
-        if self.in_callback > 0 || self.scopes.is_empty() {
+        // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
+        // the binding (`module_init`).
+        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -11775,6 +13806,34 @@ impl<'s> Lowerer<'s> {
         let returns = self.nested_def_with(&name, a, indent, &mut lines, true);
         self.pre.extend(lines);
         // J103-U3: what its calls return, for the `.map` it is the callback of.
+        Py {
+            returns: returns.map(Box::new),
+            ..Py::atom(name)
+        }
+    }
+
+    /// ADLC B3 (#27), R2.7: an object-literal method shorthand (checked by `object`) as the nested
+    /// `def` an arrow used as a value is.
+    fn hoisted_method(&mut self, f: &Function<'_>) -> Py {
+        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+            return self.refuse(
+                f.span,
+                "object method inside a callback or outside a function",
+            );
+        }
+        let body = f.body.as_ref().expect("checked by `object`");
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        let name = format!("_js_fn{}", self.tmp);
+        self.tmp += 1;
+        let mut lines = Vec::new();
+        let indent = self.cur_indent;
+        let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
+        self.pre.extend(lines);
         Py {
             returns: returns.map(Box::new),
             ..Py::atom(name)
@@ -11804,51 +13863,85 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
         loose: bool,
     ) -> Option<Fact> {
+        let body = match &a.body {
+            ArrowFunctionBody::FunctionBody(body) => ClosureBody::Block(body),
+            other => ClosureBody::Expr(
+                other
+                    .as_expression()
+                    .expect("an arrow body is a block or an expression"),
+            ),
+        };
+        let closure = Closure {
+            span: a.span,
+            is_async: a.r#async,
+            params: &a.params,
+            body,
+        };
+        self.nested_def_closure(name, &closure, indent, out, loose)
+    }
+
+    /// ADLC B3 (#27), R2.7: the shared body of `nested_def_with` (an arrow) and an object-literal
+    /// method shorthand, which lowers as the arrow `name: (params) => { body }` would.
+    fn nested_def_closure(
+        &mut self,
+        name: &str,
+        a: &Closure<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+        loose: bool,
+    ) -> Option<Fact> {
         // J103-UM2: an async arrow is an `async def` only in a kept function.
         // J103-UM3: or as a host callback, or held in a const for one.
         let host = std::mem::take(&mut self.host_async);
-        if a.r#async && !self.in_kept() && !host {
+        if a.is_async && !self.in_kept() && !host {
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
             return None;
         }
-        if self.breaks.contains(&BreakTarget::Loop) {
-            self.refuse(a.span, "function defined inside a loop");
-            return None;
-        }
-        let mut names = self.params(&a.params);
+        let in_loop = self.breaks.contains(&BreakTarget::Loop);
+        let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
-                if !py.ends_with("=_JS_UNDEFINED") {
+                if !py.ends_with("=_JS_UNDEFINED") && !py.starts_with('*') {
                     py.push_str("=_JS_UNDEFINED");
                 }
             }
         }
-        let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
-        if let ArrowFunctionBody::FunctionBody(body) = &a.body {
+        let mut locals = self.param_locals(a.params, &names);
+        if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
             self.collect_block(&body.statements, &mut stack, &mut locals);
         }
         self.push_scope(locals, a.span.start);
+        self.def_frames.push(DefFrame {
+            scope: self.scopes.len() - 1,
+            catches: self.catch_params.len(),
+            reads: BTreeSet::new(),
+            assigns: BTreeSet::new(),
+            catch_read: false,
+        });
+        // ADLC B3 (#27), R2.9: its own loops are its own.
+        let saved_loops = std::mem::take(&mut self.loops);
         self.rets.push(None);
         self.ret_facts.push((self.rets.len(), None));
         // J103-UM2: an async arrow's body is a kept body that runs work at once, with its own
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
         let saved_unconsumed = std::mem::take(&mut self.unconsumed);
-        if a.r#async {
+        if a.is_async {
             self.async_fn = Some((AsyncMode::Kept, self.rets.len(), self.lambda_caps.len(), 0));
             self.async_concurrent = true;
         }
-        self.bind_params(&a.params, &[]);
+        self.bind_params(a.params, &[]);
         self.defs.push((self.scopes.len() - 1, BTreeSet::new()));
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
-        self.param_defaults(&a.params, indent + 1, &mut body_out);
-        self.hoist_params(&a.params, indent + 1, &mut body_out);
+        Self::rest_param_line(a.params, indent + 1, &mut body_out);
+        self.param_defaults(a.params, &names, indent + 1, &mut body_out);
+        self.hoist_params(a.params, indent + 1, &mut body_out);
         match &a.body {
-            ArrowFunctionBody::FunctionBody(body) => {
+            ClosureBody::Block(body) => {
                 self.block(&body.statements, indent + 1, &mut body_out);
                 if !ends_in_exit(&body.statements) {
                     body_out.push(format!("{}return _JS_UNDEFINED", pad(indent + 1)));
@@ -11858,16 +13951,17 @@ impl<'s> Lowerer<'s> {
                     });
                 }
             }
-            other => {
-                let expr = other
-                    .as_expression()
-                    .expect("an arrow body is a block or an expression");
+            ClosureBody::Expr(expr) => {
+                // A `def` the expression needs (a callback with a pattern parameter, an arrow
+                // value) is written inside this one, where the names it reads are bound.
+                let mark = self.pre.len();
                 let value = self.expr(expr);
+                body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
             }
         }
-        if a.r#async {
+        if a.is_async {
             self.unobserved_at_end();
         }
         self.unconsumed = saved_unconsumed;
@@ -11879,14 +13973,30 @@ impl<'s> Lowerer<'s> {
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         self.rets.pop();
         self.pop_scope();
+        self.loops = saved_loops;
+        let frame = self.def_frames.pop().expect("pushed above");
+        let binds = if in_loop {
+            self.loop_binds(a.span, &frame)
+        } else {
+            Vec::new()
+        };
         let params = join_params(&names);
-        // Use the reserved prefix so a source parameter named `_` cannot collide.
-        let signature = if params.is_empty() {
+        // Use the reserved prefix so a source parameter named `_` cannot collide. ADLC B3 (#27),
+        // R2.14: a rest parameter (`*name`) is the catch-all itself; the loop bindings follow it
+        // as keyword-only parameters, as they follow `*_js_extra`.
+        let mut signature = if names.iter().any(|(_, py)| py.starts_with('*')) {
+            params
+        } else if params.is_empty() {
             "*_js_extra".to_string()
         } else {
             format!("{params}, *_js_extra")
         };
-        let def = if a.r#async { "async def" } else { "def" };
+        // ADLC B3 (#27), R2.9: after `*_js_extra`, keyword-only, so no argument reaches them.
+        for bind in &binds {
+            signature.push_str(", ");
+            signature.push_str(bind);
+        }
+        let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
             let names: Vec<String> = nonlocals.iter().map(|n| py_name(n, false, false)).collect();
@@ -11894,6 +14004,52 @@ impl<'s> Lowerer<'s> {
         }
         out.extend(body_out);
         returns.filter(|f| !f.top)
+    }
+
+    /// ADLC B3 (#27), R2.9: a function defined inside a loop is refused with its reason.
+    fn refuse_loop_def(&mut self, span: Span, why: &str) {
+        let construct = format!("function defined inside a loop: {why}");
+        self.refuse(span, construct);
+    }
+
+    /// ADLC B3 (#27), R2.9: the keyword-only defaults (`id=id`) a function defined inside a loop
+    /// binds, one per loop-scoped binding it reads. A Python `def` closes over a variable, shared
+    /// by every iteration; JS closes over the iteration's own binding, which a `const` (or a `let`
+    /// nothing assigns) holds unchanged from its declaration to the end of the iteration, so the
+    /// value at `def` time is the value the closure reads. What cannot be that is refused.
+    fn loop_binds(&mut self, span: Span, frame: &DefFrame) -> Vec<String> {
+        let mut binds = Vec::new();
+        if frame.catch_read {
+            self.refuse_loop_def(span, "it reads a catch binding");
+        }
+        // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
+        for name in frame.reads.union(&frame.assigns) {
+            let Some(decl) = self
+                .loops
+                .iter()
+                .find_map(|l| l.decls.get(name.as_str()))
+                .cloned()
+            else {
+                continue;
+            };
+            if frame.assigns.contains(name) {
+                self.refuse_loop_def(span, &format!("it assigns `{name}`, declared in the loop"));
+            } else if decl.head {
+                let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
+                self.refuse_loop_def(span, &why);
+            } else if decl.end > span.start {
+                let why = format!("it reads `{name}` before its declaration is complete");
+                self.refuse_loop_def(span, &why);
+            }
+            for l in &mut self.loops {
+                if l.decls.contains_key(name.as_str()) {
+                    l.captures.push((name.clone(), span));
+                }
+            }
+            let py = py_name(name, false, false);
+            binds.push(format!("{py}={py}"));
+        }
+        binds
     }
 
     /// An assignment target that is a name: it must be a local (a module-level binding is a
@@ -11913,10 +14069,26 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
+        if self
+            .scope_const
+            .get(index)
+            .is_some_and(|c| c.contains(name))
+        {
+            return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
+        self.check_block_capture(name, index, span);
         if let Some((start, nonlocals)) = self.defs.last_mut()
             && index < *start
         {
             nonlocals.insert(name.to_string());
+        }
+        for frame in &mut self.def_frames {
+            if index < frame.scope {
+                frame.assigns.insert(name.to_string());
+            }
+        }
+        for frame in &mut self.loops {
+            frame.assigned.insert(name.to_string());
         }
         // J87: an assignment rebinds the name, so its UTF-16 view may not be hoisted; a compound
         // assignment reads the target first, so it carries the binding's facts.
@@ -11953,21 +14125,25 @@ impl<'s> Lowerer<'s> {
     fn array_pattern_decl(
         &mut self,
         a: &ArrayPattern<'_>,
-        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
         span: Span,
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let Some(init) = init else {
-            self.refuse(span, "destructuring declaration without initializer");
-            return;
+        let init = match source {
+            PatternSource::Init(Some(init)) => Some(init),
+            PatternSource::Init(None) => {
+                self.refuse(span, "destructuring declaration without initializer");
+                return;
+            }
+            PatternSource::Param(..) => None,
         };
         if a.rest.is_some() {
             self.refuse(a.span, "destructuring rest element");
             return;
         }
         // J103-U5: each element of a declared tuple is declared its element type.
-        if let Some(tuple) = self.decl_of(init).tuple {
+        if let Some(tuple) = init.and_then(|init| self.decl_of(init).tuple) {
             for (element, decl) in a.elements.iter().zip(tuple) {
                 if let Some(BindingPattern::BindingIdentifier(id)) = element {
                     self.declare_decl(id.name.as_str(), decl);
@@ -11991,7 +14167,6 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, "destructuring that binds nothing");
             return;
         }
-        let value = self.expr(init);
         let sources: Vec<Option<&str>> = a
             .elements
             .iter()
@@ -12000,7 +14175,24 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             })
             .collect();
-        let line = self.destructured(&names, &sources, value);
+        let line = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                self.destructured(&names, &sources, value)
+            }
+            (None, PatternSource::Param(temp, after_object)) => {
+                for source in sources.iter().flatten() {
+                    self.bind(source, Fact::default());
+                }
+                format!(
+                    "{} = _js_destructure_param({temp}, {}, {})",
+                    unpack_target(&names),
+                    names.len(),
+                    if after_object { "True" } else { "False" }
+                )
+            }
+            (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
+        };
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -12038,37 +14230,96 @@ impl<'s> Lowerer<'s> {
     fn object_pattern_decl(
         &mut self,
         o: &ObjectPattern<'_>,
-        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
         span: Span,
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let Some(init) = init else {
-            self.refuse(span, "destructuring declaration without initializer");
-            return;
+        let init = match source {
+            PatternSource::Init(Some(init)) => Some(init),
+            PatternSource::Init(None) => {
+                self.refuse(span, "destructuring declaration without initializer");
+                return;
+            }
+            PatternSource::Param(..) => None,
         };
-        if o.rest.is_some() || o.properties.is_empty() {
+        // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
+        let rest = match &o.rest {
+            None => None,
+            Some(r) => match &r.argument {
+                BindingPattern::BindingIdentifier(id) => Some(id),
+                other => {
+                    self.refuse(other.span(), "object destructuring rest that is not a name");
+                    return;
+                }
+            },
+        };
+        if rest.is_none() && o.properties.is_empty() {
             self.refuse(
                 o.span,
                 "object destructuring with a rest element or nothing to bind",
             );
             return;
         }
-        let value = self.expr(init);
-        let source = if value.pure {
-            value.code
-        } else {
-            let tmp = format!("_js_obj{}", self.tmp);
-            self.tmp += 1;
-            out.push(format!("{}{tmp} = {}", pad(indent), value.code));
-            tmp
+        let source = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                if value.pure {
+                    value.code
+                } else {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    out.push(format!("{}{tmp} = {}", pad(indent), value.code));
+                    tmp
+                }
+            }
+            (None, PatternSource::Param(temp, _)) => {
+                // ADLC B3 (#27), R2.13: `undefined` / `null` is V8's TypeError worded with the
+                // value (not the source) and the first property; with a default on that property
+                // V8 words it as a property read, which `_js_get` raises.
+                let first = o.properties.first();
+                if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+                    let key = first
+                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .map_or_else(|| "None".to_string(), |k| py_str(&k));
+                    out.push(format!(
+                        "{}_js_destructure_param_guard({temp}, {key})",
+                        pad(indent)
+                    ));
+                }
+                temp.to_string()
+            }
+            (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
+        if let (Some(init), true) = (init, rest.is_some()) {
+            // `null` / `undefined` is a TypeError worded with the source text and the first
+            // property, which V8 words differently when that property has a default (the read
+            // `_js_get` raises as JS does).
+            let first = o.properties.first();
+            let defaulted =
+                first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_)));
+            if !defaulted {
+                let key = first
+                    .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                    .map_or_else(|| "None".to_string(), |k| py_str(&k));
+                let text =
+                    printable_source(init).map_or_else(|| "None".to_string(), |t| py_str(&t));
+                out.push(format!(
+                    "{}_js_destructure_guard({source}, {text}, {key})",
+                    pad(indent)
+                ));
+            }
+        }
         for property in &o.properties {
-            let (Some(key), false, BindingPattern::BindingIdentifier(id)) = (
-                property_key_name(&property.key),
-                property.computed,
-                &property.value,
-            ) else {
+            // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
+            // when the property reads `undefined` (not `null`), as JS's destructuring does.
+            let (target, default) = match &property.value {
+                BindingPattern::AssignmentPattern(a) => (&a.left, Some(&a.right)),
+                other => (other, None),
+            };
+            let (Some(key), false, BindingPattern::BindingIdentifier(id)) =
+                (property_key_name(&property.key), property.computed, target)
+            else {
                 self.refuse(property.span, "nested, computed or defaulted destructuring");
                 continue;
             };
@@ -12077,13 +14328,48 @@ impl<'s> Lowerer<'s> {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
-            self.bind(id.name.as_str(), Fact::default());
+            let target = py_name(id.name.as_str(), false, false);
             out.push(format!(
-                "{}{} = _js_get({source}, {})",
+                "{}{target} = _js_get({source}, {})",
                 pad(indent),
-                py_name(id.name.as_str(), false, false),
                 py_str(&key)
             ));
+            if let Some(default) = default {
+                let names_rest = rest
+                    .is_some_and(|r| word_count(self.text(default.span()), r.name.as_str()) > 0);
+                if names_rest || word_count(self.text(default.span()), id.name.as_str()) > 0 {
+                    // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
+                    self.refuse(
+                        property.span,
+                        "destructuring default that names its own binding",
+                    );
+                    continue;
+                }
+                let value = self.expr(default);
+                out.push(format!("{}if {target} is _JS_UNDEFINED:", pad(indent)));
+                out.push(format!("{}{target} = {}", pad(indent + 1), value.code));
+            }
+            self.bind(id.name.as_str(), Fact::default());
+        }
+        if let Some(id) = rest {
+            let mut taken = Vec::new();
+            for property in &o.properties {
+                match property_key_name(&property.key) {
+                    Some(key) if !property.computed => taken.push(py_str(&key)),
+                    _ => return,
+                }
+            }
+            let tuple = match taken.as_slice() {
+                [] => "()".to_string(),
+                [one] => format!("({one},)"),
+                many => format!("({})", many.join(", ")),
+            };
+            let target = py_name(id.name.as_str(), false, false);
+            out.push(format!(
+                "{}{target} = _js_object_rest({source}, {tuple})",
+                pad(indent)
+            ));
+            self.bind(id.name.as_str(), Fact::default());
         }
     }
 
@@ -12147,6 +14433,34 @@ impl<'s> Lowerer<'s> {
                 ..Py::atom(tmp)
             }
         };
+        // ADLC B3 (#27), R2.15: a `let`/`const` written directly under a case (no braces) is bound
+        // for the whole switch body, uninitialized (a ReferenceError to read) until its case runs;
+        // Python would raise `UnboundLocalError`. One that another clause mentions is refused; one
+        // only its own clause mentions cannot be observed, so it lowers as a plain local.
+        for (at, case) in sw.cases.iter().enumerate() {
+            for stmt in &case.consequent {
+                let Statement::VariableDeclaration(v) = stmt else {
+                    continue;
+                };
+                if v.kind == VariableDeclarationKind::Var {
+                    continue;
+                }
+                let mut names = Vec::new();
+                for d in &v.declarations {
+                    binding_names(&d.id, &mut names);
+                }
+                let shared = names.iter().any(|name| {
+                    sw.cases
+                        .iter()
+                        .enumerate()
+                        .any(|(other, c)| other != at && word_count(self.text(c.span), name) > 0)
+                });
+                if shared {
+                    self.refuse(v.span, "declaration shared by the clauses of a switch");
+                    return;
+                }
+            }
+        }
         let mut pending: Vec<&Expression<'_>> = Vec::new();
         let mut first = true;
         let count = sw.cases.len();
@@ -12161,10 +14475,10 @@ impl<'s> Lowerer<'s> {
                 }
                 if first {
                     // A switch with only a default: its body runs unconditionally.
-                    self.case_body(&case.consequent, case.span, indent, out);
+                    self.case_body(&case.consequent, case.span, true, indent, out);
                 } else {
                     out.push(format!("{p}else:"));
-                    self.case_body(&case.consequent, case.span, indent + 1, out);
+                    self.case_body(&case.consequent, case.span, true, indent + 1, out);
                 }
                 return;
             };
@@ -12186,20 +14500,47 @@ impl<'s> Lowerer<'s> {
             let keyword = if first { "if" } else { "elif" };
             first = false;
             out.push(format!("{p}{keyword} {}:", tests.join(" or ")));
-            self.case_body(&case.consequent, case.span, indent + 1, out);
+            self.case_body(
+                &case.consequent,
+                case.span,
+                index + 1 == count,
+                indent + 1,
+                out,
+            );
         }
     }
 
+    /// One case's body. ADLC B3 (#27), R2.15: it ends in an unlabelled `break` (dropped) or an
+    /// exit; or is one block statement whose own statements do (lowered in the block's scope, the
+    /// trailing `break` dropped); or is the `last` clause, which running off the end leaves the
+    /// switch as `break` does. A non-last clause that falls through stays refused.
     fn case_body(
         &mut self,
         body: &[Statement<'_>],
         span: Span,
+        last: bool,
         indent: usize,
         out: &mut Vec<String>,
     ) {
         let statements = match body.last() {
             Some(Statement::BreakStatement(b)) if b.label.is_none() => &body[..body.len() - 1],
-            _ if ends_in_exit(body) => body,
+            // An unlabelled `continue` leaves the case for the enclosing loop's next turn.
+            Some(Statement::ContinueStatement(c)) if c.label.is_none() => body,
+            Some(Statement::BlockStatement(b)) if body.len() == 1 && block_leaves_case(&b.body) => {
+                self.breaks.push(BreakTarget::Switch);
+                let start = out.len();
+                let inner = match b.body.last() {
+                    Some(Statement::BreakStatement(_)) => &b.body[..b.body.len() - 1],
+                    _ => &b.body[..],
+                };
+                self.block(inner, indent, out);
+                if out.len() == start {
+                    out.push(format!("{}pass", pad(indent)));
+                }
+                self.breaks.pop();
+                return;
+            }
+            _ if last || ends_in_exit(body) => body,
             _ => {
                 self.refuse(span, "switch case that falls through");
                 return;
@@ -12223,6 +14564,24 @@ fn unpack_target(names: &[String]) -> String {
         format!("[{}]", names[0])
     } else {
         names.join(", ")
+    }
+}
+
+/// ADLC B3 (#27), R2.12: the text V8 prints for a destructured source in its TypeError: a name,
+/// `null`, or a chain of `.name` reads of one (a type assertion `!` is erased). Anything else
+/// (a call prints `f(...)`, an index `x[0]`, an operator its own form) is not modelled.
+fn printable_source(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        Expression::StaticMemberExpression(m) if !m.optional => Some(format!(
+            "{}.{}",
+            printable_source(&m.object)?,
+            m.property.name
+        )),
+        Expression::TSNonNullExpression(n) => printable_source(&n.expression),
+        Expression::ParenthesizedExpression(p) => printable_source(&p.expression),
+        _ => None,
     }
 }
 
@@ -12254,6 +14613,7 @@ pub fn class_keys(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
     adapters: &AdapterTable,
 ) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -12262,14 +14622,21 @@ pub fn class_keys(
             let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
                 continue;
             };
-            let Some(target) = resolve_specifier(path, spec) else {
+            let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
+            else {
                 continue;
             };
             for specifier in specifiers {
-                let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier else {
-                    continue;
+                // ADLC B3 (#27): a default import is the class the module declares under its name.
+                let (imported, local) = match specifier {
+                    ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                        (s.imported.name().to_string(), s.local.name.as_str())
+                    }
+                    ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                        ("default".to_string(), d.local.name.as_str())
+                    }
+                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
                 };
-                let imported = s.imported.name().to_string();
                 let is_class = match modules.get(&target) {
                     Some(m) => m.names.get(&imported).is_some_and(|(_, c)| *c),
                     None => adapters.import(&target, &imported).is_some_and(|a| {
@@ -12280,7 +14647,14 @@ pub fn class_keys(
                     }),
                 };
                 if is_class {
-                    out.insert(s.local.name.to_string(), format!("{target}#{imported}"));
+                    // ADLC B3 (#27): a class is keyed by the module that declares it, through
+                    // any chain of re-exports.
+                    let (at, name) = origin_of(modules, &target, &imported);
+                    let declared = modules
+                        .get(&at)
+                        .map_or(name.as_str(), |m| m.declared(&name))
+                        .to_string();
+                    out.insert(local.to_string(), format!("{at}#{declared}"));
                 }
             }
             continue;
@@ -12315,6 +14689,7 @@ pub fn fn_decls(
             && let Some(id) = &f.id
             && !f.r#async
             && !f.generator
+            && f.body.is_some()
             && let Some(ret) = &f.return_type
         {
             let d = types::decl_ty(&ret.type_annotation, decls, classes, infos);
@@ -12332,6 +14707,7 @@ pub fn imported_modules(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
 ) -> HashSet<String> {
     let mut out = HashSet::new();
     for stmt in &program.body {
@@ -12342,7 +14718,7 @@ pub fn imported_modules(
             _ => continue,
         };
         if let Some(spec) = source.value.as_str()
-            && let Some(target) = resolve_specifier(path, spec)
+            && let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
@@ -12355,6 +14731,7 @@ pub fn compiled_imports(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
 ) -> HashSet<String> {
     let mut out = HashSet::new();
     for stmt in &program.body {
@@ -12364,7 +14741,21 @@ pub fn compiled_imports(
             && e.specifiers.iter().any(|s| !s.export_kind.is_type())
         {
             if let Some(spec) = e.source.value.as_str()
-                && let Some(target) = resolve_specifier(path, spec)
+                && let Some(target) =
+                    resolve_module(path, spec, packages, &|m| modules.contains_key(m))
+                && modules.contains_key(&target)
+            {
+                out.insert(target);
+            }
+            continue;
+        }
+        // ADLC B3 (#27): so does `export * from` (its names are imported where they are written).
+        if let Statement::ExportAllDeclaration(e) = stmt
+            && !e.export_kind.is_type()
+        {
+            if let Some(spec) = e.source.value.as_str()
+                && let Some(target) =
+                    resolve_module(path, spec, packages, &|m| modules.contains_key(m))
                 && modules.contains_key(&target)
             {
                 out.insert(target);
@@ -12387,7 +14778,7 @@ pub fn compiled_imports(
             continue;
         }
         if let Some(spec) = i.source.value.as_str()
-            && let Some(target) = resolve_specifier(path, spec)
+            && let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
@@ -12396,13 +14787,96 @@ pub fn compiled_imports(
     out
 }
 
-pub fn resolve_specifier(importer: &str, spec: &str) -> Option<String> {
+/// ADLC B3 (#27, owner ruling 2026-12-18): a package the call maps opt-in (`--package`), so a
+/// bare specifier (`exsorted/base`) names modules of the call. Its modules' paths, as printed,
+/// start `<name>/` (the CLI spells them so), and they compile to the Python package `<name>`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Package {
+    /// The bare specifier's first segment (`exsorted`).
+    pub name: String,
+    /// Its export map as the package declares it: subpath (`base`) -> path below the package
+    /// (`sorted/base`). Empty: every subpath is its path below the package. Not empty: only the
+    /// subpaths listed import (Node refuses any other), each the longest listed prefix.
+    pub exports: Vec<(String, String)>,
+}
+
+/// ADLC B3 (#27): a bare specifier through the mapped packages: `name` is `<name>` (its
+/// `index.ts`), `name/sub` the path the export map gives `sub` (or `<name>/sub` with no map).
+/// An unmapped package, or a subpath its map does not list, resolves to nothing (refused).
+fn resolve_package(spec: &str, packages: &[Package]) -> Option<String> {
+    let (name, sub) = match spec.split_once('/') {
+        Some((name, sub)) => (name, Some(sub)),
+        None => (spec, None),
+    };
+    let package = packages.iter().find(|p| p.name == name)?;
+    let Some(sub) = sub else {
+        return Some(name.to_string());
+    };
+    if sub.split('/').any(|piece| matches!(piece, "" | "." | "..")) {
+        return None;
+    }
+    if package.exports.is_empty() {
+        return Some(format!("{name}/{sub}"));
+    }
+    package
+        .exports
+        .iter()
+        .filter(|(key, _)| sub == key || sub.starts_with(&format!("{key}/")))
+        .max_by_key(|(key, _)| key.len())
+        .map(|(key, target)| {
+            let rest = &sub[key.len()..];
+            let target = target.trim_matches('/');
+            if target.is_empty() {
+                format!("{name}{rest}")
+            } else {
+                format!("{name}/{target}{rest}")
+            }
+        })
+}
+
+/// ADLC B3 (#27): `resolve_specifier`, then, where that names no module of the call, TypeScript's
+/// extensionless lookup among the modules of the call only (`known`), in its order: `<path>.ts`,
+/// then `<path>/index.ts`. A path matching no compiled module stays as `resolve_specifier` gives
+/// it, so the import is refused as before; nothing outside the call is ever probed.
+pub fn resolve_module(
+    importer: &str,
+    spec: &str,
+    packages: &[Package],
+    known: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let joined = resolve_specifier(importer, spec, packages)?;
+    if known(&joined) || spec.starts_with("node:") || joined.ends_with(".ts") {
+        return Some(joined);
+    }
+    [format!("{joined}.ts"), format!("{joined}/index.ts")]
+        .into_iter()
+        .find(|candidate| known(candidate))
+        .or(Some(joined))
+}
+
+/// The relative module an import of compiled `target` names from the module `ctx` lowers:
+/// `.<stem>` in the flat layout; ADLC B3 (#27) in the package layout, up from this module's
+/// package to the one both share, then down to the target (`from ....utils.assertion import`,
+/// `from . import` for this package's own `__init__`).
+fn module_ref(ctx: &ModuleCtx, target: &ModuleExports) -> String {
+    let (Some(from), Some(to)) = (&ctx.package, &target.dotted) else {
+        return format!(".{}", target.py_module);
+    };
+    let common = from.iter().zip(to).take_while(|(a, b)| a == b).count();
+    format!(
+        "{}{}",
+        ".".repeat(1 + from.len() - common),
+        to[common..].join(".")
+    )
+}
+
+pub fn resolve_specifier(importer: &str, spec: &str, packages: &[Package]) -> Option<String> {
     // J87-3: a Node builtin (`node:fs`) is its own key in the adapter table.
     if spec.starts_with("node:") {
         return Some(spec.to_string());
     }
     if !(spec.starts_with("./") || spec.starts_with("../")) {
-        return None;
+        return resolve_package(spec, packages);
     }
     let mut parts: Vec<&str> = importer.split('/').collect();
     parts.pop();
@@ -12874,6 +15348,218 @@ pub fn promise_params(
 /// What a module offers the others of its call: its exports, the method names its EXPORTED
 /// classes declare (they reach every module of the call), and the method names its other classes
 /// declare (J89-5a: they dispatch in this module only, as an `ImportedClass` adapter's do).
+/// ADLC B3 (#27): close every module's export table over its re-exports, as ECMAScript's
+/// `GetExportedNames` does, among the compiled modules of the call: `export { a } from './m'`
+/// exports what `m` exports as `a`, and `export * from './m'` every name `m` exports but
+/// `default` and the names the module exports itself (declared, or named by a re-export). A name
+/// two `export *` provide from different declaring modules is ambiguous, exported by neither (an
+/// import of it is refused, as TypeScript refuses it). Types follow the same rules
+/// (`type_names`). Repeated until nothing changes, so chains and cycles of `export *` settle.
+/// A source that is not a compiled module of the call adds nothing (its lowering refuses it).
+pub fn close_re_exports(
+    modules: &mut HashMap<String, ModuleExports>,
+    programs: &[(&str, &Program<'_>)],
+    packages: &[Package],
+) {
+    // Per module: (source module, Some(named) | None for `export *`), in source order.
+    type ReExport = (String, Option<Vec<(String, String)>>);
+    let mut decls: Vec<(String, Vec<ReExport>)> = Vec::new();
+    for (path, program) in programs {
+        let mut list = Vec::new();
+        for stmt in &program.body {
+            let (spec, names) = match stmt {
+                Statement::ExportFromDeclaration(e) if !e.export_kind.is_type() => (
+                    e.source.value.as_str(),
+                    Some(
+                        e.specifiers
+                            .iter()
+                            .filter(|s| !s.export_kind.is_type())
+                            .map(|s| (s.local.name().to_string(), s.exported.name().to_string()))
+                            .collect::<Vec<_>>(),
+                    ),
+                ),
+                Statement::ExportAllDeclaration(e)
+                    if !e.export_kind.is_type() && e.exported.is_none() =>
+                {
+                    (e.source.value.as_str(), None)
+                }
+                _ => continue,
+            };
+            let Some(spec) = spec else { continue };
+            if let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
+                && modules.contains_key(&target)
+                && target != *path
+            {
+                list.push((target, names));
+            }
+        }
+        decls.push((path.to_string(), list));
+    }
+    // The names each module declares and exports itself: never replaced by a re-export.
+    let own: HashMap<String, HashSet<String>> = modules
+        .iter()
+        .map(|(path, m)| {
+            let mut names: HashSet<String> = m.names.keys().cloned().collect();
+            names.extend(m.type_names.iter().cloned());
+            (path.clone(), names)
+        })
+        .collect();
+    let mut ambiguous: HashMap<String, HashSet<String>> = HashMap::new();
+    loop {
+        let mut grew = false;
+        for (path, list) in &decls {
+            // Explicit re-exports first: `export *` never replaces one.
+            let mut ordered: Vec<&ReExport> = list.iter().filter(|d| d.1.is_some()).collect();
+            ordered.extend(list.iter().filter(|d| d.1.is_none()));
+            for (source, named) in ordered {
+                let from = modules[source].clone();
+                let star = named.is_none();
+                // (the name in `source`, the name this module exports it as)
+                let values: Vec<(String, String)> = match named {
+                    Some(names) => names.clone(),
+                    None => from.names.keys().map(|k| (k.clone(), k.clone())).collect(),
+                };
+                let types: Vec<(String, String)> = match named {
+                    Some(names) => names
+                        .iter()
+                        .filter(|(local, _)| from.type_names.contains(local))
+                        .cloned()
+                        .collect(),
+                    None => from
+                        .type_names
+                        .iter()
+                        .map(|k| (k.clone(), k.clone()))
+                        .collect(),
+                };
+                let module = modules.get_mut(path).expect("a module of the call");
+                for (local, name) in values {
+                    if (star && local == "default") || own[path].contains(&name) {
+                        continue;
+                    }
+                    let Some(entry) = from.names.get(&local).cloned() else {
+                        continue;
+                    };
+                    let (origin, origin_name) = match from.re_exports.get(&local) {
+                        Some((_, o, _)) => (
+                            o.clone(),
+                            from.re_names
+                                .get(&local)
+                                .map_or_else(|| local.clone(), |(_, at)| at.clone()),
+                        ),
+                        None => (source.clone(), local.clone()),
+                    };
+                    let names_here = (local.clone(), origin_name.clone());
+                    // An explicit re-export settles a name `export *` left ambiguous.
+                    let lost = star && ambiguous.get(path).is_some_and(|a| a.contains(&name));
+                    let same = |module: &ModuleExports, seen: &String| {
+                        *seen == origin
+                            && module
+                                .re_names
+                                .get(&name)
+                                .is_some_and(|(_, at)| *at == origin_name)
+                    };
+                    match module.re_exports.get(&name) {
+                        _ if lost => {}
+                        Some((_, seen, was_star)) if same(module, seen) && (star || !*was_star) => {
+                        }
+                        Some((_, _, true)) if !star => {
+                            module.names.insert(name.clone(), entry);
+                            module.generators.remove(&name);
+                            module.asyncs.remove(&name);
+                            if from.generators.contains(&local) {
+                                module.generators.insert(name.clone());
+                            }
+                            if from.asyncs.contains(&local) {
+                                module.asyncs.insert(name.clone());
+                            }
+                            module.re_names.insert(name.clone(), names_here);
+                            module
+                                .re_exports
+                                .insert(name, (source.clone(), origin, false));
+                            grew = true;
+                        }
+                        Some((_, _, true)) if star => {
+                            // Two `export *` of different bindings: ambiguous, exported by neither.
+                            module.re_exports.remove(&name);
+                            module.re_names.remove(&name);
+                            module.names.remove(&name);
+                            ambiguous
+                                .entry(path.clone())
+                                .or_default()
+                                .insert(name.clone());
+                            grew = true;
+                        }
+                        Some(_) => {}
+                        None => {
+                            if !star && let Some(a) = ambiguous.get_mut(path) {
+                                a.remove(&name);
+                            }
+                            module.names.insert(name.clone(), entry);
+                            if from.generators.contains(&local) {
+                                module.generators.insert(name.clone());
+                            }
+                            if from.asyncs.contains(&local) {
+                                module.asyncs.insert(name.clone());
+                            }
+                            module.re_names.insert(name.clone(), names_here);
+                            module
+                                .re_exports
+                                .insert(name, (source.clone(), origin, star));
+                            grew = true;
+                        }
+                    }
+                }
+                for (local, name) in types {
+                    if own[path].contains(&name) || module.type_names.contains(&name) {
+                        continue;
+                    }
+                    module.type_names.insert(name.clone());
+                    if let Some(fields) = from.type_fields.get(&local) {
+                        module.type_fields.insert(name, fields.clone());
+                    }
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+}
+
+/// ADLC B3 (#27): the type aliases and interfaces `program` exports, declared exported or named
+/// by a local `export { T }` / `export type { T }`. A value of the same name is not a type here.
+pub fn exported_type_names(program: &Program<'_>) -> HashSet<String> {
+    let mut declared = HashSet::new();
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let (decl, exported) = match stmt {
+            Statement::ExportDeclaration(e) => (Some(&e.declaration), true),
+            _ => (stmt.as_declaration(), false),
+        };
+        let name = match decl {
+            Some(Declaration::TSTypeAliasDeclaration(a)) => a.id.name.as_str(),
+            Some(Declaration::TSInterfaceDeclaration(i)) => i.id.name.as_str(),
+            _ => continue,
+        };
+        declared.insert(name.to_string());
+        if exported {
+            out.insert(name.to_string());
+        }
+    }
+    for stmt in &program.body {
+        if let Statement::ExportNamedDeclaration(e) = stmt {
+            for specifier in &e.specifiers {
+                let local = specifier.local.name().to_string();
+                if declared.contains(&local) && specifier.exported.name() == local.as_str() {
+                    out.insert(local);
+                }
+            }
+        }
+    }
+    out
+}
+
 pub type ModuleScan = (
     HashMap<String, (String, bool)>,
     HashSet<String>,
@@ -12956,6 +15642,12 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
             }
         }
     }
+    // ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` the module
+    // declares: exported as `default` under that name's Python name.
+    let default_of = default_export_name(program);
+    if let Some(entry) = default_of.as_ref().and_then(|name| locals.get(name)) {
+        exports.insert("default".to_string(), entry.clone());
+    }
     // J89-5a: a class no export names is reachable from another module only as a value a function
     // returned. There a call of one of its methods that a builtin shares (`row.get(t)`) is the
     // builtin's helper, which refuses an instance at run time (`_js_outside`), and a read of one as
@@ -12964,7 +15656,11 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
     let mut methods = HashSet::new();
     let mut private = HashSet::new();
     for (name, declared) in class_methods {
-        let exported = exports.get(&name).is_some_and(|(_, is_class)| *is_class);
+        let exported = exports.get(&name).is_some_and(|(_, is_class)| *is_class)
+            || (default_of.as_deref() == Some(name.as_str())
+                && exports
+                    .get("default")
+                    .is_some_and(|(_, is_class)| *is_class));
         if exported {
             methods.extend(declared);
         } else {
@@ -12972,6 +15668,420 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
         }
     }
     (exports, methods, private)
+}
+
+/// ADLC B3 (#27, owner ruling 2026-12-18): `program` is LOAD-PURE: evaluating it as a module does
+/// nothing observable and cannot throw, so whether (and when) it is evaluated changes no answer.
+/// Only declarations and module syntax: functions; classes with no decorator, no `extends`, no
+/// static block, no computed key and no static field initialised by anything but a pure value;
+/// `const` / `let` / `var` initialised by a pure value (a literal, a template with no
+/// substitution, an arrow or function expression, an array or object literal of pure values with
+/// no spread, computed key or shorthand, `-`/`+`/`!`/`void` of one, a type assertion of one);
+/// types, interfaces and `declare`d names; imports and exports, `export default <name>`. A name
+/// read at load (`const b = a`) is not pure: it can throw (a binding not yet initialised).
+pub fn load_pure(program: &Program<'_>) -> bool {
+    // `Number.MAX_SAFE_INTEGER` reads the builtin only where the module binds no `Number`.
+    let bound = top_level_bindings(program);
+    let b = Builtins {
+        number: !bound.contains("Number"),
+        math: !bound.contains("Math"),
+    };
+    program.body.iter().all(|stmt| match stmt {
+        Statement::ImportDeclaration(_)
+        | Statement::ExportAllDeclaration(_)
+        | Statement::ExportFromDeclaration(_)
+        | Statement::ExportNamedDeclaration(_)
+        | Statement::EmptyStatement(_) => true,
+        Statement::ExportDeclaration(e) => pure_declaration(&e.declaration, b),
+        Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+            ExportDefaultDeclarationKind::Identifier(_) => true,
+            ExportDefaultDeclarationKind::FunctionDeclaration(_) => true,
+            ExportDefaultDeclarationKind::ClassDeclaration(c) => pure_class(c, b),
+            ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => true,
+            other => other.as_expression().is_some_and(|e| pure_value(e, b)),
+        },
+        _ => stmt
+            .as_declaration()
+            .is_some_and(|d| pure_declaration(d, b)),
+    })
+}
+
+fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
+    match decl {
+        Declaration::FunctionDeclaration(_)
+        | Declaration::TSTypeAliasDeclaration(_)
+        | Declaration::TSInterfaceDeclaration(_) => true,
+        Declaration::ClassDeclaration(c) => c.declare || pure_class(c, b),
+        Declaration::VariableDeclaration(v) => {
+            v.declare
+                || (!matches!(
+                    v.kind,
+                    VariableDeclarationKind::Using | VariableDeclarationKind::AwaitUsing
+                ) && v.declarations.iter().all(|d| {
+                    matches!(d.id, BindingPattern::BindingIdentifier(_))
+                        && d.init.as_ref().is_none_or(|e| pure_value(e, b))
+                }))
+        }
+        Declaration::TSEnumDeclaration(e) => e.declare,
+        Declaration::TSNamespaceDeclaration(n) => n.declare,
+        Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
+        Declaration::TSImportEqualsDeclaration(_) => false,
+    }
+}
+
+fn pure_class(c: &Class<'_>, b: Builtins) -> bool {
+    c.decorators.is_empty()
+        && c.heritage.is_none()
+        && c.body.body.iter().all(|element| match element {
+            ClassElement::StaticBlock(_) => false,
+            ClassElement::MethodDefinition(m) => m.decorators.is_empty() && !m.computed,
+            ClassElement::PropertyDefinition(p) => {
+                p.decorators.is_empty()
+                    && !p.computed
+                    && (!p.r#static || p.value.as_ref().is_none_or(|e| pure_value(e, b)))
+            }
+            ClassElement::AccessorProperty(p) => {
+                p.decorators.is_empty()
+                    && !p.computed
+                    && (!p.r#static || p.value.as_ref().is_none_or(|e| pure_value(e, b)))
+            }
+            ClassElement::TSIndexSignature(_) => true,
+        })
+}
+
+fn pure_value(e: &Expression<'_>, b: Builtins) -> bool {
+    match e {
+        Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_) => true,
+        Expression::TemplateLiteral(t) => t.expressions.iter().all(|e| pure_value(e, b)),
+        // A non-writable, non-configurable constant of a builtin the module does not shadow (the
+        // subset assigns no global, so the read answers the same at any time and cannot throw).
+        Expression::StaticMemberExpression(m) => match &m.object {
+            Expression::Identifier(o) if o.name == "Number" && b.number => matches!(
+                m.property.name.as_str(),
+                "MAX_SAFE_INTEGER"
+                    | "MIN_SAFE_INTEGER"
+                    | "EPSILON"
+                    | "MAX_VALUE"
+                    | "MIN_VALUE"
+                    | "POSITIVE_INFINITY"
+                    | "NEGATIVE_INFINITY"
+                    | "NaN"
+            ),
+            Expression::Identifier(o) if o.name == "Math" && b.math => matches!(
+                m.property.name.as_str(),
+                "PI" | "E" | "LN2" | "LN10" | "LOG2E" | "LOG10E" | "SQRT1_2" | "SQRT2"
+            ),
+            _ => false,
+        },
+        Expression::UnaryExpression(u) => {
+            matches!(
+                u.operator,
+                UnaryOperator::UnaryNegation
+                    | UnaryOperator::UnaryPlus
+                    | UnaryOperator::LogicalNot
+                    | UnaryOperator::Void
+            ) && matches!(
+                &u.argument,
+                Expression::NumericLiteral(_)
+                    | Expression::StringLiteral(_)
+                    | Expression::BooleanLiteral(_)
+                    | Expression::NullLiteral(_)
+            )
+        }
+        Expression::ParenthesizedExpression(p) => pure_value(&p.expression, b),
+        Expression::TSAsExpression(a) => pure_value(&a.expression, b),
+        Expression::TSSatisfiesExpression(a) => pure_value(&a.expression, b),
+        Expression::TSNonNullExpression(a) => pure_value(&a.expression, b),
+        Expression::TSTypeAssertion(a) => pure_value(&a.expression, b),
+        Expression::ArrayExpression(a) => a.elements.iter().all(|el| match el {
+            ArrayExpressionElement::SpreadElement(_) => false,
+            ArrayExpressionElement::Elision(_) => true,
+            other => other.as_expression().is_some_and(|e| pure_value(e, b)),
+        }),
+        Expression::ObjectExpression(o) => o.properties.iter().all(|p| match p {
+            ObjectPropertyKind::SpreadProperty(_) => false,
+            ObjectPropertyKind::ObjectProperty(p) => {
+                !p.computed && !p.shorthand && pure_value(&p.value, b)
+            }
+        }),
+        _ => false,
+    }
+}
+
+/// Which builtins a load-pure module may read a constant of (`load_pure`).
+#[derive(Clone, Copy)]
+struct Builtins {
+    number: bool,
+    math: bool,
+}
+
+/// The names `program` binds at its top level: declarations and imports.
+fn top_level_bindings(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        if let Statement::ImportDeclaration(i) = stmt {
+            for s in i.specifiers.iter().flatten() {
+                out.insert(s.local().name.to_string());
+            }
+            continue;
+        }
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            _ => stmt.as_declaration(),
+        };
+        match decl {
+            Some(Declaration::VariableDeclaration(v)) => {
+                for d in &v.declarations {
+                    for id in d.id.get_binding_identifiers() {
+                        out.insert(id.name.to_string());
+                    }
+                }
+            }
+            Some(Declaration::FunctionDeclaration(f)) => {
+                if let Some(id) = &f.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            Some(Declaration::ClassDeclaration(c)) => {
+                if let Some(id) = &c.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            Some(Declaration::TSEnumDeclaration(e)) => {
+                out.insert(e.id.name.to_string());
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// ADLC B3 (#27, owner ruling 2026-12-18): the modules of the call a barrel loads that no kept
+/// module needs, proved safe to leave out. Roots are the modules no other module of the call
+/// imports; a kept module keeps every module it imports a name from (each module the name passes
+/// through as a re-export, to the one that declares it), and a root keeps everything its
+/// `export *` re-exports (its whole surface is the product). What a kept module that is not a
+/// root reaches only through `export *` is SKIPPED when it and every module it imports,
+/// transitively, are `load_pure` and resolve: Node evaluates it, but evaluating it observes
+/// nothing, cannot throw, and no kept module reads a name of it. Anything else it reaches is
+/// kept. A module no root reaches (a cycle of its own) is kept.
+pub fn barrel_skips(
+    modules: &HashMap<String, ModuleExports>,
+    programs: &[(&str, &Program<'_>)],
+    packages: &[Package],
+) -> HashSet<String> {
+    // Per module: (target or None when no compiled module, Some(names) | None for `export *`).
+    type Edge = (Option<String>, Option<Vec<String>>);
+    let known = |m: &str| modules.contains_key(m);
+    let mut edges: HashMap<String, Vec<Edge>> = HashMap::new();
+    let mut pure: HashMap<String, bool> = HashMap::new();
+    for (path, program) in programs {
+        let mut list = Vec::new();
+        let mut resolves = true;
+        for stmt in &program.body {
+            let (source, names): (&StringLiteral<'_>, Option<Vec<String>>) = match stmt {
+                Statement::ImportDeclaration(i) => (
+                    &i.source,
+                    Some(
+                        i.specifiers
+                            .iter()
+                            .flatten()
+                            .filter_map(|s| match s {
+                                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                                    Some(s.imported.name().to_string())
+                                }
+                                ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => {
+                                    Some("default".to_string())
+                                }
+                                ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => None,
+                            })
+                            .collect(),
+                    ),
+                ),
+                Statement::ExportFromDeclaration(e) => (
+                    &e.source,
+                    Some(
+                        e.specifiers
+                            .iter()
+                            .map(|s| s.local.name().to_string())
+                            .collect(),
+                    ),
+                ),
+                Statement::ExportAllDeclaration(e) if e.exported.is_none() => (&e.source, None),
+                Statement::ExportAllDeclaration(e) => (&e.source, Some(Vec::new())),
+                _ => continue,
+            };
+            let target = source
+                .value
+                .as_str()
+                .and_then(|spec| resolve_module(path, spec, packages, &known))
+                .filter(|t| known(t) && t != path);
+            // A name its module does not export is a link error in Node: never skipped.
+            if let (Some(t), Some(names)) = (&target, &names)
+                && !names
+                    .iter()
+                    .all(|n| modules[t].names.contains_key(n) || modules[t].type_names.contains(n))
+            {
+                resolves = false;
+            }
+            list.push((target, names));
+        }
+        pure.insert(path.to_string(), resolves && load_pure(program));
+        edges.insert(path.to_string(), list);
+    }
+    let imported: HashSet<&String> = edges
+        .iter()
+        .flat_map(|(path, list)| {
+            list.iter()
+                .filter_map(|(t, _)| t.as_ref())
+                .filter(move |t| *t != path)
+        })
+        .collect();
+    let mut kept: HashSet<String> = HashSet::new();
+    let mut roots: HashSet<String> = HashSet::new();
+    for (path, _) in programs {
+        if !imported.contains(&path.to_string()) {
+            roots.insert(path.to_string());
+        }
+    }
+    // Every module a name imported from `target` passes through, to its declaring module.
+    let chain = |target: &str, name: &str| -> Vec<String> {
+        let mut out = vec![target.to_string()];
+        let mut at = target.to_string();
+        let mut name = name.to_string();
+        while let Some(((via, _, _), (next, _))) = modules
+            .get(&at)
+            .and_then(|m| m.re_exports.get(&name).zip(m.re_names.get(&name)))
+        {
+            if out.contains(via) {
+                break;
+            }
+            out.push(via.clone());
+            at = via.clone();
+            name = next.clone();
+        }
+        out
+    };
+    // Every module `target` exports through `export *`, transitively (a name that is a type, or
+    // one a root re-exports, keeps them all).
+    let stars = |target: &str| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![target.to_string()];
+        while let Some(at) = stack.pop() {
+            if out.contains(&at) {
+                continue;
+            }
+            for (t, names) in edges.get(&at).into_iter().flatten() {
+                if let (Some(t), None) = (t, names) {
+                    stack.push(t.clone());
+                }
+            }
+            out.push(at);
+        }
+        out
+    };
+    let mut walked: HashSet<String> = HashSet::new();
+    loop {
+        // Close `kept` over name uses; each module's edges are walked once.
+        let mut stack: Vec<String> = roots.iter().chain(kept.iter()).cloned().collect();
+        while let Some(at) = stack.pop() {
+            kept.insert(at.clone());
+            if !walked.insert(at.clone()) {
+                continue;
+            }
+            let root = roots.contains(&at);
+            for (t, names) in edges.get(&at).into_iter().flatten() {
+                let Some(t) = t else { continue };
+                match names {
+                    None if root => stack.extend(stars(t)),
+                    None => {}
+                    Some(names) => {
+                        stack.push(t.clone());
+                        for n in names {
+                            if modules[t].names.contains_key(n) {
+                                stack.extend(chain(t, n));
+                            } else {
+                                stack.extend(stars(t));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // What the kept modules load: through any edge, transitively.
+        let mut loaded: HashSet<String> = HashSet::new();
+        let mut stack: Vec<String> = kept.iter().cloned().collect();
+        while let Some(at) = stack.pop() {
+            if !loaded.insert(at.clone()) {
+                continue;
+            }
+            for (t, _) in edges.get(&at).into_iter().flatten() {
+                if let Some(t) = t {
+                    stack.push(t.clone());
+                }
+            }
+        }
+        // A module no root reaches is kept (and walked as a root).
+        let unreached: Vec<String> = programs
+            .iter()
+            .map(|(p, _)| p.to_string())
+            .filter(|p| !loaded.contains(p))
+            .collect();
+        if !unreached.is_empty() {
+            roots.extend(unreached);
+            continue;
+        }
+        // Skipped: loaded, not kept, and pure with everything it imports, transitively.
+        let all_pure = |from: &str| -> bool {
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut stack = vec![from.to_string()];
+            while let Some(at) = stack.pop() {
+                if !seen.insert(at.clone()) {
+                    continue;
+                }
+                if !pure.get(&at).copied().unwrap_or(false) {
+                    return false;
+                }
+                for (t, _) in edges.get(&at).into_iter().flatten() {
+                    match t {
+                        Some(t) => stack.push(t.clone()),
+                        None => return false,
+                    }
+                }
+            }
+            true
+        };
+        let impure: Vec<String> = loaded
+            .iter()
+            .filter(|m| !kept.contains(*m) && !all_pure(m))
+            .cloned()
+            .collect();
+        if impure.is_empty() {
+            return loaded.into_iter().filter(|m| !kept.contains(m)).collect();
+        }
+        // Kept after all: walked like any kept module (its `export *` are not a root's).
+        kept.extend(impure);
+    }
+}
+
+/// ADLC B3 (#27): the name `export default <name>;` names, the one form of `export default` the
+/// subset compiles (`Lowerer::export_default`). The module exports it as `default` only when the
+/// name is a class, function or `const` it declares (`scan_module`).
+pub fn default_export_name(program: &Program<'_>) -> Option<String> {
+    program.body.iter().find_map(|stmt| match stmt {
+        Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+            ExportDefaultDeclarationKind::Identifier(id) => Some(id.name.to_string()),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 // -------------------------------------------------------------------- helpers
@@ -13446,6 +16556,18 @@ fn leaves(s: &Statement<'_>) -> bool {
 }
 
 /// J103-U4: whether `code` holds `name` as a whole Python identifier.
+/// `name` appears in the Python `code` as a bare identifier (not an attribute, `.name`).
+fn reads_bare_name(code: &str, name: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(name).any(|(at, _)| {
+        !code[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| word(c) || c == '.')
+            && !code[at + name.len()..].chars().next().is_some_and(word)
+    })
+}
+
 fn mentions(code: &str, name: &str) -> bool {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     code.match_indices(name).any(|(at, _)| {
@@ -13492,6 +16614,13 @@ fn super_forwards(opening: &[Statement<'_>], params: &FormalParameters<'_>) -> b
         p.initializer.is_none()
             && matches!(a.as_expression().map(strip), Some(Expression::Identifier(id)) if id.name == name.name)
     })
+}
+
+/// A block that is a whole case body: it ends in an unlabelled `break` or in an exit.
+fn block_leaves_case(stmts: &[Statement<'_>]) -> bool {
+    matches!(stmts.last(), Some(Statement::BreakStatement(b)) if b.label.is_none())
+        || matches!(stmts.last(), Some(Statement::ContinueStatement(c)) if c.label.is_none())
+        || ends_in_exit(stmts)
 }
 
 fn ends_in_exit(stmts: &[Statement<'_>]) -> bool {
@@ -13657,6 +16786,70 @@ fn rounded(code: String) -> Py {
     }
 }
 
+/// ADLC B3 (#27): the expression holds an assignment expression (looking through the forms that
+/// evaluate their operands in place; a nested function is its own scope and is not entered).
+fn has_assign(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::AssignmentExpression(_) => true,
+        Expression::ParenthesizedExpression(p) => has_assign(&p.expression),
+        Expression::TSAsExpression(x) => has_assign(&x.expression),
+        Expression::TSSatisfiesExpression(x) => has_assign(&x.expression),
+        Expression::TSNonNullExpression(x) => has_assign(&x.expression),
+        Expression::TSTypeAssertion(x) => has_assign(&x.expression),
+        Expression::BinaryExpression(b) => has_assign(&b.left) || has_assign(&b.right),
+        Expression::LogicalExpression(l) => has_assign(&l.left) || has_assign(&l.right),
+        Expression::UnaryExpression(u) => has_assign(&u.argument),
+        Expression::AwaitExpression(a) => has_assign(&a.argument),
+        Expression::ConditionalExpression(c) => {
+            has_assign(&c.test) || has_assign(&c.consequent) || has_assign(&c.alternate)
+        }
+        Expression::StaticMemberExpression(m) => has_assign(&m.object),
+        Expression::ComputedMemberExpression(m) => {
+            has_assign(&m.object) || has_assign(&m.expression)
+        }
+        Expression::CallExpression(c) => {
+            has_assign(&c.callee)
+                || c.arguments.iter().any(|a| match a {
+                    Argument::SpreadElement(s) => has_assign(&s.argument),
+                    other => other.as_expression().is_some_and(has_assign),
+                })
+        }
+        Expression::NewExpression(n) => {
+            has_assign(&n.callee)
+                || n.arguments.iter().any(|a| match a {
+                    Argument::SpreadElement(s) => has_assign(&s.argument),
+                    other => other.as_expression().is_some_and(has_assign),
+                })
+        }
+        Expression::ChainExpression(c) => match &c.expression {
+            ChainElement::CallExpression(call) => {
+                has_assign(&call.callee)
+                    || call.arguments.iter().any(|a| match a {
+                        Argument::SpreadElement(s) => has_assign(&s.argument),
+                        other => other.as_expression().is_some_and(has_assign),
+                    })
+            }
+            ChainElement::StaticMemberExpression(m) => has_assign(&m.object),
+            ChainElement::ComputedMemberExpression(m) => {
+                has_assign(&m.object) || has_assign(&m.expression)
+            }
+            _ => false,
+        },
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(has_assign),
+        Expression::ArrayExpression(a) => a.elements.iter().any(|el| match el {
+            ArrayExpressionElement::SpreadElement(s) => has_assign(&s.argument),
+            ArrayExpressionElement::Elision(_) => false,
+            other => other.as_expression().is_some_and(has_assign),
+        }),
+        Expression::ObjectExpression(o) => o.properties.iter().any(|p| match p {
+            ObjectPropertyKind::ObjectProperty(p) => has_assign(&p.value),
+            ObjectPropertyKind::SpreadProperty(s) => has_assign(&s.argument),
+        }),
+        Expression::SequenceExpression(s) => s.expressions.iter().any(has_assign),
+        _ => false,
+    }
+}
+
 fn truthy(value: Py) -> Py {
     if value.is_bool {
         value
@@ -13694,6 +16887,94 @@ fn strip<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
         Expression::TSNonNullExpression(x) => strip(&x.expression),
         Expression::TSTypeAssertion(x) => strip(&x.expression),
         other => other,
+    }
+}
+
+/// ADLC B3 (#27): V8's rendering of a callee in `<text> is not a function`, for the forms whose
+/// text is reproduced exactly: identifiers, `this`, `.name`, a computed string-literal key (V8
+/// prints `.key`), an integer literal or identifier key (`[0]`, `[k]`) and a call (`callee(...)`).
+/// `None` for every other form (literals, `||`, `?.`, ...): V8's text for those is not reproduced,
+/// so the call is refused.
+fn callee_text(e: &Expression<'_>) -> Option<String> {
+    match strip(e) {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::ThisExpression(_) => Some("this".to_string()),
+        // V8 words the `?.` of a chain differently (`o?.a.z()` ...), so a chain is refused.
+        Expression::StaticMemberExpression(m) if !m.optional => {
+            Some(format!("{}.{}", callee_text(&m.object)?, m.property.name))
+        }
+        Expression::ComputedMemberExpression(m) if !m.optional => {
+            let object = callee_text(&m.object)?;
+            match strip(&m.expression) {
+                Expression::StringLiteral(key) => {
+                    let name = key.value.as_str()?;
+                    let word = !name.is_empty()
+                        && !name.starts_with(|c: char| c.is_ascii_digit())
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+                    word.then(|| format!("{object}.{name}"))
+                }
+                Expression::NumericLiteral(n)
+                    if n.value.fract() == 0.0 && (0.0..1e15).contains(&n.value) =>
+                {
+                    Some(format!("{object}[{}]", n.value as u64))
+                }
+                Expression::Identifier(id) => Some(format!("{object}[{}]", id.name)),
+                _ => None,
+            }
+        }
+        Expression::CallExpression(c) if !c.optional => {
+            Some(format!("{}(...)", callee_text(&c.callee)?))
+        }
+        _ => None,
+    }
+}
+
+/// ADLC B3 (#27), R2.6: `callee_text` for the callee of an optional call, where V8 prints the `?.`
+/// of an optional link as written (`o?.a.z`, `o.a?.z`, `o?.[k]`) and a call as `callee(...)`. A
+/// parenthesized or cast part that holds an optional link prints `(intermediate value)`: `None`.
+fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
+    let dot = |optional: bool| if optional { "?." } else { "." };
+    let bracket = |optional: bool| if optional { "?." } else { "" };
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::ThisExpression(_) => Some("this".to_string()),
+        Expression::StaticMemberExpression(m) => Some(format!(
+            "{}{}{}",
+            callee_text_opt(&m.object)?,
+            dot(m.optional),
+            m.property.name
+        )),
+        Expression::ComputedMemberExpression(m) => {
+            let object = callee_text_opt(&m.object)?;
+            match strip(&m.expression) {
+                Expression::StringLiteral(key) => {
+                    let name = key.value.as_str()?;
+                    let word = !name.is_empty()
+                        && !name.starts_with(|c: char| c.is_ascii_digit())
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+                    word.then(|| format!("{object}{}{name}", dot(m.optional)))
+                }
+                Expression::NumericLiteral(n)
+                    if n.value.fract() == 0.0 && (0.0..1e15).contains(&n.value) =>
+                {
+                    Some(format!(
+                        "{object}{}[{}]",
+                        bracket(m.optional),
+                        n.value as u64
+                    ))
+                }
+                Expression::Identifier(id) => {
+                    Some(format!("{object}{}[{}]", bracket(m.optional), id.name))
+                }
+                _ => None,
+            }
+        }
+        Expression::CallExpression(c) => Some(format!("{}(...)", callee_text_opt(&c.callee)?)),
+        other => (!has_optional(other)).then(|| callee_text(other)).flatten(),
     }
 }
 
@@ -13741,6 +17022,110 @@ fn is_array_index(key: &str) -> bool {
     !key.is_empty()
         && key.bytes().all(|b| b.is_ascii_digit())
         && (key == "0" || !key.starts_with('0'))
+}
+
+/// ADLC B3 (#27), R2.9: every name `let` / `const` (or a `catch` parameter) declares inside the
+/// loop statement `s`, nested blocks and loops included, function bodies not (they are their own).
+fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
+    fn pattern(p: &BindingPattern<'_>, decl: &LoopDecl, out: &mut HashMap<String, LoopDecl>) {
+        match p {
+            BindingPattern::BindingIdentifier(id) => {
+                let entry = out
+                    .entry(id.name.to_string())
+                    .or_insert_with(|| decl.clone());
+                entry.is_const &= decl.is_const;
+                entry.end = entry.end.max(decl.end);
+                entry.head |= decl.head;
+            }
+            BindingPattern::ArrayPattern(a) => {
+                for element in a.elements.iter().flatten() {
+                    pattern(element, decl, out);
+                }
+                if let Some(rest) = &a.rest {
+                    pattern(&rest.argument, decl, out);
+                }
+            }
+            BindingPattern::ObjectPattern(o) => {
+                for property in &o.properties {
+                    pattern(&property.value, decl, out);
+                }
+                if let Some(rest) = &o.rest {
+                    pattern(&rest.argument, decl, out);
+                }
+            }
+            BindingPattern::AssignmentPattern(a) => pattern(&a.left, decl, out),
+        }
+    }
+    fn declaration(v: &VariableDeclaration<'_>, head: bool, out: &mut HashMap<String, LoopDecl>) {
+        let decl = LoopDecl {
+            is_const: v.kind == VariableDeclarationKind::Const,
+            end: v.span.end,
+            head,
+        };
+        for d in &v.declarations {
+            pattern(&d.id, &decl, out);
+        }
+    }
+    match s {
+        Statement::VariableDeclaration(v) => declaration(v, false, out),
+        Statement::BlockStatement(b) => {
+            for s in &b.body {
+                loop_decls(s, out);
+            }
+        }
+        Statement::IfStatement(i) => {
+            loop_decls(&i.consequent, out);
+            if let Some(alt) = &i.alternate {
+                loop_decls(alt, out);
+            }
+        }
+        Statement::WhileStatement(w) => loop_decls(&w.body, out),
+        Statement::DoWhileStatement(w) => loop_decls(&w.body, out),
+        Statement::ForStatement(f) => {
+            if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
+                declaration(v, true, out);
+            }
+            loop_decls(&f.body, out);
+        }
+        Statement::ForOfStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                declaration(v, false, out);
+            }
+            loop_decls(&f.body, out);
+        }
+        Statement::TryStatement(t) => {
+            for s in &t.block.body {
+                loop_decls(s, out);
+            }
+            if let Some(handler) = &t.handler {
+                if let Some(param) = &handler.param {
+                    let decl = LoopDecl {
+                        is_const: false,
+                        end: handler.body.span.start,
+                        head: false,
+                    };
+                    pattern(&param.pattern, &decl, out);
+                }
+                for s in &handler.body.body {
+                    loop_decls(s, out);
+                }
+            }
+            if let Some(finalizer) = &t.finalizer {
+                for s in &finalizer.body {
+                    loop_decls(s, out);
+                }
+            }
+        }
+        Statement::SwitchStatement(sw) => {
+            for case in &sw.cases {
+                for s in &case.consequent {
+                    loop_decls(s, out);
+                }
+            }
+        }
+        Statement::LabeledStatement(l) => loop_decls(&l.body, out),
+        _ => {}
+    }
 }
 
 fn statement_kind(s: &Statement<'_>) -> &'static str {
@@ -14613,6 +17998,42 @@ fn split_params(params: &str) -> Vec<&str> {
     out
 }
 
+/// ADLC B3 (#27), R2.13: every name a binding pattern binds.
+fn binding_names(pattern: &BindingPattern<'_>, out: &mut Vec<String>) {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => out.push(id.name.to_string()),
+        BindingPattern::AssignmentPattern(a) => binding_names(&a.left, out),
+        BindingPattern::ArrayPattern(a) => {
+            for element in a.elements.iter().flatten() {
+                binding_names(element, out);
+            }
+            if let Some(rest) = &a.rest {
+                binding_names(&rest.argument, out);
+            }
+        }
+        BindingPattern::ObjectPattern(o) => {
+            for property in &o.properties {
+                binding_names(&property.value, out);
+            }
+            if let Some(rest) = &o.rest {
+                binding_names(&rest.argument, out);
+            }
+        }
+    }
+}
+
+/// ADLC B3 (#27): how many times `name` stands as a whole JS identifier token in `text` (a
+/// string, a comment or a property of that spelling counts too: the test errs toward refusing).
+fn word_count(text: &str, name: &str) -> usize {
+    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(name)
+        .filter(|(at, _)| {
+            !text[..*at].chars().next_back().is_some_and(ident)
+                && !text[at + name.len()..].chars().next().is_some_and(ident)
+        })
+        .count()
+}
+
 /// `word` appears in `line` as a whole identifier.
 fn has_word(line: &str, word: &str) -> bool {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -14736,6 +18157,58 @@ fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, String>> {
         table.insert(key.name.to_string(), value.name.to_string());
     }
     if table.is_empty() { None } else { Some(table) }
+}
+
+/// An optional link anywhere in the member / call chain `e`.
+fn has_optional(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) => m.optional || has_optional(&m.object),
+        Expression::ComputedMemberExpression(m) => m.optional || has_optional(&m.object),
+        Expression::CallExpression(call) => call.optional || has_optional(&call.callee),
+        _ => false,
+    }
+}
+
+/// ADLC B3 (#27): the object of the outermost optional link of the member / call chain `e`.
+fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) if m.optional => Some(&m.object),
+        Expression::StaticMemberExpression(m) => last_optional(&m.object),
+        Expression::ComputedMemberExpression(m) if m.optional => Some(&m.object),
+        Expression::ComputedMemberExpression(m) => last_optional(&m.object),
+        Expression::CallExpression(call) if call.optional => Some(&call.callee),
+        Expression::CallExpression(call) => last_optional(&call.callee),
+        _ => None,
+    }
+}
+
+/// ADLC B3 (#27), R2.7: whether the text of an object method names `this`, `super`, `arguments`
+/// or `new.target` (a word in a string or comment counts: the method is refused, never mis-bound).
+fn names_receiver(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    for name in ["this", "super", "arguments"] {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name) {
+            let start = from + at;
+            let end = start + name.len();
+            if (start == 0 || !word(bytes[start - 1])) && (end == bytes.len() || !word(bytes[end]))
+            {
+                return true;
+            }
+            from = end;
+        }
+    }
+    let mut from = 0;
+    while let Some(at) = text[from..].find("new") {
+        let start = from + at;
+        let end = start + 3;
+        if (start == 0 || !word(bytes[start - 1])) && text[end..].trim_start().starts_with('.') {
+            return true;
+        }
+        from = end;
+    }
+    false
 }
 
 #[cfg(test)]
