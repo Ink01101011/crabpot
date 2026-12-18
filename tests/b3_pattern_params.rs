@@ -83,3 +83,14 @@ fn what_cannot_be_exact_stays_refused() {
         "1\n"
     );
 }
+
+const NESTING: &str = include_str!("fixtures/b3/t13g_pattern_params_nesting.ts");
+const NESTING_NODE: &str = include_str!("fixtures/b3/t13g_pattern_params_nesting.node.txt");
+
+/// A `def` an expression-bodied arrow needs is written inside that arrow's own `def`, where the
+/// names it reads are bound (a NameError, or an outer same-named binding, before).
+#[test]
+fn hoisted_defs_see_the_arrow_that_binds_their_names() {
+    let got = b3_support::run("t13g", &[("src/t13g.ts", NESTING)], "t13g");
+    assert_eq!(got, NESTING_NODE);
+}

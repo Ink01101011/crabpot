@@ -1758,6 +1758,13 @@ impl<'s> Lowerer<'s> {
     /// called before its element is done (`lib.rs`, the `B023` note), so the value bound when it is
     /// made is the value the closure would read; its call is unchanged (a thunk is called with no
     /// argument, a callback's default follows its `*_`, so no argument a helper passes reaches it).
+    /// The lines `pre` gained since `mark` (the `def`s an expression hoisted), moved to `indent`.
+    fn take_pre(&mut self, mark: usize, indent: usize) -> Vec<String> {
+        let lines = self.pre.split_off(mark.min(self.pre.len()));
+        let extra = pad(indent.saturating_sub(self.cur_indent));
+        lines.into_iter().map(|l| format!("{extra}{l}")).collect()
+    }
+
     fn open_lambda(&mut self) {
         self.lambda_caps.push((self.scopes.len(), BTreeSet::new()));
     }
@@ -3170,7 +3177,9 @@ impl<'s> Lowerer<'s> {
                     .body
                     .as_expression()
                     .expect("an arrow body is a block or an expression");
+                let mark = self.pre.len();
                 let value = self.expr(expr);
+                out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
             }
@@ -13339,7 +13348,11 @@ impl<'s> Lowerer<'s> {
                 }
             }
             ClosureBody::Expr(expr) => {
+                // A `def` the expression needs (a callback with a pattern parameter, an arrow
+                // value) is written inside this one, where the names it reads are bound.
+                let mark = self.pre.len();
                 let value = self.expr(expr);
+                body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
             }
