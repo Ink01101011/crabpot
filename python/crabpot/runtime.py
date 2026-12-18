@@ -603,6 +603,9 @@ def _js_put(obj, key, value):
         if type(key) is int and 0 <= key < len(obj):
             obj[key] = value
             return
+        if key == "length" and type(key) is str:
+            _js_set_length(obj, value)
+            return
         index = _js_index_key(key)
         canonical = index is not None and _js_str(index) == _js_str(key)
         if canonical and -1 < index < 2**32 - 1:
@@ -635,6 +638,41 @@ def _js_put(obj, key, value):
         # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.
         raise TypeError("crabpot: assigning __proto__ is outside the subset")
     obj[key] = value
+
+
+def _js_set_length(obj, value):
+    """ADLC B3 (#27), X5: `xs.length = value` on an array (the frozen guard has run). `value` must
+    be a whole number in [0, 2**32 - 1] once converted (ToNumber of a primitive), else V8's
+    `RangeError: Invalid array length`; an object is outside the subset (its `valueOf` would run
+    twice in V8). A shorter length cuts the array in place (an alias sees it); the same length
+    changes nothing; a longer one adds holes, which only an array made by `new Array(n)` can hold,
+    so on any other array it is outside the subset."""
+    if isinstance(value, _JsBigInt):
+        raise _JsTypeError("Cannot convert a BigInt value to a number")
+    if not (
+        value is None
+        or value is _JS_UNDEFINED
+        or isinstance(value, (bool, int, float, str))
+    ):
+        raise TypeError("crabpot: assigning an object to an array's length is outside the subset")
+    number = _js_to_number(value)
+    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
+        raise _JsRangeError("Invalid array length")
+    n = int(number)
+    size = len(obj)
+    if n == size:
+        return
+    if n < size:
+        del obj[n:]
+        if type(obj) is _JS_HOLEY_CLASS:
+            del obj._js_hole_at[n:]
+            obj._js_holes = obj._js_hole_at.count(1)
+        return
+    if type(obj) is not _JS_HOLEY_CLASS:
+        raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
+    obj.extend([_JS_UNDEFINED] * (n - size))
+    obj._js_hole_at.extend(b"\x01" * (n - size))
+    obj._js_holes += n - size
 
 
 def _js_delete(obj, key):
@@ -5531,6 +5569,9 @@ def _js_structured_clone(value):
 def _js_put_holey(obj, key, value):
     """ADLC B3 (#27): `xs[i] = value` on an array `new Array(n)` made: as `_js_put` writes a list
     (an index within it or exactly its length), the slot no longer a hole."""
+    if key == "length" and type(key) is str:
+        _js_set_length(obj, value)
+        return
     index = _js_index_key(key)
     if index is None or _js_str(index) != _js_str(key) or not -1 < index < 2**32 - 1:
         raise TypeError("crabpot: a property write on an array is outside the subset")
