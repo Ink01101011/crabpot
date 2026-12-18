@@ -73,6 +73,50 @@ class ClosureScript(unittest.TestCase):
         result = script("compile", COMPILER)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    # BLOCKED (B3-T25): the compiled closure does not yet run the driver on Python. `Map.prototype.forEach` (ex-flow's
+    # `inDegree.forEach`) and `array.length = 0` (ex-flow's `remaining.length = 0`) raise "outside the subset" at run
+    # time. With both patched by hand in scratch output, all 61 scenarios match Node byte for byte. This becomes an
+    # unexpected success, and fails, once the compiler supports them: then delete the decorator.
+    @unittest.expectedFailure
+    def test_the_real_parity_passes(self):
+        result = script("parity", COMPILER)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"parity": "PASS"', result.stdout)
+
+    def test_parity_fails_when_a_scenario_answers_differently(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong = self.rewriting_stub(tmp, '"n-"', '"m-"')
+            result = script("parity", wrong)
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertIn("parity", result.stderr)
+            self.assertNotIn('"parity": "PASS"', result.stdout)
+
+    @staticmethod
+    def rewriting_stub(tmp, old, new):
+        """A compiler that compiles for real, then replaces `old` with `new` in the emitted driver module."""
+        patch = Path(tmp) / "patch.py"
+        patch.write_text(
+            "import sys\npath, old, new = sys.argv[1:]\ntext = open(path).read()\n"
+            "assert old in text, old\nopen(path, 'w').write(text.replace(old, new))\n"
+        )
+        return stub(tmp, "rewrite.sh", f'{ROOT}/target/debug/crabpot "$@" || exit $?\n{OUT_DIR}'
+                    f'[ -n "$o" ] && python3 {patch} "$o/b3_driver.py" \'{old}\' \'{new}\'\nexit 0\n')
+
+    def test_parity_fails_when_the_python_run_crashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            crash = stub(tmp, "crash.sh", f'{ROOT}/target/debug/crabpot "$@" || exit $?\n{OUT_DIR}'
+                         '[ -n "$o" ] && [ -f "$o/b3_driver.py" ] && echo \'raise RuntimeError("boom")\' >> "$o/b3_driver.py"\nexit 0\n')
+            result = script("parity", crash)
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertNotIn('"parity": "PASS"', result.stdout)
+
+    def test_parity_fails_when_a_scenario_is_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            drop = self.rewriting_stub(tmp, '"a.priority-descending"', '"a.dropped"')
+            result = script("parity", drop)
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertIn("parity", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

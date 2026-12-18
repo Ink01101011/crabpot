@@ -25,7 +25,11 @@ PINS = {
     "exsorted": "a32224305b41141693f9c8cbc55a02b53d0534bc",  # tag 1.2.3
 }
 TAGS = {"ex-flow": "1.1.1", "exsorted": "1.2.3"}
+# The modules share one runtime (`--runtime-module`), as every multi-module program must: a runtime inlined in each module
+# gives each its own `_JsObject`, so an instance of one module's class is not an object of another's, and a method call
+# across the boundary raises "outside the subset" at run time.
 PACKAGE_ARGS = [
+    "--runtime-module", "._crabpot_runtime",
     "--package-root", "src",
     "--package", "ex-flow=../ex-flow/src",
     "--package", "exsorted=../exsorted/src",
@@ -67,12 +71,14 @@ HASH_SEEDS = ("0", "1", "4242")
 
 
 class Failure(Exception):
-    pass
+    def __init__(self, message, report=None):
+        super().__init__(message)
+        self.report = report
 
 
-def require(condition, message):
+def require(condition, message, report=None):
     if not condition:
-        raise Failure(message)
+        raise Failure(message, report)
 
 
 def digest(data):
@@ -179,9 +185,14 @@ def header_source(path):
     return rest if repo == "ex-workflow" else f"{repo}/{rest[len('src/'):]}"
 
 
-def check_emitted_set(out, outputs, files):
-    """The emitted modules must be exactly the manifest's inputs less the pinned barrel skips, one module each."""
+def check_emitted_set(out, outputs, files, extras=()):
+    """The emitted modules must be exactly the manifest's inputs less the pinned barrel skips, one module each.
+
+    `extras` are (path relative to ex-workflow, sha256) inputs outside the manifest (the parity driver): each must be emitted.
+    """
     expected = {header_source(f): sha for f, sha in zip(files, manifest_hashes())}
+    for path, sha in extras:
+        expected[path] = sha
     skipped = {header_source(f) for f in files if f in BARREL_SKIPPED}
     require(
         len(skipped) == len(BARREL_SKIPPED) and BARREL_SKIPPED <= set(files),
@@ -205,20 +216,20 @@ def check_emitted_set(out, outputs, files):
     extra = sorted(set(seen) & skipped)
     require(not missing, f"emitted set: {len(missing)} expected modules were not written, e.g. {missing[:3]}")
     require(not extra, f"emitted set: {len(extra)} barrel-skipped inputs were written, e.g. {extra[:3]}")
-    require(len(seen) + len(skipped) == len(files), "emitted set: modules plus skips do not cover the manifest")
+    require(len(seen) + len(skipped) == len(files) + len(extras), "emitted set: modules plus skips do not cover the manifest")
 
 
 def manifest_hashes():
     return [sha for sha, _ in read_manifest()]
 
 
-def compile_closure(compiler, staged, files, out, env_extra=None):
+def compile_closure(compiler, staged, files, out, env_extra=None, extras=()):
     out = Path(out)
     env = dict(os.environ)
     env.update(env_extra or {})
     cwd = Path(staged) / "ex-workflow"
     result = run(
-        [compiler, *compiler_args(files), "--out-dir", str(out), *PACKAGE_ARGS],
+        [compiler, *compiler_args(files), *(path for path, _ in extras), "--out-dir", str(out), *PACKAGE_ARGS],
         cwd=cwd, env=env, expected=None, what="crabpot compile",
     )
     stderr = result.stderr.decode(errors="replace")
@@ -234,7 +245,7 @@ def compile_closure(compiler, staged, files, out, env_extra=None):
         if file.is_file():
             outputs[file.relative_to(out).as_posix()] = digest(file.read_bytes())
     require(outputs, "compile produced no output")
-    check_emitted_set(out, outputs, files)
+    check_emitted_set(out, outputs, files, extras)
     report["outputs"] = outputs
     return report
 
@@ -272,6 +283,126 @@ def do_compile(args, checkouts, scratch):
     require(imports["modules"] == len(report["outputs"]) - 1, "imports covered a different module set than the emitted set")
     require(imports["import_failures"] == 0, f"{imports['import_failures']} import failures: {imports['failures'][:5]}")
     return report
+
+
+DRIVER = ROOT / "tests/fixtures/b3_closure/driver.ts"
+HOOKS = ROOT / "tests/fixtures/b3_closure/node-hooks.mjs"
+DRIVER_TARGET = "src/b3_driver.ts"
+SCENARIO = re.compile(r'lines\.push\(line\("([^"]+)"')
+# A scenario of these families must answer with a result; family b (negative cases) must answer with an error. A scenario
+# that answers the other way on both sides proves nothing, so it is a driver defect, never a pass.
+ERROR_FAMILY = "b."
+ID_ASC_ENTRY = "id_asc_non_ascii"
+PY_ID_ASC = (
+    "import sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from ex_workflow import b3_driver\n"
+    "try:\n"
+    "    getattr(b3_driver, sys.argv[2])()\n"
+    "except TypeError as error:\n"
+    "    print(type(error).__name__ + ': ' + str(error))\n"
+    "    sys.exit(0 if 'localeCompare' in str(error) else 3)\n"
+    "sys.exit(4)\n"
+)
+PY_MAIN = (
+    "import sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from ex_workflow.b3_driver import main\n"
+    "sys.stdout.buffer.write(main().encode('utf-8'))\n"
+)
+NODE_MAIN = "import(process.argv[1]).then((m) => process.stdout.write(m.main()))"
+
+
+def driver_scenarios():
+    names = SCENARIO.findall(DRIVER.read_text(encoding="utf-8"))
+    require(names, f"{DRIVER} lists no scenario")
+    require(len(set(names)) == len(names), "driver lists a scenario twice")
+    return names
+
+
+def parse_lines(label, data, names):
+    """Each output line must be one JSON object naming the next expected scenario, in order; nothing missing or extra."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise Failure(f"parity: {label} output is not UTF-8: {error}")
+    require(text.endswith("\n"), f"parity: {label} output does not end with a newline (a partial run?)")
+    lines = text[:-1].split("\n")
+    require(len(lines) == len(names), f"parity: {label} printed {len(lines)} lines, the driver has {len(names)} scenarios")
+    for line, name in zip(lines, names):
+        try:
+            value = json.loads(line)
+        except ValueError as error:
+            raise Failure(f"parity: {label} line for {name} is not JSON: {error}")
+        require(isinstance(value, dict) and value.get("scenario") == name, f"parity: {label} printed {line[:60]!r} where scenario {name} belongs")
+        failed = "error" in value
+        require("result" in value or failed, f"parity: {label} line for {name} holds neither result nor error")
+        require(failed == name.startswith(ERROR_FAMILY), f"parity: scenario {name} answered {'an error' if failed else 'a result'} on {label}: a driver defect, not a pass")
+    return lines
+
+
+def do_parity(args, checkouts, scratch):
+    scratch = Path(scratch)
+    names = driver_scenarios()
+    staged = scratch / "stage"
+    files = stage(checkouts, staged)
+    driver_bytes = DRIVER.read_bytes()
+    (staged / "ex-workflow" / DRIVER_TARGET).write_bytes(driver_bytes)
+    out = scratch / "out"
+    compile_closure(args.compiler, staged, files, out, extras=[(DRIVER_TARGET, digest(driver_bytes))])
+    require((out / "b3_driver.py").is_file(), "parity: the driver was not compiled to b3_driver.py")
+    parent = scratch / "pyparent"
+    shutil.copytree(out, parent / "ex_workflow")
+    packages = {
+        "ex-flow": str(staged / "ex-flow/src"),
+        "exsorted": str(staged / "exsorted/src"),
+        "exsorted/base": str(staged / "exsorted/src/sorted/base"),
+        "exsorted/non-compare": str(staged / "exsorted/src/sorted/non-compare"),
+    }
+    node_env = dict(os.environ, B3_PACKAGES=json.dumps(packages))
+    node = run(
+        ["node", "--no-warnings", "--import", HOOKS.as_uri(), "-e", NODE_MAIN, (staged / "ex-workflow" / DRIVER_TARGET).as_uri()],
+        cwd=staged / "ex-workflow", env=node_env, what="parity: node driver",
+    )
+    node_lines = parse_lines("node", node.stdout, names)
+    py_runs = []
+    for seed in HASH_SEEDS[::2]:
+        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONDONTWRITEBYTECODE="1")
+        result = run([args.python, "-I", "-c", PY_MAIN, str(parent)], env=env, what=f"parity: python driver (hash seed {seed})")
+        py_runs.append(result.stdout)
+    require(py_runs[0] == py_runs[1], "parity: the Python output depends on the hash seed")
+    py_lines = parse_lines("python", py_runs[0], names)
+    cases = []
+    for name, node_line, py_line in zip(names, node_lines, py_lines):
+        cases.append({
+            "scenario": name,
+            "match": node_line == py_line,
+            "node_sha256": digest(node_line.encode("utf-8")),
+            "python_sha256": digest(py_line.encode("utf-8")),
+        })
+    mismatched = [c["scenario"] for c in cases if not c["match"]]
+    totals = {"cases": len(cases), "matched": len(cases) - len(mismatched), "mismatched": len(mismatched)}
+    report = {"totals": totals, "cases": cases, "node_sha256": digest(node.stdout), "python_sha256": digest(py_runs[0])}
+    require(not mismatched, f"parity: {len(mismatched)} of {len(cases)} scenarios differ from Node: {mismatched}", report)
+    ruling = run(
+        [args.python, "-I", "-c", PY_ID_ASC, str(parent), ID_ASC_ENTRY],
+        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"), expected=None, what="parity: python id-asc ruling",
+    )
+    require(
+        ruling.returncode == 0,
+        f"parity: non-ASCII ids under id-asc must raise TypeError mentioning localeCompare (exit {ruling.returncode}): "
+        f"{(ruling.stdout + ruling.stderr).decode(errors='replace').strip()[-300:]}",
+        report,
+    )
+    return {
+        "parity": "PASS",
+        "scenarios": len(cases),
+        **totals,
+        "node_output_sha256": report["node_sha256"],
+        "python_output_sha256": report["python_sha256"],
+        "id_asc_non_ascii": ruling.stdout.decode().strip(),
+        "cases": cases,
+    }
 
 
 def do_repro(args, checkouts, scratch):
@@ -375,7 +506,7 @@ def do_evidence(args, checkouts, scratch):
     return evidence
 
 
-COMMANDS = {"compile": do_compile, "repro": do_repro, "refuse": do_refuse, "evidence": do_evidence}
+COMMANDS = {"compile": do_compile, "repro": do_repro, "refuse": do_refuse, "parity": do_parity, "evidence": do_evidence}
 
 
 def main():
@@ -407,6 +538,8 @@ def main():
                 report = COMMANDS[args.command](args, checkouts, scratch)
     except Failure as failure:
         print(f"FAIL: {failure}", file=sys.stderr)
+        if failure.report is not None:
+            print(json.dumps({"command": args.command, "parity": "FAIL", **failure.report}, indent=2))
         return 1
     if args.command != "evidence":
         report = {"command": args.command, **report}
