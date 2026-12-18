@@ -5351,6 +5351,13 @@ def _js_no_holes(what, value):
         raise _js_holes_outside(what)
 
 
+# ADLC B3 (#27), F1: Node throws a RangeError for a clone nested ~2385 levels deep (a plain object
+# chain; arrays, Maps and Sets go deeper) with its default stack, ~1194 with a 500 KB one. The
+# subset refuses past 1000 levels (a level is a container on the path from the root, the root
+# being level 1), so it never answers where Node throws.
+_JS_CLONE_DEPTH: _Final = 1000
+
+
 def _js_structured_clone(value):
     """ADLC B3 (#27), R2.22 (owner ruling 2026-12-18): `structuredClone(value)` over the subset's
     values: a primitive is itself; a plain object (`dict`), an array (`list`, holes kept), a `Map`
@@ -5363,7 +5370,7 @@ def _js_structured_clone(value):
     memo = {}
     todo = []
 
-    def shell(v):
+    def shell(v, depth):
         if v is None or v is _JS_UNDEFINED or isinstance(v, (bool, int, float, str, _JsBigInt)):
             return v
         done = memo.get(id(v))
@@ -5390,25 +5397,31 @@ def _js_structured_clone(value):
             else:
                 what = type(v).__name__
             raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
+        if depth > _JS_CLONE_DEPTH:
+            raise TypeError(
+                f"crabpot: structuredClone nesting deeper than {_JS_CLONE_DEPTH} levels"
+                " is outside the subset"
+            )
         memo[id(v)] = out
-        todo.append((v, out))
+        todo.append((v, out, depth))
         return out
 
-    result = shell(value)
+    result = shell(value, 1)
     while todo:
-        source, out = todo.pop()
+        source, out, depth = todo.pop()
+        depth += 1
         kind = type(source)
         if kind is dict:
             for key, item in source.items():
-                out[key] = shell(item)
+                out[key] = shell(item, depth)
         elif kind is _JsMap:
             for key, item in source:
-                out.set(shell(key), shell(item))
+                out.set(shell(key, depth), shell(item, depth))
         elif kind is _JsSet:
             for item in source:
-                out.add(shell(item))
+                out.add(shell(item, depth))
         else:
-            out.extend([shell(item) for item in source])
+            out.extend([shell(item, depth) for item in source])
     return result
 
 

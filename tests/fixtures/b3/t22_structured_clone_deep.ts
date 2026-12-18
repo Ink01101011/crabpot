@@ -34,7 +34,7 @@ function depth(root: Node): number {
 
 export function probe(): string {
   const out: unknown[] = [];
-  for (const n of [1500]) {
+  for (const n of [600]) {
     const a = chain(n);
     const c = structuredClone(a);
     out.push(depth(c), c === a);

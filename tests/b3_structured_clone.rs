@@ -69,14 +69,36 @@ fn deep_nesting_is_cloned_as_node_does() {
     assert_eq!(got, DEEP_NODE);
 }
 
-/// Node throws a RangeError somewhere past ~2000 levels (its stack size); the subset answers at
-/// any depth, so there is no Node answer to pin at 10000: only that it does not crash.
+/// Node throws a RangeError for a clone nested ~2385 levels (an object chain; ~1194 with a 500 KB
+/// stack); the subset never answers where Node throws, so it refuses past 1000 levels (the root
+/// is level 1). The limit itself answers as Node does; one more is refused.
+const CHAIN: &str = "interface N { next?: N }\n\
+    export function probe(): string {\n\
+      const root: N = {};\n\
+      let cur = root;\n\
+      for (let i = 0; i < LINKS; i++) { const nx: N = {}; cur.next = nx; cur = nx; }\n\
+      const c = structuredClone(root);\n\
+      let d = 1;\n\
+      let p = c;\n\
+      while (p.next !== undefined) { p = p.next; d++; }\n\
+      return JSON.stringify([d, c === root]);\n\
+    }\n";
+
 #[test]
-fn very_deep_nesting_does_not_overflow_the_python_stack() {
-    const DEEP: &str = include_str!("fixtures/b3/t22_structured_clone_deep.ts");
-    let source = DEEP.replace("[1500]", "[10000]");
+fn nesting_at_the_depth_limit_answers_as_node() {
+    let source = CHAIN.replace("LINKS", "999");
     let got = b3_support::run("t22h", &[("src/t22h.ts", &source)], "t22h");
-    assert_eq!(got.trim(), "[10000,false]");
+    assert_eq!(got.trim(), "[1000,false]");
+}
+
+#[test]
+fn nesting_past_the_depth_limit_is_refused() {
+    let source = CHAIN.replace("LINKS", "1000");
+    let err = b3_support::try_run("t22j", &[("src/t22j.ts", &source)], "t22j").unwrap_err();
+    assert!(
+        err.contains("structuredClone nesting deeper than 1000 levels is outside the subset"),
+        "{err}"
+    );
 }
 
 /// B3-T22F1: Python has function scope, so a block-scoped binding named like a global function
