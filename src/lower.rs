@@ -10139,6 +10139,21 @@ impl<'s> Lowerer<'s> {
                         };
                         return Py::atom(format!("{helper}({})", all.join(", ")));
                     }
+                    // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
+                    // property holding a function, checked when the call runs.
+                    if !JS_METHOD_NAMES.contains(&method) {
+                        let receiver = self.expr(&m.object);
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        let mut all = vec![
+                            receiver.code,
+                            py_str(method),
+                            py_str(&callee_text(&c.callee)),
+                        ];
+                        all.extend(args);
+                        return Py::atom(format!("_js_call_member({})", all.join(", ")));
+                    }
                     let construct = format!("builtin method .{method}");
                     return self.refuse(c.span, construct);
                 };
@@ -15198,6 +15213,20 @@ fn strip<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
         Expression::TSNonNullExpression(x) => strip(&x.expression),
         Expression::TSTypeAssertion(x) => strip(&x.expression),
         other => other,
+    }
+}
+
+/// ADLC B3 (#27): V8's rendering of a callee in `<text> is not a function`: the member chain with
+/// TS wrappers and parentheses removed; anything but an identifier, `this` or a non-computed
+/// member renders as `(intermediate value)`.
+fn callee_text(e: &Expression<'_>) -> String {
+    match strip(e) {
+        Expression::Identifier(id) => id.name.to_string(),
+        Expression::ThisExpression(_) => "this".to_string(),
+        Expression::StaticMemberExpression(m) => {
+            format!("{}.{}", callee_text(&m.object), m.property.name)
+        }
+        _ => "(intermediate value)".to_string(),
     }
 }
 
