@@ -118,8 +118,8 @@ fn unsupported_builtin_calls() {
         "t.ts:2:10: unsupported builtin method .trimEnd: s.trimEnd()",
     );
     assert_refused(
-        "export function f(): number {\n  return Math.round(1.5);\n}\n",
-        "t.ts:2:10: unsupported builtin call Math.round: Math.round(1.5)",
+        "export function f(): number {\n  return Math.log(1.5);\n}\n",
+        "t.ts:2:10: unsupported builtin call Math.log: Math.log(1.5)",
     );
 }
 

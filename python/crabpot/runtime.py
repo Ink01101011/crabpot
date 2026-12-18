@@ -3834,6 +3834,84 @@ def _js_destructure(value, count):
 # ------------------------------------------------------------ J87-3 (#316 G1): pricing, jobbudget
 
 
+def _js_round(value):
+    """`Math.round`: ToNumber, then the nearest integer, a tie toward +Infinity; NaN, the
+    infinities and the sign of a zero kept, so `Math.round(-0.4)` is -0 (ECMA-262 21.3.2.28)."""
+    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
+        return value
+    if type(value) is not float:
+        value = _js_math_arg(value)
+    if type(value) is int or value != value or value in (_js_math.inf, -_js_math.inf):
+        return value
+    if -0.5 <= value < 0 or (value == 0 and _js_math.copysign(1.0, value) < 0):
+        return -0.0
+    whole = _js_math.floor(value)
+    if value - whole >= 0.5:
+        whole += 1
+    return _js_double_out(float(whole))
+
+
+# ASCII only: `\d` must not match other Unicode digits, which `int()` would then read as values.
+_JS_DATE_ISO: _Final = _js_re.compile(
+    r"([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?"
+    r"(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?)?\Z",
+    _js_re.ASCII,
+)
+
+
+def _js_date_parse(text):
+    """`Date.parse(text)` for ECMA-262's Date Time String Format (21.4.1.32): a date-only form is
+    UTC; a date-time form needs `Z` or an offset, since without one JS reads local time, which the
+    subset does not model. A day up to 31 runs into the next month, as V8 lets it; a value out
+    of range is NaN. Any other string (V8's implementation-defined fallback formats) is refused
+    at run time, never guessed."""
+    if not isinstance(text, str):
+        raise TypeError("crabpot: Date.parse of anything but a string is outside the subset")
+    m = _JS_DATE_ISO.match(text)
+    if m is None:
+        raise TypeError(
+            f"crabpot: Date.parse of {text!r}, not an ISO date-time string, is outside the subset"
+        )
+    year_s, month, day, hour, minute, second, frac, zone = m.groups()
+    if hour is not None and zone is None:
+        raise TypeError(
+            "crabpot: Date.parse of a local date-time (no Z or offset) is outside the subset"
+        )
+    if year_s == "-000000":
+        return _js_math.nan
+    year = int(year_s)
+    month = int(month or 1)
+    day = int(day or 1)
+    hour = int(hour or 0)
+    minute = int(minute or 0)
+    second = int(second or 0)
+    ms = int((frac or "0")[:3].ljust(3, "0"))
+    if not (1 <= month <= 12 and minute <= 59 and second <= 59):
+        return _js_math.nan
+    if hour > 24 or (hour == 24 and (minute or second or ms)):
+        return _js_math.nan
+    if not 1 <= day <= 31:
+        # V8 takes any day up to 31 and lets it run into the next month (`2023-02-29` is March 1).
+        return _js_math.nan
+    # Days from 1970-01-01 to `year-month-day` (proleptic Gregorian, any sign of year).
+    y = year - (month <= 2)
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    days = era * 146097 + doe - 719468
+    t = ((days * 24 + hour) * 60 + minute) * 60000 + second * 1000 + ms
+    if zone not in (None, "Z"):
+        sign = 1 if zone[0] == "+" else -1
+        oh, om = int(zone[1:3]), int(zone[4:6])
+        if oh > 23 or om > 59:
+            return _js_math.nan
+        t -= sign * (oh * 60 + om) * 60000
+    if abs(t) > 8.64e15:
+        return _js_math.nan
+    return t
+
+
 def _js_number_is_finite(value):
     """`Number.isFinite`: a number that is neither NaN nor +-Infinity; no coercion, so a string or
     a boolean is not finite. An int past the double range is Infinity in JS, so not finite."""

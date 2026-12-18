@@ -754,6 +754,9 @@ const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
         Ret::Bool,
     ),
     ("Math", "trunc", "_js_trunc", 1, 1, Ret::Num),
+    // ADLC B3 (#27): `Math.round`, and `Date.parse` of an ISO date-time string.
+    ("Math", "round", "_js_round", 1, 1, Ret::Num),
+    ("Date", "parse", "_js_date_parse", 1, 1, Ret::Num),
     // J87-3F (#316 G1: own-key price lookups).
     ("Object", "hasOwn", "_js_object_has_own", 2, 2, Ret::Bool),
     (

@@ -19,7 +19,7 @@ INPUTS = {
 # deliberately fails the probe so the inventory must be reviewed, not ignored.
 REFUSALS = {
     "overload": ("export function size(x: string): number;\nexport function size(x: string): number { return x.length; }", "function overload"),
-    "round": ("export function round(x: number): number { return Math.round(x); }", "Math.round"),
+    "round": ("export function round(x: number): number { return Math.log(x); }", "Math.log"),
     "source_collision": ("export function fooBar(x: number): number { return x; }\nexport function foo_bar(x: number): number { return x; }", "name collision"),
     "increment": ("export function take(o: {n: number}): number { return o.n++; }", "update expression"),
     "increment_read_twice": ("export function take(xs: number[]): number { let i = 0; return xs[i] + xs[i++]; }", "update expression"),
