@@ -2,6 +2,11 @@
 //! `crabpot <a.ts> <b.ts> ... --out-dir <dir> --runtime-module MODULE [--adapter-module MODULE]`
 //! `[--package-root <dir>]` (ADLC B3, #27): the inputs' directories below `<dir>` become Python
 //! packages under `--out-dir` (`index.ts` its directory's `__init__.py`); see `Options::package_root`.
+//! `[--package NAME=DIR]...` (ADLC B3, #27, owner ruling 2026-12-18): with `--package-root`, the
+//! inputs below `DIR` are package `NAME` (printed `NAME/<path below DIR>`, compiled to the Python
+//! package `NAME`), and a bare `import ... from 'NAME'` / `'NAME/sub'` names them. `--package
+//! NAME/sub=DIR2` (`DIR2` below `NAME`'s `DIR`) is an entry of the package's export map, as its
+//! `package.json` `exports` declares it; once a map is given only its subpaths import.
 //! `crabpot --emit-runtime <runtime.py>` / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
 //!
 //! `--config` names the host file (`host.rs`): the adapter rows, the adapter module, the names the
@@ -15,7 +20,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
+pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--package NAME[/SUB]=DIR]... [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
 
 /// The command line, given its arguments (without the program name).
 pub fn run(args: Vec<String>) -> ExitCode {
@@ -30,6 +35,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
     let mut adapters_out: Option<String> = None;
     let mut config: Option<String> = None;
     let mut package_root: Option<String> = None;
+    let mut package_args: Vec<String> = Vec::new();
     let mut options = crate::Options::default();
     let mut i = 0;
     while i < args.len() {
@@ -57,6 +63,16 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
             "--package-root" => {
                 package_root = value(i);
+                i += 1;
+            }
+            "--package" => {
+                match value(i) {
+                    Some(v) => package_args.push(v),
+                    None => {
+                        eprintln!("{USAGE}");
+                        return ExitCode::from(2);
+                    }
+                }
                 i += 1;
             }
             "--emit-runtime" => {
@@ -110,6 +126,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         }
     }
     let usable = match (&output, &out_dir) {
+        _ if !package_args.is_empty() && package_root.is_none() => false,
         (Some(_), None) => inputs.len() == 1 && package_root.is_none(),
         (None, Some(_)) => !inputs.is_empty(),
         _ => false,
@@ -129,10 +146,22 @@ pub fn run(args: Vec<String>) -> ExitCode {
     // The root is spelled as the inputs' paths are printed (`display_path`), so it matches them
     // whatever directory the compiler runs from.
     options.package_root = package_root.map(|root| display_path(Path::new(&root)));
+    let roots = match packages(&package_args) {
+        Ok((list, roots)) => {
+            options.packages = list;
+            roots
+        }
+        Err(err) => {
+            eprintln!("crabpot: {err}");
+            return ExitCode::from(2);
+        }
+    };
     let mut sources = Vec::new();
     for input in &inputs {
+        let shown = package_path(Path::new(input), &roots)
+            .unwrap_or_else(|| display_path(Path::new(input)));
         match std::fs::read_to_string(input) {
-            Ok(source) => sources.push((display_path(Path::new(input)), source)),
+            Ok(source) => sources.push((shown, source)),
             Err(err) => {
                 eprintln!("crabpot: cannot read {input}: {err}");
                 return ExitCode::from(2);
@@ -173,6 +202,91 @@ pub fn run(args: Vec<String>) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// ADLC B3 (#27): the `--package` arguments: the packages (`NAME=DIR`), each with the export map
+/// entries `NAME/sub=DIR2` give it, and each package's directory, canonical.
+/// Each mapped package's name and canonical directory.
+type Roots = Vec<(String, PathBuf)>;
+
+fn packages(args: &[String]) -> Result<(Vec<crate::Package>, Roots), String> {
+    let mut list: Vec<crate::Package> = Vec::new();
+    let mut roots: Roots = Vec::new();
+    let split = |arg: &str| -> Result<(String, PathBuf), String> {
+        let (key, dir) = arg
+            .split_once('=')
+            .ok_or_else(|| format!("--package {arg}: expected NAME=DIR or NAME/SUB=DIR"))?;
+        let dir = Path::new(dir)
+            .canonicalize()
+            .map_err(|err| format!("--package {arg}: cannot read {dir}: {err}"))?;
+        Ok((key.to_string(), dir))
+    };
+    for arg in args {
+        let (key, dir) = split(arg)?;
+        if key.contains('/') {
+            continue;
+        }
+        let valid =
+            !key.is_empty() && !key.starts_with('.') && !key.starts_with('@') && !key.contains(':');
+        if !valid || roots.iter().any(|(name, _)| *name == key) {
+            return Err(format!(
+                "--package {arg}: {key} is not a distinct package name"
+            ));
+        }
+        roots.push((key.clone(), dir));
+        list.push(crate::Package {
+            name: key,
+            exports: Vec::new(),
+        });
+    }
+    for arg in args {
+        let (key, dir) = split(arg)?;
+        let Some((name, sub)) = key.split_once('/') else {
+            continue;
+        };
+        let Some(at) = roots.iter().position(|(n, _)| n == name) else {
+            return Err(format!(
+                "--package {arg}: no --package {name}=DIR maps the package {name}"
+            ));
+        };
+        let below = dir.strip_prefix(&roots[at].1).map_err(|_| {
+            format!(
+                "--package {arg}: {} is not below the package {name}'s directory",
+                dir.display()
+            )
+        })?;
+        let below = below
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let sub = sub.trim_end_matches('/');
+        if sub.is_empty() || list[at].exports.iter().any(|(k, _)| k == sub) {
+            return Err(format!(
+                "--package {arg}: {key} is not a distinct export subpath"
+            ));
+        }
+        list[at].exports.push((sub.to_string(), below));
+    }
+    Ok((list, roots))
+}
+
+/// ADLC B3 (#27): an input below a mapped package's directory, printed `NAME/<path below it>`.
+fn package_path(input: &Path, roots: &[(String, PathBuf)]) -> Option<String> {
+    let absolute = input.canonicalize().ok()?;
+    roots
+        .iter()
+        .filter_map(|(name, dir)| {
+            let below = absolute.strip_prefix(dir).ok()?;
+            let below = below
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            Some((dir.components().count(), format!("{name}/{below}")))
+        })
+        .max_by_key(|(depth, _)| *depth)
+        .map(|(_, shown)| shown)
 }
 
 /// The input path relative to the enclosing git checkout, `/`-separated, so the header is the
