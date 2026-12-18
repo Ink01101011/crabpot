@@ -387,7 +387,7 @@ fn g2_refusals() {
     // A namespace import of anything but a Node builtin.
     assert_refused(
         "import * as m from './m.js';\nexport const x = 1;\n",
-        "t.ts:1:8: unsupported default or namespace import: * as m",
+        "t.ts:1:8: unsupported namespace import: * as m",
     );
     // `Atomics.wait` on anything but a fresh buffer: a notify could end it early.
     assert_refused(

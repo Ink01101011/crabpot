@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, renamed/default/namespace and side-effect imports | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, renamed re-exports, namespace and side-effect imports, `export default` of anything but a declared name | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -709,7 +709,17 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   under its specifier (`node:fs`, `node:path`); `process.env` is a global row.
 - An import with no compiled module and no row is a compile error naming it:
   `<path>:<line>:<col>: unsupported import of pyRepr from ./pyfs.js: no compiled module and no declared adapter: pyRepr`.
-- Renamed imports and exports, default and namespace imports, and side-effect imports are refused.
+- ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` the module declares,
+  exports `name` as `default` (no code: the Python module binds it under `name`'s Python name).
+  `import X from './m'` (alone, or with named imports: `import X, { y } from './m'`) binds `X` to
+  what `m` declares under that name, every fact of it kept (a class's methods and Error ancestry, a
+  function's answer), as `import { name as X }` would. A named import of a name the module exports
+  only as `default`, and `default` through `export *`, are refused as names the module does not
+  export. Any other `export default` (an expression, `export default function`/`class`, an imported
+  or `let` name) is refused: `export default of anything but a class, function or const this module
+  declares`.
+- Renamed exports and re-exports (`export { default as X } from` included), namespace imports, and
+  side-effect imports are refused.
 - J89-4a: an `ImportedClass` row (`HotIndex`, `ColdIndex`) is a class whose methods dispatch
   (`_js_invoke`, or `_js_dispatch` where a builtin shares the name) only in a module that imports
   it, so its method names do not turn every `Set.add` of the call into a dispatch; naming one of
@@ -1468,7 +1478,7 @@ Refused, one sentence each:
 **Not in the subset.** A kept export as a host callback value (hand the host an async arrow that
 awaits it). A class extending a compiled class of another module (`extends anything but an Error
 class`), so a kept method is not overridden across modules. A namespace import of a module with a
-kept export (`default or namespace import`).
+kept export (`namespace import`).
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 

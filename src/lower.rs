@@ -848,6 +848,21 @@ pub struct ModuleExports {
     pub class_keys: BTreeMap<String, String>,
     /// J103-U5: each module-level function's declared return type (`fn_decls`).
     pub fn_decls: HashMap<String, DeclTy>,
+    /// ADLC B3 (#27): the module-level name `export default <name>;` exports as `default`
+    /// (`default_export_name`). `names["default"]` is that name's entry; every other fact of it
+    /// stays under the declared name (`declared`).
+    pub default_of: Option<String>,
+}
+
+impl ModuleExports {
+    /// ADLC B3 (#27): the name the module declares for an export: `default` is the name
+    /// `export default <name>` names, any other export is itself.
+    pub fn declared<'a>(&'a self, exported: &'a str) -> &'a str {
+        match &self.default_of {
+            Some(name) if exported == "default" => name,
+            _ => exported,
+        }
+    }
 }
 
 pub type ClassBase = (String, String, Option<(String, String)>);
@@ -880,13 +895,21 @@ pub fn class_bases_in(
             continue;
         };
         for s in specifiers {
-            if let ImportDeclarationSpecifier::ImportSpecifier(s) = s
-                && !s.import_kind.is_type()
-            {
-                imported.insert(
-                    s.local.name.to_string(),
-                    (target.clone(), s.imported.name().to_string()),
-                );
+            match s {
+                ImportDeclarationSpecifier::ImportSpecifier(s) if !s.import_kind.is_type() => {
+                    imported.insert(
+                        s.local.name.to_string(),
+                        (target.clone(), s.imported.name().to_string()),
+                    );
+                }
+                // ADLC B3 (#27): `default`, read through `ModuleExports::declared`.
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                    imported.insert(
+                        d.local.name.to_string(),
+                        (target.clone(), "default".to_string()),
+                    );
+                }
+                _ => {}
             }
         }
     }
@@ -2256,7 +2279,10 @@ impl<'s> Lowerer<'s> {
                             .ctx
                             .modules
                             .get(module)
-                            .filter(|m| m.names.contains_key(exported))
+                            .filter(|m| {
+                                m.names.contains_key(exported)
+                                    || m.default_of.as_deref() == Some(exported.as_str())
+                            })
                             .and_then(|m| m.fn_decls.get(exported)),
                         // J103-UX2 (e5): an adapter function's declared return type.
                         None if self.adapter_decls.contains_key(name) => {
@@ -2642,6 +2668,7 @@ impl<'s> Lowerer<'s> {
                     self.export_star(e);
                 }
             }
+            Statement::ExportDefaultDeclaration(e) => self.export_default(e),
             // Resolved in pass 1 (`import`), through a compiled module or the adapter seam.
             Statement::ImportDeclaration(_) => {}
             Statement::EmptyStatement(_) => {}
@@ -11068,19 +11095,23 @@ impl<'s> Lowerer<'s> {
                 }
                 continue;
             }
-            let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier else {
-                self.refuse(specifier.span(), "default or namespace import");
-                continue;
+            // ADLC B3 (#27): `import X from './m'` imports what `m` exports as `default`.
+            let (imported, local, span) = match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                    if s.import_kind.is_type() {
+                        continue;
+                    }
+                    (s.imported.name().to_string(), s.local.name.as_str(), s.span)
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                    ("default".to_string(), d.local.name.as_str(), d.span)
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => {
+                    self.refuse(ns.span, "namespace import");
+                    continue;
+                }
             };
-            if s.import_kind.is_type() {
-                continue;
-            }
-            // J103-U6 (B5): `import { a as b }` binds `b` to what `a` names there: the Python
-            // import `from .m import a as b` (`b` in Python spelling), every fact of `a` kept
-            // under `b`. Not renamed: `imported` is `local`, and the import is `from .m import a`.
-            let imported = s.imported.name();
             let imported = imported.as_str();
-            let local = s.local.name.as_str();
             let compiled = resolved
                 .as_ref()
                 .and_then(|path| self.ctx.modules.get(path))
@@ -11090,11 +11121,14 @@ impl<'s> Lowerer<'s> {
                 if !module.names.contains_key(imported) && module.type_names.contains(imported) {
                     continue;
                 }
+                // The name the module declares (`default` is the name `export default` names).
+                let declared = module.declared(imported).to_string();
+                let declared = declared.as_str();
                 let Some((py, is_class)) = module.names.get(imported).cloned() else {
                     let construct = format!(
                         "import of {imported} from {spec}, which that module does not export"
                     );
-                    self.refuse(s.span, construct);
+                    self.refuse(span, construct);
                     continue;
                 };
                 // ADLC B3 (#27): a class's declared fields and Error ancestry are keyed by the
@@ -11103,24 +11137,24 @@ impl<'s> Lowerer<'s> {
                     let construct = format!(
                         "import of the class {imported} through a re-export in {spec} (import it from the module that declares it)"
                     );
-                    self.refuse(s.span, construct);
+                    self.refuse(span, construct);
                     continue;
                 }
                 // J103-UM5: a kept export is imported under its private name (the kept body):
                 // awaited for real from a kept body, crossed into from a boundary.
-                let kept = module.kept.get(imported).cloned();
+                let kept = module.kept.get(declared).cloned();
                 let (py, entry) = match &kept {
-                    Some(k) if imported == local => (k.clone(), k.clone()),
+                    Some(k) if declared == local => (k.clone(), k.clone()),
                     Some(k) => {
                         let alias = kept_py_name(&py_name(local, true, false));
                         (alias.clone(), format!("{k} as {alias}"))
                     }
-                    None => renamed_py(imported, local, py, is_class),
+                    None => renamed_py(declared, local, py, is_class),
                 };
-                self.claim(local, &py, s.span);
+                self.claim(local, &py, span);
                 if let Some(path) = &resolved {
                     self.imported_from
-                        .insert(local.to_string(), (path.clone(), imported.to_string()));
+                        .insert(local.to_string(), (path.clone(), declared.to_string()));
                     if kept.is_some() {
                         self.kept_callees.insert(local.to_string());
                         self.kept_imports.insert(local.to_string(), path.clone());
@@ -11139,16 +11173,16 @@ impl<'s> Lowerer<'s> {
                     .or_default()
                     .insert(entry);
                 self.globals.insert(local.to_string(), py.clone());
-                if let Some(fact) = module.rets.get(imported) {
+                if let Some(fact) = module.rets.get(declared) {
                     self.imported_rets.insert(local.to_string(), fact.clone());
                 }
-                if module.generators.contains(imported) {
+                if module.generators.contains(declared) {
                     self.generator_fns.insert(local.to_string());
                 }
-                if module.asyncs.contains(imported) {
+                if module.asyncs.contains(declared) {
                     self.async_fns.insert(local.to_string());
                 }
-                if is_class && module.error_classes.contains(imported) {
+                if is_class && module.error_classes.contains(declared) {
                     self.error_classes.insert(local.to_string());
                 }
                 if is_class {
@@ -11165,7 +11199,7 @@ impl<'s> Lowerer<'s> {
                         !matches!(adapter.kind, AdapterKind::Function | AdapterKind::Constant);
                     let (py, entry) =
                         renamed_py(imported, local, adapter.py_name.to_string(), class);
-                    self.claim(local, &py, s.span);
+                    self.claim(local, &py, span);
                     self.imports
                         .entry(self.ctx.adapter_module.clone())
                         .or_default()
@@ -11240,7 +11274,7 @@ impl<'s> Lowerer<'s> {
                     let construct = format!(
                         "import of {imported} from {spec}: no compiled module and no declared adapter"
                     );
-                    self.refuse(s.span, construct);
+                    self.refuse(span, construct);
                     // Bound anyway, so each use is not refused again as an unknown global.
                     self.globals
                         .insert(local.to_string(), py_name(local, true, false));
@@ -11426,6 +11460,29 @@ impl<'s> Lowerer<'s> {
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
+        }
+    }
+
+    /// ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` this module
+    /// declares (`scan_module`): `default` is that name, exported as `export { name }` would be
+    /// (no code; another compiled module imports it as `import X from`). Every other form (a
+    /// declaration, an expression, an imported or `let` name) is refused.
+    fn export_default(&mut self, e: &ExportDefaultDeclaration<'_>) {
+        let declared = self
+            .ctx
+            .modules
+            .get(&self.ctx.path)
+            .and_then(|me| me.default_of.clone());
+        let py = declared.and_then(|name| self.globals.get(&name).cloned());
+        let Some(py) = py else {
+            self.refuse(
+                e.span,
+                "export default of anything but a class, function or const this module declares",
+            );
+            return;
+        };
+        if !self.exports.contains(&py) {
+            self.exports.push(py);
         }
     }
 
@@ -12571,10 +12628,16 @@ pub fn class_keys(
                 continue;
             };
             for specifier in specifiers {
-                let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier else {
-                    continue;
+                // ADLC B3 (#27): a default import is the class the module declares under its name.
+                let (imported, local) = match specifier {
+                    ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                        (s.imported.name().to_string(), s.local.name.as_str())
+                    }
+                    ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                        ("default".to_string(), d.local.name.as_str())
+                    }
+                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
                 };
-                let imported = s.imported.name().to_string();
                 let is_class = match modules.get(&target) {
                     Some(m) => m.names.get(&imported).is_some_and(|(_, c)| *c),
                     None => adapters.import(&target, &imported).is_some_and(|a| {
@@ -12585,7 +12648,10 @@ pub fn class_keys(
                     }),
                 };
                 if is_class {
-                    out.insert(s.local.name.to_string(), format!("{target}#{imported}"));
+                    let declared = modules
+                        .get(&target)
+                        .map_or(imported.as_str(), |m| m.declared(&imported));
+                    out.insert(local.to_string(), format!("{target}#{declared}"));
                 }
             }
             continue;
@@ -13495,6 +13561,12 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
             }
         }
     }
+    // ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` the module
+    // declares: exported as `default` under that name's Python name.
+    let default_of = default_export_name(program);
+    if let Some(entry) = default_of.as_ref().and_then(|name| locals.get(name)) {
+        exports.insert("default".to_string(), entry.clone());
+    }
     // J89-5a: a class no export names is reachable from another module only as a value a function
     // returned. There a call of one of its methods that a builtin shares (`row.get(t)`) is the
     // builtin's helper, which refuses an instance at run time (`_js_outside`), and a read of one as
@@ -13503,7 +13575,11 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
     let mut methods = HashSet::new();
     let mut private = HashSet::new();
     for (name, declared) in class_methods {
-        let exported = exports.get(&name).is_some_and(|(_, is_class)| *is_class);
+        let exported = exports.get(&name).is_some_and(|(_, is_class)| *is_class)
+            || (default_of.as_deref() == Some(name.as_str())
+                && exports
+                    .get("default")
+                    .is_some_and(|(_, is_class)| *is_class));
         if exported {
             methods.extend(declared);
         } else {
@@ -13511,6 +13587,19 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
         }
     }
     (exports, methods, private)
+}
+
+/// ADLC B3 (#27): the name `export default <name>;` names, the one form of `export default` the
+/// subset compiles (`Lowerer::export_default`). The module exports it as `default` only when the
+/// name is a class, function or `const` it declares (`scan_module`).
+pub fn default_export_name(program: &Program<'_>) -> Option<String> {
+    program.body.iter().find_map(|stmt| match stmt {
+        Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+            ExportDefaultDeclarationKind::Identifier(id) => Some(id.name.to_string()),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 // -------------------------------------------------------------------- helpers
