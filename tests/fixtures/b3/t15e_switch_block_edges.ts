@@ -15,9 +15,9 @@ function names(n: number): string {
       return `two${x}`;
     }
     default: {
-      let x = n * 2;
-      x += 1;
-      return `d${x}`;
+      let y = n * 2;
+      y += 1;
+      return `d${y}`;
     }
   }
 }

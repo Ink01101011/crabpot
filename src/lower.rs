@@ -1204,8 +1204,8 @@ pub struct Lowerer<'s> {
     /// What `declare_pattern` counted since the last `push_scope`: name -> (declarations, one in a
     /// nested non-loop block).
     decl_tally: HashMap<String, (u32, bool)>,
-    /// ADLC B3 (#27): per name, whether every declaration of it in the function being collected is
-    /// a `const`.
+    /// ADLC B3 (#27): per name, whether any declaration of it in the function being collected is a
+    /// `const` (a write to the name is then refused, so a `let` twin in another block is refused too).
     decl_const: HashMap<String, bool>,
     /// ADLC B3 (#27): the `const` names of each scope in `scopes`: assigning one throws in JS.
     scope_const: Vec<HashSet<String>>,
@@ -3808,7 +3808,7 @@ impl<'s> Lowerer<'s> {
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
-                *self.decl_const.entry(name.clone()).or_insert(true) &= konst;
+                *self.decl_const.entry(name.clone()).or_insert(false) |= konst;
                 stack
                     .last_mut()
                     .expect("a block is open")
