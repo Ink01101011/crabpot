@@ -5496,6 +5496,10 @@ def _js_array_holey(length):
         if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
             raise _JsRangeError("Invalid array length")
         n = int(length)
+        if n > _JS_HOLE_GROWTH_MAX:
+            raise TypeError(
+                "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+            )
         out = _JsHoleyArray([_JS_UNDEFINED] * n)
         out._js_holes = n
         out._js_hole_at = bytearray(b"\x01") * n

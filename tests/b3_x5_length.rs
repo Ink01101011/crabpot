@@ -36,3 +36,20 @@ fn growing_a_hole_array_past_the_cap_is_refused() {
         "1000"
     );
 }
+
+/// REV F2: `new Array(n)` past 2**24 gets the same refusal as growth through `length`; the cap
+/// itself still allocates.
+#[test]
+fn new_array_past_the_cap_is_refused() {
+    let big = "export function probe(): string {\n  const a = new Array<number>(4294967295);\n  return String(a.length);\n}\n";
+    let err = b3_support::try_run("x5n", &[("src/x5n.ts", big)], "x5n").unwrap_err();
+    assert!(
+        err.contains("past 2**24") && err.contains("outside the subset"),
+        "{err}"
+    );
+    let ok = "export function probe(): string {\n  const a = new Array<number>(1000);\n  return String(a.length);\n}\n";
+    assert_eq!(
+        b3_support::run("x5o", &[("src/x5o.ts", ok)], "x5o").trim_end(),
+        "1000"
+    );
+}
