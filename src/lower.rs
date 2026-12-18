@@ -13645,7 +13645,6 @@ fn unpack_target(names: &[String]) -> String {
     }
 }
 
-/// A non-computed property key's name (`a`, `'a'`), if it is a plain one.
 /// ADLC B3 (#27), R2.12: the text V8 prints for a destructured source in its TypeError: a name,
 /// `null`, or a chain of `.name` reads of one (a type assertion `!` is erased). Anything else
 /// (a call prints `f(...)`, an index `x[0]`, an operator its own form) is not modelled.
@@ -13664,6 +13663,7 @@ fn printable_source(e: &Expression<'_>) -> Option<String> {
     }
 }
 
+/// A non-computed property key's name (`a`, `'a'`), if it is a plain one.
 fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),

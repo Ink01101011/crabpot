@@ -3395,6 +3395,15 @@ def _js_own_property_names(value):
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
     if isinstance(value, _JS_OBJECT_CLASS):
+        if isinstance(value, _JsError):
+            # ADLC B3 (#27): an Error's own `message` (and `stack`, `cause`) is not enumerable, unless
+            # a subclass declares a field of that name (a class field defines an enumerable own).
+            hidden = {"message", "stack", "cause"}
+            for cls in type(value).__mro__:
+                if cls is _JsError:
+                    break
+                hidden -= cls.__dict__.get("_js_own", ())
+            return [key for key in value.__dict__ if not key.startswith("_") and key not in hidden]
         return [key for key in value.__dict__ if not key.startswith("_")]
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
