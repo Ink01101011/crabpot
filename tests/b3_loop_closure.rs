@@ -47,3 +47,21 @@ fn t09_refuses_what_a_default_cannot_bind() {
         b3_support::refused(&[("src/t09r.ts", &source)], expected);
     }
 }
+
+const STORED: &str = include_str!("fixtures/b3/t09b_stored_arrow_loop.ts");
+const STORED_NODE: &str = include_str!("fixtures/b3/t09b_stored_arrow_loop.node.txt");
+
+/// A stored expression arrow in a loop (`fs.push(() => x)`) is a `def` with a keyword-only default
+/// for the loop-scoped `x` (a `lambda` would read the last `x`), and answers as Node does.
+#[test]
+fn t09_stored_arrow_is_a_def_with_a_keyword_default() {
+    let sources = [("src/t09b.ts", STORED)];
+    let modules = crabpot::compile_modules(&sources, &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(
+        code.contains("def _js_fn0(*_js_extra, x=x):"),
+        "no def with a keyword-only default:\n{code}"
+    );
+    assert!(!code.contains("lambda *_js_extra, x=x"), "{code}");
+    assert_eq!(b3_support::run("t09b", &sources, "t09b"), STORED_NODE);
+}
