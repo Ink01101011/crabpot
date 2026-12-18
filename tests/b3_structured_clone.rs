@@ -78,3 +78,50 @@ fn very_deep_nesting_does_not_overflow_the_python_stack() {
     let got = b3_support::run("t22h", &[("src/t22h.ts", &source)], "t22h");
     assert_eq!(got.trim(), "[10000,false]");
 }
+
+/// B3-T22F1: Python has function scope, so a block-scoped binding named like a global function
+/// the compiler maps to a runtime helper (`structuredClone`, `parseInt`, ...) would leak into
+/// the calls after the block. Refused at compile time, naming the binding.
+#[test]
+fn block_scoped_shadows_of_global_functions_are_refused() {
+    let bodies = [
+        ("forof", "for (const NAME of [f]) { a = NAME(ARG); }"),
+        ("block", "{ const NAME = f; a = NAME(ARG); }"),
+        ("if", "if (a === 0) { const NAME = f; a = NAME(ARG); }"),
+        (
+            "for",
+            "for (let NAME = f, i = 0; i < 1; i++) { a = NAME(ARG); }",
+        ),
+        (
+            "catch",
+            "try { throw new Error('x'); } catch (NAME) { a = 1; }",
+        ),
+        (
+            "switch",
+            "switch (a) { case 0: { const NAME = f; a = NAME(ARG); } }",
+        ),
+    ];
+    for (name, arg) in [("structuredClone", "[1]"), ("parseInt", "\"7\"")] {
+        for (shape, body) in bodies {
+            let body = body.replace("NAME", name).replace("ARG", arg);
+            let source = format!(
+                "export function probe(): string {{\n  const f = (x: unknown): number => 8;\n  let a = 0;\n  {body}\n  const b = {name}({arg});\n  return JSON.stringify([a, b]);\n}}\n"
+            );
+            let file = format!("src/t22s{}{shape}.ts", name.len());
+            b3_support::refused(&[(file.as_str(), &source)], &format!("`{name}`"));
+        }
+    }
+}
+
+/// A name declared at the function's own level is function-scoped in JS too: it stays accepted,
+/// and answers as Node does (the call is to the local; so are those after it).
+#[test]
+fn function_scoped_declaration_of_a_global_name_still_answers_as_node() {
+    let source = "export function probe(): string {\n\
+        const structuredClone = (x: number[]): number => 8;\n\
+        const parseInt = (x: string): number => 99;\n\
+        return JSON.stringify([structuredClone([1]), parseInt(\"7\")]);\n\
+        }\n";
+    let got = b3_support::run("t22i", &[("src/t22i.ts", source)], "t22i");
+    assert_eq!(got.trim(), "[8,99]");
+}

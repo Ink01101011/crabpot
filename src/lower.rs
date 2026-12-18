@@ -815,6 +815,44 @@ const GLOBAL_CALLS: &[(&str, &str, usize, usize, Ret)] = &[
     ("structuredClone", "_js_structured_clone", 1, 1, Ret::Any),
 ];
 
+/// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
+/// function scope, so a binding of one of these names in a nested block would leak into every
+/// use of the global after the block; such a binding is refused where it is declared.
+fn is_mapped_global(name: &str) -> bool {
+    GLOBAL_CALLS.iter().any(|(n, ..)| *n == name)
+        || STATIC_CALLS.iter().any(|(o, ..)| *o == name)
+        || matches!(
+            name,
+            "globalThis"
+                | "undefined"
+                | "NaN"
+                | "Infinity"
+                | "Map"
+                | "Set"
+                | "WeakMap"
+                | "WeakSet"
+                | "Date"
+                | "Error"
+                | "TypeError"
+                | "RangeError"
+                | "SyntaxError"
+                | "Promise"
+                | "RegExp"
+                | "Symbol"
+                | "Boolean"
+                | "isNaN"
+                | "isFinite"
+                | "parseFloat"
+                | "Atomics"
+                | "Buffer"
+                | "console"
+                | "process"
+                | "setTimeout"
+                | "clearTimeout"
+                | "queueMicrotask"
+        )
+}
+
 fn returned(ret: Ret, code: String) -> Py {
     Py {
         is_bool: ret == Ret::Bool,
@@ -3623,6 +3661,12 @@ impl<'s> Lowerer<'s> {
             Statement::TryStatement(t) => {
                 self.collect_block(&t.block.body, stack, all);
                 if let Some(handler) = &t.handler {
+                    if let Some(param) = &handler.param
+                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
+                        && is_mapped_global(id.name.as_str())
+                    {
+                        self.refuse_block_shadow(id.name.as_str(), id.span);
+                    }
                     self.collect_block(&handler.body.body, stack, all);
                 }
                 if let Some(finalizer) = &t.finalizer {
@@ -3656,6 +3700,16 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
+    fn refuse_block_shadow(&mut self, name: &str, span: Span) {
+        self.refuse(
+            span,
+            format!(
+                "block-scoped binding `{name}` shadows a global the compiler maps to a runtime helper (declare it at the function's own level or rename it)"
+            ),
+        );
+    }
+
     fn declare_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
@@ -3667,6 +3721,11 @@ impl<'s> Lowerer<'s> {
                 let name = id.name.to_string();
                 if stack.iter().any(|block| block.contains(&name)) {
                     self.refuse(id.span, "shadowed binding");
+                    return;
+                }
+                // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
+                if stack.len() > 2 && is_mapped_global(&name) {
+                    self.refuse_block_shadow(&name, id.span);
                     return;
                 }
                 if self.globals.contains_key(&name) {
