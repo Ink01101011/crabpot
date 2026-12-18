@@ -5364,8 +5364,12 @@ def _js_structured_clone_fill(source, out):
     items) and receives that child's copy back, once the child's own subtree is walked."""
     kind = type(source)
     if kind is dict:
-        for key, item in source.items():
-            out[key] = yield item
+        # V8's own-key order (array indices ascending, then insertion order), as `Object.keys`
+        # answers it (`_js_own_keys`); a key kept as it is in the copy.
+        lookup = {key if isinstance(key, str) else _js_str(key): key for key in source}
+        for name in _js_own_keys(source):
+            key = lookup[name]
+            out[key] = yield source[key]
     elif kind is _JsMap:
         for key, item in source:
             copied_key = yield key

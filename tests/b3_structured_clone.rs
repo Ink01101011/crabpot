@@ -183,3 +183,47 @@ fn float64_array_binding_in_a_block_is_refused() {
     let source = "export function probe(): string {\n  let a = 0;\n  { const Float64Array = 1; a = Float64Array; }\n  return String(a);\n}\n";
     b3_support::refused(&[("src/t22m.ts", source)], "`Float64Array`");
 }
+
+/// B3-T22F3: V8 visits an object's array-index keys (up to 2^32 - 2) first, ascending, then the
+/// rest in insertion order; a depth measure must follow, not Python's insertion order.
+const KEYS: &str = "interface N { next?: N }\n\
+    export function probe(): string {\n\
+      const nodes: N[] = [];\n\
+      for (let i = 0; i <= 5000; i++) { nodes.push({}); }\n\
+      for (let i = 0; i < 5000; i++) { nodes[i].next = nodes[i + 1]; }\n\
+      const root: Record<string, N[]> = {};\n\
+      root[\"late\"] = nodes.slice().reverse();\n\
+      root[\"KEY\"] = [nodes[0]];\n\
+      const c = structuredClone(root);\n\
+      return JSON.stringify([c[\"late\"].length, Object.keys(c)]);\n\
+    }\n";
+
+#[test]
+fn index_keys_are_walked_first_as_v8_does() {
+    for key in ["0", "1", "4294967294"] {
+        let source = KEYS.replace("KEY", key);
+        let name = format!("t22n{}", key.len());
+        let file = format!("src/{name}.ts");
+        let err = b3_support::try_run(&name, &[(file.as_str(), &source)], &name).unwrap_err();
+        assert!(
+            err.contains("structuredClone nesting deeper than 1000 levels is outside the subset"),
+            "{key}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_key_that_is_not_an_index_keeps_insertion_order() {
+    // Node 26.13.0 answers: "late" is walked first, so the head's chain is already copied.
+    let source = KEYS.replace("KEY", "4294967295");
+    let got = b3_support::run("t22o", &[("src/t22o.ts", &source)], "t22o");
+    assert_eq!(got.trim(), "[5001,[\"late\",\"4294967295\"]]");
+}
+
+#[test]
+fn integer_keys_within_the_limit_answer_as_node() {
+    const KEYS_TS: &str = include_str!("fixtures/b3/t22_structured_clone_keys.ts");
+    const KEYS_NODE: &str = include_str!("fixtures/b3/t22_structured_clone_keys.node.txt");
+    let got = b3_support::run("t22p", &[("src/t22p.ts", KEYS_TS)], "t22p");
+    assert_eq!(got, KEYS_NODE);
+}
