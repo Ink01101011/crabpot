@@ -3135,6 +3135,16 @@ def _js_object_entries(value):
     return [[key, _js_get(value, key)] for key in _js_own_property_names(value)]
 
 
+def _js_object_values(value):
+    """ADLC B3 (#27): `Object.values(value)`: the own enumerable string-keyed values, in
+    `Object.keys` order (array indices ascending first); `null` / `undefined` raise Node's
+    TypeError, a primitive other than a string has none."""
+    if type(value) is dict and set(map(type, value)) <= _JS_STR_ONLY and not any(map(str.isdigit, value)):
+        # J90-P: no key is an array index, so the dict's own order is `Object.keys`' order.
+        return list(value.values())
+    return [_js_get(value, key) for key in _js_own_property_names(value)]
+
+
 def _js_map_entries(value):
     """J90-P: `new Map(Object.entries(value))`. A plain object with string keys only is read
     straight into the Map's entries, in `_js_own_keys`' order (each key its own `_js_key`); any

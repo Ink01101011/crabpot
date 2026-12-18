@@ -710,6 +710,8 @@ const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
     ("Math", "min", "_js_min", 0, usize::MAX, Ret::Num),
     ("Object", "keys", "_js_object_keys", 1, 1, Ret::Any),
     ("Object", "entries", "_js_object_entries", 1, 1, Ret::Any),
+    // ADLC B3 (#27): `Object.values`, in `Object.keys` order.
+    ("Object", "values", "_js_object_values", 1, 1, Ret::Any),
     ("Object", "freeze", "_js_freeze", 1, 1, Ret::Any),
     (
         "Object",
