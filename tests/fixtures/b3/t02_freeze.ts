@@ -72,5 +72,45 @@ export function probe(): string {
   }
   out.push(JSON.stringify(caught));
   out.push(JSON.stringify(fl) + JSON.stringify(fo));
+  // Sort fast paths and holes on frozen arrays.
+  const sorted: string[] = [];
+  const nums: number[] = Object.freeze([3, 1, 2]);
+  const recs: { n: number; m: number }[] = Object.freeze([
+    { n: 2, m: 1 },
+    { n: 1, m: 2 },
+  ]);
+  const holey: number[] = Object.freeze(new Array(3));
+  try {
+    nums.sort((a, b) => a - b);
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  try {
+    nums.sort((a, b) => b - a);
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  try {
+    recs.sort((a, b) => a.n - b.n);
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  try {
+    recs.sort((a, b) => a.n - b.n || b.m - a.m);
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  try {
+    nums.sort();
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  try {
+    holey[0] = 1;
+  } catch (e) {
+    sorted.push(e instanceof TypeError ? e.message : "?");
+  }
+  out.push(JSON.stringify(sorted));
+  out.push(JSON.stringify(nums) + JSON.stringify(recs));
   return JSON.stringify(out);
 }

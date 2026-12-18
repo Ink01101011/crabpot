@@ -2863,7 +2863,12 @@ def _js_frozen_write(obj, key):
         return False
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, list):
-        exists = key == "length" or (key.isdigit() and str(int(key)) == key and int(key) < len(obj))
+        exists = key == "length" or (
+            key.isdigit()
+            and str(int(key)) == key
+            and int(key) < len(obj)
+            and not _js_is_hole(obj, int(key))
+        )
     else:
         exists = key in obj
     raise _js_frozen_error(obj, key, exists)
@@ -2929,7 +2934,7 @@ def _js_frozen_array(method, receiver, args):
             if n - count > begin:
                 raise _js_frozen_error(receiver, n - count + added - 1, False)
         if added:
-            raise _js_frozen_error(receiver, begin, begin < n)
+            raise _js_frozen_error(receiver, begin, begin < n and not _js_is_hole(receiver, begin))
         raise length_error()
     raise TypeError(f"crabpot: .{method}() on a frozen array is outside the subset")
 
@@ -5579,6 +5584,8 @@ def _js_sort_keyed(items, key, descending, compare):
     difference being 0; so do two infinities of one sign, whose difference is NaN, read as 0).
     Otherwise, and when computing a key raises (JS may never have compared that item), the
     general sort with `compare`."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
         try:
             keys = list(map(key, items))
@@ -5596,6 +5603,8 @@ def _js_sort_num(items, descending, compare):
     item its own key. A list of two or more plain ints a double holds exactly is sorted by value:
     `_js_sort_keyed`'s stable order by key, since items that tie are equal ints and no order of
     them differs from another. Anything else: `_js_sort_keyed`, as before."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if (
         type(items) is list
         and len(items) > 1
@@ -5637,6 +5646,8 @@ def _js_sort_lex(items, parts, compare):
     when its keys tie: two infinities of one sign; `cmpCodepoint` is `str` order), so every stable
     sort gives V8's order: stably by each key, the last first. Otherwise, and when computing a
     key raises, the general sort with `compare`."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
         try:
             cols = [list(map(key, items)) for key, _, _ in parts]
@@ -5663,6 +5674,8 @@ def _js_sort_by_f64(items, keys, descending, compare):
     order: ascending by index, then stably by key. Otherwise (a NaN key makes the comparator
     inconsistent) V8's own sort runs with `compare` (`_js_v8_sort`), so the order is still V8's.
     Anything but a list is the general `.sort`'s refusal."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if type(items) is list:
         if not items:
             return items
