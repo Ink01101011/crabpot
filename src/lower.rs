@@ -1487,6 +1487,19 @@ impl Sig {
     }
 }
 
+/// ADLC B3 (#27): what `nested_def_closure` needs of an arrow or an object-literal method.
+struct Closure<'b, 'a> {
+    span: Span,
+    is_async: bool,
+    params: &'b FormalParameters<'a>,
+    body: ClosureBody<'b, 'a>,
+}
+
+enum ClosureBody<'b, 'a> {
+    Block(&'b FunctionBody<'a>),
+    Expr(&'b Expression<'a>),
+}
+
 /// J87: which function body a lowering is emitting.
 #[derive(Clone, Copy)]
 enum FnSource<'b, 'a> {
@@ -7791,9 +7804,33 @@ impl<'s> Lowerer<'s> {
                     spread = true;
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
-                    if p.method || p.kind != PropertyKind::Init {
+                    if p.kind != PropertyKind::Init {
                         self.refuse(p.span, "object method or accessor");
                         continue;
+                    }
+                    if p.method {
+                        // ADLC B3 (#27), R2.7: a plain method that names no `this`, `super`,
+                        // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
+                        let plain = match &p.value {
+                            Expression::FunctionExpression(f)
+                                if !f.r#async
+                                    && !f.generator
+                                    && f.this_param.is_none()
+                                    && f.body.is_some() =>
+                            {
+                                Some(f)
+                            }
+                            _ => None,
+                        };
+                        let Some(f) = plain else {
+                            self.refuse(p.span, "object method or accessor");
+                            continue;
+                        };
+                        let text = self.text(f.span).to_string();
+                        if names_receiver(&text) {
+                            self.refuse(p.span, "object method that uses this, super or arguments");
+                            continue;
+                        }
                     }
                     if p.computed {
                         self.refuse(p.span, "computed property key");
@@ -7817,7 +7854,10 @@ impl<'s> Lowerer<'s> {
                         self.refuse(p.span, "integer-like property key");
                         continue;
                     }
-                    let value = self.expr(&p.value);
+                    let value = match &p.value {
+                        Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
+                        other => self.expr(other),
+                    };
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -12628,6 +12668,34 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// ADLC B3 (#27), R2.7: an object-literal method shorthand (checked by `object`) as the nested
+    /// `def` an arrow used as a value is.
+    fn hoisted_method(&mut self, f: &Function<'_>) -> Py {
+        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+            return self.refuse(
+                f.span,
+                "object method inside a callback or outside a function",
+            );
+        }
+        let body = f.body.as_ref().expect("checked by `object`");
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        let name = format!("_js_fn{}", self.tmp);
+        self.tmp += 1;
+        let mut lines = Vec::new();
+        let indent = self.cur_indent;
+        let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
+        self.pre.extend(lines);
+        Py {
+            returns: returns.map(Box::new),
+            ..Py::atom(name)
+        }
+    }
+
     /// `const f = (...) => ...` inside a function: a nested `def`, which closes over the enclosing
     /// function's locals as the arrow does; one it assigns is declared `nonlocal`. Refused inside
     /// a loop, where JS gives each iteration its own binding and Python would share one.
@@ -12651,10 +12719,37 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
         loose: bool,
     ) -> Option<Fact> {
+        let body = match &a.body {
+            ArrowFunctionBody::FunctionBody(body) => ClosureBody::Block(body),
+            other => ClosureBody::Expr(
+                other
+                    .as_expression()
+                    .expect("an arrow body is a block or an expression"),
+            ),
+        };
+        let closure = Closure {
+            span: a.span,
+            is_async: a.r#async,
+            params: &a.params,
+            body,
+        };
+        self.nested_def_closure(name, &closure, indent, out, loose)
+    }
+
+    /// ADLC B3 (#27), R2.7: the shared body of `nested_def_with` (an arrow) and an object-literal
+    /// method shorthand, which lowers as the arrow `name: (params) => { body }` would.
+    fn nested_def_closure(
+        &mut self,
+        name: &str,
+        a: &Closure<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+        loose: bool,
+    ) -> Option<Fact> {
         // J103-UM2: an async arrow is an `async def` only in a kept function.
         // J103-UM3: or as a host callback, or held in a const for one.
         let host = std::mem::take(&mut self.host_async);
-        if a.r#async && !self.in_kept() && !host {
+        if a.is_async && !self.in_kept() && !host {
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
             return None;
@@ -12663,7 +12758,7 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, "function defined inside a loop");
             return None;
         }
-        let mut names = self.params(&a.params);
+        let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
                 if !py.ends_with("=_JS_UNDEFINED") {
@@ -12672,7 +12767,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
-        if let ArrowFunctionBody::FunctionBody(body) = &a.body {
+        if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
             self.collect_block(&body.statements, &mut stack, &mut locals);
         }
@@ -12683,19 +12778,19 @@ impl<'s> Lowerer<'s> {
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
         let saved_unconsumed = std::mem::take(&mut self.unconsumed);
-        if a.r#async {
+        if a.is_async {
             self.async_fn = Some((AsyncMode::Kept, self.rets.len(), self.lambda_caps.len(), 0));
             self.async_concurrent = true;
         }
-        self.bind_params(&a.params, &[]);
+        self.bind_params(a.params, &[]);
         self.defs.push((self.scopes.len() - 1, BTreeSet::new()));
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
-        self.param_defaults(&a.params, indent + 1, &mut body_out);
-        self.hoist_params(&a.params, indent + 1, &mut body_out);
+        self.param_defaults(a.params, indent + 1, &mut body_out);
+        self.hoist_params(a.params, indent + 1, &mut body_out);
         match &a.body {
-            ArrowFunctionBody::FunctionBody(body) => {
+            ClosureBody::Block(body) => {
                 self.block(&body.statements, indent + 1, &mut body_out);
                 if !ends_in_exit(&body.statements) {
                     body_out.push(format!("{}return _JS_UNDEFINED", pad(indent + 1)));
@@ -12705,16 +12800,13 @@ impl<'s> Lowerer<'s> {
                     });
                 }
             }
-            other => {
-                let expr = other
-                    .as_expression()
-                    .expect("an arrow body is a block or an expression");
+            ClosureBody::Expr(expr) => {
                 let value = self.expr(expr);
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
             }
         }
-        if a.r#async {
+        if a.is_async {
             self.unobserved_at_end();
         }
         self.unconsumed = saved_unconsumed;
@@ -12733,7 +12825,7 @@ impl<'s> Lowerer<'s> {
         } else {
             format!("{params}, *_js_extra")
         };
-        let def = if a.r#async { "async def" } else { "def" };
+        let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
             let names: Vec<String> = nonlocals.iter().map(|n| py_name(n, false, false)).collect();
@@ -16445,6 +16537,35 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
         Expression::CallExpression(call) => last_optional(&call.callee),
         _ => None,
     }
+}
+
+/// ADLC B3 (#27), R2.7: whether the text of an object method names `this`, `super`, `arguments`
+/// or `new.target` (a word in a string or comment counts: the method is refused, never mis-bound).
+fn names_receiver(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    for name in ["this", "super", "arguments"] {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name) {
+            let start = from + at;
+            let end = start + name.len();
+            if (start == 0 || !word(bytes[start - 1])) && (end == bytes.len() || !word(bytes[end]))
+            {
+                return true;
+            }
+            from = end;
+        }
+    }
+    let mut from = 0;
+    while let Some(at) = text[from..].find("new") {
+        let start = from + at;
+        let end = start + 3;
+        if (start == 0 || !word(bytes[start - 1])) && text[end..].trim_start().starts_with('.') {
+            return true;
+        }
+        from = end;
+    }
+    false
 }
 
 #[cfg(test)]
