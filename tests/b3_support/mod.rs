@@ -15,6 +15,16 @@ pub fn options() -> crabpot::Options {
 /// modules and the runtime to a fresh package, runs `from pkg.<entry> import probe; print(probe())`
 /// on `CRABPOT_PYTHON`, and returns Python's stdout, or `Err` with its stderr when it fails.
 pub fn try_run(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
+    try_run_entry(name, sources, entry, "probe")
+}
+
+/// `try_run`, calling the exported function `function` (not `probe`) of module `entry`.
+pub fn try_run_entry(
+    name: &str,
+    sources: &[(&str, &str)],
+    entry: &str,
+    function: &str,
+) -> Result<String, String> {
     let modules = crabpot::compile_modules(sources, &options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
     let again = crabpot::compile_modules(sources, &options()).unwrap();
@@ -40,7 +50,7 @@ pub fn try_run(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<Stri
         .current_dir(&dir)
         .args([
             "-c",
-            &format!("from pkg.{entry} import probe; print(probe())"),
+            &format!("from pkg.{entry} import {function}; print({function}())"),
         ])
         .output()
         .unwrap();

@@ -6855,8 +6855,19 @@ impl<'s> Lowerer<'s> {
                 .insert(adapter.py_name.to_string());
             return returned(Ret::Num, format!("{}()", adapter.py_name));
         }
-        // J88-2: `x.constructor`, as an object whose `name` is the constructor's name
-        // (`_js_constructor_of`); the function itself is never handed out.
+        // ADLC B3 (#27, B3-X1F1): `x.constructor.name` is the constructor's JS name
+        // (`_js_constructor_name`); the constructor itself is read by the arm below.
+        if m.property.name == "name"
+            && let Expression::StaticMemberExpression(inner) = strip(&m.object)
+            && inner.property.name == "constructor"
+            && !inner.optional
+            && !matches!(strip(&inner.object), Expression::ThisExpression(_))
+        {
+            let object = self.expr(&inner.object);
+            return Py::atom(format!("_js_constructor_name({})", object.code));
+        }
+        // J88-2: `x.constructor` as a value: an own data property, else a compiled class
+        // (`_js_constructor_of`); a built-in's constructor is refused at run time.
         if m.property.name == "constructor"
             && !matches!(strip(&m.object), Expression::ThisExpression(_))
         {
@@ -8578,15 +8589,6 @@ impl<'s> Lowerer<'s> {
             && !text.contains("class")
     }
 
-    /// ADLC B3 (#27, B3-X1): whether an `inlinable_callback`'s body provably cannot reach the
-    /// receiver (`body_cannot_touch_receiver`). One that might runs over `_js_bounded(items)`
-    /// (the length read once, as Node reads it) and `map` takes the helper.
-    fn callback_is_pure(&self, a: &ArrowFunctionExpression<'_>) -> bool {
-        a.body
-            .as_expression()
-            .is_some_and(|body| body_cannot_touch_receiver(self.text(body.span())))
-    }
-
     /// J90-P2: the parameter's Python name and the body of an `inlinable_callback`, lowered as
     /// `callback` lowers it (the parameter a `const` a guard may narrow). J93-PF: `genexp` when
     /// the body is a generator expression's element (`every`, `some`), whose variable a lambda in
@@ -10269,9 +10271,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(Expression::ArrowFunctionExpression(arrow)) =
                         c.arguments[0].as_expression().map(strip)
                     && self.inlinable_callback(arrow)
-                    && (method != "map" || self.callback_is_pure(arrow))
                 {
-                    let pure = self.callback_is_pure(arrow);
                     // J90-P6: the comprehension's iterable, where `:=` is a SyntaxError.
                     // J103-U3: iterated where it is read, as a for-of's iterable (`Seal::Use`).
                     self.no_walrus += 1;
@@ -10287,10 +10287,11 @@ impl<'s> Lowerer<'s> {
                     } else {
                         format!("_js_array({}, {})", py_str(method), receiver.code)
                     };
-                    // ADLC B3 (#27, B3-X1): a callback that might grow the receiver must not see
-                    // the growth, as Node reads the length once.
-                    let items = if pure {
-                        items
+                    // ADLC B3 (#27, B3-X1F1): always bounded: any callback may reach the receiver
+                    // (a call, a getter), and Node reads the length once; `map` refuses a
+                    // receiver that shrinks (its answer would have a hole).
+                    let items = if method == "map" {
+                        format!("_js_bounded_map({items})")
                     } else {
                         format!("_js_bounded({items})")
                     };
@@ -15999,103 +16000,6 @@ fn simple_operand(code: &str) -> bool {
 
 /// J90-PF: a value a statement expansion may store after its guard: a `simple_operand`, or a list
 /// display of them (`[row]`), whose evaluation reads names and runs no code.
-/// ADLC B3 (#27, B3-X1): whether an expression-bodied callback's text can be run in a Python
-/// comprehension over the receiver's live list: it writes nothing (no assignment, `++`/`--`,
-/// `delete`) and calls only what cannot reach the receiver (`Math.*`, `Number`/`String`/`Boolean`
-/// and their statics, `parseInt`/`parseFloat`, `Array.isArray`, and pure string/array readers). A
-/// comprehension runs over the list as it grows, while Node reads the length once; any other
-/// callback goes through the helper (`_js_m_map` ...), which reads live.
-fn body_cannot_touch_receiver(text: &str) -> bool {
-    const METHODS: [&str; 21] = [
-        "startsWith",
-        "endsWith",
-        "includes",
-        "indexOf",
-        "slice",
-        "trim",
-        "trimStart",
-        "trimEnd",
-        "toLowerCase",
-        "toUpperCase",
-        "charAt",
-        "charCodeAt",
-        "substring",
-        "padStart",
-        "padEnd",
-        "toString",
-        "toFixed",
-        "join",
-        "localeCompare",
-        "at",
-        "concat",
-    ];
-    const KEYWORDS: [&str; 7] = ["typeof", "void", "in", "of", "instanceof", "return", "new"];
-    if text.contains("++")
-        || text.contains("--")
-        || text.contains("delete")
-        || text.contains("await")
-    {
-        return false;
-    }
-    let bytes = text.as_bytes();
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'=' {
-            let prev = if i > 0 { bytes[i - 1] } else { b' ' };
-            let next = bytes.get(i + 1).copied().unwrap_or(b' ');
-            // `==`, `===`, `!=`, `!==`, `<=`, `>=` compare; any other `=` writes.
-            let compares = next == b'='
-                || matches!(prev, b'!' | b'<' | b'>')
-                || (prev == b'=' && i >= 2 && matches!(bytes[i - 2], b'=' | b'!'))
-                || prev == b'=';
-            if !compares {
-                return false;
-            }
-        }
-        if b == b'(' {
-            let before = text[..i].trim_end();
-            let last = before.as_bytes().last().copied();
-            let is_call =
-                matches!(last, Some(c) if ident(c) || c == b')' || c == b']' || c == b'`');
-            if !is_call {
-                continue;
-            }
-            if last == Some(b')') || last == Some(b']') || last == Some(b'`') {
-                return false;
-            }
-            let start = before
-                .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '.' | '?')))
-                .map_or(0, |at| at + 1);
-            let chain = &before[start..];
-            if KEYWORDS.contains(&chain) {
-                continue;
-            }
-            let chain = chain.replace("?.", ".");
-            let last_segment = chain.rsplit('.').next().unwrap_or("");
-            let pure = chain.starts_with("Math.")
-                || matches!(
-                    chain.as_str(),
-                    "Number"
-                        | "String"
-                        | "Boolean"
-                        | "parseInt"
-                        | "parseFloat"
-                        | "Array.isArray"
-                        | "Number.isInteger"
-                        | "Number.isFinite"
-                        | "Number.isNaN"
-                        | "Number.parseFloat"
-                        | "Number.parseInt"
-                )
-                || (chain.contains('.') && METHODS.contains(&last_segment));
-            if !pure {
-                return false;
-            }
-        }
-    }
-    true
-}
-
 fn simple_value(code: &str) -> bool {
     if simple_operand(code) {
         return true;

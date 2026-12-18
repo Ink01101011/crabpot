@@ -68,6 +68,9 @@ export function probe(): string {
   );
   out.push(
     modes((xs, mode) => {
+      if (mode === 1) {
+        return null; // a shrinking receiver in map is refused (t26)
+      }
       const seen: unknown[] = [];
       const r = xs.map((x, i) => {
         disturb(xs, mode, i);

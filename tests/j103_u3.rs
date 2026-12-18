@@ -314,12 +314,14 @@ fn j103_u3_the_proofs_and_their_fast_reads_are_taken_and_the_twins_keep_the_gene
     );
     let fresh = def_of(&module, "fresh_split");
     assert!(
-        fresh.contains(r#"out = [(p["k"] if "k" in p else _JS_UNDEFINED) for p in keyed]"#),
+        fresh.contains(
+            r#"out = [(p["k"] if "k" in p else _JS_UNDEFINED) for p in _js_bounded_map(keyed)]"#
+        ),
         "{fresh}"
     );
     assert!(
         fresh.contains(
-            r#"if all(isinstance((p["k"] if "k" in p else _JS_UNDEFINED), str) for p in keyed):"#
+            r#"if all(isinstance((p["k"] if "k" in p else _JS_UNDEFINED), str) for p in _js_bounded(keyed)):"#
         ),
         "{fresh}"
     );
@@ -335,12 +337,12 @@ fn j103_u3_the_proofs_and_their_fast_reads_are_taken_and_the_twins_keep_the_gene
     // number `Number.isFinite` was false of.
     let mixed = def_of(&module, "mixed_split");
     assert!(
-        mixed.contains(r#"return [_js_get(p, "k") for p in keyed]"#),
+        mixed.contains(r#"return [_js_get(p, "k") for p in _js_bounded_map(keyed)]"#),
         "{mixed}"
     );
     let held = def_of(&module, "held_split");
     assert!(
-        held.contains(r#"return [_js_get(p, "k") for p in keyed]"#),
+        held.contains(r#"return [_js_get(p, "k") for p in _js_bounded_map(keyed)]"#),
         "{held}"
     );
     let inf = def_of(&module, "inf_split");

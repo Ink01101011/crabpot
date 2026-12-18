@@ -1,3 +1,9 @@
+class C {
+  n = 1;
+}
+
+class E extends Error {}
+
 export function probe(): string {
   const a: Record<string, unknown> = { constructor: 5, other: 1 };
   const b = { constructor: "tag" };
@@ -16,6 +22,15 @@ export function probe(): string {
     f.constructor,
     [1].constructor.name,
     "s".constructor.name,
+    new C().constructor === C,
+    new E().constructor === E,
+    new E().constructor === C,
+    new E().constructor.name,
   ];
   return JSON.stringify(out);
+}
+
+export function bareObjectConstructor(): string {
+  const d = { x: 1 };
+  return JSON.stringify(typeof d.constructor);
 }

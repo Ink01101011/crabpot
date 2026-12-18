@@ -1354,28 +1354,27 @@ def _js_m_find(receiver, callback):
 
 def _js_m_map(receiver, callback):
     items = _js_array("map", receiver)
-    # ADLC B3 (#27): the length is read once; an index the callback made disappear is a hole in
-    # the answer.
-    length = len(items)
+    # ADLC B3 (#27): the length is read once, each step reads live. An index the callback made
+    # disappear is a hole in Node's answer, which crabpot has no typed list for: refused.
     out = []
-    missing = None
-    for index in range(length):
-        if index < len(items):
-            out.append(callback(items[index], index, items))
-        else:
-            out.append(_JS_UNDEFINED)
-            if missing is None:
-                missing = []
-            missing.append(index)
-    if missing is None:
-        return out
-    holey = _JsHoleyArray(out)
-    holey._js_holes = len(missing)
-    marks = bytearray(length)
-    for index in missing:
-        marks[index] = 1
-    holey._js_hole_at = marks
-    return holey
+    for index in range(len(items)):
+        if index >= len(items):
+            raise _js_map_shrunk()
+        out.append(callback(items[index], index, items))
+    return out
+
+
+def _js_map_shrunk():
+    return TypeError("crabpot: a receiver shrunk during map is outside the subset")
+
+
+def _js_bounded_map(items):
+    """ADLC B3 (#27): `_js_bounded` for a `map` comprehension: the receiver shrinking before its
+    first-read length is reached is refused (Node's answer has a hole there)."""
+    for index in range(len(items)):
+        if index >= len(items):
+            raise _js_map_shrunk()
+        yield items[index]
 
 
 def _js_m_flatMap(receiver, callback):
@@ -1435,20 +1434,30 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
     items = _js_array("flat", receiver)
     levels = 1 if depth is _JS_UNDEFINED else _js_to_integer(depth)
     out = []
-    # An explicit stack of (iterator, remaining depth): no recursion, so any nesting is flattened
-    # (Node itself throws a RangeError past about 10000 levels).
+    # An explicit stack of (iterator, remaining depth). Node's own limit is a RangeError at a stack
+    # depth that varies; crabpot answers up to 1000 levels (Node always does) and refuses past
+    # that, and refuses an array that holds itself.
     stack = [(iter(items), levels)]
+    open_ids = {id(items)}
+    holders = [items]
     while stack:
         values, level = stack[-1]
         for value in values:
             if level > 0 and isinstance(value, list):
                 if type(value) is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)
+                if id(value) in open_ids:
+                    raise TypeError("crabpot: flat() of a cyclic array is outside the subset")
+                if len(stack) >= 1000:
+                    raise TypeError("crabpot: flat() deeper than 1000 levels is outside the subset")
+                open_ids.add(id(value))
+                holders.append(value)
                 stack.append((iter(value), level - 1))
                 break
             out.append(value)
         else:
             stack.pop()
+            open_ids.discard(id(holders.pop()))
     return out
 
 
@@ -4596,35 +4605,48 @@ def _js_object_assign(target, *sources):
 
 
 def _js_constructor_of(value):
-    """`value.constructor`, read only for its `name`: a plain object's is `Object`, an array's
-    `Array`, a compiled class's or a built-in Error's its JS name, a Python exception a
-    hand-written caller passed its Python class name (what `type(exc).__name__` reads)."""
+    """`value.constructor` as a value: an own data property of a plain object, else the compiled
+    class of an instance of one. Any other (a built-in's constructor is a function crabpot never
+    hands out) is outside the subset; `.constructor.name` is `_js_constructor_name`."""
     if value is None or value is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
     if type(value) is dict and "constructor" in value:
-        # ADLC B3 (#27): an own data property named `constructor` is what the read answers.
         return value["constructor"]
+    if isinstance(value, _JS_OBJECT_CLASS) or (
+        isinstance(value, BaseException) and "_js_name" in type(value).__dict__
+    ):
+        return type(value)
+    raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
+
+
+def _js_constructor_name(value):
+    """`value.constructor.name`: the constructor's JS name (a plain object's is `Object`, an
+    array's `Array`, a compiled class's or a built-in Error's its JS name, a Python exception a
+    hand-written caller passed its Python class name); an own `constructor` property is read for
+    its `name`."""
+    if value is None or value is _JS_UNDEFINED:
+        raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+    if type(value) is dict and "constructor" in value:
+        return _js_get(value["constructor"], "name")
     if isinstance(value, _JS_OBJECT_CLASS):
-        name = type(value)._js_name
-    elif isinstance(value, bool):
-        name = "Boolean"
-    elif isinstance(value, (int, float)):
-        name = "Number"
-    elif isinstance(value, str):
-        name = "String"
-    elif isinstance(value, list):
-        name = "Array"
-    elif isinstance(value, dict):
-        name = "Object"
-    elif isinstance(value, _JsMap):
-        name = "Map"
-    elif isinstance(value, _JsSet):
-        name = "Set"
-    elif isinstance(value, BaseException):
-        name = type(value).__name__
-    else:
-        raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
-    return {"name": name}
+        return type(value)._js_name
+    if isinstance(value, bool):
+        return "Boolean"
+    if isinstance(value, (int, float)):
+        return "Number"
+    if isinstance(value, str):
+        return "String"
+    if isinstance(value, list):
+        return "Array"
+    if isinstance(value, dict):
+        return "Object"
+    if isinstance(value, _JsMap):
+        return "Map"
+    if isinstance(value, _JsSet):
+        return "Set"
+    if isinstance(value, BaseException):
+        return type(value).__name__
+    raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
 
 
 def _js_json_gap(space):
