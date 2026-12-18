@@ -4235,54 +4235,71 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn stmt_inner(&mut self, s: &Statement<'_>, indent: usize, out: &mut Vec<String>) {
+    /// An expression statement. ADLC B3 (#27): a comma expression is one statement per operand,
+    /// in order (each operand's value is discarded as the statement discards it).
+    fn expr_statement(&mut self, e: &Expression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
-        match s {
-            Statement::ExpressionStatement(e) => match &e.expression {
-                Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
-                // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
-                // (what a `next(v)` would send) is discarded as the statement discards it.
-                // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
-                // (its `finally` runs, no `catch` sees it), where Python closes it when it is
-                // collected, with a GeneratorExit raised at the `yield`.
-                Expression::YieldExpression(y)
-                    if self.in_generator
-                        && !y.delegate
-                        && y.argument.is_some()
-                        && self.try_depth == 0 =>
-                {
-                    let arg = y.argument.as_ref().expect("checked above");
-                    let value = self.expr(arg);
-                    self.yields += 1;
-                    out.push(format!("{p}yield {}", value.code));
+        if let Expression::SequenceExpression(seq) = strip_parens(e) {
+            for operand in &seq.expressions {
+                let saved_pre = std::mem::take(&mut self.pre);
+                let start = out.len();
+                self.expr_statement(operand, indent, out);
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                if !pre.is_empty() {
+                    out.splice(start..start, pre);
                 }
-                // ADLC B3 (#27): `i++;` / `++i;` / `i--;` / `--i;`, its value unused: as a C-style
-                // `for` update (J89-2), `i` a local name.
-                Expression::UpdateExpression(u) => self.update_stmt(u, indent, out),
-                other => {
-                    self.statement_call = matches!(other, Expression::CallExpression(_));
-                    // J90-PF: the call's statement form first; else `expr`'s own (`hot`).
-                    let since = self.fact_seq;
-                    let value = self.expr_inner(other);
-                    self.statement_call = false;
-                    match self.hot_stmt(&value.code, &p, since) {
-                        Some(lines) => out.extend(lines),
-                        None => {
-                            let value = self.hot(value, since);
-                            // ADLC B3 (#27): a push's frozen-write guard stands on its own line.
-                            match value.code.strip_prefix("_JS_FROZEN and _js_frozen_write(") {
-                                Some(rest) if let Some((guard, call)) = rest.split_once("); ") => {
-                                    out.push(format!(
-                                        "{p}_JS_FROZEN and _js_frozen_write({guard})"
-                                    ));
-                                    out.push(format!("{p}{call}"));
-                                }
-                                _ => out.push(format!("{p}{}", value.code)),
+            }
+            return;
+        }
+        match e {
+            Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
+            // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
+            // (what a `next(v)` would send) is discarded as the statement discards it.
+            // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
+            // (its `finally` runs, no `catch` sees it), where Python closes it when it is
+            // collected, with a GeneratorExit raised at the `yield`.
+            Expression::YieldExpression(y)
+                if self.in_generator
+                    && !y.delegate
+                    && y.argument.is_some()
+                    && self.try_depth == 0 =>
+            {
+                let arg = y.argument.as_ref().expect("checked above");
+                let value = self.expr(arg);
+                self.yields += 1;
+                out.push(format!("{p}yield {}", value.code));
+            }
+            // ADLC B3 (#27): `i++;` / `++i;` / `i--;` / `--i;`, its value unused: as a C-style
+            // `for` update (J89-2), `i` a local name.
+            Expression::UpdateExpression(u) => self.update_stmt(u, indent, out),
+            other => {
+                self.statement_call = matches!(other, Expression::CallExpression(_));
+                // J90-PF: the call's statement form first; else `expr`'s own (`hot`).
+                let since = self.fact_seq;
+                let value = self.expr_inner(other);
+                self.statement_call = false;
+                match self.hot_stmt(&value.code, &p, since) {
+                    Some(lines) => out.extend(lines),
+                    None => {
+                        let value = self.hot(value, since);
+                        // ADLC B3 (#27): a push's frozen-write guard stands on its own line.
+                        match value.code.strip_prefix("_JS_FROZEN and _js_frozen_write(") {
+                            Some(rest) if let Some((guard, call)) = rest.split_once("); ") => {
+                                out.push(format!("{p}_JS_FROZEN and _js_frozen_write({guard})"));
+                                out.push(format!("{p}{call}"));
                             }
+                            _ => out.push(format!("{p}{}", value.code)),
                         }
                     }
                 }
-            },
+            }
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &Statement<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        match s {
+            Statement::ExpressionStatement(e) => self.expr_statement(&e.expression, indent, out),
             Statement::VariableDeclaration(v) => self.var_decl(v, indent, out),
             // J89-4a: in a generator, `return;` ends it; a value it would return is refused (no
             // compiled consumer reads it).
@@ -4814,6 +4831,54 @@ impl<'s> Lowerer<'s> {
             && self.genexp_scopes.is_empty()
     }
 
+    /// ADLC B3 (#27): the comma operator as a value: `(e1, ..., en)[-1]`. Python evaluates a
+    /// tuple's elements left to right, so every operand runs (an impure or throwing one included,
+    /// its value discarded) and the last is the value; the lowering reads the operands in the same
+    /// order, so a binding or fact one assigns is what the next sees. Only the last operand's fact
+    /// is the value's. An assignment operand follows the walrus rules of `assign_expr`.
+    fn sequence(&mut self, s: &SequenceExpression<'_>) -> Py {
+        let mut codes = Vec::with_capacity(s.expressions.len());
+        let mut last = Py::default();
+        for e in &s.expressions {
+            // An update operand names its variable once in its own span; every other mention in
+            // the statement lies in this sequence, whose operands run in source order, so the
+            // update may stand where `alone` (a statement naming the variable once) would refuse.
+            let mut pushed = false;
+            if let Expression::UpdateExpression(u) = strip(e) {
+                let name = match &u.argument {
+                    SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => {
+                        Some(id.name.as_str())
+                    }
+                    SimpleAssignmentTarget::ComputedMemberExpression(m) => match strip(&m.object) {
+                        Expression::Identifier(o) => Some(o.name.as_str()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let (Some(name), Some((outer, true))) = (name, self.stmt_spans.last().copied()) {
+                    let text = |span: Span| &self.src[span.start as usize..span.end as usize];
+                    if word_count(text(outer), name) == word_count(text(s.span), name)
+                        && word_count(text(e.span()), name) == 1
+                    {
+                        self.stmt_spans.push((e.span(), true));
+                        pushed = true;
+                    }
+                }
+            }
+            last = self.expr(e);
+            if pushed {
+                self.stmt_spans.pop();
+            }
+            codes.push(last.code.clone());
+        }
+        Py {
+            code: format!("({})[-1]", codes.join(", ")),
+            prec: ATOM,
+            pure: false,
+            ..last
+        }
+    }
+
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
@@ -5212,16 +5277,28 @@ impl<'s> Lowerer<'s> {
             Inc(&'b UpdateExpression<'a>),
             Assign(&'b AssignmentExpression<'a>),
         }
-        let update = match &f.update {
-            None => None,
-            Some(Expression::UpdateExpression(u)) => Some(Update::Inc(u)),
-            Some(Expression::AssignmentExpression(a)) => Some(Update::Assign(a)),
-            Some(other) => {
-                self.refuse(
-                    other.span(),
-                    "C-style for loop update other than an assignment",
-                );
-                return;
+        // ADLC B3 (#27): `i++, j--`: each operand an update or assignment, run in order.
+        let mut updates = Vec::new();
+        match &f.update {
+            None => {}
+            Some(e) => {
+                let operands: Vec<&Expression<'_>> = match strip_parens(e) {
+                    Expression::SequenceExpression(seq) => seq.expressions.iter().collect(),
+                    other => vec![other],
+                };
+                for operand in operands {
+                    match strip_parens(operand) {
+                        Expression::UpdateExpression(u) => updates.push(Update::Inc(u)),
+                        Expression::AssignmentExpression(a) => updates.push(Update::Assign(a)),
+                        other => {
+                            self.refuse(
+                                other.span(),
+                                "C-style for loop update other than an assignment",
+                            );
+                            return;
+                        }
+                    }
+                }
             }
         };
         let test = match &f.test {
@@ -5241,13 +5318,18 @@ impl<'s> Lowerer<'s> {
             self.body(&f.body, indent + 1, out);
             self.breaks.pop();
             self.narrow.truncate(narrowed);
-            match (&counter, update) {
-                (Some((_, name, step, span)), _) => {
+            match &counter {
+                Some((_, name, step, span)) => {
                     self.counter_step(name, *step, *span, indent + 1, out)
                 }
-                (None, Some(Update::Inc(u))) => self.update_stmt(u, indent + 1, out),
-                (None, Some(Update::Assign(a))) => self.assignment(a, indent + 1, out),
-                (None, None) => {}
+                None => {
+                    for u in &updates {
+                        match u {
+                            Update::Inc(u) => self.update_stmt(u, indent + 1, out),
+                            Update::Assign(a) => self.assignment(a, indent + 1, out),
+                        }
+                    }
+                }
             }
             return;
         }
@@ -5264,13 +5346,18 @@ impl<'s> Lowerer<'s> {
         self.breaks.pop();
         self.narrow.truncate(narrowed);
         let mut step = Vec::new();
-        match (&counter, update) {
-            (Some((_, name, stride, span)), _) => {
+        match &counter {
+            Some((_, name, stride, span)) => {
                 self.counter_step(name, *stride, *span, indent + 2, &mut step)
             }
-            (None, Some(Update::Inc(u))) => self.update_stmt(u, indent + 2, &mut step),
-            (None, Some(Update::Assign(a))) => self.assignment(a, indent + 2, &mut step),
-            (None, None) => {}
+            None => {
+                for u in &updates {
+                    match u {
+                        Update::Inc(u) => self.update_stmt(u, indent + 2, &mut step),
+                        Update::Assign(a) => self.assignment(a, indent + 2, &mut step),
+                    }
+                }
+            }
         }
         if step.is_empty() {
             step.push(format!("{deep}pass"));
@@ -7944,7 +8031,7 @@ impl<'s> Lowerer<'s> {
             Expression::AssignmentExpression(a) => self.assign_expr(a),
             Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
-            Expression::SequenceExpression(s) => self.refuse(s.span, "comma operator"),
+            Expression::SequenceExpression(s) => self.sequence(s),
             Expression::TaggedTemplateExpression(t) => self.refuse(t.span, "tagged template"),
             // J86: a BigInt is `_JsBigInt` (exact, never equal to a number).
             // J103-U2: a fresh `_JsBigInt` itself (`types::Fact::big`).
