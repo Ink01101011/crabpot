@@ -19,6 +19,7 @@ use oxc_span::{SourceType, Span};
 use sha2::{Digest, Sha256};
 
 pub use host::{Host, PythonArgs, Rebound};
+pub use lower::Package;
 
 /// The runtime support module, pure stdlib (`python/crabpot/runtime.py`). Inlined into the output
 /// unless `runtime_module` names a module to import it from (`--emit-runtime` writes this text to
@@ -121,6 +122,11 @@ pub struct Options {
     /// between them are relative across packages. `None` keeps the flat layout (one module per
     /// input, named after its stem).
     pub package_root: Option<String>,
+    /// ADLC B3 (#27, owner ruling 2026-12-18): packages mapped opt-in for bare specifiers
+    /// (`--package`). A module whose path, as printed, starts `<name>/` belongs to package `name`
+    /// and compiles to the Python package `<name>` beside the root's modules (the package layout
+    /// only). Empty: a bare specifier names no compiled module.
+    pub packages: Vec<Package>,
 }
 
 /// One compiled module (J86).
@@ -167,7 +173,28 @@ impl Layout {
 /// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
 /// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
 /// Python identifier, or a path outside the root, is an error line.
-fn package_layout(display_path: &str, root: &str) -> Result<Layout, String> {
+fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Result<Layout, String> {
+    // ADLC B3 (#27): a mapped package's module is `<name>/...`, its own Python package `<name>`.
+    if let Some(package) = packages
+        .iter()
+        .find(|p| display_path.starts_with(&format!("{}/", p.name)))
+    {
+        let mut layout = package_layout(&display_path[package.name.len() + 1..], ".", &[])
+            .map_err(|_| {
+                format!(
+                    "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file whose path is Python identifiers"
+                )
+            })?;
+        let name = pyfmt::snake_case(&package.name.replace(['-', '.'], "_"));
+        if !is_identifier(&name) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: package {} is not a Python identifier ({name})",
+                package.name
+            ));
+        }
+        layout.dotted.insert(0, name);
+        return Ok(layout);
+    }
     let root = root.trim_end_matches('/');
     let below = if root.is_empty() || root == "." {
         Some(display_path)
@@ -226,6 +253,13 @@ pub fn compile_modules(
     sources: &[(&str, &str)],
     options: &Options,
 ) -> Result<Vec<Compiled>, Vec<String>> {
+    // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
+    if !options.packages.is_empty() && options.package_root.is_none() {
+        return Err(vec![
+            "crabpot: a mapped package (--package) needs the package layout (--package-root)"
+                .to_string(),
+        ]);
+    }
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut errors = Vec::new();
     let mut programs = Vec::new();
@@ -272,6 +306,7 @@ pub fn compile_modules(
             .unwrap_or_else(|| "._crabpot_adapters".to_string()),
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
+        packages: options.packages.clone(),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -326,7 +361,7 @@ pub fn compile_modules(
                 }
                 stem
             }
-            Some(root) => match package_layout(display_path, root) {
+            Some(root) => match package_layout(display_path, root, &options.packages) {
                 Ok(layout) => {
                     let dotted = layout.dotted.join(".");
                     // A module `a.b` and a package `a.b` (or a module inside it) are one name in
@@ -405,7 +440,7 @@ pub fn compile_modules(
             .zip(&programs)
             .map(|((path, _), program)| (*path, program))
             .collect();
-        lower::close_re_exports(&mut ctx.modules, &pairs);
+        lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
     }
     // J103-U5: the declared types the read and async checks use (`class_registry`).
     class_registry(&mut ctx, sources, &programs, &options.host.adapters);
@@ -453,7 +488,7 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases_in(program, display_path, &|m| {
+                lower::class_bases_in(program, display_path, &options.packages, &|m| {
                     sources.iter().any(|(path, _)| *path == m)
                 }),
             )
@@ -489,7 +524,7 @@ pub fn compile_modules(
     for ((display_path, _), program) in sources.iter().zip(&programs) {
         edges.insert(
             display_path.to_string(),
-            lower::compiled_imports(program, display_path, &ctx.modules),
+            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages),
         );
     }
     let reaches = |from: &str, to: &str| -> bool {
@@ -522,7 +557,7 @@ pub fn compile_modules(
         for ((display_path, _), program) in sources.iter().zip(&programs) {
             every.insert(
                 display_path.to_string(),
-                lower::imported_modules(program, display_path, &ctx.modules),
+                lower::imported_modules(program, display_path, &ctx.modules, &options.packages),
             );
         }
         let adapter_methods: HashSet<String> = options
@@ -1209,7 +1244,7 @@ fn class_registry(
     let mut keyed: Vec<(String, BTreeMap<String, String>)> = Vec::new();
     for ((display_path, _), program) in sources.iter().zip(programs) {
         let decls = types::TypeDecls::read(program);
-        let keys = lower::class_keys(program, display_path, &ctx.modules, adapters);
+        let keys = lower::class_keys(program, display_path, &ctx.modules, &ctx.packages, adapters);
         for (name, mut info) in types::class_infos(program, &decls) {
             for (field, t) in std::mem::take(&mut info.ref_fields) {
                 if keys.contains_key(&t) {
@@ -1314,7 +1349,13 @@ fn class_registry(
             continue;
         }
         let decls = types::TypeDecls::read(&parsed.program);
-        let keys = lower::class_keys(&parsed.program, module, &ctx.modules, adapters);
+        let keys = lower::class_keys(
+            &parsed.program,
+            module,
+            &ctx.modules,
+            &ctx.packages,
+            adapters,
+        );
         let found = lower::fn_decls(&parsed.program, &decls, &keys, &infos);
         for row in &adapters.rows {
             if row.module.as_deref() == Some(module)

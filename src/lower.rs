@@ -871,13 +871,14 @@ pub type ClassBase = (String, String, Option<(String, String)>);
 /// and where the name is imported from when it is: the resolved module path and the name that
 /// module exports). `lib.rs` closes `ModuleExports::error_classes` over these.
 pub fn class_bases(program: &Program<'_>, path: &str) -> Vec<ClassBase> {
-    class_bases_in(program, path, &|_| false)
+    class_bases_in(program, path, &[], &|_| false)
 }
 
 /// ADLC B3 (#27): `class_bases`, an extensionless import resolved among `known` (`resolve_module`).
 pub fn class_bases_in(
     program: &Program<'_>,
     path: &str,
+    packages: &[Package],
     known: &dyn Fn(&str) -> bool,
 ) -> Vec<ClassBase> {
     let mut imported: HashMap<String, (String, String)> = HashMap::new();
@@ -891,7 +892,7 @@ pub fn class_bases_in(
         let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
             continue;
         };
-        let Some(target) = resolve_module(path, spec, known) else {
+        let Some(target) = resolve_module(path, spec, packages, known) else {
             continue;
         };
         for s in specifiers {
@@ -944,6 +945,8 @@ pub struct ModuleCtx {
     pub package: Option<Vec<String>>,
     /// Every compiled module, by its normalised `.ts` path.
     pub modules: HashMap<String, ModuleExports>,
+    /// ADLC B3 (#27): the packages mapped for bare specifiers (`Options::packages`).
+    pub packages: Vec<Package>,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
@@ -11062,7 +11065,9 @@ impl<'s> Lowerer<'s> {
     /// among the modules of the call (`resolve_module`).
     fn resolve_compiled(&self, spec: &str) -> Option<String> {
         let modules = &self.ctx.modules;
-        resolve_module(&self.ctx.path, spec, &|m| modules.contains_key(m))
+        resolve_module(&self.ctx.path, spec, &self.ctx.packages, &|m| {
+            modules.contains_key(m)
+        })
     }
 
     /// A value import: from a compiled module (`from .<module> import <names>`), or through the
@@ -12616,6 +12621,7 @@ pub fn class_keys(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
     adapters: &AdapterTable,
 ) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -12624,7 +12630,8 @@ pub fn class_keys(
             let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
                 continue;
             };
-            let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m)) else {
+            let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
+            else {
                 continue;
             };
             for specifier in specifiers {
@@ -12703,6 +12710,7 @@ pub fn imported_modules(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
 ) -> HashSet<String> {
     let mut out = HashSet::new();
     for stmt in &program.body {
@@ -12713,7 +12721,7 @@ pub fn imported_modules(
             _ => continue,
         };
         if let Some(spec) = source.value.as_str()
-            && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+            && let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
@@ -12726,6 +12734,7 @@ pub fn compiled_imports(
     program: &Program<'_>,
     path: &str,
     modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
 ) -> HashSet<String> {
     let mut out = HashSet::new();
     for stmt in &program.body {
@@ -12735,7 +12744,8 @@ pub fn compiled_imports(
             && e.specifiers.iter().any(|s| !s.export_kind.is_type())
         {
             if let Some(spec) = e.source.value.as_str()
-                && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+                && let Some(target) =
+                    resolve_module(path, spec, packages, &|m| modules.contains_key(m))
                 && modules.contains_key(&target)
             {
                 out.insert(target);
@@ -12747,7 +12757,8 @@ pub fn compiled_imports(
             && !e.export_kind.is_type()
         {
             if let Some(spec) = e.source.value.as_str()
-                && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+                && let Some(target) =
+                    resolve_module(path, spec, packages, &|m| modules.contains_key(m))
                 && modules.contains_key(&target)
             {
                 out.insert(target);
@@ -12770,7 +12781,7 @@ pub fn compiled_imports(
             continue;
         }
         if let Some(spec) = i.source.value.as_str()
-            && let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+            && let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
             && modules.contains_key(&target)
         {
             out.insert(target);
@@ -12779,12 +12790,64 @@ pub fn compiled_imports(
     out
 }
 
+/// ADLC B3 (#27, owner ruling 2026-12-18): a package the call maps opt-in (`--package`), so a
+/// bare specifier (`exsorted/base`) names modules of the call. Its modules' paths, as printed,
+/// start `<name>/` (the CLI spells them so), and they compile to the Python package `<name>`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Package {
+    /// The bare specifier's first segment (`exsorted`).
+    pub name: String,
+    /// Its export map as the package declares it: subpath (`base`) -> path below the package
+    /// (`sorted/base`). Empty: every subpath is its path below the package. Not empty: only the
+    /// subpaths listed import (Node refuses any other), each the longest listed prefix.
+    pub exports: Vec<(String, String)>,
+}
+
+/// ADLC B3 (#27): a bare specifier through the mapped packages: `name` is `<name>` (its
+/// `index.ts`), `name/sub` the path the export map gives `sub` (or `<name>/sub` with no map).
+/// An unmapped package, or a subpath its map does not list, resolves to nothing (refused).
+fn resolve_package(spec: &str, packages: &[Package]) -> Option<String> {
+    let (name, sub) = match spec.split_once('/') {
+        Some((name, sub)) => (name, Some(sub)),
+        None => (spec, None),
+    };
+    let package = packages.iter().find(|p| p.name == name)?;
+    let Some(sub) = sub else {
+        return Some(name.to_string());
+    };
+    if sub.split('/').any(|piece| matches!(piece, "" | "." | "..")) {
+        return None;
+    }
+    if package.exports.is_empty() {
+        return Some(format!("{name}/{sub}"));
+    }
+    package
+        .exports
+        .iter()
+        .filter(|(key, _)| sub == key || sub.starts_with(&format!("{key}/")))
+        .max_by_key(|(key, _)| key.len())
+        .map(|(key, target)| {
+            let rest = &sub[key.len()..];
+            let target = target.trim_matches('/');
+            if target.is_empty() {
+                format!("{name}{rest}")
+            } else {
+                format!("{name}/{target}{rest}")
+            }
+        })
+}
+
 /// ADLC B3 (#27): `resolve_specifier`, then, where that names no module of the call, TypeScript's
 /// extensionless lookup among the modules of the call only (`known`), in its order: `<path>.ts`,
 /// then `<path>/index.ts`. A path matching no compiled module stays as `resolve_specifier` gives
 /// it, so the import is refused as before; nothing outside the call is ever probed.
-pub fn resolve_module(importer: &str, spec: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
-    let joined = resolve_specifier(importer, spec)?;
+pub fn resolve_module(
+    importer: &str,
+    spec: &str,
+    packages: &[Package],
+    known: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let joined = resolve_specifier(importer, spec, packages)?;
     if known(&joined) || spec.starts_with("node:") || joined.ends_with(".ts") {
         return Some(joined);
     }
@@ -12810,13 +12873,13 @@ fn module_ref(ctx: &ModuleCtx, target: &ModuleExports) -> String {
     )
 }
 
-pub fn resolve_specifier(importer: &str, spec: &str) -> Option<String> {
+pub fn resolve_specifier(importer: &str, spec: &str, packages: &[Package]) -> Option<String> {
     // J87-3: a Node builtin (`node:fs`) is its own key in the adapter table.
     if spec.starts_with("node:") {
         return Some(spec.to_string());
     }
     if !(spec.starts_with("./") || spec.starts_with("../")) {
-        return None;
+        return resolve_package(spec, packages);
     }
     let mut parts: Vec<&str> = importer.split('/').collect();
     parts.pop();
@@ -13299,6 +13362,7 @@ pub fn promise_params(
 pub fn close_re_exports(
     modules: &mut HashMap<String, ModuleExports>,
     programs: &[(&str, &Program<'_>)],
+    packages: &[Package],
 ) {
     // Per module: (source module, Some(named) | None for `export *`), in source order.
     type ReExport = (String, Option<Vec<String>>);
@@ -13327,7 +13391,7 @@ pub fn close_re_exports(
                 _ => continue,
             };
             let Some(spec) = spec else { continue };
-            if let Some(target) = resolve_module(path, spec, &|m| modules.contains_key(m))
+            if let Some(target) = resolve_module(path, spec, packages, &|m| modules.contains_key(m))
                 && modules.contains_key(&target)
                 && target != *path
             {

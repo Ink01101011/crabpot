@@ -670,6 +670,15 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   names it. In the flat layout two inputs named `index.ts`, or a file stem that is not a Python
   identifier (`function-type.ts`), are refused as module names; the opt-in package layout
   (`--package-root`, [CLI](cli.md)) maps both to packages and modules instead.
+- ADLC B3 (#27, owner ruling 2026-12-18): a bare specifier (`'exsorted/base'`) names compiled
+  modules only through the opt-in package map (`--package`, [CLI](cli.md); `Options::packages`), in
+  the package layout. A mapped package's modules are printed `<name>/<path below its directory>`
+  and compile to the Python package `<name>`. `'<name>'` is its `index.ts`; `'<name>/sub'` is the
+  path its export map gives `sub` (the longest listed prefix), as the package's `package.json`
+  `exports` declares it and the host restates it; with no map, the path below the package. A
+  subpath the map does not list, a `.`/`..` segment, and a package nothing maps resolve to no
+  compiled module, refused below. Node loads every module a package's entry reaches (an `export *`
+  barrel included), and so does the call: each must be an input and compile.
 - ADLC B3 (#27): a type alias or interface a compiled module exports (declared `export type` /
   `export interface`, or named by a local `export { T }`), imported without `type`
   (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
