@@ -1170,6 +1170,9 @@ enum BreakTarget {
 
 pub struct Lowerer<'s> {
     src: &'s str,
+    /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
+    /// order (`program.comments`), so a textual check can read code without them.
+    comments: Vec<Span>,
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
     regexes: Vec<(String, bool)>,
@@ -1641,6 +1644,7 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
+            comments: Vec::new(),
             refusals: Vec::new(),
             regexes: Vec::new(),
             globals: HashMap::new(),
@@ -2596,6 +2600,19 @@ impl<'s> Lowerer<'s> {
         &self.src[span.start as usize..span.end as usize]
     }
 
+    /// ADLC B3 (#27), R2.24: the source text of `span` with every comment inside it blanked to
+    /// ASCII spaces of the same byte length, so a textual scan reads only code (a comment still
+    /// separates the tokens around it, as in JS).
+    fn code_text(&self, span: Span) -> String {
+        let mut bytes = self.text(span).as_bytes().to_vec();
+        for c in &self.comments {
+            if c.start >= span.start && c.end <= span.end {
+                bytes[(c.start - span.start) as usize..(c.end - span.start) as usize].fill(b' ');
+            }
+        }
+        String::from_utf8(bytes).expect("a comment span ends on a character boundary")
+    }
+
     /// Record that `src` is spelled `py`, refusing a reserved prefix or a fold of two names.
     fn claim(&mut self, src: &str, py: &str, span: Span) {
         if src.starts_with("_js") || src.starts_with("_Js") || src.starts_with("_JS") {
@@ -2618,6 +2635,7 @@ impl<'s> Lowerer<'s> {
 
     /// Lower a whole program to the module body (everything below `__all__`).
     pub fn program(&mut self, program: &Program<'_>) -> String {
+        self.comments = program.comments.iter().map(|c| c.span).collect();
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
         for stmt in &program.body {
@@ -8585,7 +8603,9 @@ impl<'s> Lowerer<'s> {
                             self.refuse(p.span, "object method or accessor");
                             continue;
                         };
-                        let text = self.text(f.span).to_string();
+                        // R2.24: a comment that names `this` (or `super`, `arguments`,
+                        // `new.target`) is not a use of it.
+                        let text = self.code_text(f.span);
                         if names_receiver(&text) {
                             self.refuse(p.span, "object method that uses this, super or arguments");
                             continue;

@@ -19,16 +19,21 @@ fn a_method_that_uses_this_is_refused() {
     );
 }
 
-/// The textual `this` scan of `object` reads source text; these two spellings hide `arguments`
-/// and `new.target` from it, and a later stage refuses them. These pins keep that so.
+/// The textual `this` scan of `object` reads the method's code without its comments; this
+/// spelling hides `arguments` from it (an escape), and a later stage refuses it. This pin keeps that so.
 #[test]
 fn a_method_spelling_arguments_with_an_escape_is_refused() {
     let source = "export const o = { get(): number { return argu\\u006dents.length; } };\n";
     b3_support::refused(&[("src/t07c.ts", source)], "unsupported global arguments");
 }
 
+/// R2.24: a comment in `new/*c*/.target` no longer hides `new.target` from the textual scan, so the
+/// receiver check refuses the method itself.
 #[test]
 fn a_method_spelling_new_target_with_a_comment_is_refused() {
     let source = "export const o = { get(): any { return new/*c*/.target; } };\n";
-    b3_support::refused(&[("src/t07d.ts", source)], "unsupported expression");
+    b3_support::refused(
+        &[("src/t07d.ts", source)],
+        "object method that uses this, super or arguments",
+    );
 }
