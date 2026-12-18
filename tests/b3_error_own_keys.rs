@@ -47,3 +47,28 @@ fn json_stringify_and_assign_from_an_error_stay_refused_at_run_time() {
         assert!(err.contains("is outside the subset"), "{err}");
     }
 }
+
+/// Built-in subclasses, a later-assigned `cause` (own, enumerable) and `stack` (kept
+/// non-enumerable), pinned from Node 26.13.0.
+const BUILTIN: &str = r####"function show(label: string, e: Error): unknown[] {
+  const { ...r } = e;
+  return [label, Object.keys(e), Object.values(e), { ...e }, r, e.message];
+}
+export function probe(): string {
+  const t = new TypeError("t1");
+  const g = new RangeError("r1");
+  const c = new Error("c1");
+  (c as any).cause = 1;
+  const s = new Error("s1");
+  (s as any).stack = "custom";
+  return JSON.stringify([show("type", t), show("range", g), show("cause", c), show("stack", s)]);
+}
+"####;
+const BUILTIN_NODE: &str = r####"[["type",[],[],{},{},"t1"],["range",[],[],{},{},"r1"],["cause",["cause"],[1],{"cause":1},{"cause":1},"c1"],["stack",[],[],{},{},"s1"]]
+"####;
+
+#[test]
+fn builtin_errors_and_assigned_cause_answer_as_node() {
+    let got = b3_support::run("t12g", &[("src/t12g.ts", BUILTIN)], "t12g");
+    assert_eq!(got, BUILTIN_NODE);
+}
