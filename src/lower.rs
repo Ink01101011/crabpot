@@ -947,6 +947,9 @@ pub struct ModuleCtx {
     pub modules: HashMap<String, ModuleExports>,
     /// ADLC B3 (#27): the packages mapped for bare specifiers (`Options::packages`).
     pub packages: Vec<Package>,
+    /// ADLC B3 (#27, owner ruling 2026-12-18): the modules of the call left out (`barrel_skips`):
+    /// an `export *` of one re-exports nothing.
+    pub skipped: HashSet<String>,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
@@ -11422,9 +11425,19 @@ impl<'s> Lowerer<'s> {
             self.refuse(e.span, "re-export specifier with a lone surrogate");
             return;
         };
-        let Some((path, module)) = self
-            .resolve_compiled(spec)
-            .and_then(|path| self.ctx.modules.get(&path).cloned().map(|m| (path, m)))
+        // A module `barrel_skips` left out re-exports nothing (no kept module needs its names).
+        let skipped = &self.ctx.skipped;
+        let modules = &self.ctx.modules;
+        let left_out = resolve_module(&self.ctx.path, spec, &self.ctx.packages, &|m| {
+            modules.contains_key(m) || skipped.contains(m)
+        })
+        .is_some_and(|path| skipped.contains(&path));
+        if left_out {
+            return;
+        }
+        let resolved = self.resolve_compiled(spec);
+        let Some((path, module)) =
+            resolved.and_then(|path| self.ctx.modules.get(&path).cloned().map(|m| (path, m)))
         else {
             self.refuse(
                 e.span,
@@ -13651,6 +13664,402 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
         }
     }
     (exports, methods, private)
+}
+
+/// ADLC B3 (#27, owner ruling 2026-12-18): `program` is LOAD-PURE: evaluating it as a module does
+/// nothing observable and cannot throw, so whether (and when) it is evaluated changes no answer.
+/// Only declarations and module syntax: functions; classes with no decorator, no `extends`, no
+/// static block, no computed key and no static field initialised by anything but a pure value;
+/// `const` / `let` / `var` initialised by a pure value (a literal, a template with no
+/// substitution, an arrow or function expression, an array or object literal of pure values with
+/// no spread, computed key or shorthand, `-`/`+`/`!`/`void` of one, a type assertion of one);
+/// types, interfaces and `declare`d names; imports and exports, `export default <name>`. A name
+/// read at load (`const b = a`) is not pure: it can throw (a binding not yet initialised).
+pub fn load_pure(program: &Program<'_>) -> bool {
+    // `Number.MAX_SAFE_INTEGER` reads the builtin only where the module binds no `Number`.
+    let bound = top_level_bindings(program);
+    let b = Builtins {
+        number: !bound.contains("Number"),
+        math: !bound.contains("Math"),
+    };
+    program.body.iter().all(|stmt| match stmt {
+        Statement::ImportDeclaration(_)
+        | Statement::ExportAllDeclaration(_)
+        | Statement::ExportFromDeclaration(_)
+        | Statement::ExportNamedDeclaration(_)
+        | Statement::EmptyStatement(_) => true,
+        Statement::ExportDeclaration(e) => pure_declaration(&e.declaration, b),
+        Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+            ExportDefaultDeclarationKind::Identifier(_) => true,
+            ExportDefaultDeclarationKind::FunctionDeclaration(_) => true,
+            ExportDefaultDeclarationKind::ClassDeclaration(c) => pure_class(c, b),
+            ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => true,
+            other => other.as_expression().is_some_and(|e| pure_value(e, b)),
+        },
+        _ => stmt
+            .as_declaration()
+            .is_some_and(|d| pure_declaration(d, b)),
+    })
+}
+
+fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
+    match decl {
+        Declaration::FunctionDeclaration(_)
+        | Declaration::TSTypeAliasDeclaration(_)
+        | Declaration::TSInterfaceDeclaration(_) => true,
+        Declaration::ClassDeclaration(c) => c.declare || pure_class(c, b),
+        Declaration::VariableDeclaration(v) => {
+            v.declare
+                || (!matches!(
+                    v.kind,
+                    VariableDeclarationKind::Using | VariableDeclarationKind::AwaitUsing
+                ) && v.declarations.iter().all(|d| {
+                    matches!(d.id, BindingPattern::BindingIdentifier(_))
+                        && d.init.as_ref().is_none_or(|e| pure_value(e, b))
+                }))
+        }
+        Declaration::TSEnumDeclaration(e) => e.declare,
+        Declaration::TSNamespaceDeclaration(n) => n.declare,
+        Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
+        Declaration::TSImportEqualsDeclaration(_) => false,
+    }
+}
+
+fn pure_class(c: &Class<'_>, b: Builtins) -> bool {
+    c.decorators.is_empty()
+        && c.heritage.is_none()
+        && c.body.body.iter().all(|element| match element {
+            ClassElement::StaticBlock(_) => false,
+            ClassElement::MethodDefinition(m) => m.decorators.is_empty() && !m.computed,
+            ClassElement::PropertyDefinition(p) => {
+                p.decorators.is_empty()
+                    && !p.computed
+                    && (!p.r#static || p.value.as_ref().is_none_or(|e| pure_value(e, b)))
+            }
+            ClassElement::AccessorProperty(p) => {
+                p.decorators.is_empty()
+                    && !p.computed
+                    && (!p.r#static || p.value.as_ref().is_none_or(|e| pure_value(e, b)))
+            }
+            ClassElement::TSIndexSignature(_) => true,
+        })
+}
+
+fn pure_value(e: &Expression<'_>, b: Builtins) -> bool {
+    match e {
+        Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_) => true,
+        Expression::TemplateLiteral(t) => t.expressions.iter().all(|e| pure_value(e, b)),
+        // A non-writable, non-configurable constant of a builtin the module does not shadow (the
+        // subset assigns no global, so the read answers the same at any time and cannot throw).
+        Expression::StaticMemberExpression(m) => match &m.object {
+            Expression::Identifier(o) if o.name == "Number" && b.number => matches!(
+                m.property.name.as_str(),
+                "MAX_SAFE_INTEGER"
+                    | "MIN_SAFE_INTEGER"
+                    | "EPSILON"
+                    | "MAX_VALUE"
+                    | "MIN_VALUE"
+                    | "POSITIVE_INFINITY"
+                    | "NEGATIVE_INFINITY"
+                    | "NaN"
+            ),
+            Expression::Identifier(o) if o.name == "Math" && b.math => matches!(
+                m.property.name.as_str(),
+                "PI" | "E" | "LN2" | "LN10" | "LOG2E" | "LOG10E" | "SQRT1_2" | "SQRT2"
+            ),
+            _ => false,
+        },
+        Expression::UnaryExpression(u) => {
+            matches!(
+                u.operator,
+                UnaryOperator::UnaryNegation
+                    | UnaryOperator::UnaryPlus
+                    | UnaryOperator::LogicalNot
+                    | UnaryOperator::Void
+            ) && matches!(
+                &u.argument,
+                Expression::NumericLiteral(_)
+                    | Expression::StringLiteral(_)
+                    | Expression::BooleanLiteral(_)
+                    | Expression::NullLiteral(_)
+            )
+        }
+        Expression::ParenthesizedExpression(p) => pure_value(&p.expression, b),
+        Expression::TSAsExpression(a) => pure_value(&a.expression, b),
+        Expression::TSSatisfiesExpression(a) => pure_value(&a.expression, b),
+        Expression::TSNonNullExpression(a) => pure_value(&a.expression, b),
+        Expression::TSTypeAssertion(a) => pure_value(&a.expression, b),
+        Expression::ArrayExpression(a) => a.elements.iter().all(|el| match el {
+            ArrayExpressionElement::SpreadElement(_) => false,
+            ArrayExpressionElement::Elision(_) => true,
+            other => other.as_expression().is_some_and(|e| pure_value(e, b)),
+        }),
+        Expression::ObjectExpression(o) => o.properties.iter().all(|p| match p {
+            ObjectPropertyKind::SpreadProperty(_) => false,
+            ObjectPropertyKind::ObjectProperty(p) => {
+                !p.computed && !p.shorthand && pure_value(&p.value, b)
+            }
+        }),
+        _ => false,
+    }
+}
+
+/// Which builtins a load-pure module may read a constant of (`load_pure`).
+#[derive(Clone, Copy)]
+struct Builtins {
+    number: bool,
+    math: bool,
+}
+
+/// The names `program` binds at its top level: declarations and imports.
+fn top_level_bindings(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        if let Statement::ImportDeclaration(i) = stmt {
+            for s in i.specifiers.iter().flatten() {
+                out.insert(s.local().name.to_string());
+            }
+            continue;
+        }
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            _ => stmt.as_declaration(),
+        };
+        match decl {
+            Some(Declaration::VariableDeclaration(v)) => {
+                for d in &v.declarations {
+                    for id in d.id.get_binding_identifiers() {
+                        out.insert(id.name.to_string());
+                    }
+                }
+            }
+            Some(Declaration::FunctionDeclaration(f)) => {
+                if let Some(id) = &f.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            Some(Declaration::ClassDeclaration(c)) => {
+                if let Some(id) = &c.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            Some(Declaration::TSEnumDeclaration(e)) => {
+                out.insert(e.id.name.to_string());
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// ADLC B3 (#27, owner ruling 2026-12-18): the modules of the call a barrel loads that no kept
+/// module needs, proved safe to leave out. Roots are the modules no other module of the call
+/// imports; a kept module keeps every module it imports a name from (each module the name passes
+/// through as a re-export, to the one that declares it), and a root keeps everything its
+/// `export *` re-exports (its whole surface is the product). What a kept module that is not a
+/// root reaches only through `export *` is SKIPPED when it and every module it imports,
+/// transitively, are `load_pure` and resolve: Node evaluates it, but evaluating it observes
+/// nothing, cannot throw, and no kept module reads a name of it. Anything else it reaches is
+/// kept. A module no root reaches (a cycle of its own) is kept.
+pub fn barrel_skips(
+    modules: &HashMap<String, ModuleExports>,
+    programs: &[(&str, &Program<'_>)],
+    packages: &[Package],
+) -> HashSet<String> {
+    // Per module: (target or None when no compiled module, Some(names) | None for `export *`).
+    type Edge = (Option<String>, Option<Vec<String>>);
+    let known = |m: &str| modules.contains_key(m);
+    let mut edges: HashMap<String, Vec<Edge>> = HashMap::new();
+    let mut pure: HashMap<String, bool> = HashMap::new();
+    for (path, program) in programs {
+        let mut list = Vec::new();
+        let mut resolves = true;
+        for stmt in &program.body {
+            let (source, names): (&StringLiteral<'_>, Option<Vec<String>>) = match stmt {
+                Statement::ImportDeclaration(i) => (
+                    &i.source,
+                    Some(
+                        i.specifiers
+                            .iter()
+                            .flatten()
+                            .filter_map(|s| match s {
+                                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                                    Some(s.imported.name().to_string())
+                                }
+                                ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => {
+                                    Some("default".to_string())
+                                }
+                                ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => None,
+                            })
+                            .collect(),
+                    ),
+                ),
+                Statement::ExportFromDeclaration(e) => (
+                    &e.source,
+                    Some(
+                        e.specifiers
+                            .iter()
+                            .map(|s| s.local.name().to_string())
+                            .collect(),
+                    ),
+                ),
+                Statement::ExportAllDeclaration(e) if e.exported.is_none() => (&e.source, None),
+                Statement::ExportAllDeclaration(e) => (&e.source, Some(Vec::new())),
+                _ => continue,
+            };
+            let target = source
+                .value
+                .as_str()
+                .and_then(|spec| resolve_module(path, spec, packages, &known))
+                .filter(|t| known(t) && t != path);
+            // A name its module does not export is a link error in Node: never skipped.
+            if let (Some(t), Some(names)) = (&target, &names)
+                && !names
+                    .iter()
+                    .all(|n| modules[t].names.contains_key(n) || modules[t].type_names.contains(n))
+            {
+                resolves = false;
+            }
+            list.push((target, names));
+        }
+        pure.insert(path.to_string(), resolves && load_pure(program));
+        edges.insert(path.to_string(), list);
+    }
+    let imported: HashSet<&String> = edges
+        .iter()
+        .flat_map(|(path, list)| {
+            list.iter()
+                .filter_map(|(t, _)| t.as_ref())
+                .filter(move |t| *t != path)
+        })
+        .collect();
+    let mut kept: HashSet<String> = HashSet::new();
+    let mut roots: HashSet<String> = HashSet::new();
+    for (path, _) in programs {
+        if !imported.contains(&path.to_string()) {
+            roots.insert(path.to_string());
+        }
+    }
+    // Every module a name imported from `target` passes through, to its declaring module.
+    let chain = |target: &str, name: &str| -> Vec<String> {
+        let mut out = vec![target.to_string()];
+        let mut at = target.to_string();
+        while let Some((via, _, _)) = modules.get(&at).and_then(|m| m.re_exports.get(name)) {
+            if out.contains(via) {
+                break;
+            }
+            out.push(via.clone());
+            at = via.clone();
+        }
+        out
+    };
+    // Every module `target` exports through `export *`, transitively (a name that is a type, or
+    // one a root re-exports, keeps them all).
+    let stars = |target: &str| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![target.to_string()];
+        while let Some(at) = stack.pop() {
+            if out.contains(&at) {
+                continue;
+            }
+            for (t, names) in edges.get(&at).into_iter().flatten() {
+                if let (Some(t), None) = (t, names) {
+                    stack.push(t.clone());
+                }
+            }
+            out.push(at);
+        }
+        out
+    };
+    let mut walked: HashSet<String> = HashSet::new();
+    loop {
+        // Close `kept` over name uses; each module's edges are walked once.
+        let mut stack: Vec<String> = roots.iter().chain(kept.iter()).cloned().collect();
+        while let Some(at) = stack.pop() {
+            kept.insert(at.clone());
+            if !walked.insert(at.clone()) {
+                continue;
+            }
+            let root = roots.contains(&at);
+            for (t, names) in edges.get(&at).into_iter().flatten() {
+                let Some(t) = t else { continue };
+                match names {
+                    None if root => stack.extend(stars(t)),
+                    None => {}
+                    Some(names) => {
+                        stack.push(t.clone());
+                        for n in names {
+                            if modules[t].names.contains_key(n) {
+                                stack.extend(chain(t, n));
+                            } else {
+                                stack.extend(stars(t));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // What the kept modules load: through any edge, transitively.
+        let mut loaded: HashSet<String> = HashSet::new();
+        let mut stack: Vec<String> = kept.iter().cloned().collect();
+        while let Some(at) = stack.pop() {
+            if !loaded.insert(at.clone()) {
+                continue;
+            }
+            for (t, _) in edges.get(&at).into_iter().flatten() {
+                if let Some(t) = t {
+                    stack.push(t.clone());
+                }
+            }
+        }
+        // A module no root reaches is kept (and walked as a root).
+        let unreached: Vec<String> = programs
+            .iter()
+            .map(|(p, _)| p.to_string())
+            .filter(|p| !loaded.contains(p))
+            .collect();
+        if !unreached.is_empty() {
+            roots.extend(unreached);
+            continue;
+        }
+        // Skipped: loaded, not kept, and pure with everything it imports, transitively.
+        let all_pure = |from: &str| -> bool {
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut stack = vec![from.to_string()];
+            while let Some(at) = stack.pop() {
+                if !seen.insert(at.clone()) {
+                    continue;
+                }
+                if !pure.get(&at).copied().unwrap_or(false) {
+                    return false;
+                }
+                for (t, _) in edges.get(&at).into_iter().flatten() {
+                    match t {
+                        Some(t) => stack.push(t.clone()),
+                        None => return false,
+                    }
+                }
+            }
+            true
+        };
+        let impure: Vec<String> = loaded
+            .iter()
+            .filter(|m| !kept.contains(*m) && !all_pure(m))
+            .cloned()
+            .collect();
+        if impure.is_empty() {
+            return loaded.into_iter().filter(|m| !kept.contains(m)).collect();
+        }
+        // Kept after all: walked like any kept module (its `export *` are not a root's).
+        kept.extend(impure);
+    }
 }
 
 /// ADLC B3 (#27): the name `export default <name>;` names, the one form of `export default` the
