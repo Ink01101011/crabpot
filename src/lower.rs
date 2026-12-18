@@ -4529,6 +4529,93 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{}{} = {code}", pad(indent), target.code));
     }
 
+    /// ADLC B3 (#27), R2.11: an identifier assignment used as a value, lowered with an assignment
+    /// expression (`:=`): `x = e` is `(x := e)`, `x op= e` is `(x := <x op e>)`, and the logical
+    /// forms keep their short circuit: `x ??= e` is `(x if not _js_is_nullish(x) else (x := e))`,
+    /// `x ||= e` is `(x if _js_truthy(x) else (x := e))`, `x &&= e` is
+    /// `((x := e) if _js_truthy(x) else x)`. The value is the right-hand side (or the unchanged
+    /// `x`), never a re-read. Python binds a walrus in the enclosing function, so it is refused
+    /// wherever that is not the scope JS assigns: inside a lambda, callback, comprehension or
+    /// generator expression, for a name that is not a local of the function being lowered (a
+    /// module-level `let`), and for any target but a plain identifier (member targets and
+    /// destructuring are the statement forms). The value is impure, so no expansion reads it twice,
+    /// and `local_target` records the write (nonlocal, loop closures, hoisted views, facts).
+    fn walrus_ok(&self) -> bool {
+        self.no_walrus == 0
+            && self.hot_comp == 0
+            && self.in_callback == 0
+            && self.lambda_caps.is_empty()
+            && self.genexp_scopes.is_empty()
+    }
+
+    fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
+        const REFUSAL: &str = "assignment inside an expression";
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
+            return self.refuse(a.span, REFUSAL);
+        };
+        let name = id.name.as_str();
+        if !(self.walrus_ok() && self.is_scoped(name)) {
+            return self.refuse(a.span, REFUSAL);
+        }
+        // J103-CX: a binding annotated Promise-callable may be assigned one.
+        if a.operator == AssignmentOperator::Assign && self.async_locals.contains(name) {
+            self.allow_async_read(&a.right);
+        }
+        let op = match a.operator {
+            AssignmentOperator::Assign
+            | AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd => None,
+            AssignmentOperator::Addition => Some(BinaryOperator::Addition),
+            AssignmentOperator::Subtraction => Some(BinaryOperator::Subtraction),
+            AssignmentOperator::Multiplication => Some(BinaryOperator::Multiplication),
+            _ => return self.refuse(a.span, "compound assignment operator"),
+        };
+        let target = self.local_target(name, id.span);
+        let x = target.code.clone();
+        let combined = match a.operator {
+            AssignmentOperator::Assign => self.expr(&a.right),
+            AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd => {
+                // The right side runs only where the target is not kept: it is lowered inline (a
+                // conditional expression), so its own walrus binds this function's scope.
+                let right = self.expr(&a.right);
+                self.check_carried(name, &right);
+                self.bind(name, right.fact().shallow());
+                let code = match a.operator {
+                    AssignmentOperator::LogicalNullish => format!(
+                        "({x} if not _js_is_nullish({x}) else ({x} := {}))",
+                        right.code
+                    ),
+                    AssignmentOperator::LogicalOr => {
+                        format!("({x} if _js_truthy({x}) else ({x} := {}))", right.code)
+                    }
+                    _ => format!("(({x} := {}) if _js_truthy({x}) else {x})", right.code),
+                };
+                return Py::atom(code);
+            }
+            _ => {
+                let right = self.expr(&a.right);
+                arith(op.expect("compound operator"), target, right)
+            }
+        };
+        self.check_carried(name, &combined);
+        // The binding keeps the flags only (its array may be mutated after this point), and so
+        // does the value: it is what `x` holds, reachable through `x` from here on.
+        self.bind(name, combined.fact().shallow());
+        Py {
+            code: format!("({x} := {})", combined.code),
+            prec: ATOM,
+            pure: false,
+            own: false,
+            tuple: None,
+            elem: None,
+            returns: None,
+            ..combined
+        }
+    }
+
     /// ADLC B3 (#27): `i++` / `i--` (the old value) or `++i` / `--i` (the new value) used as a
     /// value, `i` a local: `((t := i), (i := _js_num(t + 1)))[0]` or `(i := _js_num(i + 1))` when
     /// `i` is proven a number, else `((t := _js_to_numeric(i)), (i := _js_inc(t)))[0]` (ToNumeric
@@ -6059,10 +6146,8 @@ impl<'s> Lowerer<'s> {
                     {
                         current = next;
                     }
-                    Expression::AssignmentExpression(next) => {
-                        self.refuse(next.span, "compound assignment inside an expression");
-                        return;
-                    }
+                    // ADLC B3 (#27): a compound assignment ends the chain; it is the value
+                    // (`assign_expr`), the targets before it take that value.
                     _ => break,
                 }
             }
@@ -7578,9 +7663,7 @@ impl<'s> Lowerer<'s> {
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
             Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
-            Expression::AssignmentExpression(a) => {
-                self.refuse(a.span, "assignment inside an expression")
-            }
+            Expression::AssignmentExpression(a) => self.assign_expr(a),
             Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
             Expression::SequenceExpression(s) => self.refuse(s.span, "comma operator"),
@@ -8348,11 +8431,52 @@ impl<'s> Lowerer<'s> {
             }
             LogicalOperator::Coalesce => self.length_ok = false,
         }
-        self.open_lambda();
+        // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
+        // lambda binds the lambda's own scope. It stays inline, in a conditional expression
+        // (Python evaluates the test first, then only the branch taken).
+        let inline = has_assign(&l.right);
+        if !inline {
+            self.open_lambda();
+        }
         let right = self.expr(&l.right);
-        let binds = self.lambda_binds();
+        let binds = if inline {
+            Vec::new()
+        } else {
+            self.lambda_binds()
+        };
         self.length_ok = length_ok;
         self.narrow.truncate(depth);
+        if inline && self.walrus_ok() {
+            self.hot_tmp += 1;
+            let holder = format!("_js_u{}", self.hot_tmp);
+            let code = match l.operator {
+                LogicalOperator::And => format!(
+                    "({} if _js_truthy({holder} := {}) else {holder})",
+                    right.code, left.code
+                ),
+                LogicalOperator::Or => format!(
+                    "({holder} if _js_truthy({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+                LogicalOperator::Coalesce => format!(
+                    "({holder} if not _js_is_nullish({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+            };
+            let both = if l.operator == LogicalOperator::Coalesce && !left.top {
+                let defined = left.fact().defined().unwrap_or_default();
+                Py::atom("")
+                    .with_fact(Some(&defined))
+                    .meet_into(&right, Py::atom(code))
+            } else {
+                left.meet_into(&right, Py::atom(code))
+            };
+            return Py {
+                is_bool: false,
+                pure: false,
+                ..both
+            };
+        }
         match l.operator {
             LogicalOperator::And | LogicalOperator::Or if left.is_bool && right.is_bool => {
                 let (op, prec) = if l.operator == LogicalOperator::And {
@@ -15627,6 +15751,70 @@ fn rounded(code: String) -> Py {
         is_num: true,
         is_double: true,
         ..Py::atom(format!("_js_num({code})"))
+    }
+}
+
+/// ADLC B3 (#27): the expression holds an assignment expression (looking through the forms that
+/// evaluate their operands in place; a nested function is its own scope and is not entered).
+fn has_assign(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::AssignmentExpression(_) => true,
+        Expression::ParenthesizedExpression(p) => has_assign(&p.expression),
+        Expression::TSAsExpression(x) => has_assign(&x.expression),
+        Expression::TSSatisfiesExpression(x) => has_assign(&x.expression),
+        Expression::TSNonNullExpression(x) => has_assign(&x.expression),
+        Expression::TSTypeAssertion(x) => has_assign(&x.expression),
+        Expression::BinaryExpression(b) => has_assign(&b.left) || has_assign(&b.right),
+        Expression::LogicalExpression(l) => has_assign(&l.left) || has_assign(&l.right),
+        Expression::UnaryExpression(u) => has_assign(&u.argument),
+        Expression::AwaitExpression(a) => has_assign(&a.argument),
+        Expression::ConditionalExpression(c) => {
+            has_assign(&c.test) || has_assign(&c.consequent) || has_assign(&c.alternate)
+        }
+        Expression::StaticMemberExpression(m) => has_assign(&m.object),
+        Expression::ComputedMemberExpression(m) => {
+            has_assign(&m.object) || has_assign(&m.expression)
+        }
+        Expression::CallExpression(c) => {
+            has_assign(&c.callee)
+                || c.arguments.iter().any(|a| match a {
+                    Argument::SpreadElement(s) => has_assign(&s.argument),
+                    other => other.as_expression().is_some_and(has_assign),
+                })
+        }
+        Expression::NewExpression(n) => {
+            has_assign(&n.callee)
+                || n.arguments.iter().any(|a| match a {
+                    Argument::SpreadElement(s) => has_assign(&s.argument),
+                    other => other.as_expression().is_some_and(has_assign),
+                })
+        }
+        Expression::ChainExpression(c) => match &c.expression {
+            ChainElement::CallExpression(call) => {
+                has_assign(&call.callee)
+                    || call.arguments.iter().any(|a| match a {
+                        Argument::SpreadElement(s) => has_assign(&s.argument),
+                        other => other.as_expression().is_some_and(has_assign),
+                    })
+            }
+            ChainElement::StaticMemberExpression(m) => has_assign(&m.object),
+            ChainElement::ComputedMemberExpression(m) => {
+                has_assign(&m.object) || has_assign(&m.expression)
+            }
+            _ => false,
+        },
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(has_assign),
+        Expression::ArrayExpression(a) => a.elements.iter().any(|el| match el {
+            ArrayExpressionElement::SpreadElement(s) => has_assign(&s.argument),
+            ArrayExpressionElement::Elision(_) => false,
+            other => other.as_expression().is_some_and(has_assign),
+        }),
+        Expression::ObjectExpression(o) => o.properties.iter().any(|p| match p {
+            ObjectPropertyKind::ObjectProperty(p) => has_assign(&p.value),
+            ObjectPropertyKind::SpreadProperty(s) => has_assign(&s.argument),
+        }),
+        Expression::SequenceExpression(s) => s.expressions.iter().any(has_assign),
+        _ => false,
     }
 }
 
