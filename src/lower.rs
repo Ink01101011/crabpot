@@ -12979,6 +12979,20 @@ impl<'s> Lowerer<'s> {
                     match m.kind {
                         // J103-U4: an Error subclass's constructor opens with `super(...)`.
                         MethodDefinitionKind::Constructor => {
+                            // ADLC B3 (#27, B3-X4): a parameter property (`public` / `private` /
+                            // `protected` / `readonly` / `override` on a constructor parameter)
+                            // makes an own field tsc and Node set; the subset does not, so refuse.
+                            if let Some(p) =
+                                m.value.params.items.iter().find(|p| {
+                                    p.accessibility.is_some() || p.readonly || p.r#override
+                                })
+                            {
+                                self.refuse(
+                                    p.span,
+                                    "constructor parameter property (public/private/protected/readonly) is outside the subset",
+                                );
+                                continue;
+                            }
                             constructor = Some(m);
                         }
                         MethodDefinitionKind::Method | MethodDefinitionKind::Get => {
