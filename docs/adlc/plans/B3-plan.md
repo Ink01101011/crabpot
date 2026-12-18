@@ -888,6 +888,98 @@ then the gates.
 
 ---
 
+## T23a — an object method whose comments name `this` [haiku]
+Serves: R2.24. Files: `src/lower.rs`, `tests/b3_method_comment.rs`, `tests/b3_object_method.rs`. Needs T7.
+Found by B3-RM: the only refusal left in the 83-file closure (`docs/adlc/b3-wave2-refusals.txt`). The R2.7 check
+`names_receiver` scans the method's source text, comments included, so a method whose body has a comment with the
+word `this` in it ("so this match never fires") is refused although its code names no receiver.
+
+Failing test (`tests/b3_method_comment.rs`, complete):
+```rust
+//! ADLC B3 (#27), R2.24: an object-literal method whose comments name `this`, `super`,
+//! `arguments` or `new.target`.
+mod b3_support;
+
+const SOURCE: &str = include_str!("fixtures/b3/t23a_method_comment.ts");
+const NODE: &str = include_str!("fixtures/b3/t23a_method_comment.node.txt");
+
+#[test]
+fn answers_as_node() {
+    let got = b3_support::run("t23a", &[("src/t23a.ts", SOURCE)], "t23a");
+    assert_eq!(got, NODE);
+}
+
+#[test]
+fn a_method_that_uses_this_beside_a_comment_is_refused() {
+    let source = "export const o = { n: 1, get(): number { /* this */ return this.n; } };\n";
+    b3_support::refused(
+        &[("src/t23ab.ts", source)],
+        "object method that uses this, super or arguments",
+    );
+}
+
+#[test]
+fn a_method_that_names_this_in_a_string_stays_refused() {
+    let source = "export const o = { get(): string { return \"this\"; } };\n";
+    b3_support::refused(
+        &[("src/t23ac.ts", source)],
+        "object method that uses this, super or arguments",
+    );
+}
+```
+Node: `["line",["t:1<3"],[],"block",["t0"],["u0","u1","u2","u3","u4"]]`.
+Red: `unsupported object method that uses this, super or arguments` (lines 11 and 20 of the fixture; nothing else).
+
+Implementation (verified at plan time on 89bd1d2: test green, 412 passed, fmt and clippy clean, and the 83-file
+closure then compiles with 0 refusals and its 67 emitted modules import on python3.15):
+1. `src/lower.rs`, `pub struct Lowerer<'s>`, after `src: &'s str,` add:
+   ```rust
+       /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
+       /// order (`program.comments`), so a textual check can read code without them.
+       comments: Vec<Span>,
+   ```
+   and in `with_assume`, after `src,` in the `Lowerer { ... }` literal, add `comments: Vec::new(),`.
+2. After `fn text(&self, span: Span) -> &'s str { ... }` add:
+   ```rust
+       /// ADLC B3 (#27), R2.24: the source text of `span` with every comment inside it blanked to
+       /// ASCII spaces of the same byte length, so a textual scan reads only code (a comment still
+       /// separates the tokens around it, as in JS).
+       fn code_text(&self, span: Span) -> String {
+           let mut bytes = self.text(span).as_bytes().to_vec();
+           for c in &self.comments {
+               if c.start >= span.start && c.end <= span.end {
+                   bytes[(c.start - span.start) as usize..(c.end - span.start) as usize].fill(b' ');
+               }
+           }
+           String::from_utf8(bytes).expect("a comment span ends on a character boundary")
+       }
+   ```
+3. First statement of `pub fn program(&mut self, program: &Program<'_>) -> String`:
+   ```rust
+           self.comments = program.comments.iter().map(|c| c.span).collect();
+   ```
+4. In `fn object`, the R2.7 method branch, replace `let text = self.text(f.span).to_string();` (just before
+   `if names_receiver(&text) {`) with:
+   ```rust
+                           // R2.24: a comment that names `this` (or `super`, `arguments`,
+                           // `new.target`) is not a use of it.
+                           let text = self.code_text(f.span);
+   ```
+5. `tests/b3_object_method.rs`: `a_method_spelling_new_target_with_a_comment_is_refused` asserted
+   `unsupported expression` because the comment in `new/*c*/.target` hid `new.target` from the scan; with comments
+   blanked the scan now sees it, so the source stays refused by the receiver check. Change its assertion to
+   `"object method that uses this, super or arguments"` and its doc comment to say so (keep the `arguments`-escape
+   test as is, with its doc comment narrowed to that one spelling).
+
+What stays refused: a method whose code names `this`/`super`/`arguments`/`new.target`; a method whose **string or
+template text** names one (the scan still reads strings: it errs toward refusing, pinned by the third test);
+getters, setters, async and generator methods. No run-time change.
+
+Verify: `CRABPOT_PYTHON=python3.15 cargo test --locked --test b3_method_comment --test b3_object_method` then the
+gates, then `.shiftwork/harness/run-exwf.sh` prints nothing (exit 0).
+
+---
+
 ## B3-RM — re-measure and plan wave 2 (planner)
 After T23R. Rebuild (`cargo build`), stage the inputs if missing, and run `.shiftwork/harness/run-exwf.sh`
 (the 83-file closure in one call). For every refusal left, add a task T23a, T23b, ... to this plan in the same format

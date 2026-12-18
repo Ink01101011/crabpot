@@ -63,7 +63,7 @@ cannot be matched, the construct is refused at compile time or at run time, neve
 | R2.21 | `localeCompare` per the owner ruling | 2 | `b3_locale_compare` |
 | R2.22 | `globalThis.structuredClone` / `structuredClone` per the owner ruling | 2 | `b3_structured_clone` |
 | R2.23 | `export { default as X } from "./m"`, and a class imported through such a re-export (`new`, `instanceof`) | 3 + cascades | `b3_reexport_default` |
-| R2.24+ | Constructs the wave-1 re-measure surfaces (appended by unit B3-RM) | — | one `b3_*` target each |
+| R2.24 | An object-literal method whose comments (not its code) name `this` / `super` / `arguments` / `new.target` (B3-RM re-measure) | 1 | `b3_method_comment` |
 
 Owner rulings (binding, 2026-12-18):
 - **localeCompare**: ICU root collation for ASCII (what Node's default `en-US` gives for ASCII): C0 controls and DEL
