@@ -2,7 +2,7 @@
 
 Scope: the pinned ex-workflow pure core (`src/core` and `src/common`) and what it reaches in ex-flow and exsorted, compiled by crabpot in one call and compared with Node 26.13.0. Spec: `docs/adlc/specs/B3-spec.md`. This is a record of evidence, not a verdict: whether B3 is GO is decided by the B3-REV review.
 
-Everything under "Observed" below was produced by re-running the commands at crabpot HEAD `30bb907f61587d924e43b1ecd94b09a775a6495b` (re-run for the B3-REVF1 fix wave, the final code commit before this document; the first record was taken at `fa2083d`, before B3-X6 changed the compiler and runtime) on branch `experimental/adlc`, with `target/debug/crabpot` built from that tree. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
+Everything under "Observed" below was produced by re-running the commands at crabpot HEAD `afb708c84394df4d31466feb7900358c675f847e` (re-run for the B3-REVF2 fix round, the final code commit before this document; the first record was taken at `fa2083d`, before B3-X6 changed the compiler and runtime) on branch `experimental/adlc`, with `target/debug/crabpot` built from that tree. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
 
 ## Pins
 
@@ -24,16 +24,16 @@ Inputs are staged with `git archive` at these commits, never from a working tree
 | output files | 68 = 67 modules + `_crabpot_runtime.py` |
 | barrel-skipped inputs | **16** (83 = 67 + 16), listed below |
 | `async` functions in the closure | 0 (`async_count`) |
-| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `e4f5de19b812855e01ba5a02d743f72239250fda2cf7ee505fc847444d7cb1bb` |
+| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `ec30be8784029afff68a5b0798e925d0a2a10771fb05f2ea783ca3e6d2225131` |
 | fail-closed (`refuse`: a loose-equality line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:50` (`unsupported loose equality other than == null`), output directory empty |
 | parity, Node 26.13.0 vs Python 3.15.2 | **61/61** scenarios matched, 0 mismatched |
 | Node output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` |
 | Python output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` (equal; the Python run is repeated under two hash seeds and must not differ) |
 | non-ASCII ids under `id-asc` | raise `TypeError: crabpot: localeCompare of text outside ASCII is outside the subset` (the pinned ruling) |
 | `python3.15 tests/adlc_b3_closure_script.py` | 15 tests, OK (about 22 s) |
-| cargo gates | fmt and clippy clean, 429 passed, 0 failed (see `.shiftwork/reports/B3-REVF1.md`) |
+| cargo gates | fmt and clippy clean, 431 passed, 0 failed (see `.shiftwork/reports/B3-REVF2.md`) |
 
-Also reported by `evidence`: compiler sha256 `54126148df7a7d029bb15c759dbca80afd7e3be49d075a2e713b5a682d5c62cd` (a debug build on this host; it will differ on another), `runtime_py_sha256` `a6dc1e93abbc35cc66f3cef46249d022333ab4f915f23bd16f3583cd893e83a1`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
+Also reported by `evidence`: compiler sha256 `a7fe4f64cbfb4d3e31af2c4b23957ac68bcf7be46fb0b82507b1f8a18aeda682` (a debug build on this host; it will differ on another), `runtime_py_sha256` `058bff363a0de515b43cac03581ec71a5569f2c89b28bc05f392bac9ed4b6cb6`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
 
 ## How to run it
 
