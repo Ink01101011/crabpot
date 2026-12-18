@@ -1204,6 +1204,11 @@ pub struct Lowerer<'s> {
     /// What `declare_pattern` counted since the last `push_scope`: name -> (declarations, one in a
     /// nested non-loop block).
     decl_tally: HashMap<String, (u32, bool)>,
+    /// ADLC B3 (#27): per name, whether every declaration of it in the function being collected is
+    /// a `const`.
+    decl_const: HashMap<String, bool>,
+    /// ADLC B3 (#27): the `const` names of each scope in `scopes`: assigning one throws in JS.
+    scope_const: Vec<HashSet<String>>,
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
@@ -1658,6 +1663,8 @@ impl<'s> Lowerer<'s> {
             scopes: Vec::new(),
             scope_redecl: Vec::new(),
             decl_tally: HashMap::new(),
+            decl_const: HashMap::new(),
+            scope_const: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
             tmp: 0,
@@ -1825,6 +1832,13 @@ impl<'s> Lowerer<'s> {
     fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
+        self.scope_const.push(
+            std::mem::take(&mut self.decl_const)
+                .into_iter()
+                .filter(|(_, c)| *c)
+                .map(|(n, _)| n)
+                .collect(),
+        );
         let tally = std::mem::take(&mut self.decl_tally);
         self.scope_redecl.push(
             tally
@@ -1853,6 +1867,7 @@ impl<'s> Lowerer<'s> {
         self.scopes.pop();
         self.scope_redecl.pop();
         self.scope_owner.pop();
+        self.scope_const.pop();
     }
 
     /// J93-PF (#316 G5): a lambda's body is lowered next; `lambda_binds` closes it.
@@ -3562,7 +3577,7 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
             ) {
                 let mut stack = vec![locals.clone()];
-                self.declare_pattern(&p.pattern, &mut stack, &mut locals);
+                self.declare_pattern(&p.pattern, false, &mut stack, &mut locals);
             }
         }
         locals
@@ -3666,7 +3681,12 @@ impl<'s> Lowerer<'s> {
         match s {
             Statement::VariableDeclaration(v) => {
                 for d in &v.declarations {
-                    self.declare_pattern(&d.id, stack, all);
+                    self.declare_pattern(
+                        &d.id,
+                        v.kind == VariableDeclarationKind::Const,
+                        stack,
+                        all,
+                    );
                 }
             }
             Statement::BlockStatement(b) => self.collect_block(&b.body, stack, all),
@@ -3691,7 +3711,12 @@ impl<'s> Lowerer<'s> {
                 stack.push(HashSet::new());
                 if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     for d in &v.declarations {
-                        self.declare_pattern(&d.id, stack, all);
+                        self.declare_pattern(
+                            &d.id,
+                            v.kind == VariableDeclarationKind::Const,
+                            stack,
+                            all,
+                        );
                     }
                 }
                 self.collect_nested(&f.body, stack, all);
@@ -3729,7 +3754,12 @@ impl<'s> Lowerer<'s> {
                 stack.push(HashSet::new());
                 if let ForStatementLeft::VariableDeclaration(v) = &f.left {
                     for d in &v.declarations {
-                        self.declare_pattern(&d.id, stack, all);
+                        self.declare_pattern(
+                            &d.id,
+                            v.kind == VariableDeclarationKind::Const,
+                            stack,
+                            all,
+                        );
                     }
                 }
                 self.collect_nested(&f.body, stack, all);
@@ -3753,6 +3783,7 @@ impl<'s> Lowerer<'s> {
     fn declare_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
+        konst: bool,
         stack: &mut [HashSet<String>],
         all: &mut HashSet<String>,
     ) {
@@ -3777,6 +3808,7 @@ impl<'s> Lowerer<'s> {
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
+                *self.decl_const.entry(name.clone()).or_insert(true) &= konst;
                 stack
                     .last_mut()
                     .expect("a block is open")
@@ -3785,21 +3817,23 @@ impl<'s> Lowerer<'s> {
             }
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
-                    self.declare_pattern(element, stack, all);
+                    self.declare_pattern(element, konst, stack, all);
                 }
             }
             BindingPattern::ObjectPattern(o) => {
                 for property in &o.properties {
-                    self.declare_pattern(&property.value, stack, all);
+                    self.declare_pattern(&property.value, konst, stack, all);
                 }
                 // ADLC B3 (#27), R2.12: `...rest` is a binding of the pattern.
                 if let Some(rest) = &o.rest {
-                    self.declare_pattern(&rest.argument, stack, all);
+                    self.declare_pattern(&rest.argument, konst, stack, all);
                 }
             }
             // ADLC B3 (#27): `{ k = d }` declares `k` (a default anywhere else is refused where the
             // declaration is lowered).
-            BindingPattern::AssignmentPattern(a) => self.declare_pattern(&a.left, stack, all),
+            BindingPattern::AssignmentPattern(a) => {
+                self.declare_pattern(&a.left, konst, stack, all)
+            }
         }
     }
 
@@ -14035,6 +14069,13 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
+        if self
+            .scope_const
+            .get(index)
+            .is_some_and(|c| c.contains(name))
+        {
+            return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
         self.check_block_capture(name, index, span);
         if let Some((start, nonlocals)) = self.defs.last_mut()
             && index < *start
