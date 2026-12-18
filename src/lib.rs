@@ -375,6 +375,9 @@ pub fn compile_modules(
         private_methods.insert(display_path.to_string(), private);
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
+        // ADLC B3 (#27): `export default <name>` exports `default` when `name` is declared here.
+        let default_of =
+            lower::default_export_name(program).filter(|_| names.contains_key("default"));
         ctx.modules.insert(
             display_path.to_string(),
             lower::ModuleExports {
@@ -391,6 +394,7 @@ pub fn compile_modules(
                 kept: kept_exports,
                 class_keys: Default::default(),
                 fn_decls: HashMap::new(),
+                default_of,
             },
         );
     }
@@ -463,7 +467,7 @@ pub fn compile_modules(
                     Some((module, name)) => ctx
                         .modules
                         .get(module)
-                        .is_some_and(|m| m.error_classes.contains(name)),
+                        .is_some_and(|m| m.error_classes.contains(m.declared(name))),
                     None => base == "Error" || ctx.modules[path].error_classes.contains(base),
                 };
                 if is_error
