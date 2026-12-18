@@ -262,7 +262,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `s.padStart(n, f?)`, `s.padEnd(n, f?)`, `s.repeat(n)` (J86) | `_js_m_padStart`, `_js_m_padEnd`, `_js_m_repeat` | length in UTF-16 units; the filler cut to fit; a negative or infinite count is RangeError |
 | `s.toLowerCase()`, `s.toUpperCase()` (J86) | `_js_m_toLowerCase`, `_js_m_toUpperCase` | ASCII exactly; a non-ASCII string raises (CPython and V8 follow different Unicode versions); J88-2: `toLowerCase` of a non-ASCII string is `str.lower()` unless it holds one of the 55 code points whose mapping the two tables differ on, or U+03A3 (final sigma is contextual), which raise; J89-7: the 55 are mapped to Node 26.13's answer before `str.lower()`, and a U+03A3 raises only when its Final_Sigma walk (over CPython's Case_Ignorable) reaches a code point CPython has as `Cn`, or U+0295 / U+1171E, the only places the two tables classify a sigma context apart; J89-7b: nothing raises: a U+03A3 is lowered by the Final_Sigma walk itself, over Node's Case_Ignorable / Cased for the 307 code points CPython 3.11's table classifies apart (fewer on later versions) and CPython's own elsewhere, and the 55 are translated only when a precompiled class finds one |
 | `s.startsWith(p, i)`, `s.endsWith(p, e)` (J103-U6, B1a) | `_js_m_startsWith`, `_js_m_endsWith` | the position (end) ToIntegerOrInfinity (a BigInt throws JS's TypeError), clamped to [0, length] in UTF-16 units, the needle compared by unit from there (to there) |
-| `Array.from(items, mapFn?)` (J103-UX2, audit B2e) | `_js_array_from` | an array, a string (by code point), a `Set` or a `Map` iterated as for-of iterates it; a plain object as an array-like (ToLength of `length`, each index key, a missing one `undefined`; past 2**32 - 1 V8's RangeError `Invalid array length`); a number, boolean or BigInt `[]`; `mapFn` is a callback as `.map`'s is (J103-UX3, review 2 M3): an inline arrow, or a module function by name called with as many of `(value, index)` as it declares, so a one-parameter function is called with one argument, as JS binds them; any other value there (a parameter, a local, a number) is refused at compile time (`callback that is not an inline arrow function`); `null` / `undefined` items throw JS's TypeError (`... is not iterable ...`); any other value is outside the subset. A `Set` or `Map` the mapFn adds to is not visited for the added members (the for-of limit, Known limits). `Uint8Array.from` / `Uint16Array.from` stay refused: a list is not a typed array as a value. The mapFn arrow is a hoisted function, so at module top level it is refused as every arrow value there outside a `const` / `let` initializer |
+| `Array.from(items, mapFn?)` (J103-UX2, audit B2e) | `_js_array_from` | an array, a string (by code point), a `Set` or a `Map` iterated as for-of iterates it; a plain object as an array-like (ToLength of `length`, each index key, a missing one `undefined`; past 2**32 - 1 V8's RangeError `Invalid array length`); a number, boolean or BigInt `[]`; `mapFn` is a callback as `.map`'s is (J103-UX3, review 2 M3): an inline arrow, or a module function by name called with as many of `(value, index)` as it declares, so a one-parameter function is called with one argument, as JS binds them; any other value there (a parameter, a local, a number) is refused at compile time (`callback that is not an inline arrow function`); `null` / `undefined` items throw JS's TypeError (`... is not iterable ...`); any other value is outside the subset. A `Set` or `Map` the mapFn adds to is walked live, as for-of walks it (X6). `Uint8Array.from` / `Uint16Array.from` stay refused: a list is not a typed array as a value. The mapFn arrow is a hoisted function, so at module top level it is refused as every arrow value there outside a `const` / `let` initializer |
 | `String.fromCharCode(...codes)` (J103-U6, B2a) | `_js_from_char_code` | ToUint16 of each (ToNumber; NaN and the infinities 0, a fraction truncated, modulo 2**16), one UTF-16 unit each: a lone surrogate stays one, a lead then a trail form one astral character; a BigInt throws JS's TypeError |
 | `Number.isSafeInteger(x)`, `Object.is(a, b)` (J103-U6, B2b) | `_js_number_is_safe_integer`, `_js_object_is` | a number (never a bool or BigInt) that is an integer of magnitude at most 2**53 - 1; SameValue: `===` except that NaN is itself and -0 is not 0 |
 | `Number.parseInt(s, radix?)` (J103-U6, B2c) | `_js_parse_int` | the global `parseInt` (the same function in JS); the radix ToInt32 (NaN 0, `16.9` 16, `2**32 + 16` 16) |
@@ -273,8 +273,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `s.replaceAll(a, b)` (J103-U6, B3: two strings) | `_js_m_replaceAll` | every occurrence of `a`'s UTF-16 units, left to right, never overlapping (an empty `a` is every position, both ends); a regex `a`, a `b` that is not a string or holds `$`, are outside the subset at run time |
 | `x.toExponential()` (J103-U6, B3: no digits argument) | `_js_m_toExponential` | the shortest digits that read back as `x` (those `repr` and `String(x)` write) as `d.ddde+N`; `-0` is `0e+0` |
 | `s.trim()`, `s.endsWith(x)` (J88-2) | `_js_m_trim`, `_js_m_endsWith` | JS's WhiteSpace and LineTerminator (U+FEFF trimmed, U+001C-U+001F and U+0085 not: not `str.strip()`); by UTF-16 unit |
-| `m.values()` (J88-2) | `_js_m_values` | a Map's values, a Set's items or an array's elements, as a fresh list (only spread or iterated at once) |
-| `m.keys()` (J89-4a) | `_js_m_keys` | a Map's keys, a Set's items or an array's indexes, as a fresh list (the same snapshot as `values`) |
+| `m.values()` (J88-2) | `_js_m_values` | a Map's values, a Set's items (ADLC B3, #27, X6: walked live as the loop runs, so an entry added meanwhile is visited) or an array's elements (a fresh list) |
+| `m.keys()` (J89-4a) | `_js_m_keys` | a Map's keys, a Set's items (walked live, as `values`) or an array's indexes (a fresh list) |
 | `a.forEach(cb)` (J89-4a) | `_js_m_forEach` | an array: `cb(item, index, a)` for each index below the length read at the start that is still present when reached (a pushed element is not visited, a popped one is skipped); answers `undefined`; a `thisArg` is refused (arity). A Map's `cb(value, key, m)` or a Set's `cb(item, item, s)` walks live as V8 does (ADLC B3, X5): an entry added meanwhile is visited, one deleted before it is reached is not, one deleted and added again is visited again at the end, `clear()` ends the walk |
 | `a.copyWithin(t, s, e?)` (J89-4a) | `_js_m_copyWithin` | an array: each bound ToIntegerOrInfinity, a negative one from the end, clamped; the count the smaller of the source's and the target's room; an overlap copied as through a temporary; answers the array |
 | `a.splice(i, n, ...xs)` (J89-4a) | `_js_m_splice(a, i, n, *xs)` | a spread argument proven a list (a string, a Map or anything unproven is refused) |
@@ -1631,8 +1631,8 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.24, a method whose comments name `this` / `super` / `arguments` / `new.target` (ADLC B3, #27; `b3_method_comment`).** The R2.7 check ignores comments, so such a comment does not refuse the method. It still reads
   string and template text, so a method whose string literal spells one of those words stays refused (conservative).
 
-Also added by the B3 closure work (not R2 rows): `m.forEach(cb)` on a `Map` / `Set` receiver calls `cb(value, key, m)` / `cb(value, value, s)` in insertion order over a snapshot (entries added during the loop are not visited,
-one deleted before it is reached is still visited); `a.length = n` on a list truncates in place for a non-negative integer `n` not above `len(a)` (a larger `n`, or a non-integer, is refused at run time).
+Also added by the B3 closure work (not R2 rows): `m.forEach(cb)` on a `Map` / `Set` receiver calls `cb(value, key, m)` / `cb(value, value, s)` in insertion order over the live table (X5, X6: an entry added during the loop is visited,
+one deleted before it is reached is not); `a.length = n` on a list truncates in place for a non-negative integer `n` not above `len(a)` (a larger `n`, or a non-integer, is refused at run time).
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 
@@ -1777,10 +1777,14 @@ The following differences are accepted limitations for 0.1.0, not completed pari
 
 - J86 removed the J85 limit that strings were indexed and split by code point: every position is
   now a UTF-16 code unit (Strings above).
-- Iterating a `Map` or `Set` sees a snapshot: entries added during the loop are not visited. (J90-2:
-  an entry DELETED before the loop reaches it is skipped, and a value set meanwhile is the one
-  visited, as JS's iterator does; a key deleted and set again during the loop is visited at its old
-  place, where JS visits it at the end.)
+- ADLC B3 (#27), X6: iterating a `Map` or `Set` (`for...of` over it, or over its `keys()`, `values()`
+  or `entries()`) walks the table live as V8 does (the `forEach` walk): an entry added during the
+  loop is visited, one deleted before the loop reaches it is not, one deleted and added again is
+  visited again at the end, and `clear()` ends the walk (what is added after it is visited). The
+  loop's watcher is taken off the collection when the loop ends, by `break`, `return` or a throw.
+  A spread, `Array.from` and a `new Map` / `new Set` of one are the entries at the moment they are
+  taken (the walk is drained at once), except that an `Array.from` mapFn that adds to the
+  collection is visited as V8 visits it. `s.entries()` of a Set yields `[item, item]`.
 - J89-3: the general `.sort(compare)` (`_js_m_sort`) is CPython's `list.sort`, which orders an
   INCONSISTENT comparator (one a NaN makes so) differently from V8 (561 of 30,000 seeded sorts); the
   key sort above uses V8's own algorithm (`_js_v8_sort`) for that case.

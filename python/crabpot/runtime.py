@@ -973,17 +973,11 @@ class _JsMap:
         return len(self._entries)
 
     def __iter__(self):
-        # J90-2: an entry deleted before the loop reaches it is not visited, and one whose value
-        # was set meanwhile is visited with that value, as a JS Map iterator does (entries added
-        # during the loop are still not visited: Known limits in SUBSET.md).
-        if self._keys is _JS_REORDER:
-            self._settle()
-        entries = self._entries
-        keys = self._keys
-        for tag in list(entries):
-            value = entries.get(tag, _JS_ABSENT)
-            if value is not _JS_ABSENT:
-                yield [tag if keys is None else keys.get(tag, tag), value]
+        # ADLC B3 (#27), X6: walked live as V8's table walk is (`_js_live_walk`): an entry added
+        # during the loop is visited, one deleted before the loop reaches it is not, one set
+        # meanwhile is visited with that value.
+        for key, value in _js_live_walk(self):
+            yield [key, value]
 
 
 _JS_ABSENT: _Final = object()
@@ -1032,11 +1026,9 @@ class _JsSet:
         return len(self._items)
 
     def __iter__(self):
-        # J90-2: an item deleted before the loop reaches it is not visited, as in JS.
-        items = self._items
-        for tag in list(items):
-            if tag in items:
-                yield items[tag]
+        # ADLC B3 (#27), X6: walked live (`_js_live_walk`), as a JS Set iterator is.
+        for item, _ in _js_live_walk(self):
+            yield item
 
 
 _JS_BOUND_METHOD: _Final = _js_types.MethodType
@@ -1656,7 +1648,9 @@ def _js_m_entries(receiver):
     if isinstance(receiver, list):
         return [[index, item] for index, item in enumerate(receiver)]
     if isinstance(receiver, _JsMap):
-        return list(receiver)
+        return iter(receiver)
+    if isinstance(receiver, _JsSet):
+        return ([item, item] for item, _ in _js_live_walk(receiver))
     raise _js_outside("entries", receiver)
 
 
@@ -4482,36 +4476,42 @@ def _js_m_trim(receiver):
 
 def _js_m_values(receiver):
     """`m.values()` spread at once (`[...m.values()]`, `for (const v of m.values())`): a Map's
-    values, a Set's items or an array's elements, in order, as a fresh list."""
+    values, a Set's items or an array's elements, in order. A Map's or a Set's are walked live as
+    the loop runs (ADLC B3 (#27), X6); an array's are a fresh list."""
     if isinstance(receiver, _JsMap):
-        return [value for _, value in receiver]
-    if isinstance(receiver, (_JsSet, list)):
+        return (value for _, value in _js_live_walk(receiver))
+    if isinstance(receiver, _JsSet):
+        return (item for item, _ in _js_live_walk(receiver))
+    if isinstance(receiver, list):
         return list(receiver)
     raise _js_outside("values", receiver)
 
 
 def _js_m_keys(receiver):
     """`m.keys()` iterated or spread at once (J89-4a): a Map's keys, a Set's items or an array's
-    indexes, in order, as a fresh list (a snapshot, as `values` is)."""
+    indexes, in order: a Map's or a Set's walked live (ADLC B3 (#27), X6), an array's indexes a
+    fresh list."""
     if isinstance(receiver, _JsMap):
-        return [key for key, _ in receiver]
+        return (key for key, _ in _js_live_walk(receiver))
     if isinstance(receiver, _JsSet):
-        return list(receiver)
+        return (item for item, _ in _js_live_walk(receiver))
     if isinstance(receiver, list):
         _js_no_holes(".lastIndexOf()", receiver)
         return list(range(len(receiver)))
     raise _js_outside("keys", receiver)
 
 
-def _js_collection_for_each(receiver, callback):
-    """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
-    s)`), live as V8's table walk is: an entry added meanwhile is visited, one deleted before the
-    walk reaches it is not, one deleted and added again is visited again at the end, and `clear()`
-    ends the walk (what is added after it is visited). `queue` holds the tags still to visit;
-    `visited` those the walk has passed and the table still holds. Nothing changing the table's
-    order or size (a `set` of a held key aside) leaves it as it is; a `delete` or `clear` tells
-    `gone` (the map's `_watch`), a plain add shows as growth at the end of the table."""
-    is_map = type(receiver) is _JsMap
+def _js_live_walk(receiver):
+    """ADLC B3 (#27), X5/X6: the live walk of a Map (yielding `(key, value)`) or a Set (`(item,
+    item)`) that V8's table iteration makes, one step per entry: an entry added meanwhile is
+    visited, one deleted before the walk reaches it is not, one deleted and added again is visited
+    again at the end, and `clear()` ends the walk (what is added after it is visited). `queue`
+    holds the tags still to visit; `visited` those the walk has passed and the table still holds.
+    Nothing changing the table's order or size (a `set` of a held key aside) leaves it as it is; a
+    `delete` or `clear` tells `gone` (the collection's `_watch`), a plain add shows as growth at
+    the end of the table. The watcher is taken off when the walk ends or is closed (a `break`, a
+    `return` or a throw out of the loop that drives it)."""
+    is_map = isinstance(receiver, _JsMap)
     if is_map and receiver._keys is _JS_REORDER:
         receiver._settle()
     table = receiver._entries if is_map else receiver._items
@@ -4534,10 +4534,9 @@ def _js_collection_for_each(receiver, callback):
             visited.add(tag)
             value = table[tag]
             if is_map:
-                key = tag if keys is None else keys.get(tag, tag)
-                callback(value, key, receiver)
+                yield (tag if keys is None else keys.get(tag, tag)), value
             else:
-                callback(value, value, receiver)
+                yield value, value
             if gone:
                 # A delete or clear: what the walk passed and the table still holds comes first in
                 # the table, the rest (and anything deleted and added again) after it.
@@ -4554,6 +4553,17 @@ def _js_collection_for_each(receiver, callback):
     finally:
         left = [other for other in receiver._watch if other is not gone]
         receiver._watch = left or None
+
+
+def _js_collection_for_each(receiver, callback):
+    """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
+    s)`), over the live walk (`_js_live_walk`)."""
+    if type(receiver) is _JsMap:
+        for key, value in _js_live_walk(receiver):
+            callback(value, key, receiver)
+    else:
+        for item, _ in _js_live_walk(receiver):
+            callback(item, item, receiver)
     return _JS_UNDEFINED
 
 
@@ -4761,7 +4771,7 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if isinstance(items, (str, _JsSet, _JsMap)):
+    if isinstance(items, (str, _JsSet, _JsMap, _JS_GENERATOR_TYPE)):
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
         return out
@@ -6316,17 +6326,12 @@ def _js_rows(items, n, wanted):
     of it is `item[k]`); anything else is read as the general lowering reads it: `_js_get` of each
     wanted index, in order (a hole is never read).
 
-    J90-PF: two names over a plain Map (not a subclass) whose every key is its own tag (`_keys is
-    None`, so not waiting to be settled either): `_JsMap.__iter__`'s own walk, each `[key, value]`
-    pair yielded as a tuple (the loop unpacks it at once, so its type is never seen). The keys are
-    listed at the first item, as `__iter__` lists them, and an entry deleted meanwhile is not
-    visited."""
-    if n == 2 and type(items) is _JsMap and items._keys is None:
-        entries = items._entries
-        for tag in list(entries):
-            value = entries.get(tag, _JS_ABSENT)
-            if value is not _JS_ABSENT:
-                yield tag, value
+    J90-PF: two names over a plain Map (not a subclass): `_JsMap.__iter__`'s own live walk, each
+    `[key, value]` pair yielded as a tuple (the loop unpacks it at once, so its type is never
+    seen)."""
+    if n == 2 and type(items) is _JsMap:
+        # ADLC B3 (#27), X6: the live walk, each pair a tuple.
+        yield from _js_live_walk(items)
         return
     for item in items:
         if type(item) is list and len(item) >= n:
