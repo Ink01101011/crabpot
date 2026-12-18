@@ -856,11 +856,12 @@ class _JsMap:
     built from an object whose array-index keys come first in JS): the first iteration or write
     puts them in `_js_own_keys`' order (`_settle`); a read by key needs no order."""
 
-    __slots__ = ("_entries", "_keys")
+    __slots__ = ("_entries", "_keys", "_watch")
 
     def __init__(self, entries=None):
         self._entries = {}
         self._keys = None
+        self._watch = None
         # J90-P: a list of `[str, value, ...]` lists (what `Object.entries` of a plain object
         # makes) at C speed: the loop below's answer for exactly those entries, a repeated key
         # keeping its first position and its last value.
@@ -924,7 +925,11 @@ class _JsMap:
         tag = _js_key(key)
         if self._keys is not None:
             self._keys.pop(tag, None)
-        return self._entries.pop(tag, _JS_ABSENT) is not _JS_ABSENT
+        found = self._entries.pop(tag, _JS_ABSENT) is not _JS_ABSENT
+        if found and self._watch is not None:
+            for gone in self._watch:
+                gone.add(tag)
+        return found
 
     def __len__(self):
         return len(self._entries)
@@ -950,10 +955,11 @@ _JS_REORDER: _Final = object()
 class _JsSet:
     """`Set`: insertion-ordered, SameValueZero membership."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "_watch")
 
     def __init__(self, items=None):
         self._items = {}
+        self._watch = None
         # J90-P4: a list of `str`s (each its own `_js_key`) at once: the loop's dict, a repeated
         # string keeping its first position (its value an equal string).
         if type(items) is list and set(map(type, items)) <= _JS_STR_ONLY:
@@ -978,6 +984,9 @@ class _JsSet:
         tag = _js_key(item)
         if tag in self._items:
             del self._items[tag]
+            if self._watch is not None:
+                for gone in self._watch:
+                    gone.add(tag)
             return True
         return False
 
@@ -4456,10 +4465,67 @@ def _js_m_keys(receiver):
     raise _js_outside("keys", receiver)
 
 
+def _js_collection_for_each(receiver, callback):
+    """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
+    s)`), live as V8's table walk is: an entry added meanwhile is visited, one deleted before the
+    walk reaches it is not, one deleted and added again is visited again at the end, and `clear()`
+    ends the walk (what is added after it is visited). `queue` holds the tags still to visit;
+    `visited` those the walk has passed and the table still holds. Nothing changing the table's
+    order or size (a `set` of a held key aside) leaves it as it is; a `delete` or `clear` tells
+    `gone` (the map's `_watch`), a plain add shows as growth at the end of the table."""
+    is_map = type(receiver) is _JsMap
+    if is_map and receiver._keys is _JS_REORDER:
+        receiver._settle()
+    table = receiver._entries if is_map else receiver._items
+    keys = receiver._keys if is_map else None
+    queue = list(table)
+    visited = set()
+    gone = set()
+    if receiver._watch is None:
+        receiver._watch = [gone]
+    else:
+        receiver._watch.append(gone)
+    size = len(table)
+    index = 0
+    try:
+        while index < len(queue):
+            tag = queue[index]
+            index += 1
+            if tag not in table:
+                continue
+            visited.add(tag)
+            value = table[tag]
+            if is_map:
+                key = tag if keys is None else keys.get(tag, tag)
+                callback(value, key, receiver)
+            else:
+                callback(value, value, receiver)
+            if gone:
+                # A delete or clear: what the walk passed and the table still holds comes first in
+                # the table, the rest (and anything deleted and added again) after it.
+                visited.difference_update(gone)
+                gone.clear()
+                queue = list(table)
+                index = len(visited)
+            elif len(table) != size:
+                # Entries were only added, at the end of the table.
+                queue.extend(reversed(list(_js_itertools.islice(reversed(table), len(table) - size))))
+            size = len(table)
+            if is_map:
+                keys = receiver._keys
+    finally:
+        left = [other for other in receiver._watch if other is not gone]
+        receiver._watch = left or None
+    return _JS_UNDEFINED
+
+
 def _js_m_forEach(receiver, callback):
-    """`a.forEach(cb)` (J89-4a), an array only: `cb(item, index, a)` for each index below the
+    """`a.forEach(cb)` (J89-4a) on an array: `cb(item, index, a)` for each index below the
     length read once at the start that is still present when reached (one the callback removed is
-    skipped, as JS skips a missing index); answers `undefined`."""
+    skipped, as JS skips a missing index); answers `undefined`. A Map or a Set is walked live
+    (`_js_collection_for_each`)."""
+    if type(receiver) is _JsMap or type(receiver) is _JsSet:
+        return _js_collection_for_each(receiver, callback)
     items = _js_array("forEach", receiver)
     for index in range(len(items)):
         if index < len(items):
@@ -4745,10 +4811,16 @@ def _js_m_unshift(receiver, *items):
 def _js_m_clear(receiver):
     """`m.clear()` on a Map or a Set: every entry removed (in place, so a loop over it ends)."""
     if isinstance(receiver, _JsMap):
+        if receiver._watch is not None:
+            for gone in receiver._watch:
+                gone.update(receiver._entries)
         receiver._entries.clear()
         receiver._keys = None
         return _JS_UNDEFINED
     if isinstance(receiver, _JsSet):
+        if receiver._watch is not None:
+            for gone in receiver._watch:
+                gone.update(receiver._items)
         receiver._items.clear()
         return _JS_UNDEFINED
     raise _js_outside("clear", receiver)
