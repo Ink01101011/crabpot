@@ -60,3 +60,21 @@ fn other_uses_of_global_this_stay_refused() {
     let source = "export function probe(): string { return String(globalThis.parseInt(\"1\")); }\n";
     b3_support::refused(&[("src/t22f.ts", source)], "globalThis");
 }
+
+#[test]
+fn deep_nesting_is_cloned_as_node_does() {
+    const DEEP: &str = include_str!("fixtures/b3/t22_structured_clone_deep.ts");
+    const DEEP_NODE: &str = include_str!("fixtures/b3/t22_structured_clone_deep.node.txt");
+    let got = b3_support::run("t22g", &[("src/t22g.ts", DEEP)], "t22g");
+    assert_eq!(got, DEEP_NODE);
+}
+
+/// Node throws a RangeError somewhere past ~2000 levels (its stack size); the subset answers at
+/// any depth, so there is no Node answer to pin at 10000: only that it does not crash.
+#[test]
+fn very_deep_nesting_does_not_overflow_the_python_stack() {
+    const DEEP: &str = include_str!("fixtures/b3/t22_structured_clone_deep.ts");
+    let source = DEEP.replace("[1500]", "[10000]");
+    let got = b3_support::run("t22h", &[("src/t22h.ts", &source)], "t22h");
+    assert_eq!(got.trim(), "[10000,false]");
+}

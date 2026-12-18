@@ -5357,10 +5357,13 @@ def _js_structured_clone(value):
     and a `Set` are copied deeply, each source container copied once, so cycles and shared
     references keep their shape. The copy is never frozen, as Node's is not. A class instance, a
     function, or any other value (a WeakMap, an Error) is refused at run time (JS would throw a
-    DataCloneError for a function and drop an instance's prototype)."""
+    DataCloneError for a function and drop an instance's prototype). Iterative (an explicit
+    stack), so no nesting depth reaches Python's recursion limit; each container's empty copy is
+    made and memoised when first met, and filled when taken off the stack."""
     memo = {}
+    todo = []
 
-    def clone(v):
+    def shell(v):
         if v is None or v is _JS_UNDEFINED or isinstance(v, (bool, int, float, str, _JsBigInt)):
             return v
         done = memo.get(id(v))
@@ -5368,39 +5371,45 @@ def _js_structured_clone(value):
             return done
         kind = type(v)
         if kind is dict:
-            out = memo[id(v)] = {}
-            for key, item in v.items():
-                out[key] = clone(item)
-            return out
-        if kind is list:
-            out = memo[id(v)] = []
-            out.extend([clone(item) for item in v])
-            return out
-        if kind is _JS_HOLEY_CLASS:
-            out = memo[id(v)] = _JsHoleyArray()
-            out.extend([clone(item) for item in v])
+            out = {}
+        elif kind is list:
+            out = []
+        elif kind is _JS_HOLEY_CLASS:
+            out = _JsHoleyArray()
             out._js_holes = v._js_holes
             out._js_hole_at = bytearray(v._js_hole_at)
-            return out
-        if kind is _JsMap:
-            out = memo[id(v)] = _JsMap()
-            for key, item in v:
-                out.set(clone(key), clone(item))
-            return out
-        if kind is _JsSet:
-            out = memo[id(v)] = _JsSet()
-            for item in v:
-                out.add(clone(item))
-            return out
-        if callable(v):
-            what = _js_typeof(v)
-        elif isinstance(v, _JS_OBJECT_CLASS):
-            what = v._js_name
+        elif kind is _JsMap:
+            out = _JsMap()
+        elif kind is _JsSet:
+            out = _JsSet()
         else:
-            what = type(v).__name__
-        raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
+            if callable(v):
+                what = _js_typeof(v)
+            elif isinstance(v, _JS_OBJECT_CLASS):
+                what = v._js_name
+            else:
+                what = type(v).__name__
+            raise TypeError(f"crabpot: structuredClone of {what} is outside the subset")
+        memo[id(v)] = out
+        todo.append((v, out))
+        return out
 
-    return clone(value)
+    result = shell(value)
+    while todo:
+        source, out = todo.pop()
+        kind = type(source)
+        if kind is dict:
+            for key, item in source.items():
+                out[key] = shell(item)
+        elif kind is _JsMap:
+            for key, item in source:
+                out.set(shell(key), shell(item))
+        elif kind is _JsSet:
+            for item in source:
+                out.add(shell(item))
+        else:
+            out.extend([shell(item) for item in source])
+    return result
 
 
 def _js_put_holey(obj, key, value):
