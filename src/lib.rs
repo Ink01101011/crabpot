@@ -442,8 +442,50 @@ pub fn compile_modules(
             .collect();
         lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
     }
+    // ADLC B3 (#27, owner ruling 2026-12-18): the modules a barrel loads that nothing kept needs,
+    // proved load-pure (`barrel_skips`), are left out: not lowered, not written, and the names
+    // the kept modules re-export through them dropped (no kept module imports one).
+    let skipped = {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::barrel_skips(&ctx.modules, &pairs, &options.packages)
+    };
+    let (sources, programs, stems) = {
+        let mut kept_sources: Vec<(&str, &str)> = Vec::new();
+        let mut kept_programs = Vec::new();
+        let mut kept_stems = Vec::new();
+        for ((source, program), stem) in sources.iter().zip(programs).zip(stems) {
+            if !skipped.contains(source.0) {
+                kept_sources.push(*source);
+                kept_programs.push(program);
+                kept_stems.push(stem);
+            }
+        }
+        (kept_sources, kept_programs, kept_stems)
+    };
+    for path in &skipped {
+        ctx.modules.remove(path);
+    }
+    for m in ctx.modules.values_mut() {
+        let gone: Vec<String> = m
+            .re_exports
+            .iter()
+            .filter(|(_, (via, origin, _))| skipped.contains(via) || skipped.contains(origin))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in gone {
+            m.re_exports.remove(&name);
+            m.names.remove(&name);
+            m.generators.remove(&name);
+            m.asyncs.remove(&name);
+        }
+    }
+    ctx.skipped = skipped;
     // J103-U5: the declared types the read and async checks use (`class_registry`).
-    class_registry(&mut ctx, sources, &programs, &options.host.adapters);
+    class_registry(&mut ctx, &sources, &programs, &options.host.adapters);
     // J103-C1: what is called async in any module of the call, once every module's Promise
     // aliases are known (an interface member may be typed by another module's alias).
     for program in &programs {

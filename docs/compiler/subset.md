@@ -678,7 +678,25 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `exports` declares it and the host restates it; with no map, the path below the package. A
   subpath the map does not list, a `.`/`..` segment, and a package nothing maps resolve to no
   compiled module, refused below. Node loads every module a package's entry reaches (an `export *`
-  barrel included), and so does the call: each must be an input and compile.
+  barrel included), and so does the call: each must be an input.
+- ADLC B3 (#27, owner ruling 2026-12-18): a module of the call that a barrel loads through
+  `export *` and no kept module needs is LEFT OUT (not lowered, so not refused, and not written)
+  when the compiler proves it and every module it imports, transitively, load-pure
+  (`lower::load_pure`, `lower::barrel_skips`): Node evaluates it, but evaluating it observes
+  nothing and cannot throw, and no kept module reads a name of it, so leaving it out changes no
+  answer. Kept: the roots (modules no other module of the call imports) with everything their own
+  `export *` re-exports; every module a kept module imports a name from, and each module the name
+  passes through as a re-export; anything a kept module loads that is not provably skippable. A
+  load-pure module holds only functions; classes with no decorator, `extends`, static block,
+  computed key or static field initialised by anything but a pure value; `const` / `let` / `var`
+  initialised by pure values (a literal; a template whose substitutions are pure; an arrow or
+  function expression; an array or object literal of pure values, no spread, computed key or
+  shorthand; `-` / `+` / `!` / `void` of a literal; a type assertion of one; a constant of
+  `Number` or `Math` such as `Number.MAX_SAFE_INTEGER` where the module binds no `Number` /
+  `Math`); types, interfaces and `declare`d names; imports, exports and `export default <name>`. A
+  module that imports a name its source does not export (a link error in Node) is kept. The barrel
+  re-exports none of a left-out module's names, so its Python module offers fewer names than the
+  TypeScript one; no module of the call imports them.
 - ADLC B3 (#27): a type alias or interface a compiled module exports (declared `export type` /
   `export interface`, or named by a local `export { T }`), imported without `type`
   (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
