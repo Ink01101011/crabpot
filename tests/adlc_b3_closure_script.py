@@ -165,12 +165,17 @@ class ClosureScript(unittest.TestCase):
             return text.replace(one + two, two + one)
         self.assert_pin_fails(swap)
 
-    def test_parity_ignores_a_scenario_named_in_a_comment(self):
+    def test_parity_ignores_a_scenario_named_in_a_comment_but_pins_the_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = self.root_with_driver(tmp, lambda t: t.replace(
                 "export function main(): string {", '// lines.push(line("a.in-a-comment", x));\nexport function main(): string {'))
             result = script("parity", COMPILER, root)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotEqual(result.returncode, 0, result.stdout[:300])
+            self.assertIn("driver.ts changed", result.stderr)
+            self.assertNotIn("scenarios", result.stderr)
+
+    def test_parity_fails_when_the_driver_body_changes_with_the_scenarios_intact(self):
+        self.assert_pin_fails(lambda t: t.replace("priorityDescending)", "priorityAscending)", 1))
 
     def test_parity_fails_when_the_id_asc_refusal_text_differs(self):
         with tempfile.TemporaryDirectory() as tmp:

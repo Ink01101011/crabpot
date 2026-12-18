@@ -293,6 +293,10 @@ COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # The parity scenarios, in order, pinned: a driver.ts that lists fewer, more, other or reordered scenarios fails, so a
 # shortened driver cannot give a PASS. An intended change to the scenarios updates this pin (and FAMILY_COUNTS) in the
 # same commit as driver.ts.
+#
+# driver.ts itself is pinned by sha256 too (the scenario names alone would let a scenario's body change unnoticed). The
+# pin is updated in the same commit as any driver change, a comment-only one included.
+DRIVER_SHA256 = "5e9734be19e8f571456ca9491b6ec2fb5dbe546dc36c16673a4532073dd19b09"
 PARITY_SCENARIOS = (
     "a.priority-descending",
     "a.priority-ascending",
@@ -396,6 +400,8 @@ def driver_scenarios():
         f"missing {[n for n in PARITY_SCENARIOS if n not in listed][:5]}, extra {[n for n in listed if n not in PARITY_SCENARIOS][:5]}"
         + ("" if sorted(listed) != sorted(PARITY_SCENARIOS) else ", same names in another order"),
     )
+    actual = digest(DRIVER.read_bytes())
+    require(actual == DRIVER_SHA256, f"parity: driver.ts changed: sha256 {actual} is not the pinned {DRIVER_SHA256}")
     return list(PARITY_SCENARIOS)
 
 
