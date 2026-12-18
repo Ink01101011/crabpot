@@ -12508,6 +12508,7 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("    def __init__({}):", signature.join(", ")));
             }
             let owner = constructor.map_or(c.span.start, |ctor| ctor.span.start);
+            let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), is_error));
@@ -12527,11 +12528,36 @@ impl<'s> Lowerer<'s> {
             }
             for field in &fields {
                 let key = property_key_name(&field.key).expect("checked by member_name");
+                // ADLC B3 (#27): an arrow (or object method) a field initializer holds is a nested
+                // `def` written inside `__init__`, just before the field's assignment: each
+                // instance gets its own function, which closes over `self` as a constructor-body
+                // arrow does.
+                let saved_pre = std::mem::take(&mut self.pre);
+                let saved_indent = std::mem::replace(&mut self.cur_indent, 2);
                 let value = match &field.value {
                     Some(init) => self.expr(init).code,
                     // ES2022 class fields: a declared field is an own property holding undefined.
                     None => "_JS_UNDEFINED".to_string(),
                 };
+                self.cur_indent = saved_indent;
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                // A field initializer does not see the constructor's parameters or locals, but
+                // Python's `__init__` scope does: a bare name both declare would read the
+                // constructor's, where JS reads the module's.
+                if let Some(init) = &field.value {
+                    let text = format!("{}\n{value}", pre.join("\n"));
+                    let shadowed = ctor_names
+                        .iter()
+                        .chain(params.iter().map(|(_, py)| py))
+                        .find(|name| reads_bare_name(&text, name));
+                    if let Some(name) = shadowed {
+                        let construct = format!(
+                            "class field initializer that reads `{name}`, also declared by the constructor"
+                        );
+                        self.refuse(init.span(), construct);
+                    }
+                }
+                out.extend(pre);
                 out.push(format!("        self.{key} = {value}"));
             }
             self.block(body, 2, out);
@@ -15351,6 +15377,18 @@ fn leaves(s: &Statement<'_>) -> bool {
 }
 
 /// J103-U4: whether `code` holds `name` as a whole Python identifier.
+/// `name` appears in the Python `code` as a bare identifier (not an attribute, `.name`).
+fn reads_bare_name(code: &str, name: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(name).any(|(at, _)| {
+        !code[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| word(c) || c == '.')
+            && !code[at + name.len()..].chars().next().is_some_and(word)
+    })
+}
+
 fn mentions(code: &str, name: &str) -> bool {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     code.match_indices(name).any(|(at, _)| {
