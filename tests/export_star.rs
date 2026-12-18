@@ -148,16 +148,15 @@ fn what_export_star_cannot_carry_is_refused() {
         &[("src/mid.ts", "export * from './missing';\n")],
         "src/mid.ts:1:1: unsupported export * from a module not compiled in the same call: export * from './missing';",
     );
-    // A class's declared fields and Error ancestry are keyed by its declaring module.
+    // A re-export that names something the module already exports is a link error in Node.
     refused_with(
         &[
             (
-                "src/main.ts",
-                "import { K } from './mid';\nexport const k = new K();\n",
+                "src/mid.ts",
+                "export class K {}\nexport { L as K } from './k';\n",
             ),
-            ("src/mid.ts", "export * from './k';\n"),
-            ("src/k.ts", "export class K {}\n"),
+            ("src/k.ts", "export class L {}\n"),
         ],
-        "unsupported import of the class K through a re-export in ./mid",
+        "re-export of K from ./k, a name this module already exports",
     );
 }

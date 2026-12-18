@@ -879,6 +879,10 @@ pub struct ModuleExports {
     /// the module that declares it, it came through `export *`). Its entry in `names` is that
     /// module's. In source-name order, so the generated imports are stable.
     pub re_exports: BTreeMap<String, (String, String, bool)>,
+    /// ADLC B3 (#27): for each `re_exports` name, the name it has in the module it is imported
+    /// from, and the name it has in the module that declares it (`export { default as X }` and
+    /// `export { a as b }` rename it; `origin_of` follows them).
+    pub re_names: BTreeMap<String, (String, String)>,
     /// ADLC B3 (#27): the type aliases and interfaces the module exports (`exported_type_names`).
     /// An import of one without `type` names no value: TypeScript erases it, as `import type`.
     pub type_names: HashSet<String>,
@@ -925,6 +929,23 @@ impl ModuleExports {
             Some(name) if exported == "default" => name,
             _ => exported,
         }
+    }
+}
+
+/// ADLC B3 (#27): the module that declares what `module` exports as `name`, and the name it
+/// exports it as there (`re_exports`, `re_names`): `(module, name)` itself when it declares it.
+pub fn origin_of(
+    modules: &HashMap<String, ModuleExports>,
+    module: &str,
+    name: &str,
+) -> (String, String) {
+    match modules.get(module).and_then(|m| {
+        let (_, origin, _) = m.re_exports.get(name)?;
+        let (_, at) = m.re_names.get(name)?;
+        Some((origin.clone(), at.clone()))
+    }) {
+        Some(found) => found,
+        None => (module.to_string(), name.to_string()),
     }
 }
 
@@ -12577,8 +12598,17 @@ impl<'s> Lowerer<'s> {
                 if !module.names.contains_key(imported) && module.type_names.contains(imported) {
                     continue;
                 }
-                // The name the module declares (`default` is the name `export default` names).
-                let declared = module.declared(imported).to_string();
+                // The module that declares it, through any chain of re-exports, and the name it
+                // declares (`default` is the name `export default` names): what a class's fields,
+                // Error ancestry and the like are keyed by.
+                let (origin, origin_name) = match &resolved {
+                    Some(path) => origin_of(&self.ctx.modules, path, imported),
+                    None => (String::new(), imported.to_string()),
+                };
+                let origin_module = self.ctx.modules.get(&origin).unwrap_or(&module).clone();
+                let reexported = resolved.as_ref().is_some_and(|path| *path != origin)
+                    || origin_name != imported;
+                let declared = origin_module.declared(&origin_name).to_string();
                 let declared = declared.as_str();
                 let Some((py, is_class)) = module.names.get(imported).cloned() else {
                     let construct = format!(
@@ -12587,18 +12617,12 @@ impl<'s> Lowerer<'s> {
                     self.refuse(span, construct);
                     continue;
                 };
-                // ADLC B3 (#27): a class's declared fields and Error ancestry are keyed by the
-                // module that declares it; through a re-export they are not followed yet.
-                if is_class && module.re_exports.contains_key(imported) {
-                    let construct = format!(
-                        "import of the class {imported} through a re-export in {spec} (import it from the module that declares it)"
-                    );
-                    self.refuse(span, construct);
-                    continue;
-                }
                 // J103-UM5: a kept export is imported under its private name (the kept body):
                 // awaited for real from a kept body, crossed into from a boundary.
-                let kept = module.kept.get(declared).cloned();
+                let kept = module
+                    .kept
+                    .get(if reexported { imported } else { declared })
+                    .cloned();
                 let (py, entry) = match &kept {
                     Some(k) if declared == local => (k.clone(), k.clone()),
                     Some(k) => {
@@ -12610,7 +12634,7 @@ impl<'s> Lowerer<'s> {
                 self.claim(local, &py, span);
                 if let Some(path) = &resolved {
                     self.imported_from
-                        .insert(local.to_string(), (path.clone(), declared.to_string()));
+                        .insert(local.to_string(), (origin.clone(), declared.to_string()));
                     if kept.is_some() {
                         self.kept_callees.insert(local.to_string());
                         self.kept_imports.insert(local.to_string(), path.clone());
@@ -12629,16 +12653,16 @@ impl<'s> Lowerer<'s> {
                     .or_default()
                     .insert(entry);
                 self.globals.insert(local.to_string(), py.clone());
-                if let Some(fact) = module.rets.get(declared) {
+                if let Some(fact) = origin_module.rets.get(declared) {
                     self.imported_rets.insert(local.to_string(), fact.clone());
                 }
-                if module.generators.contains(declared) {
+                if origin_module.generators.contains(declared) {
                     self.generator_fns.insert(local.to_string());
                 }
-                if module.asyncs.contains(declared) {
+                if origin_module.asyncs.contains(declared) {
                     self.async_fns.insert(local.to_string());
                 }
-                if is_class && module.error_classes.contains(declared) {
+                if is_class && origin_module.error_classes.contains(declared) {
                     self.error_classes.insert(local.to_string());
                 }
                 if is_class {
@@ -12797,11 +12821,9 @@ impl<'s> Lowerer<'s> {
                 continue;
             }
             let local = specifier.local.name();
-            if specifier.exported.name() != local {
-                self.refuse(specifier.span, "renamed re-export");
-                continue;
-            }
             let local = local.as_str();
+            let exported = specifier.exported.name();
+            let exported = exported.as_str();
             let compiled = resolved
                 .as_ref()
                 .and_then(|path| self.ctx.modules.get(path))
@@ -12816,6 +12838,21 @@ impl<'s> Lowerer<'s> {
                 };
                 if module.kept.contains_key(local) {
                     self.refuse(specifier.span, KEPT_RE_EXPORT_REFUSAL);
+                    continue;
+                }
+                // ADLC B3 (#27): the module's export table must list this re-export: a name it
+                // exports twice (another re-export of it, or a declaration) is a link error in
+                // Node, refused here.
+                let listed = self.ctx.modules.get(&self.ctx.path).is_some_and(|me| {
+                    me.re_exports
+                        .get(exported)
+                        .is_some_and(|(via, _, star)| !*star && Some(via) == resolved.as_ref())
+                });
+                if !listed {
+                    let construct = format!(
+                        "re-export of {exported} from {spec}, a name this module already exports"
+                    );
+                    self.refuse(specifier.span, construct);
                     continue;
                 }
                 let cyclic = resolved
@@ -12848,7 +12885,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(specifier.span, construct);
                 continue;
             };
-            self.claim(local, &py, specifier.span);
+            self.claim(exported, &py, specifier.span);
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
@@ -14508,10 +14545,14 @@ pub fn class_keys(
                     }),
                 };
                 if is_class {
+                    // ADLC B3 (#27): a class is keyed by the module that declares it, through
+                    // any chain of re-exports.
+                    let (at, name) = origin_of(modules, &target, &imported);
                     let declared = modules
-                        .get(&target)
-                        .map_or(imported.as_str(), |m| m.declared(&imported));
-                    out.insert(local.to_string(), format!("{target}#{declared}"));
+                        .get(&at)
+                        .map_or(name.as_str(), |m| m.declared(&name))
+                        .to_string();
+                    out.insert(local.to_string(), format!("{at}#{declared}"));
                 }
             }
             continue;
@@ -15219,7 +15260,7 @@ pub fn close_re_exports(
     packages: &[Package],
 ) {
     // Per module: (source module, Some(named) | None for `export *`), in source order.
-    type ReExport = (String, Option<Vec<String>>);
+    type ReExport = (String, Option<Vec<(String, String)>>);
     let mut decls: Vec<(String, Vec<ReExport>)> = Vec::new();
     for (path, program) in programs {
         let mut list = Vec::new();
@@ -15230,10 +15271,8 @@ pub fn close_re_exports(
                     Some(
                         e.specifiers
                             .iter()
-                            .filter(|s| {
-                                !s.export_kind.is_type() && s.exported.name() == s.local.name()
-                            })
-                            .map(|s| s.local.name().to_string())
+                            .filter(|s| !s.export_kind.is_type())
+                            .map(|s| (s.local.name().to_string(), s.exported.name().to_string()))
                             .collect::<Vec<_>>(),
                     ),
                 ),
@@ -15273,45 +15312,65 @@ pub fn close_re_exports(
             for (source, named) in ordered {
                 let from = modules[source].clone();
                 let star = named.is_none();
-                let values: Vec<String> = match named {
+                // (the name in `source`, the name this module exports it as)
+                let values: Vec<(String, String)> = match named {
                     Some(names) => names.clone(),
-                    None => from.names.keys().cloned().collect(),
+                    None => from.names.keys().map(|k| (k.clone(), k.clone())).collect(),
                 };
-                let types: Vec<String> = match named {
+                let types: Vec<(String, String)> = match named {
                     Some(names) => names
                         .iter()
-                        .filter(|n| from.type_names.contains(*n))
+                        .filter(|(local, _)| from.type_names.contains(local))
                         .cloned()
                         .collect(),
-                    None => from.type_names.iter().cloned().collect(),
+                    None => from
+                        .type_names
+                        .iter()
+                        .map(|k| (k.clone(), k.clone()))
+                        .collect(),
                 };
                 let module = modules.get_mut(path).expect("a module of the call");
-                for name in values {
-                    if name == "default" || own[path].contains(&name) {
+                for (local, name) in values {
+                    if (star && local == "default") || own[path].contains(&name) {
                         continue;
                     }
-                    let Some(entry) = from.names.get(&name).cloned() else {
+                    let Some(entry) = from.names.get(&local).cloned() else {
                         continue;
                     };
-                    let origin = from
-                        .re_exports
-                        .get(&name)
-                        .map_or_else(|| source.clone(), |(_, o, _)| o.clone());
+                    let (origin, origin_name) = match from.re_exports.get(&local) {
+                        Some((_, o, _)) => (
+                            o.clone(),
+                            from.re_names
+                                .get(&local)
+                                .map_or_else(|| local.clone(), |(_, at)| at.clone()),
+                        ),
+                        None => (source.clone(), local.clone()),
+                    };
+                    let names_here = (local.clone(), origin_name.clone());
                     // An explicit re-export settles a name `export *` left ambiguous.
                     let lost = star && ambiguous.get(path).is_some_and(|a| a.contains(&name));
+                    let same = |module: &ModuleExports, seen: &String| {
+                        *seen == origin
+                            && module
+                                .re_names
+                                .get(&name)
+                                .is_some_and(|(_, at)| *at == origin_name)
+                    };
                     match module.re_exports.get(&name) {
                         _ if lost => {}
-                        Some((_, seen, was_star)) if *seen == origin && (star || !*was_star) => {}
+                        Some((_, seen, was_star)) if same(module, seen) && (star || !*was_star) => {
+                        }
                         Some((_, _, true)) if !star => {
                             module.names.insert(name.clone(), entry);
                             module.generators.remove(&name);
                             module.asyncs.remove(&name);
-                            if from.generators.contains(&name) {
+                            if from.generators.contains(&local) {
                                 module.generators.insert(name.clone());
                             }
-                            if from.asyncs.contains(&name) {
+                            if from.asyncs.contains(&local) {
                                 module.asyncs.insert(name.clone());
                             }
+                            module.re_names.insert(name.clone(), names_here);
                             module
                                 .re_exports
                                 .insert(name, (source.clone(), origin, false));
@@ -15320,6 +15379,7 @@ pub fn close_re_exports(
                         Some((_, _, true)) if star => {
                             // Two `export *` of different bindings: ambiguous, exported by neither.
                             module.re_exports.remove(&name);
+                            module.re_names.remove(&name);
                             module.names.remove(&name);
                             ambiguous
                                 .entry(path.clone())
@@ -15333,12 +15393,13 @@ pub fn close_re_exports(
                                 a.remove(&name);
                             }
                             module.names.insert(name.clone(), entry);
-                            if from.generators.contains(&name) {
+                            if from.generators.contains(&local) {
                                 module.generators.insert(name.clone());
                             }
-                            if from.asyncs.contains(&name) {
+                            if from.asyncs.contains(&local) {
                                 module.asyncs.insert(name.clone());
                             }
+                            module.re_names.insert(name.clone(), names_here);
                             module
                                 .re_exports
                                 .insert(name, (source.clone(), origin, star));
@@ -15346,12 +15407,12 @@ pub fn close_re_exports(
                         }
                     }
                 }
-                for name in types {
+                for (local, name) in types {
                     if own[path].contains(&name) || module.type_names.contains(&name) {
                         continue;
                     }
                     module.type_names.insert(name.clone());
-                    if let Some(fields) = from.type_fields.get(&name) {
+                    if let Some(fields) = from.type_fields.get(&local) {
                         module.type_fields.insert(name, fields.clone());
                     }
                     grew = true;
@@ -15792,12 +15853,17 @@ pub fn barrel_skips(
     let chain = |target: &str, name: &str| -> Vec<String> {
         let mut out = vec![target.to_string()];
         let mut at = target.to_string();
-        while let Some((via, _, _)) = modules.get(&at).and_then(|m| m.re_exports.get(name)) {
+        let mut name = name.to_string();
+        while let Some(((via, _, _), (next, _))) = modules
+            .get(&at)
+            .and_then(|m| m.re_exports.get(&name).zip(m.re_names.get(&name)))
+        {
             if out.contains(via) {
                 break;
             }
             out.push(via.clone());
             at = via.clone();
+            name = next.clone();
         }
         out
     };

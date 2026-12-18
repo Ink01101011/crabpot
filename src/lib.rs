@@ -420,6 +420,7 @@ pub fn compile_modules(
                 dotted: layouts.get(*display_path).map(|l| l.dotted.clone()),
                 type_names: lower::exported_type_names(program),
                 re_exports: Default::default(),
+                re_names: Default::default(),
                 names,
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
@@ -478,6 +479,7 @@ pub fn compile_modules(
             .collect();
         for name in gone {
             m.re_exports.remove(&name);
+            m.re_names.remove(&name);
             m.names.remove(&name);
             m.generators.remove(&name);
             m.asyncs.remove(&name);
@@ -541,10 +543,12 @@ pub fn compile_modules(
         for (path, classes) in &bases {
             for (class, base, from) in classes {
                 let is_error = match from {
-                    Some((module, name)) => ctx
-                        .modules
-                        .get(module)
-                        .is_some_and(|m| m.error_classes.contains(m.declared(name))),
+                    Some((module, name)) => {
+                        let (at, name) = lower::origin_of(&ctx.modules, module, name);
+                        ctx.modules
+                            .get(&at)
+                            .is_some_and(|m| m.error_classes.contains(m.declared(&name)))
+                    }
                     None => base == "Error" || ctx.modules[path].error_classes.contains(base),
                 };
                 if is_error
