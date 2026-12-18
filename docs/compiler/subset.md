@@ -1564,7 +1564,9 @@ Where an earlier table above says "refused" for a form listed here, this section
   Run-time refusal: an object, array or Symbol key (`a computed property key that is not a primitive is outside the subset`).
 - **R2.9, a function defined inside a loop that captures per-iteration bindings (ADLC B3, #27; `b3_loop_closure`).** For an arrow or object
   method inside `for-of`, `for (;;)`, a C-style `for` or `while`, each loop-scoped `let` / `const` it reads is bound at definition time, so every
-  iteration keeps its own value; outer variables stay shared. Still refused: assigning a loop-scoped binding, reading a
+  iteration keeps its own value; outer variables stay shared. Still refused: assigning a loop-scoped binding (X6: also when the
+  closure only writes it, with no read: `fs.push(() => { j = 3 })` is refused naming `j`, because a sibling closure of the same iteration would not see
+  the write), reading a
   loop-scoped `let` the loop assigns after declaring it, reading a binding before its declaration completes, reading a
   `for (let ...;;)` head binding, reading a catch binding. No run-time refusal.
 - **R2.10, `++` / `--` and compound assignment on a property chain (ADLC B3, #27; `b3_prop_update`).** `chain.k++`, `--chain.k`, `chain.k op= v`

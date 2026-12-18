@@ -13948,7 +13948,8 @@ impl<'s> Lowerer<'s> {
         if frame.catch_read {
             self.refuse_loop_def(span, "it reads a catch binding");
         }
-        for name in &frame.reads {
+        // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
+        for name in frame.reads.union(&frame.assigns) {
             let Some(decl) = self
                 .loops
                 .iter()
