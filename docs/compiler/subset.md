@@ -1773,9 +1773,9 @@ subset`); a computed key that names a method of the receiver's JS type (`xs[k]` 
 to `'push'`, a class method on an instance: `crabpot: reading the method '<k>' as a value is outside
 the subset`).
 
-## Known limits (documented, not refused)
+## Supported behaviour that was once a limit (history)
 
-The following differences are accepted limitations for 0.1.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
+Neither item below is a limit; they are recorded here because earlier versions of this document listed them under *Known limits*.
 
 - J86 removed the J85 limit that strings were indexed and split by code point: every position is
   now a UTF-16 code unit (Strings above).
@@ -1787,6 +1787,11 @@ The following differences are accepted limitations for 0.1.0, not completed pari
   A spread, `Array.from` and a `new Map` / `new Set` of one are the entries at the moment they are
   taken (the walk is drained at once), except that an `Array.from` mapFn that adds to the
   collection is visited as V8 visits it. `s.entries()` of a Set yields `[item, item]`.
+
+## Known limits (documented, not refused)
+
+The following differences are accepted limitations for 0.1.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
+
 - J89-3: the general `.sort(compare)` (`_js_m_sort`) is CPython's `list.sort`, which orders an
   INCONSISTENT comparator (one a NaN makes so) differently from V8 (561 of 30,000 seeded sorts); the
   key sort above uses V8's own algorithm (`_js_v8_sort`) for that case.
