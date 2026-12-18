@@ -1179,6 +1179,9 @@ pub struct Lowerer<'s> {
     decl_tys: HashMap<(u32, String), DeclTy>,
     /// J103-U5: an imported function's module and exported name, by local name.
     imported_from: HashMap<String, (String, String)>,
+    /// ADLC B3 (#27): the module-level functions declared with a body (an overload signature of
+    /// one of them is erased).
+    implemented: HashSet<String>,
     /// J87: the call being lowered is a whole expression statement.
     statement_call: bool,
     /// J89-4a: a spread argument must be an array PROVEN a list (`a.splice(i, n, ...xs)`).
@@ -1535,6 +1538,7 @@ impl<'s> Lowerer<'s> {
             declared_sync: HashMap::new(),
             decl_tys: HashMap::new(),
             imported_from: HashMap::new(),
+            implemented: HashSet::new(),
             statement_call: false,
             spread_list: false,
             in_generator: false,
@@ -2434,6 +2438,18 @@ impl<'s> Lowerer<'s> {
     pub fn program(&mut self, program: &Program<'_>) -> String {
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
+        for stmt in &program.body {
+            let decl = match stmt {
+                Statement::ExportDeclaration(e) => Some(&e.declaration),
+                _ => stmt.as_declaration(),
+            };
+            if let Some(Declaration::FunctionDeclaration(f)) = decl
+                && f.body.is_some()
+                && let Some(id) = &f.id
+            {
+                self.implemented.insert(id.name.to_string());
+            }
+        }
         let mut listed: HashSet<String> = HashSet::new();
         for stmt in &program.body {
             if let Statement::ExportNamedDeclaration(e) = stmt {
@@ -2697,6 +2713,9 @@ impl<'s> Lowerer<'s> {
                 };
                 match &f.body {
                     Some(_) => self.module_function(id.name.as_str(), FnSource::Decl(f), out),
+                    // ADLC B3 (#27): an overload signature is a type: erased when the module
+                    // implements the function (TypeScript puts the implementation last).
+                    None if !f.declare && self.implemented.contains(id.name.as_str()) => {}
                     None => {
                         self.refuse(f.span, "function overload signature");
                     }
@@ -4341,8 +4360,15 @@ impl<'s> Lowerer<'s> {
     /// `_js_inc(x)` / `_js_dec(x)` (ToNumeric, then plus or minus one: a string `"1"` becomes 2,
     /// where `x += 1` would concatenate), or `_js_num(x + 1)` when `x` is proven a number.
     fn update_stmt(&mut self, u: &UpdateExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        if let Some(code) = self.update_element(u) {
+            out.push(format!("{}{code}", pad(indent)));
+            return;
+        }
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
-            self.refuse(u.span, "update of anything but a local name");
+            self.refuse(
+                u.span,
+                "update of anything but a local name or an element of a local",
+            );
             return;
         };
         let target = self.local_target(id.name.as_str(), id.span);
@@ -4390,6 +4416,27 @@ impl<'s> Lowerer<'s> {
     /// SyntaxError. The value is impure, so no expansion reads it twice.
     fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
+        if let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument {
+            // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the
+            // update, `o` named nowhere else in its statement (no other read sees either value).
+            let alone = match (self.stmt_spans.last(), strip(&m.object)) {
+                (Some((span, true)), Expression::Identifier(o)) => {
+                    let text = &self.src[span.start as usize..span.end as usize];
+                    word_count(text, o.name.as_str()) == 1
+                }
+                _ => false,
+            };
+            if alone && let Some(code) = self.update_element(u) {
+                return Py {
+                    code,
+                    prec: ATOM,
+                    is_num: true,
+                    pure: false,
+                    ..Py::default()
+                };
+            }
+            return self.refuse(u.span, REFUSAL);
+        }
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
             return self.refuse(u.span, REFUSAL);
         };
@@ -4454,6 +4501,79 @@ impl<'s> Lowerer<'s> {
                 ..target
             }
         }
+    }
+
+    /// ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`, `o` a local and `k` a local or a
+    /// literal (as `o[k] += v`): `_js_update_at(o, k, ±1, prefix)` reads the element, ToNumeric
+    /// once (a BigInt is outside the subset, as for `x++`), puts the number plus or minus one back
+    /// (`_js_put`: an array element in range or an append, never a hole) and answers the new
+    /// value (prefix) or the old one (postfix). `None` for any other target.
+    fn update_element(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
+        let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument else {
+            return None;
+        };
+        if m.optional {
+            return None;
+        }
+        let local = |e: &Expression<'_>, this: &Self| matches!(strip(e), Expression::Identifier(id) if this.is_scoped(id.name.as_str()));
+        let simple_key = local(&m.expression, self)
+            || matches!(
+                strip(&m.expression),
+                Expression::StringLiteral(_) | Expression::NumericLiteral(_)
+            );
+        if !local(&m.object, self) || !simple_key || self.typed_array(&m.object).is_some() {
+            return None;
+        }
+        let object = self.expr(&m.object);
+        let key = self.expr(&m.expression);
+        let delta = if u.operator == UpdateOperator::Increment {
+            "1"
+        } else {
+            "-1"
+        };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(format!(
+            "_js_update_at({}, {}, {delta}, {prefix})",
+            object.code, key.code
+        ))
+    }
+
+    /// ADLC B3 (#27): `new Array(n).fill(v)` / `Array(n).fill(v)` (the builtin `Array`, one
+    /// argument each): `_js_array_filled(n, v)`, `n` then `v` evaluated as JS evaluates them. A
+    /// number `n` must be an array length (else Node's `RangeError: Invalid array length`) and
+    /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
+    /// `[v]`. `new Array(n)` alone (holes) stays refused.
+    fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        if m.property.name != "fill" || m.optional || c.arguments.len() != 1 {
+            return None;
+        }
+        let (callee, args) = match strip(&m.object) {
+            Expression::NewExpression(n) => (&n.callee, &n.arguments),
+            Expression::CallExpression(a) if !a.optional => (&a.callee, &a.arguments),
+            _ => return None,
+        };
+        if !matches!(strip(callee), Expression::Identifier(id) if id.name == "Array")
+            || self.is_local("Array")
+            || self.scopes.iter().any(|s| s.contains("Array"))
+            || self.globals.contains_key("Array")
+            || args.len() != 1
+        {
+            return None;
+        }
+        let (Some(length), Some(value)) = (args[0].as_expression(), c.arguments[0].as_expression())
+        else {
+            return None;
+        };
+        let length = self.expr(length);
+        let value = self.expr(value);
+        Some(Py {
+            is_list: true,
+            pure: false,
+            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
+        })
     }
 
     /// J87-3: `for (let i = a; test; i -= 1) body` -> `i = a` / `while test:` / body / update. The
@@ -8028,6 +8148,24 @@ impl<'s> Lowerer<'s> {
                             LAMBDA,
                         ));
                     }
+                    // ADLC B3 (#27): a one-argument `Math` function by name (`xs.map(Math.abs)`):
+                    // called with the callback's first argument, the rest ignored as JS's
+                    // `Math.abs` ignores them.
+                    Expression::StaticMemberExpression(m)
+                        if matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
+                            && !self.is_local("Math")
+                            && !self.scopes.iter().any(|s| s.contains("Math"))
+                            && !self.globals.contains_key("Math")
+                            && let Some((_, _, helper, 1, 1, _)) =
+                                STATIC_CALLS.iter().find(|(o, method, ..)| {
+                                    *o == "Math" && *method == m.property.name.as_str()
+                                }) =>
+                    {
+                        out.push(Py::new(
+                            format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
+                            LAMBDA,
+                        ));
+                    }
                     other => {
                         self.refuse(
                             other.span(),
@@ -9403,6 +9541,9 @@ impl<'s> Lowerer<'s> {
                 ));
                 return self.refuse(c.span, construct);
             }
+        }
+        if let Some(filled) = self.array_filled(c) {
+            return filled;
         }
         match strip(&c.callee) {
             Expression::Identifier(id) => {
@@ -12706,6 +12847,7 @@ pub fn fn_decls(
             && let Some(id) = &f.id
             && !f.r#async
             && !f.generator
+            && f.body.is_some()
             && let Some(ret) = &f.return_type
         {
             let d = types::decl_ty(&ret.type_annotation, decls, classes, infos);

@@ -4551,6 +4551,30 @@ def _js_dec(value):
     return _js_num(_js_to_number(_js_to_primitive(value)) - 1)
 
 
+def _js_array_filled(length, value):
+    """ADLC B3 (#27): `new Array(n).fill(v)`: a number `n` is an array length (a whole number in
+    [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the
+    one-element array `[n]`, filled: `[v]`."""
+    if _js_is_number(length):
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        return [value] * int(length)
+    return [value]
+
+
+def _js_update_at(obj, key, delta, prefix):
+    """ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`: the element read once and
+    ToNumeric once, the number plus `delta` put back (`_js_put`), and the expression's value: the
+    new number (prefix) or the old one (postfix)."""
+    old = _js_get(obj, key)
+    if isinstance(old, _JsBigInt):
+        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
+    old = _js_to_number(_js_to_primitive(old))
+    new = _js_num(old + delta)
+    _js_put(obj, key, new)
+    return new if prefix else old
+
+
 def _js_m_charCodeAt(receiver, position=_JS_UNDEFINED):
     """`s.charCodeAt(i)`: the UTF-16 code unit at `i` (half of an astral character's pair), NaN
     outside the string; `i` is ToIntegerOrInfinity (missing or NaN is 0)."""

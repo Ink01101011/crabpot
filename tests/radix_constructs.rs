@@ -1,0 +1,91 @@
+//! ADLC B3 (#27): the constructs exsorted's radixSort closure needs. A function's overload
+//! signatures are erased when the module implements it; `new Array(n).fill(v)` / `Array(n).fill(v)`
+//! is `n` copies of `v` (never a hole; Node's RangeError for an invalid length; a non-number `n`
+//! is `[n]`, filled); `o[k]++` / `--o[k]` (`o` a local, `k` a local or a literal) reads, ToNumeric
+//! once, puts back and answers the new or old value; a one-argument `Math` function is a callback
+//! by name (`xs.map(Math.abs)`). The expected values are Node 26.13.0's, pinned below.
+use std::process::Command;
+
+const SOURCE: &str = "export function pick(x: number): number;\nexport function pick(x: string): string;\nexport function pick(x: any): any { return x; }\n\nexport function probe(): string {\n  const count = new Array<number>(4).fill(0);\n  const keys = [3, 1, 3, 0, 3];\n  for (const k of keys) {\n    count[k]++;\n  }\n  const s: string[] = Array(2).fill('x');\n  const o: { [k: string]: any } = { n: '5' };\n  o['n']++;\n  const firstBefore = count[3]--;\n  const after = --count[0];\n  const abs = [-2, 3.5, -0].map(Math.abs);\n  const odd = new Array<unknown>('3').fill(7);\n  let err = '';\n  try {\n    new Array(-1).fill(0);\n  } catch (e) {\n    err = (e as Error).name + ':' + (e as Error).message;\n  }\n  return JSON.stringify([pick(2), pick('a'), count, s, o, firstBefore, after, abs, odd, err]);\n}\n";
+// Node 26.13.0.
+const NODE: &str = "[2,\"a\",[0,1,0,2],[\"x\",\"x\"],{\"n\":6},3,0,[2,3.5,0],[7],\"RangeError:Invalid array length\"]\n";
+
+fn options() -> crabpot::Options {
+    crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    }
+}
+
+fn refused(source: &str, expected: &str) {
+    match crabpot::compile_modules(&[("t.ts", source)], &options()) {
+        Ok(_) => panic!("compiled, not refused: {source}"),
+        Err(lines) => assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "{source}: {lines:?}"
+        ),
+    }
+}
+
+#[test]
+fn the_radix_constructs_answer_as_node() {
+    let modules = crabpot::compile_modules(&[("t.ts", SOURCE)], &options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-radix-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(package.join("t.py"), &modules[0].code).unwrap();
+    let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .current_dir(&dir)
+        .args(["-c", "from pkg.t import probe; print(probe())"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), NODE);
+}
+
+#[test]
+fn the_rest_stays_refused() {
+    // An overload signature with no implementation.
+    refused(
+        "export function g(): number;\n",
+        "unsupported function overload signature",
+    );
+    // `new Array(n)` alone holds holes.
+    refused(
+        "export function f(n: number): number[] { return new Array<number>(n); }\n",
+        "unsupported new Array",
+    );
+    // `.fill` with a range is no fresh fill.
+    refused(
+        "export function f(): number[] { return new Array<number>(3).fill(0, 1); }\n",
+        "unsupported builtin method .fill",
+    );
+    // A member update by name, and an element of anything but a local.
+    refused(
+        "export function f(o: { n: number }): void {\n  o.n++;\n}\n",
+        "unsupported update of anything but a local name or an element of a local: o.n++",
+    );
+    // As a value, the array named again in its statement.
+    refused(
+        "export function f(c: number[]): number {\n  const x = c[0]++ + c[1];\n  return x;\n}\n",
+        "unsupported update expression (++/--) used as a value",
+    );
+    // A Math function taking more than one argument, and a shadowed Math.
+    refused(
+        "export function f(xs: number[]): number[] { return xs.map(Math.max); }\n",
+        "unsupported callback that is not an inline arrow function",
+    );
+    refused(
+        "const Math = { abs: (x: number): number => x };\nexport function f(xs: number[]): number[] { return xs.map(Math.abs); }\n",
+        "callback",
+    );
+}
