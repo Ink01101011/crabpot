@@ -34,5 +34,43 @@ export function probe(): string {
     out.push(e instanceof TypeError ? "TypeError" : "?");
   }
   out.push(JSON.stringify(plain));
+  // Every write shape on a frozen value throws Node's TypeError, the fast paths included.
+  const fo: Record<string, number> = Object.freeze({ a: 1 });
+  const fl: number[] = Object.freeze([1, 2, 3]);
+  const caught: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    try {
+      fl.push(i);
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+    try {
+      fl[i] = 9;
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+    try {
+      fl[i] += 1;
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+    try {
+      fo.a = 2;
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+    try {
+      fo.b = 2;
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+    try {
+      fl.pop();
+    } catch (e) {
+      caught.push(e instanceof TypeError ? e.message : "?");
+    }
+  }
+  out.push(JSON.stringify(caught));
+  out.push(JSON.stringify(fl) + JSON.stringify(fo));
   return JSON.stringify(out);
 }

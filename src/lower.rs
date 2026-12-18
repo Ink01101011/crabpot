@@ -713,6 +713,8 @@ const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
     // ADLC B3 (#27): `Object.values`, in `Object.keys` order.
     ("Object", "values", "_js_object_values", 1, 1, Ret::Any),
     ("Object", "freeze", "_js_freeze", 1, 1, Ret::Any),
+    // ADLC B3 (#27), R2.2: `Object.isFrozen` of an object, an array or a primitive.
+    ("Object", "isFrozen", "_js_is_frozen", 1, 1, Ret::Bool),
     (
         "Object",
         "getPrototypeOf",
@@ -3898,7 +3900,16 @@ impl<'s> Lowerer<'s> {
                         Some(lines) => out.extend(lines),
                         None => {
                             let value = self.hot(value, since);
-                            out.push(format!("{p}{}", value.code));
+                            // ADLC B3 (#27): a push's frozen-write guard stands on its own line.
+                            match value.code.strip_prefix("_JS_FROZEN and _js_frozen_write(") {
+                                Some(rest) if let Some((guard, call)) = rest.split_once("); ") => {
+                                    out.push(format!(
+                                        "{p}_JS_FROZEN and _js_frozen_write({guard})"
+                                    ));
+                                    out.push(format!("{p}{call}"));
+                                }
+                                _ => out.push(format!("{p}{}", value.code)),
+                            }
                         }
                     }
                 }
@@ -6102,6 +6113,8 @@ impl<'s> Lowerer<'s> {
                     let py = py_name(id.name.as_str(), false, false);
                     let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
                     let value = self.expr(&a.right);
+                    // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
+                    out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
                     out.push(format!("{p}{py}[{var}] = {}", value.code));
                     return;
                 }
@@ -6587,8 +6600,10 @@ impl<'s> Lowerer<'s> {
                 let x = &args[1];
                 // J91-2 (#341): `type(a) is list` stays even for a proven list, the test mypyc
                 // narrows the receiver by (to `PyList_Append`; without it, a generic method call).
+                // ADLC B3 (#27): a frozen array is never appended to inline; the helper raises
+                // Node's TypeError for it.
                 format!(
-                    "({a}.append({x}) or len({a}) if type({a}) is list else _js_m_push({a}, {x}))"
+                    "({a}.append({x}) or len({a}) if type({a}) is list and not (_JS_FROZEN and id({a}) in _JS_FROZEN) else _js_m_push({a}, {x}))"
                 )
             }
             _ => {
@@ -6677,7 +6692,9 @@ impl<'s> Lowerer<'s> {
             ("_js_m_push", [xs, _]) if name(xs) => {
                 let item = &args[1];
                 Some(vec![
-                    format!("{p}if type({xs}) is list:"),
+                    format!(
+                        "{p}if type({xs}) is list and not (_JS_FROZEN and id({xs}) in _JS_FROZEN):"
+                    ),
                     format!("{q}{xs}.append({item})"),
                     format!("{p}else:"),
                     format!("{q}{code}"),
@@ -6699,7 +6716,9 @@ impl<'s> Lowerer<'s> {
                     return None;
                 };
                 // J91-2 (#341): the list test stays for a proven list (mypyc's narrowing).
-                let list_test = format!("type({xs}) is list and ");
+                let list_test = format!(
+                    "type({xs}) is list and not (_JS_FROZEN and id({xs}) in _JS_FROZEN) and "
+                );
                 Some(vec![
                     format!("{p}if {list_test}{i_test}:"),
                     format!("{q}{xs}[{i}] = {v}"),
@@ -8671,9 +8690,20 @@ impl<'s> Lowerer<'s> {
         match method {
             "push" if receiver.is_list && !args.is_empty() => {
                 if as_statement && args.len() == 1 {
-                    // The new length is discarded, so appending is the whole effect.
+                    // The new length is discarded, so appending is the whole effect. ADLC B3
+                    // (#27): a frozen receiver raises Node's TypeError first (`_js_frozen_write`
+                    // answers `False` otherwise); a receiver that
+                    // reading twice could change goes through the helper, which checks it.
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code, args[0].code
+                        )));
+                    }
                     return Some(Py::atom(format!(
-                        "{}.append({})",
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.append({})",
+                        receiver.code,
+                        receiver.code,
                         receiver.at(ATOM),
                         args[0].code
                     )));
@@ -8682,8 +8712,17 @@ impl<'s> Lowerer<'s> {
                     // J90-PF: several items: `_js_m_push`'s own `extend` of them, in order (the
                     // receiver is read first, then each item, as JS reads them).
                     let items: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code,
+                            items.join(", ")
+                        )));
+                    }
                     return Some(Py::atom(format!(
-                        "{}.extend(({},))",
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.extend(({},))",
+                        receiver.code,
+                        receiver.code,
                         receiver.at(ATOM),
                         items.join(", ")
                     )));

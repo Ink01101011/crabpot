@@ -596,6 +596,8 @@ def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
     other key on an array is a property, both outside the subset."""
+    if _JS_FROZEN and (type(obj) is list or isinstance(obj, (dict, list))):
+        _js_frozen_write(obj, key)
     if type(obj) is list:
         if type(key) is int and 0 <= key < len(obj):
             obj[key] = value
@@ -635,7 +637,10 @@ def _js_delete(obj, key):
     receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
     the subset."""
     if isinstance(obj, dict):
-        obj.pop(key if isinstance(key, str) else _js_str(key), None)
+        key = key if isinstance(key, str) else _js_str(key)
+        if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
+            raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
+        obj.pop(key, None)
         return True
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
@@ -1358,6 +1363,8 @@ def _js_m_flatMap(receiver, callback):
 
 
 def _js_m_push(receiver, *items):
+    if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+        _js_frozen_array("push", receiver, items)
     if type(receiver) is list:
         # J86-5: `_js_array` passes a list unchanged.
         receiver.extend(items)
@@ -1442,6 +1449,9 @@ def _js_sorted_keys(value, compare):
 def _js_m_sort(receiver, compare=_JS_UNDEFINED):
     """`.sort`: stable, in place, returns the array; `undefined` last; NaN from `compare` is 0."""
     items = _js_array("sort", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("sort", items, () if compare is _JS_UNDEFINED else (compare,))
+        return items
     present = [item for item in items if item is not _JS_UNDEFINED]
     missing = len(items) - len(present)
     if compare is _JS_UNDEFINED:
@@ -2024,12 +2034,17 @@ def _js_regexp_dynamic(*parts):
 
 def _js_m_reverse(receiver):
     items = _js_array("reverse", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("reverse", items, ())
+        return items
     items.reverse()
     return items
 
 
 def _js_m_pop(receiver):
     items = _js_array("pop", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("pop", items, ())
     return items.pop() if items else _JS_UNDEFINED
 
 
@@ -2786,15 +2801,137 @@ def _js_dispatch(receiver, name, builtin, *args):
     return builtin(receiver, *args)
 
 
+# ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
+# object or array is recorded by identity (the value is kept, so its id stays unique).
+_JS_FROZEN: dict = {}
+
+
 def _js_freeze(value):
-    """`Object.freeze(value)` on a class instance (a plain object or array is outside the
-    subset)."""
-    if not isinstance(value, _JS_OBJECT_CLASS):
-        raise TypeError(
-            "crabpot: Object.freeze of anything but a class instance is outside the subset"
-        )
-    object.__setattr__(value, "_js_frozen", True)
-    return value
+    """`Object.freeze(value)`: a class instance is flagged; a plain object or an array is recorded
+    by identity; a primitive is answered unchanged, as JS does. Anything else is outside the
+    subset."""
+    if isinstance(value, _JS_OBJECT_CLASS):
+        object.__setattr__(value, "_js_frozen", True)
+        return value
+    if isinstance(value, (dict, list)):
+        _JS_FROZEN[id(value)] = value
+        return value
+    if _js_is_primitive(value):
+        return value
+    raise TypeError(
+        "crabpot: Object.freeze of anything but an object, an array or a primitive is outside"
+        " the subset"
+    )
+
+
+def _js_is_primitive(value):
+    return (
+        value is None
+        or value is _JS_UNDEFINED
+        or isinstance(value, (bool, int, float, str, _JsBigInt))
+    )
+
+
+def _js_is_frozen(value):
+    """`Object.isFrozen(value)`: a primitive is frozen; an object or an array is when
+    `Object.freeze` recorded it."""
+    if isinstance(value, _JS_OBJECT_CLASS):
+        return value._js_frozen
+    if isinstance(value, (dict, list)):
+        return id(value) in _JS_FROZEN
+    if _js_is_primitive(value):
+        return True
+    raise TypeError(
+        "crabpot: Object.isFrozen of anything but an object, an array or a primitive is outside"
+        " the subset"
+    )
+
+
+def _js_frozen_error(obj, key, exists):
+    """The TypeError strict-mode JS raises for a write to a frozen `obj` at `key`: `exists`, the
+    property is read only; else the object is not extensible."""
+    shape = "[object Array]" if isinstance(obj, list) else "#<Object>"
+    if exists:
+        return _JsTypeError(f"Cannot assign to read only property '{key}' of object '{shape}'")
+    return _JsTypeError(f"Cannot add property {key}, object is not extensible")
+
+
+def _js_frozen_write(obj, key):
+    """A write of `key` on `obj`: `False` when `obj` is not frozen, else the TypeError JS raises.
+    Compiled fast paths call it as `_JS_FROZEN and _js_frozen_write(obj, key)`."""
+    if id(obj) not in _JS_FROZEN:
+        return False
+    key = key if isinstance(key, str) else _js_str(key)
+    if isinstance(obj, list):
+        exists = key == "length" or (key.isdigit() and str(int(key)) == key and int(key) < len(obj))
+    else:
+        exists = key in obj
+    raise _js_frozen_error(obj, key, exists)
+
+
+def _js_frozen_array(method, receiver, args):
+    """A mutator `receiver.method(...args)` on a frozen array: the TypeError JS raises at the
+    first write the method makes, or nothing when it writes nothing. ECMA-262's steps, per
+    method; a call whose first write this does not follow raises outside the subset."""
+    n = len(receiver)
+    read_only = lambda index: _js_frozen_error(receiver, index, True)  # noqa: E731
+    length_error = lambda: read_only("length")  # noqa: E731
+    if method == "push":
+        if not args:
+            raise length_error()
+        raise _js_frozen_error(receiver, n, False)
+    if method == "unshift":
+        if not args:
+            raise length_error()
+        # Existing elements move up first, from the end; an empty array goes straight to index 0.
+        raise _js_frozen_error(receiver, n + len(args) - 1 if n else 0, False)
+    if method == "pop":
+        if n == 0:
+            raise length_error()
+        raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+    if method == "reverse":
+        if n < 2:
+            return
+        raise read_only(0)
+    if method == "sort":
+        if n < 2:
+            return
+        # The comparator runs on a copy first, as V8 sorts a copy and writes it back.
+        _js_m_sort(list(receiver), *args)
+        raise read_only(0)
+    if method == "copyWithin":
+        target, start = args[0], args[1]
+        end = args[2] if len(args) > 2 else _JS_UNDEFINED
+        to = _js_slice_bound(target, n, 0)
+        frm = _js_slice_bound(start, n, 0)
+        final = _js_slice_bound(end, n, n)
+        count = min(final - frm, n - to)
+        if count <= 0:
+            return
+        if frm < to < frm + count:
+            raise read_only(int(to + count - 1))
+        raise read_only(int(to))
+    if method == "splice":
+        begin = _js_slice_bound(args[0], n, 0)
+        items = args[2:]
+        if len(args) == 1:
+            count = n - begin
+        else:
+            count = min(max(_js_to_integer(args[1]), 0), n - begin)
+        count = int(count)
+        begin = int(begin)
+        added = len(items)
+        if added < count:
+            if begin < n - count:
+                raise read_only(begin + added)
+            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+        if added > count:
+            if n - count > begin:
+                raise _js_frozen_error(receiver, n - count + added - 1, False)
+        if added:
+            raise _js_frozen_error(receiver, begin, begin < n)
+        raise length_error()
+    raise TypeError(f"crabpot: .{method}() on a frozen array is outside the subset")
 
 
 @_mypyc_attr(native_class=False)
@@ -3324,6 +3461,8 @@ def _js_m_splice(receiver, start, *rest):
     """`a.splice(start, deleteCount?, ...items)`: in place; returns the removed elements. `start`
     and `deleteCount` are ToIntegerOrInfinity, clamped as JS clamps them."""
     items = _js_array("splice", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("splice", items, (start, *rest))
     length = len(items)
     begin = _js_to_integer(start)
     if begin == -_js_math.inf:
@@ -3807,6 +3946,8 @@ def _js_m_copyWithin(receiver, target, start, end=_JS_UNDEFINED):
     which is what JS's direction-aware loop amounts to on an array without holes. Answers the
     array."""
     items = _js_array("copyWithin", receiver)
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        _js_frozen_array("copyWithin", items, (target, start, end))
     length = len(items)
 
     def bound(value, default):
@@ -4067,6 +4208,8 @@ def _js_fround(value):
 def _js_m_unshift(receiver, *items):
     """`xs.unshift(...items)`: the items put in front, in order; the new length."""
     items_list = _js_array("unshift", receiver)
+    if _JS_FROZEN and id(items_list) in _JS_FROZEN:
+        _js_frozen_array("unshift", items_list, items)
     items_list[0:0] = items
     return len(items_list)
 

@@ -128,14 +128,14 @@ fn j94p_code_point_of_a_for_of_element_is_ord() {
     let code = compiled().code;
     for taken in [
         // The typed body: a for-of over a proven `str`.
-        "    for ch in s:\n        out.append(ord(ch))\n",
+        "    for ch in s:\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(ord(ch))\n",
         // `ord` is an index, so the comparisons on it are Python's own.
         "        cp = ord(ch)\n        out = _js_cat(out, \"T\" if cp >= 3584 and cp <= 3711",
         // A proven `str` in a name: one code point, else the helper.
         "    return (ord(s) if len(s) == 1 else _js_m_codePointAt(s, 0))\n",
         // Not proven: the guarded entry's for-of, the array's elements.
-        "    for ch in s:\n        out.append(_js_m_codePointAt(ch, 0))\n",
-        "    for x in xs:\n        out.append(_js_m_codePointAt(x, 0))\n",
+        "    for ch in s:\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_m_codePointAt(ch, 0))\n",
+        "    for x in xs:\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_m_codePointAt(x, 0))\n",
     ] {
         assert!(code.contains(taken), "`{taken}` missing in:\n{code}");
     }
