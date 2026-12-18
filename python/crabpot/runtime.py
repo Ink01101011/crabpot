@@ -3621,7 +3621,7 @@ def _js_destructure_param(value, count, after_object):
     for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
     object; a run-time refusal for any other value and for `null` / `undefined` after an object
     pattern parameter, where V8 words it as a property read."""
-    if isinstance(value, (list, str, _JsMap, _JsSet)):
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return _js_destructure(value, count)
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if value is None or value is _JS_UNDEFINED:
@@ -3920,12 +3920,18 @@ def _js_destructure(value, count):
         raise _JsTypeError(f"{_js_str(value)} is not iterable")
     if isinstance(value, list):
         items = value[:count]
-    elif isinstance(value, (str, _JsMap, _JsSet)):
+    elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        # ADLC B3 (#27), X6F2: lazily, as V8 steps an iterator: `next` is called once per item the
+        # pattern names (a hole too), never for one it does not, and once the iterator is done a
+        # later name reads `undefined` without another call. A Map or Set iterator (`m.keys()`)
+        # is not closed here, so the next destructuring of it resumes where this one stopped.
         items = []
-        for item in value:
-            if len(items) == count:
+        walk = iter(value)
+        for _ in range(count):
+            try:
+                items.append(next(walk))
+            except StopIteration:
                 break
-            items.append(item)
     else:
         raise _JsTypeError("object is not iterable")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
@@ -6363,6 +6369,8 @@ def _js_rows(items, n, wanted):
     for item in items:
         if type(item) is list and len(item) >= n:
             yield item if len(item) == n else item[:n]
+        elif isinstance(item, _JS_ITER_TYPES):
+            yield _js_destructure(item, n)
         else:
             yield [_js_get(item, k) if k in wanted else None for k in range(n)]
 
@@ -6375,6 +6383,9 @@ def _js_row(item, n, wanted):
     this for every other item."""
     if type(item) is list and len(item) >= n:
         return item[:n]
+    if isinstance(item, _JS_ITER_TYPES):
+        # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
+        return _js_destructure(item, n)
     return [_js_get(item, k) if k in wanted else None for k in range(n)]
 
 

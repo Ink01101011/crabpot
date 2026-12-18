@@ -97,3 +97,25 @@ fn length_and_index_of_an_iterator_are_labelled_refusals() {
         );
     }
 }
+
+const DESTRUCTURE: &str = include_str!("fixtures/b3/x6_destructure_iter.ts");
+const DESTRUCTURE_NODE: &str = include_str!("fixtures/b3/x6_destructure_iter.node.txt");
+
+/// An array pattern over a Map or Set iterator steps it lazily, as V8 does: declaration,
+/// assignment, parameter and for-of head forms, holes, short input, and a live iterator reused.
+#[test]
+fn destructuring_a_map_or_set_iterator_answers_as_node() {
+    let got = b3_support::run("x6ds", &[("src/x6ds.ts", DESTRUCTURE)], "x6ds");
+    assert_eq!(got, DESTRUCTURE_NODE);
+}
+
+/// A rest element and a nested or defaulted element stay refused at compile time.
+#[test]
+fn rest_and_nested_patterns_over_an_iterator_stay_refused() {
+    for pattern in ["[a, ...r]", "[[a, b]]", "[a = 1]"] {
+        let source = format!(
+            "export function probe(): string {{\n  const m = new Map<number, number>([[1, 2]]);\n  const {pattern} = m.entries() as any;\n  return \"x\";\n}}\n"
+        );
+        b3_support::refused(&[("src/x6dr.ts", &source)], "destructuring");
+    }
+}
