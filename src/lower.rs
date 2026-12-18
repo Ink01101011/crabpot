@@ -12223,6 +12223,20 @@ impl<'s> Lowerer<'s> {
                     )
                 }
                 "RegExp" => return self.dynamic_regex(n),
+                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
+                "WeakMap" | "WeakSet" => {
+                    if !n.arguments.is_empty() {
+                        return self.refuse(n.span, format!("{name} with entries"));
+                    }
+                    Some(
+                        if name == "WeakMap" {
+                            "_JsWeakMap"
+                        } else {
+                            "_JsWeakSet"
+                        }
+                        .to_string(),
+                    )
+                }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
                         self.imports

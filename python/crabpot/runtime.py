@@ -15,6 +15,7 @@ import re as _js_re
 import struct as _js_struct
 import sys as _js_sys
 import time as _js_time
+import types as _js_types
 import unicodedata as _js_unicodedata
 from typing import Any as _JsAny  # noqa: F401 -- re-exported to the generated modules
 from typing import ClassVar as _ClassVar
@@ -991,6 +992,77 @@ class _JsSet:
                 yield items[tag]
 
 
+_JS_BOUND_METHOD: _Final = _js_types.MethodType
+
+
+def _js_weak_key(key):
+    """ADLC B3 (#27): a value JS lets be a weak key: an object, array, Map, Set, class instance or
+    function (never a primitive). A bound method is made afresh at every access in Python (JS
+    answers one function), so identity could not be kept: outside the subset."""
+    if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS)):
+        return True
+    if callable(key):
+        if isinstance(key, _JS_BOUND_METHOD):
+            raise TypeError("crabpot: a bound method as a WeakMap/WeakSet key is outside the subset")
+        return True
+    return False
+
+
+class _JsWeakMap:
+    """ADLC B3 (#27): `WeakMap`, keyed by identity. A `dict` or `list` cannot be held weakly in
+    Python, so each key stays alive while it is in the map (its `id` stays unique, never reused for
+    another object); what JS lets the collector drop is never observable through the subset (no
+    size, no iteration)."""
+
+    __slots__ = ("_entries",)
+
+    def __init__(self):
+        self._entries = {}
+
+    def __iter__(self):
+        raise TypeError("crabpot: iterating a WeakMap is outside the subset")
+
+    def get(self, key):
+        hit = self._entries.get(id(key)) if _js_weak_key(key) else None
+        return _JS_UNDEFINED if hit is None else hit[1]
+
+    def set(self, key, value):
+        if not _js_weak_key(key):
+            raise _JsTypeError("Invalid value used as weak map key")
+        self._entries[id(key)] = (key, value)
+        return self
+
+    def has(self, key):
+        return _js_weak_key(key) and id(key) in self._entries
+
+    def delete(self, key):
+        return _js_weak_key(key) and self._entries.pop(id(key), None) is not None
+
+
+class _JsWeakSet:
+    """ADLC B3 (#27): `WeakSet`, by identity, its items kept alive as `_JsWeakMap`'s keys are."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self):
+        self._items = {}
+
+    def __iter__(self):
+        raise TypeError("crabpot: iterating a WeakSet is outside the subset")
+
+    def add(self, item):
+        if not _js_weak_key(item):
+            raise _JsTypeError("Invalid value used in weak set")
+        self._items[id(item)] = item
+        return self
+
+    def has(self, item):
+        return _js_weak_key(item) and id(item) in self._items
+
+    def delete(self, item):
+        return _js_weak_key(item) and self._items.pop(id(item), None) is not None
+
+
 def _js_outside(method, receiver):
     return TypeError(f"crabpot: .{method}() on {type(receiver).__name__} is outside the subset")
 
@@ -1004,14 +1076,14 @@ def _js_m_has(receiver, key):
             return key in receiver._entries
         if kind is _JsSet:
             return key in receiver._items
-    if isinstance(receiver, (_JsMap, _JsSet)):
+    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.has(key)
     raise _js_outside("has", receiver)
 
 
 def _js_m_delete(receiver, key):
     """J90-2: `m.delete(k)` on a Map or a Set."""
-    if isinstance(receiver, (_JsMap, _JsSet)):
+    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.delete(key)
     raise _js_outside("delete", receiver)
 
@@ -1023,7 +1095,7 @@ def _js_m_get(receiver, key):
         type(key) is str or (type(key) is int and _JS_SAFE_MIN <= key <= _JS_SAFE_MAX)
     ):
         return receiver._entries.get(key, _JS_UNDEFINED)
-    if isinstance(receiver, _JsMap):
+    if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.get(key)
     raise _js_outside("get", receiver)
 
@@ -1038,7 +1110,7 @@ def _js_m_set(receiver, key, value):
     ):
         receiver._entries[key] = value
         return receiver
-    if isinstance(receiver, _JsMap):
+    if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.set(key, value)
     raise _js_outside("set", receiver)
 
@@ -1048,7 +1120,7 @@ def _js_m_add(receiver, item):
     if type(receiver) is _JsSet and type(item) is str:
         receiver._items.setdefault(item, item)
         return receiver
-    if isinstance(receiver, _JsSet):
+    if isinstance(receiver, (_JsSet, _JsWeakSet)):
         return receiver.add(item)
     raise _js_outside("add", receiver)
 
@@ -1660,7 +1732,7 @@ def _js_json(value):
     if isinstance(value, list):
         parts = [_js_json(item) for item in value]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
-    if isinstance(value, (_JsMap, _JsSet)):
+    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return "{}"
     if isinstance(value, dict):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
@@ -4887,7 +4959,7 @@ def _js_json_full(value, replacer, gap):
             return _js_json_quote(value)
         if isinstance(value, _JsBigInt):
             raise _JsTypeError("Do not know how to serialize a BigInt")
-        if isinstance(value, (_JsMap, _JsSet)):
+        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
             items = []
         elif isinstance(value, (list, dict)):
             items = None
