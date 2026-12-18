@@ -71,8 +71,8 @@ fn the_rest_stays_refused() {
     );
     // A member update by name, and an element of anything but a local.
     refused(
-        "export function f(o: { n: number }): void {\n  o.n++;\n}\n",
-        "unsupported update of anything but a local name or an element of a local: o.n++",
+        "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
+        "unsupported update of anything but a local name or an element of a local: g().n++",
     );
     // As a value, the array named again in its statement.
     refused(

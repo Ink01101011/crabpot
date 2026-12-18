@@ -168,7 +168,7 @@ fn unsupported_update_shapes_stay_refused() {
     // A property, a value read twice in one statement, a lambda / callback, a binding not proven
     // a number, and a loop header: each still fails closed.
     refused(
-        "export function f(o: {n: number}): number { return o.n++; }",
+        "export function f(g: () => {n: number}): number { return g().n++; }",
         "update expression (++/--)",
     );
     refused(

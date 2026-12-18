@@ -4899,6 +4899,19 @@ def _js_dec(value):
     return _js_num(_js_to_number(_js_to_primitive(value)) - 1)
 
 
+def _js_prop_update(obj, key, delta, prefix):
+    """ADLC B3 (#27): `o.k++` / `o.k--` / `++o.k` / `--o.k` as a value: the old value read once,
+    ToNumeric'd, plus `delta` (1 or -1), written back with `_js_put`; the answer is the new
+    value when `prefix`, else the old one as a number (`"5"` answers 5)."""
+    old = _js_get(obj, key)
+    if isinstance(old, _JsBigInt):
+        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
+    old = _js_num(_js_to_number(_js_to_primitive(old)))
+    new = _js_num(old + delta)
+    _js_put(obj, key, new)
+    return new if prefix else old
+
+
 def _js_array_filled(length, value):
     """ADLC B3 (#27): `new Array(n).fill(v)`: a number `n` is an array length (a whole number in
     [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the

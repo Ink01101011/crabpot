@@ -173,8 +173,8 @@ fn other_refusals() {
         "t.ts:2:10: unsupported global window: window",
     );
     assert_refused(
-        "export function f(o: { n: number }): void {\n  o.n++;\n}\n",
-        "t.ts:2:3: unsupported update of anything but a local name or an element of a local: o.n++",
+        "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
+        "t.ts:2:3: unsupported update of anything but a local name or an element of a local: g().n++",
     );
     assert_refused(
         "export function f(): number {\n  const _js_x = 1;\n  return _js_x;\n}\n",
@@ -370,8 +370,8 @@ fn g2_refusals() {
     );
     // A compound assignment through anything but a local object.
     assert_refused(
-        "export function f(o: { a: { n: number } }): void {\n  o.a.n += 1;\n}\n",
-        "t.ts:2:3: unsupported compound assignment to a property of anything but a local: o.a.n += 1",
+        "export function f(g: () => { n: number }): void {\n  g().n += 1;\n}\n",
+        "t.ts:2:3: unsupported compound assignment to a property of anything but a local: g().n += 1",
     );
     // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
     assert_refused(
@@ -394,7 +394,7 @@ fn g3_refusals() {
     );
     // `x++` as a loop update is lowered for a local name only.
     assert_refused(
-        "export function f(o: { n: number }): void {\n  for (; o.n < 3; o.n++) {}\n}\n",
-        "t.ts:2:19: unsupported update of anything but a local name or an element of a local: o.n++",
+        "export function f(g: () => { n: number }): void {\n  for (; g().n < 3; g().n++) {}\n}\n",
+        "t.ts:2:21: unsupported update of anything but a local name or an element of a local: g().n++",
     );
 }

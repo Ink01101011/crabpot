@@ -3717,6 +3717,18 @@ impl<'s> Lowerer<'s> {
         self.scopes.iter().any(|scope| scope.contains(name))
     }
 
+    /// ADLC B3 (#27): a pure chain: a local or module name, `this`, or a non-optional static
+    /// member of a pure chain (`this.m.hits`, `metrics.hits`). Reading one has no side effect in the
+    /// subset (no getters), so `o.k op= v` and `o.k++` may name it twice.
+    fn pure_chain(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => self.is_local(id.name.as_str()),
+            Expression::ThisExpression(_) => true,
+            Expression::StaticMemberExpression(m) => !m.optional && self.pure_chain(&m.object),
+            _ => false,
+        }
+    }
+
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
     }
@@ -4471,6 +4483,10 @@ impl<'s> Lowerer<'s> {
             out.push(format!("{}{code}", pad(indent)));
             return;
         }
+        if let Some(code) = self.update_property(u) {
+            out.push(format!("{}{code}", pad(indent)));
+            return;
+        }
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
             self.refuse(
                 u.span,
@@ -4544,6 +4560,15 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(u.span, REFUSAL);
         }
+        if let Some(code) = self.update_property(u) {
+            return Py {
+                code,
+                prec: ATOM,
+                is_num: true,
+                pure: false,
+                ..Py::default()
+            };
+        }
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
             return self.refuse(u.span, REFUSAL);
         };
@@ -4608,6 +4633,31 @@ impl<'s> Lowerer<'s> {
                 ..target
             }
         }
+    }
+
+    /// ADLC B3 (#27): `chain.k++` / `--chain.k` / ..., `chain` a pure chain: `_js_prop_update(chain,
+    /// "k", ±1, prefix)` reads the property once, ToNumeric once, writes the number back with
+    /// `_js_put` (frozen guard, key order and class-instance rules included) and answers the new
+    /// value (prefix) or the old one as a number. `None` for any other target.
+    fn update_property(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
+        let SimpleAssignmentTarget::StaticMemberExpression(m) = &u.argument else {
+            return None;
+        };
+        if m.optional || m.property.name == "lastIndex" || !self.pure_chain(&m.object) {
+            return None;
+        }
+        let object = self.expr(&m.object);
+        let delta = if u.operator == UpdateOperator::Increment {
+            "1"
+        } else {
+            "-1"
+        };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(format!(
+            "_js_prop_update({}, {}, {delta}, {prefix})",
+            object.code,
+            py_str(m.property.name.as_str())
+        ))
     }
 
     /// ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`, `o` a local and `k` a local or a
@@ -6102,8 +6152,7 @@ impl<'s> Lowerer<'s> {
             AssignmentTarget::StaticMemberExpression(m) => {
                 if op.is_some() {
                     // J88-2: `o.k op= v` on a local object: read, combine, put back.
-                    if !matches!(strip(&m.object), Expression::Identifier(id) if self.is_scoped(id.name.as_str()))
-                    {
+                    if !self.pure_chain(&m.object) {
                         self.refuse(
                             a.span,
                             "compound assignment to a property of anything but a local",
