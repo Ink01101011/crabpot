@@ -1127,6 +1127,13 @@ pub struct Lowerer<'s> {
     pub exports: Vec<String>,
     /// Local scopes, innermost last: a function's locals, then each enclosing lambda's params.
     scopes: Vec<HashSet<String>>,
+    /// ADLC B3 (#27): per scope, the names declared more than once in its function, one of them in
+    /// a nested block outside any loop (see `check_block_capture`).
+    scope_redecl: Vec<HashSet<String>>,
+    /// What `declare_pattern` counted since the last `push_scope`: name -> (declarations, one in a
+    /// nested non-loop block).
+    decl_tally: HashMap<String, (u32, bool)>,
+    collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
     tmp: usize,
@@ -1577,6 +1584,9 @@ impl<'s> Lowerer<'s> {
             catch_params: Vec::new(),
             exports: Vec::new(),
             scopes: Vec::new(),
+            scope_redecl: Vec::new(),
+            decl_tally: HashMap::new(),
+            collect_loops: 0,
             owners: HashMap::new(),
             tmp: 0,
             ctx,
@@ -1743,10 +1753,33 @@ impl<'s> Lowerer<'s> {
     fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
+        let tally = std::mem::take(&mut self.decl_tally);
+        self.scope_redecl.push(
+            tally
+                .into_iter()
+                .filter(|(_, (count, nested))| *count > 1 && *nested)
+                .map(|(name, _)| name)
+                .collect(),
+        );
+    }
+
+    /// ADLC B3 (#27): Python has function scope, JS block scope. A closure over a binding of a
+    /// nested block would read a later redeclaration of the same name in the function (`{ let y; f
+    /// = () => y }  let y = 2`), so such a closure is refused at compile time.
+    fn check_block_capture(&mut self, name: &str, at: usize, span: Span) {
+        let closure = self.def_frames.iter().any(|f| at < f.scope)
+            || self.lambda_caps.iter().any(|(opened, _)| at < *opened);
+        if closure && self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
+            self.refuse(
+                span,
+                "closure over a block-scoped binding whose name is declared again in this function",
+            );
+        }
     }
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.scope_redecl.pop();
         self.scope_owner.pop();
     }
 
@@ -3557,8 +3590,13 @@ impl<'s> Lowerer<'s> {
                     self.collect_nested(alt, stack, all);
                 }
             }
-            Statement::WhileStatement(w) => self.collect_nested(&w.body, stack, all),
+            Statement::WhileStatement(w) => {
+                self.collect_loops += 1;
+                self.collect_nested(&w.body, stack, all);
+                self.collect_loops -= 1;
+            }
             Statement::ForStatement(f) => {
+                self.collect_loops += 1;
                 stack.push(HashSet::new());
                 if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     for d in &v.declarations {
@@ -3567,6 +3605,7 @@ impl<'s> Lowerer<'s> {
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_loops -= 1;
             }
             Statement::TryStatement(t) => {
                 self.collect_block(&t.block.body, stack, all);
@@ -3589,6 +3628,7 @@ impl<'s> Lowerer<'s> {
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
+                self.collect_loops += 1;
                 stack.push(HashSet::new());
                 if let ForStatementLeft::VariableDeclaration(v) = &f.left {
                     for d in &v.declarations {
@@ -3597,6 +3637,7 @@ impl<'s> Lowerer<'s> {
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_loops -= 1;
             }
             _ => {}
         }
@@ -3621,6 +3662,9 @@ impl<'s> Lowerer<'s> {
                 }
                 let py = py_name(&name, false, false);
                 self.claim(&name, &py, id.span);
+                let tally = self.decl_tally.entry(name.clone()).or_default();
+                tally.0 += 1;
+                tally.1 |= stack.len() > 2 && self.collect_loops == 0;
                 stack
                     .last_mut()
                     .expect("a block is open")
@@ -3669,6 +3713,7 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
+            self.check_block_capture(name, at, span);
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = py_name(name, false, false);
@@ -13595,6 +13640,7 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
+        self.check_block_capture(name, index, span);
         if let Some((start, nonlocals)) = self.defs.last_mut()
             && index < *start
         {

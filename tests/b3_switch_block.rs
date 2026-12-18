@@ -74,3 +74,61 @@ fn a_break_that_does_not_end_the_last_clause_stays_refused() {
         "break that does not end its switch case",
     );
 }
+
+const REDECLARED: &str = "closure over a block-scoped binding whose name is declared again";
+
+fn captured(name: &str, body: &str) {
+    let src = format!(
+        "export function probe(): string {{\n  const o: string[] = [];\n  let f: () => string = () => 'none';\n{body}\n  o.push(f());\n  return JSON.stringify(o);\n}}\n"
+    );
+    b3_support::refused(&[(&format!("src/{name}.ts"), &src)], REDECLARED);
+}
+
+#[test]
+fn a_closure_over_a_case_block_binding_declared_again_later_is_refused() {
+    // Node: "a" (the closure keeps its own block's `y`); Python's one function-wide `y` is "later".
+    captured(
+        "c1",
+        "  switch (o.length) { case 0: { let y = 'a'; f = () => y; break; } case 1: { o.push('t'); break; } }\n  let y = 'later';\n  o.push(y);",
+    );
+    captured(
+        "c5",
+        "  switch (o.length) { case 0: { let y = 'a'; f = () => y; break; } case 1: { o.push('t'); break; } }\n  for (let y = 0; y < 1; y++) { o.push('loop' + y); }",
+    );
+}
+
+#[test]
+fn a_closure_over_a_brace_less_case_binding_declared_again_later_is_refused() {
+    captured(
+        "g3",
+        "  switch (o.length) { case 0: let y = 'a'; f = () => y; break; case 1: o.push('t'); break; }\n  const y = 'later';\n  o.push(y);",
+    );
+}
+
+#[test]
+fn a_closure_over_a_plain_block_binding_declared_again_later_is_refused() {
+    captured(
+        "d1",
+        "  if (o.length === 0) { let y = 'a'; f = () => y; }\n  let y = 'later';\n  o.push(y);",
+    );
+    captured(
+        "d2",
+        "  { let y = 'a'; f = () => y; }\n  let y = 'later';\n  o.push(y);",
+    );
+}
+
+#[test]
+fn a_block_binding_declared_once_is_still_captured_as_node() {
+    let src = "export function probe(): string {\n  const o: string[] = [];\n  let f: () => string = () => 'none';\n  switch (o.length) { case 0: { const y = 'a'; f = () => y; break; } default: { o.push('t'); } }\n  { const z = 'z'; const g = () => z; o.push(g()); }\n  o.push(f());\n  return JSON.stringify(o);\n}\n";
+    let got = b3_support::run("once", &[("src/once.ts", src)], "once");
+    assert_eq!(got.trim(), "[\"z\",\"a\"]");
+}
+
+#[test]
+fn a_labelled_continue_in_a_case_stays_refused() {
+    stays_refused(
+        "lcont",
+        "outer: for (const x of [1, 2]) { switch (x) { case 1: continue outer; default: break; } }",
+        "labelled",
+    );
+}

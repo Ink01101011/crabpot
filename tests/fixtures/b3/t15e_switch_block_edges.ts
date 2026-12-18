@@ -131,21 +131,6 @@ function closures(xs: number[]): string[] {
   return fs.map((f) => f());
 }
 
-function sameNameClosures(n: number): string {
-  switch (n) {
-    case 0: {
-      const label = "zero";
-      const f = () => label;
-      return f();
-    }
-    default: {
-      const label = `n${n}`;
-      const f = () => label;
-      return f();
-    }
-  }
-}
-
 function ownLet(n: number): number {
   switch (n) {
     case 1:
@@ -169,7 +154,6 @@ export function probe(): string {
     [1, "1", 0, -0, NaN, null, undefined, true, 2].map(strict),
     loops([1, 2, 3]),
     closures([1, 2, 3, 4]),
-    sameNameClosures(0), sameNameClosures(7),
     ownLet(1), ownLet(2), ownLet(3),
   ]);
 }
