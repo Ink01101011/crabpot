@@ -36,8 +36,11 @@ fn locale_compare_refuses_text_outside_ascii_and_locale_arguments() {
     }
 }
 
-/// Pinned from Node 26.13.0 (probed with a generator that is not part of the repo: 20 000 random
-/// ASCII pairs agreed, `TZ` unset and `LC_ALL=th_TH.UTF-8` alike). Each row is `a|b|sign`.
+/// Hand-picked ASCII pairs, each sign pinned from Node 26.13.0 under its default (en-US, root
+/// collation) locale. The test below only checks these rows; the wider agreement runs (30 000
+/// random pairs and all 128 x 128 ASCII pairs) were made outside this repo, against that default
+/// locale only: under a `th`, `cs` or `da` default locale Node itself answers differently. Each
+/// row is `(a, b, sign)`.
 const PAIRS: &[(&str, &str, i32)] = &[
     ("", "", 0),
     ("", "a", -1),
