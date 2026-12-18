@@ -1362,6 +1362,10 @@ pub struct Lowerer<'s> {
     /// and the generator-expression variables its body reads, which it binds as defaults
     /// (`lambda u=u: ...`, `open_lambda` / `lambda_binds`).
     lambda_caps: Vec<(usize, BTreeSet<String>)>,
+    /// ADLC B3 (#27), R2.9: the loops being lowered in the current function, innermost last.
+    loops: Vec<LoopFrame>,
+    /// ADLC B3 (#27), R2.9: the nested functions being lowered, innermost last.
+    def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
@@ -1500,6 +1504,37 @@ enum ClosureBody<'b, 'a> {
     Expr(&'b Expression<'a>),
 }
 
+/// ADLC B3 (#27), R2.9: a `let` / `const` (or catch parameter) declared inside a loop statement:
+/// JS gives each iteration its own binding of it.
+#[derive(Clone)]
+struct LoopDecl {
+    is_const: bool,
+    /// The end of the declaring statement: a function defined before it would read it in its TDZ,
+    /// and the `def` is written before its own statement, so before a declaration it shares.
+    end: u32,
+    /// Declared in a C-style `for` head, which JS copies from one iteration to the next.
+    head: bool,
+}
+
+/// ADLC B3 (#27), R2.9: a loop being lowered: what it declares per iteration, the names assigned
+/// in it, and the loop-scoped names functions defined in it read (checked once the loop is done,
+/// when every assignment has been seen).
+struct LoopFrame {
+    decls: HashMap<String, LoopDecl>,
+    assigned: HashSet<String>,
+    captures: Vec<(String, Span)>,
+}
+
+/// ADLC B3 (#27), R2.9: a nested function being lowered: the index of its own scope, how many
+/// catch bindings were in force, the names it reads and assigns that belong to an enclosing scope.
+struct DefFrame {
+    scope: usize,
+    catches: usize,
+    reads: BTreeSet<String>,
+    assigns: BTreeSet<String>,
+    catch_read: bool,
+}
+
 /// J87: which function body a lowering is emitting.
 #[derive(Clone, Copy)]
 enum FnSource<'b, 'a> {
@@ -1628,6 +1663,8 @@ impl<'s> Lowerer<'s> {
             chain_subst: Vec::new(),
             genexp_scopes: Vec::new(),
             lambda_caps: Vec::new(),
+            loops: Vec::new(),
+            def_frames: Vec::new(),
             hot_tmp: 0,
             stmt_spans: Vec::new(),
             module_init: false,
@@ -3397,10 +3434,20 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
-        if let Some((_, caught)) = self.catch_params.iter().rev().find(|(n, _)| n == name) {
-            return Py::atom(caught.clone());
+        if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
+            for frame in &mut self.def_frames {
+                if index < frame.catches {
+                    frame.catch_read = true;
+                }
+            }
+            return Py::atom(self.catch_params[index].1.clone());
         }
         if let Some(at) = self.scopes.iter().rposition(|scope| scope.contains(name)) {
+            for frame in &mut self.def_frames {
+                if at < frame.scope {
+                    frame.reads.insert(name.to_string());
+                }
+            }
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = py_name(name, false, false);
@@ -3874,7 +3921,32 @@ impl<'s> Lowerer<'s> {
                 | Statement::ThrowStatement(_)
         );
         self.stmt_spans.push((s.span(), updates));
+        let is_loop = matches!(
+            s,
+            Statement::WhileStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::ForOfStatement(_)
+        );
+        if is_loop {
+            let mut decls = HashMap::new();
+            loop_decls(s, &mut decls);
+            self.loops.push(LoopFrame {
+                decls,
+                assigned: HashSet::new(),
+                captures: Vec::new(),
+            });
+        }
         self.stmt_inner(s, indent, out);
+        if is_loop {
+            let frame = self.loops.pop().expect("pushed above");
+            for (name, span) in &frame.captures {
+                if frame.decls[name].is_const || !frame.assigned.contains(name) {
+                    continue;
+                }
+                let why = format!("it reads `{name}`, a `let` the loop assigns after declaring it");
+                self.refuse_loop_def(*span, &why);
+            }
+        }
         self.stmt_spans.pop();
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -12779,10 +12851,7 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, construct);
             return None;
         }
-        if self.breaks.contains(&BreakTarget::Loop) {
-            self.refuse(a.span, "function defined inside a loop");
-            return None;
-        }
+        let in_loop = self.breaks.contains(&BreakTarget::Loop);
         let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
@@ -12797,6 +12866,15 @@ impl<'s> Lowerer<'s> {
             self.collect_block(&body.statements, &mut stack, &mut locals);
         }
         self.push_scope(locals, a.span.start);
+        self.def_frames.push(DefFrame {
+            scope: self.scopes.len() - 1,
+            catches: self.catch_params.len(),
+            reads: BTreeSet::new(),
+            assigns: BTreeSet::new(),
+            catch_read: false,
+        });
+        // ADLC B3 (#27), R2.9: its own loops are its own.
+        let saved_loops = std::mem::take(&mut self.loops);
         self.rets.push(None);
         self.ret_facts.push((self.rets.len(), None));
         // J103-UM2: an async arrow's body is a kept body that runs work at once, with its own
@@ -12843,13 +12921,25 @@ impl<'s> Lowerer<'s> {
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         self.rets.pop();
         self.pop_scope();
+        self.loops = saved_loops;
+        let frame = self.def_frames.pop().expect("pushed above");
+        let binds = if in_loop {
+            self.loop_binds(a.span, &frame)
+        } else {
+            Vec::new()
+        };
         let params = join_params(&names);
         // Use the reserved prefix so a source parameter named `_` cannot collide.
-        let signature = if params.is_empty() {
+        let mut signature = if params.is_empty() {
             "*_js_extra".to_string()
         } else {
             format!("{params}, *_js_extra")
         };
+        // ADLC B3 (#27), R2.9: after `*_js_extra`, keyword-only, so no argument reaches them.
+        for bind in &binds {
+            signature.push_str(", ");
+            signature.push_str(bind);
+        }
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
@@ -12858,6 +12948,51 @@ impl<'s> Lowerer<'s> {
         }
         out.extend(body_out);
         returns.filter(|f| !f.top)
+    }
+
+    /// ADLC B3 (#27), R2.9: a function defined inside a loop is refused with its reason.
+    fn refuse_loop_def(&mut self, span: Span, why: &str) {
+        let construct = format!("function defined inside a loop: {why}");
+        self.refuse(span, construct);
+    }
+
+    /// ADLC B3 (#27), R2.9: the keyword-only defaults (`id=id`) a function defined inside a loop
+    /// binds, one per loop-scoped binding it reads. A Python `def` closes over a variable, shared
+    /// by every iteration; JS closes over the iteration's own binding, which a `const` (or a `let`
+    /// nothing assigns) holds unchanged from its declaration to the end of the iteration, so the
+    /// value at `def` time is the value the closure reads. What cannot be that is refused.
+    fn loop_binds(&mut self, span: Span, frame: &DefFrame) -> Vec<String> {
+        let mut binds = Vec::new();
+        if frame.catch_read {
+            self.refuse_loop_def(span, "it reads a catch binding");
+        }
+        for name in &frame.reads {
+            let Some(decl) = self
+                .loops
+                .iter()
+                .find_map(|l| l.decls.get(name.as_str()))
+                .cloned()
+            else {
+                continue;
+            };
+            if frame.assigns.contains(name) {
+                self.refuse_loop_def(span, &format!("it assigns `{name}`, declared in the loop"));
+            } else if decl.head {
+                let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
+                self.refuse_loop_def(span, &why);
+            } else if decl.end > span.start {
+                let why = format!("it reads `{name}` before its declaration is complete");
+                self.refuse_loop_def(span, &why);
+            }
+            for l in &mut self.loops {
+                if l.decls.contains_key(name.as_str()) {
+                    l.captures.push((name.clone(), span));
+                }
+            }
+            let py = py_name(name, false, false);
+            binds.push(format!("{py}={py}"));
+        }
+        binds
     }
 
     /// An assignment target that is a name: it must be a local (a module-level binding is a
@@ -12881,6 +13016,14 @@ impl<'s> Lowerer<'s> {
             && index < *start
         {
             nonlocals.insert(name.to_string());
+        }
+        for frame in &mut self.def_frames {
+            if index < frame.scope {
+                frame.assigns.insert(name.to_string());
+            }
+        }
+        for frame in &mut self.loops {
+            frame.assigned.insert(name.to_string());
         }
         // J87: an assignment rebinds the name, so its UTF-16 view may not be hoisted; a compound
         // assignment reads the target first, so it carries the binding's facts.
@@ -15532,6 +15675,109 @@ fn is_array_index(key: &str) -> bool {
     !key.is_empty()
         && key.bytes().all(|b| b.is_ascii_digit())
         && (key == "0" || !key.starts_with('0'))
+}
+
+/// ADLC B3 (#27), R2.9: every name `let` / `const` (or a `catch` parameter) declares inside the
+/// loop statement `s`, nested blocks and loops included, function bodies not (they are their own).
+fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
+    fn pattern(p: &BindingPattern<'_>, decl: &LoopDecl, out: &mut HashMap<String, LoopDecl>) {
+        match p {
+            BindingPattern::BindingIdentifier(id) => {
+                let entry = out
+                    .entry(id.name.to_string())
+                    .or_insert_with(|| decl.clone());
+                entry.is_const &= decl.is_const;
+                entry.end = entry.end.max(decl.end);
+                entry.head |= decl.head;
+            }
+            BindingPattern::ArrayPattern(a) => {
+                for element in a.elements.iter().flatten() {
+                    pattern(element, decl, out);
+                }
+                if let Some(rest) = &a.rest {
+                    pattern(&rest.argument, decl, out);
+                }
+            }
+            BindingPattern::ObjectPattern(o) => {
+                for property in &o.properties {
+                    pattern(&property.value, decl, out);
+                }
+                if let Some(rest) = &o.rest {
+                    pattern(&rest.argument, decl, out);
+                }
+            }
+            BindingPattern::AssignmentPattern(a) => pattern(&a.left, decl, out),
+        }
+    }
+    fn declaration(v: &VariableDeclaration<'_>, head: bool, out: &mut HashMap<String, LoopDecl>) {
+        let decl = LoopDecl {
+            is_const: v.kind == VariableDeclarationKind::Const,
+            end: v.span.end,
+            head,
+        };
+        for d in &v.declarations {
+            pattern(&d.id, &decl, out);
+        }
+    }
+    match s {
+        Statement::VariableDeclaration(v) => declaration(v, false, out),
+        Statement::BlockStatement(b) => {
+            for s in &b.body {
+                loop_decls(s, out);
+            }
+        }
+        Statement::IfStatement(i) => {
+            loop_decls(&i.consequent, out);
+            if let Some(alt) = &i.alternate {
+                loop_decls(alt, out);
+            }
+        }
+        Statement::WhileStatement(w) => loop_decls(&w.body, out),
+        Statement::ForStatement(f) => {
+            if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
+                declaration(v, true, out);
+            }
+            loop_decls(&f.body, out);
+        }
+        Statement::ForOfStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                declaration(v, false, out);
+            }
+            loop_decls(&f.body, out);
+        }
+        Statement::TryStatement(t) => {
+            for s in &t.block.body {
+                loop_decls(s, out);
+            }
+            if let Some(handler) = &t.handler {
+                if let Some(param) = &handler.param {
+                    let decl = LoopDecl {
+                        is_const: false,
+                        end: handler.body.span.start,
+                        head: false,
+                    };
+                    pattern(&param.pattern, &decl, out);
+                }
+                for s in &handler.body.body {
+                    loop_decls(s, out);
+                }
+            }
+            if let Some(finalizer) = &t.finalizer {
+                for s in &finalizer.body {
+                    loop_decls(s, out);
+                }
+            }
+        }
+        Statement::SwitchStatement(sw) => {
+            for case in &sw.cases {
+                for s in &case.consequent {
+                    loop_decls(s, out);
+                }
+            }
+        }
+        Statement::LabeledStatement(l) => loop_decls(&l.body, out),
+        _ => {}
+    }
 }
 
 fn statement_kind(s: &Statement<'_>) -> &'static str {
