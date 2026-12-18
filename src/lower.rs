@@ -13082,25 +13082,43 @@ impl<'s> Lowerer<'s> {
             // J103-U4: an Error subclass's constructor: `super(...)` is its first statement, and
             // the only `super` (ES2022 order: the base constructor, then the class's fields, then
             // the rest of the body). `opening` is that statement, `body` the rest.
-            let (opening, body): (&[Statement<'_>], &[Statement<'_>]) = match constructor {
-                Some(ctor) if is_error => {
-                    if body.first().is_some_and(opens_with_super) {
-                        (&body[..1], &body[1..])
-                    } else {
-                        self.refuse(
+            // ADLC B3 (#27), R2.18: statements before `super(...)` (the prologue) may compute its
+            // arguments or throw (no instance then); they run first. Any that names `this`,
+            // `super`, `new.target` or `return`s is refused, as is a second or nested `super`.
+            let (prologue, opening, body): (&[Statement<'_>], &[Statement<'_>], &[Statement<'_>]) =
+                match constructor {
+                    Some(ctor) if is_error => {
+                        if let Some(at) = body.iter().position(opens_with_super) {
+                            let before = &body[..at];
+                            let bad = before.iter().any(|st| {
+                                let text = self.text(st.span());
+                                mentions(text, "this")
+                                    || mentions(text, "super")
+                                    || mentions(text, "return")
+                                    || text.replace(' ', "").contains("new.target")
+                            });
+                            if bad {
+                                self.refuse(
+                                ctor.span,
+                                "constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return",
+                            );
+                            }
+                            (before, &body[at..=at], &body[at + 1..])
+                        } else {
+                            self.refuse(
                             ctor.span,
                             "constructor in a class that extends Error whose first statement is not super(...)",
                         );
-                        (&[], body)
+                            (&[], &[], body)
+                        }
                     }
-                }
-                _ => (&[], body),
-            };
+                    _ => (&[], &[], body),
+                };
             // J103-U4: a `[[python_args]]` class's constructor passes its parameters to `super`
             // unchanged; Python's `__init__` takes any arguments, as `Exception`'s does.
             let forwards = match (constructor, &python_args) {
                 (Some(ctor), Some(_)) => {
-                    let ok = super_forwards(opening, &ctor.value.params);
+                    let ok = prologue.is_empty() && super_forwards(opening, &ctor.value.params);
                     if !ok && !opening.is_empty() {
                         self.refuse(
                             ctor.span,
@@ -13187,6 +13205,7 @@ impl<'s> Lowerer<'s> {
                     Self::rest_param_line(&ctor.value.params, 2, out);
                     self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
+                    self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
                     self.block(opening, 2, out);
                     self.super_base = None;
