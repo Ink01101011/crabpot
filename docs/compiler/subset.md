@@ -160,7 +160,10 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `o.k = e`, `o[k] = e` (statement) | `_js_put(o, "k", e)` | sets a key on a plain object (`__proto__` is refused at run time: JS would set the prototype); on a class instance (J86) the attribute, a TypeError on a frozen one |
 | `xs[i] = e` on an array (J89-2) | `_js_put(xs, i, e)` | an index inside the array, or exactly its length (an append); a write past the end (a hole) or a non-index key on an array is outside the subset at run time |
 | `this.x = e` (J86) | `self.x = e` | a declared member; a TypeError once `Object.freeze(this)` ran |
-| `i++;`, `++i;`, `i--;`, `--i;` (ADLC B3, #27; `i` a local) | `i = _js_inc(i)` / `_js_dec(i)` (`_js_num(i + 1)` when `i` is proven a number), as the C-style `for` update | ToNumeric then plus or minus one; afterwards `i` is proven a number at most (never still an index: `i--` may leave `[0, 2**53)`), and nothing when it was not proven a number (it may be a BigInt); an update of anything but a local name is refused |
+| `i++;`, `++i;`, `i--;`, `--i;` (ADLC B3, #27; `i` a local) | `i = _js_inc(i)` / `_js_dec(i)` (`_js_num(i + 1)` when `i` is proven a number), as the C-style `for` update | ToNumeric then plus or minus one; afterwards `i` is proven a number at most (never still an index: `i--` may leave `[0, 2**53)`), and nothing when it was not proven a number (it may be a BigInt); an update of anything but a local name or an element of a local (next row) is refused |
+| `o[k]++`, `++o[k]`, `o[k]--`, `--o[k]` (ADLC B3, #27; `o` a local, `k` a local or a literal) | `_js_update_at(o, k, ±1, prefix)` | the element read once, ToNumeric once (a BigInt is outside the subset), the number plus or minus one put back as `o[k] = …` puts it (an element in range or an append, never a hole), the value the new number (prefix) or the old one (postfix); as a value, `o` must be named nowhere else in its statement |
+| `new Array(n).fill(v)`, `Array(n).fill(v)` (ADLC B3, #27; the builtin `Array`, one argument each) | `_js_array_filled(n, v)` | a number `n` must be an array length (a whole number in `[0, 2**32 - 1]`, else `RangeError: Invalid array length`) and gives `n` copies of `v`, never a hole; any other `n` is `[n]`, filled: `[v]`; `new Array(n)` alone, and `.fill` with a range, stay refused |
+| `xs.map(Math.abs)` (ADLC B3, #27; a one-argument `Math` function by name as a callback: `Math.abs`, `Math.floor`, `Math.trunc`) | `lambda _js_a0=_JS_UNDEFINED, *_: _js_abs(_js_a0)` | called with the callback's first argument; the rest ignored, as JS's one-argument `Math` functions ignore them; any other builtin by name (`Math.max`, `parseInt`) and a shadowed `Math` are refused |
 | `if / else if / else` | `if / elif / else` | condition through ToBoolean (below) |
 | `while (c)` | `while c:` | condition through ToBoolean |
 | `for (;;)` (J86) | `while True:` | |
@@ -745,6 +748,10 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   export. Any other `export default` (an expression, `export default function`/`class`, an imported
   or `let` name) is refused: `export default of anything but a class, function or const this module
   declares`.
+- ADLC B3 (#27): a function's overload signatures (`function f(x: number): number;` before
+  `function f(x: any): any { ... }`) are types: erased when the module implements the function,
+  whose own declared return type is the one other modules read. An overload signature with no
+  implementation in the module, and a `declare function`, stay refused.
 - Renamed exports and re-exports (`export { default as X } from` included), namespace imports, and
   side-effect imports are refused.
 - J89-4a: an `ImportedClass` row (`HotIndex`, `ColdIndex`) is a class whose methods dispatch

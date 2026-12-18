@@ -172,8 +172,8 @@ fn unsupported_update_shapes_stay_refused() {
         "update expression (++/--)",
     );
     refused(
-        "export function f(xs: number[]): number[] { const counts = [0]; counts[0]++; return counts; }",
-        "update of anything but a local name",
+        "export function f(o: { a: number[] }): number[] { o.a[0]++; return o.a; }",
+        "update of anything but a local name or an element of a local",
     );
     refused(
         "export function f(xs: number[], ys: number[]): number[] { let i = 0; xs[i] = ys[i++]; return xs; }",
