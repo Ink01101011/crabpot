@@ -9676,6 +9676,25 @@ impl<'s> Lowerer<'s> {
         Py::atom(format!("{helper}({})", members.code))
     }
 
+    /// ADLC B3 (#27): a promise handler (`.then(v => v + x)`) runs when the promise settles, which
+    /// may be after the iteration that made it ends: a `lambda` would read the loop binding's
+    /// last value. Inside a loop it is a `def` with the keyword-only defaults of R2.9 (what
+    /// `hoisted_arrow` writes), as a stored arrow is; where that cannot be (a handler nested in
+    /// a callback) it is refused.
+    fn handler(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        let in_loop = self.breaks.contains(&BreakTarget::Loop);
+        if a.r#async || !in_loop || a.body.as_expression().is_none() {
+            return self.callback(a);
+        }
+        if self.in_callback > 0 || self.scopes.is_empty() {
+            return self.refuse(
+                a.span,
+                "promise handler in a callback inside a loop (it may run after the iteration)",
+            );
+        }
+        self.hoisted_arrow(a)
+    }
+
     /// J103-UM2: `p.then(f, g)`, `p.catch(g)`, `p.finally(h)` on a promise of a kept function:
     /// `_js_then(p, f, g)` / `_js_then(p, None, g)` / `_js_finally(p, h)`, each handler an inline
     /// arrow (an async one an `async def`, started where JS calls it), `then`'s first `undefined`.
@@ -9708,7 +9727,7 @@ impl<'s> Lowerer<'s> {
                     } else if let Some(body) = a.body.as_expression() {
                         self.promise_slots.insert(strip(body).span());
                     }
-                    handlers.push(self.callback(a).code);
+                    handlers.push(self.handler(a).code);
                 }
                 Some(Expression::Identifier(id))
                     if id.name == "undefined" && at == 0 && name == "then" =>
@@ -9746,7 +9765,18 @@ impl<'s> Lowerer<'s> {
         let indent = self.cur_indent;
         self.nested_def_with(&name, a, indent, &mut lines, true);
         self.pre.extend(lines);
-        Py::new(format!("lambda *_js_a: _js_start({name}(*_js_a))"), LAMBDA)
+        // ADLC B3 (#27): in a loop the `def` is rebound each iteration, and the lambda runs when
+        // the promise settles: it binds this iteration's function (keyword-only, after `*_js_a`).
+        let bound = if self.breaks.contains(&BreakTarget::Loop) {
+            format!(", _js_f={name}")
+        } else {
+            String::new()
+        };
+        let call = if bound.is_empty() { &name } else { "_js_f" };
+        Py::new(
+            format!("lambda *_js_a{bound}: _js_start({call}(*_js_a))"),
+            LAMBDA,
+        )
     }
 
     /// J103-UM3: the host-callback parameters of a registration adapter `callee` (an imported name,
