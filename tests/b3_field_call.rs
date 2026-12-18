@@ -24,3 +24,13 @@ fn a_callee_v8_words_differently_is_refused() {
     let source = "export function probe(): string {\n  const o: { a?: unknown } = {};\n  return String(((o || o) as unknown as { z: () => number }).z());\n}\n";
     b3_support::refused(&[("src/t05c.ts", source)], "callee");
 }
+
+#[test]
+fn an_optional_chain_callee_is_refused() {
+    for call in ["o?.a.z()", "o?.a?.z()", "o.a?.z()", "o?.z()"] {
+        let source = format!(
+            "interface A {{ z: () => number }}\ninterface B {{ a: A; z: () => number }}\nexport function f(o: B | undefined): unknown {{ return {call}; }}\n"
+        );
+        b3_support::refused(&[("src/t05d.ts", &source)], "callee");
+    }
+}

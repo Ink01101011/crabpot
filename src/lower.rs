@@ -15251,10 +15251,11 @@ fn callee_text(e: &Expression<'_>) -> Option<String> {
     match strip(e) {
         Expression::Identifier(id) => Some(id.name.to_string()),
         Expression::ThisExpression(_) => Some("this".to_string()),
-        Expression::StaticMemberExpression(m) => {
+        // V8 words the `?.` of a chain differently (`o?.a.z()` ...), so a chain is refused.
+        Expression::StaticMemberExpression(m) if !m.optional => {
             Some(format!("{}.{}", callee_text(&m.object)?, m.property.name))
         }
-        Expression::ComputedMemberExpression(m) => {
+        Expression::ComputedMemberExpression(m) if !m.optional => {
             let object = callee_text(&m.object)?;
             match strip(&m.expression) {
                 Expression::StringLiteral(key) => {
