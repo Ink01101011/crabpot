@@ -3519,6 +3519,12 @@ def _js_spread_args(value, text, last):
             )
         raise TypeError("crabpot: spreading this value is outside the subset")
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+    if text is not None and text.endswith("(...)"):
+        # V8 words a call operand by its callee, whatever the value is.
+        callee = text[:-5]
+        if "(...)" in callee:
+            raise TypeError("crabpot: spreading a value of this call is outside the subset")
+        raise _JsTypeError(callee + tail)
     if nullish:
         raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
     if isinstance(value, bool):
@@ -3532,6 +3538,25 @@ def _js_spread_args(value, text, last):
     if callable(value):
         raise _JsTypeError("function" + tail)
     raise TypeError("crabpot: spreading this value is outside the subset")
+
+
+def _js_spread_list(value, text, call):
+    """ADLC B3 (#27): the items `[...value]` holds: as `_js_spread_args` iterates, with no limit on
+    their number. What does not iterate is V8's TypeError, `<text> is not iterable` (for a `call`
+    operand, `<callee> is not a function or its return value is not iterable`); `text` None (an
+    operand V8 prints in a form the subset does not model) is a run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE)):
+        return list(value)
+    if text is None or (
+        not isinstance(value, (bool, int, float, _JsBigInt, dict))
+        and value is not None
+        and value is not _JS_UNDEFINED
+        and not callable(value)
+    ):
+        raise TypeError("crabpot: spreading this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+    raise _JsTypeError(f"{text} is not iterable")
 
 
 def _js_object_rest(value, taken):

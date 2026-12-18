@@ -168,8 +168,8 @@ fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
         "out.extend((_js_m_replace(line, _JS_RE_0, \"|\"), _js_m_replace(line, _JS_RE_1, \"\"), _js_m_replace(line, _JS_RE_0, \"\"),))",
         "    return _js_len(_opaque(_js_m_split(s, sep)))\n",
         "joined = _opaque(_js_add(joined, tail))",
-        "    return _js_len(_opaque([*s]))\n",
-        "    return len([*s])\n",
+        "    return _js_len(_opaque([*_js_spread_list(s, \"s\", False)]))\n",
+        "    return len([*_js_spread_list(s, \"s\", False)])\n",
     ] {
         assert!(code.contains(general), "`{general}` missing in:\n{code}");
     }

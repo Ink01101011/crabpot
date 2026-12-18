@@ -8195,7 +8195,25 @@ impl<'s> Lowerer<'s> {
                     self.seal_next(&s.argument, Seal::Use);
                     let value = self.expr(&s.argument);
                     self.generator_call_ok = false;
-                    items.push(format!("*{}", value.at(ATOM)));
+                    // ADLC B3 (#27): a value proven an array, a string or a Map, or a `new Set`,
+                    // iterates as Python's `*` does; anything else through `_js_spread_list`, which
+                    // is Node's TypeError for what does not iterate (a dict's keys are not items).
+                    let raw = value.is_list
+                        || value.is_str
+                        || value.is_map
+                        || value.code.starts_with("_JsSet(");
+                    if raw {
+                        items.push(format!("*{}", value.at(ATOM)));
+                    } else {
+                        let (text, call) = match strip(&s.argument) {
+                            Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+                            other => (callee_text(other), "False"),
+                        };
+                        let text = text
+                            .filter(|t| !t.contains("(...)"))
+                            .map_or("None".to_string(), |t| py_str(&t));
+                        items.push(format!("*_js_spread_list({}, {text}, {call})", value.code));
+                    }
                     spread = true;
                     if a.elements.len() == 1 && value.is_str && !value.top {
                         single_str = Some(value.at(ATOM));
@@ -8875,7 +8893,7 @@ impl<'s> Lowerer<'s> {
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
                 if let Argument::SpreadElement(spread) = arg
-                    && spread_call
+                    && (spread_call || spread_ok)
                 {
                     // ADLC B3 (#27), R2.14: `f(...xs)` iterates `xs` as JS does (`_js_spread_args`),
                     // in order with the other arguments; V8 words a null or undefined `xs` with the
@@ -8886,6 +8904,11 @@ impl<'s> Lowerer<'s> {
                     self.seal_next(&spread.argument, Seal::Use);
                     let value = self.expr(&spread.argument);
                     self.generator_call_ok = false;
+                    // `a.splice(i, n, ...xs)` takes an array proven to be one.
+                    if spread_list && !value.is_list {
+                        self.refuse(spread.span, "spread of a value not proven an array");
+                        return None;
+                    }
                     let text =
                         callee_text(&spread.argument).map_or("None".to_string(), |t| py_str(&t));
                     let last = if i + 1 == args.len() { "True" } else { "False" };
@@ -8893,18 +8916,6 @@ impl<'s> Lowerer<'s> {
                         "*_js_spread_args({}, {text}, {last})",
                         value.code
                     )));
-                    continue;
-                }
-                if let Argument::SpreadElement(spread) = arg
-                    && spread_ok
-                {
-                    // J86: `a.push(...xs)` spreads any iterable, as a Python `*xs` does.
-                    let value = self.expr(&spread.argument);
-                    if spread_list && !value.is_list {
-                        self.refuse(spread.span, "spread of a value not proven an array");
-                        return None;
-                    }
-                    out.push(Py::atom(format!("*{}", value.at(ATOM))));
                     continue;
                 }
                 self.refuse(arg.span(), "spread argument");
@@ -10593,7 +10604,7 @@ impl<'s> Lowerer<'s> {
                                         "spread of a value not proven an array",
                                     );
                                 }
-                                codes.push(format!("*{}", value.at(ATOM)));
+                                codes.push(format!("*_js_spread_args({}, None, True)", value.code));
                             }
                             other => {
                                 let e = other.as_expression().expect("not a spread");

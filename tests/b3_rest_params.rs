@@ -62,3 +62,12 @@ fn a_null_spread_of_an_unprinted_expression_is_a_run_time_refusal() {
     let err = b3_support::try_run("t14n", &[("src/t14n.ts", source)], "t14n").unwrap_err();
     assert!(err.contains("outside the subset"), "{err}");
 }
+
+const EVERYWHERE: &str = include_str!("fixtures/b3/t14g_spread_everywhere.ts");
+const EVERYWHERE_NODE: &str = include_str!("fixtures/b3/t14g_spread_everywhere.node.txt");
+
+#[test]
+fn every_spread_iterates_and_fails_as_node() {
+    let got = b3_support::run("t14g", &[("src/t14g.ts", EVERYWHERE)], "t14g");
+    assert_eq!(got, EVERYWHERE_NODE);
+}
