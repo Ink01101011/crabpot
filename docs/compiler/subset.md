@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, renamed re-exports, namespace and side-effect imports, `export default` of anything but a declared name | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, namespace and side-effect imports, `export default` of anything but a declared name | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -1518,30 +1518,143 @@ awaits it). A class extending a compiled class of another module (`extends anyth
 class`), so a kept method is not overridden across modules. A namespace import of a module with a
 kept export (`namespace import`).
 
+## ADLC B3 (#27): constructs added for the ex-workflow closure
+
+Each entry below is one row of the B3 spec's R2 table (`docs/adlc/specs/B3-spec.md`), pinned against Node 26.13.0 by
+`tests/b3_<name>.rs` and the fixture it names under `tests/fixtures/b3/`. The entries are taken from the unit reports in
+`.shiftwork/reports/`. A construct outside the stated form stays refused; a run-time refusal is a `TypeError` naming the subset.
+Where an earlier table above says "refused" for a form listed here, this section is the later ruling.
+
+- **R2.1, `Object.values(o)` (ADLC B3, #27; `b3_object_values`).** One argument. The own enumerable string-keyed values in
+  `Object.keys` order (array indices first); a string yields its characters, an array its elements, another primitive `[]`;
+  `null` / `undefined` throw V8's TypeError. Other arities are refused.
+- **R2.2, `Object.freeze(x)` / `Object.isFrozen(x)` (ADLC B3, #27; `b3_freeze`).** A plain object, an array (also `new Array(n)`),
+  a class instance or a primitive (frozen already). The freeze is shallow and recorded by identity. A write to a frozen value
+  (property or index assignment, compound assignment, `delete`, `Object.assign` target, `push` / `pop` / `unshift` / `splice` /
+  `reverse` / `sort` / `copyWithin`, a hole write) throws Node's TypeError with Node's message, on the inline fast paths too
+  (each emitted write is guarded by `_JS_FROZEN`). Run-time refusals: `Object.freeze` / `Object.isFrozen` of a Map, Set or
+  function; `Object.assign` onto an array. `Object.seal`, `Object.preventExtensions`, `Object.isSealed` stay refused.
+- **R2.3, `xs.at(i)`, `s.at(i)`, `xs.findIndex(cb)`, `xs.flat()` / `xs.flat(depth)` (ADLC B3, #27; `b3_array_methods`).** `at` applies
+  ToIntegerOrInfinity, counts a negative index from the end, answers `undefined` out of range, and on a string answers the UTF-16
+  code unit. `findIndex` visits holes as `undefined`. `flat` defaults to depth 1 and accepts `Infinity`. Run-time refusal: `flat`
+  of an array with holes (or a nested holey element it would spread); any other receiver raises `.<name>() on <type> is outside the subset`.
+- **R2.4, a data property named like a builtin method (`ev.at`, `p.map`) (ADLC B3, #27; `b3_member_data`).** Compiles to the general
+  property read and answers the value. Still refused at compile time: a name some compiled or adapter class declares as a method,
+  and `this.<method>`. Run-time refusal: reading a builtin method name off a list, string, Map, Set, RegExp or number
+  (`reading the method '<name>' as a value is outside the subset`).
+- **R2.5, a call of a function held in a property, `o.f(...)` (ADLC B3, #27; `b3_field_call`).** `f` is no builtin, class method or
+  known JS method name. Checked at run time: a nullish receiver raises "Cannot read properties of undefined (reading 'f')", a
+  non-function raises "<chain> is not a function" with V8's callee text; no `this` is passed; the receiver is read before the
+  arguments are evaluated. Refused at compile time: a callee chain that holds anything but identifiers, `this`, static or
+  computed (literal or identifier key) members and calls (V8 words the others differently); names of JS builtin methods the
+  runtime lacks (`trimEnd`). Run-time refusal: calling a compiled class without `new`. `f(1)(2)` (a call of a call) stays refused.
+- **R2.6, optional call `f?.(a)`, `o.f?.(a)`, `o?.f?.(a)`, `o.f?.(a)?.x` (ADLC B3, #27; `b3_optional_call`).** The callee is read once;
+  `null` / `undefined` short-circuits the whole chain without evaluating the arguments; a non-function throws
+  `<callee> is not a function` with V8's text (`?.` as written). Refused: a builtin or class method as the callee
+  (`xs.join?.()`), a parenthesized or cast callee holding an optional link, spread arguments, a global callee (`String?.()`),
+  a Promise-returning callee. Run-time refusal: a compiled class as the callee.
+- **R2.7, object-literal method shorthand `{ name(p): T { ... } }` (ADLC B3, #27; `b3_object_method`).** Accepted when plain (not async, not
+  a generator, no `this:` parameter) and its code names no `this`, `super`, `arguments` or `new.target`; it behaves as the property
+  `name: (p) => { ... }` (callable, detached, listed by `Object.keys`, skipped by `JSON.stringify`, copied by spread, write-guarded
+  when frozen). Like an arrow value it is refused inside a loop and inside a callback lambda. Getters, setters, async and generator
+  methods stay refused. No run-time refusal.
+- **R2.8, computed property keys `{[expr]: v}` (ADLC B3, #27; `b3_computed_key`).** Keys and values are evaluated in source order; the key
+  goes through ToPropertyKey at run time (a string as is, a number / boolean / `null` / `undefined` / BigInt as `String(key)`); a string literal
+  key folds at compile time; integer-like keys enumerate in index order. A computed method or accessor key (`{[k]() {}}`) stays refused.
+  Run-time refusal: an object, array or Symbol key (`a computed property key that is not a primitive is outside the subset`).
+- **R2.9, a function defined inside a loop that captures per-iteration bindings (ADLC B3, #27; `b3_loop_closure`).** For an arrow or object
+  method inside `for-of`, `for (;;)`, a C-style `for` or `while`, each loop-scoped `let` / `const` it reads is bound at definition time, so every
+  iteration keeps its own value; outer variables stay shared. Still refused: assigning a loop-scoped binding, reading a
+  loop-scoped `let` the loop assigns after declaring it, reading a binding before its declaration completes, reading a
+  `for (let ...;;)` head binding, reading a catch binding. No run-time refusal.
+- **R2.10, `++` / `--` and compound assignment on a property chain (ADLC B3, #27; `b3_prop_update`).** `chain.k++`, `--chain.k`, `chain.k op= v`
+  (`+`, `-`, `*`), as a statement or a value, where `chain` is a local or module name, `this`, or non-optional static members of those. The
+  receiver is evaluated once; the property is read once, ToNumeric'd and written through the frozen-guarded put (a new key goes last);
+  a getter-only accessor raises V8's TypeError. Still refused: computed or call receivers (`g().n++`), optional chains, `||=` / `&&=` /
+  `??=` on a property, other compound operators. Run-time refusal: `++` / `--` of a BigInt.
+- **R2.11, assignment as a value (ADLC B3, #27; `b3_assign_expr`).** `x = e`, `x += e`, `x -= e`, `x *= e`, `x ??= e`, `x ||= e`, `x &&= e`, with `x` a
+  local of the enclosing function (or captured from an enclosing one); the value is the right-hand side (or the unchanged `x` when a logical
+  form short-circuits); chains are right-associative and the evaluation order is JS's. Refused: member and destructuring targets
+  (statement forms only), module-level names, assignment inside a callback lowered as a lambda or in a comprehension, closures over
+  loop bindings the loop assigns.
+- **R2.12, object rest in a declaration (ADLC B3, #27; `b3_object_rest`).** `const { a, b: c, ...rest } = e` and `const { ...copy } = e` (also `let`) bind
+  `rest` to a fresh unfrozen plain object of the own enumerable string keys of `e` not named in the pattern, in `Object.keys` order.
+  `rest` must be a plain identifier; computed keys, nested patterns and a default naming `rest` stay refused. A nullish source
+  raises V8's TypeError when the source is a name, `null` or a `.name` chain; any other nullish source expression raises a run-time
+  "outside the subset" TypeError.
+- **R2.13, destructuring parameters (ADLC B3, #27; `b3_pattern_params`).** An object pattern (`{ a, b: c, ...rest }`, defaults) or a flat array pattern
+  (`[a, , b]`) as a parameter of a function, method, constructor or arrow, with an optional `= {}` default applied only for `undefined`;
+  bound left to right; V8's null / undefined TypeErrors are reproduced. Refused: nested patterns, array rest, a default reading a later parameter or a
+  body local, an object-pattern callback inside a lambda callback or outside a function. Run-time refusals: an array parameter given a
+  value that is not an array, string, Map, Set, primitive or plain object; null / undefined after an object-pattern parameter.
+- **R2.14, rest parameters and spread arguments (ADLC B3, #27; `b3_rest_params`).** `...name` (a plain identifier) last in a function, method,
+  constructor, static method or arrow is a fresh mutable array. `f(a, ...xs, b)` iterates `xs` through the iterator protocol (array, string by
+  code point, Map entries, Set, generator call) for compiled functions, methods, `new C(...)` of a compiled class and `Math.max` / `Math.min`;
+  a non-iterable raises Node's TypeError. Refused: a rest pattern (`...[a, b]`), a spread into any other builtin. Run-time refusals: more than 100000
+  spread items; a nullish operand whose source V8 prints in a form the subset does not model.
+- **R2.15, `switch` case bodies (ADLC B3, #27; `b3_switch_block`).** A clause may be a single `{ ... }` block ending in `break`, `continue`, a return or a throw
+  (its `let` / `const` are scoped to the block); the last clause may end without `break`. Still refused: a non-last clause that falls through, a `default`
+  that is not last, a `break` that does not end its clause, labelled break / continue, a brace-less `let` / `const` under one case that another
+  clause mentions.
+- **R2.16, the comma operator (ADLC B3, #27; `b3_comma`).** Accepted in a value, as an expression statement and in a C-style `for` update; operands run left
+  to right and the last is the value. Refused: a comma expression as a callee (`(0, o.m)()`), a `for` init other than a `let` declaration, a non-update
+  operand in a `for` update, an `x++` operand where `x` is named elsewhere in the statement.
+- **R2.17, `do S while (c)` (ADLC B3, #27; `b3_do_while`).** The body runs once before the test; a `continue` in the body runs the test; closures in the body follow
+  the loop-closure rules (R2.9). Refused: a labelled `do-while`, a test that needs hoisted statements. No run-time refusal.
+- **R2.18, an Error subclass constructor with statements before `super(...)` (ADLC B3, #27; `b3_error_prologue`).** The statements may compute `super`'s arguments from locals or
+  throw (no instance is made); they run before the class fields, which run right after `super` returns. A prologue that names `this`, `super`, `new.target`
+  or `return` is refused, as is a conditional, nested, second or expression `super`, and a prologue in a class with `[[python_args]]`. No run-time refusal.
+- **R2.19, `new WeakMap()` / `new WeakSet()` (ADLC B3, #27; `b3_weak`).** No constructor arguments; `get` / `set` / `has` / `delete` and `add` / `has` / `delete` by identity;
+  a primitive key throws V8's TypeError; `has` / `get` / `delete` of a primitive answer false / `undefined` / false; `typeof` is `"object"`, `JSON.stringify` is `{}`.
+  Refused: construction from an iterable, `instanceof WeakMap` / `WeakSet`, `console.log` of one. Run-time refusals: iteration, `clear`, unknown members. See
+  *Known limits* for what Node answers and this subset refuses.
+- **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
+  zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
+  `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an
+  out-of-range date-time is NaN. Refused at compile time: any other `Math` or `Date` member. Run-time refusals: `Date.parse` of a non-string, of a non-ISO string
+  (V8's fallback formats), of a date-time with no `Z` or offset (Node reads local time). See *Known limits*.
+- **R2.21, `s.localeCompare(t)` (ADLC B3, #27; `b3_locale_compare`).** Exactly one argument, compared by the ASCII part of ICU's root collation and answering -1, 0 or 1: letters ignore
+  case, digits sort before letters, punctuation and symbols sort before digits in ICU's order, control characters U+0000-0008, U+000E-001F and U+007F are ignored, and only
+  when the strings are equal at that level does a lower-case letter sort before the upper-case one. A non-string argument is compared as its string. Run-time refusal: a
+  non-ASCII character in either operand. A locales or options argument and a call with no argument are refused at compile time. See *Known limits* for the locale limit.
+- **R2.22, `structuredClone(v)` / `globalThis.structuredClone(v)` (ADLC B3, #27; `b3_structured_clone`).** One argument: a deep copy of primitives, plain objects, arrays (holes kept), Maps and
+  Sets, each source container copied once so cycles and shared references keep their shape; the copy is not frozen. Refused at compile time: an options argument, any other use
+  of `globalThis`, `structuredClone` read as a value. Run-time refusals (not catchable by `try` / `catch`): a class instance, a function, a WeakMap / WeakSet or any other value;
+  nesting deeper than 1000 levels. See *Known limits*.
+- **R2.23, re-exports (ADLC B3, #27; `b3_reexport_default`).** `export { a }`, `export { a as b }`, `export { default as X }`, `export { default }`, `export { x as default }` from a compiled module of the call re-export
+  the target's binding; `import { X } from './index'` and `import D from './index'` resolve through it (chains and cycles included); a re-exported class keeps its identity (`instanceof`,
+  `new`, static calls, `extends`). An explicit re-export beats `export *`; `export *` skips `default`; a name two `export *` provide from different bindings is exported by neither.
+  Still refused: a re-export of a name the target does not export (a `let` binding included), an exported name the module already exports, two re-exports lowering to one Python name,
+  `export * as ns`, an import attribute, a source that is no compiled module. No run-time refusal.
+- **R2.24, a method whose comments name `this` / `super` / `arguments` / `new.target` (ADLC B3, #27; `b3_method_comment`).** The R2.7 check ignores comments, so such a comment does not refuse the method. It still reads
+  string and template text, so a method whose string literal spells one of those words stays refused (conservative).
+
+Also added by the B3 closure work (not R2 rows): `m.forEach(cb)` on a `Map` / `Set` receiver calls `cb(value, key, m)` / `cb(value, value, s)` in insertion order over a snapshot (entries added during the loop are not visited,
+one deleted before it is reached is still visited); `a.length = n` on a list truncates in place for a non-negative integer `n` not above `len(a)` (a larger `n`, or a non-integer, is refused at run time).
+
 ## Refused (not exhaustive: anything unlisted above is refused)
 
 Generator methods and arrows, `yield*`, a `yield` used as a value or inside a `try`, a generator
 call anywhere but a for-of's iterable or an array spread (J89-4a lowers the rest), the async
 forms *Async functions* refuses (J103-C1 lowers the rest), `this` outside a class body,
 labelled statements / `break label` / `continue label`, any builtin or method not in the tables
-above (`Object.create`, `Math.round`, `Math.log`, `Math.pow`, `s.trimEnd()`,
+above (`Object.create`, `Math.log`, `Math.pow`, `s.trimEnd()`,
 `Uint8Array.from`, `s.shift()`, ...; J89-2: `Math.log`, `Math.log1p` and `Math.pow` stay refused because
 V8's last bit is not a function of the input across platforms, so a port of CPython's arithmetic
 calls `pysem`'s adapters instead), `var`, nested `function` declarations, function expressions, an arrow inside a loop, an
 arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback that is neither an
 inline arrow nor a module function or adapter named directly,
-destructuring with defaults (other than in an object pattern's declaration, ADLC B3), rest elements, nesting or computed keys, rest parameters, an optional
-call (J87-3; ADLC B3 accepts the other optional chains), loose equality `==` other than against
+destructuring with defaults (other than in an object pattern's declaration, ADLC B3), rest elements and nesting (ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), loose equality `==` other than against
 `null`/`undefined`, `**` other than of two integer literals with an exact result (J87-3), `void`, `delete`, unary `+`, `++`/`--` of anything but
 a local name, or used as a value other than as the Expressions table allows (ADLC B3, #27), typed arrays (`Float64Array`, `DataView`), compound assignment
 other than `+=` `-=` `*=` on a local, `this.x` or a property of a local (J88-2), assignment inside an expression (other than a chain of `=`
 between locals), assignment to a module-level name other than a module `let` from a module
-function (J89-2), a module-level `let` without an initializer, the comma operator, `switch` fallthrough between non-empty cases, a
-`break` that does not end its case, a `default` that is not the last case, `do-while`, a C-style
+function (J89-2), a module-level `let` without an initializer, the comma operator outside the forms the *ADLC B3* section lists, `switch` fallthrough between non-empty cases, a
+`break` that does not end its case, a `default` that is not the last case, a labelled `do-while` (ADLC B3, #27, accepts the rest), a C-style
 `for` whose init is not a `let` declaration or whose update is not an assignment (J87-3; J89-4a
 lowers a `continue`), `for-in`, `for await`, a write to a regex's `lastIndex` (J89-4a: the subset
 models none),
-computed or integer-like object keys, getters/setters and methods in object literals, tagged
+computed or integer-like object keys, getters/setters and object-literal methods that name `this`, `super` or `arguments` (ADLC B3, #27, accepts the others), tagged
 templates, non-finite number literals, regex flags other than `g` and `i` (J103-U6: `i` only on a
 pattern whose every literal is ASCII, `re.ASCII` with `(?i)`; a character past U+007F, or an
 `\x` / `\u` escape naming one, under `i` is refused: `regex flag i on a pattern that is not all
@@ -1567,7 +1680,7 @@ regexes `re` cannot compile (a
 repeat count above 65535, groups nested deeper than 64), `new RegExp` of anything but a
 template literal whose substitutions are whole `{n}` repeat counts, the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
-renamed re-exports (J103-U6 lowers a renamed import, `import { a as b }`, to
+renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
 `from .m import a as b`, `b` in Python spelling, a class keeping its own), `s.matchAll(re)` anywhere
 but a for-of's iterable or an array spread (J103-U6), a block binding that shadows an enclosing one, a local that
 shadows a module-level name, and any global identifier other than `undefined`, `Infinity`,
@@ -1650,7 +1763,7 @@ non-ASCII string; `.replace` with a `$` in the replacement or a function; `.test
 `g` regex; a `new RegExp` repeat count that is not an integer in
 0..65535; reading an `Object.prototype` name (`constructor`, `toString`, ...) that a plain
 object or instance does not own (JS answers with an inherited function); assigning
-`__proto__`; `Object.freeze` of anything but a class instance; `throw` of a value that is not an
+`__proto__`; `Object.freeze` of a Map, Set or function (ADLC B3, #27: a plain object, an array, a class instance and a primitive are accepted); `throw` of a value that is not an
 Error; a method on a receiver of the wrong type (`crabpot: .<method>() on <type> is outside the
 subset`); a computed key that names a method of the receiver's JS type (`xs[k]` with `k` equal
 to `'push'`, a class method on an instance: `crabpot: reading the method '<k>' as a value is outside
@@ -1672,3 +1785,15 @@ The following differences are accepted limitations for 0.1.0, not completed pari
 - J89-3: a Float64Array longer than 2^26 elements is refused at run time (Node allocates one of
   10^10 lazily; Python would build the list).
 - `JSON.stringify` on a cyclic structure raises `RecursionError` (JS raises `TypeError`).
+
+### ADLC B3 (#27): where Node answers and this subset refuses
+
+Each item below is a case the compiler or the runtime refuses although Node gives an answer (a refusal, never a different answer). They are limits of the subset, found while measuring the ex-workflow closure; the closure itself reaches none of them (`docs/adlc/b3-coverage.md`).
+
+- **WeakMap / WeakSet read as ordinary objects.** `String(wm)`, a template literal or `+ ""` of one (Node: `[object WeakMap]`), `.size`, `.length` or any other property read (Node: `undefined`), `Object.keys` / `Object.entries` / spread of one (Node: `[]`) raise a run-time `TypeError` ("reading ... of a _JsWeakMap ... is outside the subset"), not catchable by `try` / `catch`. The refusal text names a runtime class.
+- **`Date.parse` forms.** Run-time refusal where Node answers: an offset without a colon (`+0530`), lower-case `z` or `t`, a space instead of `T`, `Z` on a date-only string, more than 9 fraction digits, leading or trailing whitespace, a year of 5 or 2 digits (`10000-01-01`, `99-01-01`, `-0001-01-01`), `""` and `"hello"` (Node: `NaN`), and a non-string argument (Node coerces it). A date-time with no `Z` or offset is refused because Node reads local time.
+- **Date-only strings with a field out of range.** A date-only string such as `2026-13-01` is refused at run time where Node answers `NaN` (for some years Node answers a number through its legacy parser, and in a time-zone-dependent way). Date-time strings out of range answer `NaN`, as Node does.
+- **`localeCompare` and the default locale.** The compiled `localeCompare` is ICU's root collation restricted to ASCII. The parity reference is Node 26.13.0 with an `en-US` / root default locale (the host's `LANG=en_US.UTF-8`). Node answers by its process locale, so under `th` (which ignores punctuation), `cs` or `da` the ASCII order differs and the compiled program does not follow it. A non-ASCII operand is refused at run time; a locales or options argument is refused at compile time. This was an owner-visible ruling of B3-T21 and is unverified for any locale other than `en-US`.
+- **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
+- **`structuredClone` nesting deeper than 1000 levels.** Past 1000 levels (the root is level 1) the clone raises `crabpot: structuredClone nesting deeper than 1000 levels is outside the subset`. Node 26.13.0 answered 2000 levels of plain object / array nesting and threw `RangeError` at 5000 in the probe of B3-T22F1; its limit depends on the stack size.
+- **The `__proto__` key.** Assigning `__proto__` (`o["__proto__"] = v`) is refused at run time, where Node answers.

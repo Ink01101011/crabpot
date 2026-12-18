@@ -563,9 +563,12 @@ the same sources on Node 26.13.0 (extensions added for Node's loader),
 prints the same line for numbers with NaN and -0, strings, mixed types
 (null, undefined, booleans, arrays, objects), a custom comparator,
 stability, an empty array, nested values, and the non-array error.
-This is one sort and its closure; B3 stays NO-GO until the full
-dependency closure ex-workflow uses compiles with Node/Python parity
-(next: measure that closure: other sorts, `keySelector`, overloads).
+This is one sort and its closure. Status of B3 (#27) at the time of
+this edit: the full pinned closure is recorded in
+[`docs/adlc/b3-coverage.md`](../adlc/b3-coverage.md): the commands, the
+pins, the observed counts and the Node/Python parity result are there.
+That record is evidence, not a verdict: whether B3 is GO is decided by
+the B3-REV review, not by this document.
 
 Contribution checks: fmt, clippy, full Cargo suite (256 passed, 0
 failed), `npm run check:quick` and the portable probe passed on Python
