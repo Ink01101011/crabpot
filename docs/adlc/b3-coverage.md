@@ -2,7 +2,7 @@
 
 Scope: the pinned ex-workflow pure core (`src/core` and `src/common`) and what it reaches in ex-flow and exsorted, compiled by crabpot in one call and compared with Node 26.13.0. Spec: `docs/adlc/specs/B3-spec.md`. This is a record of evidence, not a verdict: whether B3 is GO is decided by the B3-REV review.
 
-Everything under "Observed" below was produced by re-running the commands at crabpot HEAD `fa2083d04d62693ffa8638cfc69025d3b3442f93` (the parent of the commit that adds this file) on branch `experimental/adlc`, with `target/debug/crabpot` built from that tree. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
+Everything under "Observed" below was produced by re-running the commands at crabpot HEAD `cfde2652dc7501de1a9215f4fc3f7b176634bdb5` (re-run for the B3-T26F1 fix round; the first record was taken at `fa2083d`, before B3-X6 changed the compiler and runtime) on branch `experimental/adlc`, with `target/debug/crabpot` built from that tree. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
 
 ## Pins
 
@@ -24,16 +24,16 @@ Inputs are staged with `git archive` at these commits, never from a working tree
 | output files | 68 = 67 modules + `_crabpot_runtime.py` |
 | barrel-skipped inputs | **16** (83 = 67 + 16), listed below |
 | `async` functions in the closure | 0 (`async_count`) |
-| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `630d7925c78c729001035ec8a6238556c6795063a17f0f8efac823b0e4aa256c` |
+| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `4079669d6a21d91fa7c59ebc9165a1f2442a2e3ff53ebb2299272166c7c72d7d` |
 | fail-closed (`refuse`: a loose-equality line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:50` (`unsupported loose equality other than == null`), output directory empty |
 | parity, Node 26.13.0 vs Python 3.15.2 | **61/61** scenarios matched, 0 mismatched |
 | Node output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` |
 | Python output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` (equal; the Python run is repeated under two hash seeds and must not differ) |
 | non-ASCII ids under `id-asc` | raise `TypeError: crabpot: localeCompare of text outside ASCII is outside the subset` (the pinned ruling) |
 | `python3.15 tests/adlc_b3_closure_script.py` | 14 tests, OK (about 24 s) |
-| cargo gates | see the commit's report, `.shiftwork/reports/B3-T26.md` |
+| cargo gates | fmt and clippy clean, 425 passed, 0 failed (see `.shiftwork/reports/B3-T26F1.md`) |
 
-Also reported by `evidence`: compiler sha256 `090e2f794796c6c3380cc20469ee4072fab9526e98f6d0f9b76f34c0f5531416` (a debug build on this host; it will differ on another), `runtime_py_sha256` `aaecffbb3e809761997aaf428b144941d6eb56611210e6128bd99028ebe550ae`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
+Also reported by `evidence`: compiler sha256 `25eb713c2be9201fa31cbec40da0e859af4a3131ffc065df145bcc2c590026b3` (a debug build on this host; it will differ on another), `runtime_py_sha256` `828ada91be5a929294f605b51febc4b45431569a080b86f74dcb8a58e310d572`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
 
 ## How to run it
 
@@ -42,12 +42,12 @@ Needs: the three local checkouts (each holding its pinned commit), Python 3.15 (
 ```
 export PATH=$HOME/.cargo/bin:$PATH CRABPOT_PYTHON=python3.15
 cargo build --locked            # target/debug/crabpot; then: git checkout Cargo.lock
-python3.15 scripts/adlc-b3-closure.py evidence \
+python3.15 scripts/adlc-b3-closure.py \
   --ex-workflow <ex-workflow checkout> --ex-flow <ex-flow checkout> --exsorted <exsorted checkout> \
-  --compiler target/debug/crabpot
-python3.15 scripts/adlc-b3-closure.py parity \
+  --compiler target/debug/crabpot evidence
+python3.15 scripts/adlc-b3-closure.py \
   --ex-workflow <ex-workflow checkout> --ex-flow <ex-flow checkout> --exsorted <exsorted checkout> \
-  --compiler target/debug/crabpot
+  --compiler target/debug/crabpot parity
 ```
 
 Each command prints one JSON object (`"result": "PASS"` for `evidence`, `"parity": "PASS"` for `parity`) and exits 0; on any failure it prints `FAIL: <reason>` on stderr and exits non-zero. `evidence` runs `compile`, `repro` and `refuse` itself; they can also be run alone (`compile`, `repro`, `refuse`). Add `--keep <fresh dir>` to keep the scratch output. The `parity` command compiles the driver `tests/fixtures/b3_closure/driver.ts` (its 61 scenarios are pinned by name in the script, so a weakened driver fails) with the closure, runs it under Node (through an ESM resolver hook that maps the bare package names) and under Python, and compares the two outputs line by line.

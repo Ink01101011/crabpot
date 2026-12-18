@@ -1545,8 +1545,9 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.5, a call of a function held in a property, `o.f(...)` (ADLC B3, #27; `b3_field_call`).** `f` is no builtin, class method or
   known JS method name. Checked at run time: a nullish receiver raises "Cannot read properties of undefined (reading 'f')", a
   non-function raises "<chain> is not a function" with V8's callee text; no `this` is passed; the receiver is read before the
-  arguments are evaluated. Refused at compile time: a callee chain that holds anything but identifiers, `this`, static or
-  computed (literal or identifier key) members and calls (V8 words the others differently); names of JS builtin methods the
+  arguments are evaluated. Refused at compile time: a callee chain that holds anything but identifiers, `this`, static members, computed
+  members (literal or identifier key) that are not the last link, and calls (V8 words the others differently); a computed last link
+  (`o["f"](1)`, `o[k](1)`) is refused (`unsupported call of a computed callee`) while `o[k].f(1)` is accepted; names of JS builtin methods the
   runtime lacks (`trimEnd`). Run-time refusal: calling a compiled class without `new`. `f(1)(2)` (a call of a call) stays refused.
 - **R2.6, optional call `f?.(a)`, `o.f?.(a)`, `o?.f?.(a)`, `o.f?.(a)?.x` (ADLC B3, #27; `b3_optional_call`).** The callee is read once;
   `null` / `undefined` short-circuits the whole chain without evaluating the arguments; a non-function throws
@@ -1556,7 +1557,7 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.7, object-literal method shorthand `{ name(p): T { ... } }` (ADLC B3, #27; `b3_object_method`).** Accepted when plain (not async, not
   a generator, no `this:` parameter) and its code names no `this`, `super`, `arguments` or `new.target`; it behaves as the property
   `name: (p) => { ... }` (callable, detached, listed by `Object.keys`, skipped by `JSON.stringify`, copied by spread, write-guarded
-  when frozen). Like an arrow value it is refused inside a loop and inside a callback lambda. Getters, setters, async and generator
+  when frozen). Inside a loop it follows R2.9 (a method that captures nothing, or only per-iteration `const` / `let` bindings, is accepted and answers as Node); inside a callback lambda it is refused. Getters, setters, async and generator
   methods stay refused. No run-time refusal.
 - **R2.8, computed property keys `{[expr]: v}` (ADLC B3, #27; `b3_computed_key`).** Keys and values are evaluated in source order; the key
   goes through ToPropertyKey at run time (a string as is, a number / boolean / `null` / `undefined` / BigInt as `String(key)`); a string literal
@@ -1564,13 +1565,13 @@ Where an earlier table above says "refused" for a form listed here, this section
   Run-time refusal: an object, array or Symbol key (`a computed property key that is not a primitive is outside the subset`).
 - **R2.9, a function defined inside a loop that captures per-iteration bindings (ADLC B3, #27; `b3_loop_closure`).** For an arrow or object
   method inside `for-of`, `for (;;)`, a C-style `for` or `while`, each loop-scoped `let` / `const` it reads is bound at definition time, so every
-  iteration keeps its own value; outer variables stay shared. Still refused: assigning a loop-scoped binding (X6: also when the
-  closure only writes it, with no read: `fs.push(() => { j = 3 })` is refused naming `j`, because a sibling closure of the same iteration would not see
-  the write), reading a
+  iteration keeps its own value; outer variables stay shared. Still refused at compile time: a closure that assigns a loop-scoped binding, whether or not it also reads it (`fs.push(() => { j = 3 })`, `j++`, `j += 3`,
+  a destructuring write; the refusal names the binding: `function defined inside a loop: it assigns `j`, declared in the loop`), because a sibling closure of the
+  same iteration would not see the write; reading a
   loop-scoped `let` the loop assigns after declaring it, reading a binding before its declaration completes, reading a
   `for (let ...;;)` head binding, reading a catch binding. No run-time refusal.
 - **R2.10, `++` / `--` and compound assignment on a property chain (ADLC B3, #27; `b3_prop_update`).** `chain.k++`, `--chain.k`, `chain.k op= v`
-  (`+`, `-`, `*`), as a statement or a value, where `chain` is a local or module name, `this`, or non-optional static members of those. The
+  (`+`, `-`, `*`) as a statement, and `++` / `--` as a statement or a value (`chain.k op= v` as a value, `const r = (a.b.n += 2)`, is refused: `unsupported assignment inside an expression`), where `chain` is a local or module name, `this`, or non-optional static members of those. The
   receiver is evaluated once; the property is read once, ToNumeric'd and written through the frozen-guarded put (a new key goes last);
   a getter-only accessor raises V8's TypeError. Still refused: computed or call receivers (`g().n++`), optional chains, `||=` / `&&=` /
   `??=` on a property, other compound operators. Run-time refusal: `++` / `--` of a BigInt.
@@ -1613,7 +1614,7 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
   zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
   `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an
-  out-of-range date-time is NaN. Refused at compile time: any other `Math` or `Date` member. Run-time refusals: `Date.parse` of a non-string, of a non-ISO string
+  out-of-range date-time is NaN. Refused at compile time: any `Math` or `Date` member not in the tables above (`Math.ceil` and `Math.log` are refused; `Date.now()`, `Math.floor` and `Math.max` are accepted by earlier tables). Run-time refusals: `Date.parse` of a non-string, of a non-ISO string
   (V8's fallback formats), of a date-time with no `Z` or offset (Node reads local time). See *Known limits*.
 - **R2.21, `s.localeCompare(t)` (ADLC B3, #27; `b3_locale_compare`).** Exactly one argument, compared by the ASCII part of ICU's root collation and answering -1, 0 or 1: letters ignore
   case, digits sort before letters, punctuation and symbols sort before digits in ICU's order, control characters U+0000-0008, U+000E-001F and U+007F are ignored, and only
@@ -1631,8 +1632,9 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.24, a method whose comments name `this` / `super` / `arguments` / `new.target` (ADLC B3, #27; `b3_method_comment`).** The R2.7 check ignores comments, so such a comment does not refuse the method. It still reads
   string and template text, so a method whose string literal spells one of those words stays refused (conservative).
 
-Also added by the B3 closure work (not R2 rows): `m.forEach(cb)` on a `Map` / `Set` receiver calls `cb(value, key, m)` / `cb(value, value, s)` in insertion order over the live table (X5, X6: an entry added during the loop is visited,
-one deleted before it is reached is not); `a.length = n` on a list truncates in place for a non-negative integer `n` not above `len(a)` (a larger `n`, or a non-integer, is refused at run time).
+Also added by the B3 closure work (not R2 rows): the table rows (*Expressions*) for `forEach` and `xs.length = n` are authoritative. In short: `m.forEach(cb)` on a `Map` / `Set` walks the table live as V8 does (an entry added during the walk is visited, one deleted before it is reached is not, one deleted and added again is visited again, `clear()` ends it), and so do `for...of` over a Map or Set and over its `keys()`, `values()` and `entries()` (`Set.entries()` yields `[item, item]`). `a.length = n` needs `n` to be a whole number in [0, 2^32 - 1], else `RangeError: Invalid array length` (as Node; a non-integer `n` such as 1.5 raises it); a longer length is exact on an array made by `new Array(n)` and refused at run time on any other.
+
+Iterators of a Map or Set (`m.keys()`, `m.values()`, `m.entries()`, `s.entries()`) can be destructured: `const [a, b] = m.keys()` steps the iterator lazily in V8's order (one step per name, holes included, `undefined` after the end), an iterator held in a variable is not closed, so a later destructuring or loop resumes where it stopped. Rest (`[a, ...r]`), nested and defaulted array patterns over them are refused at compile time. Other uses of the iterator object are refused at run time with a labelled `TypeError` where Node answers: `.length`, `[i]`, `String(it)`, `Object.keys(it)`, `structuredClone(it)`, JSON of it; `.concat` and `instanceof Object` are refused at compile time.
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 
@@ -1684,7 +1686,7 @@ template literal whose substitutions are whole `{n}` repeat counts, the class me
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
 `from .m import a as b`, `b` in Python spelling, a class keeping its own), `s.matchAll(re)` anywhere
-but a for-of's iterable or an array spread (J103-U6), a block binding that shadows an enclosing one, a local that
+but a for-of's iterable or an array spread (J103-U6), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
 shadows a module-level name, and any global identifier other than `undefined`, `Infinity`,
 `NaN` and the builtins in the tables above.
 
@@ -1796,8 +1798,8 @@ The following differences are accepted limitations for 0.1.0, not completed pari
 
 Each item below is a case the compiler or the runtime refuses although Node gives an answer (a refusal, never a different answer). They are limits of the subset, found while measuring the ex-workflow closure; the closure itself reaches none of them (`docs/adlc/b3-coverage.md`).
 
-- **WeakMap / WeakSet read as ordinary objects.** `String(wm)`, a template literal or `+ ""` of one (Node: `[object WeakMap]`), `.size`, `.length` or any other property read (Node: `undefined`), `Object.keys` / `Object.entries` / spread of one (Node: `[]`) raise a run-time `TypeError` ("reading ... of a _JsWeakMap ... is outside the subset"), not catchable by `try` / `catch`. The refusal text names a runtime class.
-- **`Date.parse` forms.** Run-time refusal where Node answers: an offset without a colon (`+0530`), lower-case `z` or `t`, a space instead of `T`, `Z` on a date-only string, more than 9 fraction digits, leading or trailing whitespace, a year of 5 or 2 digits (`10000-01-01`, `99-01-01`, `-0001-01-01`), `""` and `"hello"` (Node: `NaN`), and a non-string argument (Node coerces it). A date-time with no `Z` or offset is refused because Node reads local time.
+- **WeakMap / WeakSet read as ordinary objects.** `String(wm)`, a template literal or `+ ""` of one (Node: `[object WeakMap]`), `.size`, `.length` or any other property read (Node: `undefined`), `Object.keys` / `Object.entries` / spread of one (Node: `[]`) raise a run-time `TypeError`, not catchable by `try` / `catch`: a property read says `reading 'size' of a _JsWeakMap ... is outside the subset`, `String(wm)`, a template and `+ ""` say `String() of _JsWeakMap is outside the subset`, `Object.keys` says `the keys of _JsWeakSet are outside the subset`. The refusal texts name a runtime class.
+- **`Date.parse` forms.** Run-time refusal where Node answers: an offset without a colon (`+0530`), lower-case `z` or `t`, a space instead of `T`, `Z` on a date-only string, more than 9 fraction digits, leading or trailing whitespace, a year of 5 or 2 digits (`10000-01-01`, `99-01-01`), a signed 4-digit year (`-0001-01-01`), `""` and `"hello"` (Node: `NaN`), and a non-string argument (Node coerces it). A date-time with no `Z` or offset is refused because Node reads local time.
 - **Date-only strings with a field out of range.** A date-only string such as `2026-13-01` is refused at run time where Node answers `NaN` (for some years Node answers a number through its legacy parser, and in a time-zone-dependent way). Date-time strings out of range answer `NaN`, as Node does.
 - **`localeCompare` and the default locale.** The compiled `localeCompare` is ICU's root collation restricted to ASCII. The parity reference is Node 26.13.0 with an `en-US` / root default locale (the host's `LANG=en_US.UTF-8`). Node answers by its process locale, so under `th` (which ignores punctuation), `cs` or `da` the ASCII order differs and the compiled program does not follow it. A non-ASCII operand is refused at run time; a locales or options argument is refused at compile time. This was an owner-visible ruling of B3-T21 and is unverified for any locale other than `en-US`.
 - **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
