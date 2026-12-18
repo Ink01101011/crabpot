@@ -633,7 +633,7 @@ seeded inputs, malformed ones included.
 | `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
-decorators, `abstract`, `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
+decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `abstract`, `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
 class declared above extending one), in a class that extends `Error` a constructor whose first
 statement is not `super(...)`, a second or nested `super(...)`, `this` in `super`'s arguments and a
 `return` of a value (J103-U4: a constructor that opens with `super(...)` is accepted; any `super`

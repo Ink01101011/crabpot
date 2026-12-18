@@ -13041,6 +13041,9 @@ impl<'s> Lowerer<'s> {
     /// initialised in declaration order at the start of `__init__` (after the base's, as JS does
     /// for a derived class), then the constructor body runs.
     fn class_decl(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
+        if self.refuse_decorators(c) {
+            return;
+        }
         let start = out.len();
         self.class_decl_body(c, out);
         let lines = out.split_off(start);
@@ -13056,6 +13059,39 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push(format!("_js_class_doc({py}, {})", py_str(doc)));
         }
+    }
+
+    /// ADLC B3 (#27), X6: every decorator of a class, in any position (the class, a method, a
+    /// getter or setter, a field, an `accessor`, a method or constructor parameter), is refused
+    /// before anything of the class is lowered, naming it (`@d`, `@d.e(1)`): none could run.
+    /// Answers whether one was found.
+    fn refuse_decorators(&mut self, c: &Class<'_>) -> bool {
+        let mut found: Vec<Span> = c.decorators.iter().map(|d| d.span).collect();
+        for element in &c.body.body {
+            match element {
+                ClassElement::MethodDefinition(m) => {
+                    found.extend(m.decorators.iter().map(|d| d.span));
+                    for param in &m.value.params.items {
+                        found.extend(param.decorators.iter().map(|d| d.span));
+                    }
+                }
+                ClassElement::PropertyDefinition(p) => {
+                    found.extend(p.decorators.iter().map(|d| d.span));
+                }
+                ClassElement::AccessorProperty(p) => {
+                    found.extend(p.decorators.iter().map(|d| d.span));
+                }
+                ClassElement::StaticBlock(_) | ClassElement::TSIndexSignature(_) => {}
+            }
+        }
+        for span in &found {
+            let name = self.text(*span).trim().to_string();
+            self.refuse(
+                *span,
+                format!("decorator {name} (decorators are outside the subset)"),
+            );
+        }
+        !found.is_empty()
     }
 
     fn class_decl_body(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
