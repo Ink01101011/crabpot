@@ -13951,6 +13951,34 @@ impl<'s> Lowerer<'s> {
                 ..Py::atom(tmp)
             }
         };
+        // ADLC B3 (#27), R2.15: a `let`/`const` written directly under a case (no braces) is bound
+        // for the whole switch body, uninitialized (a ReferenceError to read) until its case runs;
+        // Python would raise `UnboundLocalError`. One that another clause mentions is refused; one
+        // only its own clause mentions cannot be observed, so it lowers as a plain local.
+        for (at, case) in sw.cases.iter().enumerate() {
+            for stmt in &case.consequent {
+                let Statement::VariableDeclaration(v) = stmt else {
+                    continue;
+                };
+                if v.kind == VariableDeclarationKind::Var {
+                    continue;
+                }
+                let mut names = Vec::new();
+                for d in &v.declarations {
+                    binding_names(&d.id, &mut names);
+                }
+                let shared = names.iter().any(|name| {
+                    sw.cases
+                        .iter()
+                        .enumerate()
+                        .any(|(other, c)| other != at && word_count(self.text(c.span), name) > 0)
+                });
+                if shared {
+                    self.refuse(v.span, "declaration shared by the clauses of a switch");
+                    return;
+                }
+            }
+        }
         let mut pending: Vec<&Expression<'_>> = Vec::new();
         let mut first = true;
         let count = sw.cases.len();
@@ -13965,10 +13993,10 @@ impl<'s> Lowerer<'s> {
                 }
                 if first {
                     // A switch with only a default: its body runs unconditionally.
-                    self.case_body(&case.consequent, case.span, indent, out);
+                    self.case_body(&case.consequent, case.span, true, indent, out);
                 } else {
                     out.push(format!("{p}else:"));
-                    self.case_body(&case.consequent, case.span, indent + 1, out);
+                    self.case_body(&case.consequent, case.span, true, indent + 1, out);
                 }
                 return;
             };
@@ -13990,20 +14018,47 @@ impl<'s> Lowerer<'s> {
             let keyword = if first { "if" } else { "elif" };
             first = false;
             out.push(format!("{p}{keyword} {}:", tests.join(" or ")));
-            self.case_body(&case.consequent, case.span, indent + 1, out);
+            self.case_body(
+                &case.consequent,
+                case.span,
+                index + 1 == count,
+                indent + 1,
+                out,
+            );
         }
     }
 
+    /// One case's body. ADLC B3 (#27), R2.15: it ends in an unlabelled `break` (dropped) or an
+    /// exit; or is one block statement whose own statements do (lowered in the block's scope, the
+    /// trailing `break` dropped); or is the `last` clause, which running off the end leaves the
+    /// switch as `break` does. A non-last clause that falls through stays refused.
     fn case_body(
         &mut self,
         body: &[Statement<'_>],
         span: Span,
+        last: bool,
         indent: usize,
         out: &mut Vec<String>,
     ) {
         let statements = match body.last() {
             Some(Statement::BreakStatement(b)) if b.label.is_none() => &body[..body.len() - 1],
-            _ if ends_in_exit(body) => body,
+            // An unlabelled `continue` leaves the case for the enclosing loop's next turn.
+            Some(Statement::ContinueStatement(c)) if c.label.is_none() => body,
+            Some(Statement::BlockStatement(b)) if body.len() == 1 && block_leaves_case(&b.body) => {
+                self.breaks.push(BreakTarget::Switch);
+                let start = out.len();
+                let inner = match b.body.last() {
+                    Some(Statement::BreakStatement(_)) => &b.body[..b.body.len() - 1],
+                    _ => &b.body[..],
+                };
+                self.block(inner, indent, out);
+                if out.len() == start {
+                    out.push(format!("{}pass", pad(indent)));
+                }
+                self.breaks.pop();
+                return;
+            }
+            _ if last || ends_in_exit(body) => body,
             _ => {
                 self.refuse(span, "switch case that falls through");
                 return;
@@ -16048,6 +16103,13 @@ fn super_forwards(opening: &[Statement<'_>], params: &FormalParameters<'_>) -> b
         p.initializer.is_none()
             && matches!(a.as_expression().map(strip), Some(Expression::Identifier(id)) if id.name == name.name)
     })
+}
+
+/// A block that is a whole case body: it ends in an unlabelled `break` or in an exit.
+fn block_leaves_case(stmts: &[Statement<'_>]) -> bool {
+    matches!(stmts.last(), Some(Statement::BreakStatement(b)) if b.label.is_none())
+        || matches!(stmts.last(), Some(Statement::ContinueStatement(c)) if c.label.is_none())
+        || ends_in_exit(stmts)
 }
 
 fn ends_in_exit(stmts: &[Statement<'_>]) -> bool {
