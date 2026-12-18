@@ -2848,21 +2848,27 @@ def _js_dispatch(receiver, name, builtin, *args):
     return builtin(receiver, *args)
 
 
-def _js_call_member(receiver, key, text, *args):
-    """ADLC B3 (#27): `receiver.key(...args)` where `key` is neither a builtin method nor a method
-    a compiled class declares: the property's value (a plain object's own key, a class
-    instance's field), called with the arguments. No `this` is passed: the subset has no
-    function that reads one (object methods using `this` are refused). A nullish receiver is
-    Node's TypeError for the read; a value that is not a function is Node's `<text> is not a
-    function`; a compiled class called without `new` is outside the subset."""
+def _js_call_member(receiver, key, text):
+    """ADLC B3 (#27): the function of `receiver.key(...)` where `key` is neither a builtin method
+    nor a method a compiled class declares: the property's value (a plain object's own key, a
+    class instance's field), which the caller then calls with the arguments. The receiver is read
+    first, so a nullish one is Node's TypeError for the read before any argument runs; a value
+    that is not a function answers a callable that raises Node's `<text> is not a function` once
+    the arguments are evaluated. No `this` is passed: the subset has no function that reads one
+    (object methods using `this` are refused). A compiled class called without `new` is outside
+    the subset."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     fn = _js_get(receiver, key)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
-        raise _JsTypeError(f"{text} is not a function")
-    return fn(*args)
+
+        def not_callable(*_args):
+            raise _JsTypeError(f"{text} is not a function")
+
+        return not_callable
+    return fn
 
 
 # ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
