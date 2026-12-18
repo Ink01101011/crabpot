@@ -3456,6 +3456,37 @@ def _js_destructure_guard(value, text, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
 
 
+def _js_destructure_param_guard(value, key):
+    """ADLC B3 (#27), R2.13: a parameter `{ key, ... }` given `null` / `undefined`: V8's TypeError,
+    worded with the value (`undefined`, `object null`) and the first property `key` (None: none)."""
+    if value is None or value is _JS_UNDEFINED:
+        what = "undefined" if value is _JS_UNDEFINED else "object null"
+        was = _js_str(value)
+        if key is None:
+            raise _JsTypeError(f"Cannot destructure '{what}' as it is {was}.")
+        raise _JsTypeError(f"Cannot destructure property '{key}' of '{what}' as it is {was}.")
+
+
+def _js_destructure_param(value, count, after_object):
+    """ADLC B3 (#27), R2.13: the first `count` items a parameter `[a, b]` reads: `_js_destructure`
+    for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
+    object; a run-time refusal for any other value and for `null` / `undefined` after an object
+    pattern parameter, where V8 words it as a property read."""
+    if isinstance(value, (list, str, _JsMap, _JsSet)):
+        return _js_destructure(value, count)
+    tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
+    if value is None or value is _JS_UNDEFINED:
+        if not after_object:
+            raise _JsTypeError(("undefined" if value is _JS_UNDEFINED else "object null") + tail)
+    elif isinstance(value, bool):
+        raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
+    elif isinstance(value, (int, float)):
+        raise _JsTypeError(f"number {_js_str(value)}{tail}")
+    elif type(value) is dict:
+        raise _JsTypeError("object" + tail)
+    raise TypeError("crabpot: destructuring this array parameter value is outside the subset")
+
+
 def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`

@@ -32,6 +32,14 @@ const MUL: u8 = 12;
 const UNARY: u8 = 13;
 const ATOM: u8 = 16;
 
+/// ADLC B3 (#27), R2.13: what a destructuring pattern unpacks: a declaration's initializer, or a
+/// parameter's positional temporary (`true`: an object pattern parameter comes before it).
+#[derive(Clone, Copy)]
+enum PatternSource<'a, 'b> {
+    Init(Option<&'a Expression<'b>>),
+    Param(&'a str, bool),
+}
+
 /// A lowered expression and what is statically known about its value.
 #[derive(Clone, Default)]
 struct Py {
@@ -3085,7 +3093,7 @@ impl<'s> Lowerer<'s> {
             }
         };
         let names = self.params(params);
-        let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+        let mut locals = self.param_locals(params, &names);
         if let Some(statements) = statements {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
@@ -3135,7 +3143,7 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             out.push(format!("        return {typed}({})", bare.join(", ")));
         }
-        self.param_defaults(params, 1, out);
+        self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
         match (source, statements) {
             (_, Some(statements)) => {
@@ -3255,19 +3263,165 @@ impl<'s> Lowerer<'s> {
     fn param_defaults(
         &mut self,
         params: &FormalParameters<'_>,
+        names: &[(String, String)],
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        for p in &params.items {
-            let (Some(init), BindingPattern::BindingIdentifier(id)) = (&p.initializer, &p.pattern)
-            else {
-                continue;
-            };
-            let name = py_name(id.name.as_str(), false, false);
-            let value = self.expr(init);
-            out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
-            out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
+        for (i, p) in params.items.iter().enumerate() {
+            match &p.pattern {
+                BindingPattern::BindingIdentifier(id) => {
+                    let Some(init) = &p.initializer else {
+                        continue;
+                    };
+                    // ADLC B3 (#27), R2.13: beside a pattern parameter, a default is held to the
+                    // same scope rules (`param_default_hazard`).
+                    if params.items.iter().any(|q| {
+                        matches!(
+                            q.pattern,
+                            BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                        )
+                    }) && let Some(span) = self.param_default_hazard(params, i)
+                    {
+                        self.refuse(
+                            span,
+                            "parameter default that reads a later binding or a body local",
+                        );
+                        continue;
+                    }
+                    let name = py_name(id.name.as_str(), false, false);
+                    let value = self.expr(init);
+                    out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
+                    out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
+                }
+                pattern => {
+                    // ADLC B3 (#27), R2.13: params bind left to right, each default evaluated at
+                    // call time, only for `undefined`; then the pattern unpacks the temporary.
+                    let Some((_, spelled)) = names.get(i) else {
+                        continue;
+                    };
+                    let temp = spelled.split('=').next().unwrap_or(spelled).to_string();
+                    if let Some(span) = self.param_default_hazard(params, i) {
+                        self.refuse(
+                            span,
+                            "parameter default that reads a later binding or a body local",
+                        );
+                        continue;
+                    }
+                    if let Some(init) = &p.initializer {
+                        let value = self.expr(init);
+                        out.push(format!("{}if {temp} is _JS_UNDEFINED:", pad(indent)));
+                        out.push(format!("{}{temp} = {}", pad(indent + 1), value.code));
+                    }
+                    match pattern {
+                        BindingPattern::ObjectPattern(o) => {
+                            self.object_pattern_decl(
+                                o,
+                                PatternSource::Param(&temp, false),
+                                p.span,
+                                indent,
+                                out,
+                            );
+                        }
+                        BindingPattern::ArrayPattern(a) => {
+                            // V8 words a nullish array parameter differently after an object
+                            // pattern one: not modelled, so a run-time refusal there.
+                            let after_object = params.items[..i]
+                                .iter()
+                                .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_)));
+                            self.array_pattern_decl(
+                                a,
+                                PatternSource::Param(&temp, after_object),
+                                p.span,
+                                indent,
+                                out,
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            }
         }
+    }
+
+    /// ADLC B3 (#27), R2.13: the span of a default of pattern parameter `at` that JS reads in
+    /// parameter scope but Python would read as another local: a binding a later parameter (or a
+    /// later property of the same pattern) makes (a ReferenceError in JS), or a body local (the
+    /// outer name in JS).
+    fn param_default_hazard(&self, params: &FormalParameters<'_>, at: usize) -> Option<Span> {
+        let mut bound: Vec<Vec<String>> = Vec::new();
+        for p in &params.items {
+            let mut names = Vec::new();
+            binding_names(&p.pattern, &mut names);
+            bound.push(names);
+        }
+        let mut param_names: HashSet<&str> = HashSet::new();
+        for names in &bound {
+            param_names.extend(names.iter().map(String::as_str));
+        }
+        let body_only: Vec<&String> = self
+            .scopes
+            .last()
+            .into_iter()
+            .flatten()
+            .filter(|n| !param_names.contains(n.as_str()))
+            .collect();
+        let p = &params.items[at];
+        let check = |default: &Expression<'_>, later: Vec<&String>| -> Option<Span> {
+            let text = self.text(default.span());
+            let reads = |n: &String| word_count(text, n) > 0;
+            (later.into_iter().any(reads) || body_only.iter().copied().any(reads))
+                .then(|| default.span())
+        };
+        let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
+        if let Some(init) = &p.initializer {
+            let own: Vec<&String> = bound[at].iter().chain(after.iter().copied()).collect();
+            if let Some(span) = check(init, own) {
+                return Some(span);
+            }
+        }
+        if let BindingPattern::ObjectPattern(o) = &p.pattern {
+            for (k, property) in o.properties.iter().enumerate() {
+                let BindingPattern::AssignmentPattern(d) = &property.value else {
+                    continue;
+                };
+                let mut later: Vec<String> = Vec::new();
+                for rest in &o.properties[k..] {
+                    binding_names(&rest.value, &mut later);
+                }
+                if let Some(rest) = &o.rest {
+                    binding_names(&rest.argument, &mut later);
+                }
+                let later: Vec<&String> = later.iter().chain(after.iter().copied()).collect();
+                if let Some(span) = check(&d.right, later) {
+                    return Some(span);
+                }
+            }
+        }
+        None
+    }
+
+    /// ADLC B3 (#27), R2.13: the locals of a parameter list: the named parameters and every name a
+    /// pattern parameter binds.
+    fn param_locals(
+        &mut self,
+        params: &FormalParameters<'_>,
+        names: &[(String, String)],
+    ) -> HashSet<String> {
+        let mut locals: HashSet<String> = names
+            .iter()
+            .filter(|(src, _)| !src.is_empty())
+            .map(|(src, _)| src.clone())
+            .collect();
+        for p in &params.items {
+            if matches!(
+                p.pattern,
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+            ) {
+                let mut stack = vec![locals.clone()];
+                self.declare_pattern(&p.pattern, &mut stack, &mut locals);
+            }
+        }
+        locals
     }
 
     /// Parameter list: `(source name, python spelling)`. An optional parameter defaults to
@@ -3276,7 +3430,23 @@ impl<'s> Lowerer<'s> {
         let mut names = Vec::new();
         for p in &params.items {
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
-                self.refuse(p.span, "destructuring parameter");
+                // ADLC B3 (#27), R2.13: an object or array pattern is a positional temporary the
+                // body's first lines unpack (`param_defaults`), a default (`= {}`) applied to it
+                // first. Any other form stays refused.
+                if !matches!(
+                    p.pattern,
+                    BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_)
+                ) {
+                    self.refuse(p.span, "destructuring parameter");
+                }
+                let temp = format!("_js_arg{}", self.tmp);
+                self.tmp += 1;
+                let spelled = if p.initializer.is_some() {
+                    format!("{temp}=_JS_UNDEFINED")
+                } else {
+                    temp
+                };
+                names.push((String::new(), spelled));
                 continue;
             };
             let py = py_name(id.name.as_str(), false, false);
@@ -5952,11 +6122,23 @@ impl<'s> Lowerer<'s> {
             let id = match &d.id {
                 BindingPattern::BindingIdentifier(id) => id,
                 BindingPattern::ArrayPattern(a) => {
-                    self.array_pattern_decl(a, d.init.as_ref(), d.span, indent, out);
+                    self.array_pattern_decl(
+                        a,
+                        PatternSource::Init(d.init.as_ref()),
+                        d.span,
+                        indent,
+                        out,
+                    );
                     continue;
                 }
                 BindingPattern::ObjectPattern(o) => {
-                    self.object_pattern_decl(o, d.init.as_ref(), d.span, indent, out);
+                    self.object_pattern_decl(
+                        o,
+                        PatternSource::Init(d.init.as_ref()),
+                        d.span,
+                        indent,
+                        out,
+                    );
                     continue;
                 }
                 _ => {
@@ -8751,6 +8933,17 @@ impl<'s> Lowerer<'s> {
         };
         if a.params.rest.is_some() {
             return self.refuse(a.span, "rest parameter");
+        }
+        // ADLC B3 (#27), R2.13: an object pattern parameter is unpacked by statements, so the
+        // arrow is the nested `def` an arrow used as a value is (a lambda has no statements).
+        if a.params
+            .items
+            .iter()
+            .any(|p| matches!(p.pattern, BindingPattern::ObjectPattern(_)))
+            && self.in_callback == 0
+            && (!self.scopes.is_empty() || self.module_init)
+        {
+            return self.hoisted_arrow(a);
         }
         let mut params: Vec<String> = Vec::new();
         let mut scope: HashSet<String> = HashSet::new();
@@ -12561,8 +12754,7 @@ impl<'s> Lowerer<'s> {
                 match constructor {
                     Some(ctor) => {
                         let names = self.params(&ctor.value.params);
-                        let mut locals: HashSet<String> =
-                            names.iter().map(|(src, _)| src.clone()).collect();
+                        let mut locals = self.param_locals(&ctor.value.params, &names);
                         let statements: &[Statement<'_>] = ctor
                             .value
                             .body
@@ -12677,7 +12869,7 @@ impl<'s> Lowerer<'s> {
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
-                    self.param_defaults(&ctor.value.params, 2, out);
+                    self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
                     self.super_base = Some(base.to_string());
                     self.block(opening, 2, out);
@@ -12753,7 +12945,7 @@ impl<'s> Lowerer<'s> {
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
             let names = self.params(&f.params);
-            let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+            let mut locals = self.param_locals(&f.params, &names);
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
@@ -12811,7 +13003,7 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
-            self.param_defaults(&f.params, 2, out);
+            self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
             if !ends_in_exit(statements) {
@@ -12853,7 +13045,7 @@ impl<'s> Lowerer<'s> {
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
             let names = self.params(&f.params);
-            let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+            let mut locals = self.param_locals(&f.params, &names);
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
@@ -12862,7 +13054,7 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push("    @staticmethod".to_string());
             out.push(format!("    def {key}({}):", join_params(&names)));
-            self.param_defaults(&f.params, 2, out);
+            self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
             if !ends_in_exit(statements) {
@@ -13103,7 +13295,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
-        let mut locals: HashSet<String> = names.iter().map(|(src, _)| src.clone()).collect();
+        let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
             self.collect_block(&body.statements, &mut stack, &mut locals);
@@ -13133,7 +13325,7 @@ impl<'s> Lowerer<'s> {
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
-        self.param_defaults(a.params, indent + 1, &mut body_out);
+        self.param_defaults(a.params, &names, indent + 1, &mut body_out);
         self.hoist_params(a.params, indent + 1, &mut body_out);
         match &a.body {
             ClosureBody::Block(body) => {
@@ -13303,21 +13495,25 @@ impl<'s> Lowerer<'s> {
     fn array_pattern_decl(
         &mut self,
         a: &ArrayPattern<'_>,
-        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
         span: Span,
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let Some(init) = init else {
-            self.refuse(span, "destructuring declaration without initializer");
-            return;
+        let init = match source {
+            PatternSource::Init(Some(init)) => Some(init),
+            PatternSource::Init(None) => {
+                self.refuse(span, "destructuring declaration without initializer");
+                return;
+            }
+            PatternSource::Param(..) => None,
         };
         if a.rest.is_some() {
             self.refuse(a.span, "destructuring rest element");
             return;
         }
         // J103-U5: each element of a declared tuple is declared its element type.
-        if let Some(tuple) = self.decl_of(init).tuple {
+        if let Some(tuple) = init.and_then(|init| self.decl_of(init).tuple) {
             for (element, decl) in a.elements.iter().zip(tuple) {
                 if let Some(BindingPattern::BindingIdentifier(id)) = element {
                     self.declare_decl(id.name.as_str(), decl);
@@ -13341,7 +13537,6 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, "destructuring that binds nothing");
             return;
         }
-        let value = self.expr(init);
         let sources: Vec<Option<&str>> = a
             .elements
             .iter()
@@ -13350,7 +13545,24 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             })
             .collect();
-        let line = self.destructured(&names, &sources, value);
+        let line = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                self.destructured(&names, &sources, value)
+            }
+            (None, PatternSource::Param(temp, after_object)) => {
+                for source in sources.iter().flatten() {
+                    self.bind(source, Fact::default());
+                }
+                format!(
+                    "{} = _js_destructure_param({temp}, {}, {})",
+                    unpack_target(&names),
+                    names.len(),
+                    if after_object { "True" } else { "False" }
+                )
+            }
+            (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
+        };
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -13388,14 +13600,18 @@ impl<'s> Lowerer<'s> {
     fn object_pattern_decl(
         &mut self,
         o: &ObjectPattern<'_>,
-        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
         span: Span,
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let Some(init) = init else {
-            self.refuse(span, "destructuring declaration without initializer");
-            return;
+        let init = match source {
+            PatternSource::Init(Some(init)) => Some(init),
+            PatternSource::Init(None) => {
+                self.refuse(span, "destructuring declaration without initializer");
+                return;
+            }
+            PatternSource::Param(..) => None,
         };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
         let rest = match &o.rest {
@@ -13415,16 +13631,37 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        let value = self.expr(init);
-        let source = if value.pure {
-            value.code
-        } else {
-            let tmp = format!("_js_obj{}", self.tmp);
-            self.tmp += 1;
-            out.push(format!("{}{tmp} = {}", pad(indent), value.code));
-            tmp
+        let source = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                if value.pure {
+                    value.code
+                } else {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    out.push(format!("{}{tmp} = {}", pad(indent), value.code));
+                    tmp
+                }
+            }
+            (None, PatternSource::Param(temp, _)) => {
+                // ADLC B3 (#27), R2.13: `undefined` / `null` is V8's TypeError worded with the
+                // value (not the source) and the first property; with a default on that property
+                // V8 words it as a property read, which `_js_get` raises.
+                let first = o.properties.first();
+                if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+                    let key = first
+                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .map_or_else(|| "None".to_string(), |k| py_str(&k));
+                    out.push(format!(
+                        "{}_js_destructure_param_guard({temp}, {key})",
+                        pad(indent)
+                    ));
+                }
+                temp.to_string()
+            }
+            (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
-        if rest.is_some() {
+        if let (Some(init), true) = (init, rest.is_some()) {
             // `null` / `undefined` is a TypeError worded with the source text and the first
             // property, which V8 words differently when that property has a default (the read
             // `_js_get` raises as JS does).
@@ -17037,6 +17274,30 @@ fn split_params(params: &str) -> Vec<&str> {
         out.push(params[from..].trim());
     }
     out
+}
+
+/// ADLC B3 (#27), R2.13: every name a binding pattern binds.
+fn binding_names(pattern: &BindingPattern<'_>, out: &mut Vec<String>) {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => out.push(id.name.to_string()),
+        BindingPattern::AssignmentPattern(a) => binding_names(&a.left, out),
+        BindingPattern::ArrayPattern(a) => {
+            for element in a.elements.iter().flatten() {
+                binding_names(element, out);
+            }
+            if let Some(rest) = &a.rest {
+                binding_names(&rest.argument, out);
+            }
+        }
+        BindingPattern::ObjectPattern(o) => {
+            for property in &o.properties {
+                binding_names(&property.value, out);
+            }
+            if let Some(rest) = &o.rest {
+                binding_names(&rest.argument, out);
+            }
+        }
+    }
 }
 
 /// ADLC B3 (#27): how many times `name` stands as a whole JS identifier token in `text` (a
