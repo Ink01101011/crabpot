@@ -3432,6 +3432,28 @@ def _js_object_values(value):
     return [_js_get(value, key) for key in _js_own_property_names(value)]
 
 
+def _js_destructure_guard(value, text, key):
+    """ADLC B3 (#27), R2.12: `const { key, ...rest } = value` on `null` / `undefined`: V8's
+    TypeError, worded with the source text (`text`, None when the subset does not model how V8
+    prints it, which raises) and the first property `key` (None when there is none)."""
+    if value is None or value is _JS_UNDEFINED:
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a null or undefined value of this expression is outside the subset"
+            )
+        what = _js_str(value)
+        if key is None:
+            raise _JsTypeError(f"Cannot destructure '{text}' as it is {what}.")
+        raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
+
+
+def _js_object_rest(value, taken):
+    """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
+    enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
+    order. The subset has no symbol keys and no own accessors, so there is nothing else to copy."""
+    return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
+
+
 def _js_map_entries(value):
     """J90-P: `new Map(Object.entries(value))`. A plain object with string keys only is read
     straight into the Map's entries, in `_js_own_keys`' order (each key its own `_js_key`); any

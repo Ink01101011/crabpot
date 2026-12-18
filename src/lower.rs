@@ -3419,6 +3419,10 @@ impl<'s> Lowerer<'s> {
                 for property in &o.properties {
                     self.declare_pattern(&property.value, stack, all);
                 }
+                // ADLC B3 (#27), R2.12: `...rest` is a binding of the pattern.
+                if let Some(rest) = &o.rest {
+                    self.declare_pattern(&rest.argument, stack, all);
+                }
             }
             // ADLC B3 (#27): `{ k = d }` declares `k` (a default anywhere else is refused where the
             // declaration is lowered).
@@ -13393,7 +13397,18 @@ impl<'s> Lowerer<'s> {
             self.refuse(span, "destructuring declaration without initializer");
             return;
         };
-        if o.rest.is_some() || o.properties.is_empty() {
+        // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
+        let rest = match &o.rest {
+            None => None,
+            Some(r) => match &r.argument {
+                BindingPattern::BindingIdentifier(id) => Some(id),
+                other => {
+                    self.refuse(other.span(), "object destructuring rest that is not a name");
+                    return;
+                }
+            },
+        };
+        if rest.is_none() && o.properties.is_empty() {
             self.refuse(
                 o.span,
                 "object destructuring with a rest element or nothing to bind",
@@ -13409,6 +13424,25 @@ impl<'s> Lowerer<'s> {
             out.push(format!("{}{tmp} = {}", pad(indent), value.code));
             tmp
         };
+        if rest.is_some() {
+            // `null` / `undefined` is a TypeError worded with the source text and the first
+            // property, which V8 words differently when that property has a default (the read
+            // `_js_get` raises as JS does).
+            let first = o.properties.first();
+            let defaulted =
+                first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_)));
+            if !defaulted {
+                let key = first
+                    .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                    .map_or_else(|| "None".to_string(), |k| py_str(&k));
+                let text =
+                    printable_source(init).map_or_else(|| "None".to_string(), |t| py_str(&t));
+                out.push(format!(
+                    "{}_js_destructure_guard({source}, {text}, {key})",
+                    pad(indent)
+                ));
+            }
+        }
         for property in &o.properties {
             // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
             // when the property reads `undefined` (not `null`), as JS's destructuring does.
@@ -13434,7 +13468,9 @@ impl<'s> Lowerer<'s> {
                 py_str(&key)
             ));
             if let Some(default) = default {
-                if word_count(self.text(default.span()), id.name.as_str()) > 0 {
+                let names_rest = rest
+                    .is_some_and(|r| word_count(self.text(default.span()), r.name.as_str()) > 0);
+                if names_rest || word_count(self.text(default.span()), id.name.as_str()) > 0 {
                     // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
                     self.refuse(
                         property.span,
@@ -13446,6 +13482,26 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("{}if {target} is _JS_UNDEFINED:", pad(indent)));
                 out.push(format!("{}{target} = {}", pad(indent + 1), value.code));
             }
+            self.bind(id.name.as_str(), Fact::default());
+        }
+        if let Some(id) = rest {
+            let mut taken = Vec::new();
+            for property in &o.properties {
+                match property_key_name(&property.key) {
+                    Some(key) if !property.computed => taken.push(py_str(&key)),
+                    _ => return,
+                }
+            }
+            let tuple = match taken.as_slice() {
+                [] => "()".to_string(),
+                [one] => format!("({one},)"),
+                many => format!("({})", many.join(", ")),
+            };
+            let target = py_name(id.name.as_str(), false, false);
+            out.push(format!(
+                "{}{target} = _js_object_rest({source}, {tuple})",
+                pad(indent)
+            ));
             self.bind(id.name.as_str(), Fact::default());
         }
     }
@@ -13590,6 +13646,24 @@ fn unpack_target(names: &[String]) -> String {
 }
 
 /// A non-computed property key's name (`a`, `'a'`), if it is a plain one.
+/// ADLC B3 (#27), R2.12: the text V8 prints for a destructured source in its TypeError: a name,
+/// `null`, or a chain of `.name` reads of one (a type assertion `!` is erased). Anything else
+/// (a call prints `f(...)`, an index `x[0]`, an operator its own form) is not modelled.
+fn printable_source(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        Expression::StaticMemberExpression(m) if !m.optional => Some(format!(
+            "{}.{}",
+            printable_source(&m.object)?,
+            m.property.name
+        )),
+        Expression::TSNonNullExpression(n) => printable_source(&n.expression),
+        Expression::ParenthesizedExpression(p) => printable_source(&p.expression),
+        _ => None,
+    }
+}
+
 fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),
