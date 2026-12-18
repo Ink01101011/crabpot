@@ -24,6 +24,7 @@ REFUSALS = {
     "increment": ("export function take(o: {n: number}): number { return o.n++; }", "update expression"),
     "increment_read_twice": ("export function take(xs: number[]): number { let i = 0; return xs[i] + xs[i++]; }", "update expression"),
     "dynamic": ("export function keyed(key: string, value: number): object { return { get [key]() { return value; } }; }", "object method or accessor"),
+    "computed_method": ("export function keyed(k: string): object { return { [k]() { return 1; } }; }", "computed property key"),
     "regex": ("export function match(s: string): boolean { return new RegExp('a', 'u').test(s); }", "RegExp with flags"),
     "optional": ("export function first(xs: number[][]): number[] | undefined { return xs[0]?.filter(x=>x>0); }", "optional chaining"),
     "constructor": ("export class CustomError extends Error { constructor(message: string) { if (!message) throw new Error('empty'); super(message); } }", "first statement"),
