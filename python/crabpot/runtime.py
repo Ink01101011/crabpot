@@ -3862,9 +3862,10 @@ _JS_DATE_ISO: _Final = _js_re.compile(
 def _js_date_parse(text):
     """`Date.parse(text)` for ECMA-262's Date Time String Format (21.4.1.32): a date-only form is
     UTC; a date-time form needs `Z` or an offset, since without one JS reads local time, which the
-    subset does not model. A day up to 31 runs into the next month, as V8 lets it; a value out
-    of range is NaN. Any other string (V8's implementation-defined fallback formats) is refused
-    at run time, never guessed."""
+    subset does not model. A day up to 31 runs into the next month, as V8 lets it. A date-only
+    string with a field out of its ISO range is refused: V8 falls back to a local-time parse there.
+    A date-time form out of range, or past the ±8.64e15 time value, is NaN in every zone. Any other
+    string (V8's implementation-defined fallback formats) is refused at run time, never guessed."""
     if not isinstance(text, str):
         raise TypeError("crabpot: Date.parse of anything but a string is outside the subset")
     m = _JS_DATE_ISO.match(text)
@@ -3877,7 +3878,17 @@ def _js_date_parse(text):
         raise TypeError(
             "crabpot: Date.parse of a local date-time (no Z or offset) is outside the subset"
         )
+    if hour is None and (
+        year_s == "-000000" or not 1 <= int(month or 1) <= 12 or not 1 <= int(day or 1) <= 31
+    ):
+        # A date-only string with a field outside its ISO range: V8 falls back to its legacy parser,
+        # which reads it as local time, so the answer depends on the zone. Refused, never NaN.
+        raise TypeError(
+            f"crabpot: Date.parse of {text!r}, a date-only string outside its ISO range (V8 reads it"
+            " as local time), is outside the subset"
+        )
     if year_s == "-000000":
+        # A date-time form with Z or an offset: NaN in every time zone (probed).
         return _js_math.nan
     year = int(year_s)
     month = int(month or 1)
