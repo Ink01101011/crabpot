@@ -2281,7 +2281,7 @@ class _JsRegExpProgram:
     `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
     `source`, `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
     pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
-    program, `None` until the engine exists."""
+    program (`_js_re_compile`) when `fast` is `None`."""
 
     __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine")
 
@@ -2302,7 +2302,7 @@ _JS_REGEXP_PROGRAM_ENTRIES: _Final = 512
 def _js_regexp_program(source, flags, force_engine=False):
     """DR1: the shared program of `(source, flags)` (`flags` as `_js_regexp_flags` answers them):
     parsed once (a `SyntaxError` for an invalid pattern, a refusal for what DR4 defers), then planned
-    from that same tree. The cache holds 512 entries and drops the oldest insertion. `force_engine`
+    from that same tree; a pattern the fast path does not take is compiled for the engine. The cache holds 512 entries and drops the oldest insertion. `force_engine`
     (test-only) skips the fast path and is never cached."""
     key = (source, flags)
     if not force_engine:
@@ -2314,11 +2314,7 @@ def _js_regexp_program(source, flags, force_engine=False):
     ast = _js_regexp_parse(source, flags)
     text = None if force_engine else _js_regexp_fast_plan(source, flags, ast)
     fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
-    engine = None
-    if fast is None and engine is None:
-        raise TypeError(
-            "crabpot: this RegExp needs the ECMAScript engine, which is outside the subset"
-        )
+    engine = _js_re_compile(ast, flags) if fast is None else None
     program = _JsRegExpProgram(source, flags, ast, fast, engine)
     if not force_engine:
         if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
@@ -2392,13 +2388,16 @@ def _js_regexp_match(r, units):
         and _JS_LEAD_MIN <= units[start - 1] <= _JS_LEAD_MAX
     ):
         start -= 1
-    found = program.fast.search(units, start)
+    if program.engine is None:
+        found = program.fast.search(units, start)
+    else:
+        found = _js_re_run(program.engine, units, start, "y" in flags, "u" in flags)
     if found is None:
         if moves:
             r.last_index = 0
         return None
     if moves:
-        r.last_index = found.end()
+        r.last_index = found[1] if program.engine is not None else found.end()
     return found
 
 
@@ -2406,14 +2405,22 @@ def _js_regexp_exec(r, text):
     """`re.exec(s)` on a `_JsRegExp` (RegExpBuiltinExec): a `_JsMatchArray` with `index`, `input`
     and `groups`, or `null`."""
     subject = _js_str(text)
-    found = _js_regexp_match(r, _js_code_units(subject))
+    units = _js_code_units(subject)
+    found = _js_regexp_match(r, units)
     if found is None:
         return None
-    out = _JsMatchArray(
-        _JS_UNDEFINED if group is None else _js_from_units(group)
-        for group in [found.group(0), *found.groups()]
-    )
-    out.index = found.start()
+    if r.program.engine is None:
+        out = _JsMatchArray(
+            _JS_UNDEFINED if group is None else _js_from_units(group)
+            for group in [found.group(0), *found.groups()]
+        )
+        out.index = found.start()
+    else:
+        out = _JsMatchArray(
+            _JS_UNDEFINED if found[at] < 0 else _js_from_units(units[found[at] : found[at + 1]])
+            for at in range(0, len(found), 2)
+        )
+        out.index = found[0]
     out.input = subject
     names = r.program.names
     if not names:
@@ -5759,6 +5766,600 @@ def _js_regexp_fast_plan(source, flags, ast):
     if ignore_case:
         return "(?i)" + text
     return text
+
+
+# ---------------------------------------------------------------- DR5: the ECMAScript engine
+#
+# A port of the ECMA-262 backtracking matcher (22.2.2), run as a VM with an explicit backtrack
+# stack, so no subject character and no iteration costs a Python frame (DR16). `_js_re_compile`
+# turns the tree of `_js_regexp_parse` into a flat list of instruction tuples; `_js_re_run` runs it.
+#
+# Program: `prog[0]` is `(ncaps, nmem, risky)`; the instructions start at index 1 and every pc is an index
+# into `prog`. Memory `mem` is one list: `mem[0 : 2 * (ncaps + 1)]` are the captures (start, end;
+# -1 is undefined), then one slot per capture to hold its start while it is open, then the
+# registers of the general quantifiers. Every write to `mem` goes through the undo log `undo`
+# (flat `index, old` pairs); a stack entry remembers `len(undo)` and the entry's pop rolls back to it.
+#
+# Instructions (the VM loop spells these as integers):
+#   0 MATCH                      1 CHAR unit            2 ATOM kind arg
+#   3 SPLIT alt_pc               4 JMP pc               5 OPEN slot
+#   6 CLOSE k slot              7 ASSERT which         8 REPEAT1 kind arg min max greedy step
+#   9 INIT cnt                  10 LOOP cnt min max greedy exit_pc
+#   11 ITER cnt start cap_lo cap_hi                     12 ENDITER cnt start min loop_pc
+# Atom kinds: 0 unit, 1 astral pair (u), 2 lone lead surrogate (u), 3 set, 4 dot, 5 any, 6 none.
+# Stack entries (lists): [0, pc, pos, ulen] a branch; [1, pc, lo, ulen, hi, step] a greedy single
+# character repeat that can still give back down to `lo`; [2, pc, pos, ulen, kind, arg, left] a lazy
+# one that can still take `left` more (-1: no bound).
+
+_JS_RE_STACK_CAP: _Final = 1_000_000
+_JS_RE_SET_MEMO: _Final = 4096
+
+
+def _js_re_refuse(what):
+    raise TypeError("crabpot: " + what + " is outside the subset")
+
+
+class _JsReSet:
+    """A character class as the engine tests it: `ranges` of `(lo, hi)` and class `escapes`
+    (`dDwWsS`), `negated`; `memo` holds the answers already worked out per character."""
+
+    __slots__ = ("negated", "ranges", "escapes", "memo")
+
+    def __init__(self, negated, ranges, escapes):
+        self.negated = negated
+        self.ranges = ranges
+        self.escapes = escapes
+        self.memo = {}
+
+
+def _js_re_is_word(c):
+    return (97 <= c <= 122) or (65 <= c <= 90) or (48 <= c <= 57) or c == 95
+
+
+def _js_re_is_space(c):
+    if c < 128:
+        return c == 32 or 9 <= c <= 13
+    return (
+        c == 0xA0
+        or c == 0x1680
+        or 0x2000 <= c <= 0x200A
+        or c == 0x2028
+        or c == 0x2029
+        or c == 0x202F
+        or c == 0x205F
+        or c == 0x3000
+        or c == 0xFEFF
+    )
+
+
+def _js_re_escape_has(kind, c):
+    if kind == "d":
+        return 48 <= c <= 57
+    if kind == "D":
+        return not 48 <= c <= 57
+    if kind == "w":
+        return _js_re_is_word(c)
+    if kind == "W":
+        return not _js_re_is_word(c)
+    if kind == "s":
+        return _js_re_is_space(c)
+    return not _js_re_is_space(c)
+
+
+def _js_re_set_has(s, c):
+    """Whether the class `s` matches the character `c` (a code point under `u`, a unit without)."""
+    memo = s.memo
+    found = memo.get(c)
+    if found is not None:
+        return found
+    hit = False
+    for lo, hi in s.ranges:
+        if lo <= c <= hi:
+            hit = True
+            break
+    if not hit:
+        for kind in s.escapes:
+            if _js_re_escape_has(kind, c):
+                hit = True
+                break
+    found = hit != s.negated
+    if len(memo) < _JS_RE_SET_MEMO:
+        memo[c] = found
+    return found
+
+
+def _js_re_step(kind, arg, data, pos, n, unicode):
+    """One single-character atom at `pos`: the position after it, or -1."""
+    if pos >= n:
+        return -1
+    c = data[pos]
+    if kind == 0:
+        return pos + 1 if c == arg else -1
+    if kind == 1:
+        if c == arg[0] and pos + 1 < n and data[pos + 1] == arg[1]:
+            return pos + 2
+        return -1
+    if kind == 2:
+        if c == arg and not (pos + 1 < n and 0xDC00 <= data[pos + 1] <= 0xDFFF):
+            return pos + 1
+        return -1
+    if kind == 6:
+        return -1
+    w = 1
+    if unicode and 0xD800 <= c <= 0xDBFF and pos + 1 < n:
+        d = data[pos + 1]
+        if 0xDC00 <= d <= 0xDFFF:
+            c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)
+            w = 2
+    if kind == 5:
+        return pos + w
+    if kind == 4:
+        if c == 10 or c == 13 or c == 0x2028 or c == 0x2029:
+            return -1
+        return pos + w
+    if _js_re_set_has(arg, c):
+        return pos + w
+    return -1
+
+
+class _JsReCompiler:
+    """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
+
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "boundary")
+
+    def __init__(self, ncaps, unicode, multiline, dotall):
+        self.boundary = False
+        self.code = [None]
+        self.capbase = 2 * (ncaps + 1)
+        self.nmem = self.capbase + ncaps
+        self.unicode = unicode
+        self.multiline = multiline
+        self.dotall = dotall
+
+    def slot(self):
+        self.nmem += 1
+        return self.nmem - 1
+
+    def atom(self, node):
+        """`(kind, arg)` when `node` is a single-character atom, else `None`."""
+        if isinstance(node, _JsReChar):
+            cp = node.cp
+            if cp > 0xFFFF:
+                if not self.unicode:
+                    _js_re_refuse("a RegExp pattern character beyond the code units")
+                code = cp - 0x10000
+                return (1, (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF)))
+            if self.unicode and 0xD800 <= cp <= 0xDBFF:
+                return (2, cp)
+            return (0, cp)
+        if isinstance(node, _JsReDot):
+            return (5 if self.dotall else 4, None)
+        if isinstance(node, _JsReEsc):
+            return (3, _JsReSet(False, [], [node.kind]))
+        if isinstance(node, _JsReClass):
+            if not node.ranges and not node.escapes:
+                return (5, None) if node.negated else (6, None)
+            return (3, _JsReSet(node.negated, list(node.ranges), list(node.escapes)))
+        return None
+
+    def width(self, kind):
+        """The width of every match of an atom kind in units, 0 when it varies."""
+        if kind == 1:
+            return 2
+        if kind == 0 or kind == 2 or not self.unicode:
+            return 1
+        return 0
+
+    def disjunction(self, disj):
+        alts = disj.alts
+        if len(alts) == 1:
+            self.alternative(alts[0])
+            return
+        jumps = []
+        last = len(alts) - 1
+        for i in range(len(alts)):
+            if i < last:
+                split = len(self.code)
+                self.code.append(None)
+                self.alternative(alts[i])
+                jumps.append(len(self.code))
+                self.code.append(None)
+                self.code[split] = (3, len(self.code))
+            else:
+                self.alternative(alts[i])
+        end = len(self.code)
+        for at in jumps:
+            self.code[at] = (4, end)
+
+    def alternative(self, alt):
+        for term in alt.terms:
+            self.term(term)
+
+    def nullable(self, node):
+        """Whether `node` can match without consuming a character."""
+        if isinstance(node, _JsReDisj):
+            for alt in node.alts:
+                if self.nullable(alt):
+                    return True
+            return False
+        if isinstance(node, _JsReAlt):
+            for term in node.terms:
+                if not self.nullable(term):
+                    return False
+            return True
+        if isinstance(node, _JsReGroup):
+            return self.nullable(node.body)
+        if isinstance(node, _JsReQuant):
+            return node.min == 0 or self.nullable(node.body)
+        return isinstance(node, _JsReAssert)
+
+    def term(self, node):
+        code = self.code
+        if isinstance(node, _JsReAssert):
+            kind = node.kind
+            if kind == "^":
+                which = 1 if self.multiline else 0
+            elif kind == "$":
+                which = 3 if self.multiline else 2
+            elif kind == "b":
+                which = 4
+            else:
+                which = 5
+            if which >= 4:
+                self.boundary = True
+            code.append((7, which))
+        elif isinstance(node, _JsReGroup):
+            if node.index is None:
+                self.disjunction(node.body)
+            else:
+                slot = self.capbase + node.index - 1
+                code.append((5, slot))
+                self.disjunction(node.body)
+                code.append((6, node.index, slot))
+        elif isinstance(node, _JsReQuant):
+            self.quantifier(node)
+        elif isinstance(node, _JsReLook):
+            _js_re_refuse("a RegExp lookaround")
+        elif isinstance(node, _JsReBackref):
+            _js_re_refuse("a RegExp backreference")
+        elif isinstance(node, _JsReMods):
+            _js_re_refuse("a RegExp modifier group")
+        else:
+            found = self.atom(node)
+            if found is None:
+                _js_re_refuse("this RegExp syntax")
+            if found[0] == 0:
+                code.append((1, found[1]))
+            else:
+                code.append((2, found[0], found[1]))
+
+    def quantifier(self, q):
+        code = self.code
+        mx = -1 if q.max is None else q.max
+        if mx == 0:
+            return
+        body = q.body
+        found = self.atom(body)
+        if found is not None:
+            code.append((8, found[0], found[1], q.min, mx, q.greedy, self.width(found[0])))
+            return
+        if q.min == 1 and mx == 1:
+            self.term(body)
+            return
+        cnt = self.slot()
+        start = self.slot()
+        code.append((9, cnt))
+        loop = len(code)
+        code.append(None)
+        code.append((11, cnt, start, q.cap_lo, q.cap_hi))
+        self.term(body)
+        code.append((12, cnt, start, q.min, loop))
+        code[loop] = (10, cnt, q.min, mx, q.greedy, len(code))
+
+
+def _js_re_compile(ast, flags):
+    """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
+    What the engine does not do yet is refused, loudly."""
+    if "d" in flags:
+        _js_re_refuse("the RegExp flag d")
+    if "i" in flags:
+        _js_re_refuse("the RegExp flag i on this pattern")
+    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags)
+    try:
+        compiler.disjunction(ast.body)
+        # V8 tries a match at a position inside a surrogate pair where the spec (and this engine)
+        # steps over it, and only a match that consumes nothing past `\b` or `\B` can succeed there
+        # (`/\B/u.exec("a\u{1F600}")` is 2 in Node, 3 by the spec). Such a pattern refuses on a
+        # subject that holds a surrogate.
+        risky = ast.unicode and compiler.boundary and compiler.nullable(ast.body)
+    except RecursionError:
+        _js_re_refuse("a RegExp nested this deeply")
+    compiler.code.append((0,))
+    compiler.code[0] = (ast.ncaps, compiler.nmem, risky)
+    return compiler.code
+
+
+_JS_RE_DATA_LAST: _Final = [None, None]
+
+
+def _js_re_data(units):
+    """The code units of the subject as integers (the last one is kept, so a `g` loop does not
+    redo it at every call)."""
+    held = _JS_RE_DATA_LAST
+    if held[0] is units:
+        return held[1]
+    data = list(map(ord, units))
+    held[0] = units
+    held[1] = data
+    return data
+
+
+def _js_re_run(prog, units, start, sticky, unicode):
+    """RegExpBuiltinExec's search over `units` from `start`: the flat captures
+    `[start0, end0, start1, end1, ...]` (-1: undefined) of the first match, or `None`. `sticky`
+    tries `start` only. The search steps one unit, or one code point under `unicode`."""
+    ncaps = prog[0][0]
+    nmem = prog[0][1]
+    if prog[0][2] and _JS_SURROGATE.search(units) is not None:
+        _js_re_refuse("a zero-width RegExp with \\b or \\B in u mode on a subject with a surrogate")
+    template = [-1] * (2 * (ncaps + 1)) + [0] * (nmem - 2 * (ncaps + 1))
+    data = _js_re_data(units)
+    n = len(data)
+    at = start
+    while at <= n:
+        caps = _js_re_attempt(prog, data, n, at, unicode, template)
+        if caps is not None or sticky:
+            return caps
+        if unicode and at + 1 < n and 0xD800 <= data[at] <= 0xDBFF and 0xDC00 <= data[at + 1] <= 0xDFFF:
+            at += 2
+        else:
+            at += 1
+    return None
+
+
+def _js_re_attempt(prog, data, n, pos, unicode, template):
+    """One match attempt at `pos`: the captures, or `None`."""
+    mem = template[:]
+    undo = []
+    stack = []
+    begin = pos
+    pc = 1
+    while True:
+        ins = prog[pc]
+        op = ins[0]
+        if op == 1:  # CHAR
+            if pos < n and data[pos] == ins[1]:
+                pos += 1
+                pc += 1
+                continue
+        elif op == 8:  # REPEAT1
+            kind = ins[1]
+            arg = ins[2]
+            mn = ins[3]
+            mx = ins[4]
+            step = ins[6]
+            if ins[5]:
+                if step == 1:
+                    stop = n if mx < 0 or pos + mx > n else pos + mx
+                    p = pos
+                    if kind == 0:
+                        while p < stop and data[p] == arg:
+                            p += 1
+                    elif kind == 5:
+                        p = stop
+                    elif kind == 3:
+                        memo = arg.memo
+                        while p < stop:
+                            c = data[p]
+                            found = memo.get(c)
+                            if found is None:
+                                found = _js_re_set_has(arg, c)
+                            if not found:
+                                break
+                            p += 1
+                    else:
+                        while p < stop:
+                            q = _js_re_step(kind, arg, data, p, n, unicode)
+                            if q < 0:
+                                break
+                            p = q
+                    if p - pos >= mn:
+                        lo = pos + mn
+                        if p > lo:
+                            if len(stack) >= _JS_RE_STACK_CAP:
+                                _js_re_refuse("a RegExp that backtracks this deep")
+                            stack.append([1, pc + 1, lo, len(undo), p, 1])
+                        pos = p
+                        pc += 1
+                        continue
+                else:
+                    p = pos
+                    lo = pos
+                    cnt = 0
+                    if mn == 0:
+                        lo = pos
+                    while mx < 0 or cnt < mx:
+                        q = _js_re_step(kind, arg, data, p, n, unicode)
+                        if q < 0:
+                            break
+                        p = q
+                        cnt += 1
+                        if cnt == mn:
+                            lo = p
+                    if cnt >= mn:
+                        if p > lo:
+                            if len(stack) >= _JS_RE_STACK_CAP:
+                                _js_re_refuse("a RegExp that backtracks this deep")
+                            stack.append([1, pc + 1, lo, len(undo), p, step])
+                        pos = p
+                        pc += 1
+                        continue
+            else:
+                p = pos
+                cnt = 0
+                while cnt < mn:
+                    q = _js_re_step(kind, arg, data, p, n, unicode)
+                    if q < 0:
+                        break
+                    p = q
+                    cnt += 1
+                if cnt == mn:
+                    if mx < 0 or mx > mn:
+                        if len(stack) >= _JS_RE_STACK_CAP:
+                            _js_re_refuse("a RegExp that backtracks this deep")
+                        stack.append([2, pc + 1, p, len(undo), kind, arg, -1 if mx < 0 else mx - mn])
+                    pos = p
+                    pc += 1
+                    continue
+        elif op == 2:  # ATOM
+            q = _js_re_step(ins[1], ins[2], data, pos, n, unicode)
+            if q >= 0:
+                pos = q
+                pc += 1
+                continue
+        elif op == 3:  # SPLIT
+            if len(stack) >= _JS_RE_STACK_CAP:
+                _js_re_refuse("a RegExp that backtracks this deep")
+            stack.append([0, ins[1], pos, len(undo)])
+            pc += 1
+            continue
+        elif op == 4:  # JMP
+            pc = ins[1]
+            continue
+        elif op == 5:  # OPEN
+            slot = ins[1]
+            undo.append(slot)
+            undo.append(mem[slot])
+            mem[slot] = pos
+            pc += 1
+            continue
+        elif op == 6:  # CLOSE
+            k2 = 2 * ins[1]
+            undo.append(k2)
+            undo.append(mem[k2])
+            undo.append(k2 + 1)
+            undo.append(mem[k2 + 1])
+            mem[k2] = mem[ins[2]]
+            mem[k2 + 1] = pos
+            pc += 1
+            continue
+        elif op == 7:  # ASSERT
+            which = ins[1]
+            if which == 0:
+                ok = pos == 0
+            elif which == 2:
+                ok = pos == n
+            elif which == 1:
+                ok = pos == 0 or data[pos - 1] in _JS_RE_LINE_END
+            elif which == 3:
+                ok = pos == n or data[pos] in _JS_RE_LINE_END
+            else:
+                before = pos > 0 and _js_re_is_word(data[pos - 1])
+                after = pos < n and _js_re_is_word(data[pos])
+                ok = (before != after) if which == 4 else (before == after)
+            if ok:
+                pc += 1
+                continue
+        elif op == 10:  # LOOP
+            k = mem[ins[1]]
+            mx = ins[3]
+            if mx >= 0 and k >= mx:
+                pc = ins[5]
+            elif k < ins[2]:
+                pc += 1
+            else:
+                if len(stack) >= _JS_RE_STACK_CAP:
+                    _js_re_refuse("a RegExp that backtracks this deep")
+                if ins[4]:
+                    stack.append([0, ins[5], pos, len(undo)])
+                    pc += 1
+                else:
+                    stack.append([0, pc + 1, pos, len(undo)])
+                    pc = ins[5]
+            continue
+        elif op == 11:  # ITER
+            slot = ins[2]
+            undo.append(slot)
+            undo.append(mem[slot])
+            mem[slot] = pos
+            for idx in range(2 * ins[3], 2 * ins[4]):
+                if mem[idx] != -1:
+                    undo.append(idx)
+                    undo.append(mem[idx])
+                    mem[idx] = -1
+            pc += 1
+            continue
+        elif op == 12:  # ENDITER
+            k = mem[ins[1]]
+            if not (k >= ins[3] and pos == mem[ins[2]]):
+                undo.append(ins[1])
+                undo.append(k)
+                mem[ins[1]] = k + 1
+                pc = ins[4]
+                continue
+        elif op == 9:  # INIT
+            slot = ins[1]
+            undo.append(slot)
+            undo.append(mem[slot])
+            mem[slot] = 0
+            pc += 1
+            continue
+        else:  # MATCH
+            caps = mem[: 2 * (prog[0][0] + 1)]
+            caps[0] = begin
+            caps[1] = pos
+            return caps
+        # the instruction failed: take the latest choice
+        while True:
+            if not stack:
+                return None
+            e = stack[-1]
+            ulen = e[3]
+            while len(undo) > ulen:
+                old = undo.pop()
+                mem[undo.pop()] = old
+            kind = e[0]
+            if kind == 0:
+                stack.pop()
+                pc = e[1]
+                pos = e[2]
+                break
+            if kind == 1:
+                hi = e[4]
+                step = e[5]
+                if step == 1:
+                    new = hi - 1
+                elif step == 2:
+                    new = hi - 2
+                else:
+                    new = hi - 1
+                    if new - 1 >= e[2] and 0xDC00 <= data[new] <= 0xDFFF and 0xD800 <= data[new - 1] <= 0xDBFF:
+                        new -= 1
+                if new <= e[2]:
+                    stack.pop()
+                else:
+                    e[4] = new
+                pc = e[1]
+                pos = new
+                break
+            q = _js_re_step(e[4], e[5], data, e[2], n, unicode)
+            if q < 0:
+                stack.pop()
+                continue
+            left = e[6]
+            if left < 0:
+                e[2] = q
+            elif left == 1:
+                stack.pop()
+            else:
+                e[6] = left - 1
+                e[2] = q
+            pc = e[1]
+            pos = q
+            break
+
+
+_JS_RE_LINE_END: _Final = frozenset((10, 13, 0x2028, 0x2029))
 
 
 def _js_json_int(text):

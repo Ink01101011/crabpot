@@ -75,15 +75,26 @@ pub fn rt(code: &str) -> Result<String, String> {
 
 /// One line per case of the corpus at `path`, as the runtime answers it.
 pub fn exec_cases(path: &str) -> Vec<String> {
+    run_cases(path, None)
+}
+
+/// The same, with every case forced onto the ECMAScript engine (`force_engine`).
+pub fn exec_cases_engine(path: &str) -> Vec<String> {
+    run_cases(path, Some("engine"))
+}
+
+fn run_cases(path: &str, mode: Option<&str>) -> Vec<String> {
     let dir = runtime_dir();
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/dr_support/exec_cases.py"
     );
-    let out = Command::new(python())
-        .args(["-I", script, dir.to_str().unwrap(), path])
-        .output()
-        .expect("CRABPOT_PYTHON runs");
+    let mut command = Command::new(python());
+    command.args(["-I", script, dir.to_str().unwrap(), path]);
+    if let Some(mode) = mode {
+        command.arg(mode);
+    }
+    let out = command.output().expect("CRABPOT_PYTHON runs");
     finish(&dir, out)
         .unwrap_or_else(|stderr| panic!("exec_cases.py failed:\n{stderr}"))
         .lines()
@@ -103,4 +114,13 @@ pub fn case_lines(text: &str) -> Vec<&str> {
 /// Whether a case line is marked `"expect": "refused"`.
 pub fn expects_refused(case: &str) -> bool {
     case.contains("\"expect\": \"refused\"")
+}
+
+/// How many lines a case prints: one per subject of its `"seq"`, else one. (The subjects hold no
+/// quote character, so the quotes of the list pair up.)
+pub fn lines_of(case: &str) -> usize {
+    match case.split_once("\"seq\": [") {
+        None => 1,
+        Some((_, rest)) => rest.split_once(']').unwrap().0.matches('"').count() / 2,
+    }
 }

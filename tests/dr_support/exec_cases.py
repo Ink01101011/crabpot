@@ -1,6 +1,7 @@
 # DR (#48): runs a corpus (the cases of tests/fixtures/dr/pin.mjs) against the runtime and prints one
 # JSON line per case, in the shape pin.mjs prints for Node:
-#   python -I exec_cases.py <runtime dir> <cases.json>
+#   python -I exec_cases.py <runtime dir> <cases.json> [engine]
+# With `engine` every case runs on the ECMAScript engine (`force_engine`), whatever the fast path says.
 # Beside Node's shapes it prints {"refused": true} for a case the runtime refuses (a
 # `TypeError("crabpot: ...")`), and "message": null when the SyntaxError's message is refused (a
 # reason outside table M).
@@ -11,6 +12,7 @@ sys.path.insert(0, sys.argv[1])
 import _crabpot_runtime as rt  # noqa: E402
 
 REFUSED = {"refused": True}
+FORCE_ENGINE = len(sys.argv) > 3 and sys.argv[3] == "engine"
 
 
 def refusal(error):
@@ -58,7 +60,11 @@ def run(case):
             flags = rt._js_regexp_flags(case.get("f", ""))
             rt._js_regexp_parse(case["p"], flags)
             return [{"flags": flags}]
-        r = rt._js_regexp_new(case["p"], case.get("f", ""))
+        if FORCE_ENGINE:
+            flags = rt._js_regexp_flags(case.get("f", ""))
+            r = rt._JsRegExp(rt._js_regexp_program(case["p"], flags, True))
+        else:
+            r = rt._js_regexp_new(case["p"], case.get("f", ""))
         if case.get("li") is not None:
             r.last_index = case["li"]
         subjects = case["seq"] if "seq" in case else [case.get("s", "")]

@@ -46,9 +46,9 @@ fn last_index_as_node() {
             at += 1;
         }
     }
-    // the y case (2 lines) and the empty pattern (1) refuse until the engine exists (T6)
-    assert_eq!(refused, 3, "the cases that wait for the engine");
-    assert!(answered >= 45, "{answered} lines compared");
+    // T6: the y case (2 lines) and the empty `gu` pattern (1) are answered by the engine now
+    assert_eq!(refused, 0, "no case waits for the engine any more");
+    assert!(answered >= 48, "{answered} lines compared");
 }
 
 #[test]
@@ -85,24 +85,23 @@ except TypeError as error:
 }
 
 #[test]
-fn engine_refusal_and_syntax_error() {
-    // A pattern that needs the engine refuses at construction (until T6); an invalid one still
-    // throws its SyntaxError first; `a` with `y` is not fast.
+fn engine_takes_what_fast_leaves() {
+    // T6: a pattern outside the fast path is compiled for the engine at construction (no refusal
+    // any more); an invalid one still throws its SyntaxError first; what the engine does not do
+    // yet (lookaround, until T7) is still a loud refusal.
     let out = rt(r#"
-for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg")]:
+for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=a)", "s")]:
     try:
-        rt._js_regexp_new(p, f)
-        print("ok")
+        r = rt._js_regexp_new(p, f)
+        print("ok", r.program.fast is None, r.program.engine is not None)
     except rt._JsRegExpSyntaxError as error:
         print("SyntaxError", error.reason)
     except TypeError as error:
         print(str(error))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
-    let refusal = "crabpot: this RegExp needs the ECMAScript engine, which is outside the subset";
-    let want = format!(
-        "{refusal}\n{refusal}\n{refusal}\nSyntaxError Unterminated group\nSyntaxError Invalid flags\n"
-    );
+    let want = "ok True True\nok True True\nok True True\nSyntaxError Unterminated group\n\
+                SyntaxError Invalid flags\ncrabpot: a RegExp lookaround is outside the subset\n";
     assert_eq!(out, want);
 }
 
