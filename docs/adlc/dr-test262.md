@@ -107,7 +107,7 @@ process ages" of DR-T8F1R Minor 1. Node has no single answer, so the runtime ref
 
 How the class was found and bounded: 456 of 80,480 random patterns with such a group disagreed, with every feature in play
 (`\b`, classes, quantifiers, captures, lookarounds, alternation, backreferences, `$`, non-ASCII folds) and in every flag set
-(`u`, `iu`, `um`, no `u`), always in a modifier group that changes `i`. Nothing else disagreed: 1.68 million cases with no
+(`u`, `iu`, `um`, no `u`), always in a modifier group that changes `i`. No other disagreement was found (the evidence is empirical, not a proof): 1.68 million cases with no
 modifier group, 66,620 patterns with modifier groups that leave `i` alone, and, for the groups that are still answered (a
 modifier group that changes `i` around a run of literal characters, nothing nested), the earlier generated cases; they are not
 counted again here: the "8.3 million cases" this document first gave included nested groups, which were not safe, and the

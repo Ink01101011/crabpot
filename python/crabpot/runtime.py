@@ -6952,11 +6952,12 @@ def _js_re_tiers(node, icase, shelter):
     differently, on the same pattern and subject, when a modifier group changes the flag i
     (`(?i:` while i is off, `(?-i:` while it is on): `/(?i:\\b)(.)\\1/u.exec("aA")` is `null`
     in the default tier and `["aA","a"]` in the unoptimized one, and V8 picks the tier by the
-    pattern's size and age, so Node has no single answer. Nothing else disagreed over several
-    million generated cases in 7 tier settings (patterns without a modifier group, and modifier
-    groups that leave i alone), and a modifier group that changes i around literal characters
-    only (no nested group), unquantified, outside a capture, a lookaround and a quantified group, did not either
-    (docs/adlc/dr-test262.md has the counts and what they do not show). Any other modifier group that changes i refuses at construction."""
+    pattern's size and age, so Node has no single answer. No other disagreement was found in
+    1.68 million generated cases without a modifier group and 66,620 patterns whose modifier
+    groups leave i alone, in 7 tier settings, nor for a modifier group that changes i around literal
+    characters only (no nested group), unquantified, outside a capture, a lookaround and a
+    quantified group (the evidence is empirical, not a proof; docs/adlc/dr-test262.md has the counts
+    and what they do not show). Any other modifier group that changes i refuses at construction."""
     if isinstance(node, _JsReDisj):
         for alt in node.alts:
             _js_re_tiers(alt, icase, shelter)

@@ -322,7 +322,8 @@ Build:
   `min` fails.
 - Under `u` the VM reads code points: a surrogate pair is one step, a lone surrogate is one step. Without `u` it
   reads units.
-- The backtrack stack is capped at 1,000,000 entries. Past that it refuses (DR4).
+- The backtrack stack is capped at 1,000,000 entries. Past that it refuses (DR4). *(Superseded by DR-T15: the cap is
+  16,000,000 integers of stack plus undo log, 128 MB; spec DR16 and DR4 hold the current figure.)*
 - Lookaround, backreferences and modifiers raise "not yet" (`TypeError("crabpot: ... is outside the subset")`)
   until T7. `i` raises until T8.
 - `_js_regexp_program` sets `engine` when the fast plan is `None` and removes T3's interim refusal. The search loop
@@ -629,11 +630,13 @@ Serves: DR16.
 Files: `tests/dr_budget.rs`, `scripts/dr-bench.py`.
 
 Tests:
-- `dr_budget.rs::runtime_size`: `crabpot::RUNTIME.len() <= 450_000`, and the shipped form is at most 290,000 bytes.
+- `dr_budget.rs::runtime_size`: `crabpot::RUNTIME.len() <= 450_000`, and the shipped form is at most 290,000 bytes. *(Superseded by DR-T15: the shipped limit is 305,000 bytes, measured
+  300,307, by owner ruling "ถ้าจำเป็นก็ขยับได้"; `crabpot::RUNTIME` stays at 450,000, measured 442,359 after the T15 trim
+  from 446,960. The shipped size before the trim was not recorded.)*
   Use the same `shipped` call `--emit-runtime` makes.
 - `dr_budget.rs::deep_input_no_recursion`: T6's case, kept here as the budget's proof.
 - `dr_budget.rs::backtrack_cap` (also referenced by DR4): `(?:a|b)*c` with `s` on `"ab" * 600_000` with no `c`. It
-  pushes more than 1,000,000 entries and must refuse with the cap message, not raise `MemoryError` or
+  pushes more than the cap (1,000,000 entries here; 16,000,000 integers since DR-T15) and must refuse with the cap message, not raise `MemoryError` or
   `RecursionError`.
 
 `scripts/dr-bench.py` (run by hand, `python3.15 scripts/dr-bench.py`) prints a median of 5 for each line of spec

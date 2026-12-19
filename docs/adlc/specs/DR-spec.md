@@ -92,7 +92,8 @@ The controller's ruling is **engine plus a proven fast path**.
 | flag `v` (R18 first half) | compile-time refusal `regex flag v` | run-time refusal `crabpot: the RegExp flag v is outside the subset` (after the flag string validates) | set notation and string properties need Unicode property tables |
 | `\p{...}` / `\P{...}` under `u` (R10), valid or not | compile-time refusal `regex property escape \p` | run-time refusal `crabpot: a RegExp property escape \p{...} is outside the subset` | no property tables ship. Refusing an invalid name, where Node throws, is allowed |
 | `RegExp(...)` called without `new` | compile-time refusal (unchanged) | n/a | a separate call shape. Follow-up |
-| `new RegExp(r)` / `new RegExp(r, f)` where `r` is a B3 regex (`re.Pattern` / `_JsGlobalRegExp`) | n/a | run-time refusal `crabpot: new RegExp of a regex compiled to re is outside the subset` | a B3 regex keeps no source |
+| *(retired by DR-T12F1)* `new RegExp(r)` / `new RegExp(r, f)` where `r` is a regex literal | n/a | answers as Node: every literal is a `_JsRegExp` that keeps its source | the `crabpot: new RegExp of a regex compiled to re ...` refusal no longer exists |
+| a modifier group that changes `i` around anything but bare literal characters (DR5.6) | run-time refusal where the literal is evaluated | run-time refusal at construction | V8's tiers answer it differently |
 | `new RegExp(...)` with a spread argument or more than two arguments | compile-time refusal | n/a | rare. Arity edge |
 | `.test` / `.exec` / `lastIndex` on a `g` literal | answers as Node (amended by DR-T12F1: every literal is a `_JsRegExp`) | n/a | the J91-3 refusal is retired |
 | a match whose backtrack stack and undo log would pass 16,000,000 integers (128 MB; was 1,000,000 entries before DR-T15) | n/a | run-time refusal `crabpot: a RegExp that backtracks this deep is outside the subset` | V8's limit is different and unknown. Never hang the stack |
@@ -201,6 +202,17 @@ The engine implements ECMA-262 2025 §22.2.2 for every covered construct. These 
    split (R11: `(?<=(\d+)(\d+))$` on `1053` → `["", "1", "053"]`). Captures from a positive lookaround persist.
    Captures from a negative one do not.
 6. Modifier groups change `i`, `m` and `s` only inside the group (R22).
+   *Amended by DR-T14, DR-T14F1 and DR-T16.* A modifier group that changes `i` (`(?i:` while `i` is off, `(?-i:`
+   while `i` is on) is refused at construction (run time for a dynamic pattern, where the literal is evaluated for a
+   literal) with `crabpot: a RegExp modifier group that changes the flag i around anything but literal characters
+   (V8's regexp tiers answer it differently) is outside the subset`. The one exception is a body made only of bare
+   literal characters, unquantified, not inside a capture group, a lookaround or a quantified group, and with no
+   nested group. In a `u` pattern a bracket class, `\w` or `\W` written after such a group is refused too. The
+   reason: V8 answers these patterns differently per regexp tier and as the process ages, for example
+   `/(?i:\b)(.)\1/u.exec("aA")` is `null` by default and `["aA","a"]` unoptimized. The evidence is empirical (250 of
+   190,080 nested grid cases disagree; the earlier "8.3M clean" claim is withdrawn). The test
+   `v8_tiers_still_disagree_on_those_patterns` (`tests/dr_test262.rs`) fails on purpose once V8 fixes this, which
+   says the refusal may be lifted. Groups that change only `m` or `s` are unaffected.
 7. Canonicalize, non-`u`: `ch.upper()` when the result is one code unit and does not map a non-ASCII unit to ASCII.
    Otherwise `ch` (R5: `/[a-z]/i` does not match U+017F). Canonicalize, `u`: simple case folding (CaseFolding.txt
    `C` and `S`). crabpot derives it from Python's `str.casefold()`/`str.lower()`, with a fixed exception table of

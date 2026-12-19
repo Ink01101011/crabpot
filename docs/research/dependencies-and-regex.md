@@ -114,6 +114,8 @@ Not run: `Symbol.replace`/`split` special cases, the full `\p{...}` property uni
 
 ## Recommendation for crabpot
 
+Implemented by [the DR spec](../adlc/specs/DR-spec.md) (crabpot #48); the resulting subset is in [`docs/compiler/subset.md`](../compiler/subset.md), *Dynamic RegExp*.
+
 1. Dependencies: whole-program closure. Compile every dependency's source with the same compiler; never ask the user to patch a package (matches the owner principle and Scala.js, TinyGo, Fable, GopherJS).
 2. Where a dependency uses a construct the compiler does not cover, the fix is in the compiler/runtime, not in the dependency: close the gap in the runtime library (the Scala.js model of porting the library, not the call site).
 3. A gap that is not closed refuses loudly: at compile time when the construct is static, with an uncatchable run-time stop when it is dynamic (a pattern string). Never a catchable error where Node answers (R8-R11, R16, R18, R21 are loud-in-Python, which would be a catchable `PatternError` if surfaced raw).

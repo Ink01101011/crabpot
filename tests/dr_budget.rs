@@ -26,7 +26,9 @@ fn runtime_size() {
 #[test]
 fn shipped_size() {
     // DR16: the shipped form (what `--emit-runtime` writes: the same `shipped` call) is at most
-    // 305,000 bytes (raised from 290,000 by the owner's ruling, DR-T15 "Budget changes").
+    // 305,000 bytes. The limit was 290,000; the owner allowed a move if needed ("ถ้าจำเป็นก็ขยับได้",
+    // DR-T15), and spec DR16 records it. Measured at DR-T15: 300,307 bytes. Meeting 290,000 needs a
+    // rewrite of the fast translator, which its exact agreement with `translate_regex` (DR7) forbids.
     let shipped = crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE);
     assert!(
         shipped.len() <= 305_000,
