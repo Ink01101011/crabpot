@@ -2486,6 +2486,13 @@ def _js_regexp_program(source, flags, force_engine=False):
     return program
 
 
+def _js_regexp_memo(r):
+    """DR19.1 (test-only): `"on"` when the object's pattern runs on the engine with memoization in
+    scope (no back reference, no lookaround), else `"off"`. It does not run a match."""
+    engine = r.program.engine
+    return "on" if engine is not None and engine[0][6] is not None else "off"
+
+
 class _JsRegExp:
     """A RegExp object made by `new RegExp(...)`: its shared `program` and its own `lastIndex`
     (`last_index`, as written)."""
@@ -6304,7 +6311,7 @@ def _js_regexp_fast_plan(source, flags, ast):
 # stack, so no subject character and no iteration costs a Python frame (DR16). `_js_re_compile`
 # turns the tree of `_js_regexp_parse` into a flat list of instruction tuples; `_js_re_run` runs it.
 #
-# Program: `prog[0]` is `(ncaps, nmem, risky, literal, lead, anchored)`; the instructions start at index 1 and every pc is an index
+# Program: `prog[0]` is `(ncaps, nmem, risky, literal, lead, anchored, memo)`; the instructions start at index 1 and every pc is an index
 # into `prog`. Memory `mem` is one list: `mem[0 : 2 * (ncaps + 1)]` are the captures (start, end;
 # -1 is undefined), then one slot per capture to hold its start while it is open, then the
 # registers of the general quantifiers. Every write to `mem` goes through the undo log `undo`
@@ -6321,6 +6328,7 @@ def _js_regexp_fast_plan(source, flags, ast):
 #   13 LOOK negate after_pc (the body follows, to the 14)   14 LOOKEND
 #   15 CHARB unit, 16 ATOMB kind arg (leftwards, in a lookbehind)
 #   18 CLOSEB k slot (a group closed leftwards)            19 BACKREF indices backward icase
+#   20 MEMO counters starts (DR19: a memo point; emitted only when `_JS_RE_MEMO_MODE` is not 0)
 # A lookaround body is an atomic nested run of the VM (`_js_re_vm` calls itself, one level per
 # nesting of the pattern); a lookbehind body is compiled leftwards: its terms in reverse order,
 # every atom read backwards. A search under `u` tries every code unit, as V8 does, so a position
@@ -6339,6 +6347,11 @@ def _js_regexp_fast_plan(source, flags, ast):
 # match with no loop.
 
 _JS_RE_STACK_CAP: _Final = 16_000_000
+# DR19: 0 off, 1 auto (as 0 until DR-T19), 2 always. The marks of a memoized run (stack tag 3, three
+# integers each) are not counted against the ceiling; past this many states recorded the run stops
+# marking and goes on unmemoized.
+_JS_RE_MEMO_MODE: _Final = [0]
+_JS_RE_MEMO_MAX: _Final = 2_000_000
 _JS_RE_SET_MEMO: _Final = 4096
 
 
@@ -6639,10 +6652,14 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
 class _JsReCompiler:
     """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
 
-    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase", "backref")
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase", "backref", "emit", "points", "counters", "starts")
 
-    def __init__(self, ncaps, unicode, multiline, dotall, names, icase):
+    def __init__(self, ncaps, unicode, multiline, dotall, names, icase, emit):
         self.icase = icase
+        self.emit = emit
+        self.points = []
+        self.counters = []
+        self.starts = []
         self.back = False
         self.backref = False
         self.names = names
@@ -6834,6 +6851,9 @@ class _JsReCompiler:
         found = None if self.back else self.atom(body)
         if found is not None:
             code.append((8, found[0], found[1], q.min, mx, q.greedy, self.width(found[0])))
+            if self.emit and q.min != mx:
+                self.points.append(len(code))
+                code.append((20,))
             return
         if q.min == 1 and mx == 1:
             self.term(body)
@@ -6844,12 +6864,19 @@ class _JsReCompiler:
         start = self.slot() if empty else -1
         if counted:
             code.append((9, cnt))
+            self.counters.append((cnt, mx if mx >= 0 else q.min))
+        if start >= 0:
+            self.starts.append(start)
+        head = len(code)
+        if self.emit:
+            self.points.append(head)
+            code.append((20,))
         loop = len(code)
         code.append(None)
         if empty or q.cap_hi > q.cap_lo:
             code.append((11, start, 2 * q.cap_lo, 2 * q.cap_hi))
         self.term(body)
-        code.append((12, cnt if counted else -1, start, q.min, loop, empty == 2))
+        code.append((12, cnt if counted else -1, start, q.min, head, empty == 2))
         code[loop] = (10, cnt, q.min, mx, q.greedy, len(code))
 
 
@@ -6966,10 +6993,32 @@ def _js_re_tiers(node, icase, shelter):
         _js_re_tiers(node.body, inner, shelter)
 
 
+def _js_re_scope(node):
+    """DR19.1: whether memoization applies: no back reference and no lookaround (so no backward
+    instruction) anywhere in `node`."""
+    if isinstance(node, _JsReBackref) or isinstance(node, _JsReLook):
+        return False
+    if isinstance(node, _JsReDisj):
+        for alt in node.alts:
+            if not _js_re_scope(alt):
+                return False
+    elif isinstance(node, _JsReAlt):
+        for term in node.terms:
+            if not _js_re_scope(term):
+                return False
+    elif isinstance(node, _JsReGroup) or isinstance(node, _JsReMods) or isinstance(node, _JsReQuant):
+        return _js_re_scope(node.body)
+    return True
+
+
 def _js_re_compile(ast, flags):
     """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
     What the engine does not do yet is refused, loudly."""
-    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags)
+    scope = _js_re_scope(ast.body)
+    compiler = _JsReCompiler(
+        ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags,
+        scope and _JS_RE_MEMO_MODE[0] != 0,
+    )
     try:
         _js_re_tiers(ast.body, "i" in flags, True)
         if ast.unicode:
@@ -7007,7 +7056,17 @@ def _js_re_compile(ast, flags):
     alts = ast.body.alts
     anchored = len(alts) == 1 and bool(alts[0].terms) and "m" not in flags
     anchored = anchored and isinstance(alts[0].terms[0], _JsReAssert) and alts[0].terms[0].kind == "^"
-    code[0] = (ast.ncaps, compiler.nmem, risky, literal, lead, anchored)
+    # DR19.2-3: the memo points (`points`: pcs of MEMO instructions, none while the mode is 0) and
+    # the control part of `mem` their states hold: each counter with the bound it saturates at, and
+    # each iteration-start slot (its bit `pos == mem[slot]`). `None`: out of scope.
+    memo = None
+    if scope:
+        counters = tuple(compiler.counters)
+        starts = tuple(compiler.starts)
+        for point in compiler.points:
+            code[point] = (20, counters, starts)
+        memo = (tuple(compiler.points), counters, starts)
+    code[0] = (ast.ncaps, compiler.nmem, risky, literal, lead, anchored, memo)
     return code
 
 
@@ -7055,7 +7114,7 @@ def _js_re_run(prog, units, start, sticky, unicode):
     """RegExpBuiltinExec's search over `units` from `start`: the flat captures
     `[start0, end0, start1, end1, ...]` (-1: undefined) of the first match, or `None`. `sticky`
     tries `start` only. The search steps one unit, or one code point under `unicode`."""
-    ncaps, nmem, risky, literal, lead, anchored = prog[0]
+    ncaps, nmem, risky, literal, lead, anchored, memo = prog[0]
     held = _js_re_data(units)
     data = held[1]
     flat = not (unicode and held[2])
@@ -7067,9 +7126,11 @@ def _js_re_run(prog, units, start, sticky, unicode):
     undo = []
     n = len(data)
     at = start
+    # DR19.4: the states that failed, over every start position of this run
+    recorded = set() if memo is not None and memo[0] and _JS_RE_MEMO_MODE[0] == 2 else None
     if unicode and 0 < at < n and 0xD800 <= data[at - 1] <= 0xDBFF and 0xDC00 <= data[at] <= 0xDFFF:
         # lastIndex inside a pair: V8 tries the pair's start first and then this position
-        caps = _js_re_attempt(prog, data, n, at - 1, unicode, flat, template, undo)
+        caps = _js_re_attempt(prog, data, n, at - 1, unicode, flat, template, undo, recorded)
         if caps is not None:
             return caps
     first = prog[1][1] if prog[1][0] == 1 and not sticky else -1
@@ -7078,7 +7139,7 @@ def _js_re_run(prog, units, start, sticky, unicode):
             at = units.find(chr(first), at)
             if at < 0:
                 return None
-        caps = _js_re_attempt(prog, data, n, at, unicode, flat, template, undo)
+        caps = _js_re_attempt(prog, data, n, at, unicode, flat, template, undo, recorded)
         if caps is not None or sticky or anchored:
             return caps
         if lead and flat:
@@ -7088,10 +7149,10 @@ def _js_re_run(prog, units, start, sticky, unicode):
     return None
 
 
-def _js_re_attempt(prog, data, n, pos, unicode, flat, template, undo):
+def _js_re_attempt(prog, data, n, pos, unicode, flat, template, undo, recorded):
     """One match attempt at `pos`: the captures, or `None`."""
     mem = template[:]
-    end = _js_re_vm(prog, data, n, pos, 1, unicode, flat, mem, undo)
+    end = _js_re_vm(prog, data, n, pos, 1, unicode, flat, mem, undo, recorded)
     if end < 0:
         return None
     caps = mem[: 2 * (prog[0][0] + 1)]
@@ -7100,14 +7161,21 @@ def _js_re_attempt(prog, data, n, pos, unicode, flat, template, undo):
     return caps
 
 
-def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
+def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
     """Runs the program from `pc` at `pos` over the shared `mem` and `undo` until MATCH or LOOKEND:
     the position there, or -1 (every write of the run is then rolled back). `flat`: no surrogate in
     `data` (or no `u`), so every atom is one unit wide. A lookaround body is one nested call (its
-    nesting is the pattern's, never the subject's)."""
+    nesting is the pattern's, never the subject's). `recorded` (DR19): the set of failed states
+    of the run, or `None` to run unmemoized; a MEMO instruction pushes a mark (stack tag 3, `0, ulen,
+    pc * 4 + 3`, its state key on `keys`) at a state not yet recorded and fails at one that is. The
+    mark is popped only when its whole subtree has failed, and then the state is recorded. The
+    ceiling `limit` leaves the marks out."""
     stack = _js_arraylib.array("q")
     base = len(undo)
     cap = _JS_RE_STACK_CAP
+    limit = cap
+    marks = 0
+    keys = []
     while True:
         ins = prog[pc]
         op = ins[0]
@@ -7171,7 +7239,7 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
                     pc += 1
                     continue
         elif op == 3:  # SPLIT
-            if len(stack) + len(undo) > cap:
+            if len(stack) + len(undo) > limit:
                 _js_re_refuse("a RegExp that backtracks this deep")
             stack.extend((pos, len(undo), ins[1] << 2))
             pc += 1
@@ -7187,7 +7255,7 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
                     _js_re_refuse("a RegExp that backtracks this deep")
                 pc += 1
             else:
-                if len(stack) + len(undo) > cap:
+                if len(stack) + len(undo) > limit:
                     _js_re_refuse("a RegExp that backtracks this deep")
                 if ins[4]:
                     stack.extend((pos, len(undo), ins[5] << 2))
@@ -7226,6 +7294,25 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
                     undo.append(mem[k])
                     mem[k] += 1
                 pc = ins[4]
+                continue
+        elif op == 20:  # MEMO
+            if recorded is None:
+                pc += 1
+                continue
+            ctl = 0
+            for slot, bound in ins[1]:
+                k = mem[slot]
+                ctl = ctl * (bound + 1) + (k if k < bound else bound)
+            for slot in ins[2]:
+                ctl = ctl * 2 + (1 if pos == mem[slot] else 0)
+            key = (ctl * len(prog) + pc) * (n + 1) + pos
+            if key not in recorded:
+                if len(recorded) + marks < _JS_RE_MEMO_MAX:
+                    keys.append(key)
+                    stack.extend((0, len(undo), pc << 2 | 3))
+                    marks += 1
+                    limit += 3
+                pc += 1
                 continue
         elif op == 5:  # OPEN
             slot = ins[1]
@@ -7278,7 +7365,7 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
         elif op == 13:  # LOOK
             mark = len(undo)
             try:
-                found = _js_re_vm(prog, data, n, pos, pc + 1, unicode, flat, mem, undo)
+                found = _js_re_vm(prog, data, n, pos, pc + 1, unicode, flat, mem, undo, None)
             except RecursionError:
                 _js_re_refuse("a RegExp with lookarounds nested this deeply")
             if ins[1]:
@@ -7365,6 +7452,13 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo):
                 pos = stack[-3]
                 del stack[-3:]
                 break
+            if kind == 3:
+                # the state's whole subtree has failed
+                recorded.add(keys.pop())
+                del stack[-3:]
+                marks -= 1
+                limit -= 3
+                continue
             ins = prog[pc]
             pc += 1
             if kind == 1:

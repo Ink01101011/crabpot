@@ -1,18 +1,34 @@
 # DR (#48): runs a corpus (the cases of tests/fixtures/dr/pin.mjs) against the runtime and prints one
 # JSON line per case, in the shape pin.mjs prints for Node:
-#   python -I exec_cases.py <runtime dir> <cases.json> [engine]
+#   python -I exec_cases.py <runtime dir> <cases.json> [engine] [--memo <mode>] [--scope]
 # With `engine` every case runs on the ECMAScript engine (`force_engine`), whatever the fast path says.
+# `--memo <mode>` sets `_JS_RE_MEMO_MODE` (DR19: 0 off, 1 auto, 2 always) before any pattern compiles;
+# `--scope` prints, in place of the answers, one line per case: 1 when the pattern is in memoization
+# scope on the engine, 0 when it is not, - when it does not compile.
 # Beside Node's shapes it prints {"refused": true} for a case the runtime refuses (a
 # `TypeError("crabpot: ...")`), and "message": null when the SyntaxError's message is refused (a
 # reason outside table M).
 import json
 import sys
 
-sys.path.insert(0, sys.argv[1])
+ARGS = sys.argv[:]
+MEMO = None
+if "--memo" in ARGS:
+    at = ARGS.index("--memo")
+    MEMO = int(ARGS[at + 1])
+    del ARGS[at : at + 2]
+SCOPE = "--scope" in ARGS
+if SCOPE:
+    ARGS.remove("--scope")
+
+sys.path.insert(0, ARGS[1])
 import _crabpot_runtime as rt  # noqa: E402
 
+if MEMO is not None:
+    rt._JS_RE_MEMO_MODE[0] = MEMO
+
 REFUSED = {"refused": True}
-FORCE_ENGINE = len(sys.argv) > 3 and sys.argv[3] == "engine"
+FORCE_ENGINE = len(ARGS) > 3 and ARGS[3] == "engine"
 
 
 def refusal(error):
@@ -94,9 +110,26 @@ def run(case):
         raise
 
 
+def scope(case):
+    """DR19: whether the case's pattern is in memoization scope on the engine."""
+    try:
+        flags = rt._js_regexp_flags(case.get("f", ""))
+        r = rt._JsRegExp(rt._js_regexp_program(case["p"], flags, True))
+    except rt._JsRegExpSyntaxError:
+        return "-"
+    except TypeError as error:
+        if refusal(error):
+            return "-"
+        raise
+    return "1" if rt._js_regexp_memo(r) == "on" else "0"
+
+
 def main():
-    with open(sys.argv[2], encoding="utf-8") as handle:
+    with open(ARGS[2], encoding="utf-8") as handle:
         cases = json.load(handle)
+    if SCOPE:
+        sys.stdout.write("\n".join(scope(case) for case in cases) + "\n")
+        return
     out = [rt._js_json_stringify(line) for case in cases for line in run(case)]
     sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8", "surrogatepass"))
 

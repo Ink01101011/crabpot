@@ -83,6 +83,18 @@ pub fn exec_cases_engine(path: &str) -> Vec<String> {
     run_cases(path, Some("engine"))
 }
 
+/// DR19: the same, forced onto the engine, with the memoization mode set (`--memo <mode>`; 0 off, 2
+/// always). With `scope` it prints, in place of the answers, one line per case: `1` when the case's
+/// pattern is in memoization scope on the engine, `0` when it is not, `-` when it does not compile.
+pub fn exec_cases_memo(path: &str, mode: u8, scope: bool) -> Vec<String> {
+    let mode = mode.to_string();
+    let mut args = vec!["engine", "--memo", mode.as_str()];
+    if scope {
+        args.push("--scope");
+    }
+    run_script_args("exec_cases.py", path, &args)
+}
+
 fn run_cases(path: &str, mode: Option<&str>) -> Vec<String> {
     run_script("exec_cases.py", path, mode)
 }
@@ -100,13 +112,15 @@ pub fn ops_of(case: &str) -> usize {
 }
 
 fn run_script(name: &str, path: &str, mode: Option<&str>) -> Vec<String> {
+    run_script_args(name, path, mode.as_slice())
+}
+
+fn run_script_args(name: &str, path: &str, args: &[&str]) -> Vec<String> {
     let dir = runtime_dir();
     let script = format!("{}/tests/dr_support/{name}", env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(python());
     command.args(["-I", &script, dir.to_str().unwrap(), path]);
-    if let Some(mode) = mode {
-        command.arg(mode);
-    }
+    command.args(args);
     let out = command.output().expect("CRABPOT_PYTHON runs");
     finish(&dir, out)
         .unwrap_or_else(|stderr| panic!("exec_cases.py failed:\n{stderr}"))
