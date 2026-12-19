@@ -5789,14 +5789,14 @@ def _js_regexp_fast_plan(source, flags, ast):
 #   11 ITER cnt start cap_lo cap_hi                     12 ENDITER cnt start min loop_pc
 #   13 LOOK negate after_pc (the body follows, to the 14)   14 LOOKEND
 #   15 CHARB unit, 16 ATOMB kind arg (leftwards, in a lookbehind)
-#   18 CLOSEB k slot (a group closed leftwards)            19 BACKREF indices backward
+#   18 CLOSEB k slot (a group closed leftwards)            19 BACKREF indices backward icase
 # A lookaround body is an atomic nested run of the VM (`_js_re_vm` calls itself, one level per
 # nesting of the pattern); a lookbehind body is compiled leftwards: its terms in reverse order,
 # every atom read backwards. A search under `u` tries every code unit, as V8 does, so a position
 # inside a surrogate pair is tried: no character starts there (forward atoms fail) and none ends
 # there (backward atoms fail), but a zero-width construct there can succeed.
 # Atom kinds: 0 unit, 1 astral pair (u), 2 lone lead surrogate (u), 3 set, 4 dot, 5 any, 6 none,
-# 7 lone trail surrogate (u).
+# 7 lone trail surrogate (u), 8 a character compared by Canonicalize (`i`; arg is its canonical form).
 # Stack entries (lists): [0, pc, pos, ulen] a branch; [1, pc, lo, ulen, hi, step] a greedy single
 # character repeat that can still give back down to `lo`; [2, pc, pos, ulen, kind, arg, left] a lazy
 # one that can still take `left` more (-1: no bound).
@@ -5813,17 +5813,140 @@ class _JsReSet:
     """A character class as the engine tests it: `ranges` of `(lo, hi)` and class `escapes`
     (`dDwWsS`), `negated`; `memo` holds the answers already worked out per character."""
 
-    __slots__ = ("negated", "ranges", "escapes", "memo")
+    __slots__ = ("negated", "ranges", "escapes", "memo", "fold", "wordx")
 
-    def __init__(self, negated, ranges, escapes):
+    def __init__(self, negated, ranges, escapes, fold=0, wordx=False):
         self.negated = negated
         self.ranges = ranges
         self.escapes = escapes
         self.memo = {}
+        self.fold = fold  # 0: exact, 1: `i` (Canonicalize by upper case), 2: `iu` (simple case folding)
+        self.wordx = wordx  # `\w` also holds U+017F and U+212A (`iu`)
 
 
 def _js_re_is_word(c):
     return (97 <= c <= 122) or (65 <= c <= 90) or (48 <= c <= 57) or c == 95
+
+
+def _js_re_is_word_x(c):
+    """The word characters of `iu` (for `\\w`, `\\b`): the ASCII ones plus U+017F and U+212A."""
+    return (
+        (97 <= c <= 122) or (65 <= c <= 90) or (48 <= c <= 57) or c == 95 or c == 0x17F or c == 0x212A
+    )
+
+
+# DR5.7: case-insensitive matching. Without `u` Canonicalize is `toUpperCase` of one unit (kept when
+# it is not one unit, or when it would turn a non-ASCII unit into an ASCII one); with `u` it is
+# simple case folding. Python's `casefold` is the full folding, so a character it folds to several
+# characters takes its one-character lower case, and `_JS_RE_FOLD_FIX` holds the characters where
+# that is still not V8's simple fold (found by tests/dr_fold_check.rs). Every non-ASCII answer
+# depends on the Unicode tables of the running Python, so it refuses on any version but the one
+# the fold check was pinned on (Node 26.13 has Unicode 17.0).
+_JS_RE_UNIDATA: list = [None]
+_JS_RE_UNIDATA_PINNED = "17.0.0"
+_JS_RE_FOLD_FIX: dict = {0x1FD3: 0x390, 0x1FE3: 0x3B0, 0xFB05: 0xFB06}  # simple folds `casefold` and `lower` miss
+_JS_RE_CANON_N: dict = {}
+_JS_RE_CANON_U: dict = {}
+_JS_RE_CANON_MEMO = 65536
+_JS_RE_INVERSE: list = [None, None]
+
+
+def _js_re_unidata_check():
+    version = _JS_RE_UNIDATA[0]
+    if version is None:
+        version = _js_unicodedata.unidata_version
+        _JS_RE_UNIDATA[0] = version
+    if version != _JS_RE_UNIDATA_PINNED:
+        _js_re_refuse("a case-insensitive RegExp over non-ASCII text on this Python's Unicode version")
+
+
+def _js_re_canon_raw(c, unicode):
+    ch = chr(c)
+    if not unicode:
+        up = ch.upper()
+        if len(up) != 1 or ord(up) < 128:
+            return c
+        return ord(up)
+    folded = ch.casefold()
+    if len(folded) == 1:
+        found = ord(folded)
+    else:
+        low = ch.lower()
+        found = ord(low) if len(low) == 1 and low != ch else c
+    return _JS_RE_FOLD_FIX.get(c, found)
+
+
+def _js_re_canon(c, unicode):
+    """Canonicalize (22.2.2.7.3) of the character `c` (a unit without `u`, a code point with it)."""
+    if c < 128:
+        if unicode:
+            return c + 32 if 65 <= c <= 90 else c
+        return c - 32 if 97 <= c <= 122 else c
+    if _JS_RE_UNIDATA[0] != _JS_RE_UNIDATA_PINNED:
+        _js_re_unidata_check()
+    memo = _JS_RE_CANON_U if unicode else _JS_RE_CANON_N
+    found = memo.get(c)
+    if found is None:
+        found = _js_re_canon_raw(c, unicode)
+        if len(memo) < _JS_RE_CANON_MEMO:
+            memo[c] = found
+    return found
+
+
+def _js_re_members(cc, unicode):
+    """Every character whose Canonicalize is `cc`."""
+    if cc < 128:
+        if unicode:
+            if 97 <= cc <= 122:
+                if cc == 115:
+                    return (cc, cc - 32, 0x17F)
+                if cc == 107:
+                    return (cc, cc - 32, 0x212A)
+                return (cc, cc - 32)
+            return (cc,)
+        if 65 <= cc <= 90:
+            return (cc, cc + 32)
+        return (cc,)
+    if _JS_RE_UNIDATA[0] != _JS_RE_UNIDATA_PINNED:
+        _js_re_unidata_check()
+    held = _JS_RE_INVERSE[1 if unicode else 0]
+    if held is None:
+        held = {}
+        for c in range(128, 0x20000 if unicode else 0x10000):
+            found = _js_re_canon_raw(c, unicode)
+            if found != c:
+                if found in held:
+                    held[found].append(c)
+                else:
+                    held[found] = [c]
+        _JS_RE_INVERSE[1 if unicode else 0] = held
+    out = held.get(cc, ())
+    if _js_re_canon(cc, unicode) == cc:
+        return (cc, *out)
+    return tuple(out)
+
+
+def _js_re_fold_eq(data, a, b, size, unicode):
+    """Whether the `size` units at `a` and at `b` are equal after Canonicalize, character by character."""
+    i = 0
+    while i < size:
+        x = data[a + i]
+        y = data[b + i]
+        wx = 1
+        wy = 1
+        if unicode:
+            if 0xD800 <= x <= 0xDBFF and i + 1 < size and 0xDC00 <= data[a + i + 1] <= 0xDFFF:
+                x = 0x10000 + ((x - 0xD800) << 10) + (data[a + i + 1] - 0xDC00)
+                wx = 2
+            if 0xD800 <= y <= 0xDBFF and i + 1 < size and 0xDC00 <= data[b + i + 1] <= 0xDFFF:
+                y = 0x10000 + ((y - 0xD800) << 10) + (data[b + i + 1] - 0xDC00)
+                wy = 2
+            if wx != wy:
+                return False
+        if x != y and _js_re_canon(x, unicode) != _js_re_canon(y, unicode):
+            return False
+        i += wx
+    return True
 
 
 def _js_re_is_space(c):
@@ -5842,18 +5965,28 @@ def _js_re_is_space(c):
     )
 
 
-def _js_re_escape_has(kind, c):
+def _js_re_escape_has(kind, c, wordx):
     if kind == "d":
         return 48 <= c <= 57
     if kind == "D":
         return not 48 <= c <= 57
     if kind == "w":
-        return _js_re_is_word(c)
+        return _js_re_is_word_x(c) if wordx else _js_re_is_word(c)
     if kind == "W":
-        return not _js_re_is_word(c)
+        return not (_js_re_is_word_x(c) if wordx else _js_re_is_word(c))
     if kind == "s":
         return _js_re_is_space(c)
     return not _js_re_is_space(c)
+
+
+def _js_re_set_raw(s, c):
+    for lo, hi in s.ranges:
+        if lo <= c <= hi:
+            return True
+    for kind in s.escapes:
+        if _js_re_escape_has(kind, c, s.wordx):
+            return True
+    return False
 
 
 def _js_re_set_has(s, c):
@@ -5863,15 +5996,14 @@ def _js_re_set_has(s, c):
     if found is not None:
         return found
     hit = False
-    for lo, hi in s.ranges:
-        if lo <= c <= hi:
-            hit = True
-            break
-    if not hit:
-        for kind in s.escapes:
-            if _js_re_escape_has(kind, c):
+    if s.fold:
+        unicode = s.fold == 2
+        for m in _js_re_members(_js_re_canon(c, unicode), unicode):
+            if _js_re_set_raw(s, m):
                 hit = True
                 break
+    else:
+        hit = _js_re_set_raw(s, c)
     found = hit != s.negated
     if len(memo) < _JS_RE_SET_MEMO:
         memo[c] = found
@@ -5909,6 +6041,8 @@ def _js_re_step(kind, arg, data, pos, n, unicode):
                     w = 2
         elif 0xDC00 <= c <= 0xDFFF and pos > 0 and 0xD800 <= data[pos - 1] <= 0xDBFF:
             return -1  # inside a pair: V8 tries such a position, and no character starts there
+    if kind == 8:
+        return pos + w if _js_re_canon(c, unicode) == arg else -1
     if kind == 5:
         return pos + w
     if kind == 4:
@@ -5952,6 +6086,8 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
                     w = 2
         elif 0xD800 <= c <= 0xDBFF and pos < n and 0xDC00 <= data[pos] <= 0xDFFF:
             return -1  # inside a pair
+    if kind == 8:
+        return pos - w if _js_re_canon(c, unicode) == arg else -1
     if kind == 5:
         return pos - w
     if kind == 4:
@@ -5966,9 +6102,10 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
 class _JsReCompiler:
     """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
 
-    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth")
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase")
 
-    def __init__(self, ncaps, unicode, multiline, dotall, names):
+    def __init__(self, ncaps, unicode, multiline, dotall, names, icase):
+        self.icase = icase
         self.back = False
         self.names = names
         self.open = []
@@ -5995,16 +6132,20 @@ class _JsReCompiler:
                 if not self.unicode:
                     _js_re_refuse("a RegExp pattern character beyond the code units")
                 code = cp - 0x10000
+                if self.icase:
+                    return (8, _js_re_canon(cp, True))
                 return (1, (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF)))
             if self.unicode and 0xD800 <= cp <= 0xDBFF:
                 return (2, cp)
             if self.unicode and 0xDC00 <= cp <= 0xDFFF:
                 return (7, cp)
+            if self.icase and (cp >= 128 or 65 <= cp <= 90 or 97 <= cp <= 122) and not 0xD800 <= cp <= 0xDFFF:
+                return (8, _js_re_canon(cp, self.unicode))
             return (0, cp)
         if isinstance(node, _JsReDot):
             return (5 if self.dotall else 4, None)
         if isinstance(node, _JsReEsc):
-            return (3, _JsReSet(False, [], [node.kind]))
+            return (3, _JsReSet(False, [], [node.kind], 0, self.unicode and self.icase))
         if isinstance(node, _JsReClass):
             if not node.ranges and not node.escapes:
                 return (5, None) if node.negated else (6, None)
@@ -6014,7 +6155,10 @@ class _JsReCompiler:
                 or any(kind in ("D", "W", "S") for kind in node.escapes)
             ):
                 self.astral = True
-            return (3, _JsReSet(node.negated, list(node.ranges), list(node.escapes)))
+            fold = 0
+            if self.icase and node.ranges:
+                fold = 2 if self.unicode else 1
+            return (3, _JsReSet(node.negated, list(node.ranges), list(node.escapes), fold, self.unicode and self.icase))
         return None
 
     def width(self, kind):
@@ -6064,9 +6208,9 @@ class _JsReCompiler:
                 if not self.multiline:
                     self.end = True
             elif kind == "b":
-                which = 4
+                which = 6 if self.unicode and self.icase else 4
             else:
-                which = 5
+                which = 7 if self.unicode and self.icase else 5
             code.append((7, which))
         elif isinstance(node, _JsReGroup):
             if node.index is None:
@@ -6105,12 +6249,15 @@ class _JsReCompiler:
             elif any(inside):
                 _js_re_refuse("a RegExp backreference to a name from inside one of its groups")
             else:
-                code.append((19, indices, self.back))
+                code.append((19, indices, self.back, self.icase))
         elif isinstance(node, _JsReMods):
-            if "i" in node.add:
-                _js_re_refuse("a RegExp modifier group that turns the flag i on")
             multiline = self.multiline
             dotall = self.dotall
+            icase = self.icase
+            if "i" in node.add:
+                self.icase = True
+            if "i" in node.remove:
+                self.icase = False
             if "m" in node.add:
                 self.multiline = True
             if "m" in node.remove:
@@ -6122,6 +6269,7 @@ class _JsReCompiler:
             self.disjunction(node.body)
             self.multiline = multiline
             self.dotall = dotall
+            self.icase = icase
         else:
             found = self.atom(node)
             if found is None:
@@ -6162,15 +6310,40 @@ class _JsReCompiler:
         code[loop] = (10, cnt, q.min, mx, q.greedy, len(code))
 
 
+def _js_re_stale(node, state, icase):
+    """V8 (Node 26.13) parses a bracket class and `\\W` of a `u` pattern with the flag i as it was
+    before the last `(?-i:...)` group left, until the next group opens: `(?-i:a)[b]` does not match
+    `aB` under `iu`, `(?-i:a)\\W` matches `aS`. That is read in source order, so it is checked on
+    the tree (a lookbehind compiles leftwards); a class or `\\W` in that state refuses."""
+    if isinstance(node, _JsReDisj):
+        for alt in node.alts:
+            _js_re_stale(alt, state, icase)
+    elif isinstance(node, _JsReAlt):
+        for term in node.terms:
+            _js_re_stale(term, state, icase)
+    elif isinstance(node, _JsReQuant):
+        _js_re_stale(node.body, state, icase)
+    elif isinstance(node, _JsReGroup) or isinstance(node, _JsReLook):
+        state[0] = False
+        _js_re_stale(node.body, state, icase)
+    elif isinstance(node, _JsReMods):
+        state[0] = False
+        _js_re_stale(node.body, state, ("i" in node.add) or (icase and "i" not in node.remove))
+        if icase and "i" in node.remove:
+            state[0] = True
+    elif state[0] and (isinstance(node, _JsReClass) or (isinstance(node, _JsReEsc) and node.kind == "W")):
+        _js_re_refuse("a u RegExp class after a modifier group that turns the flag i off")
+
+
 def _js_re_compile(ast, flags):
     """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
     What the engine does not do yet is refused, loudly."""
     if "d" in flags:
         _js_re_refuse("the RegExp flag d")
-    if "i" in flags:
-        _js_re_refuse("the RegExp flag i on this pattern")
-    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names)
+    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags)
     try:
+        if ast.unicode:
+            _js_re_stale(ast.body, [False], "i" in flags)
         compiler.disjunction(ast.body)
     except RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
@@ -6380,10 +6553,14 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, mem, undo):
                 ok = pos == 0 or data[pos - 1] in _JS_RE_LINE_END
             elif which == 3:
                 ok = pos == n or data[pos] in _JS_RE_LINE_END
-            else:
+            elif which < 6:
                 before = pos > 0 and _js_re_is_word(data[pos - 1])
                 after = pos < n and _js_re_is_word(data[pos])
                 ok = (before != after) if which == 4 else (before == after)
+            else:
+                before = pos > 0 and _js_re_is_word_x(data[pos - 1])
+                after = pos < n and _js_re_is_word_x(data[pos])
+                ok = (before != after) if which == 6 else (before == after)
             if ok:
                 pc += 1
                 continue
@@ -6487,10 +6664,14 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, mem, undo):
                 size = e - s
                 if ins[2]:
                     to = pos - size
-                    ok = to >= 0 and data[to:pos] == data[s:e]
+                    ok = to >= 0 and (
+                        _js_re_fold_eq(data, to, s, size, unicode) if ins[3] else data[to:pos] == data[s:e]
+                    )
                 else:
                     to = pos + size
-                    ok = to <= n and data[pos:to] == data[s:e]
+                    ok = to <= n and (
+                        _js_re_fold_eq(data, pos, s, size, unicode) if ins[3] else data[pos:to] == data[s:e]
+                    )
                 if ok and not (
                     unicode and 0 < to < n and 0xD800 <= data[to - 1] <= 0xDBFF and 0xDC00 <= data[to] <= 0xDFFF
                 ):

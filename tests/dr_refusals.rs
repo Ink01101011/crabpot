@@ -1,5 +1,6 @@
 //! DR-T4 (#48): the refusals around `new RegExp`.
 mod b3_support;
+mod dr_support;
 
 #[test]
 fn spread_args() {
@@ -46,4 +47,30 @@ fn try_catch_does_not_catch() {
     assert!(err.contains("crabpot:"), "{err}");
     // `try_run` is `Err` only when Python failed, so nothing (`caught` included) reached stdout.
     assert!(err.contains("outside the subset"), "{err}");
+}
+
+#[test]
+fn unicode_version_guard() {
+    // DR4: the fold depends on the Unicode tables of the running Python, so a non-ASCII `i` match
+    // refuses (uncatchable `crabpot:`) on any version but 17.0.0. ASCII text needs no table.
+    let out = dr_support::rt(
+        r#"
+print(rt._JS_RE_UNIDATA_PINNED)
+r = rt._js_regexp_new("\u00df", "iu")
+print(rt._js_regexp_exec(r, "\u1e9e")[0] == "\u1e9e")
+rt._JS_RE_CANON_U.clear()
+rt._JS_RE_UNIDATA[0] = "16.0.0"
+for p, f, s in [("\u00df", "iu", "\u1e9e"), ("\u00e9", "i", "\u00c9"), ("a", "iu", "\u017f"), ("[a-z]", "iu", "k")]:
+    try:
+        r = rt._js_regexp_new(p, f)
+        print("answers", p, rt._js_regexp_exec(r, s) is not None)
+    except TypeError as error:
+        print("refused", str(error).startswith("crabpot:"), "Unicode version" in str(error))
+"#,
+    )
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert_eq!(
+        out,
+        "17.0.0\nTrue\nrefused True True\nrefused True True\nrefused True True\nanswers [a-z] True\n"
+    );
 }

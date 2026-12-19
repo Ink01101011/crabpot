@@ -17,6 +17,12 @@ const GROUPS_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/dr/engine_groups.json"
 );
+const FOLD: &str = include_str!("fixtures/dr/engine_fold.json");
+const FOLD_NODE: &str = include_str!("fixtures/dr/engine_fold.node.jsonl");
+const FOLD_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/dr/engine_fold.json"
+);
 const OBJECT_CORPUS: &str = include_str!("fixtures/dr/object_cases.json");
 const OBJECT_NODE: &str = include_str!("fixtures/dr/object_cases.node.jsonl");
 const OBJECT_PATH: &str = concat!(
@@ -133,11 +139,12 @@ print("small ok")
 
 #[test]
 fn not_yet_refuses() {
-    // Until T8 (`i`) and T10 (`d`) these refuse loudly at construction. A `u` pattern with a bracket
+    // Until T10 the flag `d` refuses loudly at construction, and so does a `u` class (or `\\W`) written
+    // after a `(?-i:` group, which V8 parses with the old flag. A `u` pattern with a bracket
     // class that can match an astral character and a `$` refuses at run time on a subject that holds a
     // surrogate (V8 starts such a search too late there); the same pattern answers on another subject.
     let out = rt(r#"
-cases = [("(?i:a)", ""), ("(?i:a)b", "s"), ("(?-i:a)", "i"), ("(a)\\1", "i"), ("\u00e9", "i"), ("a", "d"), ("a", "di")]
+cases = [("(?i:a)", ""), ("(?i:a)b", "s"), ("(?-i:a)", "i"), ("(a)\\1", "i"), ("\u00e9", "i"), ("a", "d"), ("a", "di"), ("(?-i:a)[b]", "iu"), ("(?-i:a)\\W", "iu"), ("(?-i:a)[b]", "i"), ("(?-i:a)(?:)[b]", "iu")]
 for p, f in cases:
     try:
         r = rt._js_regexp_new(p, f)
@@ -155,13 +162,17 @@ for p, f in [("[^a]$", "u"), ("[^a]$", "gu"), ("[^a]$", "uy"), ("[^a]$", "mu"), 
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let want = "\
-new crabpot: a RegExp modifier group that turns the flag i on is outside the subset
-new crabpot: a RegExp modifier group that turns the flag i on is outside the subset
-new crabpot: the RegExp flag i on this pattern is outside the subset
-new crabpot: the RegExp flag i on this pattern is outside the subset
-new crabpot: the RegExp flag i on this pattern is outside the subset
+answers (?i:a) 
+answers (?i:a)b s
+answers (?-i:a) i
+answers (a)\\1 i
+answers é i
 new crabpot: the RegExp flag d is outside the subset
 new crabpot: the RegExp flag d is outside the subset
+new crabpot: a u RegExp class after a modifier group that turns the flag i off is outside the subset
+new crabpot: a u RegExp class after a modifier group that turns the flag i off is outside the subset
+answers (?-i:a)[b] i
+answers (?-i:a)(?:)[b] iu
 run [^a]$ u True
 run [^a]$ gu True
 answers [^a]$ uy
@@ -200,7 +211,7 @@ print(rt._js_re_run(prog, "ab", 0, False, False))
 #[test]
 fn backreferences() {
     // DR5.4: by number and by name; a forward, non-participating or enclosing reference matches
-    // empty; a lookbehind compares leftwards. The `i` cases wait for T8 and refuse.
+    // empty; a lookbehind compares leftwards; `i` compares canonicalised (T8).
     assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "backreferences") >= 20);
 }
 
@@ -213,7 +224,7 @@ fn lookaround() {
 
 #[test]
 fn modifiers() {
-    // DR5.6: `(?ims-ims:...)` switches `m` and `s` for its body; turning `i` on waits for T8.
+    // DR5.6: `(?ims-ims:...)` switches `m`, `s` and (T8) `i` for its body.
     assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "modifiers") >= 18);
 }
 
@@ -270,4 +281,29 @@ print(m.index, len(m[0]))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(out, "300000 1\n0 200000\n");
+}
+
+#[test]
+fn fold_nonu() {
+    // DR5.7: without `u` Canonicalize is `toUpperCase` of one unit, kept when it is not one unit or
+    // would turn a non-ASCII unit into an ASCII one: `k` is not U+212A, `s` is not U+017F, `ß` is not
+    // `ẞ`, `i` is not U+0130, `σ` is `ς`, a surrogate does not fold. Classes and backreferences compare
+    // canonicalised.
+    assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_nonu") >= 87);
+}
+
+#[test]
+fn fold_u() {
+    // DR5.7: with `u` Canonicalize is simple case folding: U+212A is `k`, U+017F is `s`, `ß` is `ẞ`, `\w`
+    // and `\b` hold U+017F and U+212A, `ǅ` `ǆ` `Ǆ` are one, Deseret and Cherokee fold, a range matches
+    // the folds of its members, `[^\W]` holds U+212A, a backreference compares astral characters whole.
+    assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_u") >= 132);
+}
+
+#[test]
+fn fold_modifiers() {
+    // `(?i:` and `(?-i:` switch the fold for their body, `\b` and `\w` follow it. V8 reads a `u`
+    // class (or `\W`) written after a `(?-i:` group with the flag as it was before, until the next
+    // group opens: those refuse (`expect: refused`), also when a lookbehind would compile them first.
+    assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_mod") >= 54);
 }
