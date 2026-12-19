@@ -376,6 +376,7 @@ report.
 ### DR17: Non-regression
 - The gates are green: `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets --all-features -- -D
   warnings`, and `CRABPOT_PYTHON=python3.15 cargo test --locked --all-features`.
+- The compiled (mypyc) legs pass: the full suite with `CRABPOT_MYPYC` set is green (no mypy errors in the runtime).
 - The B3 closure is green: `python3.15 scripts/adlc-b3-closure.py --ex-workflow ../ex-workflow --ex-flow
   $HOME/Documents/Projects/ex-flow --exsorted $HOME/Documents/Projects/exsorted --compiler target/debug/crabpot
   parity` passes.

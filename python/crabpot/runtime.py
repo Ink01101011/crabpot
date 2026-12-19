@@ -3817,14 +3817,6 @@ def _js_freeze(value):
     )
 
 
-def _js_is_primitive(value):
-    return (
-        value is None
-        or value is _JS_UNDEFINED
-        or isinstance(value, (bool, int, float, str, _JsBigInt))
-    )
-
-
 def _js_is_frozen(value):
     """`Object.isFrozen(value)`: a primitive is frozen; an object or an array is when
     `Object.freeze` recorded it."""
@@ -4337,7 +4329,7 @@ def _js_destructure_param(value, count, after_object):
     raise TypeError("crabpot: destructuring this array parameter value is outside the subset")
 
 
-_JS_GENERATOR_TYPE: type = type(_x for _x in ())
+_JS_GENERATOR_TYPE: type = _js_types.GeneratorType
 
 
 _JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of a Map or Set iterator is outside the subset"
@@ -4916,6 +4908,7 @@ class _JsRegExpSyntaxError(_JsSyntaxError):
     they are not properties a reflective JS read could see."""
 
     __slots__ = ("reason", "source", "flags", "_js_re_text")
+    _js_re_text: "str | None"
 
     def __init__(self, reason, source="", flags="", text=None):
         if text is None and reason in _JS_RE_MESSAGES:
