@@ -6311,10 +6311,11 @@ class _JsReCompiler:
 
 
 def _js_re_stale(node, state, icase):
-    """V8 (Node 26.13) parses a bracket class and `\\W` of a `u` pattern with the flag i as it was
-    before the last `(?-i:...)` group left, until the next group opens: `(?-i:a)[b]` does not match
-    `aB` under `iu`, `(?-i:a)\\W` matches `aS`. That is read in source order, so it is checked on
-    the tree (a lookbehind compiles leftwards); a class or `\\W` in that state refuses."""
+    """V8 (Node 26.13) parses a bracket class, `\\w` and `\\W` of a `u` pattern with a flag i that is
+    not the one in force, after a modifier group that changed i has closed and until the next group
+    opens, in both directions: `(?-i:a)[b]` does not match `aB` under `iu`, `(?i:a)\\w` matches `aK`
+    under `u`. The exact rule is not known, so a class, `\\w` or `\\W` in that state refuses. It is
+    read in source order, so it is checked on the tree (a lookbehind compiles leftwards)."""
     if isinstance(node, _JsReDisj):
         for alt in node.alts:
             _js_re_stale(alt, state, icase)
@@ -6328,11 +6329,14 @@ def _js_re_stale(node, state, icase):
         _js_re_stale(node.body, state, icase)
     elif isinstance(node, _JsReMods):
         state[0] = False
-        _js_re_stale(node.body, state, ("i" in node.add) or (icase and "i" not in node.remove))
-        if icase and "i" in node.remove:
+        inner = ("i" in node.add) or (icase and "i" not in node.remove)
+        _js_re_stale(node.body, state, inner)
+        if inner != icase:
             state[0] = True
-    elif state[0] and (isinstance(node, _JsReClass) or (isinstance(node, _JsReEsc) and node.kind == "W")):
-        _js_re_refuse("a u RegExp class after a modifier group that turns the flag i off")
+    elif state[0] and (
+        isinstance(node, _JsReClass) or (isinstance(node, _JsReEsc) and (node.kind == "w" or node.kind == "W"))
+    ):
+        _js_re_refuse("a u RegExp class or word escape after a modifier group that changes the flag i")
 
 
 def _js_re_compile(ast, flags):

@@ -169,8 +169,8 @@ answers (a)\\1 i
 answers é i
 new crabpot: the RegExp flag d is outside the subset
 new crabpot: the RegExp flag d is outside the subset
-new crabpot: a u RegExp class after a modifier group that turns the flag i off is outside the subset
-new crabpot: a u RegExp class after a modifier group that turns the flag i off is outside the subset
+new crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset
+new crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset
 answers (?-i:a)[b] i
 answers (?-i:a)(?:)[b] iu
 run [^a]$ u True
@@ -303,7 +303,7 @@ fn fold_u() {
 #[test]
 fn fold_modifiers() {
     // `(?i:` and `(?-i:` switch the fold for their body, `\b` and `\w` follow it. V8 reads a `u`
-    // class (or `\W`) written after a `(?-i:` group with the flag as it was before, until the next
+    // class (or `\W`) written after a flag-changing `(?i:` or `(?-i:` group with the other flag, until the next
     // group opens: those refuse (`expect: refused`), also when a lookbehind would compile them first.
-    assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_mod") >= 54);
+    assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_mod") >= 78);
 }
