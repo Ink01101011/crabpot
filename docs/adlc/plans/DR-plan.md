@@ -16,8 +16,11 @@ time (00e5936) and drift as tasks land, so search for the quoted text, not the n
    routing through oxc.
 4. **Prove: DR-T13 to DR-T17.** The syntax agreement test (AT2), the parity scenarios and R1–R22 rows, the
    budgets, the docs, and the closing gates with R16 run again.
+5. **Owner rulings of 2026-12-20: DR-T18 to DR-T23** (added by DR-SP2). Memoization (DR19), then the function
+   source sidecar (DR20), then their docs. They run before DR-T17, which stays the closing task.
 
-Order: T1 → T2 → T3 → T4 → T5 → T6 → T7 → T8 → T9 → T10 → T11 → T12 → T13 → T14 → T15 → T16 → T17.
+Order: T1 → T2 → T3 → T4 → T5 → T6 → T7 → T8 → T9 → T10 → T11 → T12 → T13 → T14 → T15 → T16 → T18 → T19 → T20 →
+T21 → T22 → T23 → T17 (amended by DR-SP2: Wave 5 runs before the closing task).
 T6 to T9 depend only on T3, but they run in order because they share the engine code. T13 needs T9 and T12. T14
 needs T10 to T12.
 
@@ -682,6 +685,228 @@ run-time path and DR changed the emitted regex form):
 
 Report every number. Done when all steps pass. The whole-issue review (opus) follows; it is not a task here.
 
+*Amended by DR-SP2.* Step 3 records the sidecar files with the modules, and the note says DR20 added them while the
+`.py` sha256 values stayed. Step 5 runs `--extras` and checks B19.1–B19.4. The gates run in both legs
+(`CRABPOT_MYPYC`). Coverage: DR19 and DR20 are proven by T18–T22, and DR21 by the tests it names.
+
+## Wave 5: the owner's rulings of 2026-12-20 (DR-SP2)
+
+These tasks serve DR19 and DR20. DR21 is rulings only and needs no task. They run after DR-T16 and before DR-T17,
+in this order: T18 → T19 → T20 → T21 → T22 → T23, each followed by its review. DR-T17 then closes the issue.
+
+Conventions for Wave 5. They amend the general conventions above.
+- **Gates, both legs.** Run the plain line, then the same line with
+  `CRABPOT_MYPYC=/private/tmp/claude-501/s/407321870409/scratchpad/mv/bin/mypyc` set. Both must pass, with the
+  passed and failed counts recorded. Then run `git checkout Cargo.lock`.
+- **B3 and R16 in every task.** Run B3 closure `parity` (61/61) and `evidence` (`"result": "PASS"`), and the R16
+  replay of `docs/adlc/dr-r16.md` (72/72, seeds 0 and 4242, fingerprint `f27a5f16…`). Record all three.
+- **Subset text.** `docs/compiler/subset.md` is DR-T23's. Each task lists, in its report, the subset text it needs.
+- **Push.** Commit on `feat/dynamic-regexp` and push to `origin`. Never merge and never publish. The ADLC epic stays
+  off `main` and `release/1.0.0` (owner, 2026-12-20).
+- Base for T18: 393e503 plus the DR-SP2 docs commit.
+
+## DR-T18: memoization core, modes 0 and 2 [sonnet]
+Serves: DR19.1–DR19.4, DR19.6, DR19.7; E19.1, E19.3, E19.4.
+Files: `python/crabpot/runtime.py` (`_js_re_compile`, `_js_re_run`, `_js_re_vm`), `tests/dr_memo.rs` (new),
+`tests/dr_support/exec_cases.py` (a `--memo <mode>` option, if the switch cannot be set from the case runner).
+
+Do:
+- `_js_re_compile` marks the program as in scope or out of scope (DR19.1). It lists the memo points (DR19.2) and,
+  for each, the counter slots with their saturation bound and the iteration-start slots that make up `ctl`
+  (DR19.3). The prog header `code[0]` may grow. Every reader of `code[0]` must be updated in the same commit.
+- `_JS_RE_MEMO_MODE: _Final = [0]` (0 off, 1 auto, 2 always). In this task, 1 behaves as 0, and the default stays
+  0, so production behaviour does not change yet.
+- In mode 2, `_js_re_run` creates the run's memo (a `set` of packed ints, or a dict; never an `n`-sized array). It
+  passes the memo to `_js_re_vm`, which pushes marks (tag 3) at unrecorded memo points, records a state when it pops
+  a mark, and fails at once at a recorded state.
+- The ceiling check compares stack integers excluding marks, plus the undo log (DR19.7b). Keep a separate mark count
+  and stop pushing marks past 2,000,000 recorded states (DR19.6).
+- `_js_regexp_memo(r)` answers `"on"` or `"off"`.
+- No recursion per subject character (DR16). Keep the runtime mypyc-clean (no new mypy errors in the compiled leg).
+
+Tests (`tests/dr_memo.rs`):
+- `memo_never_changes_answers` (E19.1): for each of `engine_core`, `engine_groups`, `engine_fold`,
+  `engine_annexb`, `engine_indices`, `object_cases`, `budget_cases` and `rows.json`'s answer cases, plus
+  `gen_fuzz.py` kinds `tame`, `utame`, `quant` and `annexb` at seed 1919 with 500 cases each (generated into the
+  test's temp dir, not committed), run `exec_cases` with mode 0 and with mode 2. Assert the lines are byte-identical.
+  Print and assert the in-scope count: at least 60% of the cases are in scope, so the test does not pass vacuously.
+- `scope_and_points` (E19.3):
+  - `"off"`: `(a)\1`, `(?<n>a)\k<n>`, `a(?=b)`, `a(?!b)`, `(?<=a)b`, `(?<!a)b`;
+  - `"on"`: `(a*)*b`, `(a+)+b`, `(a|aa)+$`, `(a|a)*b`, `^(\w+\s?)*$`, `a*a*a*[bc]`, `(?:a{2,5}b)*c`.
+- `ceiling_unchanged` (E19.4): `backtrack_cap`'s inputs, `counts_node_cannot_run_are_refused`'s three, and
+  `huge_counts_cost_nothing`'s give the same verdict (answer or the cap refusal) under modes 0 and 2. Also take
+  `(?:a|b)*c` with `s` on `"ab" * 1_000_000 + "c"`, anchored as `backtrack_cap` does, which answers in mode 0. It
+  answers the same in mode 2.
+- `memo_mode_is_off_by_default`: `_JS_RE_MEMO_MODE[0] == 0` in this task. T19 flips it and changes this test to 1.
+
+Done when: the tests are green, the both-leg gates and B3 and R16 pass, and `scripts/dr-bench.py` (no `--extras`) is
+still all `ok`.
+
+## DR-T19: activation, bounds and budgets [sonnet]
+Serves: DR19.5, DR19.6, DR19.8; B19.1–B19.5; E19.2, E19.5, E19.6.
+Files: `python/crabpot/runtime.py`, `tests/dr_memo.rs`, `tests/fixtures/dr/memo_cases.json` (+ `.node.jsonl`),
+`scripts/dr-bench.py`.
+
+Do:
+- Mode 1 (auto) starts memoizing once the run has popped more than `4 · (n + 1) + 64` entries (DR19.5). Make 1 the
+  default.
+- `scripts/dr-bench.py --extras` gains:
+  - the B19.2 scaling lines at `n = 50,000` and `100,000`, with the ratio between them;
+  - B19.3 peak memory (`tracemalloc`, a separate run per line);
+  - the B19.4 ratio to `--baseline-runtime` for the four engine lines.
+  The B19.1 lines keep their Node ratio and are now checked against ≤ 1.0x. Every new line prints `ok` or `OVER`
+  against its budget. The exit status counts `OVER` lines, as DR16's do.
+- If a budget fails, find out why (the key too wide, the threshold too late), and fix the code. Do not change the
+  budget. If B19.5 (size) cannot be met, stop with DONE_WITH_CONCERNS and the byte counts (owner decision).
+
+Tests:
+- `memo_cases.json`, pinned with `pin.mjs`:
+  - B19.1's four inputs;
+  - each B19.2 pattern at `n` in {8, 16, 24} with its tail;
+  - each B19.2 pattern on its matching form (for example `a` × 24 + `b` for `(a*)*b`), so that answers with
+    captures are pinned too.
+- `catastrophic_as_node` (E19.2):
+  - mode 1 answers every `memo_cases` line equal to Node, in ≤ 1 s for the whole file (a wide margin, as
+    `dr_budget` uses);
+  - at `n = 100,000`, each B19.2 pattern's `test()` equals the value Node gives for the equivalent linear pattern
+    listed in the case (`a*b`, `a+b`, `(?:a|aa)+$`→ `a+$`, `a*b`, `^(?:\w+\s?)*$` → `^[\w\s]*$` where the subject
+    allows it, `a*[bc]`). The equivalent pattern's Node answer is pinned in the same file, so no Node runs in the
+    test.
+- `g_loop_linear` (E19.5): `(a|b)+?c` with `g` over 200,000 units holding 50,000 matches. `matchAll` gives the same
+  JSON in modes 0 and 1, and mode 1 takes at most 1.5x mode 0's time (median of 3, in-test).
+- `memo_mode_is_off_by_default` is renamed `memo_mode_default_is_auto` and asserts 1.
+- E19.1 runs again in mode 1 (add mode 1 to `memo_never_changes_answers`).
+
+Done when: green, and `python3.15 scripts/dr-bench.py --extras --baseline-runtime <393e503 emit>` is all `ok`. Its
+transcript goes in the report (E19.6).
+
+## DR-T20: the sidecar's content (compiler) [sonnet]
+Serves: DR20.2, DR20.4a, DR20.6; E20.1, E20.5 (compiler half).
+Files: `src/lower.rs` (record each function value's and class's Python qualname with its TypeScript span),
+`src/lib.rs` (the strip, the scan and the JSON; `Compiled.sidecar`, `Compiled.sidecar_file`),
+`tests/dr_fn_source.rs` (new), `tests/fixtures/dr/s01_strip.ts` (+ `.node.txt`).
+
+Do:
+- While lowering, record for each module-level function, function-valued `const`, nested arrow or function
+  expression lowered to `def _js_fn<k>`, and class: its Python qualname as CPython will spell it (with
+  `<locals>`), and its TypeScript node span (DR20 span rules: from `function`/`async`/the arrow's parameters; a
+  class from `class`; never `export`).
+- The text is the span's source, with every TypeScript-only range inside it replaced by the UTF-8-length whitespace
+  of DR20.2. Take the ranges from oxc's TS nodes: type annotations with their colon, type parameters and arguments,
+  `as`/`satisfies` with their type, non-null `!`, a definite `!`, `implements`, accessibility, `readonly`,
+  `declare` members, `abstract`, and optional `?` on parameters and members. If any other TS node lies inside the
+  span, write no entry.
+- After the module text is final, scan it (DR20.4a): track indentation scopes, and count `def`, `async def`,
+  `class` and `lambda` tokens (a token in a string counts too). Write an entry only for a qualname seen exactly once,
+  with the header's line (the first decorator line when decorated).
+- The JSON is DR20.3's, with `source_sha256` taken from the module's header. `Compiled.sidecar` is `None` when there
+  are no entries. `sidecar_file` is `<stem>.crabpot-src.json` beside `Compiled.file`.
+- The emitted `code` is unchanged. Do not touch the emission.
+
+Tests (`tests/dr_fn_source.rs`):
+- `strip_as_node` (E20.1): `s01_strip.ts` defines at least 40 forms (the list of E20.1) and its `probe()` returns
+  `JSON.stringify` of `{name: String(f)}` for each. Pin it with Node. The test compiles the probe, parses
+  `Compiled.sidecar`, maps qualname to name with a table in the test, and asserts each text equals Node's. Forms that
+  write no entry by design are listed in the test with their reason. Each must be outside the subset or hit the
+  "other TS node" rule, and the list stays at most 5.
+- `code_unchanged` (DR20.6): every `.ts` fixture under `tests/fixtures/dr/` and `tests/fixtures/b3/` compiles to
+  the same `code` as a committed list of sha256 values taken at the T20 base with `compile_modules`. Generate the
+  list once with a `#[ignore]` helper test and commit it.
+- `scan_matches_python` (E20.5, compiler half): for `s01_strip` and every fixture above, run `python3.15 -I` on the
+  emitted code with `compile()` and a walk of `co_consts`. Each entry's qualname matches exactly one code object
+  whose `co_firstlineno` is the entry's `line`.
+- `collision_writes_no_entry`: a probe where the scan sees one qualname twice gives no entry for it. Build it with
+  two arrows in sibling branches only if they get the same name; otherwise use a module whose text holds a string
+  `"def _f("` at the same scope, to exercise the over-approximation.
+
+Done when: green, both legs, B3 61/61 + `evidence` PASS (sidecars are not written yet, so B3 is untouched), R16
+72/72.
+
+## DR-T21: writing the sidecar (CLI, test support, B3 closure) [sonnet]
+Serves: DR20.3, DR20.6; E20.3 (file half), E20.7.
+Files: `src/cli.rs`, `tests/b3_support/mod.rs` (write `sidecar` beside each module), `scripts/adlc-b3-closure.py`
+(the emitted-set check), `tests/dr_fn_source.rs`.
+
+Do:
+- `-o out.py` writes `out.crabpot-src.json`. `--out-dir` and the package layout write `<stem>.crabpot-src.json`
+  beside each module. `__init__.py` gets `__init__.crabpot-src.json`. `--emit-runtime`/`--emit-adapters` write
+  none. A module without entries writes none, and a stale sidecar left from an earlier run at that path is removed
+  (so a removed function cannot keep its old text).
+- `check_emitted_set` accepts `<stem>.crabpot-src.json` beside an emitted module only when its `source_sha256`
+  equals that module's header. Any other extra file is still an error. The `refuse` check (no output written) still
+  holds.
+- Do not change any `.py` output.
+
+Tests:
+- `layouts` (file half of E20.3): run `target/debug/crabpot` (as `tests/cli_smoke.rs` does (`CARGO_BIN_EXE_crabpot`)) for `-o`, `--out-dir` with two
+  modules, `--runtime-module`, and a package with `index.ts` and a subdirectory. Assert each sidecar's path and its `source_sha256`. A
+  module with no function writes no sidecar. A second run after removing a module's functions deletes its old
+  sidecar.
+
+Done when: green, both legs. B3 closure `parity` 61/61 and `evidence` PASS. The `.py` entries of the closure's
+`outputs` are equal to the base's (E20.7): list both sha256 sets in the report, and the new sidecar paths. R16
+72/72.
+
+## DR-T22: the runtime reads the sidecar [sonnet]
+Serves: DR20.1, DR20.4b–d, DR20.5, DR20.7; B20.2, B20.3; E20.2, E20.3 (runtime half), E20.4, E20.6.
+Files: `python/crabpot/runtime.py` (`_js_str`'s function branch, `f.toString()`, `_js_function_source`),
+`tests/dr_fn_source.rs`, `tests/fixtures/dr/s02_convert.ts`, `s02_lib.ts` (+ `.node.txt`).
+
+Do:
+- `_js_function_source(f)`:
+  - identify the function (DR20.4b–d);
+  - load and verify the sidecar lazily (DR20.5; `json`, `os.path` and `sys` imported inside the function);
+  - cache per module;
+  - answer the text in the runtime's string form, or refuse with DR20.1's message.
+- `_js_str` calls it for a callable value before its final refusal. `_js_to_primitive` reaches it through
+  `_js_str`. The `.toString()` member dispatch on a function calls it. A class with an own static `toString`,
+  `valueOf` or `[Symbol.toPrimitive]` refuses.
+- Nothing runs at import (B20.2).
+
+Tests:
+- `conversions_as_node` (E20.2): `s02_convert.ts` (importing `s02_lib.ts`) prints, for a declared function, a
+  `const` arrow, an `export default function`, a nested arrow in each of two `if` branches, an async function, a
+  class with fields, a class with `implements`, and a function imported from `s02_lib`, each of: `String(f)`,
+  `` `${f}` ``, `"" + f`, `1 + f`, `[f, f].join("|")`, `f.toString()`, and `.length` of the text. Pinned with Node.
+- `layouts` (runtime half): the same layouts as T21 answer one `String(f)` each, equal to Node.
+- `refusals` (E20.4), each uncatchable inside `try/catch`, the process exits non-zero with `crabpot:` on stderr:
+  - an edited `source_sha256`;
+  - a `line` moved by one;
+  - a deleted sidecar;
+  - a deleted `.py` beside it;
+  - a qualname collision (T20's probe);
+  - `class C { static toString() { return "x"; } }` with `String(C)`;
+  - a runtime wrapper (`_js_loosen` of a declared function, called through the runtime directly in `rt()`).
+- `compiled_leg` (E20.6), under `CRABPOT_MYPYC` (skipped without it, as `async_mixed.rs` does): build `s02_*` with
+  mypyc. Module-level functions and classes equal Node, and the nested arrows refuse.
+- `first_load_cost` (B20.3): a generated module with a 1 MB sidecar. The first `String(f)` takes ≤ 50 ms (median of
+  3) and the second is under 1 ms.
+- `import_time` (B20.2): `scripts/dr-bench.py`'s import-time line stays `ok`, recorded in the report.
+
+Done when: green, both legs, B3 61/61 + `evidence` PASS, R16 72/72, and the DR16 size lines `ok`. If they are not,
+stop with DONE_WITH_CONCERNS and the numbers (B19.5).
+
+## DR-T23: documentation for DR19 and DR20 [sonnet]
+Serves: DR18 (extended), DR19, DR20, DR21.
+Files: `docs/compiler/subset.md`, `docs/adlc/specs/DR-spec.md` (only to correct a fact a task report proved
+wrong, each correction marked "Amended by DR-T23").
+
+Write:
+- The engine paragraph gains memoization: its scope (no backreference or lookaround), "answers unchanged", the
+  B19 numbers from T19's report, and that patterns out of scope keep V8-like exponential cost.
+- A "Function to string" row:
+  - what answers;
+  - the sidecar file and where each layout puts it;
+  - that the sidecar must ship beside the module for the conversion to answer;
+  - the mypyc limit;
+  - DR20.1's refusal message, quoted exactly.
+- Remove the old line saying a function operand under `+` refuses (DR-T13's subset text).
+- DR21: the `(|a){huge}` refusal and the modifier-group refusal, each with its reason. Check that both are quoted
+  as emitted.
+- Check: `grep -n` each quoted refusal string in `src/` and `python/crabpot/runtime.py`. Each must exist.
+
+Done when: the docs diff matches the spec and the reports, the grep check passes, and the gates stay green.
+
 ---
 
 ## Task index
@@ -705,5 +930,11 @@ Report every number. Done when all steps pass. The whole-issue review (opus) fol
 | DR-T15 | budgets | tests/dr_budget.rs, scripts/dr-bench.py | DR16, DR4 |
 | DR-T16 | documentation | docs/compiler/subset.md, docs/research/dependencies-and-regex.md | DR18 |
 | DR-T17 | closing gates, B3 non-regression, R16 again | docs/adlc/dr-r16.md | DR17, DR15, DR16 |
+| DR-T18 | memoization core, modes 0 and 2 | runtime.py, tests/dr_memo.rs, (tests/dr_support/exec_cases.py) | DR19.1–19.4, 19.6, 19.7 |
+| DR-T19 | memo activation, bounds, budgets | runtime.py, tests/dr_memo.rs, fixtures/dr/memo_cases.json, scripts/dr-bench.py | DR19.5, 19.6, 19.8, B19 |
+| DR-T20 | sidecar content (record, strip, scan) | src/lower.rs, src/lib.rs, tests/dr_fn_source.rs, fixtures/dr/s01_strip.ts | DR20.2, 20.4a, 20.6 |
+| DR-T21 | sidecar writing (CLI, b3_support, closure) | src/cli.rs, tests/b3_support/mod.rs, scripts/adlc-b3-closure.py, tests/dr_fn_source.rs | DR20.3, 20.6 |
+| DR-T22 | runtime reads the sidecar | runtime.py, tests/dr_fn_source.rs, fixtures/dr/s02_*.ts | DR20.1, 20.4b–d, 20.5, 20.7, B20 |
+| DR-T23 | docs for DR19–DR21 | docs/compiler/subset.md, (DR-spec.md corrections) | DR18, DR19, DR20, DR21 |
 
-Coverage check: each of DR1 to DR18 appears in at least one row.
+Coverage check: each of DR1 to DR21 appears in at least one row (DR21 through DR-T23 and the tests it names).

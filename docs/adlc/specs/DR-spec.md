@@ -5,7 +5,8 @@ Issue: [crabpot #48](https://github.com/Ink01101011/crabpot/issues/48). Branch: 
 (rows R1–R22 below are that document's rows). Plan: [`docs/adlc/plans/DR-plan.md`](../plans/DR-plan.md).
 
 This spec is binding for every DR task. Each task names the requirements it serves. #48 is done only when every
-requirement below has passing proof.
+requirement below has passing proof. DR19–DR21 were added by DR-SP2 for the owner's
+rulings of 2026-12-20.
 
 ## Contract
 
@@ -101,6 +102,9 @@ The controller's ruling is **engine plus a proven fast path**.
 | a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | run-time refusal at the comparison | the fold data comes from Python's Unicode tables |
 | `$` substitutions or a function replacement in `replace`; `replaceAll` of a regex; `split` with a limit; `search` if the subset refuses it for literals | unchanged | unchanged | existing subset rules. Not widened here |
 | `lastIndex` written with a value that is not a number | n/a | run-time refusal at the write | ToLength of an object needs valueOf |
+| *(DR19)* catastrophic backtracking without backreferences or lookaround | n/a (speed only) | answered, memoized (DR19) | Node is exponential there; crabpot is linear. Answers unchanged |
+| *(DR20)* a function or class turned into a string whose source text the sidecar does not identify (a nested function or lambda under mypyc, a qualname collision, a stale or missing sidecar, TypeScript syntax outside the strip corpus, a class with a static `toString`/`valueOf`) | n/a | run-time refusal `crabpot: String() of a function whose source text is not known is outside the subset` | the text cannot be told soundly. Everything else answers as Node (DR20) |
+| *(DR20, unchanged)* a method read as a value, `.bind`, a built-in function as a value | compile-time refusal (unchanged) | n/a | not in the subset. A bound function would print `function () { [native code] }` once `.bind` is added |
 
 ### R1–R22 mapping
 
@@ -398,6 +402,219 @@ literals, and the `new RegExp` template-only line.
 Proof: review of the docs diff in the final task, and `grep` for each quoted refusal string in `src/` and the
 runtime.
 
+### DR19: Memoization of failed states (owner ruling 2026-12-20, item 1)
+*Added by DR-SP2.* DR-T15 left the catastrophic set 25–45x slower than Node, with no cap (`(a*)*b`, `(a+)+b`,
+`(a|aa)+$`). The owner ruled: add memoization to the engine, after Davis et al., "Using Selective Memoization to
+Defeat Regular Expression Denial of Service (ReDoS)" (IEEE S&P 2021), and Ruby 3.2's Onigmo cache (Feature #19104).
+The engine records each state that has already failed and fails at once when it reaches that state again. It is a
+speed change only. **No answer changes**: the same match, the same captures, the same `lastIndex`, the same
+SyntaxError and the same refusals, except that a match which hit the DR4 ceiling before may now answer (DR19.7).
+
+Terms. A *memo point* is an instruction of the compiled program (`_js_re_compile`). Its *state* is
+`(pc, pos, ctl)`, where `ctl` is the control part of `mem`: the slots the VM reads to choose its path, as DR19.3
+defines. A *mark* is a backtrack-stack entry that records a visit to a memo point.
+
+Requirements.
+1. **Scope.** Memoization applies only to a program with no BACKREF (op 19), no LOOK (op 13) and no backward
+   instruction (ops 15, 16, 18). Without these, the success of a run from a state depends only on `(pc, pos, ctl)`:
+   captures and group openings are written, never read. Any other program runs exactly as it does at 393e503.
+   `_js_regexp_memo(r)` answers `"on"` or `"off"` for tests; it does not run a match.
+2. **Memo points (selective).** These are the memo points, and no others:
+   (a) every LOOP (op 10), the head of each quantifier that is not a single-character REPEAT1;
+   (b) the instruction after a REPEAT1 (op 8) whose count can vary (`min != max`): every backtrack into the
+   REPEAT1 resumes there. A memo point is entered when the VM reaches its pc, by falling through, by a jump, or by a
+   backtrack that resumes there.
+3. **The state key.** `ctl` holds every slot that a later instruction compares:
+   (a) each loop counter, saturated at the largest bound its LOOP and ENDITER compare it with (`max` when bounded,
+   else `min`). Values above that bound take the same paths;
+   (b) for each iteration-start slot that ENDITER reads, the bit `pos == mem[slot]`. In a program without
+   backward instructions, `pos` never decreases along a path, so once an iteration has advanced past its start it
+   cannot come back. The bit is therefore all that ENDITER's empty check can see.
+   An implementation may include more of `mem` (for example every counter and start slot of the program, not only
+   the enclosing ones). That is sound and only costs hits. It may never include less.
+4. **Recording.** At a memo point not yet recorded, the VM pushes a mark (stack tag 3, the kind the decoder does not
+   use yet) and goes on. When backtracking pops a mark, the state's whole subtree has failed. The state is then
+   recorded and backtracking goes on. At a memo point already recorded, the instruction fails at once, as a failed
+   CHAR does. Reaching MATCH returns as today, so a mark is never popped on success. Recorded states live for one
+   `_js_re_run` call, over all its start positions: `template` resets captures and counters per attempt, and `ctl`
+   holds the counters, so a state that failed from one start fails from any other.
+5. **Activation.** Memoization starts in a run only after the run has popped more than `4 · (n + 1) + 64`
+   backtrack entries (`n` the subject length in units), so a match with little backtracking pays nothing. Marks are
+   pushed only from then on. The threshold is a function of `n` and nothing else. A test-only switch
+   `_JS_RE_MEMO_MODE` (a one-element list: 0 off, 1 auto, 2 always; the default is 1) forces it either way.
+6. **Bounds.** Memo storage grows with the states recorded, not with `n`: no array of size `n` is allocated per
+   run, so a `g` loop or `split` over a long subject with many matches stays linear. At most 2,000,000 states are
+   recorded per run. Past that, no new marks are pushed, the recorded ones still fail at once, and the run goes on
+   unmemoized. Memoization never refuses.
+7. **Answers and the DR4 ceiling.** The memoized run visits, in the same depth-first order, a subset of the states
+   the unmemoized run visits. It skips only subtrees that are known to fail. At every state it visits, the stack
+   (marks excluded) and the undo log equal the unmemoized run's at that state. So:
+   (a) the first match, its captures and the `lastIndex` that follows are the same;
+   (b) the ceiling compares the same quantity as before: stack integers *excluding marks*, plus the undo log. Marks
+   are counted separately and bounded by DR19.6;
+   (c) a run that answered without memo never refuses with memo;
+   (d) a run that refused on the ceiling without memo may answer with memo. That answer is the ECMA-262 answer,
+   and it is pinned against Node where Node finishes.
+8. **Linearity.** For a program in scope, with its counters saturated as in DR19.3, the work of one `_js_re_run` is
+   O(f(pattern) · n). Each state is expanded at most once, and the work between two memo points is bounded by the
+   pattern. Patterns out of scope (backreferences, lookaround) keep their present cost, as in Node.
+
+Budgets, measured by `scripts/dr-bench.py` (median of 5, Python 3.15.2, the dev machine):
+- **B19.1** Each line of the DR-T15 catastrophic set (`(a*)*b`, `(a|a)*b`, `(a+)+b` on 20 `a` + `cb`, and
+  `(a|aa)+$` on 24 `a` + `b`) takes no longer than Node on the same input (ratio ≤ 1.0x; it was 25–45x).
+- **B19.2** The scaling set, each with `n = 50,000` and `n = 100,000` (`a` repeated `n` times plus the tail
+  shown): `(a*)*b` + `c`, `(a+)+b` + `c`, `(a|aa)+$` + `b`, `(a|a)*b` + `c`, `^(\w+\s?)*$` on `"ab "` words plus
+  `!`, and `a*a*a*[bc]` + `d`. Each answers in ≤ 2.0 s at 100,000, and the time at 100,000 is ≤ 2.5x the time at
+  50,000. Node cannot run most of these, because they are exponential in V8.
+- **B19.3** Peak memory (`tracemalloc`) of the run at `n = 100,000` stays ≤ 128 MB for each scaling line.
+- **B19.4** No regression: every DR16 line still meets its budget. The engine lines (X3 forced, `^a*$` on 10^6,
+  `(?:a|b)*c` on 10^5, `[^x]+y` on 6,000) are each ≤ 1.25x their time on the base runtime, both measured in the same
+  run (`--baseline-runtime`).
+- **B19.5** `crabpot::RUNTIME` and the shipped form stay inside DR16's limits (450,000 and 305,000 bytes).
+  DR19 and DR20 code counts against them. If they cannot fit, the task stops with the numbers. It does not loosen
+  the limit; that is an owner decision.
+
+Evidence:
+- **E19.1** `tests/dr_memo.rs::memo_never_changes_answers`. Every case of `tests/fixtures/dr/engine_*.json`, the
+  answer cases of `syntax_corpus.json` that compile under the engine, `rows.json`, and 2,000 cases of the committed seeded
+  generator `tests/fixtures/dr/gen_fuzz.py` at seed 1919 (pattern, flags and subject) run with `_JS_RE_MEMO_MODE` 0 and
+  then 2. The output lines are byte-identical. Out-of-scope programs are counted and reported, not skipped silently.
+- **E19.2** `tests/dr_memo.rs::catastrophic_as_node`. A pinned file `tests/fixtures/dr/memo_cases.json` holds the
+  B19.1 inputs and the B19.2 inputs at `n` ≤ 24, pinned from Node. Mode 2 answers them all equal to Node in ≤ 1 s
+  total. For each B19.2 pattern at `n = 100,000`, the expected `test()` value is pinned from Node running a listed
+  equivalent linear pattern (for example `a*b` for `(a*)*b`), and mode 1 answers it.
+- **E19.3** `tests/dr_memo.rs::scope_and_points`. `_js_regexp_memo` is `"off"` for patterns with a backreference,
+  a lookahead or a lookbehind, and `"on"` for each B19.2 pattern.
+- **E19.4** `tests/dr_memo.rs::ceiling_unchanged`. The existing `dr_budget::backtrack_cap`,
+  `counts_node_cannot_run_are_refused` and `huge_counts_cost_nothing` cases give the same verdicts under modes 0 and
+  2. A case just under the ceiling that answers in mode 0 answers in mode 2.
+- **E19.5** `tests/dr_memo.rs::g_loop_linear`. `matchAll` with `(a|b)+?c` (`g`) over 200,000 units holding 50,000
+  matches is ≤ 1.5x mode 0's time and equals mode 0's output (DR19.6).
+- **E19.6** The `scripts/dr-bench.py --extras` transcript (B19.1–B19.4), recorded in the task report and again at
+  T17.
+
+### DR20: Function to string, through a source sidecar (owner ruling 2026-12-20, item 4)
+*Added by DR-SP2.* It supersedes DR-T13's ruling that a function under `+` or `String()` stays refused. JS answers
+`Function.prototype.toString`, the function's source text. The compiled Python does not keep that text, and the
+emitted module code must not change. So the compiler writes the text to a **sidecar** file beside each module, and
+the runtime reads it lazily, only when a function is turned into a string.
+
+Plan-time facts (Node 26.13.0 and mypyc 2.5.0 on Python 3.15.2, probed by DR-SP2):
+- Node runs `.ts` with type stripping, so the text is the TypeScript source with every type-only range blanked.
+  For `function g<T>(a: T, b?: "é😀"): T { return (a as T)!; }`, the generic, the annotations, `as T` and `!`
+  all become whitespace. Each blanked character becomes whitespace of the same UTF-8 length. Observed: U+0020 for
+  1 byte, U+00A0 for 2, U+2002 for 3, and a U+0020/U+FEFF pair for 4 (the exact order is pinned by E20.1). Line
+  terminators, CRLF included, are kept. `implements I`, `private`, `readonly`, a definite `!` and a whole
+  `declare x: T;` member are blanked inside a class.
+- The text starts at `function`, at `async`, or at the arrow's parameters. `export` is not part of it. A class
+  starts at `class`.
+- Pure Python: a `def` has `__module__`, `__qualname__` and `__code__.co_firstlineno`. A class has `__module__`,
+  `__qualname__` and (3.13+) `__firstlineno__`.
+- mypyc: a module-level `def` is a `builtin_function_or_method` with `__module__` and `__qualname__`, and a class
+  keeps both. A **nested** `def` or a `lambda` becomes an instance of a generated class (`_js_fn0_probe_obj`,
+  `__mypyc_lambda__0_outer_obj`) with **no** `__qualname__` and no `__code__`. A method has `__qualname__` but
+  `__module__` None. (The controller's note that mypyc keeps `__module__` and `__qualname__` holds only for
+  module-level functions and classes.)
+- crabpot lowers an arrow or function expression inside a function to a nested `def _js_fn<k>` with a fresh `k`. So
+  pure-Python qualnames such as `probe.<locals>._js_fn0` are distinct today. A module-level `const f = (...) => ...`
+  is `def _f`.
+- Reachable today: `String(f)`, `` `${f}` ``, `"" + f`, `1 + f`, `[f].join()` and `f.toString()` for a declared
+  function, a function-valued `const`, a nested arrow, and a class `C`. These are refused at compile time and stay
+  so: a method read as a value (`o.m`, `C.s`), `.bind`, and built-in function values (`Number`, `parseInt`,
+  `Math.max`).
+
+Requirements.
+1. **Conversions.** ToString of a function value (`_js_str`, and so `String()`, templates, `+` through
+   `_js_to_primitive`, and `join`) and `f.toString()` answer the function's text (DR20.2) when the sidecar
+   identifies it (DR20.4). Otherwise they refuse, uncatchably, with
+   `crabpot: String() of a function whose source text is not known is outside the subset`. A class with an own
+   static `toString`, `valueOf` or `[Symbol.toPrimitive]` refuses with the same message. JS would call that member,
+   which is a separate feature.
+2. **The text.** The text is the source slice of the function or class node (span rules above), with each
+   TypeScript-only range replaced as Node 26.13's type stripper replaces it (the UTF-8-length whitespace rule), and
+   nothing else changed: comments, spacing and line terminators are kept. In the runtime it is a JS string in the
+   runtime's UTF-16 unit form (as `py_str_utf16` spells a literal), so `.length` and indexing agree with Node. A
+   function whose span holds TypeScript syntax outside the pinned strip corpus (E20.1) gets no sidecar entry. It
+   refuses; it is never guessed.
+3. **Sidecar file.** It is written beside each emitted module that defines at least one entry, as
+   `<stem>.crabpot-src.json`, where `<stem>` is the module file's name up to its first `.` (so `__init__` for a
+   package's `index.ts`). It is UTF-8 JSON:
+   `{"crabpot_function_sources": 1, "source_sha256": "<the module header's source-sha256>", "functions":
+   [{"qualname": "...", "line": N, "text": "..."}]}`, with entries in source order. `-o out.py` writes
+   `out.crabpot-src.json`. `--out-dir` and the package layout write it beside each `.py`. `--emit-runtime` and
+   `--emit-adapters` write none. `crabpot::Compiled` gains `sidecar: Option<String>` and `sidecar_file: String`, so
+   library users (and `b3_support`) write it the same way.
+4. **Identification (sound, or refuse).**
+   (a) The compiler records, while lowering, the Python qualname of the `def` or `class` it emits for each
+   function value and class (the value name, not a `__typed` twin). After emission it scans the final module text,
+   indentation-scoped, for every `def`, `async def`, `class` and `lambda` token, giving qualnames and header lines.
+   The scan over-approximates: a token inside a string counts too. An entry is written only when its qualname occurs
+   **exactly once** in the scan. Its `line` is that header's line as CPython numbers it: the first decorator's line
+   for a decorated `def` or class.
+   (b) The runtime finds the entry for `(f.__module__, f.__qualname__)`, or for a bound method of a compiled class,
+   from the owner's module. When the object has `__code__`, it also requires `co_firstlineno == line`, or for a
+   class with `__firstlineno__`, that value. Any mismatch refuses.
+   (c) An object without `__qualname__` (mypyc's nested functions and lambdas) refuses. Nothing that mypyc
+   generates is parsed or guessed.
+   (d) A runtime helper, a wrapper (`_js_loosen`, a by-name lambda) or any callable whose module has no sidecar
+   refuses.
+5. **Loading.** The first conversion of a function from module `M` reads `sys.modules[M].__file__`, then the
+   sidecar beside it, through `json` imported lazily. It caches the table per module (a failed load is cached as
+   absent). The runtime then checks the sidecar's `source_sha256` against the `# source-sha256:` header of the
+   `<stem>.py` beside it. A missing `.py`, a missing header or a different sha makes every function of `M` refuse.
+   Importing the runtime or a module does no new work: no file is opened until a function is converted.
+6. **Emitted code unchanged.** Every emitted `.py` is byte-identical to the base compiler's (393e503) for the same
+   input. In the B3 closure the `.py` sha256 values are unchanged, and the only new outputs are sidecars. The
+   closure script's emitted-set check accepts a sidecar beside a module only when its `source_sha256` equals that
+   module's header.
+7. **mypyc legs.** With `CRABPOT_MYPYC` set, module-level functions and classes answer as in pure Python. Nested
+   functions and lambdas refuse (DR20.4c). Tests pin each leg's verdict separately.
+
+Budgets:
+- **B20.1** The runtime size counts against DR16 together with DR19 (B19.5).
+- **B20.2** Import time of the runtime and of a compiled module does not grow measurably: within DR16's
+  `≤ 5 ms over 00e5936`, and no sidecar is opened at import.
+- **B20.3** The first conversion from a module with a 1 MB sidecar takes ≤ 50 ms. Later ones are a dict lookup.
+
+Evidence:
+- **E20.1** `tests/dr_fn_source.rs::strip_as_node`: a pinned probe `tests/fixtures/dr/s01_strip.ts` with at least
+  40 function and class forms. It covers parameter and return types, optional `?`, generics on functions, classes
+  and calls, `as`, `satisfies`, `!`, `implements`, accessibility and `readonly` modifiers, `declare` fields, field
+  types, overload-free `abstract` (if Node runs it), multi-line annotations, CRLF, comments inside types, and types
+  holding 2-, 3- and 4-byte UTF-8 characters, plus `async`, arrows with and without parentheses, and
+  `export`/`export default`. The sidecar text equals Node's `String(f)` for each, compared from the JSON without the
+  runtime.
+- **E20.2** `tests/dr_fn_source.rs::conversions_as_node`: a pinned probe `tests/fixtures/dr/s02_convert.ts` runs
+  every DR20.1 conversion on each reachable kind (declared, `const` arrow, nested arrow in two `if` branches, class,
+  a function imported from a second module). It answers equal to Node.
+- **E20.3** `tests/dr_fn_source.rs::layouts`: `-o`, `--out-dir`, the package layout (`index.ts` →
+  `__init__.crabpot-src.json`) and `--runtime-module` each give the sidecar the runtime finds. A module with no
+  entry writes no sidecar.
+- **E20.4** `tests/dr_fn_source.rs::refusals`: a stale sidecar (an edited `source_sha256`, or a moved `line`), a
+  deleted sidecar, a deleted `.py` beside it, a qualname collision (two `def`s the scan sees with one qualname), a
+  class with a static `toString`, and a wrapper value. Each refuses uncatchably, also inside `try/catch`.
+- **E20.5** `tests/dr_fn_source.rs::scan_matches_python`: for every module the DR20 tests compile and every B3
+  closure module, Python compiles the emitted text and walks its code objects. Each sidecar entry has exactly one
+  code object with that `co_qualname`, and its `co_firstlineno` is the entry's `line`.
+- **E20.6** `tests/dr_fn_source.rs::compiled_leg` (with `CRABPOT_MYPYC`): E20.2's probe is built with mypyc. The
+  module-level and class cases equal Node, and the nested cases refuse.
+- **E20.7** B3 closure `parity` 61/61, `evidence` PASS, and the per-`.py` sha256 list equal to 393e503's (DR20.6),
+  recorded in the task report.
+
+### DR21: Rulings kept (owner ruling 2026-12-20, items 2 and 3)
+*Added by DR-SP2.* No code changes. Each item restates a rule that stays binding.
+1. **Huge counts over a body that can match empty but not only empty** (`(|a){99999999999}`, `(a?){4294967295}`,
+   `(?:a|){4294967295}b`): crabpot keeps the loud refusal
+   `crabpot: a RegExp that backtracks this deep is outside the subset`, where Node throws a catchable RangeError at
+   a depth that is not one fixed number. Lifting it would require stating V8's limit exactly, which is not
+   possible. Proof: `tests/dr_budget.rs::counts_node_cannot_run_are_refused` (unchanged). DR19 must not change this
+   verdict (E19.4).
+2. **Modifier groups that change `i`** where V8's tiers disagree (DR5.6): the refusal and the sentinel test
+   `tests/dr_test262.rs::v8_tiers_still_disagree_on_those_patterns` stay as they are. The controller files the V8
+   bug report separately; that is not a crabpot task. The refusal may be lifted only after the pinned Node carries a
+   V8 fix and the sentinel fails.
+3. **mypyc** (item 5) was handled by DR-TM1 (DR17's compiled legs). It is not restated here.
+
 ## Rulings
 
 Each ruling is written as: what — why — cost if wrong.
@@ -439,3 +656,26 @@ Each ruling is written as: what — why — cost if wrong.
 - Ruling: test262 is not run in this issue. AT2's corpus and the R1–R22 rows are the oracle — test262 is network
   input with its own license and size, so vendoring it is a separate decision — gaps outside the corpus are found
   later. The parser and engine follow the spec text, so the residual risk is in edge semantics, not in coverage.
+- Ruling (DR-SP2, owner item 1): memoize failed states only at loop heads and after variable REPEAT1s, only in
+  programs without backreferences or lookaround, and only after `4 · (n + 1) + 64` backtracks — this is the
+  selective variant Davis et al. prove linear and Ruby 3.2 ships, and the late start keeps the fast cases free — a
+  wrong state key would be a silent wrong answer. E19.1's mode-0/mode-2 differential over every engine corpus is the
+  guard, and DR19.3 allows a larger key, never a smaller one.
+- Ruling (DR-SP2): marks do not count against the DR4 ceiling — with marks counted, a memoized run could refuse
+  where the unmemoized one answered, which would change an answer — the marks have their own bound (DR19.6) and
+  memoization simply stops past it.
+- Ruling (DR-SP2, owner item 4): function source text goes to a sidecar keyed by `(module, qualname)`, written only
+  when the qualname is unique in an over-approximating scan of the emitted text, and checked against
+  `co_firstlineno` wherever the object has one — the emitted module stays byte-identical, and a key that cannot be
+  shown unique is never used — some functions that Node prints refuse (lambdas, collisions, and every nested
+  function under mypyc).
+- Ruling (DR-SP2): under mypyc, nested functions and lambdas refuse, rather than matching mypyc's generated class
+  names (`_js_fn0_probe_obj`) — those names are a mypyc implementation detail with no unique mapping back to a
+  qualname, so a version change could give another function's text silently — the compiled leg prints fewer
+  functions than the pure one. Follow-up: if the owner allows one emitted change later, a `__js_src__` key per
+  `def` would close this.
+- Ruling (DR-SP2): the sidecar is checked against the `.py` header's `source-sha256`, and a missing `.py` refuses —
+  a stale or foreign sidecar would otherwise give another program's text silently — a mypyc install that ships only
+  the `.so` refuses every function conversion.
+- Ruling (DR-SP2, owner items 2 and 3): `(|a){huge}` keeps its loud refusal, and the i-changing modifier refusal
+  and its sentinel stay (DR21) — no exact V8 limit exists to match, and V8's tiers disagree — no new cost.
