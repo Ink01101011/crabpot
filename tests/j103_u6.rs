@@ -438,12 +438,8 @@ fn j103_u6_b3_builtin_methods_answer_as_node() {
     let module = format!("{SHOW}{VALUES}{B3}");
     let (js, py) = run(&[("grid", &module)], "grid", &["dollar", "regex_all"]);
     same_main(&js, &py);
-    assert!(
-        py.contains(
-            "dollar refused crabpot: .replaceAll() with a $ pattern in the replacement is outside the subset"
-        ),
-        "{py}"
-    );
+    // DR-TX1: `$&` is the matched text, so replacing `b` by it leaves the string as it was.
+    assert!(py.contains("dollar answered abc"), "{py}");
     // DR-T12F1: `replaceAll` of a `g` regex answers as Node (it was a refusal on the old path).
     assert!(py.contains("regex_all answered axc"), "{py}");
 }

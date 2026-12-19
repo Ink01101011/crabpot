@@ -2238,17 +2238,32 @@ class _JsGlobalRegExp:
 
 def _js_m_replace(receiver, pattern, replacement):
     """`s.replace(pattern, replacement)`: a string pattern replaces its first occurrence, a regex
-    its first match, a `g` regex every match; matching runs over UTF-16 code units. A replacement
-    that is not a string, or that holds `$` (JS's substitution patterns), is outside the subset."""
+    its first match, a `g` regex every match; matching runs over UTF-16 code units. The
+    replacement is a function (called with Node's arguments), or anything else through ToString and
+    GetSubstitution (DR-TX1)."""
     text = _js_string_receiver("replace", receiver)
+    if isinstance(pattern, _JsRegExp):
+        return _js_regexp_replace(pattern, text, replacement)
+    if isinstance(pattern, (_JsGlobalRegExp, _js_re.Pattern)):
+        return _js_m_replace_legacy(text, pattern, replacement)
+    needle = _js_code_units(_js_str(pattern))
+    plan = _js_replacement_plan(replacement, 0, False)
+    units = _js_code_units(text)
+    at = units.find(needle)
+    if at == -1:
+        return text
+    return _js_replace_build(text, units, [(at, at + len(needle), [], None)], plan)
+
+
+def _js_m_replace_legacy(text, pattern, replacement):
+    """The `re`-compiled regex values of the J86-J103 path (no longer emitted since DR-T12F1):
+    a string replacement without `$` or a backslash, as before."""
     if not isinstance(replacement, str):
         raise TypeError("crabpot: .replace() with a non-string replacement is outside the subset")
     if "$" in replacement:
         raise TypeError(
             "crabpot: .replace() with a $ pattern in the replacement is outside the subset"
         )
-    if isinstance(pattern, _JsRegExp):
-        return _js_regexp_replace(pattern, text, replacement)
     units = _js_code_units(text)
     if isinstance(pattern, _JsGlobalRegExp):
         # J103-UX2 (e2): the matches `lastIndex` steps to, not `sub`'s (`_js_global_matches`).
@@ -2275,13 +2290,152 @@ def _js_m_replace(receiver, pattern, replacement):
             last = match.end()
         pieces.append(units[last:])
         return _js_from_units("".join(pieces))
-    if isinstance(pattern, _js_re.Pattern):
-        return _js_from_units(pattern.sub(lambda _m: replacement, units, count=1))
-    needle = _js_code_units(_js_str(pattern))
-    at = units.find(needle)
-    if at == -1:
+    return _js_from_units(pattern.sub(lambda _m: replacement, units, count=1))
+
+
+def _js_replacement_plan(replacement, ncaps, named):
+    """DR-TX1: what a `replace` / `replaceAll` replacement is, decided before any search runs (JS
+    reads the callable test, then ToString, first): `("fn", f)` for a function, `("lit", units)`
+    for text with no `$`, else `("tpl", parts)`, the GetSubstitution template of `ncaps` captures
+    (`named`: the pattern has named groups). A class is refused (JS throws; Python would build)."""
+    if callable(replacement):
+        if isinstance(replacement, type):
+            raise TypeError("crabpot: a class as a replacement function is outside the subset")
+        return ("fn", replacement)
+    text = _js_code_units(_js_str(replacement))
+    if "$" not in text:
+        return ("lit", text)
+    return ("tpl", _js_replacement_parts(text, ncaps, named))
+
+
+def _js_replacement_parts(template, ncaps, named):
+    """GetSubstitution as V8 reads `template` (code units): a list of literal `str`, capture
+    numbers (`int`) and `(kind,)` / `("n", name)` tuples. `$n` / `$nn` stand only for a capture
+    that exists (the two-digit form tried first), `$<` is literal unless the pattern has named
+    groups and a closing `>`; anything else after `$` leaves the `$` as it is."""
+    parts = []
+    lit = []
+    size = len(template)
+    at = 0
+    while True:
+        dollar = template.find("$", at)
+        if dollar < 0:
+            lit.append(template[at:])
+            break
+        lit.append(template[at:dollar])
+        nxt = template[dollar + 1] if dollar + 1 < size else ""
+        if nxt == "$":
+            lit.append("$")
+            at = dollar + 2
+        elif nxt in ("&", "`", "'"):
+            parts.append("".join(lit))
+            lit = []
+            parts.append((nxt,))
+            at = dollar + 2
+        elif nxt and "0" <= nxt <= "9":
+            one = ord(nxt) - 48
+            after = template[dollar + 2] if dollar + 2 < size else ""
+            two = one * 10 + ord(after) - 48 if after and "0" <= after <= "9" else 0
+            if 1 <= two <= ncaps:
+                parts.append("".join(lit))
+                lit = []
+                parts.append(two)
+                at = dollar + 3
+            elif 1 <= one <= ncaps:
+                parts.append("".join(lit))
+                lit = []
+                parts.append(one)
+                at = dollar + 2
+            else:
+                lit.append("$")
+                at = dollar + 1
+        elif nxt == "<" and named and template.find(">", dollar + 2) >= 0:
+            close = template.find(">", dollar + 2)
+            parts.append("".join(lit))
+            lit = []
+            parts.append(("n", template[dollar + 2 : close]))
+            at = close + 1
+        else:
+            lit.append("$")
+            at = dollar + 1
+    parts.append("".join(lit))
+    return parts
+
+
+def _js_expand_replacement(parts, units, start, end, caps, groups):
+    """The text of a template for the match `units[start:end]` with captures `caps` (code units, or
+    `None` for one that did not take part) and `groups` (name -> code units or `None`)."""
+    out = []
+    for part in parts:
+        if type(part) is str:
+            out.append(part)
+        elif type(part) is int:
+            capture = caps[part - 1]
+            if capture is not None:
+                out.append(capture)
+        else:
+            kind = part[0]
+            if kind == "&":
+                out.append(units[start:end])
+            elif kind == "`":
+                out.append(units[:start])
+            elif kind == "'":
+                out.append(units[end:])
+            else:
+                value = groups.get(part[1]) if groups is not None else None
+                if value is not None:
+                    out.append(value)
+    return "".join(out)
+
+
+def _js_call_replacer(function, args):
+    """Calls `function` as JS does, extra arguments ignored: a function that declares fewer
+    parameters than JS passes (a module function by name) gets only those it declares."""
+    code = getattr(function, "__code__", None)
+    skip = 0
+    if code is None:
+        code = getattr(getattr(function, "__func__", None), "__code__", None)
+        skip = 1
+    if code is not None and not code.co_flags & 4:
+        args = args[: max(code.co_argcount - skip, 0)]
+    return function(*args)
+
+
+def _js_replace_build(text, units, hits, plan):
+    """DR-TX1: the string `replace` / `replaceAll` make of `text` from `hits`, each
+    `(start, end, caps, groups)` over `units` (the matches are all found before any replacer
+    runs). A function sees `(match, ...captures, position, string[, groups])`; its answer goes
+    through ToString. A hit that starts before the end of the last one is called for and then
+    skipped, as the spec orders it."""
+    kind, value = plan
+    if kind == "lit" and not hits:
         return text
-    return _js_from_units(units[:at] + replacement + units[at + len(needle) :])
+    pieces = []
+    at = 0
+    for start, end, caps, groups in hits:
+        if kind == "fn":
+            args = [_js_from_units(units[start:end])]
+            args.extend(_JS_UNDEFINED if one is None else _js_from_units(one) for one in caps)
+            args.append(start)
+            args.append(text)
+            if groups is not None:
+                args.append(
+                    {
+                        name: _JS_UNDEFINED if one is None else _js_from_units(one)
+                        for name, one in groups.items()
+                    }
+                )
+            replaced = _js_code_units(_js_str(_js_call_replacer(value, args)))
+        elif kind == "lit":
+            replaced = value
+        else:
+            replaced = _js_expand_replacement(value, units, start, end, caps, groups)
+        if start >= at:
+            pieces.append(units[at:start])
+            pieces.append(replaced)
+            at = end
+    pieces.append(units[at:])
+    return _js_from_units("".join(pieces))
 
 
 @_mypyc_attr(native_class=False)
@@ -2707,32 +2861,64 @@ def _js_regexp_matches(r, text):
 
 
 def _js_regexp_each(r, text):
-    """`s.matchAll(re)` on a `_JsRegExp`: a clone (its own `lastIndex`, the original's read once)
-    runs `exec` until it fails; an empty match moves it on by AdvanceStringIndex. Without `g` it
-    throws, as JS does."""
+    """`s.matchAll(re)` on a `_JsRegExp`: at the call, a clone (its own `lastIndex`, the original's
+    read once) is made; the iterator it answers runs `exec` on it one step at a time, an empty
+    match moving it on by AdvanceStringIndex. Without `g` it throws at the call, as JS does."""
     program = r.program
     if "g" not in program.flags:
         raise _JsTypeError("String.prototype.matchAll called with a non-global RegExp argument")
     clone = _JsRegExp(program)
     clone.last_index = _js_regexp_to_length(r.last_index)
-    units = _js_code_units(text)
+    return _JsLiveIter(_js_regexp_each_walk(clone, _js_code_units(text), text))
+
+
+def _js_regexp_each_walk(clone, units, text):
+    program = clone.program
     unicode = "u" in program.flags
-    out = []
     while True:
         found = _js_regexp_match(clone, units)
         if found is None:
-            return out
-        out.append(_js_regexp_array(program, found, units, text))
+            return
         start, end = _js_regexp_span(program, found)
         if start == end:
             clone.last_index = _js_regexp_advance(units, end, unicode)
+        yield _js_regexp_array(program, found, units, text)
+
+
+def _js_regexp_hit(program, found, units):
+    """DR-TX1: a match as `_js_replace_build` reads it: `(start, end, caps, groups)`, `caps` the
+    code units of each capture (`None` for one that did not take part), `groups` the named ones
+    by name (`None` when the pattern has no named group)."""
+    if program.engine is None:
+        start, end = found.span()
+        caps = list(found.groups())
+    else:
+        start, end = found[0], found[1]
+        caps = [
+            None if found[at] < 0 else units[found[at] : found[at + 1]]
+            for at in range(2, len(found), 2)
+        ]
+    names = program.names
+    if not names:
+        return (start, end, caps, None)
+    groups = {}
+    for name, indices in names.items():
+        value = None
+        for at in indices:
+            if caps[at - 1] is not None:
+                value = caps[at - 1]
+                break
+        groups[name] = value
+    return (start, end, caps, groups)
 
 
 def _js_regexp_replace(r, text, replacement):
-    """`s.replace(re, replacement)` (and `replaceAll`) on a `_JsRegExp`, the replacement a string
-    without `$`: the first match, or with `g` every match, each replaced where it stands."""
-    units = _js_code_units(text)
+    """`s.replace(re, replacement)` (and `replaceAll`) on a `_JsRegExp`: the first match, or with
+    `g` every match, found first and then replaced where it stands (DR-TX1: a function, or a string
+    with its `$` patterns)."""
     program = r.program
+    plan = _js_replacement_plan(replacement, program.ncaps, bool(program.names))
+    units = _js_code_units(text)
     if "g" in program.flags:
         matches = _js_regexp_all(r, units)
     else:
@@ -2740,16 +2926,9 @@ def _js_regexp_replace(r, text, replacement):
         matches = [] if one is None else [one]
     if not matches:
         return text
-    pieces = []
-    at = 0
-    for one in matches:
-        start, end = _js_regexp_span(program, one)
-        if start >= at:
-            pieces.append(units[at:start])
-            pieces.append(replacement)
-            at = end
-    pieces.append(units[at:])
-    return _js_from_units("".join(pieces))
+    return _js_replace_build(
+        text, units, [_js_regexp_hit(program, one, units) for one in matches], plan
+    )
 
 
 def _js_regexp_split(text, r):
@@ -7916,7 +8095,7 @@ def _js_m_matchAll(receiver, pattern):
         out.index = match.start()
         out.input = text
         found.append(out)
-    return found
+    return _JsLiveIter(iter(found))
 
 
 _JS_NEVER_EMPTY: dict = {}
@@ -7964,28 +8143,29 @@ def _js_global_matches(compiled, units):
 
 
 def _js_m_replaceAll(receiver, pattern, replacement):
-    """`s.replaceAll(search, replacement)`, both strings, the replacement without `$`: every
-    occurrence of the search's UTF-16 units, left to right, never overlapping (an empty search is
-    every position, both ends included), as `str.replace` takes them. A regex search is outside the
-    subset, and so is a replacement that is not a string or holds `$` (as for `.replace`)."""
+    """`s.replaceAll(search, replacement)`: a string search finds every occurrence of its UTF-16
+    units, left to right, never overlapping (an empty search is every position, both ends
+    included); a regex search must have `g` (a TypeError otherwise). The replacement is a function
+    or text with `$` patterns, as for `.replace` (DR-TX1)."""
     text = _js_string_receiver("replaceAll", receiver)
     if isinstance(pattern, _JsRegExp) and "g" not in pattern.program.flags:
         raise _JsTypeError("String.prototype.replaceAll called with a non-global RegExp argument")
     if isinstance(pattern, (_js_re.Pattern, _JsGlobalRegExp)):
         raise TypeError("crabpot: .replaceAll() of a regex is outside the subset")
-    if not isinstance(replacement, str):
-        raise TypeError("crabpot: .replaceAll() with a non-string replacement is outside the subset")
-    if "$" in replacement:
-        raise TypeError(
-            "crabpot: .replaceAll() with a $ pattern in the replacement is outside the subset"
-        )
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
-    needle = _js_str(pattern)
-    if text.isascii() and needle.isascii() and replacement.isascii():
-        return text.replace(needle, replacement)
+    needle = _js_code_units(_js_str(pattern))
+    plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
-    return _js_from_units(units.replace(_js_code_units(needle), _js_code_units(replacement)))
+    if plan[0] == "lit":
+        return _js_from_units(units.replace(needle, plan[1]))
+    hits = []
+    step = max(1, len(needle))
+    at = units.find(needle)
+    while at != -1:
+        hits.append((at, at + len(needle), [], None))
+        at = units.find(needle, at + step)
+    return _js_replace_build(text, units, hits, plan)
 
 
 def _js_m_toExponential(receiver):

@@ -11250,9 +11250,10 @@ impl<'s> Lowerer<'s> {
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
-                // J103-U6 (B3): `s.matchAll(re)` is an iterator in JS and a list of the match
-                // arrays here; the two iterate alike, and differ anywhere else (`.next()`,
-                // `.length`, the iterator helpers), so the call stands only where it is iterated at
+                // J103-U6 (B3): `s.matchAll(re)` is an iterator in JS. DR-TX1: it is a lazy one
+                // here too (`_JsLiveIter`: the clone is made at the call, each match found when
+                // the loop asks for it), but its other uses (`.next()`, `.length`, the iterator
+                // helpers) are not modelled, so the call stands only where it is iterated at
                 // once.
                 if method == "matchAll" && !class_method && !generator_ok {
                     return self.refuse(
@@ -11617,8 +11618,9 @@ impl<'s> Lowerer<'s> {
                 if optimistic {
                     return result.with_fact(None);
                 }
-                // J103-U6 (B3): `_js_m_matchAll` answers a fresh list of match arrays (each what
-                // `exec` answers: `Fact::match_`) or raises.
+                // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
+                // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
+                // a spread), so the list fact stands for its elements only.
                 if method == "matchAll" {
                     let each = Fact {
                         match_: true,
