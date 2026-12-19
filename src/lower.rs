@@ -12490,12 +12490,23 @@ impl<'s> Lowerer<'s> {
     /// repeat count, so the pattern is checked against the whitelist grammar at compile time and
     /// only the count is supplied at run time (`_js_regexp_dynamic` checks it is an integer).
     fn dynamic_regex(&mut self, n: &NewExpression<'_>) -> Py {
+        if n.arguments
+            .iter()
+            .any(|a| matches!(a, Argument::SpreadElement(_)))
+        {
+            return self.refuse(n.span, "new RegExp with a spread argument");
+        }
+        if n.arguments.len() > 2 {
+            return self.refuse(n.span, "new RegExp with more than two arguments");
+        }
+        // DR-T4: a single template literal keeps the J86 path; every other shape is a run-time
+        // `_JsRegExp`, each argument lowered in order.
         let template = match n.arguments.as_slice() {
             [arg] => match arg.as_expression().map(strip) {
                 Some(Expression::TemplateLiteral(t)) => t,
-                _ => return self.refuse(n.span, "new RegExp of anything but a template literal"),
+                _ => return self.dynamic_regexp_object(n),
             },
-            _ => return self.refuse(n.span, "new RegExp with flags"),
+            _ => return self.dynamic_regexp_object(n),
         };
         let mut source = String::new();
         for (i, quasi) in template.quasis.iter().enumerate() {
@@ -12524,6 +12535,21 @@ impl<'s> Lowerer<'s> {
             parts.push(py_str(piece));
         }
         Py::atom(format!("_js_regexp_dynamic({})", parts.join(", ")))
+    }
+
+    /// DR1/DR4: `new RegExp(p, f)` outside the J86 template form: `_js_regexp_new(p, f)`.
+    fn dynamic_regexp_object(&mut self, n: &NewExpression<'_>) -> Py {
+        let mut args: Vec<String> = Vec::new();
+        for arg in &n.arguments {
+            match arg.as_expression() {
+                Some(e) => args.push(self.expr(e).code),
+                None => return self.refuse(n.span, "new RegExp with a spread argument"),
+            }
+        }
+        while args.len() < 2 {
+            args.push("_JS_UNDEFINED".to_string());
+        }
+        Py::atom(format!("_js_regexp_new({})", args.join(", ")))
     }
 
     /// J94-7P: a `replace` pattern argument's text and whether it is `g`: a regex literal with no
@@ -13759,6 +13785,8 @@ impl<'s> Lowerer<'s> {
             "Error" if !self.is_local(name) => Some("_JsError".to_string()),
             "TypeError" if !self.is_local(name) => Some("_JsTypeError".to_string()),
             "RangeError" if !self.is_local(name) => Some("_JsRangeError".to_string()),
+            // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
+            "SyntaxError" if !self.is_local(name) => Some("_JsSyntaxError".to_string()),
             _ => None,
         }
     }

@@ -2348,7 +2348,7 @@ def _js_regexp_new(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED):
     pattern gives its source (and its flags when `flags` is `undefined`); anything else goes through
     `_js_str`. A regex literal as the pattern is outside the subset."""
     if isinstance(pattern, (_js_re.Pattern, _JsGlobalRegExp)):
-        raise TypeError("crabpot: new RegExp(<regex literal>) is outside the subset")
+        raise TypeError("crabpot: new RegExp of a regex compiled to re is outside the subset")
     if isinstance(pattern, _JsRegExp):
         source = pattern.program.source
         if flags is _JS_UNDEFINED:
