@@ -1578,6 +1578,8 @@ struct Sig {
     exported: bool,
     /// Per parameter: the fact its annotation proves inside the typed body (None: not guarded).
     params: Vec<Option<Fact>>,
+    /// DR-T13F1: the function declares a rest parameter (not counted in `params`).
+    rest: bool,
 }
 
 impl Sig {
@@ -3033,6 +3035,7 @@ impl<'s> Lowerer<'s> {
             py,
             exported,
             params: facts,
+            rest: params.rest.is_some(),
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -9296,8 +9299,17 @@ impl<'s> Lowerer<'s> {
                         let args: Vec<String> =
                             (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
                         let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
+                        // DR-T13F1: a rest parameter takes every argument the slot passes beyond
+                        // the declared ones.
+                        let rest = self.sigs[id.name.as_str()].rest;
                         let mut params = args;
-                        params.push("*_".to_string());
+                        let mut pass = pass;
+                        if rest {
+                            params.push("*_js_rest".to_string());
+                            pass.push("*_js_rest".to_string());
+                        } else {
+                            params.push("*_".to_string());
+                        }
                         out.push(Py::new(
                             format!(
                                 "lambda {}: {}({})",

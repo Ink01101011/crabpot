@@ -288,21 +288,8 @@ def _js_own_callable(obj, name):
 
 
 def _js_dict_to_string(obj):
-    """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`:
-    its own `toString`, then its own `valueOf`, each skipped when it is not a function or answers
-    an object; with no own `toString` the answer is `Object.prototype`'s, `[object Object]`."""
-    for name in ("toString", "valueOf"):
-        if name not in obj:
-            if name == "toString":
-                return "[object Object]"
-            continue
-        method = _js_own_callable(obj, name)
-        if method is None:
-            continue
-        result = _js_call_loose(method, [])
-        if _js_is_primitive(result):
-            return _js_str(result)
-    raise _JsTypeError("Cannot convert object to primitive value")
+    """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`."""
+    return _js_str(_js_to_primitive(obj, "string"))
 
 
 def _js_str(value):
@@ -410,18 +397,35 @@ def _js_to_number(value):
 
 
 def _js_to_primitive(value, hint="number"):
-    """ToPrimitive in the subset: a plain object or a compiled class instance asks its own `valueOf`
-    first (hint `number` or `default`), then its `toString` as `String()` does; an array, Map or Set
-    is its `String()`; the `groups` of a match has neither, a TypeError."""
+    """ToPrimitive in the subset. A plain object or a compiled class instance is
+    OrdinaryToPrimitive: `valueOf` then `toString` (hint `number` or `default`), `toString` then
+    `valueOf` (hint `string`); a method that is not a function (an own member shadows
+    `Object.prototype`) or answers an object is skipped, and a primitive answer is the result
+    as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
+    with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
+    `String()`; the `groups` of a match has neither method, a TypeError."""
     if _js_is_primitive(value):
         return value
-    if hint != "string" and (type(value) is dict or isinstance(value, _JS_OBJECT_CLASS)):
-        method = _js_own_callable(value, "valueOf")
-        if method is not None:
+    if type(value) is dict or isinstance(value, _JS_OBJECT_CLASS):
+        for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
+            method = _js_own_callable(value, name)
+            if method is None:
+                if name == "toString" and not _js_has_own_member(value, name):
+                    return "[object Object]"
+                continue
             result = _js_call_loose(method, [])
             if _js_is_primitive(result):
                 return result
+        raise _JsTypeError("Cannot convert object to primitive value")
     return _js_str(value)
+
+
+def _js_has_own_member(obj, name):
+    """Whether a plain object or compiled class instance has `name` as its own member or a class
+    method (a non-function one shadows `Object.prototype`'s)."""
+    if type(obj) is dict:
+        return name in obj
+    return name in _js_class_names(type(obj), "_js_own_methods") or name in obj.__dict__
 
 
 def _js_less(left, right):
@@ -3818,12 +3822,8 @@ def _js_held_read(obj, key):
 
 
 def _js_object_to_string(obj):
-    if "toString" in _js_class_names(type(obj), "_js_own_methods"):
-        result = obj.toString()
-        if isinstance(result, (dict, list, _JS_OBJECT_CLASS)):
-            raise _JsTypeError("Cannot convert object to primitive value")
-        return _js_str(result)
-    return "[object Object]"
+    """`String(obj)` of a compiled class instance: OrdinaryToPrimitive with the hint `string`."""
+    return _js_str(_js_to_primitive(obj, "string"))
 
 
 def _js_invoke(receiver, name, *args):

@@ -36,6 +36,21 @@ function dflt(k: string, v: unknown, extra: number = 5): unknown {
 function rest(k: string, ...more: unknown[]): unknown {
   return k + more.length;
 }
+function fr(a: any, ...rest: any[]): string {
+  return a + "[" + rest.map((x) => typeof x).join(",") + "]";
+}
+function fr2(a: any, b: any = 7, ...rest: any[]): string {
+  return a + "/" + b + "[" + rest.length + "]";
+}
+function frOnly(...all: any[]): string {
+  return "all" + all.length;
+}
+function frCmp(a: any, b: any, ...rest: any[]): number {
+  return a - b + rest.length;
+}
+function frRed(acc: any, ...rest: any[]): any {
+  return acc + rest.length;
+}
 function t(f: () => unknown): unknown {
   try {
     return f();
@@ -61,6 +76,24 @@ function arrayMethods(): unknown[] {
   return out;
 }
 
+function rests(): unknown[] {
+  const arr = [10, 20, 30];
+  const out: unknown[] = [];
+  for (const f of [0]) {
+    out.push(arr.map(fr), arr.map(fr2), arr.map(frOnly), arr.filter(fr as never), arr.find(fr as never), arr.findIndex(frOnly as never));
+    out.push(arr.some(fr as never), arr.every(fr as never), arr.flatMap(fr as never), arr.flatMap(frOnly as never));
+    out.push([...arr].sort(frCmp), arr.reduce(frRed, 0), arr.reduce(frRed as never), arr.reduce(fr as never, ""));
+    out.push(Array.from(arr, fr as never), Array.from(new Set([5]), fr as never), Array.from("ab", frOnly as never));
+    const o: unknown[] = [];
+    arr.forEach(((v: number, ...r: unknown[]) => o.push(r.length)) as never);
+    arr.forEach(fr as never);
+    new Map([[1, 2]]).forEach(fr as never);
+    new Set([1]).forEach(frOnly as never);
+    out.push(o, Object.entries({ a: 1 }).map(fr as never), f);
+  }
+  return out;
+}
+
 function json(): unknown[] {
   const out: unknown[] = [];
   const value = { a: 1, b: [2, { c: 3 }], skip: 9, s: "x" };
@@ -72,5 +105,5 @@ function json(): unknown[] {
 }
 
 export function probe(): string {
-  return JSON.stringify([arrayMethods(), json()], (k, v) => (v === undefined ? "U" : v));
+  return JSON.stringify([arrayMethods(), rests(), json()], (k, v) => (v === undefined ? "U" : v));
 }

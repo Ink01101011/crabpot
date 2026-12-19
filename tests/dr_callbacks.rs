@@ -89,3 +89,15 @@ fn named_function_values_in_other_slots_stay_compile_refusals() {
         "callback that is not an inline arrow function",
     );
 }
+
+#[test]
+fn ordinary_to_primitive_answers_as_node() {
+    // 85 objects (valueOf x toString over nine answer kinds each, and plain objects) under the
+    // hints default (`+`), string (template, String, join) and number (`*`, `<`): a non-primitive
+    // answer falls through to the next method, and only when neither answers a primitive is it
+    // Node's TypeError.
+    let source = include_str!("fixtures/dr/t13_primitive.ts");
+    let node = include_str!("fixtures/dr/t13_primitive.node.txt");
+    let got = b3_support::run("dr-t13-prim", &[("src/p.ts", source)], "p");
+    assert_eq!(got, node);
+}
