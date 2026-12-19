@@ -65,3 +65,67 @@ fn fp_rows() {
         );
     }
 }
+
+/// DR10: on X1-X4 the fast path and the forced engine agree on `exec` and on the `lastIndex`
+/// sequence, over 40 generated subjects each (valid values with one unit mutated, truncations).
+#[test]
+fn fast_equals_engine() {
+    let patterns: Vec<String> = X.iter().map(|x| format!("{x:?}")).collect();
+    let code = format!(
+        r#"
+import json
+H40 = "0123456789abcdef0123456789abcdef01234567"
+H64 = H40 + "89abcdef" * 3
+BASES = [
+    [H40, H64],
+    ["abc.def-1_2", "A9"],
+    ["sha256:" + H64, "sha256:" + H64[::-1]],
+    ["2026-12-19T10:20:30.123Z", "1999-01-02T03:04:05.006Z"],
+]
+MUTS = ["g", "G", "-", "\n", "\ud800", "\U0001F600"]
+
+def subjects(v1, v2):
+    out = [v1, v2]
+    mid = len(v1) // 2
+    for m in MUTS:
+        for pos in (0, mid, len(v1) - 1):
+            out.append(v1[:pos] + m + v1[pos + 1:])
+    for m in MUTS:
+        out.append(v1[:1] + m + v1[2:])
+    for k in (0, 1, 2, mid, len(v1) - 1):
+        out.append(v1[:k])
+    for m in MUTS:
+        out.append(v1 + m)
+    out += ["", "\n", "\U0001F600"]
+    assert len(out) == 40, len(out)
+    return out
+
+def trace(r, s):
+    # exec twice on the same object: the result and `lastIndex` of each
+    steps = []
+    for _ in range(2):
+        m = rt._js_m_exec(r, s)
+        steps.append(None if m is None else [list(m), m.index])
+        steps.append(r.last_index)
+    return steps
+
+patterns = [{patterns}]
+flags = rt._js_regexp_flags("gu")
+matched = 0
+for p, (v1, v2) in zip(patterns, BASES):
+    ast = rt._js_regexp_parse(p, flags)
+    assert rt._js_regexp_fast_plan(p, flags, ast) is not None, p
+    for s in subjects(v1, v2):
+        fast = rt._js_regexp_new(p, "gu")
+        engine = rt._JsRegExp(rt._js_regexp_program(p, flags, True))
+        a, b = trace(fast, s), trace(engine, s)
+        assert a == b, (p, s, a, b)
+        matched += a[0] is not None
+print(matched)
+"#,
+        patterns = patterns.join(", ")
+    );
+    let out = dr_support::rt(&code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let matched: usize = out.trim().parse().unwrap();
+    assert!(matched >= 8, "valid values must match, got {matched}");
+}
