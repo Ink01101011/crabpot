@@ -27,26 +27,54 @@ def syntax_error(error):
     return {"error": "SyntaxError", "message": message}
 
 
+def undefined_to_none(value):
+    return None if value is rt._JS_UNDEFINED else value
+
+
+def answer(r, op, subject):
+    """One `exec` or `test` line, in the shape pin.mjs prints."""
+    if op == "test":
+        found = rt._js_m_test(r, subject)
+        return {"t": found, "li": r.last_index}
+    m = rt._js_m_exec(r, subject)
+    if m is None:
+        return {"m": None, "li": r.last_index}
+    groups = undefined_to_none(m.groups)
+    return {
+        "m": [undefined_to_none(item) for item in m],
+        "index": m.index,
+        "groups": groups,
+        "indices": None,
+        "li": r.last_index,
+    }
+
+
 def run(case):
+    """The lines of one case: one, or one per subject of a `seq` case."""
     op = case.get("op", "exec")
+    count = len(case["seq"]) if "seq" in case else 1
     try:
-        flags = rt._js_regexp_flags(case.get("f", ""))
-        rt._js_regexp_parse(case["p"], flags)
         if op == "new":
-            return {"flags": flags}
-        raise SystemExit("exec_cases: op " + op + " needs the engine, which a later task adds")
+            flags = rt._js_regexp_flags(case.get("f", ""))
+            rt._js_regexp_parse(case["p"], flags)
+            return [{"flags": flags}]
+        r = rt._js_regexp_new(case["p"], case.get("f", ""))
+        if case.get("li") is not None:
+            r.last_index = case["li"]
+        subjects = case["seq"] if "seq" in case else [case.get("s", "")]
+        return [answer(r, op, subject) for subject in subjects]
     except rt._JsRegExpSyntaxError as error:
-        return syntax_error(error)
+        return [syntax_error(error)] * count
     except TypeError as error:
         if refusal(error):
-            return REFUSED
+            return [REFUSED] * count
         raise
 
 
 def main():
     with open(sys.argv[2], encoding="utf-8") as handle:
         cases = json.load(handle)
-    out = [rt._js_json_stringify(run(case)) for case in cases]
+    out = [rt._js_json_stringify(line) for case in cases for line in run(case)]
     sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8", "surrogatepass"))
 
 

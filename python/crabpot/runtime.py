@@ -520,6 +520,8 @@ def _js_get(obj, key):
             return obj[index]
         if key in ("index", "input") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
             return getattr(obj, key)
+        if key == "groups" and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
+            return getattr(obj, "groups", _JS_UNDEFINED)
         if key in _JS_ARRAY_METHODS:
             raise _js_method_value(key)
         return _JS_UNDEFINED
@@ -1404,6 +1406,8 @@ _JS_STR_WIDTH: _Final = _js_str_width()
 def _js_m_test(receiver, text):
     """`re.test(s)`: the pattern (astral literals already split by crabpot) runs over code units, so
     `.` and a class match one UTF-16 code unit, never a whole astral character."""
+    if isinstance(receiver, _JsRegExp):
+        return _js_regexp_test(receiver, text)
     if isinstance(receiver, _js_re.Pattern):
         return receiver.search(_js_code_units(_js_str(text))) is not None
     raise _js_outside("test", receiver)
@@ -2245,7 +2249,7 @@ class _JsMatchArray(list):
     """What `re.exec(s)` returns: the match and its groups (`undefined` for one that did not take
     part), plus `index` (a UTF-16 position) and `input`."""
 
-    __slots__ = ("index", "input")
+    __slots__ = ("index", "input", "groups")
 
 
 # J90-P7: compiled, `isinstance(x, C)` of a non-native class C tests the exact type only (mypyc
@@ -2255,6 +2259,8 @@ _JS_MATCH_ARRAY_CLASS: type = _JsMatchArray
 
 
 def _js_m_exec(receiver, text):
+    if isinstance(receiver, _JsRegExp):
+        return _js_regexp_exec(receiver, text)
     if not isinstance(receiver, _js_re.Pattern):
         raise _js_outside("exec", receiver)
     subject = _js_str(text)
@@ -2268,6 +2274,166 @@ def _js_m_exec(receiver, text):
     out.index = match.start()
     out.input = subject
     return out
+
+
+class _JsRegExpProgram:
+    """DR1/DR10: what `new RegExp(source, flags)` compiles to, shared by every object of the same
+    `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
+    `source`, `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
+    pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
+    program, `None` until the engine exists."""
+
+    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine")
+
+    def __init__(self, source, flags, ast, fast, engine):
+        self.source = source
+        self.flags = flags
+        self.ast = ast
+        self.ncaps = ast.ncaps
+        self.names = ast.names
+        self.fast = fast
+        self.engine = engine
+
+
+_JS_REGEXP_PROGRAMS: dict = {}
+_JS_REGEXP_PROGRAM_ENTRIES: _Final = 512
+
+
+def _js_regexp_program(source, flags, force_engine=False):
+    """DR1: the shared program of `(source, flags)` (`flags` as `_js_regexp_flags` answers them):
+    parsed once (a `SyntaxError` for an invalid pattern, a refusal for what DR4 defers), then planned
+    from that same tree. The cache holds 512 entries and drops the oldest insertion. `force_engine`
+    (test-only) skips the fast path and is never cached."""
+    key = (source, flags)
+    if not force_engine:
+        program = _JS_REGEXP_PROGRAMS.get(key)
+        if program is not None:
+            return program
+    # The tree and the plan come from one parse: `_js_regexp_fast_plan` trusts that `ast` is the
+    # tree of `source`.
+    ast = _js_regexp_parse(source, flags)
+    text = None if force_engine else _js_regexp_fast_plan(source, flags, ast)
+    fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
+    engine = None
+    if fast is None and engine is None:
+        raise TypeError(
+            "crabpot: this RegExp needs the ECMAScript engine, which is outside the subset"
+        )
+    program = _JsRegExpProgram(source, flags, ast, fast, engine)
+    if not force_engine:
+        if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
+            del _JS_REGEXP_PROGRAMS[next(iter(_JS_REGEXP_PROGRAMS))]
+        _JS_REGEXP_PROGRAMS[key] = program
+    return program
+
+
+class _JsRegExp:
+    """A RegExp object made by `new RegExp(...)`: its shared `program` and its own `lastIndex`
+    (`last_index`, as written)."""
+
+    __slots__ = ("program", "last_index")
+
+    def __init__(self, program):
+        self.program = program
+        self.last_index = 0
+
+
+def _js_regexp_fresh(program):
+    """A new `_JsRegExp` over `program`, `lastIndex` 0."""
+    return _JsRegExp(program)
+
+
+def _js_regexp_new(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED):
+    """DR1: `new RegExp(pattern, flags)`. `undefined` is the empty pattern and no flags; a `_JsRegExp`
+    pattern gives its source (and its flags when `flags` is `undefined`); anything else goes through
+    `_js_str`. A regex literal as the pattern is outside the subset."""
+    if isinstance(pattern, (_js_re.Pattern, _JsGlobalRegExp)):
+        raise TypeError("crabpot: new RegExp(<regex literal>) is outside the subset")
+    if isinstance(pattern, _JsRegExp):
+        source = pattern.program.source
+        if flags is _JS_UNDEFINED:
+            flag_text = pattern.program.flags
+        else:
+            flag_text = _js_regexp_flags(flags)
+    else:
+        source = "" if pattern is _JS_UNDEFINED else _js_str(pattern)
+        flag_text = _js_regexp_flags(flags)
+    return _JsRegExp(_js_regexp_program(source, flag_text))
+
+
+def _js_regexp_to_length(value):
+    """ToLength of a `lastIndex` that is a number; any other value is outside the subset (DR4)."""
+    if type(value) is int and 0 <= value < _JS_SAFE_MAX:
+        return value
+    if not _js_is_number(value):
+        raise TypeError("crabpot: a RegExp lastIndex that is not a number is outside the subset")
+    if value != value or value <= 0:
+        return 0
+    if value >= _JS_SAFE_MAX:
+        return _JS_SAFE_MAX - 1
+    return int(value)
+
+
+def _js_regexp_match(r, units):
+    """RegExpBuiltinExec over the subject's code units: the `re` match or `None`, with `lastIndex`
+    read and written as DR10 says."""
+    program = r.program
+    flags = program.flags
+    moves = "g" in flags or "y" in flags
+    start = _js_regexp_to_length(r.last_index) if moves else 0
+    size = len(units)
+    if start > size:
+        r.last_index = 0
+        return None
+    if (
+        "u" in flags
+        and 0 < start < size
+        and _JS_TRAIL_MIN <= units[start] <= _JS_TRAIL_MAX
+        and _JS_LEAD_MIN <= units[start - 1] <= _JS_LEAD_MAX
+    ):
+        start -= 1
+    found = program.fast.search(units, start)
+    if found is None:
+        if moves:
+            r.last_index = 0
+        return None
+    if moves:
+        r.last_index = found.end()
+    return found
+
+
+def _js_regexp_exec(r, text):
+    """`re.exec(s)` on a `_JsRegExp` (RegExpBuiltinExec): a `_JsMatchArray` with `index`, `input`
+    and `groups`, or `null`."""
+    subject = _js_str(text)
+    found = _js_regexp_match(r, _js_code_units(subject))
+    if found is None:
+        return None
+    out = _JsMatchArray(
+        _JS_UNDEFINED if group is None else _js_from_units(group)
+        for group in [found.group(0), *found.groups()]
+    )
+    out.index = found.start()
+    out.input = subject
+    names = r.program.names
+    if not names:
+        out.groups = _JS_UNDEFINED
+    else:
+        groups = {}
+        for name, indices in names.items():
+            value = _JS_UNDEFINED
+            for at in indices:
+                if out[at] is not _JS_UNDEFINED:
+                    value = out[at]
+                    break
+            groups[name] = value
+        out.groups = groups
+    return out
+
+
+def _js_regexp_test(r, text):
+    """`re.test(s)` on a `_JsRegExp`."""
+    return _js_regexp_match(r, _js_code_units(_js_str(text))) is not None
 
 
 _JS_DYNAMIC_RE: dict = {}
