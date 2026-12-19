@@ -5091,6 +5091,510 @@ def _js_regexp_parse(source, flags):
     return _JsReParser(source, flags).parse()
 
 
+_JS_RE_FAST_SPACE: _Final = (
+    "[\\t\\n\\u000b\\u000c\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+)
+_JS_RE_FAST_NON_SPACE: _Final = (
+    "[^\\t\\n\\u000b\\u000c\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+)
+_JS_RE_FAST_HOLE: _Final = "\U000f0000"
+_JS_RE_FAST_MAX_DEPTH: _Final = 64
+_JS_RE_FAST_MAX_REPEAT: _Final = 65535
+_JS_RE_FAST_PUNCT: _Final = "^$\\.*+?()[]{}|-"
+_JS_RE_FAST_HEX: _Final = frozenset("0123456789abcdefABCDEF")
+_JS_RE_FAST_DIGITS: _Final = frozenset("0123456789")
+
+
+class _JsReFastWidth:
+    """The least-width state of one open group (a port of `RegexWidth` in the compiler)."""
+
+    __slots__ = ("least", "cur", "capture", "own", "cur_some", "some", "empty_alt", "empty_first")
+
+    def __init__(self, own):
+        self.least = -1
+        self.cur = 0
+        self.capture = False
+        self.own = own
+        self.cur_some = False
+        self.some = False
+        self.empty_alt = False
+        self.empty_first = False
+
+    def alternative(self):
+        if self.empty_alt and self.cur_some:
+            self.empty_first = True
+        if self.cur == 0:
+            self.empty_alt = True
+        if self.least < 0 or self.cur < self.least:
+            self.least = self.cur
+        self.some = self.some or self.cur_some
+        self.cur = 0
+        self.cur_some = False
+
+
+def _js_re_fast_hex(text, at):
+    """The code unit of the `\\xHH` or `\\uHHHH` whose letter is `text[at]`, or -1."""
+    width = 2 if text[at] == "x" else 4
+    digits = text[at + 1 : at + 1 + width]
+    if len(digits) != width:
+        return -1
+    for ch in digits:
+        if ch not in _JS_RE_FAST_HEX:
+            return -1
+    return int(digits, 16)
+
+
+def _js_regex_ascii_pattern(source):
+    """Every literal of `source` is ASCII: no character past U+007F, and no `\\xHH` or `\\uHHHH`
+    escape naming one (a port of the compiler's `ascii_pattern`)."""
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if ord(ch) >= 0x80:
+            return False
+        if ch == "\\":
+            if i + 1 < n and (source[i + 1] == "x" or source[i + 1] == "u"):
+                unit = _js_re_fast_hex(source, i + 1)
+                if unit < 0 or unit >= 0x80:
+                    return False
+            i += 1
+        i += 1
+    return True
+
+
+def _js_re_fast_term(widths, width, some):
+    top = widths[-1]
+    top.cur += width
+    top.cur_some = top.cur_some or some
+
+
+def _js_re_fast_repeat(widths, width, least):
+    top = widths[-1]
+    top.cur = max(top.cur - width, 0) + width * least
+
+
+def _js_re_fast_unit_text(unit):
+    return "\\u" + format(unit, "04x")
+
+
+def _js_re_fast_class(chars, open_at, out):
+    """A port of `regex_class`: the class at `chars[open_at]` is written to `out`; returns the
+    index of its `]`, or -1 where the compiler refuses."""
+    i = open_at + 1
+    n = len(chars)
+    out.append("[")
+    if i < n and chars[i] == "^":
+        out.append("^")
+        i += 1
+    if i < n and chars[i] == "]":
+        return -1
+    texts = []
+    units = []
+    dashes = []
+    while True:
+        if i >= n:
+            return -1
+        ch = chars[i]
+        if ch == "]":
+            break
+        if (ch == "&" or ch == "~" or ch == "|" or ch == "-") and i + 1 < n and chars[i + 1] == ch:
+            return -1
+        if ch == "\\":
+            if i + 1 >= n:
+                return -1
+            nxt = chars[i + 1]
+            i += 1
+            if nxt == "d":
+                text, unit = "0-9", -1
+            elif nxt == "w":
+                text, unit = "A-Za-z0-9_", -1
+            elif nxt == "b":
+                text, unit = "\\b", 0x08
+            elif nxt == "n":
+                text, unit = "\\n", 0x0A
+            elif nxt == "r":
+                text, unit = "\\r", 0x0D
+            elif nxt == "t":
+                text, unit = "\\t", 0x09
+            elif nxt == "x" or nxt == "u":
+                unit = _js_re_fast_hex(chars, i)
+                if unit < 0:
+                    return -1
+                i += 2 if nxt == "x" else 4
+                text = _js_re_fast_unit_text(unit)
+            elif nxt == "/":
+                text, unit = "/", 0x2F
+            elif nxt in _JS_RE_FAST_PUNCT:
+                text, unit = "\\" + nxt, ord(nxt)
+            else:
+                return -1
+            texts.append(text)
+            units.append(unit)
+            dashes.append(False)
+        elif ch == "[":
+            texts.append("\\[")
+            units.append(0x5B)
+            dashes.append(False)
+        elif ch == _JS_RE_FAST_HOLE:
+            return -1
+        else:
+            code = ord(ch)
+            if 0xD800 <= code <= 0xDFFF:
+                return -1
+            if code >= 0x10000:
+                code -= 0x10000
+                for unit in (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF)):
+                    texts.append(_js_re_fast_unit_text(unit))
+                    units.append(unit)
+                    dashes.append(False)
+            else:
+                texts.append(ch)
+                units.append(code)
+                dashes.append(ch == "-")
+        i += 1
+    k = 0
+    count = len(texts)
+    while k < count:
+        is_range = k + 2 < count and dashes[k + 1] and not dashes[k]
+        if not is_range:
+            out.append(texts[k])
+            k += 1
+            continue
+        lo = units[k]
+        hi = units[k + 2]
+        if lo < 0 or hi < 0:
+            return -1
+        if lo > hi:
+            return -1
+        out.append(texts[k])
+        out.append("-")
+        out.append(texts[k + 2])
+        k += 3
+        if k + 1 < count and dashes[k]:
+            return -1
+    out.append("]")
+    return i
+
+
+def _js_regex_fast(source):
+    """A line-for-line port of the compiler's `translate_regex` (flags none): the Python `re`
+    text (compiled with `re.ASCII`) for `source`, or `None` where the compiler refuses it. It has
+    no `${...}` hole: the private-use character U+F0000, and a lone surrogate, answer `None`."""
+    chars = source
+    n = len(chars)
+    out = []
+    groups = []
+    in_lookbehind = False
+    quantifiable = False
+    widths = [_JsReFastWidth(False)]
+    last = 0
+    last_group = None
+    i = 0
+    while i < n:
+        c = chars[i]
+        if c == "\\":
+            if i + 1 >= n:
+                return None
+            nxt = chars[i + 1]
+            i += 1
+            quantifiable = True
+            last = 0 if nxt == "b" else 1
+            last_group = None
+            _js_re_fast_term(widths, last, last == 1)
+            if nxt == "d":
+                out.append("[0-9]")
+            elif nxt == "w":
+                out.append("[A-Za-z0-9_]")
+            elif nxt == "D":
+                out.append("[^0-9]")
+            elif nxt == "W":
+                out.append("[^A-Za-z0-9_]")
+            elif nxt == "s":
+                out.append(_JS_RE_FAST_SPACE)
+            elif nxt == "S":
+                out.append(_JS_RE_FAST_NON_SPACE)
+            elif nxt == "b":
+                out.append("\\b")
+                quantifiable = False
+            elif nxt == "B":
+                return None
+            elif nxt == "n" or nxt == "r" or nxt == "t":
+                out.append("\\" + nxt)
+            elif nxt == "x" or nxt == "u":
+                unit = _js_re_fast_hex(chars, i)
+                if unit < 0:
+                    return None
+                out.append(_js_re_fast_unit_text(unit))
+                i += 2 if nxt == "x" else 4
+            elif nxt == "/":
+                out.append("/")
+            elif nxt in _JS_RE_FAST_PUNCT:
+                out.append("\\" + nxt)
+            else:
+                return None
+        elif c == "[":
+            i = _js_re_fast_class(chars, i, out)
+            if i < 0:
+                return None
+            quantifiable = True
+            last = 1
+            last_group = None
+            _js_re_fast_term(widths, last, True)
+        elif c == "(":
+            if in_lookbehind:
+                return None
+            out.append("(")
+            lookahead = False
+            if i + 1 < n and chars[i + 1] == "?":
+                if i + 2 >= n:
+                    return None
+                kind = chars[i + 2]
+                if kind == "<" and i + 3 < n and (chars[i + 3] == "=" or chars[i + 3] == "!"):
+                    out.append("?<")
+                    out.append(chars[i + 3])
+                    i += 3
+                    in_lookbehind = True
+                    groups.append(True)
+                    widths.append(_JsReFastWidth(False))
+                    if len(groups) > _JS_RE_FAST_MAX_DEPTH:
+                        return None
+                    quantifiable = False
+                    i += 1
+                    continue
+                if kind != ":" and kind != "=" and kind != "!":
+                    return None
+                out.append("?")
+                out.append(kind)
+                i += 2
+                widths.append(_JsReFastWidth(False))
+                lookahead = kind != ":"
+            else:
+                widths.append(_JsReFastWidth(True))
+            groups.append(lookahead)
+            if len(groups) > _JS_RE_FAST_MAX_DEPTH:
+                return None
+            quantifiable = False
+        elif c == ")":
+            if not groups:
+                return None
+            lookahead = groups.pop()
+            in_lookbehind = False
+            out.append(")")
+            quantifiable = not lookahead
+            closed = widths.pop()
+            closed.alternative()
+            last = 0 if lookahead else max(closed.least, 0)
+            empty_first = (not lookahead) and last == 0 and closed.empty_first
+            if lookahead:
+                last_group = None
+            else:
+                last_group = (
+                    closed.capture,
+                    closed.capture or closed.own,
+                    empty_first,
+                )
+            _js_re_fast_term(widths, last, (not lookahead) and closed.some)
+            top = widths[-1]
+            top.capture = top.capture or closed.capture or closed.own
+            top.empty_first = top.empty_first or empty_first
+        elif in_lookbehind and (c == "|" or c == "^" or c == "$"):
+            return None
+        elif c == "|":
+            out.append("|")
+            quantifiable = False
+            widths[-1].alternative()
+        elif c == "^":
+            out.append("^")
+            quantifiable = False
+        elif c == "$":
+            out.append("\\Z")
+            quantifiable = False
+        elif c == ".":
+            out.append("[^\\n\\r\\u2028\\u2029]")
+            quantifiable = True
+            last = 1
+            last_group = None
+            _js_re_fast_term(widths, last, True)
+        elif in_lookbehind and (c == "*" or c == "+" or c == "?" or c == "{"):
+            return None
+        elif c == "*" or c == "+" or c == "?" or c == "{":
+            if not quantifiable:
+                return None
+            if c == "*":
+                least = 0
+                most = -1
+            elif c == "+":
+                least = 1
+                most = -1
+            else:
+                least = 0
+                most = 1
+            if c == "{":
+                close = chars.find("}", i)
+                if close < 0:
+                    return None
+                body = chars[i + 1 : close]
+                if "," in body:
+                    low, high = body.split(",", 1)
+                    if high == "":
+                        high = None
+                else:
+                    low = body
+                    high = body
+                bounds = []
+                for text in (low, high):
+                    if text is None:
+                        bounds.append(-1)
+                        continue
+                    if text == "":
+                        return None
+                    for ch in text:
+                        if ch not in _JS_RE_FAST_DIGITS:
+                            return None
+                    stripped = text.lstrip("0")
+                    if len(stripped) > 5:
+                        return None
+                    value = int(stripped) if stripped else 0
+                    if value > _JS_RE_FAST_MAX_REPEAT:
+                        return None
+                    bounds.append(value)
+                least = bounds[0]
+                most = bounds[1]
+                if most >= 0 and least > most:
+                    return None
+                out.append("{")
+                out.append(body)
+                out.append("}")
+                i = close
+            else:
+                out.append(c)
+            exact = most == least
+            if i + 1 < n and chars[i + 1] == "?":
+                out.append("?")
+                i += 1
+                if (not exact) and last * least == 0:
+                    widths[-1].empty_first = True
+            quantifiable = False
+            if last_group is not None:
+                nested = last_group[0]
+                captures = last_group[1]
+                empty_first = last_group[2]
+                if last == 0 and not exact:
+                    if captures:
+                        return None
+                    if empty_first:
+                        return None
+                if nested and most != 0 and most != 1:
+                    return None
+            _js_re_fast_repeat(widths, last, least)
+        elif c == "]" or c == "}":
+            return None
+        elif c == _JS_RE_FAST_HOLE:
+            return None
+        elif 0xD800 <= ord(c) <= 0xDFFF:
+            return None
+        elif ord(c) >= 0x10000:
+            code = ord(c) - 0x10000
+            out.append(_js_re_fast_unit_text(0xD800 + (code >> 10)))
+            out.append(_js_re_fast_unit_text(0xDC00 + (code & 0x3FF)))
+            quantifiable = True
+            last = 1
+            last_group = None
+            _js_re_fast_term(widths, last, True)
+        else:
+            out.append(c)
+            quantifiable = True
+            last = 1
+            last_group = None
+            _js_re_fast_term(widths, last, True)
+        i += 1
+    if groups:
+        return None
+    return "".join(out)
+
+
+def _js_re_fast_atoms(node):
+    """FP-U's walk: the least width of `node` (at least 0), or -1 when an atom may match a
+    surrogate or an astral code point (a `.`, a negated class, `\\D \\W \\S`, a code point at or
+    above U+D800) or the node is one this walk does not know."""
+    if isinstance(node, _JsReChar):
+        return 1 if node.cp < 0xD800 else -1
+    if isinstance(node, _JsReEsc):
+        return 1 if node.kind in ("d", "w", "s") else -1
+    if isinstance(node, _JsReClass):
+        if node.negated:
+            return -1
+        for escape in node.escapes:
+            if escape not in ("d", "w", "s"):
+                return -1
+        for lo, hi in node.ranges:
+            if hi >= 0xD800:
+                return -1
+        return 1
+    if isinstance(node, _JsReAssert):
+        return 0
+    if isinstance(node, _JsReAlt):
+        total = 0
+        for term in node.terms:
+            width = _js_re_fast_atoms(term)
+            if width < 0:
+                return -1
+            total += width
+        return total
+    if isinstance(node, _JsReDisj):
+        least = -1
+        for alt in node.alts:
+            width = _js_re_fast_atoms(alt)
+            if width < 0:
+                return -1
+            if least < 0 or width < least:
+                least = width
+        return max(least, 0)
+    if isinstance(node, _JsReGroup):
+        return _js_re_fast_atoms(node.body)
+    if isinstance(node, _JsReLook):
+        if _js_re_fast_atoms(node.body) < 0:
+            return -1
+        return 0
+    if isinstance(node, _JsReQuant):
+        width = _js_re_fast_atoms(node.body)
+        if width < 0:
+            return -1
+        return width * node.min
+    return -1
+
+
+def _js_regexp_fast_plan(source, flags, ast):
+    """DR6: the `re` text (for `re.ASCII`) that answers a pattern, or `None` where the engine must.
+    FP-0: flags within `g` and `i`, `i` only on an all-ASCII pattern, and the fast translator
+    accepts the pattern. FP-U: flags `u` or `gu`, the translator accepts the pattern, and `ast`
+    (the `u`-mode tree) has no atom that may match a surrogate or an astral code point and a
+    least width of at least 1."""
+    unicode = "u" in flags
+    for ch in flags:
+        if ch != "g" and ch != "i" and ch != "u":
+            return None
+    if len(set(flags)) != len(flags):
+        return None
+    ignore_case = "i" in flags
+    if unicode:
+        if ignore_case:
+            return None
+        if ast is None or not isinstance(ast, _JsReRoot) or not ast.unicode:
+            return None
+    elif ignore_case and not _js_regex_ascii_pattern(source):
+        return None
+    text = _js_regex_fast(source)
+    if text is None:
+        return None
+    if unicode and _js_re_fast_atoms(ast.body) < 1:
+        return None
+    if ignore_case:
+        return "(?i)" + text
+    return text
+
+
 def _js_json_int(text):
     """J90-P: `_js_json_number` for an integer token. One shorter than 16 characters other than
     `-0` (JSON has no leading zeros, so `-0` is the only negative zero) is below 10^15 < 2^53 in

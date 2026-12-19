@@ -26,6 +26,27 @@ pub use lower::Package;
 /// that module's file).
 pub const RUNTIME: &str = include_str!("../python/crabpot/runtime.py");
 
+/// ADLC DR (#48), DR7: what the compiler would emit for a RegExp literal's pattern under `flags`
+/// (the flag rule of `Lowerer::regex`: `g`, and `i` on an all-ASCII pattern, with a `(?i)` prefix),
+/// or `None` where it refuses. The runtime's fast translator is checked against this
+/// (`tests/dr_agreement_fast.rs`).
+#[doc(hidden)]
+pub fn regex_fast_translation(pattern: &str, flags: &str) -> Option<String> {
+    if flags.chars().any(|c| c != 'g' && c != 'i') {
+        return None;
+    }
+    let ignore_case = flags.contains('i');
+    if ignore_case && !lower::ascii_pattern(pattern) {
+        return None;
+    }
+    let text = lower::translate_regex(pattern).ok()?;
+    Some(if ignore_case {
+        format!("(?i){text}")
+    } else {
+        text
+    })
+}
+
 /// J90-P2: the form of a support module `--emit-runtime` / `--emit-adapters` write (and a host
 /// ships): its leading comment block and `note` (the host's `shipped_note`), then every line but
 /// the full-line comments and the docstring of each function or class whose body goes on after

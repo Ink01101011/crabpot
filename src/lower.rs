@@ -17182,7 +17182,7 @@ fn regex_hole_misplaced() -> String {
 /// letter, which is refused rather than relied on).
 /// J103-U6 (B6): every literal of a regex's source is ASCII: no character past U+007F, and no
 /// `\xHH` / `\uHHHH` escape naming one.
-fn ascii_pattern(pattern: &str) -> bool {
+pub(crate) fn ascii_pattern(pattern: &str) -> bool {
     let chars: Vec<char> = pattern.chars().collect();
     let mut i = 0;
     while i < chars.len() {
