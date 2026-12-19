@@ -36,10 +36,10 @@ fn rows() -> Vec<(&'static str, &'static str, String)> {
 
 #[test]
 fn flags_as_node() {
-    // DR2: the flag cases are the ones over the pattern `a`.
+    // DR2: the flag cases are the ones tagged `"t": "flags"`.
     let mut seen = 0;
     for (case, node, python) in rows() {
-        if case.starts_with("{\"p\": \"a\", ") && !expects_refused(case) {
+        if case.contains("\"t\": \"flags\"") && !expects_refused(case) {
             assert_eq!(python, node, "flags: {case}");
             seen += 1;
         }
@@ -104,7 +104,8 @@ fn refusals() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 6);
+    // four `\p{..}` cases, `a` with `v`, 257 nested groups, and the R10 and R18 rows with `u`/`v`
+    assert_eq!(seen, 10);
     // The refusals are a `TypeError("crabpot: ... is outside the subset")`.
     let got = rt(r#"
 for pattern, flags in [("\\p{L}", "u"), ("\\P{Foo}", "u"), ("[\\p{L}]", "u"), ("a", "v"), ("(" * 257 + ")" * 257, "u"), ("a{1", ""), ("\\1", ""), ("\\p{L}", ""), ("[\\c_]", "gi")]:

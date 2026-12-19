@@ -368,7 +368,9 @@ def _js_add(left, right):
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
         a, b = _js_bigint_operands(left, right)
         return _JsBigInt(a + b)
-    raise TypeError("crabpot: + on non-number, non-string operands is outside the subset")
+    # DR-T13: neither side is a string or a BigInt: both primitives (a boolean, `null`,
+    # `undefined`, a number) go through ToNumber, so `1 + true` is 2 and `1 + undefined` NaN.
+    return _js_num(_js_num(_js_to_number(left)) + _js_num(_js_to_number(right)))
 
 
 # StrWhiteSpaceChar: WhiteSpace and LineTerminator, what ToNumber trims off a string.
@@ -1524,6 +1526,7 @@ def _js_bounded(items):
 
 def _js_m_every(receiver, callback):
     items = _js_array("every", receiver)
+    callback = _js_loosen(callback, 3)
     # ADLC B3 (#27): the length is read once; each step reads live, an index the callback made
     # disappear is skipped (HasProperty).
     for index in range(len(items)):
@@ -1568,6 +1571,7 @@ _JS_STR_ONLY: _Final = frozenset({str})
 
 def _js_m_some(receiver, callback):
     items = _js_array("some", receiver)
+    callback = _js_loosen(callback, 3)
     for index in range(len(items)):
         if index < len(items) and _js_truthy(callback(items[index], index, items)):
             return True
@@ -1577,6 +1581,7 @@ def _js_m_some(receiver, callback):
 def _js_m_find(receiver, callback):
     """`.find`: the first match, or `undefined` — never `None`, which is `null`."""
     items = _js_array("find", receiver)
+    callback = _js_loosen(callback, 3)
     # ADLC B3 (#27): the length is read once; find reads every index, one past the end as
     # `undefined`.
     for index in range(len(items)):
@@ -1588,6 +1593,7 @@ def _js_m_find(receiver, callback):
 
 def _js_m_map(receiver, callback):
     items = _js_array("map", receiver)
+    callback = _js_loosen(callback, 3)
     # ADLC B3 (#27): the length is read once, each step reads live. An index the callback made
     # disappear is a hole in Node's answer, which crabpot has no typed list for: refused.
     out = []
@@ -1616,6 +1622,7 @@ def _js_m_flatMap(receiver, callback):
     start that is still present, as `.forEach` visits them; a result that is an array (IsArray: a
     `list`) has its elements appended, one level deep, and any other result is appended as it is."""
     items = _js_array("flatMap", receiver)
+    callback = _js_loosen(callback, 3)
     out = []
     length = len(items)
     index = 0
@@ -1655,6 +1662,7 @@ def _js_m_findIndex(receiver, callback):
     """ADLC B3 (#27): `.findIndex(cb)`: the first index whose `cb(item, index, a)` is truthy, else
     -1."""
     items = _js_array("findIndex", receiver)
+    callback = _js_loosen(callback, 3)
     for index in range(len(items)):
         item = items[index] if index < len(items) else _JS_UNDEFINED
         if _js_truthy(callback(item, index, items)):
@@ -1799,6 +1807,7 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
     else:
         # J90-P2: V8's own sort (`_js_v8_timsort`), so a comparator that is not a consistent order
         # (a NaN key, a comparator of the two values' parity) leaves V8's order, not CPython's.
+        compare = _js_loosen(compare, 2)
 
         def order(left, right):
             result = compare(left, right)
@@ -2461,6 +2470,26 @@ def _js_call_loose(function, args):
     return function(*args)
 
 
+def _js_loosen(function, count):
+    """DR-T13: `function` as a callback slot that passes `count` arguments calls it (JS's own
+    arity rule, `_js_call_loose` once per slot instead of once per call): a function of exactly
+    `count` parameters, a rest-parameter function (the lowered arrow functions), a builtin and a
+    class are returned as they are; a declared function of another arity, or a bound method of one,
+    is wrapped so it sees `undefined` for a parameter the slot did not pass and loses an argument
+    it did not declare."""
+    inner = getattr(function, "__func__", None)
+    code = getattr(inner if inner is not None else function, "__code__", None)
+    if code is None or code.co_flags & 4:
+        return function
+    if code.co_argcount - (0 if inner is None else 1) == count:
+        return function
+
+    def call(*args):
+        return _js_call_loose(function, list(args))
+
+    return call
+
+
 def _js_replace_build(text, units, hits, plan):
     """DR-TX1: the string `replace` / `replaceAll` make of `text` from `hits`, each
     `(start, end, caps, groups)` over `units` (the matches are all found before any replacer
@@ -3097,6 +3126,7 @@ def _js_m_pop(receiver):
 
 def _js_m_filter(receiver, callback):
     items = _js_array("filter", receiver)
+    callback = _js_loosen(callback, 3)
     out = []
     for index in range(len(items)):
         if index < len(items):
@@ -4896,6 +4926,7 @@ def _js_m_reduce(receiver, callback, *initial):
     callback made disappear is skipped, as a hole is); with no initial value and no element, JS's
     TypeError."""
     items = _js_array("reduce", receiver)
+    callback = _js_loosen(callback, 4)
     length = len(items)
     index = 0
     if initial:
@@ -7823,6 +7854,7 @@ def _js_live_walk(receiver):
 def _js_collection_for_each(receiver, callback):
     """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
     s)`), over the live walk (`_js_live_walk`)."""
+    callback = _js_loosen(callback, 3)
     if type(receiver) is _JsMap:
         for key, value in _js_live_walk(receiver):
             callback(value, key, receiver)
@@ -7840,6 +7872,7 @@ def _js_m_forEach(receiver, callback):
     if type(receiver) is _JsMap or type(receiver) is _JsSet:
         return _js_collection_for_each(receiver, callback)
     items = _js_array("forEach", receiver)
+    callback = _js_loosen(callback, 3)
     for index in range(len(items)):
         if index < len(items):
             callback(items[index], index, items)
@@ -8022,6 +8055,8 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
         raise TypeError(
             "crabpot: Array.from with a mapFn that is not a function is outside the subset"
         )
+    if map_fn is not _JS_UNDEFINED:
+        map_fn = _js_loosen(map_fn, 2)
     if items is None or items is _JS_UNDEFINED:
         shown = "undefined" if items is _JS_UNDEFINED else "object null"
         raise _JsTypeError(
@@ -8453,6 +8488,8 @@ def _js_json_full(value, replacer, gap):
     ECMA-262 25.5.2.2 orders them (the replacer sees the root under the key `""`). A cycle is the
     TypeError JS throws; nesting past Python's recursion limit is outside the subset."""
     stack = []
+    if replacer is not None:
+        replacer = _js_loosen(replacer, 2)
 
     def prop(holder_value, key, indent):
         value = holder_value
@@ -10809,6 +10846,10 @@ def _js_then(promise, on_fulfilled, on_rejected):
     loop = asyncio.get_running_loop()
     out = _js_future(loop)
     promise = _js_promise(promise)
+    if on_fulfilled is not None:
+        on_fulfilled = _js_loosen(on_fulfilled, 1)
+    if on_rejected is not None:
+        on_rejected = _js_loosen(on_rejected, 1)
     reacted = getattr(loop, "_js_reacted", None)
     if reacted is not None:
         reacted.add(promise)
@@ -10836,6 +10877,7 @@ def _js_then(promise, on_fulfilled, on_rejected):
 def _js_finally(promise, on_finally):
     """`promise.finally(on_finally)`, as the spec builds it from `then`: the handler's answer is
     awaited, then the promise settles as `promise` did (or as the handler failed)."""
+    on_finally = _js_loosen(on_finally, 0)
 
     def then_finally(value):
         return _js_then(_js_promise(_js_started(on_finally())), lambda *_: value, None)

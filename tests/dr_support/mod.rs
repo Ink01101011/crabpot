@@ -129,11 +129,78 @@ pub fn expects_refused(case: &str) -> bool {
     case.contains("\"expect\": \"refused\"")
 }
 
-/// How many lines a case prints: one per subject of its `"seq"`, else one. (The subjects hold no
-/// quote character, so the quotes of the list pair up.)
+/// How many lines a case prints: one per subject of its `"seq"`, else one. The array is read as
+/// JSON: a subject may hold `]`, `[`, `,` or an escaped quote.
 pub fn lines_of(case: &str) -> usize {
-    match case.split_once("\"seq\": [") {
-        None => 1,
-        Some((_, rest)) => rest.split_once(']').unwrap().0.matches('"').count() / 2,
+    let Some((_, rest)) = case.split_once("\"seq\": [") else {
+        return 1;
+    };
+    let (mut count, mut in_string, mut escaped) = (0, false, false);
+    for c in rest.chars() {
+        if in_string {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+        } else if c == '"' {
+            in_string = true;
+            count += 1;
+        } else if c == ']' {
+            return count;
+        }
     }
+    panic!("an unterminated \"seq\" array: {case}")
+}
+
+/// The string value of `key` in a corpus case line (`"p"`, `"f"`, `"op"`, ...), decoded as JSON, or
+/// `None` if the case has no such key or its value holds a lone surrogate (a Rust string cannot).
+/// `\u` escapes of a surrogate pair are joined.
+pub fn json_field(case: &str, key: &str) -> Option<String> {
+    let marker = format!("\"{key}\": \"");
+    let start = if case.starts_with(&format!("{{{marker}")) {
+        1 + marker.len()
+    } else {
+        // a later key, never one inside a string: keys follow `, `
+        case.find(&format!(", {marker}"))? + 2 + marker.len()
+    };
+    let mut out = String::new();
+    let mut chars = case[start..].chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                'b' => out.push('\u{8}'),
+                'f' => out.push('\u{c}'),
+                'u' => {
+                    let unit = |chars: &mut std::str::Chars| {
+                        u32::from_str_radix(&chars.take(4).collect::<String>(), 16).unwrap()
+                    };
+                    let high = unit(&mut chars);
+                    let code = if (0xD800..0xDC00).contains(&high) {
+                        let mut ahead = chars.clone();
+                        if (ahead.next(), ahead.next()) != (Some('\\'), Some('u')) {
+                            return None;
+                        }
+                        let low = unit(&mut ahead);
+                        if !(0xDC00..0xE000).contains(&low) {
+                            return None;
+                        }
+                        chars = ahead;
+                        0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00)
+                    } else {
+                        high
+                    };
+                    out.push(char::from_u32(code)?);
+                }
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    None
 }

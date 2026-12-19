@@ -12622,7 +12622,7 @@ impl<'s> Lowerer<'s> {
 }
 
 /// The deepest nesting of `(` in a pattern: escapes and classes skipped.
-fn group_depth(source: &str) -> usize {
+pub(crate) fn group_depth(source: &str) -> usize {
     let (mut depth, mut deepest, mut class) = (0usize, 0usize, false);
     let mut chars = source.chars();
     while let Some(c) = chars.next() {
@@ -12644,7 +12644,7 @@ fn group_depth(source: &str) -> usize {
 }
 
 /// Under `u`: a `\c` escape not followed by an ASCII letter (inside a class too).
-fn has_bad_control_escape(source: &str) -> bool {
+pub(crate) fn has_bad_control_escape(source: &str) -> bool {
     let mut chars = source.chars();
     while let Some(c) = chars.next() {
         if c == '\\' && chars.next() == Some('c') {
