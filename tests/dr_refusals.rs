@@ -25,7 +25,12 @@ fn regexp_call() {
     let src = "export function f(p: string): RegExp {\n  return RegExp(p);\n}\n";
     match crabpot::compile_modules(&[("src/a.ts", src)], &b3_support::options()) {
         Ok(_) => panic!("RegExp(p) compiled"),
-        Err(lines) => assert!(lines.iter().any(|l| l.contains("RegExp")), "{lines:?}"),
+        Err(lines) => assert!(
+            lines
+                .iter()
+                .any(|l| l == "src/a.ts:2:10: unsupported global RegExp: RegExp"),
+            "{lines:?}"
+        ),
     }
 }
 

@@ -163,11 +163,8 @@ fn other_refusals() {
         "export function f(x: number): number {\n  if (x) {\n    const x = 2;\n  }\n  return x;\n}\n",
         "t.ts:3:11: unsupported shadowed binding: x",
     );
-    // J89-4a spells `\s` out (JS's set); `\B` is still refused.
-    assert_refused(
-        "export function f(): unknown {\n  return /\\B/;\n}\n",
-        "t.ts:2:10: unsupported regex \\B, which Python's re does not match in an empty string: /\\B/",
-    );
+    // J89-4a spells `\s` out (JS's set); `\B` was refused until DR8.5 (#48), and answers as Node
+    // now (`tests/fixtures/dr/l01_literal.ts`).
     assert_refused(
         "export function f(): unknown {\n  return window;\n}\n",
         "t.ts:2:10: unsupported global window: window",
@@ -220,50 +217,29 @@ fn cli_writes_nothing_and_exits_nonzero() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// J85-R2 L3: a range out of order in UTF-16 code units is a SyntaxError in JS (without the `u`
-/// flag `[😀-😂]` is `[😀-😂]`, whose middle range runs backwards). It used
-/// to compile into a module that raised `re.error` on import; it is refused here, with the reason.
+/// ADLC DR (#48, DR8.3): a literal Node rejects is refused at compile time by oxc's syntax
+/// error, on its own line (`t.ts:<line>:<col>: syntax error: ...`). It replaces the old
+/// range-out-of-order and Python-cannot-compile refusals for these patterns.
 #[test]
 fn regex_range_out_of_order() {
-    assert_refused(
-        "export const R = /^[😀-😂]$/;\n",
-        "t.ts:1:18: unsupported regex range out of order in UTF-16 code units (\\ude00-\\ud83d), a SyntaxError in JS: /^[😀-😂]$/",
-    );
-    assert_refused(
-        "export const R = /[z-a]/;\n",
-        "t.ts:1:18: unsupported regex range out of order in UTF-16 code units (\\u007a-\\u0061), a SyntaxError in JS: /[z-a]/",
-    );
+    regex_syntax_errors(&["[z-a]", "^[😀-😂]$"]);
 }
 
-/// J85-R2 L3, the general case: patterns `re` cannot compile (or that mean something else there)
-/// are refused at compile time, each with its reason.
+/// J85-R2 L3, now the oxc side: patterns Node rejects are a syntax error at compile time.
 #[test]
 fn regex_python_cannot_compile() {
-    for (pattern, why) in [
-        (
-            "a{3,2}",
-            "regex repeat {3,2} with min above max, a SyntaxError in JS",
-        ),
-        ("a**", "regex quantifier `*` with nothing to repeat"),
-        ("(?=a)*", "regex quantifier `*` with nothing to repeat"),
-        (
-            "(a",
-            "regex `(` without a matching `)`, a SyntaxError in JS",
-        ),
-        ("[a-\\d]", "regex class escape as a range endpoint"),
-        ("a{99999}", "regex repeat count above 65535"),
-        ("a{,2}", "regex syntax"),
-        ("{", "regex quantifier `{` with nothing to repeat"),
-        ("]", "regex syntax"),
-        (
-            "a\\B",
-            "regex \\B, which Python's re does not match in an empty string",
-        ),
-    ] {
+    regex_syntax_errors(&["a{3,2}", "a**", "(", "(a"]);
+}
+
+fn regex_syntax_errors(patterns: &[&str]) {
+    for pattern in patterns {
         let source = format!("export const R = /{pattern}/;\n");
-        assert_refused(
-            &source,
-            &format!("t.ts:1:18: unsupported {why}: /{pattern}/"),
+        let lines = refusals(&source);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("t.ts:1:") && l.contains("syntax error")),
+            "{pattern}: {lines:?}"
         );
     }
 }

@@ -2374,9 +2374,41 @@ class _JsRegExp:
         self.last_index = 0
 
 
+class _JsRegExpRefusal:
+    """DR8.2: a literal's program the runtime refuses to build (a deferred feature, raised as a
+    `crabpot:` TypeError): kept so that the refusal happens where the literal is evaluated, not
+    when the module loads."""
+
+    __slots__ = ("message",)
+
+    def __init__(self, message):
+        self.message = message
+
+
 def _js_regexp_fresh(program):
-    """A new `_JsRegExp` over `program`, `lastIndex` 0."""
+    """A new `_JsRegExp` over `program`, `lastIndex` 0 (the refusal a literal's program holds is
+    raised here)."""
+    if type(program) is _JsRegExpRefusal:
+        raise TypeError(program.message)
     return _JsRegExp(program)
+
+
+def _js_regexp_program_literal(source, flags):
+    """DR8.2: the shared program of a regex literal, built when the module loads. The compiler has
+    checked the literal with oxc, so a SyntaxError here is a disagreement between oxc and the
+    runtime parser (AT2 keeps it empty); it becomes a loud refusal at load, never a catchable
+    error. A pattern the runtime defers (a `crabpot:` refusal) is refused where the literal is
+    evaluated (`_js_regexp_fresh`), so one such literal does not stop a module from loading."""
+    try:
+        return _js_regexp_program(source, _js_regexp_flags(flags))
+    except _JsRegExpSyntaxError:
+        raise TypeError(
+            "crabpot: regex literal /" + source + "/" + flags + " rejected at load"
+        ) from None
+    except TypeError as refusal:
+        if str(refusal).startswith("crabpot:"):
+            return _JsRegExpRefusal(str(refusal))
+        raise
 
 
 def _js_regexp_new(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED):

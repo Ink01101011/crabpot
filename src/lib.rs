@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{SourceType, Span};
 use sha2::{Digest, Sha256};
 
@@ -285,7 +285,14 @@ pub fn compile_modules(
     let mut errors = Vec::new();
     let mut programs = Vec::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
-        let parsed = Parser::new(allocator, source, SourceType::ts()).parse();
+        // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
+        // compile-time syntax error.
+        let parsed = Parser::new(allocator, source, SourceType::ts())
+            .with_options(ParseOptions {
+                parse_regular_expression: true,
+                ..ParseOptions::default()
+            })
+            .parse();
         if parsed.fatal_error || !parsed.diagnostics.is_empty() {
             let before = errors.len();
             for diagnostic in parsed.diagnostics.iter() {
@@ -328,6 +335,7 @@ pub fn compile_modules(
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
         packages: options.packages.clone(),
+        regex_state: sources.iter().any(|(_, s)| s.contains("lastIndex")),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
