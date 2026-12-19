@@ -6175,18 +6175,19 @@ def _js_re_compile(ast, flags):
     except RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
     compiler.code.append((0,))
-    # V8 (Node 26.13) starts the search of a `u` regexp that ends in `$` (no `m`, no `g`) and has a
-    # longest match at the subject's length less that length, counting a bracket class that can match
-    # an astral character as one unit: `/[^a]$/u.exec("\u{1F600}")` is `null` there, and
-    # `/[^a]{1,2}$/u.exec("\u{1F600}\u{1F600}")` is index 2. A pattern with an unbounded repeat has
-    # no such start (`/[^a]+$/u` answers). The rule of V8's length analysis is not known more exactly
+    # V8 (Node 26.13) starts the search of a `u` regexp that ends in `$` (no `m`, not sticky) and has
+    # a longest match at the subject's length less that length, counting a bracket class that can
+    # match an astral character as one unit, also under `g` and from any lastIndex:
+    # `/[^a]$/u.exec("\u{1F600}")` is `null` there, `/[^a]{1,2}$/gu.exec("\u{1F600}\u{1F600}")` is
+    # index 2. A pattern with an unbounded repeat has no such start (`/[^a]+$/u` answers), nor has a
+    # sticky one (it tries lastIndex only). The rule of V8's length analysis is not known more exactly
     # than that, so any other such pattern refuses on a subject with a surrogate.
     risky = (
         ast.unicode
         and compiler.end
         and compiler.astral
         and not compiler.unbounded
-        and "g" not in flags
+        and "y" not in flags
     )
     compiler.code[0] = (ast.ncaps, compiler.nmem, risky)
     return compiler.code

@@ -144,7 +144,7 @@ for p, f in cases:
         print("answers", p, f)
     except TypeError as error:
         print("new", str(error))
-for p, f in [("[^a]$", "u"), ("[^a]$", "gu"), ("[^a]$", "mu"), ("(?:[^a]|b)$", "u"), ("\\S$", "u"), ("[^a]+$", "u"), ("x*[^a]$", "u")]:
+for p, f in [("[^a]$", "u"), ("[^a]$", "gu"), ("[^a]$", "uy"), ("[^a]$", "mu"), ("(?:[^a]|b)$", "u"), ("\\S$", "u"), ("[^a]+$", "u"), ("x*[^a]$", "u")]:
     r = rt._js_regexp_new(p, f)
     rt._js_regexp_exec(r, "ab")
     try:
@@ -163,7 +163,8 @@ new crabpot: the RegExp flag i on this pattern is outside the subset
 new crabpot: the RegExp flag d is outside the subset
 new crabpot: the RegExp flag d is outside the subset
 run [^a]$ u True
-answers [^a]$ gu
+run [^a]$ gu True
+answers [^a]$ uy
 answers [^a]$ mu
 run (?:[^a]|b)$ u True
 answers \\S$ u
