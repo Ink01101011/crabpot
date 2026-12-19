@@ -11252,15 +11252,15 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-U6 (B3): `s.matchAll(re)` is an iterator in JS. DR-TX1: it is a lazy one
                 // here too (`_JsLiveIter`: the clone is made at the call, each match found when
-                // the loop asks for it), but its other uses (`.next()`, `.length`, the iterator
-                // helpers) are not modelled, so the call stands only where it is iterated at
-                // once.
-                if method == "matchAll" && !class_method && !generator_ok {
-                    return self.refuse(
-                        c.span,
-                        "matchAll anywhere but as a for-of's iterable or an array spread",
-                    );
-                }
+                // the loop asks for it). DR-TX1F1: it may be stored, read with `.next()`, spread,
+                // looped over or handed to `Array.from`; what is not modelled (`.length`, `[i]`,
+                // the iterator helpers) is a loud run-time refusal. Only a call that is iterated
+                // at once keeps the list fact of its elements.
+                let ret = if method == "matchAll" && !class_method && !generator_ok {
+                    Ret::Any
+                } else {
+                    ret
+                };
                 // J87-3: an adapter function may be `.sort`'s comparator (`xs.sort(cmpCodepoint)`):
                 // `_js_m_sort` calls it with exactly the two values JS passes.
                 let callback = match c.arguments.first().and_then(Argument::as_expression) {
@@ -11621,7 +11621,7 @@ impl<'s> Lowerer<'s> {
                 // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
                 // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
                 // a spread), so the list fact stands for its elements only.
-                if method == "matchAll" {
+                if method == "matchAll" && generator_ok {
                     let each = Fact {
                         match_: true,
                         ..Fact::default()

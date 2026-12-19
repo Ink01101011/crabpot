@@ -15,15 +15,31 @@ fn replacements_replacers_and_lazy_match_all_answer_as_node() {
     assert_eq!(got, NODE);
 }
 
+const FIX_SOURCE: &str = include_str!("fixtures/dr/r02_fix1.ts");
+const FIX_NODE: &str = include_str!("fixtures/dr/r02_fix1.node.txt");
+
 #[test]
-fn a_stored_match_all_iterator_is_still_refused() {
-    // The iterator is lazy at run time, but the compiler lets `matchAll` stand only where it is
-    // iterated at once (`.next()`, `.length` and the iterator helpers stay refused).
-    b3_support::refused(
+fn fix_round_one_answers_as_node() {
+    // DR-TX1F1: declared functions called back (or called) with the wrong count of arguments; a
+    // plain object's own `toString` / `valueOf` through `String`, a template, `+`, `join`, a
+    // replacer's result and a replacement value; `String(groups)` throwing; a stored `matchAll`
+    // iterator (`.next()`, for-of, spread, `Array.from`) with Node's `lastIndex` order; and
+    // `matchAll` of a string or another primitive.
+    let got = b3_support::run("dr-r02", &[("src/r02.ts", FIX_SOURCE)], "r02");
+    assert_eq!(got, FIX_NODE);
+}
+
+#[test]
+fn match_all_helpers_not_modelled_stay_refused() {
+    // The iterator's other members are not modelled: reading one is a loud run-time refusal.
+    let got = b3_support::try_run(
+        "dr-r03",
         &[(
-            "src/r02.ts",
-            "export function f(s: string): unknown {\n  const it = s.matchAll(/a/g);\n  return it.next();\n}\n",
+            "src/r03.ts",
+            "export function probe(): string {\n  const it = 'ab'.matchAll(/a/g) as unknown as { length: number };\n  return String(it.length);\n}\n",
         )],
-        "matchAll anywhere but as a for-of's iterable or an array spread",
+        "r03",
     );
+    let err = got.expect_err("refused at run time");
+    assert!(err.contains("crabpot:"), "{err}");
 }

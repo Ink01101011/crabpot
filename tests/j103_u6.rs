@@ -450,13 +450,6 @@ fn j103_u6_b3_twins_stay_refused() {
         (
             &[(
                 "t",
-                "export function f(s: string): unknown {\n  const it = s.matchAll(/a/g);\n  return it;\n}\n",
-            )],
-            "src/t.ts:2:14: unsupported matchAll anywhere but as a for-of's iterable or an array spread: s.matchAll(/a/g)",
-        ),
-        (
-            &[(
-                "t",
                 "export function f(x: number): string {\n  return x.toExponential(2);\n}\n",
             )],
             "src/t.ts:2:10: unsupported argument count for .toExponential: x.toExponential(2)",

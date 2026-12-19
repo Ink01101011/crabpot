@@ -263,7 +263,7 @@ fn groups_object() {
 r = rt._js_regexp_new("(?<b>x)|(?<a>y)|(?<b>z)", "")
 m = rt._js_regexp_exec(r, "y")
 g = m.groups
-print(type(g) is dict, rt._js_object_keys(g), rt._js_get(g, "a"), rt._js_get(g, "b") is rt._JS_UNDEFINED)
+print(isinstance(g, dict), rt._js_object_keys(g), rt._js_get(g, "a"), rt._js_get(g, "b") is rt._JS_UNDEFINED)
 print(rt._js_get(g, "nope") is rt._JS_UNDEFINED, rt._js_get(m, "groups") is g, rt._js_in("a", g), rt._js_in("nope", g))
 print(rt._js_json_stringify(g), rt._js_object_entries(g))
 m = rt._js_regexp_exec(rt._js_regexp_new("a", ""), "a")

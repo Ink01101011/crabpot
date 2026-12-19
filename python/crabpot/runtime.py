@@ -71,7 +71,7 @@ def _js_typeof(value):
     kind = type(value)
     if kind is str:
         return "string"
-    if kind is dict or kind is list:
+    if kind is dict or kind is list or kind is _JsNullProto:
         return "object"
     if value is _JS_UNDEFINED:
         return "undefined"
@@ -100,7 +100,7 @@ def _js_truthy(value):
         return value != ""
     if kind is int:
         return value != 0
-    if kind is list or kind is dict:
+    if kind is list or kind is dict or kind is _JsNullProto:
         return True
     # J103-D7: a float, the `isinstance` branch below (NaN and both zeros falsy).
     if kind is float:
@@ -259,6 +259,52 @@ def _js_num_str(value):
     return head + "e" + sign + str(abs(power))
 
 
+class _JsNullProto(dict):
+    """DR-TX1F1 (M3): an object with no prototype, as the `groups` of a match is: a `dict` in every
+    way the subset reads one, except that ToPrimitive on it is Node's TypeError (it has neither
+    `toString` nor `valueOf`)."""
+
+    __slots__ = ()
+
+
+def _js_is_primitive(value):
+    return (
+        value is None
+        or value is _JS_UNDEFINED
+        or isinstance(value, (bool, int, float, str, _JsBigInt))
+    )
+
+
+def _js_own_callable(obj, name):
+    """The function `obj.name` is when `obj` (a plain object or a compiled class instance) has it
+    as an own member or a class method, else `None` (JS then reads `Object.prototype`'s)."""
+    if type(obj) is dict:
+        value = obj.get(name)
+    elif name in _js_class_names(type(obj), "_js_own_methods"):
+        value = getattr(obj, name)
+    else:
+        value = obj.__dict__.get(name)
+    return value if callable(value) and not isinstance(value, type) else None
+
+
+def _js_dict_to_string(obj):
+    """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`:
+    its own `toString`, then its own `valueOf`, each skipped when it is not a function or answers
+    an object; with no own `toString` the answer is `Object.prototype`'s, `[object Object]`."""
+    for name in ("toString", "valueOf"):
+        if name not in obj:
+            if name == "toString":
+                return "[object Object]"
+            continue
+        method = _js_own_callable(obj, name)
+        if method is None:
+            continue
+        result = _js_call_loose(method, [])
+        if _js_is_primitive(result):
+            return _js_str(result)
+    raise _JsTypeError("Cannot convert object to primitive value")
+
+
 def _js_str(value):
     """`String(value)`, as a template literal stringifies a substitution."""
     if isinstance(value, str):
@@ -287,8 +333,10 @@ def _js_str(value):
         return "[object Map]"
     if isinstance(value, _JsSet):
         return "[object Set]"
+    if isinstance(value, _JsNullProto):
+        raise _JsTypeError("Cannot convert object to primitive value")
     if isinstance(value, dict):
-        return "[object Object]"
+        return _js_dict_to_string(value)
     if isinstance(value, _JsRegExp):
         return _js_regexp_to_string(value)
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
@@ -311,6 +359,8 @@ def _js_add(left, right):
     # J103-D7: two BigInts are their own ToNumeric; their sum is the last branch's.
     if type(left) is _JsBigInt and type(right) is _JsBigInt:
         return _JsBigInt(left.value + right.value)
+    left = _js_to_primitive(left, "default")
+    right = _js_to_primitive(right, "default")
     if isinstance(left, str) or isinstance(right, str):
         return _js_cat(_js_str(left), _js_str(right))
     if _js_is_number(left) and _js_is_number(right):
@@ -357,14 +407,18 @@ def _js_to_number(value):
     return _js_math.nan
 
 
-def _js_to_primitive(value):
-    """ToPrimitive (hint number) in the subset: an array, object, Map or Set is its `String()`."""
-    if (
-        value is None
-        or value is _JS_UNDEFINED
-        or isinstance(value, (bool, int, float, str, _JsBigInt))
-    ):
+def _js_to_primitive(value, hint="number"):
+    """ToPrimitive in the subset: a plain object or a compiled class instance asks its own `valueOf`
+    first (hint `number` or `default`), then its `toString` as `String()` does; an array, Map or Set
+    is its `String()`; the `groups` of a match has neither, a TypeError."""
+    if _js_is_primitive(value):
         return value
+    if hint != "string" and (type(value) is dict or isinstance(value, _JS_OBJECT_CLASS)):
+        method = _js_own_callable(value, "valueOf")
+        if method is not None:
+            result = _js_call_loose(method, [])
+            if _js_is_primitive(result):
+                return result
     return _js_str(value)
 
 
@@ -531,6 +585,8 @@ def _js_get(obj, key):
         raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
     if isinstance(obj, _JsRegExp):
         return _js_regexp_get(obj, key)
+    if isinstance(obj, _JsLiveIter) and key == "next":
+        return obj._js_next
     if isinstance(obj, _JS_BYTES):
         # J88-2: a Buffer (`bytes`, `bytearray` or a `memoryview` sharing one): `length` and an
         # index in range are the byte; anything else is outside the subset.
@@ -2388,16 +2444,20 @@ def _js_expand_replacement(parts, units, start, end, caps, groups):
     return "".join(out)
 
 
-def _js_call_replacer(function, args):
-    """Calls `function` as JS does, extra arguments ignored: a function that declares fewer
-    parameters than JS passes (a module function by name) gets only those it declares."""
-    code = getattr(function, "__code__", None)
-    skip = 0
-    if code is None:
-        code = getattr(getattr(function, "__func__", None), "__code__", None)
-        skip = 1
+def _js_call_loose(function, args):
+    """DR-TX1F1 (M1): calls `function` as JS does, with `undefined` for a parameter the call did not
+    pass and an argument it did not declare dropped: a module function that is called back (a
+    replacer, a `toString`) is a plain Python function of exactly its parameters. A function with a
+    rest parameter, a builtin or a class gets `args` as they are."""
+    inner = getattr(function, "__func__", None)
+    code = getattr(inner if inner is not None else function, "__code__", None)
+    skip = 0 if inner is None else 1
     if code is not None and not code.co_flags & 4:
-        args = args[: max(code.co_argcount - skip, 0)]
+        size = max(code.co_argcount - skip, 0)
+        if len(args) > size:
+            args = args[:size]
+        elif len(args) < size:
+            args = [*args, *([_JS_UNDEFINED] * (size - len(args)))]
     return function(*args)
 
 
@@ -2420,12 +2480,12 @@ def _js_replace_build(text, units, hits, plan):
             args.append(text)
             if groups is not None:
                 args.append(
-                    {
-                        name: _JS_UNDEFINED if one is None else _js_from_units(one)
+                    _JsNullProto(
+                        (name, _JS_UNDEFINED if one is None else _js_from_units(one))
                         for name, one in groups.items()
-                    }
+                    )
                 )
-            replaced = _js_code_units(_js_str(_js_call_replacer(value, args)))
+            replaced = _js_code_units(_js_str(_js_call_loose(value, args)))
         elif kind == "lit":
             replaced = value
         else:
@@ -2769,7 +2829,7 @@ def _js_regexp_pairs(program, found, units):
     if not names:
         out.groups = _JS_UNDEFINED
     else:
-        groups = {}
+        groups = _JsNullProto()
         for name, caps in names.items():
             value = _JS_UNDEFINED
             for at in caps:
@@ -2811,7 +2871,7 @@ def _js_regexp_array(program, found, units, subject):
     if not names:
         out.groups = _JS_UNDEFINED
     else:
-        groups = {}
+        groups = _JsNullProto()
         for name, indices in names.items():
             value = _JS_UNDEFINED
             for at in indices:
@@ -2901,7 +2961,7 @@ def _js_regexp_hit(program, found, units):
     names = program.names
     if not names:
         return (start, end, caps, None)
-    groups = {}
+    groups = _JsNullProto()
     for name, indices in names.items():
         value = None
         for at in indices:
@@ -4368,7 +4428,7 @@ def _js_destructure_param(value, count, after_object):
         raise _JsTypeError(f"boolean {_js_str(value)}{tail}")
     elif isinstance(value, (int, float)):
         raise _JsTypeError(f"number {_js_str(value)}{tail}")
-    elif type(value) is dict:
+    elif isinstance(value, dict):
         raise _JsTypeError("object" + tail)
     raise TypeError("crabpot: destructuring this array parameter value is outside the subset")
 
@@ -4401,6 +4461,13 @@ class _JsLiveIter:
 
     def __getitem__(self, index):
         raise TypeError(_JS_ITER_INDEX_REFUSAL)
+
+    def _js_next(self, *_ignored):
+        """DR-TX1F1: `it.next()`, an iterator result `{value, done}`."""
+        try:
+            return {"value": next(self._walk), "done": False}
+        except StopIteration:
+            return {"value": _JS_UNDEFINED, "done": True}
 
 
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter)
@@ -4460,7 +4527,7 @@ def _js_not_iterable(value):
         raise _JsTypeError(f"number {_js_str(value)}{tail}")
     if isinstance(value, _JsBigInt):
         raise _JsTypeError("bigint" + tail)
-    if type(value) is dict:
+    if isinstance(value, dict):
         raise _JsTypeError("object" + tail)
     if callable(value):
         raise _JsTypeError("function" + tail)
@@ -7975,7 +8042,7 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
         return out
     if isinstance(items, (bool, int, float, _JsBigInt)):
         return out
-    if type(items) is not dict:
+    if not isinstance(items, dict):
         raise TypeError(f"crabpot: Array.from of a {type(items).__name__} is outside the subset")
     length = _js_to_integer(_js_get(items, "length"))
     length = int(min(max(length, 0), 2**53 - 1))
@@ -8083,9 +8150,10 @@ def _js_m_matchAll(receiver, pattern):
     if isinstance(pattern, _js_re.Pattern):
         raise _JsTypeError("String.prototype.matchAll called with a non-global RegExp argument")
     if not isinstance(pattern, _JsGlobalRegExp):
-        raise TypeError(
-            "crabpot: .matchAll() of anything but a g regex literal is outside the subset"
-        )
+        if pattern is None or _js_is_primitive(pattern):
+            # DR-TX1F1: a string (or any primitive) is made a `g` RegExp, `new RegExp(x, "g")`.
+            return _js_regexp_each(_js_regexp_new(pattern, "g"), text)
+        raise TypeError("crabpot: .matchAll() of this kind of argument is outside the subset")
     found = []
     for match in _js_global_matches(pattern.pattern, _js_code_units(text)):
         out = _JsMatchArray(
@@ -8692,6 +8760,8 @@ def _js_structured_clone_fill(source, out):
     each child in V8's order (property / element order; a Map's key, then its value; a Set's
     items) and receives that child's copy back, once the child's own subtree is walked."""
     kind = type(source)
+    if kind is _JsNullProto:
+        kind = dict
     if kind is dict:
         # V8's own-key order (array indices ascending, then insertion order), as `Object.keys`
         # answers it (`_js_own_keys`); a key kept as it is in the copy.
@@ -8735,6 +8805,8 @@ def _js_structured_clone(value):
         if done is not None:
             return done, None
         kind = type(v)
+        if kind is _JsNullProto:
+            kind = dict
         if kind is _JsRegExp:
             # DR-T12F1: V8 clones source and flags; `lastIndex` starts at 0 in the copy.
             copy = _JsRegExp(v.program)
