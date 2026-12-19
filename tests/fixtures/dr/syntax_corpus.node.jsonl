@@ -1,0 +1,111 @@
+{"flags":""}
+{"flags":"dgimsuy"}
+{"flags":"dgimsy"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor 'gg'"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor 'x'"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor 'uv'"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor 'G'"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor ' g'"}
+{"flags":"dgimsuy"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(/u: Unterminated group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /)/u: Unmatched ')'"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a**/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<=a)?/u: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?=a)*/u: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{1/u: Incomplete quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /{/u: Lone quantifier brackets"}
+{"error":"SyntaxError","message":"Invalid regular expression: /}/u: Lone quantifier brackets"}
+{"error":"SyntaxError","message":"Invalid regular expression: /]/u: Lone quantifier brackets"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{2,1}/u: numbers out of order in {} quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[b-a]/u: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a/u: Unterminated character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\d-a]/u: Invalid character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\-/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\a/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\a]/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\_/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\xZ/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\01/u: Invalid decimal escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\2(a)/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\u{110000}/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\u{1F600/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<1>a)/u: Invalid capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<a/u: Invalid capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k<a/u: Invalid capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k/u: Invalid named reference"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)(?<n>b)/u: Duplicate capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<m>/u: Invalid named capture referenced"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?/u: Invalid group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?m/u: Invalid group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?i)a/u: Invalid group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?-:a)/u: Invalid flag group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?ii:a)/u: Repeated flag in flag group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?i-i:a)/u: Repeated flag in flag group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\/u: \\ at end of pattern"}
+{"error":"SyntaxError","message":"Invalid regular expression: /$+/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\b+/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /^*/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\A/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a/(/: Unterminated group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\n(/: Unterminated group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(/gu: Unterminated group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)(?<n>b)(/u: Duplicate capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a**)/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[b-a](/u: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k<x>(/u: Unterminated group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<m>)/u: Unmatched ')'"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\-(/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /{(/u: Lone quantifier brackets"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{2,1}(/u: numbers out of order in {} quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a-\\d](/u: Invalid character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?ii:a)(/u: Repeated flag in flag group"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\u{110000}(/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<1>a)(/u: Invalid capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c(/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /)(/u: Unmatched ')'"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<=a)*(/u: Invalid quantifier"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\p{Foo}/u: Invalid property name"}
+{"flags":"v"}
+{"flags":"u"}

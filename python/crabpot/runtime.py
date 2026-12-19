@@ -4166,6 +4166,931 @@ class _JsJsonParseError(_JsSyntaxError):
 _JS_JSON_PARSE_ERROR_CLASS: type = _JsJsonParseError
 
 
+# ---------------------------------------------------------------- DR (#48): RegExp parser
+# The runtime parser of a dynamic `new RegExp(pattern, flags)`: ECMA-262 2025 Pattern grammar,
+# error order and wording as V8 (Node 26.13). One left-to-right pass with an explicit frame stack
+# (no recursion per nesting level); a named reference is checked after the pass.
+
+# Table M: the `<reason>` of V8's `Invalid regular expression: /src/flags: <reason>` sentences the
+# runtime reproduces. A reason outside it still throws the SyntaxError; reading its message refuses.
+_JS_RE_MESSAGES: _Final = frozenset(
+    {
+        "Unterminated group",
+        "Unmatched ')'",
+        "Nothing to repeat",
+        "Invalid quantifier",
+        "Incomplete quantifier",
+        "numbers out of order in {} quantifier",
+        "Lone quantifier brackets",
+        "Range out of order in character class",
+        "Unterminated character class",
+        "Invalid character class",
+        "Invalid escape",
+        "Invalid Unicode escape",
+        "Invalid decimal escape",
+        "Invalid capture group name",
+        "Duplicate capture group name",
+        "Invalid named reference",
+        "Invalid named capture referenced",
+        "Invalid group",
+        "Invalid flag group",
+        "Repeated flag in flag group",
+        "\\ at end of pattern",
+    }
+)
+
+_JS_RE_FLAG_ORDER: _Final = "dgimsuvy"
+_JS_RE_MAX_DEPTH: _Final = 256
+_JS_RE_MAX_CAPTURES: _Final = 32767  # V8 refuses the 32768th capture group
+_JS_RE_INFINITY: _Final = 2147483647  # V8's `RegExpTree::kInfinity`: a quantifier bound saturates
+_JS_RE_OTHER_ID_START: _Final = frozenset({0x1885, 0x1886, 0x2118, 0x212E, 0x309B, 0x309C})
+_JS_RE_OTHER_ID_CONTINUE: _Final = frozenset(
+    {0xB7, 0x387, 0x19DA, 0x30FB, 0xFF65} | set(range(0x1369, 0x1372))
+)
+_JS_RE_ID_START_CATEGORIES: _Final = frozenset({"Lu", "Ll", "Lt", "Lm", "Lo", "Nl"})
+_JS_RE_ID_CONTINUE_CATEGORIES: _Final = _JS_RE_ID_START_CATEGORIES | {"Mn", "Mc", "Nd", "Pc"}
+_JS_RE_PATTERN_SYNTAX: _Final = frozenset({0x2E2F})
+_JS_RE_SYNTAX_CHARS: _Final = frozenset(ord(ch) for ch in "^$\\.*+?()[]{}|")
+_JS_RE_CLASS_ESCAPES: _Final = frozenset(ord(ch) for ch in "dDsSwW")
+_JS_RE_ANNEX_B: _Final = "crabpot: this non-u RegExp syntax (Annex B) is outside the subset"
+
+
+@_mypyc_attr(native_class=False)
+class _JsRegExpSyntaxError(_JsSyntaxError):
+    """The SyntaxError a RegExp construction throws. `message` is V8's sentence when `reason` is one
+    of table M (`_JS_RE_MESSAGES`); for any other reason V8's wording is not reproduced, so reading
+    the message (or `str()`) refuses, as `_JsJsonParseError` does. The three fields are slots, so
+    they are not properties a reflective JS read could see."""
+
+    __slots__ = ("reason", "source", "flags", "_js_re_text")
+
+    def __init__(self, reason, source="", flags="", text=None):
+        if text is None and reason in _JS_RE_MESSAGES:
+            text = "Invalid regular expression: /" + source + "/" + flags + ": " + reason
+        Exception.__init__(self, reason if text is None else text)
+        object.__setattr__(self, "reason", reason)
+        object.__setattr__(self, "source", source)
+        object.__setattr__(self, "flags", flags)
+        object.__setattr__(self, "_js_re_text", text)
+
+    @property
+    def message(self) -> str:  # type: ignore[override]
+        text = self._js_re_text
+        if text is None:
+            raise TypeError(
+                "crabpot: the message of this RegExp SyntaxError is outside the subset"
+            )
+        return text
+
+    def __str__(self):
+        return self.message
+
+
+def _js_regexp_flags(value):
+    """DR2: the flag string of `new RegExp(p, value)` validated as ECMA-262 does (every character
+    in `dgimsuvy`, no repeat, not both `u` and `v`) and answered in `.flags` order. `undefined` is
+    `""`; anything else goes through `_js_str`."""
+    text = "" if value is _JS_UNDEFINED else _js_str(value)
+    seen = ""
+    for ch in text:
+        if ch not in _JS_RE_FLAG_ORDER or ch in seen:
+            break
+        seen += ch
+    else:
+        if not ("u" in seen and "v" in seen):
+            return "".join([ch for ch in _JS_RE_FLAG_ORDER if ch in seen])
+    raise _JsRegExpSyntaxError(
+        "Invalid flags",
+        "",
+        text,
+        "Invalid flags supplied to RegExp constructor '" + text + "'",
+    )
+
+
+class _JsReNode:
+    """The base of the pattern tree. Every node has `__slots__` and no behaviour."""
+
+    __slots__ = ()
+
+
+class _JsReRoot(_JsReNode):
+    """The parsed pattern: `body` (a `_JsReDisj`), `ncaps` capture groups, `names` (a group name
+    to its capture indices, in source order), `unicode` (the `u` flag)."""
+
+    __slots__ = ("body", "ncaps", "names", "unicode")
+
+    def __init__(self, body, ncaps, names, unicode):
+        self.body = body
+        self.ncaps = ncaps
+        self.names = names
+        self.unicode = unicode
+
+
+class _JsReDisj(_JsReNode):
+    """`alts`: the `_JsReAlt` alternatives, at least one."""
+
+    __slots__ = ("alts",)
+
+    def __init__(self, alts):
+        self.alts = alts
+
+
+class _JsReAlt(_JsReNode):
+    """`terms`: the nodes of one alternative, in order."""
+
+    __slots__ = ("terms",)
+
+    def __init__(self, terms):
+        self.terms = terms
+
+
+class _JsReChar(_JsReNode):
+    """One character: `cp`, a code point under `u`, a UTF-16 code unit otherwise."""
+
+    __slots__ = ("cp",)
+
+    def __init__(self, cp):
+        self.cp = cp
+
+
+class _JsReDot(_JsReNode):
+    __slots__ = ()
+
+
+class _JsReClass(_JsReNode):
+    """`[...]`: `ranges` is a list of `(lo, hi)` code points, `escapes` the class escapes
+    (`"d" "D" "w" "W" "s" "S"`) written inside."""
+
+    __slots__ = ("negated", "ranges", "escapes")
+
+    def __init__(self, negated, ranges, escapes):
+        self.negated = negated
+        self.ranges = ranges
+        self.escapes = escapes
+
+
+class _JsReEsc(_JsReNode):
+    """A class escape outside a class: `kind` is `"d" "D" "w" "W" "s"` or `"S"`."""
+
+    __slots__ = ("kind",)
+
+    def __init__(self, kind):
+        self.kind = kind
+
+
+class _JsReAssert(_JsReNode):
+    """`kind` is `"^"`, `"$"`, `"b"` or `"B"`."""
+
+    __slots__ = ("kind",)
+
+    def __init__(self, kind):
+        self.kind = kind
+
+
+class _JsReGroup(_JsReNode):
+    """`(...)` (a capture: `index` from 1, `name` or `None`) or `(?:...)` (`index` is `None`)."""
+
+    __slots__ = ("index", "name", "body")
+
+    def __init__(self, index, name, body):
+        self.index = index
+        self.name = name
+        self.body = body
+
+
+class _JsReLook(_JsReNode):
+    __slots__ = ("behind", "negate", "body")
+
+    def __init__(self, behind, negate, body):
+        self.behind = behind
+        self.negate = negate
+        self.body = body
+
+
+class _JsReBackref(_JsReNode):
+    """`\\N` (`index`) or `\\k<name>` (`name`, resolved through the root's `names`)."""
+
+    __slots__ = ("index", "name")
+
+    def __init__(self, index, name):
+        self.index = index
+        self.name = name
+
+
+class _JsReQuant(_JsReNode):
+    """`body{min,max}`; `max` is `None` when unbounded (a bound saturates at V8's 2^31-1). The
+    captures numbered `cap_lo <= i < cap_hi` are those inside `body`: each iteration clears them."""
+
+    __slots__ = ("min", "max", "greedy", "body", "cap_lo", "cap_hi")
+
+    def __init__(self, min, max, greedy, body, cap_lo, cap_hi):
+        self.min = min
+        self.max = max
+        self.greedy = greedy
+        self.body = body
+        self.cap_lo = cap_lo
+        self.cap_hi = cap_hi
+
+
+class _JsReMods(_JsReNode):
+    """`(?add-remove:body)`: `add` and `remove` are strings of the flags `i`, `m`, `s`."""
+
+    __slots__ = ("add", "remove", "body")
+
+    def __init__(self, add, remove, body):
+        self.add = add
+        self.remove = remove
+        self.body = body
+
+
+class _JsReFrame:
+    """The parser's state for one open group (the first frame is the pattern itself)."""
+
+    __slots__ = (
+        "kind",
+        "alts",
+        "terms",
+        "disj",
+        "alt",
+        "index",
+        "name",
+        "behind",
+        "negate",
+        "add",
+        "remove",
+        "caps_before",
+        "path",
+        "name_pos",
+    )
+
+    def __init__(self, kind, disj, caps_before):
+        self.kind = kind  # "root" "cap" "nc" "look" "mods"
+        self.alts = []
+        self.terms = []
+        self.disj = disj
+        self.alt = 0
+        self.index = 0
+        self.name = None
+        self.behind = False
+        self.negate = False
+        self.add = ""
+        self.remove = ""
+        self.caps_before = caps_before
+        self.path = None  # a named capture: the alternatives enclosing it, `(disjunction, alt)`
+        self.name_pos = 0  # a named capture: how many groups of its name opened before it
+
+
+def _js_re_id_start(cp):
+    """`IdentifierStart` of a capture group name: `$`, `_` or an ID_Start character."""
+    if cp < 128:
+        return (65 <= cp <= 90) or (97 <= cp <= 122) or cp == 36 or cp == 95
+    if cp in _JS_RE_PATTERN_SYNTAX or 0xD800 <= cp <= 0xDFFF:
+        return False
+    return (
+        _js_unicodedata.category(chr(cp)) in _JS_RE_ID_START_CATEGORIES
+        or cp in _JS_RE_OTHER_ID_START
+    )
+
+
+def _js_re_id_continue(cp):
+    """ID_Continue (the Unicode property)."""
+    if cp < 128:
+        return (48 <= cp <= 57) or (65 <= cp <= 90) or (97 <= cp <= 122) or cp == 95
+    if cp in _JS_RE_PATTERN_SYNTAX or 0xD800 <= cp <= 0xDFFF:
+        return False
+    return (
+        _js_unicodedata.category(chr(cp)) in _JS_RE_ID_CONTINUE_CATEGORIES
+        or cp in _JS_RE_OTHER_ID_START
+        or cp in _JS_RE_OTHER_ID_CONTINUE
+    )
+
+
+def _js_re_hex(cp):
+    if 48 <= cp <= 57:
+        return cp - 48
+    if 97 <= cp <= 102:
+        return cp - 87
+    if 65 <= cp <= 70:
+        return cp - 55
+    return -1
+
+
+def _js_re_scan(src):
+    """V8's `ScanForCaptures`: the number of capturing groups, and whether a `(?<` that is not a
+    lookbehind occurs."""
+    count = 0
+    named = False
+    i = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        i += 1
+        if c == 92:
+            i += 1
+        elif c == 91:
+            while i < n:
+                d = src[i]
+                i += 1
+                if d == 92:
+                    i += 1
+                elif d == 93:
+                    break
+        elif c == 40:
+            if i < n and src[i] == 63:
+                i += 1
+                if not (i < n and src[i] == 60):
+                    continue
+                i += 1
+                if i < n and (src[i] == 61 or src[i] == 33):
+                    continue
+                named = True
+            count += 1
+    return count, named
+
+
+class _JsReParser:
+    """One parse of `(source, flags)`. `src` is the pattern as numbers: code points under `u`,
+    UTF-16 code units otherwise."""
+
+    __slots__ = (
+        "source",
+        "flags",
+        "unicode",
+        "src",
+        "n",
+        "pos",
+        "total_caps",
+        "has_named",
+        "started",
+        "frames",
+        "disjs",
+        "names",
+        "name_paths",
+        "refs",
+    )
+
+    def __init__(self, source, flags):
+        self.source = source
+        self.flags = "".join([ch for ch in _JS_RE_FLAG_ORDER if ch in flags])
+        self.unicode = "u" in flags
+        if self.unicode:
+            text = _js_from_units(source)
+        else:
+            text = _js_code_units(source)
+        self.src = [ord(ch) for ch in text]
+        self.n = len(self.src)
+        self.pos = 0
+        counted = _js_re_scan(self.src)
+        self.total_caps = counted[0]
+        self.has_named = counted[1]
+        self.started = 0
+        self.frames = [_JsReFrame("root", 0, 0)]
+        self.disjs = 1
+        self.names = {}
+        self.name_paths = {}
+        self.refs = []
+
+    def fail(self, reason):
+        raise _JsRegExpSyntaxError(reason, self.source, self.flags)
+
+    def annex_b(self):
+        raise TypeError(_JS_RE_ANNEX_B)
+
+    def property_escape(self):
+        raise TypeError("crabpot: a RegExp property escape \\p{...} is outside the subset")
+
+    def peek(self, ahead=0):
+        at = self.pos + ahead
+        return self.src[at] if at < self.n else -1
+
+    # -- numbers and escapes
+
+    def hex_fixed(self, count):
+        """`count` hex digits at `pos`, or -1 with `pos` unchanged."""
+        if self.pos + count > self.n:
+            return -1
+        value = 0
+        for k in range(count):
+            d = _js_re_hex(self.src[self.pos + k])
+            if d < 0:
+                return -1
+            value = value * 16 + d
+        self.pos += count
+        return value
+
+    def unicode_escape(self, forced):
+        """After `\\u`: a code point, or -1 with `pos` unchanged. `forced` is the capture group
+        name context, which reads `\\u{...}` and surrogate pairs in every mode."""
+        uni = self.unicode or forced
+        if uni and self.peek() == 123:
+            start = self.pos
+            self.pos += 1
+            d = _js_re_hex(self.peek())
+            value = 0
+            ok = d >= 0
+            while d >= 0:
+                value = value * 16 + d
+                if value > 0x10FFFF:
+                    ok = False
+                    break
+                self.pos += 1
+                d = _js_re_hex(self.peek())
+            if ok and self.peek() == 125:
+                self.pos += 1
+                return value
+            self.pos = start
+            return -1
+        value = self.hex_fixed(4)
+        if value < 0:
+            return -1
+        if uni and 0xD800 <= value <= 0xDBFF and self.peek() == 92 and self.peek(1) == 117:
+            start = self.pos
+            self.pos += 2
+            trail = self.hex_fixed(4)
+            if 0xDC00 <= trail <= 0xDFFF:
+                return 0x10000 + ((value - 0xD800) << 10) + (trail - 0xDC00)
+            self.pos = start
+        return value
+
+    def character_escape(self, in_class):
+        """At the `\\` of a character escape (not a class escape, `\\b`, a reference or `\\k`):
+        the code point it stands for."""
+        self.pos += 1
+        c = self.src[self.pos]
+        uni = self.unicode
+        if c == 102:
+            self.pos += 1
+            return 12
+        if c == 110:
+            self.pos += 1
+            return 10
+        if c == 114:
+            self.pos += 1
+            return 13
+        if c == 116:
+            self.pos += 1
+            return 9
+        if c == 118:
+            self.pos += 1
+            return 11
+        if c == 99:
+            ctl = self.peek(1)
+            letter = ctl & ~0x20
+            if 65 <= letter <= 90:
+                self.pos += 2
+                return ctl & 0x1F
+            if uni:
+                self.fail("Invalid Unicode escape")
+            self.annex_b()
+        if c == 48 and not (48 <= self.peek(1) <= 57):
+            self.pos += 1
+            return 0
+        if 48 <= c <= 55:
+            if uni:
+                self.fail("Invalid decimal escape")
+            self.annex_b()
+        if c == 120:
+            self.pos += 1
+            value = self.hex_fixed(2)
+            if value >= 0:
+                return value
+            if uni:
+                self.fail("Invalid escape")
+            self.annex_b()
+        if c == 117:
+            self.pos += 1
+            value = self.unicode_escape(False)
+            if value >= 0:
+                return value
+            if uni:
+                self.fail("Invalid Unicode escape")
+            self.annex_b()
+        # identity escape
+        if uni:
+            if not (c in _JS_RE_SYNTAX_CHARS or c == 47):
+                self.fail("Invalid escape")
+        elif _js_re_id_continue(c):
+            self.annex_b()
+        self.pos += 1
+        return c
+
+    # -- groups
+
+    def interval(self):
+        """At `{`: `(min, max)` of a complete `{n}`, `{n,}` or `{n,m}` quantifier (`max` `None`
+        when unbounded), or `None` with `pos` unchanged. Bounds saturate as V8's do."""
+        start = self.pos
+        self.pos += 1
+        if not (48 <= self.peek() <= 57):
+            self.pos = start
+            return None
+        low = self.interval_number()
+        if self.peek() == 125:
+            high = low
+            self.pos += 1
+        elif self.peek() == 44:
+            self.pos += 1
+            if self.peek() == 125:
+                high = _JS_RE_INFINITY
+                self.pos += 1
+            else:
+                high = self.interval_number()
+                if self.peek() != 125:
+                    self.pos = start
+                    return None
+                self.pos += 1
+        else:
+            self.pos = start
+            return None
+        return low, (None if high == _JS_RE_INFINITY else high)
+
+    def interval_number(self):
+        value = 0
+        while 48 <= self.peek() <= 57:
+            digit = self.peek() - 48
+            if value > (_JS_RE_INFINITY - digit) // 10:
+                while 48 <= self.peek() <= 57:
+                    self.pos += 1
+                return _JS_RE_INFINITY
+            value = value * 10 + digit
+            self.pos += 1
+        return value
+
+    def group_name(self):
+        """After `(?<` or `\\k<`: the name up to `>`, read in unicode mode in every pattern."""
+        name = ""
+        first = True
+        while True:
+            c = self.peek()
+            if (
+                c >= 0
+                and not self.unicode
+                and 0xD800 <= c <= 0xDBFF
+                and 0xDC00 <= self.peek(1) <= 0xDFFF
+            ):
+                c = 0x10000 + ((c - 0xD800) << 10) + (self.peek(1) - 0xDC00)
+                self.pos += 2
+            elif c == 92 and self.peek(1) == 117:
+                self.pos += 2
+                c = self.unicode_escape(True)
+                if c < 0:
+                    self.fail("Invalid Unicode escape")
+            elif c >= 0:
+                self.pos += 1
+            if c < 0 or c == 92:
+                self.fail("Invalid capture group name")
+            if first:
+                if not (c == 36 or _js_re_id_start(c)):
+                    self.fail("Invalid capture group name")
+                first = False
+            elif c == 62:
+                return name
+            elif not (c == 36 or c == 0x200C or c == 0x200D or _js_re_id_continue(c)):
+                self.fail("Invalid capture group name")
+            name += chr(c)
+
+    def open_group(self):
+        """At `(`: push the frame of the group it opens."""
+        frames = self.frames
+        if len(frames) > _JS_RE_MAX_DEPTH:
+            raise TypeError(
+                "crabpot: a RegExp nested deeper than 256 groups is outside the subset"
+            )
+        self.pos += 1
+        kind = "cap"
+        behind = False
+        negate = False
+        add = ""
+        remove = ""
+        named = False
+        if self.peek() == 63:
+            seen = ""
+            plus = True
+            parsing = False
+            while True:
+                nxt = self.peek(1)
+                if nxt == 45:
+                    self.pos += 1
+                    parsing = True
+                    if not plus:
+                        self.fail("Multiple dashes in flag group")
+                    plus = False
+                elif nxt == 109 or nxt == 105 or nxt == 115:
+                    self.pos += 1
+                    parsing = True
+                    flag = chr(nxt)
+                    if flag in seen:
+                        self.fail("Repeated flag in flag group")
+                    seen += flag
+                    if plus:
+                        add += flag
+                    else:
+                        remove += flag
+                elif nxt == 58:
+                    self.pos += 2
+                    parsing = False
+                    kind = "nc"
+                elif (nxt == 61 or nxt == 33) and not parsing:
+                    self.pos += 2
+                    parsing = False
+                    kind = "look"
+                    negate = nxt == 33
+                elif nxt == 60 and not parsing:
+                    self.pos += 1
+                    after = self.peek(1)
+                    if after == 61 or after == 33:
+                        self.pos += 2
+                        kind = "look"
+                        behind = True
+                        negate = after == 33
+                    else:
+                        named = True
+                        self.pos += 1
+                else:
+                    self.fail("Invalid group")
+                if not parsing:
+                    break
+            if not plus and seen == "":
+                self.fail("Invalid flag group")
+            if add != "" or remove != "":
+                kind = "mods"
+        frame = _JsReFrame(kind, self.disjs, self.started)
+        self.disjs += 1
+        if kind == "cap":
+            if self.started >= _JS_RE_MAX_CAPTURES:
+                self.fail("Too many captures")
+            self.started += 1
+            frame.index = self.started
+            if named:
+                frame.name = self.group_name()
+                self.register_name(frame)
+        frame.behind = behind
+        frame.negate = negate
+        frame.add = add
+        frame.remove = remove
+        frames.append(frame)
+
+    def register_name(self, frame):
+        """When a named capture opens, its name and place are recorded; the clash is reported when
+        it closes (`close_group`), as V8 does."""
+        frame.path = [(f.disj, f.alt) for f in self.frames]
+        paths = self.name_paths.get(frame.name)
+        if paths is None:
+            self.name_paths[frame.name] = [frame.path]
+            self.names[frame.name] = [frame.index]
+        else:
+            frame.name_pos = len(paths)
+            paths.append(frame.path)
+            self.names[frame.name].append(frame.index)
+
+    def check_name(self, frame):
+        """A name used twice is allowed only when no match can take both groups (they sit in
+        different alternatives of a shared disjunction). The groups opened before this one are
+        compared, closed or not."""
+        path = frame.path
+        for other in self.name_paths[frame.name][: frame.name_pos]:
+            exclusive = False
+            for k in range(min(len(path), len(other))):
+                if path[k][0] != other[k][0]:
+                    break
+                if path[k][1] != other[k][1]:
+                    exclusive = True
+                    break
+            if not exclusive:
+                self.fail("Duplicate capture group name")
+
+    def close_group(self):
+        frames = self.frames
+        frame = frames.pop()
+        body = _JsReDisj(frame.alts + [_JsReAlt(frame.terms)])
+        if frame.kind == "cap":
+            if frame.name is not None:
+                self.check_name(frame)
+            return _JsReGroup(frame.index, frame.name, body)
+        if frame.kind == "nc":
+            return _JsReGroup(None, None, body)
+        if frame.kind == "look":
+            return _JsReLook(frame.behind, frame.negate, body)
+        return _JsReMods(frame.add, frame.remove, body)
+
+    # -- character classes
+
+    def class_atom(self):
+        """One atom of a class: `(False, code point)` or `(True, class escape letter)`."""
+        c = self.src[self.pos]
+        if c != 92:
+            self.pos += 1
+            return False, c
+        nxt = self.peek(1)
+        if nxt == 98:
+            self.pos += 2
+            return False, 8
+        if nxt == 45 and self.unicode:
+            self.pos += 2
+            return False, 45
+        if nxt < 0:
+            self.fail("\\ at end of pattern")
+        if nxt in _JS_RE_CLASS_ESCAPES:
+            self.pos += 2
+            return True, chr(nxt)
+        if nxt == 112 or nxt == 80:
+            if self.unicode:
+                self.property_escape()
+            self.annex_b()
+        return False, self.character_escape(True)
+
+    def parse_class(self):
+        self.pos += 1
+        negated = False
+        if self.peek() == 94:
+            negated = True
+            self.pos += 1
+        ranges = []
+        escapes = []
+        while self.pos < self.n and self.src[self.pos] != 93:
+            is_class_1, first = self.class_atom()
+            if self.peek() == 45:
+                self.pos += 1
+                if self.pos >= self.n:
+                    break
+                if self.src[self.pos] == 93:
+                    if is_class_1:
+                        escapes.append(first)
+                    else:
+                        ranges.append((first, first))
+                    ranges.append((45, 45))
+                    break
+                is_class_2, second = self.class_atom()
+                if is_class_1 or is_class_2:
+                    if self.unicode:
+                        self.fail("Invalid character class")
+                    self.annex_b()
+                if first > second:
+                    self.fail("Range out of order in character class")
+                ranges.append((first, second))
+            elif is_class_1:
+                escapes.append(first)
+            else:
+                ranges.append((first, first))
+        if self.pos >= self.n:
+            self.fail("Unterminated character class")
+        self.pos += 1
+        return _JsReClass(negated, ranges, escapes)
+
+    # -- the pass
+
+    def parse(self):
+        frames = self.frames
+        src = self.src
+        n = self.n
+        unicode = self.unicode
+        while True:
+            frame = frames[-1]
+            if self.pos >= n:
+                if len(frames) > 1:
+                    self.fail("Unterminated group")
+                break
+            c = src[self.pos]
+            caps_before = self.started
+            if c == 124:
+                self.pos += 1
+                frame.alts.append(_JsReAlt(frame.terms))
+                frame.terms = []
+                frame.alt += 1
+                continue
+            if c == 41:
+                if len(frames) == 1:
+                    self.fail("Unmatched ')'")
+                self.pos += 1
+                caps_before = frame.caps_before
+                atom = self.close_group()
+                frame = frames[-1]
+            elif c == 40:
+                self.open_group()
+                continue
+            elif c == 42 or c == 43 or c == 63:
+                self.fail("Nothing to repeat")
+            elif c == 94 or c == 36:
+                self.pos += 1
+                frame.terms.append(_JsReAssert(chr(c)))
+                continue
+            elif c == 91:
+                atom = self.parse_class()
+            elif c == 46:
+                self.pos += 1
+                atom = _JsReDot()
+            elif c == 92:
+                nxt = self.peek(1)
+                if nxt < 0:
+                    self.fail("\\ at end of pattern")
+                if nxt == 98 or nxt == 66:
+                    self.pos += 2
+                    frame.terms.append(_JsReAssert(chr(nxt)))
+                    continue
+                if nxt in _JS_RE_CLASS_ESCAPES:
+                    self.pos += 2
+                    atom = _JsReEsc(chr(nxt))
+                elif nxt == 112 or nxt == 80:
+                    if unicode:
+                        self.property_escape()
+                    self.annex_b()
+                elif nxt == 107 and (unicode or self.has_named):
+                    self.pos += 2
+                    if self.peek() != 60:
+                        self.fail("Invalid named reference")
+                    self.pos += 1
+                    name = self.group_name()
+                    self.refs.append(name)
+                    atom = _JsReBackref(None, name)
+                elif 49 <= nxt <= 57:
+                    start = self.pos
+                    self.pos += 2
+                    value = nxt - 48
+                    while 48 <= self.peek() <= 57 and value <= 65535:
+                        value = value * 10 + self.peek() - 48
+                        self.pos += 1
+                    if value > 65535 or value > self.total_caps:
+                        self.pos = start
+                        if unicode:
+                            self.fail("Invalid escape")
+                        self.annex_b()
+                    atom = _JsReBackref(value, None)
+                elif nxt == 48 and 48 <= self.peek(2) <= 57:
+                    if unicode:
+                        self.fail("Invalid decimal escape")
+                    self.annex_b()
+                else:
+                    atom = _JsReChar(self.character_escape(False))
+            elif c == 123:
+                if self.interval() is not None:
+                    self.fail("Nothing to repeat")
+                if unicode:
+                    self.fail("Lone quantifier brackets")
+                self.annex_b()
+            elif c == 125 or c == 93:
+                if unicode:
+                    self.fail("Lone quantifier brackets")
+                self.annex_b()
+            else:
+                self.pos += 1
+                atom = _JsReChar(c)
+            # a quantifier on the atom
+            q = self.peek()
+            if q == 42:
+                low = 0
+                high = None
+                self.pos += 1
+            elif q == 43:
+                low = 1
+                high = None
+                self.pos += 1
+            elif q == 63:
+                low = 0
+                high = 1
+                self.pos += 1
+            elif q == 123:
+                bounds = self.interval()
+                if bounds is None:
+                    if unicode:
+                        self.fail("Incomplete quantifier")
+                    frame.terms.append(atom)
+                    continue
+                low = bounds[0]
+                high = bounds[1]
+                if high is not None and high < low:
+                    self.fail("numbers out of order in {} quantifier")
+            else:
+                frame.terms.append(atom)
+                continue
+            greedy = True
+            if self.peek() == 63:
+                greedy = False
+                self.pos += 1
+            if type(atom) is _JsReLook:
+                if unicode or atom.behind:
+                    self.fail("Invalid quantifier")
+                self.annex_b()
+            frame.terms.append(
+                _JsReQuant(low, high, greedy, atom, caps_before + 1, self.started + 1)
+            )
+        for name in self.refs:
+            if name not in self.names:
+                self.fail("Invalid named capture referenced")
+        root = frames[0]
+        body = _JsReDisj(root.alts + [_JsReAlt(root.terms)])
+        return _JsReRoot(body, self.started, self.names, unicode)
+
+
+def _js_regexp_parse(source, flags):
+    """DR3: `source` parsed under `flags` (as `_js_regexp_flags` answers them) into a `_JsReRoot`.
+    An invalid pattern raises `_JsRegExpSyntaxError`. Without `u`, a construct only Annex B accepts
+    refuses (until the Annex B grammar lands), and so do the flag `v`, a property escape under `u`,
+    and a pattern nested deeper than 256 groups (DR4)."""
+    if "v" in flags:
+        raise TypeError("crabpot: the RegExp flag v is outside the subset")
+    return _JsReParser(source, flags).parse()
+
+
 def _js_json_int(text):
     """J90-P: `_js_json_number` for an integer token. One shorter than 16 characters other than
     `-0` (JSON has no leading zeros, so `-0` is the only negative zero) is below 10^15 < 2^53 in
