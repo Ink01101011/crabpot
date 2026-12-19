@@ -16,6 +16,8 @@ Inputs are staged with `git archive` at these commits, never from a working tree
 
 ## Observed at HEAD
 
+Re-recorded at the DR (#48) fix round HEAD (DR-T12F1): DR changed the emitted regex form (every regex literal is now a run-time RegExp object), so the reproducibility sha256, the compiler sha256 and the runtime sha256 below are new; parity (61/61, same output sha256), refusals (0) and the import count are unchanged.
+
 | Check | Result |
 |---|---|
 | compile (one call, exit status) | 0 |
@@ -24,16 +26,16 @@ Inputs are staged with `git archive` at these commits, never from a working tree
 | output files | 68 = 67 modules + `_crabpot_runtime.py` |
 | barrel-skipped inputs | **16** (83 = 67 + 16), listed below |
 | `async` functions in the closure | 0 (`async_count`) |
-| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `ec30be8784029afff68a5b0798e925d0a2a10771fb05f2ea783ca3e6d2225131` |
+| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `cc946fbfada2ca16e92b03943892c9db7c8f81acbb2091de5ce31b18fcd97172` |
 | fail-closed (`refuse`: a loose-equality line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:50` (`unsupported loose equality other than == null`), output directory empty |
 | parity, Node 26.13.0 vs Python 3.15.2 | **61/61** scenarios matched, 0 mismatched |
 | Node output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` |
 | Python output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` (equal; the Python run is repeated under two hash seeds and must not differ) |
 | non-ASCII ids under `id-asc` | raise `TypeError: crabpot: localeCompare of text outside ASCII is outside the subset` (the pinned ruling) |
 | `python3.15 tests/adlc_b3_closure_script.py` | 15 tests, OK (about 22 s) |
-| cargo gates | fmt and clippy clean, 431 passed, 0 failed (see `.shiftwork/reports/B3-REVF2.md`) |
+| cargo gates | fmt and clippy clean, 491 passed, 0 failed (DR-T12F1) |
 
-Also reported by `evidence`: compiler sha256 `a7fe4f64cbfb4d3e31af2c4b23957ac68bcf7be46fb0b82507b1f8a18aeda682` (a debug build on this host; it will differ on another), `runtime_py_sha256` `058bff363a0de515b43cac03581ec71a5569f2c89b28bc05f392bac9ed4b6cb6`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
+Also reported by `evidence`: compiler sha256 `6751c727084a50e105bb6aa6d119fb06117e6520f99729a63c5edb0f6b591d7b` (a debug build on this host; it will differ on another), `runtime_py_sha256` `97c9c174a9ff1b4c29bbff1f44c86752dd21840bc1cb6377117ae71685cc870b`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
 
 ## How to run it
 

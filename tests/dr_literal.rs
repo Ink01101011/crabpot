@@ -69,12 +69,12 @@ fn literal_refusals() {
 }
 
 #[test]
-fn b3_set_stays_on_re() {
-    // DR8.1: a literal in the old set compiles to the old code, with no program constant.
+fn every_literal_is_a_program() {
+    // DR8.1 (amended by DR-T12F1): no literal is hoisted as a shared `re` object.
     let code =
         compile("export function f(s: string): boolean {\n  return /^a+$/i.test(s);\n}\n").unwrap();
-    assert!(code.contains("_JS_RE_0"), "{code}");
-    assert!(!code.contains("_JS_REP_"), "{code}");
+    assert!(code.contains("_js_regexp_fresh(_JS_REP_0)"), "{code}");
+    assert!(!code.contains("_JS_RE_0"), "{code}");
 }
 
 #[test]
@@ -91,20 +91,22 @@ fn template_falls_back() {
 }
 
 #[test]
-fn identity_of_literals() {
-    // No `lastIndex` anywhere, so the literals of the old set stay on `re`; an operand of `===`
-    // is a fresh object all the same (`/a/ === /a/` is false), and the case the shared
-    // object could answer wrongly that is visible by name (two module consts) is refused.
+fn identity_and_containers() {
+    // Every literal is its own object per evaluation: `===`, Set, Map, includes, indexOf,
+    // Object.is, loops, closures, class fields, exported consts, aliases and parameters.
     let src = include_str!("fixtures/dr/l03_identity.ts");
     let got = b3_support::run("dr-l03", &[("src/l03.ts", src)], "l03");
     assert_eq!(got, include_str!("fixtures/dr/l03_identity.node.txt"));
-    b3_support::refused(
-        &[(
-            "src/a.ts",
-            "const a = /x/;\nconst b = /x/;\n\nexport function f(): boolean {\n  return a === b;\n}\n",
-        )],
-        "identity comparison of two regex literal values",
-    );
+}
+
+#[test]
+fn ordinary_forms_answer() {
+    // Formerly run-time refusals on the old path: `.test` / `.exec` on `g`, the exec loop,
+    // replaceAll, properties, String / template / toString, new RegExp(r), JSON, Object.keys /
+    // entries, structuredClone, a method read through `as any`.
+    let src = include_str!("fixtures/dr/l04_forms.ts");
+    let got = b3_support::run("dr-l04", &[("src/l04.ts", src)], "l04");
+    assert_eq!(got, include_str!("fixtures/dr/l04_forms.node.txt"));
 }
 
 #[test]
@@ -120,4 +122,65 @@ fn deferred_pattern_refuses_where_evaluated() {
         err.contains("crabpot: a u RegExp class or word escape after a modifier group"),
         "{err}"
     );
+}
+
+#[test]
+fn method_read_as_value_refuses() {
+    // DR-T12F1 (M5): a method read as a value on a literal's object is a loud run-time refusal,
+    // never `undefined`.
+    let src = "export function probe(): string {\n  const r = /x/g;\n  return String(typeof (r as any).test);\n}\n";
+    let err = b3_support::try_run("dr-mv", &[("src/a.ts", src)], "a").unwrap_err();
+    assert!(
+        err.contains("crabpot: reading the method 'test' as a value is outside the subset"),
+        "{err}"
+    );
+}
+
+#[test]
+fn imported_regex_values() {
+    // DR-T12F1 (M3): a regex exported by one module answers `.test`, `.exec`, `String` and the
+    // props in another, and a function returning a fresh one is a new object per call.
+    let got = b3_support::run(
+        "dr-imp",
+        &[
+            ("src/l05_lib.ts", include_str!("fixtures/dr/l05_lib.ts")),
+            ("src/l05_main.ts", include_str!("fixtures/dr/l05_main.ts")),
+        ],
+        "l05_main",
+    );
+    assert_eq!(got, include_str!("fixtures/dr/l05_main.node.txt"));
+}
+
+#[test]
+fn compile_time_syntax_refusals() {
+    // DR-T12F1 (M2, M4): nesting past 256 groups, and `\c` before a non-letter under `u`.
+    let deep = format!(
+        "export const R = /{}a{}/;\n",
+        "(".repeat(257),
+        ")".repeat(257)
+    );
+    b3_support::refused(
+        &[("src/a.ts", &deep)],
+        "regex nesting deeper than 256 groups",
+    );
+    let ok = format!(
+        "export const R = /{}a{}/;\n",
+        "(".repeat(256),
+        ")".repeat(256)
+    );
+    // oxc recurses per group, so the boundary case needs a larger stack than a test thread has.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || compile(&ok).unwrap_or_else(|lines| panic!("{lines:?}")))
+        .unwrap()
+        .join()
+        .unwrap();
+    for pattern in ["[\\c_]", "[\\c]", "[\\c1]", "[\\c@]"] {
+        let src = format!("export const R = /{pattern}/u;\n");
+        b3_support::refused(
+            &[("src/a.ts", &src)],
+            "syntax error: Invalid Unicode escape",
+        );
+    }
+    compile("export const R = /[\\cJ]\\cA/u;\nexport const S = /[\\c_]/;\n").unwrap();
 }

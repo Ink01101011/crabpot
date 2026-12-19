@@ -1084,10 +1084,6 @@ pub struct ModuleCtx {
     /// J103-UX2 (e5): each function adapter row's declared return type, read from its TypeScript
     /// module when that file can be read (`lib.rs`, `class_registry`), as (module, name).
     pub adapter_fn_decls: HashMap<(String, String), DeclTy>,
-    /// ADLC DR (#48): some source of the call names `lastIndex`. A regex literal then is a
-    /// run-time RegExp object whatever its flags, so a `lastIndex` read or write on it (in this
-    /// module or through an import) answers as Node does; the hoisted `re` objects hold no state.
-    pub regex_state: bool,
     /// J103-UX3 (M2): the host file has an `[[async_kept]]` row: some caller may hand an
     /// `async def` where the TypeScript takes a Promise-callable.
     pub mixed: bool,
@@ -1182,7 +1178,6 @@ pub struct Lowerer<'s> {
     comments: Vec<Span>,
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
-    regexes: Vec<(String, bool)>,
     /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
     /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated.
     regex_programs: Vec<(String, String)>,
@@ -1391,10 +1386,6 @@ pub struct Lowerer<'s> {
     /// J94-4P: module `const`s bound to a plain object literal (`plain_object`): a `dict` in
     /// Python whatever is done to it later (no rebinding, no prototype change in the subset).
     plain_objects: HashSet<String>,
-    /// J94-7P: module `const`s, not exported, bound to a regex literal with no flag or `g`: the
-    /// pattern's text and whether it is `g`, for the `replace` forms that read the pattern (G6-5,
-    /// G6-16) through the name as through the literal.
-    regex_consts: HashMap<String, (String, bool)>,
     /// J94-4P: the argument's code of the array literal just lowered when it is `[...s]`, one
     /// spread of a proven `str` and nothing else (`array` sets it, a `.length` read takes it).
     str_spread: Option<String>,
@@ -1661,7 +1652,6 @@ impl<'s> Lowerer<'s> {
             src,
             comments: Vec::new(),
             refusals: Vec::new(),
-            regexes: Vec::new(),
             regex_programs: Vec::new(),
             globals: HashMap::new(),
             error_classes: HashSet::new(),
@@ -1747,7 +1737,6 @@ impl<'s> Lowerer<'s> {
             async_read_ok: HashSet::new(),
             frozen_objects: HashSet::new(),
             plain_objects: HashSet::new(),
-            regex_consts: HashMap::new(),
             str_spread: None,
             consts: HashSet::new(),
             narrow: Vec::new(),
@@ -2799,20 +2788,6 @@ impl<'s> Lowerer<'s> {
                                         {
                                             self.plain_objects.insert(id.name.to_string());
                                         }
-                                        if !public
-                                            && !self.ctx.regex_state
-                                            && let Some(Expression::RegExpLiteral(r)) = init
-                                            && (r.regex.flags.is_empty()
-                                                || r.regex.flags == RegExpFlags::G)
-                                        {
-                                            self.regex_consts.insert(
-                                                id.name.to_string(),
-                                                (
-                                                    r.regex.pattern.text.to_string(),
-                                                    r.regex.flags == RegExpFlags::G,
-                                                ),
-                                            );
-                                        }
                                         if let Some(Expression::ObjectExpression(o)) = init
                                             && let Some(table) = fn_table(o)
                                         {
@@ -2844,16 +2819,6 @@ impl<'s> Lowerer<'s> {
         }
 
         let mut body = String::new();
-        if !self.regexes.is_empty() {
-            for (i, (pattern, global)) in self.regexes.iter().enumerate() {
-                let compiled = format!("_js_re.compile({}, _js_re.ASCII)", py_str(pattern));
-                if *global {
-                    body.push_str(&format!("_JS_RE_{i} = _JsGlobalRegExp({compiled})\n"));
-                } else {
-                    body.push_str(&format!("_JS_RE_{i} = {compiled}\n"));
-                }
-            }
-        }
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
             body.push_str(&format!(
                 "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
@@ -2861,7 +2826,7 @@ impl<'s> Lowerer<'s> {
                 py_str(flags)
             ));
         }
-        if !self.regexes.is_empty() || !self.regex_programs.is_empty() {
+        if !self.regex_programs.is_empty() {
             body.push_str("\n\n");
         }
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
@@ -8990,38 +8955,14 @@ impl<'s> Lowerer<'s> {
         let l = if is_nullish_literal(right) {
             self.peek(left)
         } else {
-            self.identity_operand(left)
+            self.expr(left)
         };
         let r = if is_nullish_literal(left) {
             self.peek(right)
         } else {
-            self.identity_operand(right)
+            self.expr(right)
         };
-        // ADLC DR (#48): two module consts bound to regex literals of the `re` path may be the one
-        // shared object (`_JS_RE_<i>` is hoisted and deduplicated), where JS makes two. Decided
-        // by the names, not by the facts (a speculative lowering gives a fact every flag).
-        if let (Expression::Identifier(a), Expression::Identifier(b)) = (strip(left), strip(right))
-            && a.name != b.name
-            && !self.is_scoped(a.name.as_str())
-            && !self.is_scoped(b.name.as_str())
-            && self.regex_consts.contains_key(a.name.as_str())
-            && self.regex_consts.contains_key(b.name.as_str())
-        {
-            return self.refuse(
-                left.span().merge(right.span()),
-                "identity comparison of two regex literal values",
-            );
-        }
         self.strict_eq_parts(l, Some(left), r, right, negate)
-    }
-
-    /// ADLC DR (#48): an operand of `===` / `!==` that is a regex literal is a fresh object, even
-    /// when the literal is in the `re` subset, so it is never identical to anything else.
-    fn identity_operand(&mut self, e: &Expression<'_>) -> Py {
-        match strip(e) {
-            Expression::RegExpLiteral(r) => self.regex_program(r),
-            _ => self.expr(e),
-        }
     }
 
     /// `subject === <test>` with the subject already lowered (a `switch` discriminant, J86).
@@ -9862,10 +9803,7 @@ impl<'s> Lowerer<'s> {
             // is ASCII, so each unit it matches is its own code point, and taking units off an end
             // leaves no new surrogate pair, so the answer is canonical as it stands.
             //
-            // J94-7P (G6-16): the pattern read through a module `const` bound to the literal
-            // (`regex_consts`, not exported, the name not shadowed; `replace` resets or ignores
-            // `lastIndex`, so the shared object answers as a fresh literal would), and the
-            // alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
+            // J94-7P (G6-16): the alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
             // `str.strip(C)`: the first branch takes the leading run, the second the trailing run
             // (the leftmost position whose rest is all `C`), and a string all of `C` is taken
             // whole by the first.
@@ -12613,7 +12551,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J94-7P: a `replace` pattern argument's text and whether it is `g`: a regex literal with no
-    /// flag or `g`, or a name bound to one in `regex_consts` and not shadowed here.
+    /// flag or `g`.
     fn regex_pattern(&self, arg: Option<&Argument<'_>>) -> Option<(String, bool)> {
         match arg.and_then(|a| a.as_expression()).map(strip)? {
             Expression::RegExpLiteral(r)
@@ -12624,59 +12562,17 @@ impl<'s> Lowerer<'s> {
                     r.regex.flags == RegExpFlags::G,
                 ))
             }
-            Expression::Identifier(id) if !self.is_scoped(id.name.as_str()) => {
-                self.regex_consts.get(id.name.as_str()).cloned()
-            }
             _ => None,
         }
     }
 
     fn regex(&mut self, r: &RegExpLiteral<'_>) -> Py {
-        // J86: `g` is the one flag accepted (only `.replace` takes a `g` regex at run time).
-        // J103-U6 (B6): and `i` on a pattern whose every literal is ASCII (`ascii_pattern`).
-        // ADLC DR (#48, DR8): every other literal is a run-time RegExp (`regex_program`).
-        let flags = r.regex.flags;
-        let global = flags.contains(RegExpFlags::G);
-        let ignore_case = flags.contains(RegExpFlags::I);
-        let source = r.regex.pattern.text.as_str();
-        let b3_pattern = if self.ctx.regex_state
-            || !flags.difference(RegExpFlags::G | RegExpFlags::I).is_empty()
-            || (ignore_case && !ascii_pattern(source))
-        {
-            None
-        } else {
-            translate_regex(source).ok()
-        };
-        let Some(pattern) = b3_pattern else {
-            return self.regex_program(r);
-        };
-        // J103-U6 (B6): `(?i)` under the `re.ASCII` every pattern is compiled with: Python
-        // folds `a-z` and `A-Z` and nothing else, which is JS's non-`u` `/i` on a subject
-        // matched against ASCII atoms (its Canonicalize keeps a non-ASCII unit off ASCII:
-        // U+017F, U+0130, U+0131 and U+212A never match `s`, `i` or `k`).
-        let pattern = if ignore_case {
-            format!("(?i){pattern}")
-        } else {
-            pattern
-        };
-        let key = (pattern, global);
-        let index = match self.regexes.iter().position(|p| *p == key) {
-            Some(i) => i,
-            None => {
-                self.regexes.push(key);
-                self.regexes.len() - 1
-            }
-        };
-        // J91-3 (#341): a `g` literal is a `_JsGlobalRegExp` (`_JS_RE_<i>` is bound to one).
-        Py {
-            pure: true,
-            is_regex: !global,
-            is_gregex: global,
-            ..Py::atom(format!("_JS_RE_{index}"))
-        }
+        // ADLC DR (#48, DR8): every regex literal is a run-time RegExp: a shared program and a
+        // fresh object per evaluation.
+        self.regex_program(r)
     }
 
-    /// ADLC DR (#48, DR8.2): a regex literal outside the `re` subset is the module constant
+    /// ADLC DR (#48, DR8.2): a regex literal is the module constant
     /// `_JS_REP_<n>` (its shared program, built at load) and each evaluation makes a fresh
     /// RegExp object over it, as JS does: its own identity, its own `lastIndex` 0. The value
     /// carries no `is_regex` fact, so every method on it takes the run-time `_JsRegExp` path.
@@ -12689,6 +12585,14 @@ impl<'s> Lowerer<'s> {
         }
         if flags.contains(RegExpFlags::U) && has_property_escape(source) {
             return self.refuse(r.span, "regex property escape \\p");
+        }
+        // DR-T12F1 (M2): the runtime parser stops at 256 nested groups; refuse where it is read.
+        if group_depth(source) > 256 {
+            return self.refuse(r.span, "regex nesting deeper than 256 groups");
+        }
+        // DR-T12F1 (M4): oxc accepts `\c` before a non-letter under `u`, which Node rejects.
+        if flags.contains(RegExpFlags::U) && has_bad_control_escape(source) {
+            return self.refuse(r.span, "regex syntax error: Invalid Unicode escape (\\c)");
         }
         let text: String = [
             (RegExpFlags::D, 'd'),
@@ -12713,6 +12617,42 @@ impl<'s> Lowerer<'s> {
         };
         Py::atom(format!("_js_regexp_fresh(_JS_REP_{index})"))
     }
+}
+
+/// The deepest nesting of `(` in a pattern: escapes and classes skipped.
+fn group_depth(source: &str) -> usize {
+    let (mut depth, mut deepest, mut class) = (0usize, 0usize, false);
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '[' => class = true,
+            ']' => class = false,
+            '(' if !class => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            ')' if !class => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    deepest
+}
+
+/// Under `u`: a `\c` escape not followed by an ASCII letter (inside a class too).
+fn has_bad_control_escape(source: &str) -> bool {
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.next() == Some('c') {
+            let mut ahead = chars.clone();
+            if !ahead.next().is_some_and(|n| n.is_ascii_alphabetic()) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// DR4: the source holds `\p` or `\P` (an escape, so `\\p` is a backslash and a `p`).
@@ -13903,6 +13843,8 @@ impl<'s> Lowerer<'s> {
             "RangeError" if !self.is_local(name) => Some("_JsRangeError".to_string()),
             // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
             "SyntaxError" if !self.is_local(name) => Some("_JsSyntaxError".to_string()),
+            // DR-T12F1: `x instanceof RegExp`; every RegExp the subset makes is a `_JsRegExp`.
+            "RegExp" if !self.is_local(name) => Some("_JsRegExp".to_string()),
             _ => None,
         }
     }

@@ -254,6 +254,27 @@ fn deepen(module: &str, depth: usize) -> String {
     }
 }
 
+/// oxc's regex parser recurses per group and overflows the stack on a pathologically nested
+/// literal. A pattern nested past 256 groups is refused by the lowering anyway (the runtime parser
+/// stops there), so a source whose parentheses nest that deep as plain text is parsed without the
+/// regex check.
+fn too_nested(source: &str) -> bool {
+    let mut depth = 0i64;
+    for c in source.chars() {
+        match c {
+            '(' => {
+                depth += 1;
+                if depth > 256 {
+                    return true;
+                }
+            }
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Compile `source` (whose path, as printed in the header and in diagnostics, is `display_path`).
 ///
 /// `Ok` is the whole Python module. `Err` is one line per offence:
@@ -289,7 +310,7 @@ pub fn compile_modules(
         // compile-time syntax error.
         let parsed = Parser::new(allocator, source, SourceType::ts())
             .with_options(ParseOptions {
-                parse_regular_expression: true,
+                parse_regular_expression: !too_nested(source),
                 ..ParseOptions::default()
             })
             .parse();
@@ -335,7 +356,6 @@ pub fn compile_modules(
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
         packages: options.packages.clone(),
-        regex_state: sources.iter().any(|(_, s)| s.contains("lastIndex")),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods

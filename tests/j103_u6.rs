@@ -444,10 +444,8 @@ fn j103_u6_b3_builtin_methods_answer_as_node() {
         ),
         "{py}"
     );
-    assert!(
-        py.contains("regex_all refused crabpot: .replaceAll() of a regex is outside the subset"),
-        "{py}"
-    );
+    // DR-T12F1: `replaceAll` of a `g` regex answers as Node (it was a refusal on the old path).
+    assert!(py.contains("regex_all answered axc"), "{py}");
 }
 
 #[test]

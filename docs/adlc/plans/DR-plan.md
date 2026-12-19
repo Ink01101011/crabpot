@@ -663,16 +663,16 @@ Write:
 Check: `grep -n` each quoted refusal string in `src/lower.rs` and `python/crabpot/runtime.py`. Each must exist.
 Done when the docs diff is reviewed against the spec and the grep check passes. The gates must stay green.
 
-## DR-T17: closing gates, B3 byte-identity and R16 again [sonnet]
+## DR-T17: closing gates, B3 non-regression and R16 again [sonnet]
 Serves: DR17, DR15, DR16 (transcript).
-Files: `docs/adlc/dr-r16.md` (append the final run).
+Files: `docs/adlc/dr-r16.md` (append the final run), `docs/adlc/b3-coverage.md` (re-recorded).
 
-Steps:
+Steps (amended by DR-T12F1: byte-identity with 00e5936 is retired, because every regex literal now takes the
+run-time path and DR changed the emitted regex form):
 1. Gates.
-2. B3 closure parity.
-3. Byte-identity: compile the 83-file closure with `scripts/adlc-b3-closure.py compile` (or its compile function)
-   at HEAD and at 00e5936, built in a scratch worktree, and `diff -r` the emitted modules, runtime excluded. The
-   diff must be empty.
+2. B3 closure `parity`: 61/61, and `evidence`: PASS.
+3. Re-record the B3 coverage (`docs/adlc/b3-coverage.md` and the sha256 values the closure script prints) at the
+   final HEAD, with a one-line note that DR changed the emitted regex form.
 4. R16 replay exactly as T5, appended to `docs/adlc/dr-r16.md`: 72/72, fingerprint, import scan.
 5. `scripts/dr-bench.py` transcript.
 6. `git status` is clean apart from the known untracked `out_*` directories.
@@ -701,6 +701,6 @@ Report every number. Done when all steps pass. The whole-issue review (opus) fol
 | DR-T14 | parity scenarios, R1–R22 rows, fast = engine | tests/dr_parity.rs, tests/dr_rows.rs, tests/dr_fast_path.rs, fixtures/dr/{e01_invalid, x01_real, f01_flags}.ts, rows.json | DR13, DR14, DR10 |
 | DR-T15 | budgets | tests/dr_budget.rs, scripts/dr-bench.py | DR16, DR4 |
 | DR-T16 | documentation | docs/compiler/subset.md, docs/research/dependencies-and-regex.md | DR18 |
-| DR-T17 | closing gates, B3 byte-identity, R16 again | docs/adlc/dr-r16.md | DR17, DR15, DR16 |
+| DR-T17 | closing gates, B3 non-regression, R16 again | docs/adlc/dr-r16.md | DR17, DR15, DR16 |
 
 Coverage check: each of DR1 to DR18 appears in at least one row.

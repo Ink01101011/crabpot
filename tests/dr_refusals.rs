@@ -35,13 +35,14 @@ fn regexp_call() {
 }
 
 #[test]
-fn b3_regex_as_pattern() {
+fn regex_literal_as_pattern() {
+    // DR-T12F1: a regex literal is a RegExp object like any other, so `new RegExp(/a/)` answers
+    // as Node (it refused while a literal was a shared `re` object).
     let src =
         "export function probe(): string {\n  return String(new RegExp(/a/).test(\"a\"));\n}\n";
-    let err = b3_support::try_run("dr-b3pat", &[("src/a.ts", src)], "a").unwrap_err();
-    assert!(
-        err.contains("crabpot: new RegExp of a regex compiled to re is outside the subset"),
-        "{err}"
+    assert_eq!(
+        b3_support::run("dr-b3pat", &[("src/a.ts", src)], "a"),
+        "true\n"
     );
 }
 

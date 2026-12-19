@@ -44,10 +44,11 @@ Node. So the dynamic `u` regex is the only thing between crabpot and R16 72/72. 
 The controller's ruling is **engine plus a proven fast path**.
 
 1. **Two representations.**
-   - *B3 regexes are untouched.* A regex literal whose flags are within {`g`, `i` on an `ascii_pattern`} and that
-     `translate_regex` accepts is still emitted exactly as today: `_JS_RE_<n> = re.compile(..., re.ASCII)`, or
-     `_JsGlobalRegExp(...)` with `g`. The J86 `new RegExp(`template`)` form that `translate_regex` accepts is also
-     unchanged (`_js_regexp_dynamic`).
+   - *Amended by DR-T12F1 (controller ruling).* Every regex literal is a `_JsRegExp`: the old `_JS_RE_<n>` shared
+     `re` objects are retired, because a shared object gave a silent wrong identity (`===`, `Set`, `Map`,
+     `includes`, loops, class fields, exports) and refused everyday code (`/x/g.test(s)`, the `exec` loop). The
+     compile-time `translate_regex` stays only as the fast path's own translation, behind a fresh object. The J86
+     `new RegExp(`template`)` form that `translate_regex` accepts is unchanged (`_js_regexp_dynamic`).
    - *Every other regex is a `_JsRegExp`.* This covers every `new RegExp(...)` outside J86 and every literal outside
      the B3 set. A `_JsRegExp` is a runtime object. It holds an immutable compiled *program* (source, flags, parsed
      pattern, and the chosen matcher) and its own `lastIndex`.
@@ -93,7 +94,7 @@ The controller's ruling is **engine plus a proven fast path**.
 | `RegExp(...)` called without `new` | compile-time refusal (unchanged) | n/a | a separate call shape. Follow-up |
 | `new RegExp(r)` / `new RegExp(r, f)` where `r` is a B3 regex (`re.Pattern` / `_JsGlobalRegExp`) | n/a | run-time refusal `crabpot: new RegExp of a regex compiled to re is outside the subset` | a B3 regex keeps no source |
 | `new RegExp(...)` with a spread argument or more than two arguments | compile-time refusal | n/a | rare. Arity edge |
-| `.test` / `.exec` / `lastIndex` on a B3 `g` literal | unchanged run-time refusal (J91-3) | n/a | B3 path is untouched by ruling. Follow-up |
+| `.test` / `.exec` / `lastIndex` on a `g` literal | answers as Node (amended by DR-T12F1: every literal is a `_JsRegExp`) | n/a | the J91-3 refusal is retired |
 | a match whose backtrack stack would pass 1,000,000 entries | n/a | run-time refusal `crabpot: a RegExp match past 1000000 backtrack entries is outside the subset` | V8's limit is different and unknown. Never hang the stack |
 | pattern nesting deeper than 256 groups/classes | compile-time refusal (literal) | run-time refusal | parser recursion bound |
 | a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | run-time refusal at the comparison | the fold data comes from Python's Unicode tables |
@@ -251,7 +252,9 @@ The ASCII-`i` rule (`ascii_pattern`) is compared the same way. Rust exposes both
 Proof: `tests/dr_agreement_fast.rs` (`fast_translator_agrees`).
 
 ### DR8: Literals
-1. A literal in the B3 set emits byte-identical code to 00e5936 (proof: DR17's closure byte-identity).
+1. *(Amended by DR-T12F1.)* No literal keeps the old hoisted `re` object. Every literal, B3 set included, is
+   emitted as DR8.2 says. The B3 closure's emitted regex form therefore changes; its non-regression proof is DR17's
+   (parity 61/61, `evidence` PASS, the coverage record re-recorded).
 2. Every other literal is emitted as a module-level program constant,
    `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)`, which wraps `_js_regexp_program`. Each evaluation of the literal answers a fresh object,
    `_js_regexp_fresh(_JS_REP_<n>)`, as JS makes a new RegExp object per evaluation. A program constant that raises
@@ -362,9 +365,10 @@ report.
 - The B3 closure is green: `python3.15 scripts/adlc-b3-closure.py --ex-workflow ../ex-workflow --ex-flow
   $HOME/Documents/Projects/ex-flow --exsorted $HOME/Documents/Projects/exsorted --compiler target/debug/crabpot
   parity` passes.
-- The 83-file closure compiled by the DR HEAD and by 00e5936 emits byte-identical modules. The runtime module is
-  excluded.
-Proof: the final task's transcript (`diff -r` empty).
+- *(Amended by DR-T12F1; byte-identity with 00e5936 is retired, because DR changed the emitted regex form.)* The
+  B3 closure `evidence` subcommand prints `"result": "PASS"`, and `docs/adlc/b3-coverage.md` (and every sha256 the
+  closure script pins) is re-recorded at the DR HEAD, with a one-line note that DR changed the emitted regex form.
+Proof: the final task's transcript (parity 61/61, `evidence` PASS, the re-recorded coverage).
 
 ### DR18: Documentation
 `docs/compiler/subset.md` gains rows for these:
@@ -383,7 +387,8 @@ runtime.
 
 Each ruling is written as: what — why — cost if wrong.
 
-- Ruling: two representations (B3 `re` objects unchanged; `_JsRegExp` for everything new) — this keeps B3's
+- Ruling (amended by DR-T12F1: literals are all `_JsRegExp`; only the J86 `{n}` template keeps `re`) — this was
+  "two representations (B3 `re` objects unchanged; `_JsRegExp` for everything new)", which kept B3's
   parity path byte-identical and fast, per the controller ruling — every consumer of a regex needs a third branch,
   and a branch forgotten in one method is a refusal or a Python error, not silence. DR11/DR12 tests cover each
   method.
@@ -414,8 +419,8 @@ Each ruling is written as: what — why — cost if wrong.
 - Ruling: Unicode data comes from Python's `unicodedata` with a version guard of 17.0.0 — that is stdlib only, and
   both runtimes are on Unicode 17.0 today — a Python upgrade to a newer Unicode makes non-ASCII `i` matching
   refuse until the pin moves.
-- Ruling: the B3 `g`-literal `.test`/`.exec` refusal (J91-3) stays — the controller ruled the B3 path unchanged, and
-  #48's scope is dynamic patterns and `u` — `/x/g.test(s)` remains a loud run-time refusal. Follow-up issue.
+- Ruling (superseded by DR-T12F1): the B3 `g`-literal `.test`/`.exec` refusal (J91-3) was kept; it is retired now,
+  `/x/g.test(s)` answers as Node.
 - Ruling: test262 is not run in this issue. AT2's corpus and the R1–R22 rows are the oracle — test262 is network
   input with its own license and size, so vendoring it is a separate decision — gaps outside the corpus are found
   later. The parser and engine follow the spec text, so the residual risk is in edge semantics, not in coverage.

@@ -4113,7 +4113,8 @@ def _js_own_property_names(value):
         return [key for key in value.__dict__ if not key.startswith("_")]
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
-    if isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet)):
+    # DR-T12F1: a RegExp's own `lastIndex` is not enumerable, so it has no own keys.
+    if isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsRegExp)):
         return []
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
@@ -8554,6 +8555,11 @@ def _js_structured_clone(value):
         if done is not None:
             return done, None
         kind = type(v)
+        if kind is _JsRegExp:
+            # DR-T12F1: V8 clones source and flags; `lastIndex` starts at 0 in the copy.
+            copy = _JsRegExp(v.program)
+            memo[id(v)] = copy
+            return copy, None
         if kind is dict:
             out = {}
         elif kind is list:
