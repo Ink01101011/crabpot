@@ -216,7 +216,7 @@ print(rt._js_re_run(prog, "ab", 0, False, False))
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(
         out,
-        "(1, 6, False, 98, 0, False, ((), (), ())) (0,) True\n[7, 8, 7, 0]\n[0, 4] None\n[0, 2, -1, -1]\n"
+        "(1, 6, False, 98, 0, False, ((1,), ())) (0,) True\n[7, 8, 20, 7, 0]\n[0, 4] None\n[0, 2, -1, -1]\n"
     );
 }
 

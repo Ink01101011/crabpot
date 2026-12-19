@@ -412,7 +412,7 @@ SyntaxError and the same refusals, except that a match which hit the DR4 ceiling
 
 Terms. A *memo point* is an instruction of the compiled program (`_js_re_compile`). Its *state* is
 `(pc, pos, ctl)`, where `ctl` is the control part of `mem`: the slots the VM reads to choose its path, as DR19.3
-defines. A *mark* is a backtrack-stack entry that records a visit to a memo point.
+defines (amended by DR-T19: the loop counters). A *mark* is a backtrack-stack entry that records a visit to a memo point.
 
 Requirements.
 1. **Scope.** Memoization applies only to a program with no BACKREF (op 19), no LOOK (op 13) and no backward
@@ -427,11 +427,21 @@ Requirements.
 3. **The state key.** `ctl` holds every slot that a later instruction compares:
    (a) each loop counter, saturated at the largest bound its LOOP and ENDITER compare it with (`max` when bounded,
    else `min`). Values above that bound take the same paths;
-   (b) for each iteration-start slot that ENDITER reads, the bit `pos == mem[slot]`. In a program without
-   backward instructions, `pos` never decreases along a path, so once an iteration has advanced past its start it
-   cannot come back. The bit is therefore all that ENDITER's empty check can see.
-   An implementation may include more of `mem` (for example every counter and start slot of the program, not only
-   the enclosing ones). That is sound and only costs hits. It may never include less.
+   (b) *(amended by DR-T19; the first text added, for each iteration-start slot that ENDITER reads, the bit
+   `pos == mem[slot]`)* no iteration-start bit. The bit is redundant. Let A and B be two states at the same memo
+   point, `pos` and counters, A with the bit set for a loop X (A's iteration of X began at `pos`) and B with it
+   clear (B's began below `pos`). Only X's ENDITER can tell them apart, and only on a path that consumes nothing
+   more before it: A's empty-iteration check then ends the path (the counter is at its minimum or above; below it
+   the empty iteration is counted and A goes on as B does), while B goes to the loop head at `pos`, counter + 1.
+   Suppose A is recorded failed and B is reached later. B is not in the subtree of A's own loop-head state
+   `L(pos, c)`, because B's iteration of X began below `pos` and a path through `L(pos, c)` would have begun it at
+   `pos`. So `L(pos, c)` was left before B, and it failed. `L(pos, c + 1)` can do nothing `L(pos, c)` cannot: the
+   same exit, the same non-empty iterations, with a counter that reaches its maximum no later, and past the
+   minimum a saturated counter is the same state. So it fails too, and B fails as A did. If B is recorded and A is
+   reached, A's futures are among B's. Evidence: `tests/dr_memo.rs::start_bit_is_redundant` (42,588 runs of
+   nested empty-capable loops, with and without the memo) and the differential of E19.1.
+   An implementation may include more of `mem` (for example every counter of the program, not only the
+   enclosing ones). That is sound and only costs hits. It may never include less.
 4. **Recording.** At a memo point not yet recorded, the VM pushes a mark (stack tag 3, the kind the decoder does not
    use yet) and goes on. When backtracking pops a mark, the state's whole subtree has failed. The state is then
    recorded and backtracking goes on. At a memo point already recorded, the instruction fails at once, as a failed
@@ -439,8 +449,10 @@ Requirements.
    `_js_re_run` call, over all its start positions: `template` resets captures and counters per attempt, and `ctl`
    holds the counters, so a state that failed from one start fails from any other.
 5. **Activation.** Memoization starts in a run only after the run has popped more than `4 · (n + 1) + 64`
-   backtrack entries (`n` the subject length in units), so a match with little backtracking pays nothing. Marks are
-   pushed only from then on. The threshold is a function of `n` and nothing else. A test-only switch
+   backtrack entries (`n` the subject length in units), so a match with little backtracking pays nothing. The
+   entries are counted over every start position of the run (a failed attempt's pops count); a mark is pushed
+   only from then on, at a memo point reached once the count is above the threshold. The threshold is a function
+   of `n` and nothing else. A test-only switch
    `_JS_RE_MEMO_MODE` (a one-element list: 0 off, 1 auto, 2 always; the default is 1) forces it either way.
 6. **Bounds.** Memo storage grows with the states recorded, not with `n`: no array of size `n` is allocated per
    run, so a `g` loop or `split` over a long subject with many matches stays linear. At most 2,000,000 states are
@@ -458,15 +470,31 @@ Requirements.
 8. **Linearity.** For a program in scope, with its counters saturated as in DR19.3, the work of one `_js_re_run` is
    O(f(pattern) · n). Each state is expanded at most once, and the work between two memo points is bounded by the
    pattern. Patterns out of scope (backreferences, lookaround) keep their present cost, as in Node.
+   *(Amended by DR-T19.)* A greedy single-character REPEAT1 (op 8, flat or a one-unit atom, and followed by its memo
+   point) is not bounded by the pattern on its own: entered at each position of a run, it scans the run and gives
+   back each position, `n` steps each time, although every state it gives back to is recorded. Two pieces of
+   state keep it bounded, both kept in the run's record and both used only once memoization has started:
+   (a) *the fail floor*: for each memo point that follows a REPEAT1 and each `ctl`, one stretch `[low, high]` of
+   positions whose states are all recorded failed. It starts when a state is recorded outside the stretch,
+   and grows downward (`low - 1` recorded) through states already recorded. A REPEAT1 whose run end lies in
+   the stretch gives back only the positions below `low`, down to its minimum count. The skipped positions are
+   exactly those whose memo state would have failed at once, so no answer and no state the unmemoized run
+   visits (mark excluded) changes;
+   (b) *the kept run*: for each unbounded REPEAT1, the `(start, end)` of the run it last scanned. The end is the
+   same from any position inside it, and a scan that starts below it stops where the run starts.
+   A lazy REPEAT1 and one over a subject with a surrogate pair under `u` keep the scan and the give-back they
+   have today, and so their cost of `n` per entry (answers unchanged).
 
 Budgets, measured by `scripts/dr-bench.py` (median of 5, Python 3.15.2, the dev machine):
 - **B19.1** Each line of the DR-T15 catastrophic set (`(a*)*b`, `(a|a)*b`, `(a+)+b` on 20 `a` + `cb`, and
   `(a|aa)+$` on 24 `a` + `b`) takes no longer than Node on the same input (ratio ≤ 1.0x; it was 25–45x).
 - **B19.2** The scaling set, each with `n = 50,000` and `n = 100,000` (`a` repeated `n` times plus the tail
-  shown): `(a*)*b` + `c`, `(a+)+b` + `c`, `(a|aa)+$` + `b`, `(a|a)*b` + `c`, `^(\w+\s?)*$` on `"ab "` words plus
+  shown, where DR-T19 reads `c` as `cb` for the patterns that end in `b`, so that the required literal is in the
+  subject and the literal check cannot answer; on the engine, forced for every pattern): `(a*)*b` + `c`, `(a+)+b` + `c`, `(a|aa)+$` + `b`, `(a|a)*b` + `c`, `^(\w+\s?)*$` on `"ab "` words plus
   `!`, and `a*a*a*[bc]` + `d`. Each answers in ≤ 2.0 s at 100,000, and the time at 100,000 is ≤ 2.5x the time at
   50,000. Node cannot run most of these, because they are exponential in V8.
-- **B19.3** Peak memory (`tracemalloc`) of the run at `n = 100,000` stays ≤ 128 MB for each scaling line.
+- **B19.3** Peak memory (`tracemalloc`) of the run at `n = 100,000` stays ≤ 128 MB for each scaling line (a
+  separate process per line). DR-T19 measured 21–44 MB.
 - **B19.4** No regression: every DR16 line still meets its budget. The engine lines (X3 forced, `^a*$` on 10^6,
   `(?:a|b)*c` on 10^5, `[^x]+y` on 6,000) are each ≤ 1.25x their time on the base runtime, both measured in the same
   run (`--baseline-runtime`).
@@ -477,12 +505,14 @@ Budgets, measured by `scripts/dr-bench.py` (median of 5, Python 3.15.2, the dev 
 Evidence:
 - **E19.1** `tests/dr_memo.rs::memo_never_changes_answers`. Every case of `tests/fixtures/dr/engine_*.json`, the
   answer cases of `syntax_corpus.json` that compile under the engine, `rows.json`, and 2,000 cases of the committed seeded
-  generator `tests/fixtures/dr/gen_fuzz.py` at seed 1919 (pattern, flags and subject) run with `_JS_RE_MEMO_MODE` 0 and
-  then 2. The output lines are byte-identical. Out-of-scope programs are counted and reported, not skipped silently.
+  generator `tests/fixtures/dr/gen_fuzz.py` at seed 1919 (pattern, flags and subject) run with `_JS_RE_MEMO_MODE` 0,
+  then 1 and 2. The output lines are byte-identical. Out-of-scope programs are counted and reported, not skipped silently.
 - **E19.2** `tests/dr_memo.rs::catastrophic_as_node`. A pinned file `tests/fixtures/dr/memo_cases.json` holds the
-  B19.1 inputs and the B19.2 inputs at `n` ≤ 24, pinned from Node. Mode 2 answers them all equal to Node in ≤ 1 s
+  B19.1 inputs and the B19.2 inputs at `n` ≤ 24, pinned from Node. Mode 1 answers them all equal to Node in ≤ 1 s
   total. For each B19.2 pattern at `n = 100,000`, the expected `test()` value is pinned from Node running a listed
-  equivalent linear pattern (for example `a*b` for `(a*)*b`), and mode 1 answers it.
+  equivalent linear pattern (for example `a*b` for `(a*)*b`; `tests/fixtures/dr/memo_equiv.json`, whose `for` is the
+  pattern under test), and mode 1 answers it. `gen_memo.py` writes both files; a case may give its subject as
+  `"rep": [unit, count, tail]`.
 - **E19.3** `tests/dr_memo.rs::scope_and_points`. `_js_regexp_memo` is `"off"` for patterns with a backreference,
   a lookahead or a lookbehind, and `"on"` for each B19.2 pattern.
 - **E19.4** `tests/dr_memo.rs::ceiling_unchanged`. The existing `dr_budget::backtrack_cap`,
@@ -490,6 +520,10 @@ Evidence:
   2. A case just under the ceiling that answers in mode 0 answers in mode 2.
 - **E19.5** `tests/dr_memo.rs::g_loop_linear`. `matchAll` with `(a|b)+?c` (`g`) over 200,000 units holding 50,000
   matches is ≤ 1.5x mode 0's time and equals mode 0's output (DR19.6).
+- **E19.7** *(DR-T19)* `tests/dr_memo.rs::memo_starts_late` (DR19.5: no state is recorded in mode 1 before the
+  threshold; one is recorded after it), `giveback_floor_is_linear` (DR19.8: the entries popped and the reads of the
+  subject stay under 24 · n at n of 500, 1,000 and 2,000, for the patterns that go quadratic without the floor or the
+  kept run) and `start_bit_is_redundant` (DR19.3b).
 - **E19.6** The `scripts/dr-bench.py --extras` transcript (B19.1–B19.4), recorded in the task report and again at
   T17.
 
@@ -661,6 +695,11 @@ Each ruling is written as: what — why — cost if wrong.
   selective variant Davis et al. prove linear and Ruby 3.2 ships, and the late start keeps the fast cases free — a
   wrong state key would be a silent wrong answer. E19.1's mode-0/mode-2 differential over every engine corpus is the
   guard, and DR19.3 allows a larger key, never a smaller one.
+- Ruling (DR-T19): the key drops the iteration-start bit (DR19.3b), and a fail floor and a kept run bound a greedy
+  REPEAT1 (DR19.8) — T18 showed the REPEAT1 give-back and scan were O(n) per entry, so `(a*)*b`, `(a+)+b` and
+  `a*a*a*[bc]` were quadratic, and the bit was in no test and in no wrong answer in 18,000 fuzz cases — a wrong
+  floor would skip a position that can match; it is read only from states already recorded failed, in the same
+  run, with the same counters, and `giveback_floor_is_linear`, E19.1 and the fuzz are the guard.
 - Ruling (DR-SP2): marks do not count against the DR4 ceiling — with marks counted, a memoized run could refuse
   where the unmemoized one answered, which would change an answer — the marks have their own bound (DR19.6) and
   memoization simply stops past it.

@@ -5,10 +5,13 @@
                                    [--only NAME[,NAME...]] [--extras]
 
 `--baseline-runtime` is an `--emit-runtime` of 00e5936 (built in a scratch worktree); without it the
-import-time line is printed but not checked. `--extras` adds the lines of the DR-T15 addendum
-(duplicate names, huge counts, an unanchored scan, catastrophic patterns against Node). The exit status
-is 1 when a budget line fails. Nothing here is a time limit of the runtime: the budgets are targets
-measured by hand.
+import-time line is printed but not checked. For the DR19 line B19.4 it is an `--emit-runtime` of
+393e503, the runtime before memoization. `--extras` adds the lines of the DR-T15 addendum (duplicate
+names, huge counts, an unanchored scan) and DR19's B19.1 (catastrophic patterns against Node, at most
+1.0x), B19.2 (the scaling set at n = 50,000 and 100,000), B19.3 (peak memory, one process per line)
+and B19.4 (the engine lines against the baseline runtime, at most 1.25x). Each line prints `ok` or
+`OVER` against its budget, and the exit status counts the `OVER` lines. Nothing here is a time limit
+of the runtime: the budgets are targets measured by hand.
 """
 import argparse
 import json
@@ -98,7 +101,7 @@ def main():
     def row(name, value, unit, target, extra=""):
         ok = None if target is None else value <= target
         rows.append((name, value, unit, target, ok))
-        flag = "n/a " if ok is None else ("ok  " if ok else "FAIL")
+        flag = "n/a " if ok is None else ("ok  " if ok else "OVER")
         goal = "" if target is None else f"<= {target}"
         print(f"{flag} {name:42s} {value:12.3f} {unit:3s} {goal} {extra}", flush=True)
 
@@ -154,15 +157,55 @@ def main():
         assert rt._js_m_test(r, subject) is True
         row("/(?:a|b)*c/s on 100,000 ab + c", median(lambda: seconds(lambda: rt._js_m_test(r, subject))[0]), "s", 5.0)
     if args.extras:
-        extras(rt, row, wanted)
+        extras(rt, row, wanted, cur, args.baseline_runtime)
     bad = [r for r in rows if r[4] is False]
     print(f"\n{len(rows)} lines, {len(bad)} over budget")
     return 1 if bad else 0
 
 
-def extras(rt, row, wanted):
-    """The DR-T15 addendum lines: ratios to Node on fixed inputs, each answer checked first."""
-    import re as _re
+def engine_re(rt, pattern, flags):
+    """A RegExp object forced onto the ECMAScript engine (never the fast path)."""
+    return rt._JsRegExp(rt._js_regexp_program(pattern, rt._js_regexp_flags(flags), True))
+
+
+# DR19 B19.2: (pattern, a subject of n units, a linear pattern with the same answer). The tails keep
+# the literal a pattern needs in the subject (after a `c`), so the literal prefilter cannot answer
+# at once and the engine does the work.
+SCALING = [
+    ("(a*)*b", lambda n: "a" * n + "cb", "a*b"),
+    ("(a+)+b", lambda n: "a" * n + "cb", "a+b"),
+    ("(a|aa)+$", lambda n: "a" * n + "b", "a+$"),
+    ("(a|a)*b", lambda n: "a" * n + "cb", "a*b"),
+    (r"^(\w+\s?)*$", lambda n: "ab " * (n // 3) + "!", r"^[\w\s]*$"),
+    ("a*a*a*[bc]", lambda n: "a" * n + "d", "a*[bc]"),
+]
+
+
+def peak_mb(runtime_path, pattern, subject_code):
+    """B19.3: the peak of `tracemalloc` over one run, in a fresh process (one per line)."""
+    code = (
+        "import sys, tracemalloc, importlib.util\n"
+        "spec = importlib.util.spec_from_file_location('_crabpot_runtime', %r)\n"
+        "rt = importlib.util.module_from_spec(spec); sys.modules['_crabpot_runtime'] = rt; spec.loader.exec_module(rt)\n"
+        "r = rt._JsRegExp(rt._js_regexp_program(%r, rt._js_regexp_flags('s'), True))\n"
+        "n = 100000\nsubject = %s\n"
+        "tracemalloc.start(); rt._js_m_test(r, subject); print(tracemalloc.get_traced_memory()[1] / 1e6)\n"
+    ) % (runtime_path, pattern, subject_code)
+    return float(subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True).stdout)
+
+
+SCALING_CODE = {
+    "(a*)*b": "'a' * n + 'cb'",
+    "(a+)+b": "'a' * n + 'cb'",
+    "(a|aa)+$": "'a' * n + 'b'",
+    "(a|a)*b": "'a' * n + 'cb'",
+    r"^(\w+\s?)*$": "'ab ' * (n // 3) + '!'",
+    "a*a*a*[bc]": "'a' * n + 'd'",
+}
+
+
+def extras(rt, row, wanted, runtime_path, baseline):
+    """The DR-T15 addendum lines and DR19's B19.1-B19.4, each answer checked first."""
 
     def engine_run(pattern, flags, subject):
         r = rt._js_regexp_new(pattern, flags)
@@ -180,16 +223,56 @@ def extras(rt, row, wanted):
     cases.append(("(a|a)*b on 20 a,c,b", "(a|a)*b", "", "a" * 20 + "cb", "null"))
     cases.append(("(a+)+b on 20 a,c,b", "(a+)+b", "s", "a" * 20 + "cb", "null"))
     cases.append(("(a|aa)+$ on 24 a,b", "(a|aa)+$", "s", "a" * 24 + "b", "null"))
+    cases.append(("(a|a)*b on 20 a,c,b /s (engine)", "(a|a)*b", "s", "a" * 20 + "cb", "null"))
     for label, pattern, flags, subject, _ in cases:
-        if not wanted(label):
-            pass
-        elapsed, answer = engine_run(pattern, flags, subject)
+        elapsed = median(lambda: engine_run(pattern, flags, subject)[0])
         js = "const r=new RegExp(%s,%s);r.exec(%s)" % (json.dumps(pattern), json.dumps(flags), json.dumps(subject))
         node = node_seconds(js)
-        row(label, elapsed, "s", None, f"node {node * 1000:.1f} ms, ratio {elapsed / max(node, 1e-9):.1f}x")
+        ratio = elapsed / max(node, 1e-9)
+        if " a," in label:
+            # B19.1: the DR-T15 catastrophic set takes no longer than Node
+            row(label + " vs node", ratio, "x", 1.0, f"{elapsed * 1000:.1f} ms, node {node * 1000:.1f} ms")
+        else:
+            row(label, elapsed, "s", None, f"node {node * 1000:.1f} ms, ratio {ratio:.1f}x")
     names = "|".join("(?<a>x)" for _ in range(20000))
     elapsed, _ = seconds(lambda: rt._js_regexp_new(names, "u"))
     row("20,000 (?<a>x) alternatives /u (parse)", elapsed, "s", None, "node 0.056 s")
+    # B19.2: the scaling set, each at n = 50,000 and 100,000
+    for pattern, make, _linear in SCALING:
+        r = engine_re(rt, pattern, "s")
+        times = {}
+        for n in (50_000, 100_000):
+            subject = make(n)
+            times[n] = median(lambda: seconds(lambda: rt._js_m_test(r, subject))[0])
+        row(f"B19.2 {pattern} n=50,000", times[50_000], "s", None)
+        row(f"B19.2 {pattern} n=100,000", times[100_000], "s", 2.0)
+        row(f"B19.2 {pattern} ratio 100k/50k", times[100_000] / max(times[50_000], 1e-9), "x", 2.5)
+    # B19.3: peak memory at n = 100,000, one process per line
+    for pattern, _make, _linear in SCALING:
+        row(f"B19.3 {pattern} peak memory", peak_mb(runtime_path, pattern, SCALING_CODE[pattern]), "MB", 128.0)
+    # B19.4: the engine lines against the runtime before memoization, measured in this run
+    if baseline is None:
+        row("B19.4 engine lines (no --baseline-runtime given)", 0.0, "x", None)
+        return
+    base = load(baseline)
+    now = rt
+    sys.modules["_crabpot_runtime"] = now
+    lines = [
+        ("X3 forced", "^sha256:[0-9a-f]{64}$", "u", VALID["X3"], 2000),
+        ("^a*$ on 1,000,000 a", "^a*$", "s", "a" * 1_000_000, 1),
+        ("(?:a|b)*c on 100,000 ab + c", "(?:a|b)*c", "s", "ab" * 100_000 + "c", 1),
+        ("[^x]+y on 6,000 a /u", "[^x]+y", "u", "a" * 6000, 3),
+    ]
+    for label, pattern, flags, subject, loops in lines:
+        objs = [engine_re(mod, pattern, flags) for mod in (now, base)]
+        for mod, obj in zip((now, base), objs):
+            mod._js_m_test(obj, subject)  # warm
+
+        def timed(mod, obj):
+            return median(lambda: per_call_us(lambda: mod._js_m_test(obj, subject), loops))
+
+        after, before = timed(now, objs[0]), timed(base, objs[1])
+        row(f"B19.4 {label} vs 393e503", after / max(before, 1e-9), "x", 1.25, f"{after:.1f} us, base {before:.1f} us")
 
 
 if __name__ == "__main__":

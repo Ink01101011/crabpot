@@ -1,19 +1,25 @@
-//! ADLC DR (#48), DR19 / T18: memoization of failed engine states, modes 0 (off) and 2 (always).
+//! ADLC DR (#48), DR19 / T18-T19: memoization of failed engine states (0 off, 1 auto, 2 always).
 //! It is a speed change only: `memo_never_changes_answers` runs every engine corpus, the research
-//! rows and four seeded fuzz families with the switch at 0 and at 2 and requires the same bytes;
+//! rows and four seeded fuzz families with the switch at 0, 1 and 2 and requires the same bytes;
 //! `scope_and_points` pins which patterns are in scope (no backreference, no lookaround);
-//! `ceiling_unchanged` holds the DR4 ceiling verdicts equal; `memo_mode_is_off_by_default`
-//! holds the default at 0 until T19.
+//! `ceiling_unchanged` holds the DR4 ceiling verdicts equal; `memo_mode_default_is_auto` holds the
+//! default at 1; `catastrophic_as_node`, `g_loop_linear`, `memo_starts_late`, `giveback_floor_is_linear`
+//! and `start_bit_is_redundant` pin the activation, the bounds and the state parts of DR19.
 mod b3_support;
 mod dr_support;
 
 use dr_support::{case_lines, exec_cases_memo, expects_refused, json_field, lines_of, rt};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dr");
 const ROWS: &str = include_str!("fixtures/dr/rows.json");
 const BUDGET: &str = include_str!("fixtures/dr/budget_cases.json");
 const BUDGET_NODE: &str = include_str!("fixtures/dr/budget_cases.node.jsonl");
+const MEMO: &str = include_str!("fixtures/dr/memo_cases.json");
+const MEMO_NODE: &str = include_str!("fixtures/dr/memo_cases.node.jsonl");
+const EQUIV: &str = include_str!("fixtures/dr/memo_equiv.json");
+const EQUIV_NODE: &str = include_str!("fixtures/dr/memo_equiv.node.jsonl");
 
 fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
@@ -69,18 +75,20 @@ fn run_row(name: &str, body: &str, mode: u8) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// The lines of the corpus at `path` under modes 0 and 2, forced onto the engine, required equal;
+/// The lines of the corpus at `path` under modes 0, 1 and 2, forced onto the engine, required equal;
 /// answers `(lines, cases in scope, cases that compile)`. A case that does not compile (a SyntaxError
 /// or a refusal at construction) has no program, so it is in no scope and is not counted.
 fn differential(label: &str, path: &str) -> (usize, usize, usize) {
     let off = exec_cases_memo(path, 0, false);
-    let always = exec_cases_memo(path, 2, false);
-    assert_eq!(off.len(), always.len(), "{label}: line counts differ");
-    if let Some(at) = (0..off.len()).find(|&at| off[at] != always[at]) {
-        panic!(
-            "{label}: line {at} differs\nmode 0: {}\nmode 2: {}",
-            off[at], always[at]
-        );
+    for mode in [1, 2] {
+        let other = exec_cases_memo(path, mode, false);
+        assert_eq!(off.len(), other.len(), "{label}: line counts differ");
+        if let Some(at) = (0..off.len()).find(|&at| off[at] != other[at]) {
+            panic!(
+                "{label}: line {at} differs\nmode 0: {}\nmode {mode}: {}",
+                off[at], other[at]
+            );
+        }
     }
     let scope = exec_cases_memo(path, 0, true);
     let in_scope = scope.iter().filter(|line| *line == "1").count();
@@ -134,11 +142,9 @@ fn memo_never_changes_answers() {
                 continue;
             };
             let name = format!("{}-{form}", id.to_lowercase());
-            assert_eq!(
-                run_row(&name, &body, 0),
-                run_row(&name, &body, 2),
-                "{id} {form}"
-            );
+            let off = run_row(&name, &body, 0);
+            assert_eq!(off, run_row(&name, &body, 1), "{id} {form} mode 1");
+            assert_eq!(off, run_row(&name, &body, 2), "{id} {form} mode 2");
             rows += 1;
         }
     }
@@ -283,9 +289,197 @@ print(verdict("^(?:a|b)*c", "ab" * 1_000_000 + "c"))
 }
 
 #[test]
-fn memo_mode_is_off_by_default() {
-    // T18: production behaviour does not change yet. DR-T19 makes the default 1.
+fn memo_mode_default_is_auto() {
+    // DR19.5: the default is 1 (memoize once the run has popped more than 4 * (n + 1) + 64 entries).
     let out = rt("print(rt._JS_RE_MEMO_MODE[0])")
         .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
-    assert_eq!(out, "0\n");
+    assert_eq!(out, "1\n");
+}
+
+/// A pattern as the text of a JSON string (the corpora hold nothing but backslashes to escape).
+fn quote(pattern: &str) -> String {
+    format!("\"{}\"", pattern.replace('\\', "\\\\"))
+}
+
+#[test]
+fn catastrophic_as_node() {
+    // E19.2: mode 1 (the default) answers every line of `memo_cases.json` (the DR-T15 set and the B19.2
+    // patterns at n of 8, 16 and 24, failing and matching) as Node does, in 1 s for the whole file, and
+    // each B19.2 pattern at n = 100,000 answers what Node gives for its linear equivalent.
+    let cases = case_lines(MEMO);
+    let node: Vec<&str> = MEMO_NODE.lines().collect();
+    let started = Instant::now();
+    let got = exec_cases_memo(&format!("{DIR}/memo_cases.json"), 1, false);
+    let took = started.elapsed();
+    assert_eq!((got.len(), cases.len()), (node.len(), node.len()));
+    for at in 0..got.len() {
+        assert_eq!(got[at], node[at], "{}", cases[at]);
+    }
+    assert!(
+        took < Duration::from_secs(1),
+        "{} cases took {took:?}",
+        cases.len()
+    );
+    println!("{} cases, {took:?}", cases.len());
+    let equiv = case_lines(EQUIV);
+    let node: Vec<&str> = EQUIV_NODE.lines().collect();
+    assert_eq!(equiv.len(), node.len());
+    let swapped: Vec<String> = equiv
+        .iter()
+        .map(|case| {
+            let (linear, subject) = (
+                json_field(case, "p").unwrap(),
+                json_field(case, "for").unwrap(),
+            );
+            let swapped = case.replacen(&quote(&linear), &quote(&subject), 1);
+            assert_ne!(&swapped, case, "{case}");
+            swapped.replacen(&format!(", \"for\": {}", quote(&subject)), "", 1)
+        })
+        .collect();
+    let dir = std::env::temp_dir().join(format!("crabpot-memo-equiv-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("equiv.json");
+    std::fs::write(&path, format!("[\n{}\n]\n", swapped.join(",\n"))).unwrap();
+    let started = Instant::now();
+    let got = exec_cases_memo(path.to_str().unwrap(), 1, false);
+    println!(
+        "{} cases at n = 100,000, {:?}",
+        got.len(),
+        started.elapsed()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(got.len(), node.len());
+    for at in 0..got.len() {
+        assert_eq!(got[at], node[at], "{}", swapped[at]);
+    }
+}
+
+#[test]
+fn g_loop_linear() {
+    // E19.5 / DR19.6: `(a|b)+?c` with `g` over 200,000 units holding 50,000 matches, on the engine: the
+    // same JSON in modes 0 and 1, and mode 1 takes at most 1.5x mode 0's time (median of 3).
+    let out = rt(r#"
+import time
+def run(mode):
+    rt._JS_RE_MEMO_MODE[0] = mode
+    r = rt._JsRegExp(rt._js_regexp_program("(a|b)+?c", rt._js_regexp_flags("g"), True))
+    subject = "abac" * 50000
+    times = []
+    for _ in range(3):
+        started = time.perf_counter()
+        answer = rt._js_json_stringify(rt._js_array_from(rt._js_m_matchAll(subject, r)))
+        times.append(time.perf_counter() - started)
+    return len(subject), answer, sorted(times)[1]
+off = run(0)
+auto = run(1)
+print(off[0], off[1].count("],["), off[1] == auto[1], auto[2] / off[2])
+"#)
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let fields: Vec<&str> = out.split_whitespace().collect();
+    assert_eq!(&fields[..3], ["200000", "49999", "True"], "{out}");
+    let ratio: f64 = fields[3].parse().unwrap();
+    println!("mode 1 / mode 0: {ratio:.2}");
+    assert!(ratio <= 1.5, "mode 1 takes {ratio:.2}x of mode 0");
+}
+
+/// Python for the next tests: `attempt(mode, pattern, subject)` runs one failing attempt at 0 on the
+/// engine with its own `recorded` dict and answers `(entries popped, states recorded, threshold,
+/// reads of the subject)`.
+const ATTEMPT: &str = r#"
+class Reads(list):
+    count = 0
+    def __getitem__(self, at):
+        Reads.count += 1
+        return list.__getitem__(self, at)
+def attempt(mode, pattern, subject):
+    rt._JS_RE_MEMO_MODE[0] = mode
+    flags = rt._js_regexp_flags("s")
+    prog = rt._js_re_compile(rt._js_regexp_parse(pattern, flags), flags)
+    data = Reads(rt._js_re_data(subject)[1])
+    n = len(data)
+    slots = 2 * (prog[0][0] + 1)
+    template = [-1] * slots + [0] * (prog[0][1] - slots)
+    recorded = {-1: 1 << 40 if mode == 2 else 0}
+    Reads.count = 0
+    caps = rt._js_re_attempt(prog, data, n, 0, False, True, template, [], recorded)
+    assert caps is None, pattern
+    states = sum(1 for key in recorded if key >= 0)
+    return recorded[-1] - (1 << 40 if mode == 2 else 0), states, 4 * n + 68, Reads.count
+"#;
+
+#[test]
+fn memo_starts_late() {
+    // DR19.5: mode 1 pushes no mark until the run has popped more than 4 * (n + 1) + 64 entries, so a
+    // run with little backtracking records nothing; mode 2 records from the start; mode 0 never.
+    let out = rt(&format!(
+        r#"{ATTEMPT}
+cheap = attempt(1, "(?:ab)*c", "ab" * 5 + "d")
+print("cheap", cheap[0] <= cheap[2], cheap[1], attempt(2, "(?:ab)*c", "ab" * 5 + "d")[1] > 0)
+heavy = attempt(1, "(a*)*b", "a" * 20 + "c")
+print("heavy", heavy[0] > heavy[2], heavy[1] > 0, attempt(0, "(a*)*b", "a" * 12 + "c")[1])
+for pattern, subject in [("(a|aa)+$", "a" * 30 + "b"), ("^(?:a|b)*c", "ab" * 40 + "d"), ("(?:a*b?)*c", "ab" * 20 + "d")]:
+    popped, states, limit, _ = attempt(1, pattern, subject)
+    print("rule", pattern, states == 0 or popped > limit)
+"#
+    ))
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let want = "cheap True 0 True\nheavy True True 0\nrule (a|aa)+$ True\nrule ^(?:a|b)*c True\nrule (?:a*b?)*c True\n";
+    assert_eq!(out, want);
+}
+
+#[test]
+fn giveback_floor_is_linear() {
+    // DR19.8 (the fail floor): a greedy single-character repeat that follows its own memo point gives
+    // back only the positions not yet known to fail, and a repeat's scan stops where the run it kept
+    // starts. Without the floor the entries popped grow with n squared on these, and without the kept
+    // run the reads of the subject do. Each stays under a fixed multiple of n, at three sizes.
+    let out = rt(&format!(
+        r#"{ATTEMPT}
+for pattern, tail in [("(a*)*b", "cb"), ("(a+)+b", "cb"), ("a*a*a*[bc]", "d"), ("(a*)*(a*)*b", "cb")]:
+    worst = 0
+    for n in (500, 1000, 2000):
+        popped, _, _, reads = attempt(2, pattern, "a" * n + tail)
+        worst = max(worst, popped / n, reads / n)
+    print(pattern, worst < 24, worst)
+"#
+    ))
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    for line in out.lines() {
+        assert!(line.contains(" True "), "{out}");
+    }
+    assert_eq!(out.lines().count(), 4, "{out}");
+}
+
+#[test]
+fn start_bit_is_redundant() {
+    // DR19.3 (amended by DR-T19): the key holds the counters and not the `pos == start` bit of an
+    // iteration. Every loop whose body can be empty, nested once and twice, with every count form,
+    // on every subject of length <= 5 over a, b, c: mode 2 answers as mode 0 (captures included).
+    let out = rt(r#"
+import itertools
+bodies = ["a*", "a?", "b?a*", "(?:a|b?)", "a*b?", "(a*)(b?)", "(?:a?b?)", "a*?", "(?:)", "(?:b|)"]
+counts = ["*", "+", "*?", "+?", "{2}", "{1,3}", "{2,}", "{0,2}", "{2,3}?"]
+patterns = ["(?:%s)%s" % (body, count) + "c" for body in bodies for count in counts]
+patterns += ["(?:(?:%s)%s)%s" % (body, inner, outer) + "c" for body in ("a*", "b?a*", "(a|b?)") for inner in ("*", "{2}", "+?") for outer in ("*", "{1,2}", "+")]
+subjects = ["".join(t) for n in range(6) for t in itertools.product("abc", repeat=n)]
+flags = rt._js_regexp_flags("")
+differences = runs = 0
+for pattern in patterns:
+    rt._JS_RE_MEMO_MODE[0] = 2
+    prog = rt._js_re_compile(rt._js_regexp_parse(pattern, flags), flags)
+    assert prog[0][6] is not None and prog[0][6][0], pattern
+    for subject in subjects:
+        rt._JS_RE_MEMO_MODE[0] = 0
+        off = rt._js_re_run(prog, subject, 0, False, False)
+        rt._JS_RE_MEMO_MODE[0] = 2
+        on = rt._js_re_run(prog, subject, 0, False, False)
+        runs += 1
+        if off != on:
+            differences += 1
+            print("DIFF", pattern, repr(subject), off, on)
+print(len(patterns), runs, differences)
+"#)
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert!(out.ends_with(" 0\n") && !out.contains("DIFF"), "{out}");
+    println!("{}", out.trim());
 }

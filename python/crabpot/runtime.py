@@ -6328,7 +6328,8 @@ def _js_regexp_fast_plan(source, flags, ast):
 #   13 LOOK negate after_pc (the body follows, to the 14)   14 LOOKEND
 #   15 CHARB unit, 16 ATOMB kind arg (leftwards, in a lookbehind)
 #   18 CLOSEB k slot (a group closed leftwards)            19 BACKREF indices backward icase
-#   20 MEMO counters starts (DR19: a memo point; emitted only when `_JS_RE_MEMO_MODE` is not 0)
+#   20 MEMO counters after (DR19: a memo point; emitted only when `_JS_RE_MEMO_MODE` is not 0;
+#   `after`: 1 when it follows a REPEAT1)
 # A lookaround body is an atomic nested run of the VM (`_js_re_vm` calls itself, one level per
 # nesting of the pattern); a lookbehind body is compiled leftwards: its terms in reverse order,
 # every atom read backwards. A search under `u` tries every code unit, as V8 does, so a position
@@ -6347,10 +6348,10 @@ def _js_regexp_fast_plan(source, flags, ast):
 # match with no loop.
 
 _JS_RE_STACK_CAP: _Final = 16_000_000
-# DR19: 0 off, 1 auto (as 0 until DR-T19), 2 always. The marks of a memoized run (stack tag 3, three
-# integers each) are not counted against the ceiling; past this many states recorded the run stops
-# marking and goes on unmemoized.
-_JS_RE_MEMO_MODE: _Final = [0]
+# DR19: 0 off, 1 auto (a run memoizes once it has popped more than 4 * (n + 1) + 64 entries), 2 always.
+# The marks of a memoized run (stack tag 3, three integers each) are not counted against the ceiling;
+# past this many states recorded the run stops marking and goes on unmemoized.
+_JS_RE_MEMO_MODE: _Final = [1]
 _JS_RE_MEMO_MAX: _Final = 2_000_000
 _JS_RE_SET_MEMO: _Final = 4096
 
@@ -6652,14 +6653,13 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
 class _JsReCompiler:
     """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
 
-    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase", "backref", "emit", "points", "counters", "starts")
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase", "backref", "emit", "points", "counters")
 
     def __init__(self, ncaps, unicode, multiline, dotall, names, icase, emit):
         self.icase = icase
         self.emit = emit
         self.points = []
         self.counters = []
-        self.starts = []
         self.back = False
         self.backref = False
         self.names = names
@@ -6853,7 +6853,7 @@ class _JsReCompiler:
             code.append((8, found[0], found[1], q.min, mx, q.greedy, self.width(found[0])))
             if self.emit and q.min != mx:
                 self.points.append(len(code))
-                code.append((20,))
+                code.append((20, 1))
             return
         if q.min == 1 and mx == 1:
             self.term(body)
@@ -6865,8 +6865,6 @@ class _JsReCompiler:
         if counted:
             code.append((9, cnt))
             self.counters.append((cnt, mx if mx >= 0 else q.min))
-        if start >= 0:
-            self.starts.append(start)
         head = len(code)
         if self.emit:
             self.points.append(head)
@@ -7057,15 +7055,14 @@ def _js_re_compile(ast, flags):
     anchored = len(alts) == 1 and bool(alts[0].terms) and "m" not in flags
     anchored = anchored and isinstance(alts[0].terms[0], _JsReAssert) and alts[0].terms[0].kind == "^"
     # DR19.2-3: the memo points (`points`: pcs of MEMO instructions, none while the mode is 0) and
-    # the control part of `mem` their states hold: each counter with the bound it saturates at, and
-    # each iteration-start slot (its bit `pos == mem[slot]`). `None`: out of scope.
+    # the control part of `mem` their states hold: each counter with the bound it saturates at.
+    # `None`: out of scope.
     memo = None
     if scope:
         counters = tuple(compiler.counters)
-        starts = tuple(compiler.starts)
         for point in compiler.points:
-            code[point] = (20, counters, starts)
-        memo = (tuple(compiler.points), counters, starts)
+            code[point] = (20, counters, len(code[point]) - 1)
+        memo = (tuple(compiler.points), counters)
     code[0] = (ast.ncaps, compiler.nmem, risky, literal, lead, anchored, memo)
     return code
 
@@ -7127,7 +7124,10 @@ def _js_re_run(prog, units, start, sticky, unicode):
     n = len(data)
     at = start
     # DR19.4: the states that failed, over every start position of this run
-    recorded = set() if memo is not None and memo[0] and _JS_RE_MEMO_MODE[0] == 2 else None
+    # (`-1` holds the entries popped so far, the kept floors sit at keys below `-1`)
+    recorded = None
+    if memo is not None and memo[0] and _JS_RE_MEMO_MODE[0] != 0:
+        recorded = {-1: 1 << 40 if _JS_RE_MEMO_MODE[0] == 2 else 0}
     if unicode and 0 < at < n and 0xD800 <= data[at - 1] <= 0xDBFF and 0xDC00 <= data[at] <= 0xDFFF:
         # lastIndex inside a pair: V8 tries the pair's start first and then this position
         caps = _js_re_attempt(prog, data, n, at - 1, unicode, flat, template, undo, recorded)
@@ -7169,9 +7169,15 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
     of the run, or `None` to run unmemoized; a MEMO instruction pushes a mark (stack tag 3, `0, ulen,
     pc * 4 + 3`, its state key on `keys`) at a state not yet recorded and fails at one that is. The
     mark is popped only when its whole subtree has failed, and then the state is recorded. The
-    ceiling `limit` leaves the marks out."""
+    ceiling `limit` leaves the marks out. Memoization starts once the run has popped more than
+    `thr` entries (`pops`, kept in `recorded` across the attempts of the run). `floors`: see MEMO."""
     stack = _js_arraylib.array("q")
     base = len(undo)
+    pops = 0
+    thr = 1 << 62
+    if recorded is not None:
+        pops = recorded[-1]
+        thr = 4 * n + 68
     cap = _JS_RE_STACK_CAP
     limit = cap
     marks = 0
@@ -7200,14 +7206,41 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             if ins[5]:
                 if (ins[6] or flat) == 1:
                     p = n if mx < 0 or pos + mx > n else pos + mx
-                    if kind == 0:
+                    run = None
+                    if pops > thr and mx < 0:
+                        # an unbounded repeat keeps the last run it scanned, `(start, end)`: the
+                        # end is the same from any position inside it, and a scan from below
+                        # it stops where the run starts
+                        run = recorded.get(-(1 << 60) - pc)
+                    if run is not None and run[0] <= pos <= run[1]:
+                        p = run[1]
+                    else:
+                        if run is not None and pos < run[0]:
+                            p = run[0]
                         stop = p
-                        p = pos
-                        while p < stop and data[p] == arg:
-                            p += 1
-                    elif kind != 5:
-                        p = _js_re_span(kind, arg, data, pos, p, n, unicode)
+                        if kind == 0:
+                            p = pos
+                            while p < stop and data[p] == arg:
+                                p += 1
+                        elif kind != 5:
+                            p = _js_re_span(kind, arg, data, pos, p, n, unicode)
+                        if run is not None and pos < run[0] and p == run[0]:
+                            p = run[1]
+                        if pops > thr and mx < 0:
+                            recorded[-(1 << 60) - pc] = (pos, p)
                     lo = pos + mn
+                    if pops > thr and p > lo and prog[pc + 1][0] == 20 and prog[pc + 1][2]:
+                        # every position of a stretch is known to fail at the MEMO that follows
+                        # (with these counters); when the stretch holds this run's end, the
+                        # give-back starts below it
+                        ctl = 0
+                        for slot, bound in prog[pc + 1][1]:
+                            k = mem[slot]
+                            ctl = ctl * (bound + 1) + (k if k < bound else bound)
+                        floor = -2 - 2 * (ctl * len(prog) + pc + 1)
+                        k = recorded.get(floor, p + 1)
+                        if k <= p <= recorded.get(floor - 1, -2):
+                            p = k - 1 if k - 1 > lo else lo
                     cnt = p - pos
                 else:
                     lo = pos
@@ -7296,15 +7329,13 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                 pc = ins[4]
                 continue
         elif op == 20:  # MEMO
-            if recorded is None:
+            if pops <= thr:
                 pc += 1
                 continue
             ctl = 0
             for slot, bound in ins[1]:
                 k = mem[slot]
                 ctl = ctl * (bound + 1) + (k if k < bound else bound)
-            for slot in ins[2]:
-                ctl = ctl * 2 + (1 if pos == mem[slot] else 0)
             key = (ctl * len(prog) + pc) * (n + 1) + pos
             if key not in recorded:
                 if len(recorded) + marks < _JS_RE_MEMO_MAX:
@@ -7440,6 +7471,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                 while len(undo) > base:
                     old = undo.pop()
                     mem[undo.pop()] = old
+                if recorded is not None:
+                    recorded[-1] = pops
                 return -1
             top = stack[-1]
             ulen = stack[-2]
@@ -7449,16 +7482,36 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             pc = top >> 2
             kind = top & 3
             if kind == 0:
+                pops += 1
                 pos = stack[-3]
                 del stack[-3:]
                 break
             if kind == 3:
                 # the state's whole subtree has failed
-                recorded.add(keys.pop())
+                key = keys.pop()
+                recorded[key] = 1
+                if prog[pc][2]:
+                    # after a REPEAT1: `recorded[floor]`, `recorded[floor - 1]` are the ends of one
+                    # stretch of positions all recorded for this pc and these counters
+                    low = key % (n + 1)
+                    floor = -2 - 2 * (key // (n + 1))
+                    k = recorded.get(floor, 0)
+                    if low == k - 1 and recorded[floor - 1] >= k:
+                        k = low
+                    elif low < k or low > recorded.get(floor - 1, -2):
+                        k = low
+                        recorded[floor - 1] = low
+                    else:
+                        k = -1
+                    if k >= 0:
+                        while k > 0 and key - low + k - 1 in recorded:
+                            k -= 1
+                        recorded[floor] = k
                 del stack[-3:]
                 marks -= 1
                 limit -= 3
                 continue
+            pops += 1
             ins = prog[pc]
             pc += 1
             if kind == 1:

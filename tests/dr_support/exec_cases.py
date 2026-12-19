@@ -84,6 +84,14 @@ def answer(r, op, subject):
     return out
 
 
+def subject_of(case):
+    """`s`, or `rep` = [unit, count, tail]: the unit repeated `count` times, then the tail."""
+    if "rep" in case:
+        unit, count, tail = case["rep"]
+        return unit * count + tail
+    return case.get("s", "")
+
+
 def run(case):
     """The lines of one case: one, or one per subject of a `seq` case."""
     op = case.get("op", "exec")
@@ -100,7 +108,7 @@ def run(case):
             r = rt._js_regexp_new(case["p"], case.get("f", ""))
         if case.get("li") is not None:
             r.last_index = case["li"]
-        subjects = case["seq"] if "seq" in case else [case.get("s", "")]
+        subjects = case["seq"] if "seq" in case else [subject_of(case)]
         return [answer(r, op, subject) for subject in subjects]
     except rt._JsRegExpSyntaxError as error:
         return [syntax_error(error)] * count
