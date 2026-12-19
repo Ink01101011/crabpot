@@ -1,0 +1,17 @@
+regex 2026.12.19
+(?<n>a)\k<n> -> ERR error bad escape \k at position 9
+\p{L} -> True
+(?<=a+)b -> True
+(?:(a)|b)\1 on 'b' (JS true) -> None
+(?:(a)|b)* groups (JS undefined) -> ('a',)
+\u{61} -> ERR error incomplete escape \u at position 2
+[] -> ERR error unterminated character set at position 2
+\d on U+0661 (JS false) -> True
+a$ on 'a\n' (JS false) -> True
+\u00df vs SS V0 (JS iu false) -> False
+\u00df vs SS V1 FULLCASE -> True
+[\p{L}--[a-z]] V1 on 'a' (JS v false) -> False
+^b M on 'a\rb' (JS true) -> False
+\1(a) forward ref (JS true) -> None
+\cJ -> ERR error bad escape \c at position 2
+sub '' on emoji V1 -> -😄-

@@ -1,0 +1,133 @@
+## R1 \d
+$ node -e 'console.log(/\d/u.test('\u0661'))'
+false
+$ python3.15 -c 'print(bool(re.search(r'\d','\u0661')))'
+True
+## R2 \w
+$ node -e 'console.log(/\w/u.test('\u00e9'))'
+false
+$ python3.15 -c 'print(bool(re.search(r'\w','\u00e9')))'
+True
+## R3 \s
+$ node -e 'console.log(/\s/u.test('\ufeff'), /\s/u.test('\x1c'), /\s/u.test('\x85'))'
+true false false
+$ python3.15 -c 'print(bool(re.search(r'\s','\ufeff')), bool(re.search(r'\s','\x1c')), bool(re.search(r'\s','\x85')))'
+False True True
+## R4 \b
+$ node -e 'console.log(/\b/u.test('\u00e9'))'
+false
+$ python3.15 -c 'print(bool(re.search(r'\b','\u00e9')))'
+True
+## R5 [a-z]/i U+017F
+$ node -e 'console.log(/[a-z]/i.test('\u017f'), /[a-z]/iu.test('\u017f'))'
+false true
+$ python3.15 -c 'print(bool(re.search(r'[a-z]','\u017f',re.I)))'
+True
+## R6 dot
+$ node -e 'console.log(/./.test('\r'), /./.test('\u2028'), /./.test('\x85'), /./s.test('\n'))'
+false false true true
+$ python3.15 -c 'print(bool(re.search(r'.','\r')), bool(re.search(r'.','\u2028')), bool(re.search(r'.','\x85')), bool(re.search(r'.','\n')))'
+True True True False
+## R7 $
+$ node -e 'console.log(/a$/.test('a\n'))'
+false
+$ python3.15 -c 'print(bool(re.search(r'a$','a\n')))'
+True
+## R7b ^ m
+$ node -e 'console.log(/^b/m.test('a\rb'), /^b/m.test('a\u2028b'))'
+true true
+$ python3.15 -c 'print(bool(re.search(r'^b','a\rb',re.M)), bool(re.search(r'^b','a\u2028b',re.M)))'
+False False
+## R8 named
+$ node -e 'console.log(/(?<n>a)\k<n>/.test('aa'))'
+true
+$ python3.15 -c 'print(bool(re.search(r'(?<n>a)\k<n>','aa')))'
+                       len(char) + 2)
+re.PatternError: unknown extension ?<n at position 1
+$ python3.15 -c 'print(bool(re.search(r'(?P<n>a)(?P=n)','aa')))'
+True
+## R9 \u{}
+$ node -e 'console.log(/\u{61}/u.test('a'), /\u{61}/.test('a'))'
+true false
+$ python3.15 -c 'print(bool(re.search(r'\u{61}','a')))'
+    raise source.error("incomplete escape %s" % escape, len(escape))
+re.PatternError: incomplete escape \u at position 0
+## R10 \p
+$ node -e 'console.log(/\p{L}/u.test('a'))'
+true
+$ python3.15 -c 'print(bool(re.search(r'\p{L}','a')))'
+    raise source.error("bad escape %s" % escape, len(escape))
+re.PatternError: bad escape \p at position 0
+## R11 lookbehind
+$ node -e 'console.log(/(?<=a+)b/.test('aab'), /(?<=(\d+)(\d+))$/.exec('1053').slice(1))'
+true [ '1', '053' ]
+$ python3.15 -c 'print(re.search(r'(?<=a+)b','aab'))'
+    raise PatternError("look-behind requires fixed-width pattern")
+re.PatternError: look-behind requires fixed-width pattern
+## R12 backref
+$ node -e 'console.log(/(?:(a)|b)\1/.test('b'), /\1(a)/.test('a'))'
+true true
+$ python3.15 -c 'print(re.search(r'(?:(a)|b)\1','b'))'
+None
+$ python3.15 -c 'print(re.search(r'\1(a)','a'))'
+    raise source.error("invalid group reference %d" % group, len(escape) - 1)
+re.PatternError: invalid group reference 1 at position 1
+## R12b captures reset
+$ node -e 'console.log(/(?:(a)|b)*/.exec('ab'))'
+[ 'ab', undefined, index: 0, input: 'ab', groups: undefined ]
+$ python3.15 -c 'print(re.search(r'(?:(a)|b)*','ab').groups())'
+('a',)
+## R13 case fold
+$ node -e 'console.log(/\u017f/i.test('s'), /\u017f/iu.test('s'), /\u212a/iu.test('k'), /\u00df/iu.test('SS'))'
+false true true false
+$ python3.15 -c 'print(bool(re.search('\u017f','s',re.I)), bool(re.search('\u212a','k',re.I)), bool(re.search('\u00df','SS',re.I)))'
+True True False
+## R14 empty
+$ node -e 'console.log(JSON.stringify('\ud83d\ude04'.replace(/(?:)/gu,'-')), JSON.stringify('\ud83d\ude04'.replace(/(?:)/g,'-')), 'abxd'.replace(/x*/g,'-'))'
+"-😄-" "-\ud83d-\ude04-" -a-b--d-
+$ python3.15 -c 'print(repr(re.sub('', '-', '\U0001F604')), re.sub('x*','-','abxd'))'
+'-😄-' -a-b--d-
+## R15 sticky
+$ node -e 'const r=/a/y;r.lastIndex=1;console.log(r.test('ba'),r.lastIndex,r.test('ba'),r.lastIndex)'
+true 2 false 0
+$ python3.15 -c 'm=re.compile('a').match('ba',1);print(bool(m), m.end() if m else None, hasattr(re.compile('a'),'lastIndex'))'
+True 2 False
+## R16 empty class
+$ node -e 'console.log(/[]/.test('a'), /[^]/.test('\n'))'
+false true
+$ python3.15 -c 'print(re.search(r'[]','a'))'
+                       source.tell() - here)
+re.PatternError: unterminated character set at position 0
+## R17 \A \Z
+$ node -e 'console.log(/\A/.test('A'), /\Z/.test('Z'))'
+true true
+$ python3.15 -c 'print(re.search(r'\A','A').span(), re.search(r'\Z','Z'))'
+(0, 0) <re.Match object; span=(1, 1), match=''>
+## R18 v flag / d flag
+$ node -e 'console.log(/[\p{L}--[a-z]]/v.test('a'), /a(b)/d.exec('ab').indices[1])'
+false [ 1, 2 ]
+$ python3.15 -c 'print(re.search(r'[\p{L}--[a-z]]','a'))'
+    raise source.error('bad escape %s' % escape, len(escape))
+re.PatternError: bad escape \p at position 1
+## R19 unicode no-u surrogate
+$ node -e 'console.log('\ud83d\ude04'.length, /^.$/.test('\ud83d\ude04'), /^.$/u.test('\ud83d\ude04'))'
+2 false true
+$ python3.15 -c 'print(len('\U0001F604'), bool(re.search(r'^.$','\U0001F604')))'
+1 True
+## R20 \d{2,}? quirks: JS {,3} literal
+$ node -e 'console.log(/a{,2}/.test('a{,2}'))'
+true
+$ python3.15 -c 'print(re.fullmatch(r'a{,2}','a{,2}'), bool(re.fullmatch(r'a{,2}','aa')))'
+None True
+## R21 \cJ \0 octal
+$ node -e 'console.log(/\cJ/.test('\n'), /\0/.test('\0'), /[\b]/.test('\b'))'
+true true true
+$ python3.15 -c 'print(re.search(r'\cJ','\n'))'
+    raise source.error("bad escape %s" % escape, len(escape))
+re.PatternError: bad escape \c at position 0
+## R22 inline flags
+$ node -e 'try{new RegExp('(?i)a')}catch(e){console.log(e.name)}; console.log(/(?i:a)/.test('A'))'
+SyntaxError
+true
+$ python3.15 -c 'print(bool(re.search('(?i)a','A')), bool(re.search('(?i:a)','A')))'
+True True
