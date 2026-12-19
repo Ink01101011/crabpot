@@ -289,6 +289,8 @@ def _js_str(value):
         return "[object Set]"
     if isinstance(value, dict):
         return "[object Object]"
+    if isinstance(value, _JsRegExp):
+        return _js_regexp_to_string(value)
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
 
 
@@ -527,6 +529,8 @@ def _js_get(obj, key):
         return _JS_UNDEFINED
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
+    if isinstance(obj, _JsRegExp):
+        return _js_regexp_get(obj, key)
     if isinstance(obj, _JS_BYTES):
         # J88-2: a Buffer (`bytes`, `bytearray` or a `memoryview` sharing one): `length` and an
         # index in range are the byte; anything else is outside the subset.
@@ -601,6 +605,9 @@ def _js_put(obj, key, value):
     other key on an array is a property, both outside the subset."""
     if _JS_FROZEN and (type(obj) is list or isinstance(obj, (dict, list))):
         _js_frozen_write(obj, key)
+    if type(obj) is _JsRegExp:
+        _js_regexp_put(obj, key, value)
+        return
     if type(obj) is list:
         if type(key) is int and 0 <= key < len(obj):
             obj[key] = value
@@ -1246,6 +1253,35 @@ def _js_split_len(receiver, separator):
     return len(_js_m_split(receiver, separator))
 
 
+def _js_m_search(receiver, pattern):
+    """`s.search(re)`: the index of the first match, or -1. On a `_JsRegExp` it is `@@search`:
+    `lastIndex` is saved, set to 0, and put back after the exec, so the observable `lastIndex` is
+    unchanged (a `g` or `y` regex still runs from 0). A string, number, boolean, `null` or
+    `undefined` is first made a RegExp (`new RegExp(x)`). A regex literal's first match is
+    `re.search` over the code units."""
+    text = _js_string_receiver("search", receiver)
+    if isinstance(pattern, _JsGlobalRegExp):
+        pattern = pattern.pattern
+    if isinstance(pattern, _js_re.Pattern):
+        found = pattern.search(_js_code_units(text))
+        return -1 if found is None else found.start()
+    if isinstance(pattern, _JsRegExp):
+        r = pattern
+    elif pattern is None or pattern is _JS_UNDEFINED or isinstance(pattern, (str, bool, int, float)):
+        r = _js_regexp_new(pattern)
+    else:
+        raise TypeError("crabpot: .search() of anything but a regex or a primitive is outside the subset")
+    previous = r.last_index
+    r.last_index = 0
+    try:
+        found = _js_regexp_match(r, _js_code_units(text))
+    finally:
+        r.last_index = previous
+    if found is None:
+        return -1
+    return _js_regexp_span(r.program, found)[0]
+
+
 def _js_m_split(receiver, separator):
     # J94-6P: two exact `str`s and a non-empty ASCII separator first (every split by a literal),
     # with the J94-4P test below inlined: no surrogate code point in the receiver, so the cuts are
@@ -1794,7 +1830,7 @@ def _js_json(value):
     if isinstance(value, list):
         parts = [_js_json(item) for item in value]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
-    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
+    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
         return "{}"
     if isinstance(value, dict):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
@@ -2374,6 +2410,113 @@ def _js_regexp_to_length(value):
     return int(value)
 
 
+_JS_REGEXP_LINE_ESCAPES: _Final = {
+    "\n": "n",
+    "\r": "r",
+    "\u2028": "u2028",
+    "\u2029": "u2029",
+}
+
+
+def _js_regexp_source(source):
+    """DR12: the `source` of a RegExp (EscapeRegExpPattern as V8 writes it): empty is `(?:)`; a
+    slash outside a class gets a backslash before it (one already escaped stays); a line
+    terminator is written as the backslash escape of `n`, `r`, `u2028` or `u2029` (after a
+    backslash only the letter part follows it)."""
+    if source == "":
+        return "(?:)"
+    out = []
+    escaped = False
+    in_class = False
+    for char in source:
+        if escaped:
+            escaped = False
+            out.append(_JS_REGEXP_LINE_ESCAPES.get(char, char))
+        elif char == "\\":
+            escaped = True
+            out.append(char)
+        elif char == "/" and not in_class:
+            out.append("\\/")
+        elif char in _JS_REGEXP_LINE_ESCAPES:
+            out.append("\\" + _JS_REGEXP_LINE_ESCAPES[char])
+        else:
+            if char == "[":
+                in_class = True
+            elif char == "]":
+                in_class = False
+            out.append(char)
+    return "".join(out)
+
+
+def _js_regexp_to_string(r):
+    """`String(re)` / `re.toString()`: `/source/flags` (RegExp.prototype.toString)."""
+    return "/" + _js_regexp_source(r.program.source) + "/" + r.program.flags
+
+
+# DR12: the flag each boolean property of a RegExp tests.
+_JS_REGEXP_FLAG_PROPS: _Final = {
+    "global": "g",
+    "ignoreCase": "i",
+    "multiline": "m",
+    "dotAll": "s",
+    "unicode": "u",
+    "unicodeSets": "v",
+    "sticky": "y",
+    "hasIndices": "d",
+}
+
+
+def _js_regexp_get(r, key):
+    """DR12: `re.key` for a `_JsRegExp`: `source`, `flags`, the flag booleans and `lastIndex` as
+    written; a method name is the refusal every method read as a value is; any other key is
+    `undefined`, as on an object."""
+    if not isinstance(key, str):
+        key = _js_str(key)
+    if key == "lastIndex":
+        return r.last_index
+    if key == "source":
+        return _js_regexp_source(r.program.source)
+    if key == "flags":
+        return r.program.flags
+    flag = _JS_REGEXP_FLAG_PROPS.get(key)
+    if flag is not None:
+        return flag in r.program.flags
+    if key in _JS_REGEXP_METHODS:
+        raise _js_method_value(key)
+    return _JS_UNDEFINED
+
+
+def _js_regexp_put(r, key, value):
+    """DR12 / DR10: `re.lastIndex = value` stores a number as written (ToLength runs where `exec`
+    reads it). A value that is not a number (JS would run ToLength on it later, its `valueOf`
+    included) and every other key (a read-only getter, or an expando the subset does not hold) is
+    outside the subset."""
+    if not isinstance(key, str):
+        key = _js_str(key)
+    if key != "lastIndex":
+        raise TypeError(
+            f"crabpot: assigning {key!r} on a RegExp (anything but lastIndex) is outside the subset"
+        )
+    if not _js_is_number(value):
+        raise TypeError("crabpot: a RegExp lastIndex that is not a number is outside the subset")
+    number = _js_num(value)
+    # A whole number is held as an int (so V8's Smi test below sees `4 / 2` as the 2 it is); `-0`
+    # and anything past 2**53 stay doubles.
+    if type(number) is float and number.is_integer() and -(2**53) < number < 2**53:
+        if number != 0 or _js_math.copysign(1.0, number) > 0:
+            number = int(number)
+    r.last_index = number
+
+
+# DR10: V8's plain-search `split` runs only while the regex's own `lastIndex` is a Smi >= 0 (an
+# integer in 0..2**31-1, never -0); any other value sends it to the spec's sticky splitter.
+_JS_SMI_MAX: _Final = 2**31 - 1
+
+
+def _js_regexp_smi(value):
+    return type(value) is int and 0 <= value <= _JS_SMI_MAX
+
+
 def _js_regexp_match(r, units):
     """RegExpBuiltinExec over the subject's code units: the `re` match or `None`, with `lastIndex`
     read and written as DR10 says."""
@@ -2589,7 +2732,12 @@ def _js_regexp_split(text, r):
     program = r.program
     flags = program.flags
     sticky = "y" in flags
-    if not sticky and "g" not in flags:
+    if not sticky and not _js_regexp_smi(r.last_index):
+        # DR10 (DR-T10R I1): V8 leaves its plain-search path unless the regex's own `lastIndex` is
+        # a Smi >= 0, and the spec's sticky splitter (the flags plus `y`) answers.
+        sticky = True
+        flags += "y"
+    elif not sticky and "g" not in flags:
         flags = "g" + flags if "d" not in flags else "dg" + flags[1:]
     splitter = _JsRegExp(_js_regexp_program(program.source, flags))
     unicode = "u" in flags
@@ -3092,6 +3240,8 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED):
     or BigInt in a radix 2..36, a string as itself."""
     if isinstance(receiver, _JS_OBJECT_CLASS):
         return _js_object_to_string(receiver)
+    if isinstance(receiver, _JsRegExp):
+        return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_to_string(receiver, radix)
     base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
@@ -3279,7 +3429,7 @@ def _js_methods_of(obj):
         return _JS_SET_METHODS
     if isinstance(obj, (int, float)) and not isinstance(obj, bool):
         return _JS_NUMBER_METHODS
-    if isinstance(obj, _js_re.Pattern):
+    if isinstance(obj, (_js_re.Pattern, _JsRegExp)):
         return _JS_REGEXP_METHODS
     return _JS_OBJECT_PROTO_NAMES
 
@@ -3865,7 +4015,8 @@ _JS_OBJECT_PROTOTYPE: _Final = _JsPrototype("Object.prototype")
 # it over the suites and pytest was one of these): a boolean or number, a BigInt, a regex (plain or
 # `g`), a Map or Set, a prototype stand-in, or a callable (a function, a bound method, a class).
 _JS_SUBSET_LEAVES: _Final = (
-    bool, int, float, _JsBigInt, _js_re.Pattern, _JsGlobalRegExp, _JsMap, _JsSet, _JsPrototype
+    bool, int, float, _JsBigInt, _js_re.Pattern, _JsGlobalRegExp, _JsMap, _JsSet, _JsPrototype,
+    _JsRegExp,
 )
 
 
@@ -8041,7 +8192,7 @@ def _js_json_full(value, replacer, gap):
             return _js_json_quote(value)
         if isinstance(value, _JsBigInt):
             raise _JsTypeError("Do not know how to serialize a BigInt")
-        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
+        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
             items = []
         elif isinstance(value, (list, dict)):
             items = None

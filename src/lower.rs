@@ -508,6 +508,9 @@ const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
     // ADLC B3 (#27, owner ruling 2026-12-18): ASCII by ICU's root collation, other text refused at
     // run time; locales and options arguments are refused (max 1 argument).
     ("localeCompare", 1, 1, None, Ret::Num),
+    // ADLC DR (#48, DR-T11): `s.search(re)`, a regex literal's or a dynamic RegExp's first match
+    // index (`@@search`: `lastIndex` is saved, set to 0 and put back).
+    ("search", 1, 1, None, Ret::Num),
 ];
 
 /// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
@@ -5238,7 +5241,7 @@ impl<'s> Lowerer<'s> {
         let SimpleAssignmentTarget::StaticMemberExpression(m) = &u.argument else {
             return None;
         };
-        if m.optional || m.property.name == "lastIndex" || !self.pure_chain(&m.object) {
+        if m.optional || !self.pure_chain(&m.object) {
             return None;
         }
         let object = self.expr(&m.object);
@@ -6809,11 +6812,28 @@ impl<'s> Lowerer<'s> {
                 }
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            // J89-4a: `re.lastIndex = n` (a `g` regex's position): the subset models no
-            // `lastIndex` (`.test` / `.exec` on a `g` regex raise at run time), so the write that
-            // would set one is refused where it is written.
-            AssignmentTarget::StaticMemberExpression(m) if m.property.name == "lastIndex" => {
-                self.refuse(a.span, "assignment to lastIndex");
+            // ADLC DR (#48, DR-T11): `re.lastIndex = v` of a value that plainly is no number. JS runs
+            // ToLength on it (and its `valueOf`) at every exec; the subset stores numbers only
+            // (`_js_regexp_put` refuses any other at run time), so the write is refused where it
+            // is written.
+            AssignmentTarget::StaticMemberExpression(m)
+                if m.property.name == "lastIndex"
+                    && op.is_none()
+                    && matches!(
+                        strip(&a.right),
+                        Expression::StringLiteral(_)
+                            | Expression::TemplateLiteral(_)
+                            | Expression::BooleanLiteral(_)
+                            | Expression::NullLiteral(_)
+                            | Expression::BigIntLiteral(_)
+                            | Expression::ArrayExpression(_)
+                            | Expression::ObjectExpression(_)
+                    )
+                    || (m.property.name == "lastIndex"
+                        && op.is_none()
+                        && matches!(strip(&a.right), Expression::Identifier(id) if id.name == "undefined")) =>
+            {
+                self.refuse(a.span, "assignment of a non-number to lastIndex");
             }
             AssignmentTarget::StaticMemberExpression(m) => {
                 if op.is_some() {

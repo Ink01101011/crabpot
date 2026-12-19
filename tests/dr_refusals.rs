@@ -74,3 +74,33 @@ for p, f, s in [("\u00df", "iu", "\u1e9e"), ("\u00e9", "i", "\u00c9"), ("a", "iu
         "17.0.0\nTrue\nrefused True True\nrefused True True\nrefused True True\nanswers [a-z] True\n"
     );
 }
+
+#[test]
+fn last_index_non_number() {
+    // DR-T11: `r.lastIndex = "1"` and every other plain non-number is refused where it is written.
+    for value in [
+        "\"1\"",
+        "`1`",
+        "true",
+        "null",
+        "undefined",
+        "[1]",
+        "{}",
+        "1n",
+    ] {
+        let src = format!(
+            "export function f(p: string): void {{\n  const r = new RegExp(p, \"g\");\n  r.lastIndex = {value};\n}}\n"
+        );
+        b3_support::refused(
+            &[("src/a.ts", &src)],
+            "assignment of a non-number to lastIndex",
+        );
+    }
+    // A value only the run can tell is stored when it is a number and refused otherwise (uncatchable).
+    let src = "function put(v: unknown): number {\n  const r = new RegExp(\"a\", \"g\");\n  (r as any).lastIndex = v;\n  return r.lastIndex;\n}\n\nexport function probe(): string {\n  const out: number[] = [put(2), put(1.5)];\n  try {\n    put(\"1\");\n  } catch {\n    out.push(-1);\n  }\n  return JSON.stringify(out);\n}\n";
+    let err = b3_support::try_run("dr-lastidx", &[("src/a.ts", src)], "a").unwrap_err();
+    assert!(
+        err.contains("crabpot: a RegExp lastIndex that is not a number is outside the subset"),
+        "{err}"
+    );
+}

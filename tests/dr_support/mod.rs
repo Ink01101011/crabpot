@@ -84,13 +84,26 @@ pub fn exec_cases_engine(path: &str) -> Vec<String> {
 }
 
 fn run_cases(path: &str, mode: Option<&str>) -> Vec<String> {
+    run_script("exec_cases.py", path, mode)
+}
+
+/// DR-T11: one line per operation of every case of an operation corpus (`pin_ops.mjs`), as the
+/// runtime answers it; `engine` forces every pattern onto the ECMAScript engine.
+pub fn ops_cases(path: &str, engine: bool) -> Vec<String> {
+    run_script("ops_cases.py", path, engine.then_some("engine"))
+}
+
+/// How many operations a case of an operation corpus runs (one line each).
+pub fn ops_of(case: &str) -> usize {
+    let (_, rest) = case.split_once("\"ops\": [").unwrap();
+    rest.split_once(']').unwrap().0.matches('"').count() / 2
+}
+
+fn run_script(name: &str, path: &str, mode: Option<&str>) -> Vec<String> {
     let dir = runtime_dir();
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/dr_support/exec_cases.py"
-    );
+    let script = format!("{}/tests/dr_support/{name}", env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(python());
-    command.args(["-I", script, dir.to_str().unwrap(), path]);
+    command.args(["-I", &script, dir.to_str().unwrap(), path]);
     if let Some(mode) = mode {
         command.arg(mode);
     }
