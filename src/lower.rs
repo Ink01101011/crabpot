@@ -12447,7 +12447,8 @@ impl<'s> Lowerer<'s> {
 
     /// `new RegExp(`...`)` (J86): a template literal whose every substitution is a whole `{n}`
     /// repeat count, so the pattern is checked against the whitelist grammar at compile time and
-    /// only the count is supplied at run time (`_js_regexp_dynamic` checks it is an integer).
+    /// only the count is supplied at run time (`_js_regexp_dynamic` checks it is an integer and builds
+    /// a `_JsRegExp` over the JS pattern text).
     fn dynamic_regex(&mut self, n: &NewExpression<'_>) -> Py {
         if n.arguments
             .iter()
@@ -12482,11 +12483,12 @@ impl<'s> Lowerer<'s> {
             }
         }
         // ADLC DR (#48, DR1): a template J86's translation refuses is a run-time pattern.
-        let Ok(translated) = translate_regex(&source) else {
+        // The translation is only the compile-time check; the run time gets the JS pattern text.
+        if translate_regex(&source).is_err() {
             return self.dynamic_regexp_object(n);
-        };
+        }
         let mut parts = Vec::new();
-        for (i, piece) in translated.split(REGEX_HOLE).enumerate() {
+        for (i, piece) in source.split(REGEX_HOLE).enumerate() {
             if i > 0 {
                 let value = self.expr(&template.expressions[i - 1]);
                 parts.push(value.code);

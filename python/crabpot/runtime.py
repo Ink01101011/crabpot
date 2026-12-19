@@ -2955,13 +2955,11 @@ def _js_regexp_split(text, r):
     return out
 
 
-_JS_DYNAMIC_RE: dict = {}
-
-
 def _js_regexp_dynamic(*parts):
     """`new RegExp(`...${n}...`)` where every substitution is a whole `{n}` repeat count: the even
-    parts are already-translated pattern text, each odd part the count, which must be an integer
-    in 0..65535 (anything else would spell a different pattern in JS)."""
+    parts are the JS pattern text, each odd part the count, which must be an integer in 0..65535
+    (anything else would spell a different pattern in JS). The answer is a fresh `_JsRegExp`, as
+    `new RegExp(source)` makes it."""
     pieces = []
     for index, part in enumerate(parts):
         if index % 2 == 0:
@@ -2970,20 +2968,15 @@ def _js_regexp_dynamic(*parts):
         number = part
         if not (
             _js_is_number(number)
-            and number == number
-            and number == int(number)
             and 0 <= number <= 65535
+            and number == int(number)
         ):
             raise TypeError(
                 "crabpot: a RegExp repeat count that is not an integer in 0..65535"
                 " is outside the subset"
             )
         pieces.append(str(int(number)))
-    source = "".join(pieces)
-    compiled = _JS_DYNAMIC_RE.get(source)
-    if compiled is None:
-        compiled = _JS_DYNAMIC_RE[source] = _js_re.compile(source, _js_re.ASCII)
-    return compiled
+    return _JsRegExp(_js_regexp_program("".join(pieces), ""))
 
 
 def _js_m_reverse(receiver):
