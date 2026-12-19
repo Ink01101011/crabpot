@@ -38,11 +38,6 @@ pub struct Fact {
     /// J91-1 (#341): `type(v) is int` and `0 <= v <= 2**52` (so also `int_`): an index. The sum of
     /// two is within 2**53, so `+` of two is exact Python arithmetic (`types::IDX_MAX`).
     pub idx: bool,
-    /// A compiled `re.Pattern` without the `g` flag (a regex literal).
-    pub regex: bool,
-    /// J91-3 (#341): a `_JsGlobalRegExp` (a regex literal with the `g` flag), so `s.match(v)`
-    /// answers `None` or a fresh list of `str`s (`_js_m_match`).
-    pub gregex: bool,
     /// What `re.exec` returns: `None` or a match array, whose element 0 is the matched `str`.
     pub match_: bool,
     /// A FRESH array (an array literal, or what a function returns when every return statement
@@ -186,15 +181,7 @@ impl Fact {
     }
 
     fn typed_flag(&self) -> bool {
-        self.str_
-            || self.num
-            || self.bool_
-            || self.list
-            || self.regex
-            || self.map
-            || self.gregex
-            || self.bigint
-            || self.dict_
+        self.str_ || self.num || self.bool_ || self.list || self.map || self.bigint || self.dict_
     }
 
     /// Never `None`.
@@ -218,8 +205,6 @@ impl Fact {
             map: self.map,
             int_: self.int_,
             idx: self.idx,
-            regex: self.regex,
-            gregex: self.gregex,
             match_: self.match_,
             tuple: self.tuple.clone(),
             elem: self.elem.clone(),
@@ -268,8 +253,6 @@ impl Fact {
             map: self.map && other.map,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
-            regex: self.regex && other.regex,
-            gregex: self.gregex && other.gregex,
             match_: self.match_ && other.match_,
             own: self.own && other.own,
             big: self.big && other.big,
@@ -315,8 +298,6 @@ impl Fact {
             map: self.map && other.map,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
-            regex: self.regex && other.regex,
-            gregex: self.gregex && other.gregex,
             own: self.own && other.own,
             match_: matchish(self) && matchish(other) && !(self.is_null && other.is_null),
             tuple: match (&self.tuple, &other.tuple) {
@@ -353,8 +334,6 @@ impl Fact {
                 && (!need.map || self.map)
                 && (!need.int_ || self.int_)
                 && (!need.idx || self.idx)
-                && (!need.regex || self.regex)
-                && (!need.gregex || self.gregex)
                 && (!need.big || self.big)
                 && (!need.bigint || self.bigint)
                 && (!need.dict_ || self.dict_)

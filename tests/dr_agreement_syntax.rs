@@ -257,6 +257,8 @@ const FUZZ: &[(&str, u64, usize, bool)] = &[
     ("urand", 4848, 250, true),
     ("utame", 4848, 200, true),
     ("uannexb", 4848, 200, true),
+    ("scan", 4848, 300, true),
+    ("uscan", 4848, 300, true),
     ("multi", 4848, 1200, false),
 ];
 

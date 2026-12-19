@@ -71,10 +71,6 @@ struct Py {
     is_int: bool,
     /// J91-1: always an index (`types::Fact::idx`); set only with `is_int`.
     is_idx: bool,
-    /// J87: always a compiled `re.Pattern` without the `g` flag.
-    is_regex: bool,
-    /// J91-3 (#341): always a `_JsGlobalRegExp` (`types::Fact::gregex`).
-    is_gregex: bool,
     /// J91-3: a list, Map or Set nothing else can reach (`types::Fact::own`).
     own: bool,
     /// J87: a fresh array of exactly these element facts (`types::Fact::tuple`).
@@ -135,8 +131,6 @@ impl Py {
             map: self.is_map,
             int_: self.is_int && self.is_num && self.is_double,
             idx: self.is_idx && self.is_int && self.is_num && self.is_double,
-            regex: self.is_regex,
-            gregex: self.is_gregex,
             match_: self.is_match,
             tuple: self.tuple.clone(),
             elem: self.elem.clone(),
@@ -168,8 +162,6 @@ impl Py {
                 self.is_map = true;
                 self.is_int = true;
                 self.is_idx = true;
-                self.is_regex = true;
-                self.is_gregex = true;
                 self.own = true;
                 self.is_big = true;
                 self.is_bigint = true;
@@ -201,8 +193,6 @@ impl Py {
                     self.is_int = true;
                     self.is_idx = true;
                 }
-                self.is_regex |= f.regex;
-                self.is_gregex |= f.gregex;
                 self.is_big |= f.big;
                 self.is_bigint |= f.bigint || f.big;
                 self.is_dict |= f.dict_;
@@ -240,8 +230,6 @@ impl Py {
             is_map: both.map,
             is_int: both.int_,
             is_idx: both.idx,
-            is_regex: both.regex,
-            is_gregex: both.gregex,
             own: both.own,
             tuple: both.tuple,
             elem: both.elem,
@@ -401,16 +389,6 @@ fn contents_fact(method: &str, receiver: &Py, args: &[Fact]) -> Option<Fact> {
             list: true,
             own: true,
             elem: receiver.elem.clone(),
-            ..Fact::default()
-        }),
-        "match" if args.len() == 1 && args[0].gregex && !args[0].top => Some(Fact {
-            nn: Some(Box::new(Fact {
-                list: true,
-                own: true,
-                elem: Some(Box::new(Fact::str_())),
-                ..Fact::default()
-            })),
-            no_undef: true,
             ..Fact::default()
         }),
         _ => None,
@@ -9806,9 +9784,6 @@ impl<'s> Lowerer<'s> {
                     format!("_js_list_join({}, {separator})", receiver.code),
                 ))
             }
-            "exec" if receiver.is_regex && one_str => {
-                Some(returned(Ret::Match, format!("_js_re_exec({})", all(args))))
-            }
             // J94-4P: `s.replace(/^[C]+/, '')` / `s.replace(/[C]+$/, '')`, `s` a proven `str`, no
             // flag, `C` a class of ASCII characters listed one by one (`strip_class`): the run of
             // them that starts (ends) the string removed, which is `str.lstrip(C)` (`rstrip`). `C`
@@ -9831,16 +9806,6 @@ impl<'s> Lowerer<'s> {
                     Ret::Str,
                     format!("{}.{side}({})", receiver.at(ATOM), py_str(&chars)),
                 ))
-            }
-            "replace"
-                if receiver.is_str
-                    && args.len() == 2
-                    && args[0].is_regex
-                    && matches!(call.arguments.get(1).and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::StringLiteral(l))
-                            if l.value.as_str().is_some_and(|v| !v.contains(['$', '\\']))) =>
-            {
-                Some(returned(Ret::Str, format!("_js_re_replace({})", all(args))))
             }
             // J90-PF: `s.endsWith(lit)` / `s.startsWith(lit)`, `lit` an ASCII string literal and
             // the one argument: Python's own `endswith` / `startswith` on a `str` (an ASCII unit
@@ -9947,26 +9912,6 @@ impl<'s> Lowerer<'s> {
             "slice" if receiver.is_str && args.len() <= 2 => {
                 Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
             }
-            // J103-UX2 (row c): a proven `str` that is a name and ASCII is its own code units
-            // (`_js_code_units`' own answer for it), read without the call.
-            "test" if receiver.is_regex && one_str && !args[0].top && is_name(&args[0].code) => {
-                let s = &args[0].code;
-                Some(Py::boolean(
-                    format!(
-                        "{}.search(({s} if {s}.isascii() else _js_code_units({s}))) is not None",
-                        receiver.at(ATOM)
-                    ),
-                    CMP,
-                ))
-            }
-            "test" if receiver.is_regex && one_str => Some(Py::boolean(
-                format!(
-                    "{}.search(_js_code_units({})) is not None",
-                    receiver.at(ATOM),
-                    args[0].code
-                ),
-                CMP,
-            )),
             _ => None,
         }
     }
@@ -12589,7 +12534,7 @@ impl<'s> Lowerer<'s> {
     /// ADLC DR (#48, DR8.2): a regex literal is the module constant
     /// `_JS_REP_<n>` (its shared program, built at load) and each evaluation makes a fresh
     /// RegExp object over it, as JS does: its own identity, its own `lastIndex` 0. The value
-    /// carries no `is_regex` fact, so every method on it takes the run-time `_JsRegExp` path.
+    /// is a run-time `_JsRegExp`, so every method on it takes that path.
     /// The flag `v`, and `\p` / `\P` under `u`, are refused (DR4).
     fn regex_program(&mut self, r: &RegExpLiteral<'_>) -> Py {
         let flags = r.regex.flags;

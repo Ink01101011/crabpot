@@ -131,13 +131,6 @@ for key in ["test", "exec", "toString", "constructor", "compile"]:
     except TypeError as error:
         print("method", key, str(error).startswith("crabpot:"))
 print(rt._js_get(r, "lastIndex"))
-# a regex literal's properties and lastIndex stay outside the subset
-literal = rt._JsGlobalRegExp(rt._js_re.compile("a"))
-for call in (lambda: rt._js_get(literal, "source"), lambda: rt._js_put(literal, "lastIndex", 0)):
-    try:
-        call()
-    except TypeError as error:
-        print("literal refused", str(error).startswith("crabpot:"))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(
@@ -164,9 +157,7 @@ for call in (lambda: rt._js_get(literal, "source"), lambda: rt._js_put(literal, 
          method toString True\n\
          method constructor True\n\
          method compile True\n\
-         -0.0\n\
-         literal refused True\n\
-         literal refused True\n"
+         -0.0\n"
     );
 }
 
@@ -180,7 +171,6 @@ y = rt._js_regexp_new("b", "y")
 rt._js_put(y, "lastIndex", 1)
 print(rt._js_m_search("abc", y), y.last_index, rt._js_m_search("bc", y), y.last_index)
 print(rt._js_m_search("a.c", "."), rt._js_m_search("abc", rt._JS_UNDEFINED), rt._js_m_search("a😀", rt._js_regexp_new("\ud83d", "")))
-print(rt._js_m_search("abc", rt._js_re.compile("c")), rt._js_m_search("abc", rt._JsGlobalRegExp(rt._js_re.compile("z"))))
 try:
     rt._js_m_search("abc", [])
 except TypeError as error:
@@ -189,6 +179,6 @@ except TypeError as error:
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(
         out,
-        "1 2\n-1 1 0 1\n0 0 1\n2 -1\ncrabpot-ok\n".replace("crabpot-ok", "True")
+        "1 2\n-1 1 0 1\n0 0 1\ncrabpot-ok\n".replace("crabpot-ok", "True")
     );
 }

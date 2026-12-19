@@ -135,7 +135,7 @@ print(len(m[0]))
 fn stack_is_capped_and_loud() {
     // DR4: past the cap the run refuses (uncatchable `crabpot:` TypeError), it never answers wrongly.
     let out = rt(r#"
-rt._JS_RE_STACK_CAP = 100
+rt._JS_RE_STACK_CAP = 600
 r = rt._js_regexp_new("(?:a|b)*c", "s")
 try:
     rt._js_regexp_exec(r, "ab" * 200 + "c")
@@ -216,7 +216,7 @@ print(rt._js_re_run(prog, "ab", 0, False, False))
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(
         out,
-        "(1, 7, False) (0,) True\n[7, 8, 7, 0]\n[0, 4] None\n[0, 2, -1, -1]\n"
+        "(1, 6, False, 98, 0, False) (0,) True\n[7, 8, 7, 0]\n[0, 4] None\n[0, 2, -1, -1]\n"
     );
 }
 

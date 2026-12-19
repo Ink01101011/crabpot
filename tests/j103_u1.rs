@@ -53,7 +53,7 @@ for obj in (Message("user", []), Plain()):
 
 LEAVES = (
     ("number", 5), ("float", 1.5), ("boolean", True), ("bigint", rt._JsBigInt(5)),
-    ("regex", re.compile("x")), ("global regex", rt._JsGlobalRegExp(re.compile("x"))),
+    ("regex", rt._js_regexp_new("x")), ("global regex", rt._js_regexp_new("x", "g")),
     ("map", rt._JsMap()), ("set", rt._JsSet()), ("prototype", rt._JS_OBJECT_PROTOTYPE),
     ("builtin", len), ("arrow", lambda: 1), ("class", Plain), ("bound method", Plain().method),
 )

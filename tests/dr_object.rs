@@ -72,15 +72,11 @@ try:
     rt._js_regexp_new(rt._js_re.compile("a"))
 except TypeError as error:
     print(str(error).startswith("crabpot:"))
-try:
-    rt._js_regexp_new(rt._JsGlobalRegExp(rt._js_re.compile("a")))
-except TypeError as error:
-    print(str(error).startswith("crabpot:"))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(
         out,
-        "'' '' 0\nTrue True\ng a True\ng i\nTrue True 0\nTrue\nTrue\n"
+        "'' '' 0\nTrue True\ng a True\ng i\nTrue True 0\nTrue\n"
     );
 }
 

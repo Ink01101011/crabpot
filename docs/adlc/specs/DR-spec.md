@@ -95,7 +95,7 @@ The controller's ruling is **engine plus a proven fast path**.
 | `new RegExp(r)` / `new RegExp(r, f)` where `r` is a B3 regex (`re.Pattern` / `_JsGlobalRegExp`) | n/a | run-time refusal `crabpot: new RegExp of a regex compiled to re is outside the subset` | a B3 regex keeps no source |
 | `new RegExp(...)` with a spread argument or more than two arguments | compile-time refusal | n/a | rare. Arity edge |
 | `.test` / `.exec` / `lastIndex` on a `g` literal | answers as Node (amended by DR-T12F1: every literal is a `_JsRegExp`) | n/a | the J91-3 refusal is retired |
-| a match whose backtrack stack would pass 1,000,000 entries | n/a | run-time refusal `crabpot: a RegExp match past 1000000 backtrack entries is outside the subset` | V8's limit is different and unknown. Never hang the stack |
+| a match whose backtrack stack and undo log would pass 16,000,000 integers (128 MB; was 1,000,000 entries before DR-T15) | n/a | run-time refusal `crabpot: a RegExp that backtracks this deep is outside the subset` | V8's limit is different and unknown. Never hang the stack |
 | pattern nesting deeper than 256 groups/classes | compile-time refusal (literal) | run-time refusal | parser recursion bound |
 | a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | run-time refusal at the comparison | the fold data comes from Python's Unicode tables |
 | `$` substitutions or a function replacement in `replace`; `replaceAll` of a regex; `split` with a limit; `search` if the subset refuses it for literals | unchanged | unchanged | existing subset rules. Not widened here |
@@ -344,8 +344,10 @@ recorded twice: at the R16 task and at the final task.
 ### DR16: Budgets (size and speed)
 Measured on the dev machine with Python 3.15.2, best of 5, by the committed `scripts/dr-bench.py`, and checked by
 `tests/dr_budget.rs` where noted:
-- `crabpot::RUNTIME` ≤ 450,000 bytes (00e5936: 323,941). The shipped form (`shipped`) is ≤ 290,000 bytes
-  (00e5936: 207,833). The cargo test asserts both.
+- `crabpot::RUNTIME` ≤ 450,000 bytes (00e5936: 323,941). The shipped form (`shipped`) is ≤ 305,000 bytes
+  (00e5936: 207,833; raised from 290,000 to 305,000 by owner ruling in DR-T15 ("ถ้าจำเป็นก็ขยับได้"), measured 300,307:
+  meeting 290,000 needed a rewrite of the fast translator, which the exact agreement with the compiler's
+  `translate_regex` forbids). The cargo test asserts both.
 - Runtime import time grows ≤ 5 ms over 00e5936. No table is built at import. The fold exception table is a literal
   dict, and any derived data is lazy.
 - A fast-path call `new RegExp(X, "u").test(s)` with a warm cache takes ≤ 10 µs median for X1–X4 on valid values.
@@ -413,7 +415,7 @@ Each ruling is written as: what — why — cost if wrong.
 - Ruling: Annex B is implemented, not refused, for non-`u` patterns — Node accepts those patterns, and a
   dependency's legacy pattern (`]`, `{`, `\8`, `a{,2}`) is ordinary JS — this needs more parser surface. AT2's 40
   Annex B cases guard it.
-- Ruling: a backtrack cap of 1,000,000 entries, with a run-time refusal past it, and single-character loops
+- Ruling (amended by DR-T15: entries are packed into `array('q')`, so the ceiling is 16,000,000 integers of stack plus undo log, about 3.5 million iterations of `(?:a|b)*`, V8 gives out at 3-6 million): a backtrack cap, with a run-time refusal past it, and single-character loops
   compressed to one entry — this avoids unbounded memory and Python stack use. V8's own limit is not observable —
   a program that Node answers with a deep backtrack is refused loudly, never answered wrongly.
 - Ruling: Unicode data comes from Python's `unicodedata` with a version guard of 17.0.0 — that is stdlib only, and

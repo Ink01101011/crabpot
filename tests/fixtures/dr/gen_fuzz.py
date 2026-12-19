@@ -12,7 +12,7 @@ import sys
 
 kind=sys.argv[1]; seed=int(sys.argv[2]); n=int(sys.argv[3]); outpath=sys.argv[4]
 # `u<kind>` is the same family with the flag u added to every case (the grammar of the `u` mode)
-add_u = kind[0]=="u" and kind[1:] in ("escape","digits","digits0","c","quant","named","class","rand","tame","annexb")
+add_u = kind[0]=="u" and kind[1:] in ("escape","digits","digits0","c","quant","named","class","rand","tame","annexb","scan")
 if add_u: kind=kind[1:]
 random.seed(seed)
 FL=[a for k in range(6) for a in [''.join(c) for c in itertools.combinations("gimsy",k)]] if False else None
@@ -30,9 +30,9 @@ def subjs(p, extra=()):
     out+= [random.choice(chars) for _ in range(6)]
     return out
 cases=[]
-def add(p,f=None,extra=()):
+def add(p,f=None,extra=(),seq=None):
     fl=f if f is not None else random.choice(allf)
-    c={"p":p,"f":fl,"seq":subjs(p,extra)}
+    c={"p":p,"f":fl,"seq":seq if seq is not None else subjs(p,extra)}
     if "y" in fl and random.random()<.3: c["li"]=random.randint(0,2)
     cases.append(c)
 if kind=="escape":  # \X for every code 0..300 + selected, outside/inside class, w/ and w/o names/groups
@@ -71,6 +71,31 @@ elif kind=="quant":
         for q in qs:
             add(at+q, extra="ab")
             if random.random()<.1: add("x"+at+q+"y")
+    # DR-T15: counts past what any subject could meet, on bodies that run out of subject, that match
+    # only the empty string (`(?:){4294967295}` answers `['']` at once in Node) or that are fixed
+    # width. A body that may be empty and is not only empty (`(|a)`, `(a?)`) is left out: Node throws
+    # a RangeError there and the engine refuses, which a short corpus does not need to repeat.
+    huge=["{4294967295}","{2147483648}","{99999999999}","{0,4294967295}","{4294967295,}","{1,99999999999}","{3,4294967295}","?{4294967295}"]
+    bodies=["a","(a)","(?:a)","[ab]","(?=a)","(?!a)","(?<=a)","(?<!a)","(?=(a))","(?:(?=a))","\\b","\\B","^","$","(?:)","()","(?:^)","((?=a))","(?:a|b)","(a|b)","(?:ab)","a{0}","\\1"]
+    for at in bodies:
+        for q in huge:
+            add(at+q, extra="ab")
+            if random.random()<.3: add("x"+at+q+"y")
+elif kind=="scan":
+    # DR-T15: the engine's skips (a required character, a leading greedy run, a leading `^`, a leading
+    # literal): patterns that start with a repeat, a literal or an anchor, over subjects made of runs.
+    heads=["a*","a+","[^x]+","[^x]*","\\d+","\\w*","\\s+","[ab]+","[a-c]*",".*",".+","(a*)","(a+)","([^x]+)","(?:a)*","a{2,}","[^x]{2,}","a*?","a+?","(?:[ab])+","a{0,3}","[^]*","[^x]+?","\\D+","(?<n>a+)","x*","a","ab","^","^a*","^[^x]+","\\b","(?=a)","(?<=a)","$"]
+    tails=["y","b","x","\\d","c$","(?=y)","(?!a)","\\b","$","^","y\\b","(y)","[yz]","\\1","\\k<n>","(?<=a)y","y*","a","ab","","|y","(?:y|b)","[^a]","y{2}","\\B","(?=a*y)","(?<!a)y"]
+    alpha="aaaabxy1 c\n\u00e9\U0001f600\ud83d\ude00"
+    def run_subject():
+        out=[]
+        for _ in range(random.randint(1,5)):
+            ch=random.choice(alpha); out.append(ch*random.choice((1,1,2,3,5,12,40)))
+        return "".join(out)
+    for h in heads:
+        for t in tails:
+            if random.random()<.5:
+                add(h+t, seq=[""]+[run_subject() for _ in range(15)])
 elif kind=="named":
     pre=["","(?<n>a)","(?<n>a)(?<m>b)","(a)","(?<n>"," (?<n>a)","[(?<n>a)]","(?:(?<n>a)|(?<m>b))"]
     mids=["\\k","\\k<","\\k<n","\\k<n>","\\k<m>","\\k<x>","\\k<>","\\k<1>","\\k<n>*","\\k<n>{2}","[\\k]","[\\k<n>]","\\\\k<n>","\\k<n","\\k<\\u006e>","\\k<n\\u{61}>","(?<=\\k<n>)","(?=\\k<n>)","\\kk","\\k<n>\\k<n>","\\k{1}","\\k+","\\k?","\\k<𝒜>","\\k<a\\u{1d4d0}>","(?<𝒜>a)\\k<𝒜>"]
@@ -161,7 +186,7 @@ if kind=="multi":
             parts.insert(random.randint(0,len(parts)), random.choice(MULTI_BAD))
         cases.append({"p":"".join(parts),"f":random.choice(MULTI_FLAGS),"op":"new"})
 
-if n and kind in ("escape","digits","digits0","c","quant","named","class","rand","tame") and len(cases)>n:
+if n and kind in ("escape","digits","digits0","c","quant","named","class","rand","tame","scan") and len(cases)>n:
     random.shuffle(cases); cases=cases[:n]
 
 if add_u:
