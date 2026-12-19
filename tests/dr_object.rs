@@ -87,8 +87,7 @@ except TypeError as error:
 #[test]
 fn engine_takes_what_fast_leaves() {
     // T6: a pattern outside the fast path is compiled for the engine at construction (no refusal
-    // any more); an invalid one still throws its SyntaxError first; what the engine does not do
-    // yet (the flag `d`, until T10) is still a loud refusal.
+    // any more); an invalid one still throws its SyntaxError first; the flag `d` (T10) answers too.
     let out = rt(r#"
 for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=a)", "s"), ("a", "d")]:
     try:
@@ -101,7 +100,7 @@ for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let want = "ok True True\nok True True\nok True True\nSyntaxError Unterminated group\n\
-                SyntaxError Invalid flags\nok True True\ncrabpot: the RegExp flag d is outside the subset\n";
+                SyntaxError Invalid flags\nok True True\nok True True\n";
     assert_eq!(out, want);
 }
 

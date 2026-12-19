@@ -520,8 +520,8 @@ def _js_get(obj, key):
             return obj[index]
         if key in ("index", "input") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
             return getattr(obj, key)
-        if key == "groups" and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
-            return getattr(obj, "groups", _JS_UNDEFINED)
+        if key in ("groups", "indices") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
+            return getattr(obj, key, _JS_UNDEFINED)
         if key in _JS_ARRAY_METHODS:
             raise _js_method_value(key)
         return _JS_UNDEFINED
@@ -1259,6 +1259,8 @@ def _js_m_split(receiver, separator):
             pass
         else:
             return receiver.split(separator)
+    if isinstance(receiver, str) and isinstance(separator, _JsRegExp):
+        return _js_regexp_split(receiver, separator)
     if isinstance(receiver, str) and isinstance(separator, (_js_re.Pattern, _JsGlobalRegExp)):
         return _js_split_regex(receiver, separator)
     if isinstance(receiver, str) and isinstance(separator, str):
@@ -2209,6 +2211,8 @@ def _js_m_replace(receiver, pattern, replacement):
         raise TypeError(
             "crabpot: .replace() with a $ pattern in the replacement is outside the subset"
         )
+    if isinstance(pattern, _JsRegExp):
+        return _js_regexp_replace(pattern, text, replacement)
     units = _js_code_units(text)
     if isinstance(pattern, _JsGlobalRegExp):
         # J103-UX2 (e2): the matches `lastIndex` steps to, not `sub`'s (`_js_global_matches`).
@@ -2249,7 +2253,7 @@ class _JsMatchArray(list):
     """What `re.exec(s)` returns: the match and its groups (`undefined` for one that did not take
     part), plus `index` (a UTF-16 position) and `input`."""
 
-    __slots__ = ("index", "input", "groups")
+    __slots__ = ("index", "input", "groups", "indices")
 
 
 # J90-P7: compiled, `isinstance(x, C)` of a non-native class C tests the exact type only (mypyc
@@ -2402,15 +2406,66 @@ def _js_regexp_match(r, units):
     return found
 
 
+def _js_regexp_span(program, found):
+    """The `(start, end)` of a match `_js_regexp_match` answered."""
+    if program.engine is None:
+        return found.start(), found.end()
+    return found[0], found[1]
+
+
+def _js_regexp_advance(units, index, unicode):
+    """AdvanceStringIndex: the next position after `index`, over a whole code point under `u`."""
+    if (
+        unicode
+        and index + 1 < len(units)
+        and _JS_LEAD_MIN <= units[index] <= _JS_LEAD_MAX
+        and _JS_TRAIL_MIN <= units[index + 1] <= _JS_TRAIL_MAX
+    ):
+        return index + 2
+    return index + 1
+
+
+def _js_regexp_pairs(program, found, units):
+    """DR10 (`d`): the `indices` array of a match, an array of `[start, end]` or `undefined` per
+    capture, with `groups` (a plain object of those by name, or `undefined`); it has no `index`
+    and no `input`."""
+    out = _JsMatchArray(
+        _JS_UNDEFINED if found[at] < 0 else [found[at], found[at + 1]]
+        for at in range(0, len(found), 2)
+    )
+    out.index = _JS_UNDEFINED
+    out.input = _JS_UNDEFINED
+    out.indices = _JS_UNDEFINED
+    names = program.names
+    if not names:
+        out.groups = _JS_UNDEFINED
+    else:
+        groups = {}
+        for name, caps in names.items():
+            value = _JS_UNDEFINED
+            for at in caps:
+                if out[at] is not _JS_UNDEFINED:
+                    value = out[at]
+                    break
+            groups[name] = value
+        out.groups = groups
+    return out
+
+
 def _js_regexp_exec(r, text):
     """`re.exec(s)` on a `_JsRegExp` (RegExpBuiltinExec): a `_JsMatchArray` with `index`, `input`
-    and `groups`, or `null`."""
+    and `groups` (and `indices` under `d`), or `null`."""
     subject = _js_str(text)
     units = _js_code_units(subject)
     found = _js_regexp_match(r, units)
     if found is None:
         return None
-    if r.program.engine is None:
+    return _js_regexp_array(r.program, found, units, subject)
+
+
+def _js_regexp_array(program, found, units, subject):
+    """The match array of a match `_js_regexp_match` answered over `units` (of `subject`)."""
+    if program.engine is None:
         out = _JsMatchArray(
             _JS_UNDEFINED if group is None else _js_from_units(group)
             for group in [found.group(0), *found.groups()]
@@ -2423,7 +2478,7 @@ def _js_regexp_exec(r, text):
         )
         out.index = found[0]
     out.input = subject
-    names = r.program.names
+    names = program.names
     if not names:
         out.groups = _JS_UNDEFINED
     else:
@@ -2436,12 +2491,142 @@ def _js_regexp_exec(r, text):
                     break
             groups[name] = value
         out.groups = groups
+    out.indices = _js_regexp_pairs(program, found, units) if "d" in program.flags else _JS_UNDEFINED
     return out
 
 
 def _js_regexp_test(r, text):
     """`re.test(s)` on a `_JsRegExp`."""
     return _js_regexp_match(r, _js_code_units(_js_str(text))) is not None
+
+
+def _js_regexp_all(r, units):
+    """The matches of `@@match` / `@@replace` with `g`: `lastIndex` is set to 0, each exec reads and
+    writes it as `_js_regexp_match` does, an empty match moves it on by AdvanceStringIndex, and the
+    failing exec that ends the loop leaves it at 0."""
+    unicode = "u" in r.program.flags
+    r.last_index = 0
+    out = []
+    while True:
+        found = _js_regexp_match(r, units)
+        if found is None:
+            return out
+        out.append(found)
+        start, end = _js_regexp_span(r.program, found)
+        if start == end:
+            r.last_index = _js_regexp_advance(units, end, unicode)
+
+
+def _js_regexp_matches(r, text):
+    """`s.match(re)` on a `_JsRegExp`: without `g` what `exec` answers; with `g` every match's
+    text, or `null` when there is none."""
+    if "g" not in r.program.flags:
+        return _js_regexp_exec(r, text)
+    units = _js_code_units(text)
+    program = r.program
+    found = [
+        _js_from_units(units[start:end])
+        for start, end in (_js_regexp_span(program, one) for one in _js_regexp_all(r, units))
+    ]
+    return found if found else None
+
+
+def _js_regexp_each(r, text):
+    """`s.matchAll(re)` on a `_JsRegExp`: a clone (its own `lastIndex`, the original's read once)
+    runs `exec` until it fails; an empty match moves it on by AdvanceStringIndex. Without `g` it
+    throws, as JS does."""
+    program = r.program
+    if "g" not in program.flags:
+        raise _JsTypeError("String.prototype.matchAll called with a non-global RegExp argument")
+    clone = _JsRegExp(program)
+    clone.last_index = _js_regexp_to_length(r.last_index)
+    units = _js_code_units(text)
+    unicode = "u" in program.flags
+    out = []
+    while True:
+        found = _js_regexp_match(clone, units)
+        if found is None:
+            return out
+        out.append(_js_regexp_array(program, found, units, text))
+        start, end = _js_regexp_span(program, found)
+        if start == end:
+            clone.last_index = _js_regexp_advance(units, end, unicode)
+
+
+def _js_regexp_replace(r, text, replacement):
+    """`s.replace(re, replacement)` (and `replaceAll`) on a `_JsRegExp`, the replacement a string
+    without `$`: the first match, or with `g` every match, each replaced where it stands."""
+    units = _js_code_units(text)
+    program = r.program
+    if "g" in program.flags:
+        matches = _js_regexp_all(r, units)
+    else:
+        one = _js_regexp_match(r, units)
+        matches = [] if one is None else [one]
+    if not matches:
+        return text
+    pieces = []
+    at = 0
+    for one in matches:
+        start, end = _js_regexp_span(program, one)
+        if start >= at:
+            pieces.append(units[at:start])
+            pieces.append(replacement)
+            at = end
+    pieces.append(units[at:])
+    return _js_from_units("".join(pieces))
+
+
+def _js_regexp_split(text, r):
+    """`s.split(re)` on a `_JsRegExp`, no limit. With `y` it is `@@split` of the spec: a sticky
+    copy is tried at each position `q`; a failure, or a match ending where the last piece ended,
+    moves `q` on by AdvanceStringIndex. Without `y` it is what V8 does (the answers of Node 26.13
+    where it differs from the spec): a plain search from `q`, which under `u` tries every code
+    unit as a start (a zero-width match inside a surrogate pair splits it) and starts a `$`
+    pattern late as `exec` does; a match ending where the last piece ended moves the search on one
+    unit. Each capture joins the result after its piece. The original's `lastIndex` is never
+    touched."""
+    program = r.program
+    flags = program.flags
+    sticky = "y" in flags
+    if not sticky and "g" not in flags:
+        flags = "g" + flags if "d" not in flags else "dg" + flags[1:]
+    splitter = _JsRegExp(_js_regexp_program(program.source, flags))
+    unicode = "u" in flags
+    units = _js_code_units(text)
+    size = len(units)
+    if size == 0:
+        return [] if _js_regexp_match(splitter, units) is not None else [text]
+    out = []
+    p = q = 0
+    while q < size:
+        splitter.last_index = q
+        found = _js_regexp_match(splitter, units)
+        if found is None:
+            if not sticky:
+                break
+            q = _js_regexp_advance(units, q, unicode)
+            continue
+        start, end = _js_regexp_span(splitter.program, found)
+        if not sticky and start >= size:
+            break
+        end = min(end, size)
+        if end == p:
+            q = _js_regexp_advance(units, q, unicode) if sticky else max(q, start) + 1
+            continue
+        out.append(_js_from_units(units[p:start]))
+        if splitter.program.engine is None:
+            out.extend(_JS_UNDEFINED if g is None else _js_from_units(g) for g in found.groups())
+        else:
+            for at in range(2, len(found), 2):
+                out.append(
+                    _JS_UNDEFINED
+                    if found[at] < 0
+                    else _js_from_units(units[found[at] : found[at + 1]])
+                )
+        p = q = end
+    out.append(_js_from_units(units[p:]))
+    return out
 
 
 _JS_DYNAMIC_RE: dict = {}
@@ -6369,8 +6554,6 @@ def _js_re_stale(node, state, icase):
 def _js_re_compile(ast, flags):
     """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
     What the engine does not do yet is refused, loudly."""
-    if "d" in flags:
-        _js_re_refuse("the RegExp flag d")
     compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags)
     try:
         if ast.unicode:
@@ -7532,6 +7715,8 @@ def _js_m_matchAll(receiver, pattern):
     unit further after an empty one (`AdvanceStringIndex`); Python's `finditer` may instead take a
     longer match at the empty match's own position. A regex without `g` throws, as in JS."""
     text = _js_string_receiver("matchAll", receiver)
+    if isinstance(pattern, _JsRegExp):
+        return _js_regexp_each(pattern, text)
     if isinstance(pattern, _js_re.Pattern):
         raise _JsTypeError("String.prototype.matchAll called with a non-global RegExp argument")
     if not isinstance(pattern, _JsGlobalRegExp):
@@ -7600,6 +7785,8 @@ def _js_m_replaceAll(receiver, pattern, replacement):
     every position, both ends included), as `str.replace` takes them. A regex search is outside the
     subset, and so is a replacement that is not a string or holds `$` (as for `.replace`)."""
     text = _js_string_receiver("replaceAll", receiver)
+    if isinstance(pattern, _JsRegExp) and "g" not in pattern.program.flags:
+        raise _JsTypeError("String.prototype.replaceAll called with a non-global RegExp argument")
     if isinstance(pattern, (_js_re.Pattern, _JsGlobalRegExp)):
         raise TypeError("crabpot: .replaceAll() of a regex is outside the subset")
     if not isinstance(replacement, str):
@@ -7608,6 +7795,8 @@ def _js_m_replaceAll(receiver, pattern, replacement):
         raise TypeError(
             "crabpot: .replaceAll() with a $ pattern in the replacement is outside the subset"
         )
+    if isinstance(pattern, _JsRegExp):
+        return _js_regexp_replace(pattern, text, replacement)
     needle = _js_str(pattern)
     if text.isascii() and needle.isascii() and replacement.isascii():
         return text.replace(needle, replacement)
@@ -8292,6 +8481,8 @@ def _js_m_match(receiver, pattern):
     (`_js_global_matches`: an empty match advances one unit), or `null` when there is none;
     without `g`, what `re.exec(s)` answers."""
     text = _js_string_receiver("match", receiver)
+    if isinstance(pattern, _JsRegExp):
+        return _js_regexp_matches(pattern, text)
     if isinstance(pattern, _JsGlobalRegExp):
         units = _js_code_units(text)
         found = [_js_from_units(m.group(0)) for m in _js_global_matches(pattern.pattern, units)]

@@ -29,6 +29,12 @@ const ANNEXB_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/dr/engine_annexb.json"
 );
+const INDICES: &str = include_str!("fixtures/dr/engine_indices.json");
+const INDICES_NODE: &str = include_str!("fixtures/dr/engine_indices.node.jsonl");
+const INDICES_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/dr/engine_indices.json"
+);
 const OBJECT_CORPUS: &str = include_str!("fixtures/dr/object_cases.json");
 const OBJECT_NODE: &str = include_str!("fixtures/dr/object_cases.node.jsonl");
 const OBJECT_PATH: &str = concat!(
@@ -145,8 +151,8 @@ print("small ok")
 
 #[test]
 fn not_yet_refuses() {
-    // Until T10 the flag `d` refuses loudly at construction, and so does a `u` class (or `\\W`) written
-    // after a `(?-i:` group, which V8 parses with the old flag. A `u` pattern with a bracket
+    // The flag `d` answers (T10), but a `u` class (or `\\W`) written
+    // after a `(?-i:` group refuses, which V8 parses with the old flag. A `u` pattern with a bracket
     // class that can match an astral character and a `$` refuses at run time on a subject that holds a
     // surrogate (V8 starts such a search too late there); the same pattern answers on another subject.
     let out = rt(r#"
@@ -173,8 +179,8 @@ answers (?i:a)b s
 answers (?-i:a) i
 answers (a)\\1 i
 answers é i
-new crabpot: the RegExp flag d is outside the subset
-new crabpot: the RegExp flag d is outside the subset
+answers a d
+answers a di
 new crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset
 new crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset
 answers (?-i:a)[b] i
@@ -321,4 +327,12 @@ fn annexb_matching() {
     // backreference above the group count, `\k` without names, `[\d-a]` as three members), planned
     // and forced onto the engine, under several flag sets, answers as Node does.
     assert!(check_in(ANNEXB, ANNEXB_NODE, ANNEXB_PATH, "annexb_matching") >= 130);
+}
+
+#[test]
+fn indices_of_the_d_flag() {
+    // DR10 (T10): `d` adds `indices` (`[start, end]` or `undefined` per capture) and `indices.groups`
+    // to `exec`, planned and forced, with and without `g`, `y`, `i`, `m`, `s` and `u`, over astral
+    // subjects, lone surrogates and empty matches, as Node does.
+    assert!(check_in(INDICES, INDICES_NODE, INDICES_PATH, "indices") >= 100);
 }

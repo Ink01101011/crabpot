@@ -25,6 +25,7 @@ function step(r, op, subject) {
   const out = { m: Array.from(m, orNull), index: m.index };
   out.groups = m.groups === undefined ? null : Object.fromEntries(Object.entries(m.groups).map(([k, v]) => [k, orNull(v)]));
   out.indices = m.indices === undefined ? null : Array.from(m.indices, orNull);
+  if (m.indices !== undefined) out.ig = m.indices.groups === undefined ? null : Object.fromEntries(Object.entries(m.indices.groups).map(([k, v]) => [k, orNull(v)]));
   out.li = r.lastIndex;
   return out;
 }
