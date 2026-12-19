@@ -75,7 +75,7 @@
 {"t": "modifiers", "p": "(?-i:a)b", "f": "i", "s": "aB"},
 {"t": "modifiers", "p": "(?s:.)", "s": "\n"},
 {"t": "modifiers", "p": "(?m:^)b", "s": "a\nb"},
-{"t": "modifiers", "p": "(?i:[a-z])", "s": "Q"},
+{"t": "modifiers", "p": "(?i:[a-z])", "s": "Q", "expect": "refused"},
 {"t": "modifiers", "p": "(?-s:.)", "f": "s", "s": "\n"},
 {"t": "modifiers", "p": "(?-s:.)a", "f": "s", "s": "\na"},
 {"t": "modifiers", "p": "(?-m:^)b", "f": "m", "s": "a\nb"},

@@ -3,6 +3,7 @@
 // A case is {"p": pattern, "f": flags, "s": subject, "li": lastIndex value or absent, "ops": [names]}.
 // `li` is a JSON number, or a string that names a value Node's JSON cannot carry:
 //   "-0" "NaN" "Infinity" "-Infinity" "undefined" "null" "true" and "'text" (the string "text").
+// "arg" is the replacement string of replace and replaceAll (default "#").
 // Ops: exec test match matchAll replace replaceAll split search props. Every line holds the op's
 // answer and "li", the regex's lastIndex afterwards; a number is written as a string where JSON
 // would lose it (-0, NaN, Infinity).
@@ -43,7 +44,7 @@ function array(m) {
   return out;
 }
 
-function op(r, name, s) {
+function op(r, name, s, arg) {
   switch (name) {
     case "exec": return { v: array(r.exec(s)) };
     case "test": return { v: r.test(s) };
@@ -52,8 +53,8 @@ function op(r, name, s) {
       return { v: m !== null && !r.global ? array(m) : m };
     }
     case "matchAll": return { v: Array.from(s.matchAll(r), array) };
-    case "replace": return { v: s.replace(r, "#") };
-    case "replaceAll": return { v: s.replaceAll(r, "#") };
+    case "replace": return { v: s.replace(r, arg) };
+    case "replaceAll": return { v: s.replaceAll(r, arg) };
     case "split": return { v: s.split(r) };
     case "search": return { v: s.search(r) };
     case "props": {
@@ -75,7 +76,7 @@ function run(c) {
   return c.ops.map((name) => {
     let line;
     try {
-      line = op(r, name, s);
+      line = op(r, name, s, c.arg ?? "#");
     } catch (e) {
       line = { error: e.name, message: e.message };
     }

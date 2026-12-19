@@ -73,7 +73,7 @@ def array(m):
     }
 
 
-def op(r, name, s):
+def op(r, name, s, arg):
     if name == "exec":
         return {"v": array(rt._js_m_exec(r, s))}
     if name == "test":
@@ -86,9 +86,9 @@ def op(r, name, s):
     if name == "matchAll":
         return {"v": [array(m) for m in rt._js_m_matchAll(s, r)]}
     if name == "replace":
-        return {"v": rt._js_m_replace(s, r, "#")}
+        return {"v": rt._js_m_replace(s, r, arg)}
     if name == "replaceAll":
-        return {"v": rt._js_m_replaceAll(s, r, "#")}
+        return {"v": rt._js_m_replaceAll(s, r, arg)}
     if name == "split":
         return {"v": rt._js_m_split(s, r)}
     if name == "search":
@@ -136,7 +136,7 @@ def run(case):
             out.append(REFUSED)
             continue
         try:
-            line = op(r, name, s)
+            line = op(r, name, s, case.get("arg", "#"))
         except (rt._JsTypeError, rt._JsRangeError) as error:
             line = {"error": "TypeError" if isinstance(error, rt._JsTypeError) else "RangeError", "message": str(error)}
         except TypeError as error:

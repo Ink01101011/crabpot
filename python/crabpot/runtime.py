@@ -7012,11 +7012,60 @@ def _js_re_stale(node, state, icase):
         _js_re_refuse("a u RegExp class or word escape after a modifier group that changes the flag i")
 
 
+def _js_re_plain_literal(body):
+    """Whether a modifier group's body is a run of literal characters, each one a character or
+    another modifier group with such a body (none quantified, no class, escape class, dot,
+    assertion, group, lookaround or back reference)."""
+    if not isinstance(body, _JsReDisj) or len(body.alts) != 1:
+        return False
+    for term in body.alts[0].terms:
+        if isinstance(term, _JsReMods):
+            if not _js_re_plain_literal(term.body):
+                return False
+        elif not isinstance(term, _JsReChar):
+            return False
+    return True
+
+
+def _js_re_tiers(node, icase, shelter):
+    """V8's regexp tiers (the interpreter, the optimizing and the unoptimized code generators:
+    `--regexp-interpret-all`, `--regexp-tier-up-ticks`, `--no-regexp-optimization`) answer
+    differently, on the same pattern and subject, when a modifier group changes the flag i
+    (`(?i:` while i is off, `(?-i:` while it is on): `/(?i:\\b)(.)\\1/u.exec("aA")` is `null`
+    in the default tier and `["aA","a"]` in the unoptimized one, and V8 picks the tier by the
+    pattern's size and age, so Node has no single answer. Nothing else disagreed over several
+    million generated cases in 7 tier settings (patterns without a modifier group, and modifier
+    groups that leave i alone), and a modifier group that changes i around literal characters
+    only, unquantified, outside a capture, a lookaround and a quantified group, did not either
+    (8 million cases). Any other modifier group that changes i refuses at construction."""
+    if isinstance(node, _JsReDisj):
+        for alt in node.alts:
+            _js_re_tiers(alt, icase, shelter)
+    elif isinstance(node, _JsReAlt):
+        for term in node.terms:
+            _js_re_tiers(term, icase, shelter)
+    elif isinstance(node, _JsReQuant):
+        _js_re_tiers(node.body, icase, False)
+    elif isinstance(node, _JsReGroup):
+        _js_re_tiers(node.body, icase, shelter and node.index is None)
+    elif isinstance(node, _JsReLook):
+        _js_re_tiers(node.body, icase, False)
+    elif isinstance(node, _JsReMods):
+        inner = ("i" in node.add) or (icase and "i" not in node.remove)
+        if inner != icase and not (shelter and _js_re_plain_literal(node.body)):
+            _js_re_refuse(
+                "a RegExp modifier group that changes the flag i around anything but literal characters"
+                " (V8's regexp tiers answer it differently)"
+            )
+        _js_re_tiers(node.body, inner, shelter)
+
+
 def _js_re_compile(ast, flags):
     """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
     What the engine does not do yet is refused, loudly."""
     compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags)
     try:
+        _js_re_tiers(ast.body, "i" in flags, True)
         if ast.unicode:
             _js_re_stale(ast.body, [False], "i" in flags)
         compiler.disjunction(ast.body)
