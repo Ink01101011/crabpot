@@ -23,6 +23,12 @@ const FOLD_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/dr/engine_fold.json"
 );
+const ANNEXB: &str = include_str!("fixtures/dr/engine_annexb.json");
+const ANNEXB_NODE: &str = include_str!("fixtures/dr/engine_annexb.node.jsonl");
+const ANNEXB_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/dr/engine_annexb.json"
+);
 const OBJECT_CORPUS: &str = include_str!("fixtures/dr/object_cases.json");
 const OBJECT_NODE: &str = include_str!("fixtures/dr/object_cases.node.jsonl");
 const OBJECT_PATH: &str = concat!(
@@ -306,4 +312,13 @@ fn fold_modifiers() {
     // class (or `\W`) written after a flag-changing `(?i:` or `(?-i:` group with the other flag, until the next
     // group opens: those refuse (`expect: refused`), also when a lookbehind would compile them first.
     assert!(check_in(FOLD, FOLD_NODE, FOLD_PATH, "fold_mod") >= 78);
+}
+
+#[test]
+fn annexb_matching() {
+    // DR3 and DR9 (the Annex B share): what a non-`u` pattern means once it parses (legacy octal and
+    // `\8`, `\c` as a backslash, a lone `]` `{` `}`, `{,2}` as text, a quantified lookahead, a
+    // backreference above the group count, `\k` without names, `[\d-a]` as three members), planned
+    // and forced onto the engine, under several flag sets, answers as Node does.
+    assert!(check_in(ANNEXB, ANNEXB_NODE, ANNEXB_PATH, "annexb_matching") >= 130);
 }

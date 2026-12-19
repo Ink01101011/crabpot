@@ -74,7 +74,13 @@ fn syntax_as_node() {
             }
         }
     }
-    assert!(checked >= 100, "{checked} cases checked");
+    assert!(checked >= 300, "{checked} cases checked");
+    // DR3: at least 40 Annex B patterns, each parsed without `u` (and with it where that differs).
+    let annexb: Vec<&str> = case_lines(CORPUS)
+        .into_iter()
+        .filter(|case| case.contains("\"t\": \"annexb\"") && case.contains("\"f\": \"\""))
+        .collect();
+    assert!(annexb.len() >= 40, "{} Annex B patterns", annexb.len());
     for reason in TABLE_M {
         assert!(
             reasons.contains(&reason),
@@ -90,7 +96,7 @@ fn json_escape(text: &str) -> String {
 #[test]
 fn refusals() {
     // DR4: the flag `v`, `\p`/`\P` under `u`, and 257 nested groups refuse (the Node line is kept
-    // for the record, not compared).
+    // for the record, not compared). Annex B syntax no longer does (DR3).
     let mut seen = 0;
     for (case, _node, python) in rows() {
         if expects_refused(case) {
@@ -101,9 +107,10 @@ fn refusals() {
     assert_eq!(seen, 6);
     // The refusals are a `TypeError("crabpot: ... is outside the subset")`.
     let got = rt(r#"
-for pattern, flags in [("\\p{L}", "u"), ("\\P{Foo}", "u"), ("[\\p{L}]", "u"), ("a", "v"), ("(" * 257 + ")" * 257, "u"), ("a{1", ""), ("\\1", "")]:
+for pattern, flags in [("\\p{L}", "u"), ("\\P{Foo}", "u"), ("[\\p{L}]", "u"), ("a", "v"), ("(" * 257 + ")" * 257, "u"), ("a{1", ""), ("\\1", ""), ("\\p{L}", ""), ("[\\c_]", "gi")]:
     try:
         rt._js_regexp_parse(pattern, flags)
+        print("parsed", pattern)
     except TypeError as error:
         print(str(error))
 "#)
@@ -115,8 +122,10 @@ for pattern, flags in [("\\p{L}", "u"), ("\\P{Foo}", "u"), ("[\\p{L}]", "u"), ("
          crabpot: a RegExp property escape \\p{...} is outside the subset\n\
          crabpot: the RegExp flag v is outside the subset\n\
          crabpot: a RegExp nested deeper than 256 groups is outside the subset\n\
-         crabpot: this non-u RegExp syntax (Annex B) is outside the subset\n\
-         crabpot: this non-u RegExp syntax (Annex B) is outside the subset\n"
+         parsed a{1\n\
+         parsed \\1\n\
+         parsed \\p{L}\n\
+         parsed [\\c_]\n"
     );
 }
 

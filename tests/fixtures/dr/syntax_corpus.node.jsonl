@@ -103,6 +103,225 @@
 {"flags":""}
 {"flags":""}
 {"flags":""}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /]/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /{/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /}/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{,2}/u: Incomplete quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{1/u: Incomplete quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /x{1}{2}/: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /x{1}{2}/u: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /{1}/: Nothing to repeat"}
+{"error":"SyntaxError","message":"Invalid regular expression: /{1}/u: Nothing to repeat"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\8/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\9/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\07/u: Invalid decimal escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\2(a)/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(a)\\2/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c_]/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c1]/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c1/u: Invalid Unicode escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?=a)*/u: Invalid quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?=a){2}/u: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<=a)*/: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<=a)*/u: Invalid quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\d-a]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a-\\d]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\d-\\w]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\a/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\-/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\_/u: Invalid escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\u12/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\x1/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k<n>/u: Invalid named capture referenced"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k/: Invalid named reference"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k/u: Invalid named reference"}
+{"flags":""}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\A/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\A]/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{2,1}/: numbers out of order in {} quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{2,1}/u: numbers out of order in {} quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a|{/u: Lone quantifier brackets"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\w-a]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a-\\w-z]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\d-\\w-]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a-\\s]/u: Invalid character class"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?=a)+?/u: Invalid quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?!a)?/u: Invalid quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?=(a)){0,2}/u: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<!a)+/: Invalid quantifier"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<!a)+/u: Invalid quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\400/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\08/u: Invalid decimal escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\18/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\377/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\00/u: Invalid decimal escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\1]/u: Invalid decimal escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\8]/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\9]/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c]/u: Invalid Unicode escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c-]/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c-/u: Invalid Unicode escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k/u: Invalid named reference"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\k]/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)[\\k]/: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)[\\k]/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>[\\k])/: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>[\\k])/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\k](?<n>a)/: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\k](?<n>a)/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k(?<n>a)/: Invalid named reference"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\k(?<n>a)/u: Invalid named reference"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<m>/: Invalid named capture referenced"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<m>/u: Invalid named capture referenced"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<n/: Invalid capture group name"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<n>a)\\k<n/u: Invalid capture group name"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{1,2/u: Incomplete quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{/u: Incomplete quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{}/u: Incomplete quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{,}/u: Incomplete quantifier"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /{,2}/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a{1}{/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /}a/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /]a/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a]/u: Lone quantifier brackets"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /a}/u: Lone quantifier brackets"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\x4/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\xg1/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\u00/u: Invalid Unicode escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u12]/u: Invalid Unicode escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\1/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\10/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(a)\\10/u: Invalid escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?:a)\\1/u: Invalid escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\B]/u: Invalid escape"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\_a/u: Invalid escape"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\é/u: Invalid escape"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /[z-\\d]/u: Invalid character class"}
+{"flags":""}
+{"flags":"u"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a--]/: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[a--]/u: Range out of order in character class"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\ /u: Invalid escape"}
+{"flags":"gi"}
+{"flags":"msy"}
+{"flags":"gi"}
+{"flags":"msy"}
+{"flags":"gi"}
+{"flags":"msy"}
+{"flags":"gi"}
+{"flags":"msy"}
 {"flags":"u"}
 {"flags":"u"}
 {"flags":"u"}

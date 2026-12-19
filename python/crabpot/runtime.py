@@ -4386,7 +4386,6 @@ _JS_RE_ID_CONTINUE_CATEGORIES: _Final = _JS_RE_ID_START_CATEGORIES | {"Mn", "Mc"
 _JS_RE_PATTERN_SYNTAX: _Final = frozenset({0x2E2F})
 _JS_RE_SYNTAX_CHARS: _Final = frozenset(ord(ch) for ch in "^$\\.*+?()[]{}|")
 _JS_RE_CLASS_ESCAPES: _Final = frozenset(ord(ch) for ch in "dDsSwW")
-_JS_RE_ANNEX_B: _Final = "crabpot: this non-u RegExp syntax (Annex B) is outside the subset"
 
 
 @_mypyc_attr(native_class=False)
@@ -4727,9 +4726,6 @@ class _JsReParser:
     def fail(self, reason):
         raise _JsRegExpSyntaxError(reason, self.source, self.flags)
 
-    def annex_b(self):
-        raise TypeError(_JS_RE_ANNEX_B)
-
     def property_escape(self):
         raise TypeError("crabpot: a RegExp property escape \\p{...} is outside the subset")
 
@@ -4815,14 +4811,19 @@ class _JsReParser:
                 return ctl & 0x1F
             if uni:
                 self.fail("Invalid Unicode escape")
-            self.annex_b()
+            # Annex B: a `\c` without a control letter is a literal backslash, and the `c` is read
+            # next. In a class, a digit or `_` is a ClassControlLetter.
+            if in_class and (48 <= ctl <= 57 or ctl == 95):
+                self.pos += 2
+                return ctl & 0x1F
+            return 92
         if c == 48 and not (48 <= self.peek(1) <= 57):
             self.pos += 1
             return 0
         if 48 <= c <= 55:
             if uni:
                 self.fail("Invalid decimal escape")
-            self.annex_b()
+            return self.legacy_octal()
         if c == 120:
             self.pos += 1
             value = self.hex_fixed(2)
@@ -4830,7 +4831,7 @@ class _JsReParser:
                 return value
             if uni:
                 self.fail("Invalid escape")
-            self.annex_b()
+            return 120
         if c == 117:
             self.pos += 1
             value = self.unicode_escape(False)
@@ -4838,15 +4839,29 @@ class _JsReParser:
                 return value
             if uni:
                 self.fail("Invalid Unicode escape")
-            self.annex_b()
-        # identity escape
-        if uni:
-            if not (c in _JS_RE_SYNTAX_CHARS or c == 47):
-                self.fail("Invalid escape")
-        elif _js_re_id_continue(c):
-            self.annex_b()
+            return 117
+        if c == 107 and self.has_named:
+            # `\k` in a pattern with group names is a reference, never an identity escape (in a
+            # class there is no reference to make)
+            self.fail("Invalid escape")
+        # identity escape (Annex B: any character in a non-u pattern)
+        if uni and not (c in _JS_RE_SYNTAX_CHARS or c == 47):
+            self.fail("Invalid escape")
         self.pos += 1
         return c
+
+    def legacy_octal(self):
+        """Annex B LegacyOctalEscapeSequence at its first digit: one to three octal digits, a
+        third only after a value below 32 (so below 256 in all)."""
+        value = self.src[self.pos] - 48
+        self.pos += 1
+        if 48 <= self.peek() <= 55:
+            value = value * 8 + self.peek() - 48
+            self.pos += 1
+            if value < 32 and 48 <= self.peek() <= 55:
+                value = value * 8 + self.peek() - 48
+                self.pos += 1
+        return value
 
     # -- groups
 
@@ -5067,10 +5082,8 @@ class _JsReParser:
         if nxt in _JS_RE_CLASS_ESCAPES:
             self.pos += 2
             return True, chr(nxt)
-        if nxt == 112 or nxt == 80:
-            if self.unicode:
-                self.property_escape()
-            self.annex_b()
+        if (nxt == 112 or nxt == 80) and self.unicode:
+            self.property_escape()
         return False, self.character_escape(True)
 
     def parse_class(self):
@@ -5098,7 +5111,17 @@ class _JsReParser:
                 if is_class_1 or is_class_2:
                     if self.unicode:
                         self.fail("Invalid character class")
-                    self.annex_b()
+                    # Annex B: a class escape at either end makes the `-` a member of its own.
+                    if is_class_1:
+                        escapes.append(first)
+                    else:
+                        ranges.append((first, first))
+                    ranges.append((45, 45))
+                    if is_class_2:
+                        escapes.append(second)
+                    else:
+                        ranges.append((second, second))
+                    continue
                 if first > second:
                     self.fail("Range out of order in character class")
                 ranges.append((first, second))
@@ -5164,10 +5187,8 @@ class _JsReParser:
                 if nxt in _JS_RE_CLASS_ESCAPES:
                     self.pos += 2
                     atom = _JsReEsc(chr(nxt))
-                elif nxt == 112 or nxt == 80:
-                    if unicode:
-                        self.property_escape()
-                    self.annex_b()
+                elif (nxt == 112 or nxt == 80) and unicode:
+                    self.property_escape()
                 elif nxt == 107 and (unicode or self.has_named):
                     self.pos += 2
                     if self.peek() != 60:
@@ -5187,12 +5208,11 @@ class _JsReParser:
                         self.pos = start
                         if unicode:
                             self.fail("Invalid escape")
-                        self.annex_b()
-                    atom = _JsReBackref(value, None)
-                elif nxt == 48 and 48 <= self.peek(2) <= 57:
-                    if unicode:
-                        self.fail("Invalid decimal escape")
-                    self.annex_b()
+                        # Annex B: not a reference, so a legacy octal escape (`\8` and `\9`
+                        # are identity escapes)
+                        atom = _JsReChar(self.character_escape(False))
+                    else:
+                        atom = _JsReBackref(value, None)
                 else:
                     atom = _JsReChar(self.character_escape(False))
             elif c == 123:
@@ -5200,11 +5220,13 @@ class _JsReParser:
                     self.fail("Nothing to repeat")
                 if unicode:
                     self.fail("Lone quantifier brackets")
-                self.annex_b()
+                self.pos += 1
+                atom = _JsReChar(123)
             elif c == 125 or c == 93:
                 if unicode:
                     self.fail("Lone quantifier brackets")
-                self.annex_b()
+                self.pos += 1
+                atom = _JsReChar(c)
             else:
                 self.pos += 1
                 atom = _JsReChar(c)
@@ -5243,7 +5265,12 @@ class _JsReParser:
             if type(atom) is _JsReLook:
                 if unicode or atom.behind:
                     self.fail("Invalid quantifier")
-                self.annex_b()
+                # Annex B QuantifiableAssertion: a lookahead takes a quantifier. It matches only the
+                # empty string, so V8 drops it at a minimum of 0 and keeps it once otherwise (its
+                # captures stay numbered, and are unset when dropped).
+                if low > 0:
+                    frame.terms.append(atom)
+                continue
             frame.terms.append(
                 _JsReQuant(low, high, greedy, atom, caps_before + 1, self.started + 1)
             )
@@ -5257,9 +5284,9 @@ class _JsReParser:
 
 def _js_regexp_parse(source, flags):
     """DR3: `source` parsed under `flags` (as `_js_regexp_flags` answers them) into a `_JsReRoot`.
-    An invalid pattern raises `_JsRegExpSyntaxError`. Without `u`, a construct only Annex B accepts
-    refuses (until the Annex B grammar lands), and so do the flag `v`, a property escape under `u`,
-    and a pattern nested deeper than 256 groups (DR4)."""
+    An invalid pattern raises `_JsRegExpSyntaxError`. Without `u` the Annex B grammar applies (DR3).
+    The flag `v`, a property escape under `u`, and a pattern nested deeper than 256 groups refuse
+    (DR4)."""
     if "v" in flags:
         raise TypeError("crabpot: the RegExp flag v is outside the subset")
     return _JsReParser(source, flags).parse()

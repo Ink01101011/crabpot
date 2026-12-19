@@ -45,7 +45,7 @@
 {"t": "lookaround", "p": "(?<=a+)b", "s": "aab"},
 {"t": "lookaround", "p": "a(?=b)", "s": "ab"},
 {"t": "lookaround", "p": "a(?!b)", "s": "ab ac"},
-{"t": "lookaround", "p": "(?=a)*b", "s": "ab", "expect": "refused"},
+{"t": "lookaround", "p": "(?=a)*b", "s": "ab"},
 {"t": "lookaround", "p": "(?<=(?<a>\\w){3})f", "s": "abcdef"},
 {"t": "lookaround", "p": "(?<=\\b)a", "s": "a"},
 {"t": "lookaround", "p": "(?<=^|,)\\w+", "s": "a,bc"},
