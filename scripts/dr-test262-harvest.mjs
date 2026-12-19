@@ -150,7 +150,25 @@ const PRELUDE = `(function (rec) {
   for (const sym of [Symbol.match, Symbol.matchAll, Symbol.replace, Symbol.search, Symbol.split]) {
     const orig = REP[sym];
     install(REP, sym, orig, method(orig.name, function (args) {
-      if (depth === 0) outside("Symbol protocol method called directly (" + String(sym) + ")");
+      if (depth === 0) {
+        // DR-T14F1 (I2): re[Symbol.x](s, ...) is the string method s.x(re, ...) on a plain regexp
+        const opName = { [Symbol.match]: "match", [Symbol.matchAll]: "matchAll", [Symbol.replace]: "replace", [Symbol.search]: "search", [Symbol.split]: "split" }[sym];
+        const info = inspect(this);
+        if (typeof info === "string") { outside(info); }
+        else if (!["string", "number", "boolean", "undefined"].includes(typeof args[0]) && args[0] !== null) outside("Symbol." + opName + " with an object, symbol or bigint subject (ToString runs user code or throws)");
+        else if (opName === "replace") {
+          if (args.length === 2 && typeof args[1] === "string") record("replace", this, String(args[0]), { arg: args[1] });
+          else outside(typeof args[1] === "function" ? "Symbol.replace with a function replacer on a test-built regexp" : "Symbol.replace with a non-string replacement or missing argument");
+        } else if (opName === "matchAll") {
+          if (args.length !== 1) outside("Symbol.matchAll with extra arguments");
+          else if (!info.f.includes("g")) outside("Symbol.matchAll on a non-global regexp (the string method refuses it, the Symbol method does not)");
+          else record("matchAll", this, String(args[0]));
+        } else if (opName === "split") {
+          if (args.length === 1) record("split", this, String(args[0]));
+          else outside("split with a limit");
+        } else if (args.length === 1) record(opName, this, String(args[0]));
+        else outside("Symbol protocol method with extra arguments");
+      }
       depth++;
       try { return apply(orig, this, args); } finally { depth--; }
     }, orig.length));

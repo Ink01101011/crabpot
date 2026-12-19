@@ -1,5 +1,6 @@
 {
- "constructions": 5404,
+ "construction_only": 197,
+ "constructions": 5436,
  "corpora": {
   "annexb": {
    "pass": 78
@@ -8,8 +9,8 @@
    "pass": 61
   },
   "fold": {
-   "pass": 256,
-   "refused": 41
+   "pass": 254,
+   "refused": 43
   },
   "fz_annexb": {
    "pass": 2999,
@@ -89,20 +90,20 @@
    "pass": 42
   },
   "modrand": {
-   "pass": 221680,
-   "refused": 121629,
+   "pass": 221648,
+   "refused": 121661,
    "tier-refused": 147
   },
   "new": {
-   "pass": 1780,
+   "pass": 1812,
    "refused": 3624
   },
   "obj": {
    "pass": 44
   },
   "ops": {
-   "pass": 67324,
-   "refused": 2037,
+   "pass": 67393,
+   "refused": 2050,
    "tier-refused": 5
   },
   "ops1414": {
@@ -124,40 +125,47 @@
   }
  },
  "files": 1897,
- "loud_refusal": 633,
+ "loud_refusal": 636,
  "negative_parse": {
   "pass": 172,
   "refused": 20
  },
+ "negative_parse_rejected": 172,
  "node": "v26.13.0",
- "operations": 69366,
+ "operations": 69448,
  "outside_files_by_reason": {
-  "Symbol protocol method called directly (Symbol(Symbol.match))": 49,
-  "Symbol protocol method called directly (Symbol(Symbol.matchAll))": 15,
-  "Symbol protocol method called directly (Symbol(Symbol.replace))": 66,
-  "Symbol protocol method called directly (Symbol(Symbol.search))": 19,
-  "Symbol protocol method called directly (Symbol(Symbol.split))": 40,
+  "RegExp.prototype or RegExp[Symbol.species] was modified": 1,
+  "Symbol.match with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
   "Symbol.match/replace/split/search/matchAll protocol on the regexp": 23,
+  "Symbol.matchAll with an object, symbol or bigint subject (ToString runs user code or throws)": 1,
+  "Symbol.replace with a function replacer on a test-built regexp": 6,
+  "Symbol.replace with a non-string replacement or missing argument": 2,
+  "Symbol.replace with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "Symbol.search with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "Symbol.split with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
   "cross-realm ($262)": 1,
   "exec/test with a non-string or missing argument": 38,
-  "lastIndex holds an object, symbol, bigint or false": 4,
-  "lastIndex not a writable data property": 2,
+  "lastIndex holds an object, symbol, bigint or false": 6,
+  "lastIndex not a writable data property": 8,
   "no regexp operation of the subset in the test (constructor or prototype object checks)": 67,
-  "not a RegExp": 10,
-  "not an object": 10,
+  "not a RegExp": 54,
+  "not an object": 15,
   "property descriptors, name and length of built-in functions": 118,
   "regexp with another prototype (subclass or setPrototypeOf)": 3,
+  "regexp with own properties besides lastIndex": 62,
+  "split with a limit": 4,
   "subclassing or species of RegExp": 5,
   "user objects with custom conversions or accessors": 15
  },
- "outside_subset": 485,
- "pass": 779,
+ "outside_subset": 437,
+ "pass": 455,
+ "pass_files_operations": 67437,
  "refusal_classes": {
-  "crabpot: a RegExp lastIndex that is not a number is outside the subset": 1431,
-  "crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset": 125265,
+  "crabpot: a RegExp lastIndex that is not a number is outside the subset": 1432,
+  "crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset": 125320,
   "crabpot: a RegExp nested deeper than 256 groups is outside the subset": 1,
   "crabpot: a RegExp property escape \\p{...} is outside the subset": 5164,
-  "crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset": 1250,
+  "crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset": 1241,
   "crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset": 243,
   "crabpot: the RegExp flag v is outside the subset": 436
  },

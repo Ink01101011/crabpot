@@ -8,8 +8,8 @@ runtime's answer required to be Node's or a loud refusal. The V8 tier check runs
 - Node: v26.13.0; Python 3.15
 - Driver: `scripts/dr-test262.py` (stages below), harvester `scripts/dr-test262-harvest.mjs`
 - Result: `docs/adlc/dr-test262-summary.json` (counts), `docs/adlc/dr-test262-manifest.jsonl` (one line per test file:
-  status and reason). `tests/dr_test262.rs` reads the summary and runs a selected corpus (`t262_ops.json`,
-  `t262_new.json`, pinned from fresh Node processes) without a checkout.
+  status and reason). `tests/dr_test262.rs` re-derives the summary's counts from the manifest and, with Node 26.13, pins the
+  selected corpus (`t262_ops.json`, `t262_new.json`) afresh and replays it, without a checkout.
 
 ```
 git clone --depth 1 --filter=blob:none --sparse https://github.com/tc39/test262.git $SCRATCH/test262
@@ -26,34 +26,45 @@ A test262 test is a script on top of an assertion harness. Most of it is outside
 context under test262's harness with the regexp entry points wrapped (`exec`, `test`, `match`, `matchAll`, `replace`,
 `replaceAll`, `split`, `search`, the `Symbol.*` methods and the `RegExp` constructor). Every operation on a plain
 regexp (default prototype, only an own writable `lastIndex`, an untouched `RegExp.prototype`, string arguments) is
-recorded as a case. Every other operation is counted under its reason as **outside the subset**, and is never counted as a pass.
+recorded as a case. A direct call of a protocol method, `re[Symbol.replace](s, t)`, is recorded as the string-method
+call it equals, `s.replace(re, t)` (DR-T14F1 I2; likewise `match`, `matchAll` on a global regexp, `search`, and `split` without a
+limit; a primitive subject is converted as the method does). Only what the subset cannot express stays outside: a custom `exec`, a
+subclass, a `split` limit, a function replacer built by the test, an object subject. Every other operation is counted
+under its reason as **outside the subset**, and is never counted as a pass.
 
-The cases (69,366 distinct operations, 5,404 distinct constructions) are then pinned by Node 26.13.0 in fresh processes
+The cases (69,448 distinct operations, 5,436 distinct constructions) are then pinned by Node 26.13.0 in fresh processes
 (`tests/fixtures/dr/pin_ops.mjs`, `pin.mjs`, 300 cases per process) and run through the runtime (`ops_cases.py`,
 `exec_cases.py`: the planned path and the forced engine). The 192 parse-phase `negative` tests go through the
 compiler (`crabpot lit.ts`) as the literal they hold.
 
 A case is a **pass** when the runtime's line is Node's (both paths), a **loud refusal** when the runtime refuses
 (`crabpot: ... is outside the subset`), and a **silent mismatch** when it answers and Node's line differs. A test file's status
-comes from its cases: silent mismatch if any case is one, else loud refusal if any case refused, else pass if it has a
-case, else outside subset.
+comes from its cases: silent mismatch if any case is one, else loud refusal if any case refused, else **pass** if at least one
+*operation* ran and answered as Node, else **construction only** if only `new RegExp(...)` calls ran (no behaviour was compared),
+else outside subset. A negative test the compiler rejects is **negative parse rejected**: a compiler check, not a behaviour pass.
 
 ## Result
 
 | | test files | |
 | --- | ---: | --- |
-| pass | 779 | every operation the test file runs on a plain regexp answers as Node |
-| loud refusal | 633 | at least one operation refuses (a `\p{..}` or `v` pattern, a tier disagreement, a non-number `lastIndex`...) |
-| outside subset | 485 | no operation of the subset in the test (reasons below) |
+| **pass** (at least one operation, all answer as Node) | 455 | 67,437 operations in these files (the run has 69,448 operations in all) |
+| construction only | 197 | `new RegExp(...)` accepted or rejected as Node does; no operation ran, so nothing is compared |
+| negative parse rejected | 172 | a `negative` parse-phase test the compiler rejects as a syntax error: a compile-time check |
+| loud refusal | 636 | at least one operation refuses (a `\p{..}` or `v` pattern, a tier disagreement, a non-number `lastIndex`...) |
+| outside subset | 437 | no operation of the subset in the test (reasons below) |
 | **silent mismatch** | **0** | |
 | tier disagreements the runtime answered | **0** | |
 | tier-disagreement cases the runtime refused | 222 | across all corpora; 5 of them are test262's own |
 
+The earlier "779 pass" counted the 197 construction-only and the 172 negative-parse files as passes; behaviour was compared in 455 files
+(DR-T14F1 I2). Of the 189 files that call a `Symbol.*` method directly, the calls the subset can express now run as the string method
+(these added 45 passing files and 82 operations over the run before); 40 files keep an operation outside for the reasons below.
+
 Negative (parse-phase `SyntaxError`) tests: 192 files are counted in the rows above. 172 are rejected by the compiler as a syntax error
 as Node's parser does, and 20 refuse loudly (a flag `v` or `\p` literal oxc parses and the subset refuses). None compiles.
 
-Refusals (cases, all corpora): `\p{..}`/`\P{..}` 5,164; modifier group that changes `i` (below) 125,265; flag `v` 436;
-non-number `lastIndex` 1,431; `u` class/`\w` after a modifier group 1,250 (DR-T8F1); `u` class and `$` on a surrogate subject 243
+Refusals (cases, all corpora): `\p{..}`/`\P{..}` 5,164; modifier group that changes `i` (below) 125,320; flag `v` 436;
+non-number `lastIndex` 1,432; `u` class/`\w` after a modifier group 1,241 (DR-T8F1); `u` class and `$` on a surrogate subject 243
 (DR-T7F1); nesting over 256 groups 1.
 
 ### Outside the subset, by reason (test files)
@@ -62,14 +73,16 @@ non-number `lastIndex` 1,431; `u` class/`\w` after a modifier group 1,250 (DR-T8
 | ---: | --- |
 | 118 | property descriptors, name and length of built-in functions (`verifyProperty`, `.name`, `.length`) |
 | 67 | no regexp operation of the subset in the test (constructor or prototype object checks) |
-| 189 | a `Symbol.match`/`replace`/`split`/`search`/`matchAll` method called directly on the regexp (49, 66, 40, 19, 15) |
 | 23 | the `Symbol.*` protocol of the regexp is the thing tested (a custom `exec`, a `Symbol.replace` own property) |
+| 17 | a direct `Symbol.*` call the subset cannot express: a function replacer the test builds (6), an object subject (7), a non-string replacement (2), a `Symbol.matchAll` on a non-global regexp is outside too (the string method throws, the Symbol method does not) |
 | 38 | `exec`/`test` with a non-string or missing argument (the subset types the subject as `string`) |
 | 15 | user objects with custom conversions or accessors |
-| 10 + 10 | not a RegExp, not an object (the test passes a plain object where a regexp goes) |
+| 54 + 15 | not a RegExp, not an object (the test passes a plain object where a regexp goes) |
+| 62 | a regexp with own properties besides `lastIndex` |
 | 5 | subclassing or `Symbol.species` of RegExp |
 | 3 | a regexp with another prototype (`setPrototypeOf`) |
-| 4 + 2 | `lastIndex` holds an object, symbol or `false`; `lastIndex` not writable |
+| 6 + 8 | `lastIndex` holds an object, symbol or `false`; `lastIndex` not writable |
+| 4 | `split` with a limit |
 | 1 | cross-realm (`$262.createRealm`) |
 
 The manifest has the reason of each file (`outside_ops` counts what a test did outside the subset beside what it ran inside).
@@ -95,11 +108,20 @@ process ages" of DR-T8F1R Minor 1. Node has no single answer, so the runtime ref
 How the class was found and bounded: 456 of 80,480 random patterns with such a group disagreed, with every feature in play
 (`\b`, classes, quantifiers, captures, lookarounds, alternation, backreferences, `$`, non-ASCII folds) and in every flag set
 (`u`, `iu`, `um`, no `u`), always in a modifier group that changes `i`. Nothing else disagreed: 1.68 million cases with no
-modifier group, 66,620 patterns with modifier groups that leave `i` alone, and 8.3 million cases with groups that change `i` around literal
-characters only (ASCII, non-ASCII, astral, nested, in a top-level sequence, an alternation, or a group that leaves `i` alone).
+modifier group, 66,620 patterns with modifier groups that leave `i` alone, and, for the groups that are still answered (a
+modifier group that changes `i` around a run of literal characters, nothing nested), the earlier generated cases; they are not
+counted again here: the "8.3 million cases" this document first gave included nested groups, which were not safe, and the
+nested share was never separated, so no count of the un-nested ones is claimed beyond the re-run below).
 A group with a class (`[a-z]`, `\w`, `.`) disagreed in 1 pattern of 640,000 (`(?<!a)(?i-ms:[^a]K)a*`/`us` on `kk`), so it stays refused.
-Cost: `(?i:[a-z])`, `(?i:\w)`, `(?-i:a$)` and the like refuse, and Node answers them. `(?i:a)`, `(?i:abc)d`, `x(?i:a(?-i:b)c)` answer.
-Sixteen lines of `engine_fold.json` (15) and `engine_groups.json` (1) that answered before now say `"expect": "refused"`; their Node pins are unchanged.
+**A modifier group nested in a modifier group that changes `i` disagrees** (DR-T14F1 I1; the first rule let it through): `/(?!b)(?i:a(?i:a))/.exec("aA")`
+is `["aA"]` by default and `null` under `--no-regexp-optimization`; `/(?!b)(?-i:a(?-i:a))/i.exec("aA")` is `null` by default and `["aA"]`
+under it; `(?!b)(?i:A(?i:A))` on `"aa"`. They refuse now (`tier_disagree.json` holds the three). The rule was re-run: the
+`gen_tier.py` grid, 190,080 cases in 7 V8 settings: 250 disagree and the runtime refuses all 250, answers none that disagrees; and 160,000
+random nested modifier-group patterns (`gen_tier.py out.json nested 40000 <seed>`, seeds 1-4, over literals `aAbB`, flags `i`, `u`, `iu`, `g`
+and none, lookahead prefixes): 4 disagree, all refused, none answered. These counts bound what was generated; they do not prove
+V8's tiers agree on any other pattern, which is why only a run of bare literal characters is answered.
+Cost: `(?i:[a-z])`, `(?i:\w)`, `(?-i:a$)`, `(?i:a(?-i:b)c)` (a group inside an `i`-changing group) and the like refuse, and Node answers them. `(?i:a)`, `(?i:abc)d` answer.
+Seventeen lines of `engine_fold.json` and one of `engine_groups.json` that answered before now say `"expect": "refused"`; their Node pins are unchanged.
 `tests/dr_test262.rs::v8_tiers_still_disagree_on_those_patterns` fails when V8 mends this, and the refusal (`_js_re_tiers`) can be lifted.
 
 ## Corpora run in the tier check

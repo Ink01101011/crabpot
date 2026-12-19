@@ -370,15 +370,19 @@ def main():
             outside_ops[reason] += n
         if entry["outcome"] == "negative-parse":
             status, reason = neg_status[entry["file"]]
-            status = {"refused": "loud refusal", "mismatch": "silent mismatch"}.get(status, status)
+            # DR-T14F1 (I2): a compiler rejection of a negative test is not a behaviour pass
+            status = {"refused": "loud refusal", "mismatch": "silent mismatch", "pass": "negative parse rejected"}.get(status, status)
         elif "mismatch" in states or "crash" in states:
             status, reason = "silent mismatch", "see mismatches"
         elif "tier-unrefused" in states:
             status, reason = "tier-unrefused", "see tier disagreements"
         elif "refused" in states or "tier-refused" in states:
             status, reason = "loud refusal", ""
-        elif "pass" in states:
+        elif any(verdict[i] == "pass" for i in entry["opIds"]):
             status, reason = "pass", ""
+        elif "pass" in states:
+            # DR-T14F1 (I2): only constructions ran: no in-subset operation, so no behaviour was compared
+            status, reason = "construction only", ""
         else:
             path = os.path.join(args.test262, "test", entry["file"])
             if path not in texts:
@@ -413,10 +417,12 @@ def main():
             json.dump(summary, handle, indent=1, ensure_ascii=True, sort_keys=True)
         compact = {
             "test262": head, "node": node_version, "files": len(files),
-            "pass": file_counts["pass"], "loud_refusal": file_counts["loud refusal"],
+            "pass": file_counts["pass"], "construction_only": file_counts["construction only"],
+            "negative_parse_rejected": file_counts["negative parse rejected"], "loud_refusal": file_counts["loud refusal"],
             "outside_subset": file_counts["outside subset"], "silent_mismatch": len(detail["mismatch"]) + summary["negative_parse"].get("mismatch", 0),
             "tier_refused": counts["tier-refused"], "tier_unrefused": counts["tier-unrefused"],
             "operations": len(ops), "constructions": len(news),
+            "pass_files_operations": sum(m["ops"] for m in manifest if m["status"] == "pass"),
             "negative_parse": summary["negative_parse"],
             "corpora": {k: dict(v) for k, v in per_label.items()},
             "tier_modes": summary["tier_modes"],

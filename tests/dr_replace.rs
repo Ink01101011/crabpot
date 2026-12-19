@@ -43,3 +43,14 @@ fn match_all_helpers_not_modelled_stay_refused() {
     let err = got.expect_err("refused at run time");
     assert!(err.contains("crabpot:"), "{err}");
 }
+
+const ASTRAL_SOURCE: &str = include_str!("fixtures/dr/n01_astral_names.ts");
+const ASTRAL_NODE: &str = include_str!("fixtures/dr/n01_astral_names.node.txt");
+
+#[test]
+fn astral_group_names_answer_as_node() {
+    // DR-T14F1 C1: `$<name>`, `\k<name>`, `groups`, `indices.groups`, a replacer's `groups` and the
+    // duplicate-name check, with names outside the BMP (literal, `\u{...}`, surrogate pair escapes)
+    let got = b3_support::run("dr-n01", &[("src/n01.ts", ASTRAL_SOURCE)], "n01");
+    assert_eq!(got, ASTRAL_NODE);
+}

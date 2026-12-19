@@ -79,7 +79,7 @@ fn selected_constructions_answer_as_node_or_refuse() {
 /// A pattern V8 answers differently in different tiers (or as the process ages) refuses.
 #[test]
 fn tier_disagreements_refuse() {
-    for (name, count) in [("tier_disagree.json", 49), ("tier_aging.json", 11)] {
+    for (name, count) in [("tier_disagree.json", 52), ("tier_aging.json", 11)] {
         for engine in [false, true] {
             let lines = ops_cases(&fixture(name), engine);
             assert_eq!(lines.len(), count, "{name}");
@@ -90,8 +90,8 @@ fn tier_disagreements_refuse() {
     }
 }
 
-/// A modifier group that changes `i` around literal characters stays an answer: V8's tiers agree on
-/// it over 8 million generated cases.
+/// A modifier group that changes `i` around literal characters stays an answer: V8's tiers agreed on
+/// the generated cases without a nested group (docs/adlc/dr-test262.md has the counts).
 #[test]
 fn tier_agreement_answers_as_node() {
     let node: Vec<&str> = include_str!("fixtures/dr/tier_agree.node.jsonl")
@@ -157,24 +157,102 @@ fn v8_tiers_still_disagree_on_those_patterns() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The committed result of the full run: no silent mismatch, and no tier disagreement the runtime
-/// answered.
+/// The committed result of the full run is not trusted as typed: the summary's numbers are re-derived
+/// from the committed per-file manifest, and, where Node 26.13 is present, the selected corpus is
+/// pinned afresh and the runtime replayed against those fresh answers (a pin that drifted, or a
+/// runtime answer that differs from Node's, fails; the case says which). Without Node the replay
+/// part skips; the committed pins are still compared by the two `selected_*` tests.
 #[test]
 fn committed_summary_has_no_silent_mismatch() {
-    let number = |key: &str| -> u64 {
-        let at = SUMMARY
+    const MANIFEST: &str = include_str!("../docs/adlc/dr-test262-manifest.jsonl");
+    let field = |text: &str, key: &str| -> String {
+        let at = text
             .find(&format!("\"{key}\":"))
             .unwrap_or_else(|| panic!("{key}"));
-        SUMMARY[at + key.len() + 3..]
+        text[at + key.len() + 3..]
             .trim_start()
+            .trim_start_matches('"')
             .chars()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>()
-            .parse()
-            .unwrap()
+            .take_while(|c| *c != ',' && *c != '}' && *c != '"')
+            .collect()
     };
+    // a top-level key of the summary sits one space in (`indent=1`); the nested ones sit deeper
+    let number = |key: &str| -> u64 {
+        let at = SUMMARY
+            .find(&format!("\n \"{key}\":"))
+            .unwrap_or_else(|| panic!("{key}"));
+        field(&SUMMARY[at + 1..], key).trim().parse().unwrap()
+    };
+    let mut by_status = std::collections::BTreeMap::<String, u64>::new();
+    let mut pass_ops = 0u64;
+    for row in MANIFEST.lines() {
+        let status = {
+            let at = row
+                .find("\"status\": \"")
+                .map_or_else(|| row.find("\"status\":\"").unwrap() + 10, |at| at + 11);
+            row[at..].split('"').next().unwrap().to_string()
+        };
+        if status == "pass" {
+            pass_ops += field(row, "ops").trim().parse::<u64>().unwrap();
+        }
+        *by_status.entry(status).or_default() += 1;
+    }
+    let count = |status: &str| by_status.get(status).copied().unwrap_or(0);
+    assert_eq!(MANIFEST.lines().count() as u64, number("files"));
+    assert_eq!(count("pass"), number("pass"));
+    assert_eq!(count("construction only"), number("construction_only"));
+    assert_eq!(
+        count("negative parse rejected"),
+        number("negative_parse_rejected")
+    );
+    assert_eq!(count("loud refusal"), number("loud_refusal"));
+    assert_eq!(count("outside subset"), number("outside_subset"));
+    assert_eq!(pass_ops, number("pass_files_operations"));
+    assert_eq!(count("silent mismatch"), 0);
+    assert_eq!(count("tier-unrefused"), 0);
     assert_eq!(number("silent_mismatch"), 0);
     assert_eq!(number("tier_unrefused"), 0);
     assert!(number("tier_refused") > 0);
     assert_eq!(number("files"), 1897);
+
+    let version = Command::new("node").arg("--version").output();
+    let Ok(version) = version else { return };
+    if !String::from_utf8_lossy(&version.stdout).starts_with("v26.13") {
+        return;
+    }
+    // pin the selected corpora again, in fresh Node processes, next to a copy of each
+    let dir = std::env::temp_dir().join(format!("crabpot-dr-replay-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, script, committed) in [
+        ("t262_ops.json", "pin_ops.mjs", OPS_NODE),
+        ("t262_new.json", "pin.mjs", NEW_NODE),
+    ] {
+        let copy = dir.join(name);
+        std::fs::copy(fixture(name), &copy).unwrap();
+        let out = Command::new("node")
+            .args(["--no-warnings", &fixture(script), copy.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let fresh =
+            std::fs::read_to_string(dir.join(name.replace(".json", ".node.jsonl"))).unwrap();
+        assert_eq!(
+            fresh, committed,
+            "{name}: Node's answers drifted from the committed pins"
+        );
+        let corpus = std::fs::read_to_string(&copy).unwrap();
+        let cases = case_lines(&corpus);
+        let fresh: Vec<&str> = fresh.lines().collect();
+        let python = if script == "pin.mjs" {
+            exec_cases(copy.to_str().unwrap())
+        } else {
+            ops_cases(copy.to_str().unwrap(), false)
+        };
+        check(&format!("replay {name}"), &cases, &fresh, &python);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -2451,7 +2451,9 @@ def _js_expand_replacement(parts, units, start, end, caps, groups):
             elif kind == "'":
                 out.append(units[end:])
             else:
-                value = groups.get(part[1]) if groups is not None else None
+                # the template is a string of code units, the group names are code points: a name
+                # outside the BMP is a surrogate pair in the template (DR-T14F1 C1)
+                value = groups.get(_js_from_units(part[1])) if groups is not None else None
                 if value is not None:
                     out.append(value)
     return "".join(out)
@@ -7013,16 +7015,13 @@ def _js_re_stale(node, state, icase):
 
 
 def _js_re_plain_literal(body):
-    """Whether a modifier group's body is a run of literal characters, each one a character or
-    another modifier group with such a body (none quantified, no class, escape class, dot,
-    assertion, group, lookaround or back reference)."""
+    """Whether a modifier group's body is a run of literal characters (none quantified, and no
+    class, escape class, dot, assertion, group, nested modifier group, lookaround or back
+    reference). A nested modifier group is not accepted: V8's tiers disagree on it (DR-T14F1 I1)."""
     if not isinstance(body, _JsReDisj) or len(body.alts) != 1:
         return False
     for term in body.alts[0].terms:
-        if isinstance(term, _JsReMods):
-            if not _js_re_plain_literal(term.body):
-                return False
-        elif not isinstance(term, _JsReChar):
+        if not isinstance(term, _JsReChar):
             return False
     return True
 
@@ -7036,8 +7035,8 @@ def _js_re_tiers(node, icase, shelter):
     pattern's size and age, so Node has no single answer. Nothing else disagreed over several
     million generated cases in 7 tier settings (patterns without a modifier group, and modifier
     groups that leave i alone), and a modifier group that changes i around literal characters
-    only, unquantified, outside a capture, a lookaround and a quantified group, did not either
-    (8 million cases). Any other modifier group that changes i refuses at construction."""
+    only (no nested group), unquantified, outside a capture, a lookaround and a quantified group, did not either
+    (docs/adlc/dr-test262.md has the counts and what they do not show). Any other modifier group that changes i refuses at construction."""
     if isinstance(node, _JsReDisj):
         for alt in node.alts:
             _js_re_tiers(alt, icase, shelter)

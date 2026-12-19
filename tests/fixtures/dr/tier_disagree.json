@@ -47,5 +47,8 @@
 {"p": "a*(?ims:(a)|b)", "f": "m", "s": "AaA", "ops": ["exec"]},
 {"p": "(a)|b(?ims:a*(?s:\\k<x>(?ims:(?<x>.))(?i-m:(?<!a))))a[\\w](.)", "f": "us", "s": "Aa", "ops": ["exec"]},
 {"p": "\u00c9*?(?i-m:\u017f+[aA]*k*)A*", "f": "gu", "s": "s\u017f", "ops": ["exec"]},
-{"p": ".(?-ims:\\S\\w(?:(?<!a)(?<!a)|\\s))", "f": "ius", "s": "aaA", "ops": ["exec"]}
+{"p": ".(?-ims:\\S\\w(?:(?<!a)(?<!a)|\\s))", "f": "ius", "s": "aaA", "ops": ["exec"]},
+{"p": "(?!b)(?i:a(?i:a))", "f": "", "s": "aA", "ops": ["exec"]},
+{"p": "(?!b)(?-i:a(?-i:a))", "f": "i", "s": "aA", "ops": ["exec"]},
+{"p": "(?!b)(?i:A(?i:A))", "f": "", "s": "aa", "ops": ["exec"]}
 ]
