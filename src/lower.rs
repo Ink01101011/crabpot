@@ -12549,10 +12549,8 @@ impl<'s> Lowerer<'s> {
         if group_depth(source) > 256 {
             return self.refuse(r.span, "regex nesting deeper than 256 groups");
         }
-        // DR-T12F1 (M4): oxc accepts `\c` before a non-letter under `u`, which Node rejects.
-        if flags.contains(RegExpFlags::U) && has_bad_control_escape(source) {
-            return self.refuse(r.span, "regex syntax error: Invalid Unicode escape (\\c)");
-        }
+        // `\c` before a non-letter under `u` is not refused here: `regex_literal_diagnostics`
+        // (src/lib.rs) reports it as a syntax error before the literal is lowered.
         let text: String = [
             (RegExpFlags::D, 'd'),
             (RegExpFlags::G, 'g'),

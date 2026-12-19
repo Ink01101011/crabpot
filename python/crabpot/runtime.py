@@ -1442,8 +1442,8 @@ _JS_STR_WIDTH: _Final = _js_str_width()
 
 
 def _js_m_test(receiver, text):
-    """`re.test(s)`: the pattern (astral literals already split by crabpot) runs over code units, so
-    `.` and a class match one UTF-16 code unit, never a whole astral character."""
+    """`re.test(s)`: `_js_regexp_test` (the engine, or its fast path) over the subject's UTF-16 code
+    units, so `.` and a class match one code unit, never a whole astral character."""
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_test(receiver, text)
     raise _js_outside("test", receiver)

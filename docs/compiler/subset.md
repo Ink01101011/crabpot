@@ -315,8 +315,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `s.includes(x)`, `a.includes(x)` | `_js_m_includes` | substring (J86: by UTF-16 unit); array membership by SameValueZero |
 | `s.startsWith(p)` | `_js_m_startsWith` | J86: by UTF-16 unit |
 | `s.split(sep)` (string separator) | `_js_m_split` | J86: by UTF-16 unit, so `""` splits into code units |
-| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. A limit (a second argument) is refused at compile time(ADLC DR, #48: on a `_JsRegExp`, without `y` it is V8's plain search while the regex's own `lastIndex` is an integer in 0..2^31-1 and the sticky splitter otherwise; *Dynamic RegExp* below) |
-| `re.test(s)` | `_js_m_test` | `re.search` on `String(s)` with each astral character split into its surrogates, so the pattern sees UTF-16 code units |
+| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. A limit (a second argument) is refused at compile time (ADLC DR, #48: on a `_JsRegExp`, without `y` it is V8's plain search while the regex's own `lastIndex` is an integer in 0..2^31-1 and the sticky splitter otherwise; *Dynamic RegExp* below) |
+| `re.test(s)` | `_js_m_test` | `_js_regexp_test` on a `_JsRegExp` (ADLC DR, #48: the engine, or the fast path where one applies; `lastIndex` as ECMA-262 `RegExpBuiltinExec` reads and writes it) over `String(s)` as UTF-16 code units, each astral character two units |
 
 A method above called on a receiver of the wrong runtime type raises
 `TypeError("crabpot: .<method>() on <type> is outside the subset")` instead of guessing.
@@ -1729,7 +1729,7 @@ pins it. The fast path and the engine are tested against each other on the same 
 - **Modifier groups.** `(?m:` `(?s:` `(?-m:` `(?-s:` switch those flags for their body. A modifier group that changes
   `i` (`(?i:` while `i` is off, `(?-i:` while it is on) is refused at construction (see the list below) unless its body
   is only bare literal characters (no nested group, not even a modifier group of the same kind), it is unquantified,
-  and it is not inside a capture group, a lookaround or a quantified group: `(?i:a)` and `(?-i:abc)d` answer;
+  and it is not inside a capture group, a lookaround or a quantified group: `(?i:a)` and `/(?-i:abc)d/i` answer;
   `(?i:[a-z])`, `(?i:\w)`, `(?i:a+)`, `(?i:\b)` and `(?i:a(?-i:b)c)` refuse. The reason is that V8 answers these
   differently per regexp tier (interpreter, optimized and unoptimized code) and as the process ages, for example
   `/(?i:\b)(.)\1/u.exec("aA")` is `null` by default and `["aA","a"]` unoptimized, so Node has no single answer; 250 of
@@ -1786,7 +1786,7 @@ pins it. The fast path and the engine are tested against each other on the same 
   `/^a*$/s` on 1,000,000 `a` answers. Nothing recurses with the subject's length.
 - There is no time limit. A catastrophic pattern runs 25–45 times slower than in Node (`(a*)*b` on 20 `a` 3.2 s, Node
   0.13 s; `(a|aa)+$` 45 times) and is not capped; it answers, it does not refuse.
-- `crabpot::RUNTIME` is at most 450,000 bytes (measured 442,359); the shipped form is at most 305,000 bytes
+- `crabpot::RUNTIME` is at most 450,000 bytes (measured 442,404); the shipped form is at most 305,000 bytes
   (measured 300,307).
 
 ### Verification
@@ -1803,9 +1803,9 @@ Compile time (the compiler's line is `<file>:<line>:<col>: unsupported <construc
 | Construct | Refusal |
 |---|---|
 | a regex literal with the flag `v` | `unsupported regex flag v` |
-| `\p{...}` or `\P{...}` in a `u` literal, valid or not | `unsupported regex property escape \p` |
+| `\p{...}` or `\P{...}` in a `u` literal, naming a property oxc accepts (a name oxc rejects is a syntax error, below) | `unsupported regex property escape \p` |
 | a literal nested deeper than 256 groups | `unsupported regex nesting deeper than 256 groups` |
-| `\c` before a non-letter in a `u` literal (Node: SyntaxError) | `unsupported regex syntax error: Invalid Unicode escape (\c)` |
+| `\c` before a non-letter in a `u` literal (Node: SyntaxError) | not an `unsupported` line but a compile-time `syntax error: <message>`: `/[\c_]/u` gives `syntax error: Invalid Unicode escape`; `/\c1/u`, `/\c/u` and `/a\|\c1/u` give `syntax error: Invalid regular expression: Could not parse the entire pattern`; `/(\c1)/u` gives `syntax error: Invalid regular expression: Unterminated capturing group` |
 | `new RegExp(...x)` | `unsupported new RegExp with a spread argument` |
 | `new RegExp(a, b, c)` | `unsupported new RegExp with more than two arguments` |
 | `RegExp(p)` without `new` | `unsupported global RegExp: RegExp` |
