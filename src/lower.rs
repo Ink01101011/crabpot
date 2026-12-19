@@ -1159,6 +1159,9 @@ pub struct Lowerer<'s> {
     /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
     /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated.
     regex_programs: Vec<(String, String)>,
+    /// ADLC DR (#48, DR20.4a): each function value and class lowered to a `def` or `class`, as the
+    /// sidecar of function source texts (`fnsrc.rs`) identifies it in the final module text.
+    pub fn_sources: Vec<crate::fnsrc::FnRecord>,
     /// Module-level source name -> Python name.
     globals: HashMap<String, String>,
     /// J87-3: source names of the Error classes visible here (an adapter `ErrorClass`, or a class
@@ -1633,6 +1636,7 @@ impl<'s> Lowerer<'s> {
             comments: Vec::new(),
             refusals: Vec::new(),
             regex_programs: Vec::new(),
+            fn_sources: Vec::new(),
             globals: HashMap::new(),
             error_classes: HashSet::new(),
             adapter_fns: HashSet::new(),
@@ -3099,6 +3103,7 @@ impl<'s> Lowerer<'s> {
             name: src.to_string(),
             typed,
         };
+        self.note_fn_source(&sig.py, &source, true);
         if !sig.typed() {
             self.typed = false;
             let def_at = out.len();
@@ -3172,6 +3177,21 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.typed = false;
+    }
+
+    /// ADLC DR (#48, DR20.4a): a module-level function value (a declaration or a function-valued
+    /// `const`) the sidecar may give the source text of. Its Python name is its qualname.
+    fn note_fn_source(&mut self, py: &str, source: &FnSource<'_, '_>, module_level: bool) {
+        let (span, kind) = match source {
+            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function),
+            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: py.to_string(),
+            span,
+            kind,
+            module_level,
+        });
     }
 
     fn function_body(
@@ -13347,6 +13367,12 @@ impl<'s> Lowerer<'s> {
         // `_JsObject` or an Error, is one, and `_js_object_get` reads its `__dict__`); the three
         // reflective lists are class attributes, so they say so.
         out.push("@_mypyc_attr(native_class=False)".to_string());
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: c.span,
+            kind: crate::fnsrc::FnKind::Class,
+            module_level: self.scopes.is_empty() && saved.is_none(),
+        });
         out.push(format!("class {name}({base}):"));
         out.push(format!(
             "    _js_name: _ClassVar[str] = {}",
@@ -13922,6 +13948,12 @@ impl<'s> Lowerer<'s> {
             params: &a.params,
             body,
         };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.to_string(),
+            span: a.span,
+            kind: crate::fnsrc::FnKind::Arrow,
+            module_level: false,
+        });
         self.nested_def_closure(name, &closure, indent, out, loose)
     }
 

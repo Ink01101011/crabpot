@@ -5,6 +5,7 @@
 
 pub mod adapters;
 pub mod cli;
+pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
@@ -161,6 +162,12 @@ pub struct Compiled {
     /// in the package layout `a/b/name.py` / `a/b/__init__.py`.
     pub file: String,
     pub code: String,
+    /// ADLC DR (#48, DR20.3): the sidecar of function source texts (JSON), when at least one
+    /// function or class of the module has a text the runtime can answer `String(f)` with.
+    pub sidecar: Option<String>,
+    /// The sidecar's file, relative to the output directory, beside `file`:
+    /// `<stem>.crabpot-src.json`.
+    pub sidecar_file: String,
 }
 
 /// ADLC B3 (#27): where a module lands in the package layout.
@@ -1030,7 +1037,7 @@ pub fn compile_modules(
     }
 
     let mut out = Vec::new();
-    for ((((display_path, source), _), stem), (mut lowerer, body, rounds)) in
+    for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
     {
         if rounds >= MAX_ROUNDS && lowerer.next_assume() != *lowerer.assumed() {
@@ -1058,11 +1065,17 @@ pub fn compile_modules(
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
         let code = emit(source, display_path, options, depth, &lowerer, &body);
+        let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
+        let digest = Sha256::digest(source.as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let sidecar = fnsrc::sidecar(source, program, &lowerer.fn_sources, &code, &hex);
         out.push(Compiled {
             path: display_path.to_string(),
-            file: layout.map_or_else(|| format!("{stem}.py"), Layout::file),
+            sidecar_file: fnsrc::sidecar_file(&file),
+            file,
             py_module: stem,
             code,
+            sidecar,
         });
     }
     if !errors.is_empty() {
