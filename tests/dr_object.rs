@@ -88,9 +88,9 @@ except TypeError as error:
 fn engine_takes_what_fast_leaves() {
     // T6: a pattern outside the fast path is compiled for the engine at construction (no refusal
     // any more); an invalid one still throws its SyntaxError first; what the engine does not do
-    // yet (lookaround, until T7) is still a loud refusal.
+    // yet (the flag `d`, until T10) is still a loud refusal.
     let out = rt(r#"
-for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=a)", "s")]:
+for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=a)", "s"), ("a", "d")]:
     try:
         r = rt._js_regexp_new(p, f)
         print("ok", r.program.fast is None, r.program.engine is not None)
@@ -101,7 +101,7 @@ for p, f in [("a", "y"), ("", "gu"), ("a*", "u"), ("(", "y"), ("a", "gg"), ("(?=
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let want = "ok True True\nok True True\nok True True\nSyntaxError Unterminated group\n\
-                SyntaxError Invalid flags\ncrabpot: a RegExp lookaround is outside the subset\n";
+                SyntaxError Invalid flags\nok True True\ncrabpot: the RegExp flag d is outside the subset\n";
     assert_eq!(out, want);
 }
 

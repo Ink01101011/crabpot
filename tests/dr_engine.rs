@@ -11,6 +11,12 @@ const CORPUS_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/dr/engine_core.json"
 );
+const GROUPS: &str = include_str!("fixtures/dr/engine_groups.json");
+const GROUPS_NODE: &str = include_str!("fixtures/dr/engine_groups.node.jsonl");
+const GROUPS_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/dr/engine_groups.json"
+);
 const OBJECT_CORPUS: &str = include_str!("fixtures/dr/object_cases.json");
 const OBJECT_NODE: &str = include_str!("fixtures/dr/object_cases.node.jsonl");
 const OBJECT_PATH: &str = concat!(
@@ -22,10 +28,14 @@ const OBJECT_PATH: &str = concat!(
 /// answers how many lines were compared. A case marked `expect: refused` must refuse on the
 /// runtime's own plan and on the forced engine.
 fn check(tag: &str) -> usize {
-    let cases = case_lines(CORPUS);
-    let node: Vec<&str> = NODE.lines().collect();
-    let planned = exec_cases(CORPUS_PATH);
-    let forced = exec_cases_engine(CORPUS_PATH);
+    check_in(CORPUS, NODE, CORPUS_PATH, tag)
+}
+
+fn check_in(corpus: &str, pinned: &str, path: &str, tag: &str) -> usize {
+    let cases = case_lines(corpus);
+    let node: Vec<&str> = pinned.lines().collect();
+    let planned = exec_cases(path);
+    let forced = exec_cases_engine(path);
     let total: usize = cases.iter().map(|case| lines_of(case)).sum();
     assert_eq!(total, node.len(), "corpus and pinned lines differ in count");
     assert_eq!(total, planned.len(), "corpus and runtime lines differ");
@@ -123,42 +133,42 @@ print("small ok")
 
 #[test]
 fn not_yet_refuses() {
-    // Until T7 (lookaround, backreferences, modifiers), T8 (`i`) and T10 (`d`) these refuse loudly at
-    // construction; `\B` that matches nothing consumed under `u` on a surrogate refuses at run time (V8
-    // tries a position inside a pair there, the spec does not).
+    // Until T8 (`i`) and T10 (`d`) these refuse loudly at construction. A `u` pattern with a bracket
+    // class that can match an astral character and a `$` refuses at run time on a subject that holds a
+    // surrogate (V8 starts such a search too late there); the same pattern answers on another subject.
     let out = rt(r#"
-cases = [("(?=a)", "s"), ("(?<!a)b", "s"), ("(a)\\1", ""), ("(?<n>a)\\k<n>", ""), ("(?i:a)", ""),
-         ("\u00e9", "i"), ("a", "d"), ("a", "di"), ("[a-z]*\\B", "u")]
+cases = [("(?i:a)", ""), ("(?i:a)b", "s"), ("(?-i:a)", "i"), ("(a)\\1", "i"), ("\u00e9", "i"), ("a", "d"), ("a", "di")]
 for p, f in cases:
     try:
         r = rt._js_regexp_new(p, f)
-        try:
-            rt._js_regexp_exec(r, "abc")
-            print("answers", p, f)
-        except TypeError as error:
-            print("run", str(error).startswith("crabpot:"))
+        print("answers", p, f)
     except TypeError as error:
         print("new", str(error))
-r = rt._js_regexp_new("[a-z]*\\B", "u")
-rt._js_regexp_exec(r, "ab")
-try:
-    rt._js_regexp_exec(r, "a\U0001F600")
-    print("answers")
-except TypeError as error:
-    print("run", str(error).startswith("crabpot:"))
+for p, f in [("[^a]$", "u"), ("[^a]$", "gu"), ("[^a]$", "mu"), ("(?:[^a]|b)$", "u"), ("\\S$", "u"), ("[^a]+$", "u"), ("x*[^a]$", "u")]:
+    r = rt._js_regexp_new(p, f)
+    rt._js_regexp_exec(r, "ab")
+    try:
+        rt._js_regexp_exec(r, "a\U0001F600")
+        print("answers", p, f)
+    except TypeError as error:
+        print("run", p, f, str(error).startswith("crabpot:"))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let want = "\
-new crabpot: a RegExp lookaround is outside the subset
-new crabpot: a RegExp lookaround is outside the subset
-new crabpot: a RegExp backreference is outside the subset
-new crabpot: a RegExp backreference is outside the subset
-new crabpot: a RegExp modifier group is outside the subset
+new crabpot: a RegExp modifier group that turns the flag i on is outside the subset
+new crabpot: a RegExp modifier group that turns the flag i on is outside the subset
+new crabpot: the RegExp flag i on this pattern is outside the subset
+new crabpot: the RegExp flag i on this pattern is outside the subset
 new crabpot: the RegExp flag i on this pattern is outside the subset
 new crabpot: the RegExp flag d is outside the subset
 new crabpot: the RegExp flag d is outside the subset
-answers [a-z]*\\B u
-run True
+run [^a]$ u True
+answers [^a]$ gu
+answers [^a]$ mu
+run (?:[^a]|b)$ u True
+answers \\S$ u
+answers [^a]+$ u
+answers x*[^a]$ u
 ";
     assert_eq!(out, want);
 }
@@ -184,4 +194,79 @@ print(rt._js_re_run(prog, "ab", 0, False, False))
         out,
         "(1, 7, False) (0,) True\n[7, 8, 7, 0]\n[0, 4] None\n[0, 2, -1, -1]\n"
     );
+}
+
+#[test]
+fn backreferences() {
+    // DR5.4: by number and by name; a forward, non-participating or enclosing reference matches
+    // empty; a lookbehind compares leftwards. The `i` cases wait for T8 and refuse.
+    assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "backreferences") >= 20);
+}
+
+#[test]
+fn lookaround() {
+    // DR5.5: atomic lookahead and lookbehind, captures kept by a positive one, dropped by a negative
+    // one, a lookbehind that matches leftwards (rightmost-first captures).
+    assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "lookaround") >= 38);
+}
+
+#[test]
+fn modifiers() {
+    // DR5.6: `(?ims-ims:...)` switches `m` and `s` for its body; turning `i` on waits for T8.
+    assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "modifiers") >= 18);
+}
+
+#[test]
+fn named_groups() {
+    // DR5.8: `\k<name>`, a duplicate name takes the group that took part.
+    assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "named_groups") >= 13);
+}
+
+#[test]
+fn surrogate_positions() {
+    // The controller's V8 item: under `u` V8 tries every code unit, a position inside a pair
+    // included, and a lastIndex inside a pair is tried at the pair's start first; there no character
+    // starts or ends and a backreference fails, but a zero-width construct can match. The two
+    // `[^a]$` cases are V8's late search start, refused.
+    assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "surrogates") >= 24);
+}
+
+#[test]
+fn groups_object() {
+    // `groups` is the subset's plain object: its keys in source order (first appearance of a
+    // duplicate name), each value a string or `undefined`, a missing name reads `undefined`.
+    let out = rt(r#"
+r = rt._js_regexp_new("(?<b>x)|(?<a>y)|(?<b>z)", "")
+m = rt._js_regexp_exec(r, "y")
+g = m.groups
+print(type(g) is dict, rt._js_object_keys(g), rt._js_get(g, "a"), rt._js_get(g, "b") is rt._JS_UNDEFINED)
+print(rt._js_get(g, "nope") is rt._JS_UNDEFINED, rt._js_get(m, "groups") is g, rt._js_in("a", g), rt._js_in("nope", g))
+print(rt._js_json_stringify(g), rt._js_object_entries(g))
+m = rt._js_regexp_exec(rt._js_regexp_new("a", ""), "a")
+print(rt._js_get(m, "groups") is rt._JS_UNDEFINED)
+print(rt._js_object_keys(rt._js_regexp_exec(rt._js_regexp_new("(?<z>.)(?<y>.)(?<x>.)", ""), "abc").groups))
+"#)
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert_eq!(
+        out,
+        "True ['b', 'a'] y True\nTrue True True False\n{\"a\":\"y\"} [['b', undefined], ['a', 'y']]\nTrue\n['z', 'y', 'x']\n"
+    );
+}
+
+#[test]
+fn lookaround_nests_not_subject() {
+    // DR16: a lookaround is one nested run of the VM per nesting of the pattern, never per subject
+    // character: a million characters under a recursion limit of 200.
+    let out = rt(r#"
+import sys
+sys.setrecursionlimit(200)
+r = rt._js_regexp_new("b(?<=^a*b)(?=a*$)", "s")
+m = rt._js_regexp_exec(r, "a" * 300_000 + "b" + "a" * 300_000)
+print(m.index, len(m[0]))
+r = rt._js_regexp_new("^(?=(a+))\\1$", "s")
+m = rt._js_regexp_exec(r, "a" * 200_000)
+print(m.index, len(m[0]))
+"#)
+    .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert_eq!(out, "300000 1\n0 200000\n");
 }

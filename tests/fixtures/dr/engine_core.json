@@ -8,7 +8,7 @@
 {"t": "repeat_matcher", "p": "(z)((a+)?(b+)?(c))*", "s": "zaacbbbcac"},
 {"t": "repeat_matcher", "p": "(a*)*", "s": "b"},
 {"t": "repeat_matcher", "p": "(a*)+", "s": "b"},
-{"t": "repeat_matcher", "p": "(a*)b\\1+", "s": "baaaac", "expect": "refused"},
+{"t": "repeat_matcher", "p": "(a*)b\\1+", "s": "baaaac"},
 {"t": "repeat_matcher", "p": "(?:(a)|b)*", "s": "ab"},
 {"t": "repeat_matcher", "p": "x*", "f": "g", "seq": ["abxd", "abxd", "abxd", "abxd"]},
 {"t": "repeat_matcher", "p": "a+?", "s": "aaa"},

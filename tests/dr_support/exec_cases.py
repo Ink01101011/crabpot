@@ -41,7 +41,12 @@ def answer(r, op, subject):
     m = rt._js_m_exec(r, subject)
     if m is None:
         return {"m": None, "li": r.last_index}
-    groups = undefined_to_none(m.groups)
+    groups = m.groups
+    if groups is rt._JS_UNDEFINED:
+        groups = None
+    else:
+        # read the way compiled code reads an object: its keys, then each value
+        groups = {key: undefined_to_none(rt._js_get(groups, key)) for key in rt._js_object_keys(groups)}
     return {
         "m": [undefined_to_none(item) for item in m],
         "index": m.index,

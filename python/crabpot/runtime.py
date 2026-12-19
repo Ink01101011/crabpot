@@ -2382,7 +2382,8 @@ def _js_regexp_match(r, units):
         r.last_index = 0
         return None
     if (
-        "u" in flags
+        program.engine is None
+        and "u" in flags
         and 0 < start < size
         and _JS_TRAIL_MIN <= units[start] <= _JS_TRAIL_MAX
         and _JS_LEAD_MIN <= units[start - 1] <= _JS_LEAD_MAX
@@ -5786,7 +5787,16 @@ def _js_regexp_fast_plan(source, flags, ast):
 #   6 CLOSE k slot              7 ASSERT which         8 REPEAT1 kind arg min max greedy step
 #   9 INIT cnt                  10 LOOP cnt min max greedy exit_pc
 #   11 ITER cnt start cap_lo cap_hi                     12 ENDITER cnt start min loop_pc
-# Atom kinds: 0 unit, 1 astral pair (u), 2 lone lead surrogate (u), 3 set, 4 dot, 5 any, 6 none.
+#   13 LOOK negate after_pc (the body follows, to the 14)   14 LOOKEND
+#   15 CHARB unit, 16 ATOMB kind arg (leftwards, in a lookbehind)
+#   18 CLOSEB k slot (a group closed leftwards)            19 BACKREF indices backward
+# A lookaround body is an atomic nested run of the VM (`_js_re_vm` calls itself, one level per
+# nesting of the pattern); a lookbehind body is compiled leftwards: its terms in reverse order,
+# every atom read backwards. A search under `u` tries every code unit, as V8 does, so a position
+# inside a surrogate pair is tried: no character starts there (forward atoms fail) and none ends
+# there (backward atoms fail), but a zero-width construct there can succeed.
+# Atom kinds: 0 unit, 1 astral pair (u), 2 lone lead surrogate (u), 3 set, 4 dot, 5 any, 6 none,
+# 7 lone trail surrogate (u).
 # Stack entries (lists): [0, pc, pos, ulen] a branch; [1, pc, lo, ulen, hi, step] a greedy single
 # character repeat that can still give back down to `lo`; [2, pc, pos, ulen, kind, arg, left] a lazy
 # one that can still take `left` more (-1: no bound).
@@ -5885,12 +5895,20 @@ def _js_re_step(kind, arg, data, pos, n, unicode):
         return -1
     if kind == 6:
         return -1
+    if kind == 7:
+        if c == arg and not (pos > 0 and 0xD800 <= data[pos - 1] <= 0xDBFF):
+            return pos + 1
+        return -1
     w = 1
-    if unicode and 0xD800 <= c <= 0xDBFF and pos + 1 < n:
-        d = data[pos + 1]
-        if 0xDC00 <= d <= 0xDFFF:
-            c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)
-            w = 2
+    if unicode:
+        if 0xD800 <= c <= 0xDBFF:
+            if pos + 1 < n:
+                d = data[pos + 1]
+                if 0xDC00 <= d <= 0xDFFF:
+                    c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)
+                    w = 2
+        elif 0xDC00 <= c <= 0xDFFF and pos > 0 and 0xD800 <= data[pos - 1] <= 0xDBFF:
+            return -1  # inside a pair: V8 tries such a position, and no character starts there
     if kind == 5:
         return pos + w
     if kind == 4:
@@ -5902,13 +5920,62 @@ def _js_re_step(kind, arg, data, pos, n, unicode):
     return -1
 
 
+def _js_re_step_back(kind, arg, data, pos, n, unicode):
+    """One single-character atom ending at `pos` (a lookbehind reads leftwards): the position
+    before it, or -1."""
+    if pos <= 0:
+        return -1
+    c = data[pos - 1]
+    if kind == 0:
+        return pos - 1 if c == arg else -1
+    if kind == 1:
+        if c == arg[1] and pos >= 2 and data[pos - 2] == arg[0]:
+            return pos - 2
+        return -1
+    if kind == 2:
+        if c == arg and not (pos < n and 0xDC00 <= data[pos] <= 0xDFFF):
+            return pos - 1
+        return -1
+    if kind == 6:
+        return -1
+    if kind == 7:
+        if c == arg and not (pos >= 2 and 0xD800 <= data[pos - 2] <= 0xDBFF):
+            return pos - 1
+        return -1
+    w = 1
+    if unicode:
+        if 0xDC00 <= c <= 0xDFFF:
+            if pos >= 2:
+                d = data[pos - 2]
+                if 0xD800 <= d <= 0xDBFF:
+                    c = 0x10000 + ((d - 0xD800) << 10) + (c - 0xDC00)
+                    w = 2
+        elif 0xD800 <= c <= 0xDBFF and pos < n and 0xDC00 <= data[pos] <= 0xDFFF:
+            return -1  # inside a pair
+    if kind == 5:
+        return pos - w
+    if kind == 4:
+        if c == 10 or c == 13 or c == 0x2028 or c == 0x2029:
+            return -1
+        return pos - w
+    if _js_re_set_has(arg, c):
+        return pos - w
+    return -1
+
+
 class _JsReCompiler:
     """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
 
-    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "boundary")
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth")
 
-    def __init__(self, ncaps, unicode, multiline, dotall):
-        self.boundary = False
+    def __init__(self, ncaps, unicode, multiline, dotall, names):
+        self.back = False
+        self.names = names
+        self.open = []
+        self.end = False
+        self.astral = False
+        self.unbounded = False
+        self.depth = 0
         self.code = [None]
         self.capbase = 2 * (ncaps + 1)
         self.nmem = self.capbase + ncaps
@@ -5931,6 +5998,8 @@ class _JsReCompiler:
                 return (1, (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF)))
             if self.unicode and 0xD800 <= cp <= 0xDBFF:
                 return (2, cp)
+            if self.unicode and 0xDC00 <= cp <= 0xDFFF:
+                return (7, cp)
             return (0, cp)
         if isinstance(node, _JsReDot):
             return (5 if self.dotall else 4, None)
@@ -5939,6 +6008,12 @@ class _JsReCompiler:
         if isinstance(node, _JsReClass):
             if not node.ranges and not node.escapes:
                 return (5, None) if node.negated else (6, None)
+            if self.unicode and (
+                node.negated
+                or any(hi > 0xFFFF for _lo, hi in node.ranges)
+                or any(kind in ("D", "W", "S") for kind in node.escapes)
+            ):
+                self.astral = True
             return (3, _JsReSet(node.negated, list(node.ranges), list(node.escapes)))
         return None
 
@@ -5946,7 +6021,7 @@ class _JsReCompiler:
         """The width of every match of an atom kind in units, 0 when it varies."""
         if kind == 1:
             return 2
-        if kind == 0 or kind == 2 or not self.unicode:
+        if kind == 0 or kind == 2 or kind == 7 or not self.unicode:
             return 1
         return 0
 
@@ -5972,26 +6047,11 @@ class _JsReCompiler:
             self.code[at] = (4, end)
 
     def alternative(self, alt):
-        for term in alt.terms:
+        terms = alt.terms
+        if self.back:
+            terms = terms[::-1]
+        for term in terms:
             self.term(term)
-
-    def nullable(self, node):
-        """Whether `node` can match without consuming a character."""
-        if isinstance(node, _JsReDisj):
-            for alt in node.alts:
-                if self.nullable(alt):
-                    return True
-            return False
-        if isinstance(node, _JsReAlt):
-            for term in node.terms:
-                if not self.nullable(term):
-                    return False
-            return True
-        if isinstance(node, _JsReGroup):
-            return self.nullable(node.body)
-        if isinstance(node, _JsReQuant):
-            return node.min == 0 or self.nullable(node.body)
-        return isinstance(node, _JsReAssert)
 
     def term(self, node):
         code = self.code
@@ -6001,12 +6061,12 @@ class _JsReCompiler:
                 which = 1 if self.multiline else 0
             elif kind == "$":
                 which = 3 if self.multiline else 2
+                if not self.multiline:
+                    self.end = True
             elif kind == "b":
                 which = 4
             else:
                 which = 5
-            if which >= 4:
-                self.boundary = True
             code.append((7, which))
         elif isinstance(node, _JsReGroup):
             if node.index is None:
@@ -6014,21 +6074,64 @@ class _JsReCompiler:
             else:
                 slot = self.capbase + node.index - 1
                 code.append((5, slot))
+                self.open.append(node.index)
                 self.disjunction(node.body)
-                code.append((6, node.index, slot))
+                self.open.pop()
+                code.append((18 if self.back else 6, node.index, slot))
         elif isinstance(node, _JsReQuant):
             self.quantifier(node)
         elif isinstance(node, _JsReLook):
-            _js_re_refuse("a RegExp lookaround")
+            # An atomic sub-run: the body (compiled leftwards for a lookbehind) ends in LOOKEND.
+            at = len(code)
+            code.append(None)
+            saved = self.back
+            self.back = node.behind
+            self.depth += 1
+            self.disjunction(node.body)
+            self.depth -= 1
+            self.back = saved
+            code.append((14,))
+            code[at] = (13, node.negate, len(code))
         elif isinstance(node, _JsReBackref):
-            _js_re_refuse("a RegExp backreference")
+            if node.name is None:
+                indices = (node.index,)
+            else:
+                indices = tuple(self.names[node.name])
+            inside = [idx in self.open for idx in indices]
+            if all(inside):
+                # A group is not set until it closes, so a reference from inside it is empty (and
+                # V8 does not test the pair position for it, as it does for any other backreference).
+                pass
+            elif any(inside):
+                _js_re_refuse("a RegExp backreference to a name from inside one of its groups")
+            else:
+                code.append((19, indices, self.back))
         elif isinstance(node, _JsReMods):
-            _js_re_refuse("a RegExp modifier group")
+            if "i" in node.add:
+                _js_re_refuse("a RegExp modifier group that turns the flag i on")
+            multiline = self.multiline
+            dotall = self.dotall
+            if "m" in node.add:
+                self.multiline = True
+            if "m" in node.remove:
+                self.multiline = False
+            if "s" in node.add:
+                self.dotall = True
+            if "s" in node.remove:
+                self.dotall = False
+            self.disjunction(node.body)
+            self.multiline = multiline
+            self.dotall = dotall
         else:
             found = self.atom(node)
             if found is None:
                 _js_re_refuse("this RegExp syntax")
-            if found[0] == 0:
+            if self.back:
+                if found[0] == 0:
+                    code.append((15, found[1]))
+                else:
+                    code.append((16, found[0], found[1]))
+            elif found[0] == 0:
                 code.append((1, found[1]))
             else:
                 code.append((2, found[0], found[1]))
@@ -6038,8 +6141,10 @@ class _JsReCompiler:
         mx = -1 if q.max is None else q.max
         if mx == 0:
             return
+        if mx < 0 and self.depth == 0:
+            self.unbounded = True
         body = q.body
-        found = self.atom(body)
+        found = None if self.back else self.atom(body)
         if found is not None:
             code.append((8, found[0], found[1], q.min, mx, q.greedy, self.width(found[0])))
             return
@@ -6064,17 +6169,25 @@ def _js_re_compile(ast, flags):
         _js_re_refuse("the RegExp flag d")
     if "i" in flags:
         _js_re_refuse("the RegExp flag i on this pattern")
-    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags)
+    compiler = _JsReCompiler(ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names)
     try:
         compiler.disjunction(ast.body)
-        # V8 tries a match at a position inside a surrogate pair where the spec (and this engine)
-        # steps over it, and only a match that consumes nothing past `\b` or `\B` can succeed there
-        # (`/\B/u.exec("a\u{1F600}")` is 2 in Node, 3 by the spec). Such a pattern refuses on a
-        # subject that holds a surrogate.
-        risky = ast.unicode and compiler.boundary and compiler.nullable(ast.body)
     except RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
     compiler.code.append((0,))
+    # V8 (Node 26.13) starts the search of a `u` regexp that ends in `$` (no `m`, no `g`) and has a
+    # longest match at the subject's length less that length, counting a bracket class that can match
+    # an astral character as one unit: `/[^a]$/u.exec("\u{1F600}")` is `null` there, and
+    # `/[^a]{1,2}$/u.exec("\u{1F600}\u{1F600}")` is index 2. A pattern with an unbounded repeat has
+    # no such start (`/[^a]+$/u` answers). The rule of V8's length analysis is not known more exactly
+    # than that, so any other such pattern refuses on a subject with a surrogate.
+    risky = (
+        ast.unicode
+        and compiler.end
+        and compiler.astral
+        and not compiler.unbounded
+        and "g" not in flags
+    )
     compiler.code[0] = (ast.ncaps, compiler.nmem, risky)
     return compiler.code
 
@@ -6101,29 +6214,42 @@ def _js_re_run(prog, units, start, sticky, unicode):
     ncaps = prog[0][0]
     nmem = prog[0][1]
     if prog[0][2] and _JS_SURROGATE.search(units) is not None:
-        _js_re_refuse("a zero-width RegExp with \\b or \\B in u mode on a subject with a surrogate")
+        _js_re_refuse("a u RegExp with a class and $ on a subject with a surrogate")
     template = [-1] * (2 * (ncaps + 1)) + [0] * (nmem - 2 * (ncaps + 1))
     data = _js_re_data(units)
     n = len(data)
     at = start
+    if unicode and 0 < at < n and 0xD800 <= data[at - 1] <= 0xDBFF and 0xDC00 <= data[at] <= 0xDFFF:
+        # lastIndex inside a pair: V8 tries the pair's start first and then this position
+        caps = _js_re_attempt(prog, data, n, at - 1, unicode, template)
+        if caps is not None:
+            return caps
     while at <= n:
         caps = _js_re_attempt(prog, data, n, at, unicode, template)
         if caps is not None or sticky:
             return caps
-        if unicode and at + 1 < n and 0xD800 <= data[at] <= 0xDBFF and 0xDC00 <= data[at + 1] <= 0xDFFF:
-            at += 2
-        else:
-            at += 1
+        at += 1
     return None
 
 
 def _js_re_attempt(prog, data, n, pos, unicode, template):
     """One match attempt at `pos`: the captures, or `None`."""
     mem = template[:]
-    undo = []
+    end = _js_re_vm(prog, data, n, pos, 1, unicode, mem, [])
+    if end < 0:
+        return None
+    caps = mem[: 2 * (prog[0][0] + 1)]
+    caps[0] = pos
+    caps[1] = end
+    return caps
+
+
+def _js_re_vm(prog, data, n, pos, pc, unicode, mem, undo):
+    """Runs the program from `pc` at `pos` over the shared `mem` and `undo` until MATCH or LOOKEND:
+    the position there, or -1 (every write of the run is then rolled back). A lookaround body is
+    one nested call (its nesting is the pattern's, never the subject's)."""
     stack = []
-    begin = pos
-    pc = 1
+    base = len(undo)
     while True:
         ins = prog[pc]
         op = ins[0]
@@ -6304,15 +6430,81 @@ def _js_re_attempt(prog, data, n, pos, unicode, template):
             mem[slot] = 0
             pc += 1
             continue
-        else:  # MATCH
-            caps = mem[: 2 * (prog[0][0] + 1)]
-            caps[0] = begin
-            caps[1] = pos
-            return caps
+        elif op == 13:  # LOOK
+            mark = len(undo)
+            try:
+                found = _js_re_vm(prog, data, n, pos, pc + 1, unicode, mem, undo)
+            except RecursionError:
+                _js_re_refuse("a RegExp with lookarounds nested this deeply")
+            if ins[1]:
+                if found < 0:
+                    pc = ins[2]
+                    continue
+                while len(undo) > mark:
+                    old = undo.pop()
+                    mem[undo.pop()] = old
+            elif found >= 0:
+                pc = ins[2]
+                continue
+        elif op == 15:  # CHARB
+            if pos > 0 and data[pos - 1] == ins[1]:
+                pos -= 1
+                pc += 1
+                continue
+        elif op == 16:  # ATOMB
+            q = _js_re_step_back(ins[1], ins[2], data, pos, n, unicode)
+            if q >= 0:
+                pos = q
+                pc += 1
+                continue
+        elif op == 18:  # CLOSEB: a group closed leftwards ends at the position it opened at
+            k2 = 2 * ins[1]
+            undo.append(k2)
+            undo.append(mem[k2])
+            undo.append(k2 + 1)
+            undo.append(mem[k2 + 1])
+            mem[k2] = pos
+            mem[k2 + 1] = mem[ins[2]]
+            pc += 1
+            continue
+        elif op == 19:  # BACKREF
+            # Under `u` V8 fails a backreference that starts or ends inside a surrogate pair,
+            # an empty one too.
+            if unicode and 0 < pos < n and 0xD800 <= data[pos - 1] <= 0xDBFF and 0xDC00 <= data[pos] <= 0xDFFF:
+                pass
+            else:
+                k = -1
+                for idx in ins[1]:
+                    if mem[2 * idx] != -1:
+                        k = idx
+                        break
+                if k < 0:
+                    pc += 1
+                    continue
+                s = mem[2 * k]
+                e = mem[2 * k + 1]
+                size = e - s
+                if ins[2]:
+                    to = pos - size
+                    ok = to >= 0 and data[to:pos] == data[s:e]
+                else:
+                    to = pos + size
+                    ok = to <= n and data[pos:to] == data[s:e]
+                if ok and not (
+                    unicode and 0 < to < n and 0xD800 <= data[to - 1] <= 0xDBFF and 0xDC00 <= data[to] <= 0xDFFF
+                ):
+                    pos = to
+                    pc += 1
+                    continue
+        else:  # MATCH or LOOKEND
+            return pos
         # the instruction failed: take the latest choice
         while True:
             if not stack:
-                return None
+                while len(undo) > base:
+                    old = undo.pop()
+                    mem[undo.pop()] = old
+                return -1
             e = stack[-1]
             ulen = e[3]
             while len(undo) > ulen:
