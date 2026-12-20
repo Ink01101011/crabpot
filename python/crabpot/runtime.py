@@ -1545,6 +1545,9 @@ def _js_m_test(receiver, text):
     """`re.test(s)`: `_js_regexp_test` (the engine, or its fast path) over the subject's UTF-16 code
     units, so `.` and a class match one code unit, never a whole astral character."""
     if isinstance(receiver, _JsRegExp):
+        quick = receiver.program.quick
+        if quick is not None and type(text) is str:
+            return quick.search(_js_code_units(text)) is not None
         return _js_regexp_test(receiver, text)
     raise _js_outside("test", receiver)
 
