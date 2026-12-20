@@ -84,9 +84,10 @@ pub fn snake_case(name: &str) -> String {
     out
 }
 
-/// `name` is a Python keyword (so it cannot be an attribute spelled `obj.name`).
+/// `name` is a Python keyword (so it cannot be an attribute spelled `obj.name`). J105-NK1: as Python
+/// reads it, in NFKC (`py_key`): a class `Ｎｏｎｅ` is `None` to Python.
 pub fn is_py_keyword(name: &str) -> bool {
-    KEYWORDS.contains(&name)
+    KEYWORDS.contains(&py_key(name).as_str())
 }
 
 /// The Python name for a source binding. `module_level` adds the builtin guard; `private` adds the
@@ -315,6 +316,9 @@ mod tests {
         // A Hangul syllable is its jamo.
         assert_eq!(py_key("\u{d55c}"), "\u{1112}\u{1161}\u{11ab}");
         assert_eq!(py_key_unicode(), "17.0.0");
+        assert!(is_py_keyword("Ｎｏｎｅ"));
+        assert!(is_py_keyword("None"));
+        assert!(!is_py_keyword("ﬁx"));
     }
 
     #[test]

@@ -173,7 +173,8 @@ fn fixed_spellings_that_fold_are_refused() {
 }
 
 /// Where JS shows a non-ASCII name's spelling and Python would show its NFKC, the subset refuses:
-/// a class member key (n04, n05), destructuring by a non-ASCII key (n08) at compile time; a
+/// a class member key (n04, n05), destructuring by a non-ASCII key (n08), an exported class Python
+/// reads as `None` (n24; 3.15 raised ValueError at import at 369092b) at compile time; a
 /// function's `.name` (n07) at run time, uncatchably.
 #[test]
 fn visible_spellings_stay_refused() {
@@ -187,6 +188,11 @@ fn visible_spellings_stay_refused() {
             "n05_member_alone",
             include_str!("fixtures/nk1/n05_member_alone.ts"),
             "class member key: ﬁle",
+        ),
+        (
+            "n24_class_keyword",
+            include_str!("fixtures/nk1/n24_class_keyword.ts"),
+            "class name that is a Python keyword: Ｎｏｎｅ",
         ),
         (
             "n08_destructure",
