@@ -1,0 +1,7 @@
+{"id": "abc", "receiver": "abc", "args": [-1]}
+{"id": "empty", "receiver": "", "args": [-1]}
+{"id": "astral", "receiver": "\ud83d\ude04", "args": [-1]}
+{"id": "lone", "receiver": {"$": "units", "v": [55296]}, "args": [-1]}
+{"id": "proven", "program": "const s = \"x\" + \"y\";\nresult = [s.charCodeAt(-1), s];"}
+{"id": "off-zero", "receiver": "abc", "args": [0], "guard": false, "note": "another literal: the core row"}
+{"id": "off-number", "receiver": 5, "args": [-1], "guard": false, "expect": "refused", "note": "not a string receiver: the core row, refused at run time"}

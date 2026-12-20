@@ -1,0 +1,46 @@
+# J105-GEX (J105-GER m3): one host row per write form that ran nowhere against Node: a `new` row, a
+# `statement` row and a method row with `emit = "value"` (`(receiver, py)[1]`). Each is verified
+# against Node v26.13.0's recording (`crabpot dict verify --config crabpot.toml --record-node`) by
+# `tests/host.rs`; the stamps are not kept in the repository.
+
+# `new Object(a)` of an array is that array itself.
+[[meaning]]
+id       = "f.object.new.array"
+js       = "Object"
+when     = { position = "new", args = ["array"] }
+py       = "_js_identity"
+arity    = [1, 1]
+returns  = "array"
+node     = "26.13.0"
+proof    = "proofs/f.object.new.array.jsonl"
+status   = "verified"
+why      = "new Object(value) of an object answers the value itself (an array here)"
+
+# `parseInt(...)` as a whole statement: its answer is discarded.
+[[meaning]]
+id       = "f.parseInt.statement"
+js       = "parseInt"
+when     = { position = "statement" }
+py       = "_js_parse_int"
+arity    = [1, 2]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/f.parseInt.statement.jsonl"
+status   = "verified"
+override = true
+why      = "parseInt as a statement: the call runs, its answer is discarded"
+
+# `s.charCodeAt(-1)` of a string is NaN, whatever the string: the loanword, the receiver still read.
+[[meaning]]
+id       = "f.charCodeAt.minus-one"
+js       = ".charCodeAt"
+when     = { receiver = "string", literal = [{ arg = 0, kind = "number", value = -1 }] }
+emit     = "value"
+py       = "_JS_NAN"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/f.charCodeAt.minus-one.jsonl"
+status   = "verified"
+override = true
+why      = "charCodeAt(-1) of a string is NaN: index -1 is out of range"

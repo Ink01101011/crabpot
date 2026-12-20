@@ -999,3 +999,56 @@ fn a_host_method_override_is_written_with_its_own_helper() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A scratch copy of `tests/fixtures/<name>/` with every verified row stamped.
+fn stamped_copy(fixture: &str, name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    stamp_all(&to);
+    to
+}
+
+/// J105-GEX (J105-GER m3): the `new`, `statement` and method `emit = "value"` write forms run
+/// against Node v26.13.0's recorded answers, each case at its row (the selection check), and the
+/// compiled text is each form.
+#[test]
+fn the_new_statement_and_method_value_forms_agree_with_node() {
+    let dir = stamped_copy("host_forms", "forms");
+    let outcomes = verify_recorded(&dir);
+    let names: Vec<&str> = outcomes.iter().map(|o| o.0.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "f.object.new.array",
+            "f.parseInt.statement",
+            "f.charCodeAt.minus-one"
+        ]
+    );
+    for (name, outcome) in &outcomes {
+        assert!(outcome.ok(), "{name}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 8, "{name}: {outcome:?}");
+    }
+    let host = Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap());
+    let src = "export function a(): unknown {\n  const x = [1, 2];\n  return new Object(x);\n}\nexport function b(s: string): void {\n  parseInt(s);\n}\nexport function c(s: string): unknown {\n  return s.charCodeAt(-1);\n}\n";
+    let out = crabpot::compile_modules(&[("src/app.ts", src)], &options(host))
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .remove(0);
+    for line in [
+        "    return _js_identity(x)",
+        "    _js_parse_int(s)",
+        "    return (s, _JS_NAN)[1]",
+    ] {
+        assert!(out.code.lines().any(|l| l == line), "{line}\n{}", out.code);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

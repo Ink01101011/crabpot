@@ -777,6 +777,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Fixtures.** `tests/fixtures/dictionary/guards.toml` (the 2.5 eval-class rows and test rows,
   loaded over the core layer, `tests/dictionary_guards.rs`, compiled text and diagnostics) and
   `tests/fixtures/host_guards/` (host rows with Node v26.13.0 recordings, `tests/host.rs`).
+  J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
+  `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
 
 ### 5.5 Where it runs
 
