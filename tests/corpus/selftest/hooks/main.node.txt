@@ -1,1 +1,1 @@
-{"types":["Both","area","unit"],"barrel":["Both","unit"],"commented":["c"],"area":3}
+{"types":["Both","area","unit"],"barrel":["Both","unit"],"star":["own"],"mixed":["areaOf","label","total"],"commented":["c"],"area":3}
