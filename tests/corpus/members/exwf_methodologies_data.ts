@@ -1005,8 +1005,8 @@ export const KANBAN_CEREMONY_SCENARIOS = [
   ]),
   kbCerScenario("service-delivery-review-rejects-bad-lesson-refs", "364-382", [
     ...KB_LESSONS_BOARD,
-    // the test also matches the error's `fix` text (/raised lessons: L1, L2/); the driver prints message and rule only
-    { ...kbCer("service-delivery-review", SDM, 5, { adopt: [{ id: "L9" }] }), expectCode: "invalid-input" },
+    // the test also matches the error's `fix` text (:370 `assert.match(unknown!.fix, /raised lessons: L1, L2/)`)
+    { ...kbCer("service-delivery-review", SDM, 5, { adopt: [{ id: "L9" }] }), expectCode: "invalid-input", expectFix: "raised lessons: L1, L2" },
     { ...kbCer("service-delivery-review", SDM, 5, { adopt: [{ id: "L1" }], dismiss: ["L1"] }), expectCode: "invalid-input" },
     kbSdr(5, { adopt: [{ id: "L1" }] }),
     { ...kbCer("service-delivery-review", SDM, 5, { dismiss: ["L1"] }), expectCode: "invalid-input" },
@@ -1606,8 +1606,15 @@ export const INVESTIGATION_SCENARIOS = [
     ivRun("e1", { next: "round" }),
     ivPre("e2", "e1"),
     { op: "delete", path: "roles.replay-worker" },
-    { ...ivNext, expectCode: "missing-capability" }, // the test also checks the error's items and fix text
+    // :566-572: code missing-capability, `e.items?.includes("q-run-2")`, `/independent/.test(e.fix)`
+    { ...ivNext, expectCode: "missing-capability", expectItem: "q-run-2", expectFix: "independent" },
     { op: "get", path: "items.q-run-2.status", expect: "todo" },
+  ]),
+  ivScenario("ceremony-errors-identify-the-field-phase-and-item", "575-590", [
+    // :578-584: `observe` before any preregistration: items include "q", message /observe/, fix /preregister/
+    { ...ivObserve(), expectError: true, expectItem: "q", expectMatch: "observe", expectFix: "preregister" },
+    // :585-589: `preregister` with an empty experiment: items include "q", fix /experiment/
+    { ...ivCall("preregister", { experiment: {} }), expectError: true, expectItem: "q", expectFix: "experiment" },
   ]),
 ];
 

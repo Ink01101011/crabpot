@@ -4,7 +4,7 @@
 //
 // The scenarios (exwf_methodologies_data.ts) are taken from ex-workflow's own tests at 96f2ac0: each one names the test
 // file and lines it comes from (`src`). A step is `{op, ...}` with the operations below; `expect` (optional) is the value
-// the test asserts for that step (`expectCode`: the error code it asserts): the driver prints `ok: true|false` beside the answer, so a scenario whose Node answer
+// the test asserts for that step (`expectCode`: the error code it asserts; `expectFix`: a pattern the error's `fix` matches; `expectItem`: an id its `items` include): the driver prints `ok: true|false` beside the answer, so a scenario whose Node answer
 // is not what the test asserts shows up as a data defect, never as parity.
 //
 // Run on Node (strip-only TypeScript, scripts/corpus/node_hooks.mjs) and, once the closure compiles, as the compiled
@@ -320,6 +320,8 @@ function scenario(sc: any): unknown {
     if (s.expectRule !== undefined) checks.push(err !== undefined && err[3] === s.expectRule);
     if (s.expectMessage !== undefined) checks.push(err !== undefined && String(err[2]).includes(s.expectMessage));
     if (s.expectMatch !== undefined) checks.push(new RegExp(s.expectMatch).test(target));
+    if (s.expectFix !== undefined) checks.push(err !== undefined && new RegExp(s.expectFix).test(String(err[4])));
+    if (s.expectItem !== undefined) checks.push(err !== undefined && Array.isArray(err[5]) && err[5].includes(s.expectItem));
     if (s.expectNoMatch !== undefined) checks.push(!new RegExp(s.expectNoMatch).test(target));
     if (s.expectError === true) checks.push(err !== undefined);
     if (s.expectDistinct === true) checks.push(Array.isArray(answer) && answer[0] !== answer[1]);
