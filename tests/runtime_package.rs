@@ -335,3 +335,27 @@ fn only_package_mode_emits_the_check_and_embedded_mode_is_unchanged() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// The one line `name = "value"` (TOML) or `NAME = "value"` (Python) of `text` that starts with
+/// `key`, its quoted value.
+fn quoted_value<'a>(text: &'a str, key: &str) -> &'a str {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with(&format!("{key} = \"")))
+        .collect();
+    assert_eq!(lines.len(), 1, "one `{key} = \"...\"` line");
+    lines[0][key.len() + 4..].trim_end_matches('"')
+}
+
+#[test]
+fn requires_python_is_one_value_in_pyproject_and_the_backend() {
+    // J105-HPX (F-HPR-4): the backend writes `Requires-Python` from `REQUIRES_PYTHON` and never reads
+    // `pyproject.toml`, so the two declarations are held equal here.
+    let read = |p: &str| std::fs::read_to_string(root().join(p)).unwrap();
+    let toml = read("python/pyproject.toml");
+    let backend = read("python/crabpot_build.py");
+    assert_eq!(
+        quoted_value(&toml, "requires-python"),
+        quoted_value(&backend, "REQUIRES_PYTHON")
+    );
+}
