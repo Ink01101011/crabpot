@@ -1120,13 +1120,28 @@ pub fn canonical_toml(v: &toml::Value) -> String {
 /// runtime's sha256, and the verdict. One JSON line.
 pub fn stamp_text(row: &str, canonical: &str, proof: &[u8]) -> String {
     format!(
-        "{{\"row\": {}, \"row_sha256\": \"{}\", \"proof_sha256\": \"{}\", \"crabpot\": \"{}\", \"runtime_sha256\": \"{}\", \"verdict\": \"pass\"}}\n",
+        "{{\"row\": {}, \"row_sha256\": \"{}\", \"proof_sha256\": \"{}\", \"crabpot\": \"{}\", \"core_sha256\": \"{}\", \"runtime_sha256\": \"{}\", \"verdict\": \"pass\"}}\n",
         crate::dictverify::json_str(row),
         sha256_hex(canonical.as_bytes()),
         sha256_hex(proof),
         env!("CARGO_PKG_VERSION"),
+        core_sha256(),
         sha256_hex(crate::RUNTIME.as_bytes()),
     )
+}
+
+/// J105-DXX (DXR m2): the sha256 of the core dictionary this binary embeds (each `CORE_FILES` path
+/// and text), so that a stamp goes stale when the core layer under a host row changes within one
+/// crabpot version.
+pub fn core_sha256() -> String {
+    let mut all: Vec<u8> = Vec::new();
+    for (file, text) in CORE_FILES {
+        for part in [file.as_bytes(), text.as_bytes()] {
+            all.extend_from_slice(part);
+            all.push(0);
+        }
+    }
+    sha256_hex(&all)
 }
 
 /// `<proof>.verified`, `proof` relative to `base` (the config file's directory).

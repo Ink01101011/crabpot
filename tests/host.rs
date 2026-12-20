@@ -341,6 +341,14 @@ fn a_stale_stamp_stops_the_compile() {
         crabpot::Host::load(&config).unwrap_err(),
         stale("row math.max")
     );
+    // J105-DXX (DXR m2): a stamp of another core dictionary (same crabpot version).
+    let core = crabpot::dictionary::core_sha256();
+    assert!(written.contains(&core), "{written}");
+    std::fs::write(&stamp, written.replace(&core, &"0".repeat(64))).unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("row math.max")
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

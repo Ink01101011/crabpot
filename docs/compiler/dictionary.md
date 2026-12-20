@@ -667,7 +667,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   guarded row of the host layer is not selected by this crabpot yet; ...`), until the guard
   evaluator and host refusals land.
 - **Stamps** (`<proof>.verified`, one JSON line): `{"row", "row_sha256", "proof_sha256", "crabpot",
-  "runtime_sha256", "verdict": "pass"}`. The row's "canonical TOML" is `canonical_toml`: the row's
+  "core_sha256", "runtime_sha256", "verdict": "pass"}` (`core_sha256`, the embedded core
+  dictionary's, J105-DXX, DXR m2). The row's "canonical TOML" is `canonical_toml`: the row's
   TOML table with sorted keys on one line (strings JSON-quoted, a float by its bits); the crate's
   `toml` has no serializer, so this is the canonical form. A compile loads a verified host row, and
   an adapter row with a `proof`, only if the stamp file is exactly what `dict verify --config`
