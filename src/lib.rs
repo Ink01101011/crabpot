@@ -101,14 +101,23 @@ pub fn runtime_single_of(core: &str, submodules: &[(&str, &str)]) -> String {
 }
 
 /// J105-HP3: the files `--emit-runtime <path>` writes: `(file name, text)`, the core as `path`'s own
-/// name, each submodule as `<name>.py` beside it, importing the core as `.<path's stem>`. Each is the
-/// host's shipped form.
-pub fn runtime_files(core_stem: &str, host: &Host) -> Vec<(String, String)> {
+/// name, each submodule as `<name>.py` beside it, importing the core as `.<path's stem>`, or, when
+/// `runtime_module` is absolute (`--runtime-module rt`, no leading dot: a top-level core, or one a
+/// host names in full), as `runtime_module` (J105-HPX, F-HPR-1). Each is the host's shipped form.
+pub fn runtime_files(
+    core_stem: &str,
+    runtime_module: Option<&str>,
+    host: &Host,
+) -> Vec<(String, String)> {
+    let core = match runtime_module {
+        Some(module) if !module.starts_with('.') => module.to_string(),
+        _ => format!(".{core_stem}"),
+    };
     let mut files = vec![(format!("{core_stem}.py"), host.shipped(RUNTIME))];
     for (name, text) in RUNTIME_SUBMODULES {
         files.push((
             format!("{name}.py"),
-            host.shipped(&runtime_submodule(text, &format!(".{core_stem}"))),
+            host.shipped(&runtime_submodule(text, &core)),
         ));
     }
     files

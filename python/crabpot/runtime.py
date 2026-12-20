@@ -7996,9 +7996,15 @@ def _js_submodule(name):
     is not in a package) once, and copy every name of its `__all__` into the core's globals: the
     core's own helpers then read them as they read any global, and a later import of one from the
     core finds it at once. Inlined (`crabpot::runtime_single`) the names are here already and the
-    submodule is marked loaded."""
+    submodule is marked loaded. A top-level core whose submodule cannot import it (written without
+    `--runtime-module <the core's name>`) is refused by name."""
     if name not in _JS_LOADED:
-        module = _js_importlib.import_module(f"{__package__}.{name}" if __package__ else name)
+        try:
+            module = _js_importlib.import_module(f"{__package__}.{name}" if __package__ else name)
+        except ImportError as error:
+            if __package__:
+                raise
+            raise ImportError(f"crabpot: the top-level runtime {__name__} cannot load {name}.py beside it ({error}); write it with --emit-runtime <dir>/{__name__}.py --runtime-module {__name__}") from error
         names = globals()
         for key in module.__all__:
             names.setdefault(key, getattr(module, key))

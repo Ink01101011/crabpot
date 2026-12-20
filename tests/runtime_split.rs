@@ -289,3 +289,62 @@ fn a_new_submodule_needs_only_its_file_and_an_index_entry() {
     assert_eq!(py(&dir, script), "False\n2121 2 False False\n");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_top_level_runtime_runs_a_regex_program() {
+    // J105-HPX (F-HPR-1): through the CLI, `--emit-runtime <dir>/rt.py --runtime-module rt` writes a
+    // top-level core and a `_regex.py` that imports it as `rt` (absolute); a module compiled with
+    // `--runtime-module rt` into the same directory imports top level and answers as Node.
+    let dir = scratch("cli-toplevel");
+    let crabpot = |args: &[&std::ffi::OsStr]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/runtime_split/withre.ts");
+    let rt = dir.join("rt.py");
+    let module = dir.join("withre.py");
+    crabpot(&[
+        "--emit-runtime".as_ref(),
+        rt.as_os_str(),
+        "--runtime-module".as_ref(),
+        "rt".as_ref(),
+    ]);
+    crabpot(&[
+        fixture.as_os_str(),
+        "-o".as_ref(),
+        module.as_os_str(),
+        "--runtime-module".as_ref(),
+        "rt".as_ref(),
+    ]);
+    let out = py(
+        &dir,
+        "import json, withre\nprint(json.dumps(withre.probe(), separators=(',', ':')), '_regex' in sys.modules)\n",
+    );
+    assert_eq!(out, format!("{} True\n", NODE.lines().next().unwrap()));
+    // Written without the flag, `_regex.py` imports `.rt`: the first regex name is refused by name.
+    crabpot(&["--emit-runtime".as_ref(), rt.as_os_str()]);
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args([
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, '.')\nimport withre",
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        stderr.contains("ImportError: crabpot: the top-level runtime rt cannot load _regex.py beside it (attempted relative import with no known parent package); write it with --emit-runtime <dir>/rt.py --runtime-module rt"),
+        "{stderr}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

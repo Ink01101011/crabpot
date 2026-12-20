@@ -43,8 +43,11 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
 **The modes.**
 - Embedded (`--runtime-module ._x` with `--emit-runtime <dir>/_x.py`): `--emit-runtime` writes the core to the
   path and each submodule beside it (`<dir>/_regex.py`, its import line rewritten to `from ._x import (`). The
-  core looks for `<its package>._regex`; with no package (a top-level `_x.py`) for a top-level `_regex`. A host
-  that copies the runtime must copy every file `--emit-runtime` writes.
+  core looks for `<its package>._regex`; with no package (a top-level `_x.py`) for a top-level `_regex`. A
+  top-level core is written with `--emit-runtime <dir>/x.py --runtime-module x`: an absolute `--runtime-module` is
+  the name each submodule imports the core by (`from x import (`). A top-level core written without it is refused
+  by name at its first regex use (`crabpot: the top-level runtime x cannot load _regex.py beside it ...`;
+  `tests/runtime_split.rs`, J105-HPX). A host that copies the runtime must copy every file `--emit-runtime` writes.
 - Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
   `crabpot_runtime/_regex.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
   source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).

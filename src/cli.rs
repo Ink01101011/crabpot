@@ -7,7 +7,8 @@
 //! package `NAME`), and a bare `import ... from 'NAME'` / `'NAME/sub'` names them. `--package
 //! NAME/sub=DIR2` (`DIR2` below `NAME`'s `DIR`) is an entry of the package's export map, as its
 //! `package.json` `exports` declares it; once a map is given only its subpaths import.
-//! `crabpot --emit-runtime <runtime.py>` (and its submodules beside it, J105-HP3) / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
+//! `crabpot --emit-runtime <runtime.py> [--runtime-module M]` (and its submodules beside it, J105-HP3;
+//! an absolute `M` is how they import the core, J105-HPX) / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
 //!
 //! `--config` names the host file (`host.rs`): the adapter rows, the adapter module, the names the
 //! headers print. Without it the host is empty and `--emit-adapters` has nothing to write.
@@ -20,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--package NAME[/SUB]=DIR]... [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
+pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--package NAME[/SUB]=DIR]... [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--runtime-module MODULE] [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
 
 /// The command line, given its arguments (without the program name).
 pub fn run(args: Vec<String>) -> ExitCode {
@@ -105,14 +106,16 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
         }
     }
-    // J105-HP3: the core at `path`, and each runtime submodule beside it (`crate::runtime_files`).
+    // J105-HP3: the core at `path`, and each runtime submodule beside it (`crate::runtime_files`);
+    // an absolute `--runtime-module` is the name the submodules import the core by (J105-HPX).
     if let Some(path) = &runtime_out {
         let target = Path::new(path);
         let stem = target.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let dir = target.parent().unwrap_or(Path::new(""));
-        for (at, (name, text)) in crate::runtime_files(stem, &options.host)
-            .into_iter()
-            .enumerate()
+        for (at, (name, text)) in
+            crate::runtime_files(stem, options.runtime_module.as_deref(), &options.host)
+                .into_iter()
+                .enumerate()
         {
             let file = if at == 0 {
                 target.to_path_buf()
