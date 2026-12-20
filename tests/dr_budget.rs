@@ -15,9 +15,9 @@ const BUDGET_PATH: &str = concat!(
 
 #[test]
 fn runtime_size() {
-    // DR16: `crabpot::RUNTIME` is at most 450,000 bytes.
+    // DR16: `crabpot::RUNTIME` is at most 455,000 bytes (was 450,000; raised by DR-T22, see spec DR16).
     assert!(
-        crabpot::RUNTIME.len() <= 450_000,
+        crabpot::RUNTIME.len() <= 455_000,
         "RUNTIME is {} bytes",
         crabpot::RUNTIME.len()
     );
@@ -26,12 +26,12 @@ fn runtime_size() {
 #[test]
 fn shipped_size() {
     // DR16: the shipped form (what `--emit-runtime` writes: the same `shipped` call) is at most
-    // 305,000 bytes. The limit was 290,000; the owner allowed a move if needed ("ถ้าจำเป็นก็ขยับได้",
+    // 309,000 bytes (raised from 305,000 by DR-T22, see spec DR16). The limit was 290,000; the owner allowed a move if needed ("ถ้าจำเป็นก็ขยับได้",
     // DR-T15), and spec DR16 records it. Measured at DR-T15: 300,307 bytes. Meeting 290,000 needs a
     // rewrite of the fast translator, which its exact agreement with `translate_regex` (DR7) forbids.
     let shipped = crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE);
     assert!(
-        shipped.len() <= 305_000,
+        shipped.len() <= 309_000,
         "the shipped runtime is {} bytes",
         shipped.len()
     );

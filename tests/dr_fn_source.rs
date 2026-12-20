@@ -1,5 +1,7 @@
 //! ADLC DR (#48, DR20): the sidecar of function source texts, compiler half (DR-T20).
 //! The texts are pinned from Node 26.13.0 (`tests/fixtures/dr/s01_strip.node.txt`).
+mod b3_support;
+mod dr_support;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -179,7 +181,17 @@ fn strip_as_node() {
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
     assert!(listed.lines().count() >= 60, "the list is short");
-    assert_eq!(code_hashes(), listed);
+    // a fixture added after the base has no line in the list
+    let known: Vec<&str> = listed
+        .lines()
+        .filter_map(|line| line.split(' ').next())
+        .collect();
+    let now: String = code_hashes()
+        .lines()
+        .filter(|line| known.contains(&line.split(' ').next().unwrap()))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_eq!(now, listed);
 }
 
 /// Prints the list (`cargo test --test dr_fn_source -- --ignored --nocapture generate`).
@@ -442,7 +454,16 @@ fn has_sha(sidecar: &Path, source: &str) {
     );
 }
 
-const WITH_FN: &str = "export function f(a: number): number { return a + 1; }\n";
+const WITH_FN: &str = include_str!("fixtures/dr/s03_layout.ts");
+/// `import <module>; print(<module>.probe())` with `dir` on the path, on `CRABPOT_PYTHON`.
+fn py_probe(dir: &Path, module: &str) -> String {
+    let code = format!(
+        "import sys; sys.path.insert(0, sys.argv[1]); import {module} as m; print(m.probe())"
+    );
+    run_python(&["-c", &code, dir.to_str().unwrap()], dir)
+}
+
+const WITH_FN_NODE: &str = include_str!("fixtures/dr/s03_layout.node.txt");
 const WITHOUT_FN: &str = "export const answer: number = 42;\n";
 
 /// E20.3, the file half: `-o`, `--out-dir` with two modules and `--runtime-module`, and a package
@@ -461,11 +482,17 @@ fn layouts() {
     crabpot(&[&input, Path::new("-o"), &py], &[], &dir);
     assert_eq!(side_names(&dir), ["gen/out.crabpot-src.json"]);
     has_sha(&out.join("out.crabpot-src.json"), WITH_FN);
+    assert_eq!(py_probe(&out, "out"), WITH_FN_NODE);
     // a second run after the functions are gone removes the old sidecar
     std::fs::write(&input, WITHOUT_FN).unwrap();
     crabpot(&[&input, Path::new("-o"), &py], &[], &dir);
     assert!(side_names(&dir).is_empty(), "{:?}", side_names(&dir));
     assert!(py.is_file());
+    // a file at that path that is not a crabpot sidecar survives a module with no entries
+    let own = out.join("out.crabpot-src.json");
+    std::fs::write(&own, "{\"user\":1}").unwrap();
+    crabpot(&[&input, Path::new("-o"), &py], &[], &dir);
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "{\"user\":1}");
     let _ = std::fs::remove_dir_all(&dir);
 
     // --out-dir with two modules, and --runtime-module
@@ -484,12 +511,20 @@ fn layouts() {
     assert_eq!(side_names(&out), ["a.crabpot-src.json"]);
     has_sha(&out.join("a.crabpot-src.json"), WITH_FN);
     assert!(out.join("b.py").is_file() && out.join("a.py").is_file());
+    crabpot(
+        &[Path::new("--emit-runtime"), &out.join("_r.py")],
+        &[],
+        &dir,
+    );
+    std::fs::write(out.join("__init__.py"), "").unwrap();
+    assert_eq!(py_probe(&dir, "out.a"), WITH_FN_NODE);
     // b gains a function and a loses its own: b's sidecar appears, a's is removed
     std::fs::write(&a, WITHOUT_FN).unwrap();
     std::fs::write(&b, WITH_FN).unwrap();
     crabpot(&[&a, &b], &flags, &dir);
     assert_eq!(side_names(&out), ["b.crabpot-src.json"]);
     has_sha(&out.join("b.crabpot-src.json"), WITH_FN);
+    assert_eq!(py_probe(&dir, "out.b"), WITH_FN_NODE);
     // --emit-runtime writes no sidecar
     let runtime = dir.join("rt").join("_crabpot_runtime.py");
     std::fs::create_dir_all(runtime.parent().unwrap()).unwrap();
@@ -501,8 +536,8 @@ fn layouts() {
     let dir = scratch("lay-pkg");
     let root = dir.join("pkg");
     std::fs::create_dir_all(root.join("sub")).unwrap();
-    let index_source = "export function top(a: number): number { return a + 2; }\n";
-    let sub_source = "export function deep(a: number): number { return a + 3; }\n";
+    let index_source = include_str!("fixtures/dr/s03_index.ts");
+    let sub_source = include_str!("fixtures/dr/s03_deep.ts");
     std::fs::write(root.join("index.ts"), index_source).unwrap();
     std::fs::write(root.join("sub").join("m.ts"), sub_source).unwrap();
     std::fs::write(root.join("sub").join("n.ts"), WITHOUT_FN).unwrap();
@@ -529,5 +564,374 @@ fn layouts() {
     has_sha(&out.join("__init__.crabpot-src.json"), index_source);
     has_sha(&out.join("sub").join("m.crabpot-src.json"), sub_source);
     assert!(out.join("__init__.py").is_file());
+    crabpot(
+        &[Path::new("--emit-runtime"), &out.join("_r.py")],
+        &[],
+        &dir,
+    );
+    std::fs::write(out.join("sub").join("__init__.py"), "").unwrap();
+    assert_eq!(
+        py_probe(&dir, "out"),
+        include_str!("fixtures/dr/s03_index.node.txt")
+    );
+    assert_eq!(
+        py_probe(&dir, "out.sub.m"),
+        include_str!("fixtures/dr/s03_deep.node.txt")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// --- DR-T22: the runtime half (DR20.1, DR20.4b-d, DR20.5, E20.2, E20.4, E20.6, B20.2, B20.3) ---
+
+const CONVERT: &str = include_str!("fixtures/dr/s02_convert.ts");
+const CONVERT_LIB: &str = include_str!("fixtures/dr/s02_lib.ts");
+const CONVERT_NODE: &str = include_str!("fixtures/dr/s02_convert.node.txt");
+const CONVERT_MODULE_NODE: &str = include_str!("fixtures/dr/s02_convert.module.node.txt");
+
+/// E20.2: every conversion of each reachable kind answers as Node 26.13.0 (the text, `1 + f`,
+/// `join`, `.toString()` and the text's `.length`), with a function imported from a second module.
+#[test]
+fn conversions_as_node() {
+    let got = b3_support::run(
+        "dr-s02",
+        &[
+            ("src/s02_convert.ts", CONVERT),
+            ("src/s02_lib.ts", CONVERT_LIB),
+        ],
+        "s02_convert",
+    );
+    assert_eq!(got, CONVERT_NODE);
+}
+
+/// A package `pkg` of the compiled `sources`, the runtime and every sidecar beside its module.
+fn package(tag: &str, sources: &[(&str, &str)]) -> PathBuf {
+    let dir = scratch(tag);
+    let pkg = dir.join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    let modules = crabpot::compile_modules(sources, &options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    for module in &modules {
+        std::fs::write(pkg.join(format!("{}.py", module.py_module)), &module.code).unwrap();
+        if let Some(sidecar) = &module.sidecar {
+            let name = Path::new(&module.sidecar_file).file_name().unwrap();
+            std::fs::write(pkg.join(name), sidecar).unwrap();
+        }
+    }
+    dir
+}
+
+/// `code` run in `dir`, which holds the package `pkg`: stdout, or stderr with the exit status.
+fn py(dir: &Path, code: &str) -> Result<String, String> {
+    let program = format!("import sys; sys.path.insert(0, '.')\n{code}");
+    let out = Command::new(python())
+        .current_dir(dir)
+        .args(["-I", "-c", &program])
+        .output()
+        .expect("CRABPOT_PYTHON runs");
+    if out.status.success() {
+        Ok(String::from_utf8(out.stdout).unwrap())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// Rewrites a package file in place.
+fn edit(file: &Path, change: impl Fn(&str) -> String) {
+    let text = std::fs::read_to_string(file).unwrap();
+    let after = change(&text);
+    assert_ne!(text, after, "{} did not change", file.display());
+    std::fs::write(file, after).unwrap();
+}
+
+/// The refusal of DR20.1: a non-zero exit with `crabpot:` on stderr, whatever the JS `try/catch`.
+fn assert_refused(got: Result<String, String>, what: &str) {
+    let stderr = got.expect_err(&format!("{what}: answered, not refused"));
+    assert!(
+        stderr.contains("crabpot: String() of a function whose source text is not known"),
+        "{what}: {stderr}"
+    );
+}
+
+const GUARDED: &str = r#"function f(a: number): number {
+  return a;
+}
+
+const note = "def _g(a, b)";
+
+function g(a: number): number {
+  return a + 1;
+}
+
+class C {
+  static toString(): string {
+    return "x";
+  }
+}
+
+class V {
+  static valueOf(): number {
+    return 1;
+  }
+}
+
+class Plain {
+  toString(): string {
+    return "instance";
+  }
+}
+
+export function probe(): string {
+  try {
+    return String(f);
+  } catch (e) {
+    return "caught";
+  }
+}
+
+export function viaG(): string {
+  try {
+    return note + String(g);
+  } catch (e) {
+    return "caught";
+  }
+}
+
+export function viaStatic(): string {
+  try {
+    return String(C);
+  } catch (e) {
+    return "caught";
+  }
+}
+
+export function viaValueOf(): string {
+  try {
+    return String(V);
+  } catch (e) {
+    return "caught";
+  }
+}
+
+export function via_plain(): string {
+  return String(Plain);
+}
+"#;
+
+/// E20.4: each refusal is uncatchable inside a JS `try/catch` and exits non-zero with `crabpot:`.
+#[test]
+fn refusals() {
+    let fresh = |tag: &str| package(tag, &[("src/m.ts", GUARDED)]);
+    let pkg_file = |dir: &Path, name: &str| dir.join("pkg").join(name);
+    let call = |dir: &Path, f: &str| py(dir, &format!("import pkg.m as m; print(m.{f}())"));
+
+    // the untouched package answers (and its `Plain` class, whose instance method is not static)
+    let dir = fresh("ref-ok");
+    assert_eq!(
+        call(&dir, "probe").unwrap(),
+        "function f(a        )         {\n  return a;\n}\n"
+    );
+    assert!(
+        call(&dir, "via_plain")
+            .unwrap()
+            .starts_with("class Plain {")
+    );
+    // a qualname the scan saw twice has no entry: `g` refuses, and `f` still answers
+    assert_refused(call(&dir, "via_g"), "collision");
+    // a class with a static `toString` or `valueOf` refuses
+    assert_refused(call(&dir, "via_static"), "static toString");
+    assert_refused(call(&dir, "via_value_of"), "static valueOf");
+    // the same sidecar with an entry twice refuses that entry
+    let sidecar = pkg_file(&dir, "m.crabpot-src.json");
+    edit(&sidecar, |t| {
+        let at = t.find("{\"qualname\": \"_f\"").unwrap();
+        let end = at + t[at..].find('\n').unwrap();
+        format!("{}\n{}{}", &t[..end], &t[at..end], &t[end..])
+    });
+    assert_refused(call(&dir, "probe"), "duplicate entry");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // an edited `source_sha256`
+    let dir = fresh("ref-sha");
+    edit(&pkg_file(&dir, "m.crabpot-src.json"), |t| {
+        t.replacen("\"source_sha256\": \"", "\"source_sha256\": \"0", 1)
+    });
+    assert_refused(call(&dir, "probe"), "edited sha");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // the `.py` header edited instead
+    let dir = fresh("ref-header");
+    edit(&pkg_file(&dir, "m.py"), |t| {
+        t.replacen("# source-sha256: ", "# source-sha256: 0", 1)
+    });
+    assert_refused(call(&dir, "probe"), "edited header");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // a `line` moved by one
+    let dir = fresh("ref-line");
+    edit(&pkg_file(&dir, "m.crabpot-src.json"), |t| {
+        let key = "{\"qualname\": \"_f\", \"line\": ";
+        let at = t.find(key).unwrap() + key.len();
+        let end = at + t[at..].find(',').unwrap();
+        let line: u32 = t[at..end].parse().unwrap();
+        format!("{}{}{}", &t[..at], line + 1, &t[end..])
+    });
+    assert_refused(call(&dir, "probe"), "moved line");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // a malformed sidecar, and one that is not ours
+    let dir = fresh("ref-bad");
+    std::fs::write(pkg_file(&dir, "m.crabpot-src.json"), "{\"user\": 1}").unwrap();
+    assert_refused(call(&dir, "probe"), "foreign json");
+    std::fs::write(pkg_file(&dir, "m.crabpot-src.json"), "not json").unwrap();
+    assert_refused(call(&dir, "probe"), "malformed");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // a deleted sidecar
+    let dir = fresh("ref-gone");
+    std::fs::remove_file(pkg_file(&dir, "m.crabpot-src.json")).unwrap();
+    assert_refused(call(&dir, "probe"), "deleted sidecar");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // a deleted `.py` beside it, after the module was imported
+    let dir = fresh("ref-nopy");
+    assert_refused(
+        py(
+            &dir,
+            "import os, pkg.m as m; os.remove(m.__file__); print(m.probe())",
+        ),
+        "deleted .py",
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // nothing was read at import: no table is loaded until a function is converted
+    let dir = fresh("ref-lazy");
+    assert_eq!(
+        py(
+            &dir,
+            "import pkg.m as m, pkg._crabpot_runtime as r; print(r._JS_FN_TABLES)\nm.probe(); print(sorted(r._JS_FN_TABLES))",
+        )
+        .unwrap(),
+        "{}\n['pkg.m']\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// E20.4, the runtime wrapper and the built-ins: a value the sidecar does not name refuses.
+#[test]
+fn wrappers_and_helpers_refuse() {
+    let show = |code: &str| dr_support::rt(code);
+    let refusal = "crabpot: String() of a function whose source text is not known";
+    // `_js_loosen` of a declared function of another arity is a wrapper
+    let err = show("def g(a, b):\n    return a\nw = rt._js_loosen(g, 1)\nprint(rt._js_str(w))")
+        .unwrap_err();
+    assert!(err.contains(refusal), "{err}");
+    // a runtime helper, a built-in and a bound method
+    for value in ["rt._js_str", "len", "rt._JsMap().get"] {
+        let err = show(&format!("print(rt._js_str({value}))")).unwrap_err();
+        assert!(err.contains(refusal), "{value}: {err}");
+    }
+    // `f.toString(radix)` is not a radix on a function: it refuses the same way
+    let err = show("print(rt._js_m_toString(len, 99))").unwrap_err();
+    assert!(err.contains(refusal), "{err}");
+    // and an import of the runtime opened no file
+    assert_eq!(show("print(rt._JS_FN_TABLES)").unwrap(), "{}\n");
+}
+
+/// E20.6: with `CRABPOT_MYPYC`, the probe and the runtime built with mypyc answer the module-level
+/// kinds as Node does, and the nested arrows refuse (DR20.4c).
+#[test]
+fn compiled_leg() {
+    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
+        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+        return;
+    };
+    let dir = package(
+        "compiled",
+        &[
+            ("src/s02_convert.ts", CONVERT),
+            ("src/s02_lib.ts", CONVERT_LIB),
+        ],
+    );
+    std::fs::write(
+        dir.join("mypy.ini"),
+        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
+    )
+    .unwrap();
+    let build = Command::new(&mypyc)
+        .args([
+            "pkg/_crabpot_runtime.py",
+            "pkg/s02_convert.py",
+            "pkg/s02_lib.py",
+        ])
+        .current_dir(&dir)
+        .output()
+        .expect("mypyc");
+    assert!(
+        build.status.success(),
+        "mypyc failed:\n{}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+    // the build is what ran
+    let got = py(
+        &dir,
+        "import pkg.s02_convert as m; print(m.__file__.endswith('.py'))",
+    )
+    .unwrap();
+    assert_eq!(got, "False\n");
+    let got = py(&dir, "import pkg.s02_convert as m; print(m.probe_module())").unwrap();
+    assert_eq!(got, CONVERT_MODULE_NODE);
+    assert_refused(
+        py(
+            &dir,
+            "import pkg.s02_convert as m; print(m.probe_nested(True))",
+        ),
+        "nested arrow under mypyc",
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// B20.3: a module with a 1 MB sidecar. The first `String(f)` takes at most 50 ms (the median of
+/// three modules) and the second less than 1 ms.
+#[test]
+fn first_load_cost() {
+    let source = "export function f(a: number): number { return a + 1; }\nexport function probe(): string { return String(f); }\n";
+    let dir = package("cost", &[("src/big.ts", source)]);
+    let pkg = dir.join("pkg");
+    // three copies, each with a sidecar padded to 1 MB with entries of other qualnames
+    let original = std::fs::read_to_string(pkg.join("big.crabpot-src.json")).unwrap();
+    let tail = original.rfind("\n]}").unwrap();
+    let mut padded = original[..tail].to_string();
+    let filler = "x".repeat(60);
+    let mut at = 0;
+    while padded.len() < 1_000_000 {
+        padded.push_str(&format!(
+            ",\n{{\"qualname\": \"filler{at}\", \"line\": {at}, \"text\": \"function filler{at}() {{ {filler} }}\"}}"
+        ));
+        at += 1;
+    }
+    padded.push_str(&original[tail..]);
+    assert!(padded.len() >= 1_000_000);
+    for copy in 0..3 {
+        std::fs::copy(pkg.join("big.py"), pkg.join(format!("big{copy}.py"))).unwrap();
+        std::fs::write(pkg.join(format!("big{copy}.crabpot-src.json")), &padded).unwrap();
+    }
+    let got = py(
+        &dir,
+        "import time, importlib\nfor i in range(3):\n    m = importlib.import_module('pkg.big%d' % i)\n    t0 = time.perf_counter(); a = m.probe(); t1 = time.perf_counter(); b = m.probe(); t2 = time.perf_counter()\n    assert a == b == 'function f(a        )         { return a + 1; }', a\n    print((t1 - t0) * 1000, (t2 - t1) * 1000)",
+    )
+    .unwrap();
+    let mut first = Vec::new();
+    for line in got.lines() {
+        let (a, b) = line.split_once(' ').unwrap();
+        let (a, b): (f64, f64) = (a.parse().unwrap(), b.parse().unwrap());
+        assert!(b < 1.0, "second conversion {b} ms: {got}");
+        first.push(a);
+    }
+    first.sort_by(f64::total_cmp);
+    assert!(first[1] <= 50.0, "first conversion: {got}");
+    eprintln!("first_load_cost (ms, first then second):\n{got}");
     let _ = std::fs::remove_dir_all(&dir);
 }

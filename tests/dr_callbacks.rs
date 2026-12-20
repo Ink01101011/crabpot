@@ -27,9 +27,10 @@ fn plus_answers_as_node() {
 }
 
 #[test]
-fn function_under_plus_stays_refused() {
-    // Node prints the function's source text; the compiled function has none: loud, not wrong.
-    let got = b3_support::try_run(
+fn function_under_plus_answers_its_source() {
+    // DR20 supersedes DR-T13's refusal: `1 + f` is "1" and the function's source text, the
+    // TypeScript with its types blanked as Node's stripper does (pinned from Node 26.13.0).
+    let got = b3_support::run(
         "dr-t13-fn",
         &[(
             "src/f.ts",
@@ -37,8 +38,7 @@ fn function_under_plus_stays_refused() {
         )],
         "f",
     );
-    let err = got.expect_err("refused at run time");
-    assert!(err.contains("crabpot:"), "{err}");
+    assert_eq!(got, "1function f()         {\n  return 1;\n}\n");
 }
 
 #[test]

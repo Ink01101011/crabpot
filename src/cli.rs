@@ -204,9 +204,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
                 };
                 let done = match &module.sidecar {
                     Some(json) => std::fs::write(&sidecar, json),
-                    None => match std::fs::remove_file(&sidecar) {
-                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                        other => other,
+                    // Only a file that carries the crabpot marker (DR20.3) is ours to remove.
+                    None => match std::fs::read_to_string(&sidecar) {
+                        Ok(text) if is_crabpot_sidecar(&text) => std::fs::remove_file(&sidecar),
+                        _ => Ok(()),
                     },
                 };
                 if let Err(err) = done {
@@ -332,4 +333,10 @@ fn display_path(input: &Path) -> String {
             .join("/"),
         None => fallback,
     }
+}
+
+/// Whether `text` is a sidecar crabpot wrote: its first key is the `crabpot_function_sources`
+/// marker (DR20.3), as `fnsrc` writes it. Anything else at that path is not ours to remove.
+fn is_crabpot_sidecar(text: &str) -> bool {
+    text.starts_with("{\"crabpot_function_sources\": 1,")
 }

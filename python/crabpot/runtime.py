@@ -327,7 +327,73 @@ def _js_str(value):
         return _js_dict_to_string(value)
     if isinstance(value, _JsRegExp):
         return _js_regexp_to_string(value)
+    if callable(value):
+        return _js_function_source(value)
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
+
+
+# DR20: a function's source text comes from the sidecar the compiler wrote beside its module, read
+# on the first conversion of a function of that module (`{module: {qualname: (line, text)}}`).
+_JS_FN_TABLES: dict = {}
+
+
+def _js_function_table(module):
+    """The module's sidecar table, `{}` when it is missing, malformed or stale (its `source_sha256`
+    is not the `# source-sha256:` header of the `.py` beside it)."""
+    import os.path as ospath
+
+    table = {}
+    path = getattr(_js_sys.modules.get(module), "__file__", None)
+    if type(path) is str:
+        head, tail = ospath.split(path)
+        base = ospath.join(head, tail.split(".")[0])
+        try:
+            with open(base + ".crabpot-src.json", encoding="utf-8") as handle:
+                data = _js_jsonlib.load(handle)
+            with open(base + ".py", encoding="utf-8") as handle:
+                top = handle.read(2000)
+            if data["crabpot_function_sources"] == 1 and (
+                "\n# source-sha256: " + data["source_sha256"] + "\n" in top
+            ):
+                for item in data["functions"]:
+                    name, line, text = item["qualname"], item["line"], item["text"]
+                    if type(name) is not str or type(line) is not int or type(text) is not str:
+                        raise ValueError(name)
+                    # a qualname given twice names nothing
+                    table[name] = None if name in table else (line, text)
+        except Exception:
+            table = {}
+    _JS_FN_TABLES[module] = table
+    return table
+
+
+def _js_function_source(f):
+    """DR20.1: `String(f)` of a function or class is its sidecar text. A function the sidecar does
+    not name (a wrapper, a helper, a mypyc nested function, a stale sidecar) or a class with a
+    static `toString` or `valueOf` refuses, uncatchably."""
+    name = getattr(f, "__qualname__", None)
+    module = getattr(f, "__module__", None)
+    if type(name) is str and type(module) is str and not isinstance(f, _js_types.MethodType):
+        table = _JS_FN_TABLES.get(module)
+        entry = (_js_function_table(module) if table is None else table).get(name)
+        if entry is not None:
+            if isinstance(f, type):
+                for base in f.__mro__:
+                    for key in ("toString", "valueOf"):
+                        if isinstance(base.__dict__.get(key), staticmethod):
+                            raise TypeError(_JS_FN_REFUSAL)
+                want = getattr(f, "__firstlineno__", None)
+            else:
+                code = getattr(f, "__code__", None)
+                want = None if code is None else code.co_firstlineno
+            if want is None or want == entry[0]:
+                return entry[1]
+    raise TypeError(_JS_FN_REFUSAL)
+
+
+_JS_FN_REFUSAL: _Final = (
+    "crabpot: String() of a function whose source text is not known is outside the subset"
+)
 
 
 def _js_add(left, right):
@@ -3423,6 +3489,8 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_to_string(receiver, radix)
+    if callable(receiver):
+        return _js_function_source(receiver)
     base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
     if not 2 <= base <= 36:
         raise _JsRangeError("toString() radix argument must be between 2 and 36")
