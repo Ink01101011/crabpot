@@ -1,11 +1,15 @@
 """J105-HP1 (crabpot #4): the in-tree PEP 517 backend of the `crabpot-runtime` distribution.
 
-Standard library only, so a build needs no network and no installed build tool. The wheel holds one
-module, `crabpot_runtime/__init__.py`: `crabpot/runtime.py` byte for byte (the text the compiler
-embeds as `crabpot::RUNTIME`), then the two names the import-time check of a generated module reads:
+Standard library only, so a build needs no network and no installed build tool. The wheel holds the
+package `crabpot_runtime`: `__init__.py` is `crabpot/runtime.py` byte for byte (the core, the text the
+compiler embeds as `crabpot::RUNTIME`), then the two names the import-time check of a generated module
+reads:
 
     __version__ = "<crabpot's version>"
-    RUNTIME_SHA256 = "<sha256 of the source above, as crabpot computes it>"
+    RUNTIME_SHA256 = "<sha256 of the core and its submodules' sources, as crabpot computes it>"
+
+and each submodule of the core's index (J105-HP3), `crabpot_runtime/<name>.py`, importing the core as
+`from . import (`.
 
 The build is reproducible: the entries are sorted, their timestamps come from `SOURCE_DATE_EPOCH`
 (1980-01-01 when it is unset), their modes are fixed, and the compression level is fixed.
@@ -56,12 +60,46 @@ def runtime_source():
         return f.read()
 
 
+def submodule_names(core):
+    """J105-HP3: the runtime's submodules, in the order of the core's index `_JS_SUBMODULES`."""
+    import ast
+
+    for node in ast.parse(core).body:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "_JS_SUBMODULES":
+            return [key.value for key in node.value.keys]
+    raise RuntimeError("runtime.py has no _JS_SUBMODULES index")
+
+
+def submodule_sources(core):
+    """`[(name, source)]`: each submodule's source (`crabpot/<name>.py`), in index order."""
+    out = []
+    for name in submodule_names(core):
+        with open(os.path.join(HERE, "crabpot", f"{name}.py"), "rb") as f:
+            out.append((name, f.read()))
+    return out
+
+
 def module_text():
-    """`(text, sha256)`: the module as the wheel holds it, and the sha256 of its runtime part."""
+    """`(text, sha256)`: the core module as the wheel holds it, and the sha256 of the runtime: the
+    core's source followed by each submodule's, in index order (`crabpot::runtime_sha256`)."""
     source = runtime_source()
-    digest = hashlib.sha256(source).hexdigest()
+    hashed = hashlib.sha256(source)
+    for _, text in submodule_sources(source):
+        hashed.update(text)
+    digest = hashed.hexdigest()
     footer = f'\n\n__version__ = "{version()}"\nRUNTIME_SHA256 = "{digest}"\n'
     return source + footer.encode("ascii"), digest
+
+
+def submodule_files():
+    """`{path in the wheel: bytes}`: each submodule as `crabpot_runtime/<name>.py`, importing the core
+    (the package itself) as `from . import (` (`crabpot::runtime_submodule`)."""
+    files = {}
+    for name, text in submodule_sources(runtime_source()):
+        if text.count(b"from .runtime import (") < 1:
+            raise RuntimeError(f"{name}.py does not import the core with `from .runtime import (`")
+        files[f"{MODULE}/{name}.py"] = text.replace(b"from .runtime import (", b"from . import (", 1)
+    return files
 
 
 def _epoch():
@@ -103,6 +141,7 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     dist = f"{MODULE}-{ver}.dist-info"
     files = {
         f"{MODULE}/__init__.py": text,
+        **submodule_files(),
         f"{dist}/METADATA": _metadata(ver),
         f"{dist}/WHEEL": b"Wheel-Version: 1.0\nGenerator: crabpot_build\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
     }
@@ -130,6 +169,7 @@ def build_sdist(sdist_directory, config_settings=None):
         "README.md": _read("README.md"),
         "crabpot_build.py": _read("crabpot_build.py"),
         "crabpot/runtime.py": runtime_source(),
+        **{f"crabpot/{name}.py": src for name, src in submodule_sources(runtime_source())},
         "VERSION": (ver + "\n").encode("ascii"),
     }
     if _license() is not None:

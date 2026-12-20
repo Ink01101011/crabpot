@@ -32,9 +32,86 @@ pub const RUNTIME: &str = include_str!("../python/crabpot/runtime.py");
 /// installed package is the runtime this compiler embeds.
 pub const RUNTIME_PACKAGE: &str = "crabpot_runtime";
 
-/// The sha256 (lower-case hex) of [`RUNTIME`], the `RUNTIME_SHA256` the package module carries.
+/// J105-HP3 (owner ruling Q1): the runtime's submodules, which the core ([`RUNTIME`]) imports on first
+/// use, in the order of the core's index (`_JS_SUBMODULES`): `(name, source)`. A submodule's source
+/// starts with its import from the core, `from .runtime import (`, and its `__all__`
+/// (docs/compiler/architecture.md, "The runtime's submodules"). Adding one takes its file, this entry
+/// and the core's index entry.
+pub const RUNTIME_SUBMODULES: &[(&str, &str)] =
+    &[("_regex", include_str!("../python/crabpot/_regex.py"))];
+
+/// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
+pub const SUBMODULE_IMPORT: &str = "from .runtime import (";
+
+/// The sha256 (lower-case hex) of the core's source followed by each submodule's source, in index
+/// order: the `RUNTIME_SHA256` the package module carries.
 pub fn runtime_sha256() -> String {
-    format!("{:x}", Sha256::digest(RUNTIME.as_bytes()))
+    let mut hash = Sha256::new();
+    hash.update(RUNTIME.as_bytes());
+    for (_, text) in RUNTIME_SUBMODULES {
+        hash.update(text.as_bytes());
+    }
+    format!("{:x}", hash.finalize())
+}
+
+/// J105-HP3: the submodule `text` as a file beside its core, importing the core from `core` (`._x`
+/// for an embedded core `_x.py` in the same package, `.` for the package `crabpot_runtime`, `x` for
+/// a top-level one).
+pub fn runtime_submodule(text: &str, core: &str) -> String {
+    assert!(
+        text.contains(SUBMODULE_IMPORT),
+        "a runtime submodule imports the core with `{SUBMODULE_IMPORT}`"
+    );
+    text.replacen(SUBMODULE_IMPORT, &format!("from {core} import ("), 1)
+}
+
+/// J105-HP3: the body of a submodule's source: what follows its import from the core and its
+/// `__all__` (the list that ends at the first line `]`).
+pub fn runtime_submodule_body(text: &str) -> &str {
+    let all = text
+        .find("\n__all__ = [\n")
+        .expect("a runtime submodule has an `__all__` list");
+    let end = all
+        + text[all..]
+            .find("\n]\n")
+            .expect("a runtime submodule's `__all__` ends with a line `]`");
+    text[end + 3..].trim_start_matches('\n')
+}
+
+/// J105-HP3: the whole runtime as one module (what an inlined module holds, and what a test that
+/// writes one runtime file writes): the core, then each submodule's body, then the line that marks
+/// it loaded, so the core never imports it.
+pub fn runtime_single() -> &'static str {
+    static SINGLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SINGLE.get_or_init(|| runtime_single_of(RUNTIME, RUNTIME_SUBMODULES))
+}
+
+/// [`runtime_single`] of another core and index (a test's made-up submodule).
+#[doc(hidden)]
+pub fn runtime_single_of(core: &str, submodules: &[(&str, &str)]) -> String {
+    let mut out = core.to_string();
+    for (name, text) in submodules {
+        out.push_str("\n\n");
+        out.push_str(runtime_submodule_body(text));
+        out.push_str(&format!(
+            "\n\n_JS_LOADED[\"{name}\"] = None  # J105-HP3: inlined above\n"
+        ));
+    }
+    out
+}
+
+/// J105-HP3: the files `--emit-runtime <path>` writes: `(file name, text)`, the core as `path`'s own
+/// name, each submodule as `<name>.py` beside it, importing the core as `.<path's stem>`. Each is the
+/// host's shipped form.
+pub fn runtime_files(core_stem: &str, host: &Host) -> Vec<(String, String)> {
+    let mut files = vec![(format!("{core_stem}.py"), host.shipped(RUNTIME))];
+    for (name, text) in RUNTIME_SUBMODULES {
+        files.push((
+            format!("{name}.py"),
+            host.shipped(&runtime_submodule(text, &format!(".{core_stem}"))),
+        ));
+    }
+    files
 }
 
 /// The import-time check of package mode: one `if` line that raises `ImportError` unless the
@@ -1208,7 +1285,7 @@ fn emit(
         "\"\"\"Generated from `{display_path}` by {generator}; the TypeScript source is the documentation.\"\"\"\n\n"
     ));
     match &options.runtime_module {
-        None => out.push_str(RUNTIME),
+        None => out.push_str(runtime_single()),
         Some(module) => {
             let imported_rebound = lowerer
                 .imports
@@ -1317,10 +1394,12 @@ fn is_identifier(name: &str) -> bool {
         && !pyfmt::is_py_keyword(name)
 }
 
-/// Every module-level name the runtime defines, sorted.
+/// Every module-level name the runtime (the core and its submodules) defines, sorted.
 pub fn runtime_names() -> Vec<&'static str> {
     let mut names = Vec::new();
-    for line in RUNTIME.lines() {
+    // J105-HP3: the submodules' names too; a module imports them from the core as well.
+    let texts = std::iter::once(RUNTIME).chain(RUNTIME_SUBMODULES.iter().map(|(_, text)| *text));
+    for line in texts.flat_map(str::lines) {
         let name = if let Some(rest) = line
             .strip_prefix("def ")
             .or_else(|| line.strip_prefix("async def "))

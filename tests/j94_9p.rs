@@ -79,7 +79,7 @@ fn package(dir: &Path, runtime: &str, module: Option<&crabpot::Compiled>) {
     std::fs::write(
         package.join("_general.py"),
         crabpot::shipped(
-            &general(crabpot::RUNTIME),
+            &general(crabpot::runtime_single()),
             crabpot::host::DEFAULT_SHIPPED_NOTE,
         ),
     )
@@ -204,14 +204,14 @@ fn j94_9p_join_is_written_where_every_junction_is_safe() {
 #[test]
 fn j94_9p_probe_answers_like_node_interpreted() {
     let dir = scratch("j94-9p-py");
-    package(&dir, crabpot::RUNTIME, Some(&compiled()));
+    package(&dir, crabpot::runtime_single(), Some(&compiled()));
     assert_eq!(run(DRIVER, &dir), format!("{NODE_PROBE}True\n"));
 }
 
 #[test]
 fn j94_9p_fast_paths_answer_as_the_general_path() {
     let dir = scratch("j94-9p-general");
-    package(&dir, crabpot::RUNTIME, None);
+    package(&dir, crabpot::runtime_single(), None);
     assert_eq!(run(CHECK, &dir), "checked 26585 bad 0\n");
 }
 
@@ -246,11 +246,11 @@ fn j94_9p_each_fast_path_goes_red() {
         ),
     ] {
         assert_eq!(
-            crabpot::RUNTIME.matches(from).count(),
+            crabpot::runtime_single().matches(from).count(),
             1,
             "{label}: the unmutated text is not in the runtime once"
         );
-        let mutant = crabpot::RUNTIME.replacen(from, to, 1);
+        let mutant = crabpot::runtime_single().replacen(from, to, 1);
         let dir = scratch(&format!("j94-9p-red-{}", label.len()));
         package(&dir, &mutant, None);
         let got = run(CHECK, &dir);
@@ -270,7 +270,7 @@ fn j94_9p_probe_answers_like_node_compiled() {
         return;
     };
     let dir = scratch("j94-9p-mypyc");
-    package(&dir, crabpot::RUNTIME, Some(&compiled()));
+    package(&dir, crabpot::runtime_single(), Some(&compiled()));
     std::fs::remove_file(dir.join("pkg").join("_general.py")).unwrap();
     std::fs::write(
         dir.join("mypy.ini"),

@@ -7,7 +7,7 @@
 //! package `NAME`), and a bare `import ... from 'NAME'` / `'NAME/sub'` names them. `--package
 //! NAME/sub=DIR2` (`DIR2` below `NAME`'s `DIR`) is an entry of the package's export map, as its
 //! `package.json` `exports` declares it; once a map is given only its subpaths import.
-//! `crabpot --emit-runtime <runtime.py>` / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
+//! `crabpot --emit-runtime <runtime.py>` (and its submodules beside it, J105-HP3) / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
 //!
 //! `--config` names the host file (`host.rs`): the adapter rows, the adapter module, the names the
 //! headers print. Without it the host is empty and `--emit-adapters` has nothing to write.
@@ -105,11 +105,25 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
         }
     }
-    if let Some(path) = &runtime_out
-        && let Err(err) = std::fs::write(path, options.host.shipped(crate::RUNTIME))
-    {
-        eprintln!("crabpot: cannot write {path}: {err}");
-        return ExitCode::from(2);
+    // J105-HP3: the core at `path`, and each runtime submodule beside it (`crate::runtime_files`).
+    if let Some(path) = &runtime_out {
+        let target = Path::new(path);
+        let stem = target.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let dir = target.parent().unwrap_or(Path::new(""));
+        for (at, (name, text)) in crate::runtime_files(stem, &options.host)
+            .into_iter()
+            .enumerate()
+        {
+            let file = if at == 0 {
+                target.to_path_buf()
+            } else {
+                dir.join(name)
+            };
+            if let Err(err) = std::fs::write(&file, text) {
+                eprintln!("crabpot: cannot write {}: {err}", file.display());
+                return ExitCode::from(2);
+            }
+        }
     }
     if let Some(path) = &adapters_out {
         let runtime = options

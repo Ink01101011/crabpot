@@ -18,7 +18,7 @@ fn a_loop_left_early_removes_its_watch() {
     let dir = std::env::temp_dir().join(format!("crabpot-b3-x6w-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("rt.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(dir.join("rt.py"), crabpot::runtime_single()).unwrap();
     let script = r#"
 import rt
 M, S = rt._JsMap, rt._JsSet

@@ -26,7 +26,10 @@ fn package(dir: &Path) {
     std::fs::write(dir.join("pkg").join("__init__.py"), "").unwrap();
     std::fs::write(
         dir.join("pkg").join("_crabpot_runtime.py"),
-        crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE),
+        crabpot::shipped(
+            crabpot::runtime_single(),
+            crabpot::host::DEFAULT_SHIPPED_NOTE,
+        ),
     )
     .unwrap();
 }

@@ -92,6 +92,8 @@ def row_g7(run, stage, spec, crabpot, work, clones, from_github, python):
             parts = list(file.relative_to(out).with_suffix("").parts)
             if parts[-1] == "__init__":
                 parts.pop()
+            if parts == ["_regex"]:  # J105-HP3: a runtime submodule `--emit-runtime` writes, not an emitted module
+                continue
             if parts:
                 modules.append(".".join(parts))
         result["imports"] = lib.import_all(out, "ex_workflow", modules, python, work)

@@ -1,6 +1,6 @@
 //! J105-HP1 (crabpot #4): the runtime as its own Python distribution, `crabpot-runtime`.
 //! Row 1: the package builds offline (standard library only) and carries crabpot's version and the
-//! sha256 of `crabpot::RUNTIME`.
+//! sha256 of the runtime (`crabpot::runtime_sha256`: the core, then each submodule, J105-HP3).
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -42,14 +42,20 @@ pub fn build(out: &Path, epoch: Option<&str>) -> String {
 
 /// The text of `crabpot_runtime/__init__.py` inside the wheel in `dir`.
 pub fn wheel_module(dir: &Path) -> String {
+    wheel_file(dir, "crabpot_runtime/__init__.py")
+}
+
+/// J105-HP3: one file of the wheel, as text.
+pub fn wheel_file(dir: &Path, name: &str) -> String {
     let wheel = dir.join(format!(
         "crabpot_runtime-{}-py3-none-any.whl",
         env!("CARGO_PKG_VERSION")
     ));
-    let script = "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nsys.stdout.write(z.read('crabpot_runtime/__init__.py').decode())\n";
+    let script = "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nsys.stdout.write(z.read(sys.argv[2]).decode())\n";
     let run = Command::new(python())
         .args(["-I", "-c", script])
         .arg(&wheel)
+        .arg(name)
         .output()
         .unwrap();
     assert!(
@@ -65,7 +71,7 @@ fn the_wheel_carries_crabpots_version_and_the_runtime_sha256() {
     let dir = scratch("pkg-version");
     build(&dir, Some("1700000000"));
     let module = wheel_module(&dir);
-    let sha = format!("{:x}", Sha256::digest(crabpot::RUNTIME.as_bytes()));
+    let sha = crabpot::runtime_sha256();
     // The module is the runtime verbatim, then the two names the import-time check reads.
     assert!(
         module.starts_with(crabpot::RUNTIME),
@@ -79,6 +85,13 @@ fn the_wheel_carries_crabpots_version_and_the_runtime_sha256() {
             env!("CARGO_PKG_VERSION")
         )
     );
+    // J105-HP3: each submodule is in the package, importing the core as the package itself.
+    for (name, text) in crabpot::RUNTIME_SUBMODULES {
+        assert_eq!(
+            wheel_file(&dir, &format!("crabpot_runtime/{name}.py")),
+            crabpot::runtime_submodule(text, ".")
+        );
+    }
     // The metadata names the distribution `crabpot-runtime` at crabpot's version.
     let script = "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nsys.stdout.write(z.read('crabpot_runtime-%s.dist-info/METADATA' % sys.argv[2]).decode())\n";
     let wheel = dir.join(format!(
@@ -121,7 +134,7 @@ fn the_package_module_imports_and_exports_the_runtime() {
         String::from_utf8_lossy(&run.stderr)
     );
     let out = String::from_utf8(run.stdout).unwrap();
-    let sha = format!("{:x}", Sha256::digest(crabpot::RUNTIME.as_bytes()));
+    let sha = crabpot::runtime_sha256();
     assert_eq!(
         out.trim(),
         format!("{} {sha} True", env!("CARGO_PKG_VERSION"))
@@ -239,7 +252,7 @@ fn import_example(dir: &Path, site: &Path) -> (bool, String, String) {
 fn package_mode_stops_at_import_when_the_installed_runtime_differs() {
     let dir = scratch("pkg-mode");
     let text = compile(&dir, Some("crabpot_runtime"));
-    let sha = format!("{:x}", Sha256::digest(crabpot::RUNTIME.as_bytes()));
+    let sha = crabpot::runtime_sha256();
     let version = env!("CARGO_PKG_VERSION");
     assert!(
         text.contains("import crabpot_runtime as _js_package\nif ("),

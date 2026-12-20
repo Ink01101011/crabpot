@@ -29,7 +29,11 @@ fn run(name: &str, sources: &[(&str, &str)], entry: &str) -> String {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     for (module, repeated) in modules.iter().zip(&again) {
         assert_eq!(
             module.code, repeated.code,

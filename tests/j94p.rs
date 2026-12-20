@@ -52,7 +52,10 @@ fn package(dir: &Path, module: &crabpot::Compiled) {
     std::fs::write(package.join("__init__.py"), "").unwrap();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE),
+        crabpot::shipped(
+            crabpot::runtime_single(),
+            crabpot::host::DEFAULT_SHIPPED_NOTE,
+        ),
     )
     .unwrap();
     std::fs::write(package.join("j94p_probe.py"), &module.code).unwrap();
@@ -264,7 +267,7 @@ fn j94p_a_bool_contract_is_a_proven_bool() {
         std::fs::write(pkg.join("__init__.py"), "").unwrap();
         std::fs::write(
             pkg.join("_crabpot_runtime.py"),
-            host.shipped(crabpot::RUNTIME),
+            host.shipped(crabpot::runtime_single()),
         )
         .unwrap();
         let adapters = host.adapters_module("._crabpot_runtime").unwrap();

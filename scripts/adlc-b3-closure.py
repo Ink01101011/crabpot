@@ -71,6 +71,8 @@ LOOSE_EQUALITY = "export function zz(a: unknown): boolean { return a == 1; }\n"
 REFUSAL_LINE = re.compile(r"^\S+:\d+:\d+: unsupported ")
 ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
+# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`).
+RUNTIME_FILES = {RUNTIME_NAME, "_regex.py"}
 SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 
@@ -206,7 +208,7 @@ def check_emitted_set(out, outputs, files, extras=()):
     seen = {}
     sidecars = []
     for name in outputs:
-        if name == RUNTIME_NAME:
+        if name in RUNTIME_FILES:
             continue
         if name.endswith(SIDECAR_SUFFIX):
             sidecars.append(name)
@@ -284,7 +286,7 @@ def import_check(out, scratch, python):
     install_runtime_package(parent)
     modules = []
     for file in sorted((parent / "ex_workflow").rglob("*.py")):
-        if file.name == RUNTIME_NAME:
+        if file.name in RUNTIME_FILES:
             continue
         parts = ["ex_workflow", *file.relative_to(parent / "ex_workflow").with_suffix("").parts]
         if parts[-1] == "__init__":
@@ -308,7 +310,7 @@ def do_compile(args, checkouts, scratch):
     report = compile_closure(args.compiler, staged, files, Path(scratch) / "out")
     imports = import_check(Path(scratch) / "out", scratch, args.python)
     report["imports"] = imports
-    require(imports["modules"] == sum(1 for n in report["outputs"] if n.endswith(".py")) - (0 if RUNTIME_PACKAGE else 1), "imports covered a different module set than the emitted set")
+    require(imports["modules"] == sum(1 for n in report["outputs"] if n.endswith(".py")) - (0 if RUNTIME_PACKAGE else len(RUNTIME_FILES)), "imports covered a different module set than the emitted set")
     require(imports["import_failures"] == 0, f"{imports['import_failures']} import failures: {imports['failures'][:5]}")
     return report
 

@@ -112,7 +112,7 @@ fn host_package(dir: &Path) {
     let options = host_options();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -399,7 +399,7 @@ fn cross_package(dir: &Path) -> String {
     let options = cross_options(CROSS_ROWS);
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -511,7 +511,7 @@ fn from_package(dir: &Path) {
     let options = cross_options("");
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     let modules = crabpot::compile_modules(&[("src/main.ts", FROM_MAIN)], &options)
@@ -668,7 +668,7 @@ fn left_package(dir: &Path) {
     let options = cross_options(&rows);
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -791,7 +791,7 @@ fn regex_empty_iterations_and_repeated_captures_answer_as_node() {
     let options = cross_options("");
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     let modules = crabpot::compile_modules(&[("src/main.ts", source)], &options)
@@ -824,7 +824,7 @@ fn regex_repeats_that_stay_accepted_answer_as_node() {
     let options = cross_options("");
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     let modules = crabpot::compile_modules(&[("src/main.ts", &source)], &options)

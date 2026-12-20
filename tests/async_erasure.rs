@@ -74,7 +74,7 @@ fn accepted_forms_answer_like_node() {
     let host = options().host;
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -430,7 +430,7 @@ fn a_declared_sync_property_beside_an_async_member_answers_like_node() {
     let host = options().host;
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(

@@ -88,7 +88,7 @@ fn the_host_file_supplies_the_names_the_rows_and_the_rebound_names() {
         std::fs::write(pkg.join("__init__.py"), "").unwrap();
         std::fs::write(
             pkg.join("_crabpot_runtime.py"),
-            host.shipped(crabpot::RUNTIME),
+            host.shipped(crabpot::runtime_single()),
         )
         .unwrap();
         let adapters = host.adapters_module("._crabpot_runtime").unwrap();

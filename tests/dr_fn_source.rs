@@ -609,7 +609,7 @@ fn package(tag: &str, sources: &[(&str, &str)]) -> PathBuf {
     let pkg = dir.join("pkg");
     std::fs::create_dir_all(&pkg).unwrap();
     std::fs::write(pkg.join("__init__.py"), "").unwrap();
-    std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
     let modules = crabpot::compile_modules(sources, &options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
     for module in &modules {

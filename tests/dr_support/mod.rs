@@ -36,7 +36,7 @@ fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
 
-/// A fresh directory holding `crabpot::RUNTIME` as `_crabpot_runtime.py`.
+/// A fresh directory holding `crabpot::runtime_single()` as `_crabpot_runtime.py`.
 fn runtime_dir() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -46,7 +46,7 @@ fn runtime_dir() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
     dir
 }
 

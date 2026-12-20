@@ -227,7 +227,7 @@ fn package(dir: &Path) {
     let options = options();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -350,7 +350,11 @@ fn holder_class_lists_its_held_fields() {
 #[test]
 fn await_starts_a_coroutine() {
     let dir = scratch("j103-ux-f1-await");
-    std::fs::write(dir.join("rt.py"), options().host.shipped(crabpot::RUNTIME)).unwrap();
+    std::fs::write(
+        dir.join("rt.py"),
+        options().host.shipped(crabpot::runtime_single()),
+    )
+    .unwrap();
     let out = Command::new(python())
         .arg("-c")
         .arg("import asyncio, sys, warnings\nwarnings.simplefilter('error')\nsys.path.insert(0, sys.argv[1])\nimport rt\nasync def smp(x):\n    await asyncio.sleep(0)\n    return x + '!'\nasync def main():\n    a = await rt._js_await(smp('a'))\n    b = await rt._js_await(rt._js_promise_all([smp('b'), smp('c')]))\n    c = await rt._js_await(rt._js_promise_race([smp('d')]))\n    return a, b, c\nprint(asyncio.run(main()))\n")
@@ -506,7 +510,7 @@ fn residual_package(dir: &Path) {
     let options = residual_options();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -766,7 +770,7 @@ fn host_loop_runs_jobs_first() {
     let options = host_options();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        options.host.shipped(crabpot::RUNTIME),
+        options.host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -818,7 +822,11 @@ fn io_event_waits_queued_once() {
     let dir = scratch("j103-ux-f3-io-once");
     std::fs::create_dir_all(dir.join("pkg")).unwrap();
     std::fs::write(dir.join("pkg/__init__.py"), "").unwrap();
-    std::fs::write(dir.join("pkg/_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        dir.join("pkg/_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     let out = Command::new(python())
         .arg("-c")
         .arg(
@@ -880,7 +888,11 @@ fn function_and_regexp_properties_answer_as_node_or_refuse() {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     let options = crabpot::Options {
         runtime_module: Some("._crabpot_runtime".to_string()),
         ..crabpot::Options::default()
@@ -942,7 +954,7 @@ fn function_and_regexp_properties_answer_as_node_or_refuse() {
 #[test]
 fn completed_executor_work_remains_a_macrotask() {
     let dir = scratch("executor-macrotask");
-    std::fs::write(dir.join("runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(dir.join("runtime.py"), crabpot::runtime_single()).unwrap();
     let script = r#"
 import asyncio, concurrent.futures
 import runtime as r

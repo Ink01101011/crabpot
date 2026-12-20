@@ -1,0 +1,291 @@
+//! J105-HP3 (owner ruling Q1): the runtime is a core plus submodules the core imports on first use
+//! (docs/compiler/architecture.md, "The runtime's submodules"). These tests hold the index, the
+//! `__all__` lists and the routing to the files, show that a module without a regex never loads
+//! `_regex` while one with a regex answers as Node 26.13.0 does (`tests/fixtures/runtime_split`), in
+//! the embedded layout `--emit-runtime` writes, inlined, and top-level; and, with a made-up `_probe`
+//! submodule, that a new submodule needs only its file and an index entry.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const WITHRE: &str = include_str!("fixtures/runtime_split/withre.ts");
+const PLAIN: &str = include_str!("fixtures/runtime_split/plain.ts");
+const NODE: &str = include_str!("fixtures/runtime_split/probe.node.txt");
+
+fn python() -> String {
+    std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("crabpot-split-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn py(dir: &Path, code: &str) -> String {
+    let out = Command::new(python())
+        .current_dir(dir)
+        .args([
+            "-I",
+            "-c",
+            &format!("import sys; sys.path.insert(0, '.')\n{code}"),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// The two fixtures compiled into `<dir>/pkg` against `runtime_module`.
+fn compile_into(dir: &Path, runtime_module: Option<&str>) {
+    let options = crabpot::Options {
+        runtime_module: runtime_module.map(str::to_string),
+        ..crabpot::Options::default()
+    };
+    let modules = crabpot::compile_modules(&[("withre.ts", WITHRE), ("plain.ts", PLAIN)], &options)
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    for module in modules {
+        std::fs::write(
+            package.join(format!("{}.py", module.py_module)),
+            &module.code,
+        )
+        .unwrap();
+    }
+}
+
+/// Python that imports `plain` then `withre` from `pkg`, printing each probe's JSON and whether the
+/// `_regex` submodule (`sub`) is loaded at that point.
+fn probe_script(sub: &str) -> String {
+    format!(
+        "import json, sys\n\
+         loaded = lambda: '{sub}' in sys.modules\n\
+         import pkg.plain as p\n\
+         print(json.dumps(p.probe(), separators=(',', ':')), loaded())\n\
+         import pkg.withre as w\n\
+         print(json.dumps(w.probe(), separators=(',', ':')), loaded())\n"
+    )
+}
+
+fn expected(first: bool, second: bool) -> String {
+    let node: Vec<&str> = NODE.lines().collect();
+    let py_bool = |b: bool| if b { "True" } else { "False" };
+    format!(
+        "{} {}\n{} {}\n",
+        node[1],
+        py_bool(first),
+        node[0],
+        py_bool(second)
+    )
+}
+
+fn python_names(code: &str, path: &Path) -> String {
+    py(
+        path.parent().unwrap(),
+        &format!(
+            "import ast\ntree = ast.parse(open({:?}).read())\n{code}",
+            path.to_str().unwrap()
+        ),
+    )
+}
+
+#[test]
+fn the_index_names_every_submodule_file() {
+    // The Rust list, the core's `_JS_SUBMODULES` and the files `python/crabpot/_*.py` agree.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/crabpot");
+    let core = python_names(
+        "for n in tree.body:\n    if isinstance(n, ast.AnnAssign) and getattr(n.target, 'id', '') == '_JS_SUBMODULES':\n        print(' '.join(k.value for k in n.value.keys))",
+        &root.join("runtime.py"),
+    );
+    let rust: Vec<&str> = crabpot::RUNTIME_SUBMODULES
+        .iter()
+        .map(|(n, _)| *n)
+        .collect();
+    assert_eq!(core.trim(), rust.join(" "));
+    let mut files: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with('_') && n.ends_with(".py") && n != "__init__.py")
+        .map(|n| n.trim_end_matches(".py").to_string())
+        .collect();
+    files.sort();
+    let mut sorted = rust.clone();
+    sorted.sort();
+    assert_eq!(files, sorted);
+    for (name, text) in crabpot::RUNTIME_SUBMODULES {
+        assert_eq!(
+            *text,
+            std::fs::read_to_string(root.join(format!("{name}.py"))).unwrap()
+        );
+    }
+}
+
+#[test]
+fn each_all_is_the_files_names_and_routes_to_it() {
+    // `__all__` is exactly what the file defines at top level (its import from the core aside), no
+    // name is also a core name, and each starts with one of its own index entry's prefixes and with
+    // none of another entry's (so the core's `__getattr__` finds it in its own file).
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/crabpot");
+    let check = r#"
+import ast
+core = ast.parse(open('runtime.py').read())
+index = next(n.value for n in core.body if isinstance(n, ast.AnnAssign) and getattr(n.target, 'id', '') == '_JS_SUBMODULES')
+index = {k.value: tuple(e.value for e in v.elts) for k, v in zip(index.keys, index.values)}
+def defined(tree):
+    out = []
+    for n in tree.body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            out.append(n.name)
+        elif isinstance(n, ast.Assign):
+            out += [t.id for t in n.targets if isinstance(t, ast.Name) and t.id != '__all__']
+        elif isinstance(n, ast.AnnAssign):
+            out.append(n.target.id)
+    return out
+core_names = set(defined(core))
+for name, prefixes in index.items():
+    tree = ast.parse(open(name + '.py').read())
+    names = defined(tree)
+    listed = next(n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == '__all__')
+    listed = [e.value for e in listed.elts]
+    assert listed == names, (name, sorted(set(listed) ^ set(names)))
+    assert not core_names & set(names), sorted(core_names & set(names))
+    others = tuple(p for n, ps in index.items() if n != name for p in ps)
+    bad = [n for n in names if not n.startswith(prefixes) or (others and n.startswith(others))]
+    assert not bad, bad
+    print(name, len(names))
+"#;
+    let out = py(&root, check);
+    assert!(out.starts_with("_regex "), "{out}");
+}
+
+#[test]
+fn emitted_layout_loads_regex_only_when_a_module_needs_it() {
+    // `--emit-runtime` writes the core and `_regex.py` beside it (importing `._crabpot_runtime`);
+    // `plain` loads no regex; `withre` does, answers as Node, and holds the submodule's own
+    // function (no wrapper between it and the engine).
+    let dir = scratch("emitted");
+    compile_into(&dir, Some("._crabpot_runtime"));
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(dir.join("pkg/_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let sub = std::fs::read_to_string(dir.join("pkg/_regex.py")).unwrap();
+    assert!(sub.contains("from ._crabpot_runtime import (  # noqa: F401\n"));
+    assert_eq!(
+        sub,
+        crabpot::Options::default()
+            .host
+            .shipped(&crabpot::runtime_submodule(
+                crabpot::RUNTIME_SUBMODULES[0].1,
+                "._crabpot_runtime"
+            ))
+    );
+    assert_eq!(py(&dir, &probe_script("pkg._regex")), expected(false, true));
+    let same = py(
+        &dir,
+        "import pkg.withre as w, pkg._regex as r, pkg._crabpot_runtime as c\n\
+         print(w._js_regexp_new is r._js_regexp_new, c._js_regexp_new is r._js_regexp_new)\n\
+         for name in ('_js_regexp_nothing', '_js_nothing'):\n\
+         \x20   try:\n\
+         \x20       getattr(c, name)\n\
+         \x20   except AttributeError as error:\n\
+         \x20       print(error)\n",
+    );
+    assert_eq!(
+        same,
+        "True True\nmodule 'pkg._crabpot_runtime' has no attribute '_js_regexp_nothing'\nmodule 'pkg._crabpot_runtime' has no attribute '_js_nothing'\n"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn generated_modules_import_regex_names_from_the_core() {
+    // The generated text is the one-module form: every runtime name comes from the core.
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    };
+    let modules = crabpot::compile_modules(&[("withre.ts", WITHRE)], &options).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("from ._crabpot_runtime import (  # noqa: F401\n"));
+    assert!(code.contains("    _js_regexp_program_literal,\n"), "{code}");
+    assert!(!code.contains("_regex import"), "{code}");
+}
+
+#[test]
+fn inlined_and_single_file_runtimes_answer_alike() {
+    // Inlined: the whole runtime is in the module (`runtime_single`), nothing else is imported.
+    let dir = scratch("inlined");
+    compile_into(&dir, None);
+    assert_eq!(
+        py(&dir, &probe_script("pkg._regex")),
+        expected(false, false)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    // One runtime file (what most tests write), top level and in a package.
+    let dir = scratch("single");
+    compile_into(&dir, Some("._crabpot_runtime"));
+    std::fs::write(
+        dir.join("pkg/_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    assert_eq!(
+        py(&dir, &probe_script("pkg._regex")),
+        expected(false, false)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    // A top-level core (no package) finds a top-level `_regex` beside it.
+    let dir = scratch("toplevel");
+    std::fs::write(dir.join("rt.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        dir.join("_regex.py"),
+        crabpot::runtime_submodule(crabpot::RUNTIME_SUBMODULES[0].1, "rt"),
+    )
+    .unwrap();
+    let out = py(
+        &dir,
+        "import rt\nprint('_regex' in sys.modules)\nr = rt._js_regexp_new('b+', 'g')\nprint(rt._js_m_replace('abbc', r, '-'), '_regex' in sys.modules)\n",
+    );
+    assert_eq!(out, "False\na-c True\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_new_submodule_needs_only_its_file_and_an_index_entry() {
+    // A made-up `_probe` submodule: its file (import from the core, `__all__`, one helper) and its
+    // entry in the core's `_JS_SUBMODULES`; the emitted, inlined and routed forms all work.
+    let probe = "# A made-up submodule.\nfrom .runtime import (  # noqa: F401\n    _js_str,\n)\n\n__all__ = [\n    \"_JS_PROBE_N\",\n    \"_js_probe_twice\",\n]\n\n\n_JS_PROBE_N = 2\n\n\ndef _js_probe_twice(value):\n    return _js_str(value) * _JS_PROBE_N\n";
+    let index = "_JS_SUBMODULES: _Final = {\n";
+    assert_eq!(crabpot::RUNTIME.matches(index).count(), 1);
+    let core = crabpot::RUNTIME.replacen(
+        index,
+        &format!("{index}    \"_probe\": (\"_js_probe_\", \"_JS_PROBE_\"),\n"),
+        1,
+    );
+    let script = "import pkg.core as c\nprint('pkg._probe' in sys.modules)\nprint(c._js_probe_twice(21), c._JS_PROBE_N, 'pkg._probe' in sys.modules, 'pkg._regex' in sys.modules)\n";
+    let dir = scratch("probe");
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(package.join("core.py"), &core).unwrap();
+    std::fs::write(
+        package.join("_probe.py"),
+        crabpot::runtime_submodule(probe, ".core"),
+    )
+    .unwrap();
+    assert_eq!(py(&dir, script), "False\n2121 2 True False\n");
+    let single = crabpot::runtime_single_of(&core, &[("_probe", probe)]);
+    std::fs::remove_file(package.join("_probe.py")).unwrap();
+    std::fs::write(package.join("core.py"), single).unwrap();
+    assert_eq!(py(&dir, script), "False\n2121 2 False False\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}

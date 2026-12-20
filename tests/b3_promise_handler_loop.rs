@@ -38,7 +38,11 @@ fn t11_handlers_in_a_loop_read_their_own_iteration() {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     for module in &modules {
         std::fs::write(
             package.join(format!("{}.py", module.py_module)),

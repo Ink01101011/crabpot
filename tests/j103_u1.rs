@@ -74,7 +74,7 @@ fn a_python_object_read_by_compiled_code_is_refused_and_every_leaf_still_answers
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let rt = dir.join("rt.py");
-    std::fs::write(&rt, crabpot::RUNTIME).unwrap();
+    std::fs::write(&rt, crabpot::runtime_single()).unwrap();
     let run = Command::new(python())
         .args(["-I", "-c", PROBE])
         .arg(&rt)

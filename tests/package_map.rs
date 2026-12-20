@@ -98,7 +98,7 @@ fn bare_imports_name_the_mapped_package_and_run() {
     let dir = scratch("lib");
     let out = dir.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
     for m in &modules {
         let file = out.join(&m.file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
