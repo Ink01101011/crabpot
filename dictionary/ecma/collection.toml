@@ -11,7 +11,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.has.jsonl"
 status  = "verified"
-why     = "_js_m_has as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "has() of a Map and of a Set: SameValueZero (NaN equals NaN, -0 equals +0), object keys by identity, '1' differs from 1."
 
 [[meaning]]
 id      = "method.get"
@@ -22,7 +22,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.get.jsonl"
 status  = "verified"
-why     = "_js_m_get as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Map.get: SameValueZero keys (NaN, -0), object keys by identity, a miss answers undefined, '1' differs from 1."
 
 [[meaning]]
 id      = "method.set"
@@ -33,7 +33,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.set.jsonl"
 status  = "verified"
-why     = "_js_m_set as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Map.set: answers the map itself (chainable), overwriting keeps the key's position, -0 is stored as +0, NaN is one key, any value including undefined."
 
 [[meaning]]
 id      = "method.add"
@@ -44,7 +44,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.add.jsonl"
 status  = "verified"
-why     = "_js_m_add as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Set.add: answers the set itself (chainable), a duplicate is ignored, -0 is stored as +0, NaN is one item, '1' differs from 1, insertion order kept."
 
 [[meaning]]
 id      = "method.delete"
@@ -55,7 +55,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.delete.jsonl"
 status  = "verified"
-why     = "_js_m_delete as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "delete() of a Map and of a Set: answers whether the entry existed, the size drops, insertion order of the rest is kept, NaN and -0 follow SameValueZero."
 
 [[meaning]]
 id      = "method.clear"
@@ -66,7 +66,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.clear.jsonl"
 status  = "verified"
-why     = "_js_m_clear as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "clear() of a Map and of a Set: empties it in place and answers undefined, the collection is reusable afterwards."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

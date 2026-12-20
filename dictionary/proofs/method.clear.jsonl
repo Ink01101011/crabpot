@@ -1,0 +1,6 @@
+{"id": "map", "program": "const m = new Map([[1, 'a']]); m.clear(); result = [m.size, [...m]];"}
+{"id": "set", "program": "const s = new Set([1, 2]); s.clear(); result = [s.size, [...s]];"}
+{"id": "returns-undefined", "program": "result = new Set([1]).clear();"}
+{"id": "empty", "program": "const s = new Set(); s.clear(); result = s.size;"}
+{"id": "reuse", "program": "const m = new Map([[1, 'a']]); m.clear(); m.set(2, 'b'); result = [...m];"}
+{"id": "map-returns-undefined", "program": "result = new Map([[1, 1]]).clear();"}

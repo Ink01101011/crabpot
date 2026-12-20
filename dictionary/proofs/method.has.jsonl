@@ -1,0 +1,9 @@
+{"id": "map-hit", "program": "result = new Map([[1, 'a']]).has(1);"}
+{"id": "map-miss", "program": "result = new Map([[1, 'a']]).has(2);"}
+{"id": "set-hit", "program": "result = new Set(['a']).has('a');"}
+{"id": "set-miss", "program": "result = new Set(['a']).has('b');"}
+{"id": "string-vs-number-key", "program": "result = new Map([[1, 'a']]).has('1');"}
+{"id": "nan-key", "program": "result = new Set([NaN]).has(NaN);", "note": "SameValueZero"}
+{"id": "neg-zero-key", "program": "result = new Map([[0, 1]]).has(-0);"}
+{"id": "object-identity", "program": "const k = {}; result = [new Set([k]).has(k), new Set([{}]).has({})];"}
+{"id": "empty", "program": "result = new Map().has(undefined);"}
