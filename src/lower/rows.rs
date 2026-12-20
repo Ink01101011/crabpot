@@ -1,0 +1,461 @@
+//! J105-GE1: the lowering's dictionary call sites (`docs/compiler/dictionary.md` sections 2.3, 3,
+//! 4.3). Every site where a row of the meaning dictionary may answer goes through `Lowerer::pick`:
+//! a method call, an `Ns.name(...)` call, a global's call (each as a call or as a statement), a
+//! `new` of an unshadowed global, and an unshadowed global or `Ns.name` read as a value.
+//!
+//! What the site proves is gathered into a `dictionary::Site` (literals from the source, type facts
+//! from the lowered `Py`s) and `Dictionary::select` chooses the row. When no row of the phrase reads
+//! a type fact (every core row today), the row is chosen before anything is lowered, and the
+//! unguarded verified row hands the site back to the lowering's own code for it (`Pick::Base`), so
+//! today's programs compile to the same bytes. When some row of the phrase reads a type fact, the
+//! receiver and the arguments are lowered first (once, left to right), the row is chosen on what
+//! they proved (an optimistic fact proves nothing), and the chosen row is written here.
+//!
+//! This module owns only choosing and writing a row; the refusal machinery is the lowering's own
+//! (`Lowerer::refuse`), and a row's `warn` is collected here and printed by `lib.rs`.
+
+use std::collections::HashSet;
+
+use oxc_ast::ast::*;
+use oxc_span::Span;
+
+use super::{Lowerer, Py, py_str, ret_of, returned, strip};
+use crate::dictionary::{
+    self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
+    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
+    V_OBJECT, V_STR, V_UNDEF,
+};
+use crate::types::Fact;
+
+/// What the dictionary sites of one lowering keep.
+#[derive(Default)]
+pub(super) struct RowState {
+    /// The calls (by span start) that are a whole expression statement (`position = "statement"`).
+    pub(super) statements: HashSet<u32>,
+    /// Each translated site of a row with a `warn` (spec 2.1): where, and the text. A site visited
+    /// twice (a function with a typed body is lowered twice) is printed once (`lib.rs`).
+    pub(super) warnings: Vec<(Span, String)>,
+}
+
+/// The answer of `Lowerer::pick`.
+pub(super) enum Pick {
+    /// No row of the phrase holds here: the lowering does what it did before rows existed.
+    None,
+    /// The phrase's unguarded verified row holds and nothing more specific does: the lowering's own
+    /// code for that row runs (its fast paths included), byte for byte as before J105-GE1.
+    Base(&'static Meaning),
+    /// The site is written (or refused) here.
+    Done(Py),
+}
+
+/// The kind of phrase a site is.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Phrase<'n> {
+    /// `.name` (`class_method`: a compiled or adapter class also declares the name).
+    Method(&'n str, bool),
+    /// `Ns.name`.
+    Static(&'n str, &'n str),
+    /// A global `name`.
+    Global(&'n str),
+}
+
+/// One dictionary site: the phrase, where it stands and its operands.
+pub(super) struct RowCall<'b, 'a> {
+    pub(super) phrase: Phrase<'b>,
+    pub(super) position: Position,
+    pub(super) receiver: Option<&'b Expression<'a>>,
+    pub(super) args: &'b [Argument<'a>],
+    pub(super) span: Span,
+}
+
+impl Phrase<'_> {
+    /// The row's `js` text (spec 2.2).
+    fn js(&self) -> String {
+        match self {
+            Phrase::Method(m, _) => format!(".{m}"),
+            Phrase::Static(ns, m) => format!("{ns}.{m}"),
+            Phrase::Global(g) => (*g).to_string(),
+        }
+    }
+
+    /// The name in the lowering's refusal texts: `argument count for <what>` (spec 7.3).
+    fn counted(&self, position: Position) -> String {
+        match (self, position) {
+            (Phrase::Method(m, _), _) => format!(".{m}"),
+            (Phrase::Static(ns, m), _) => format!("{ns}.{m}"),
+            (Phrase::Global(g), Position::New) => format!("new {g}"),
+            (Phrase::Global(g), _) => format!("{g}()"),
+        }
+    }
+
+    /// The construct of a site some row of the phrase reads a type fact for, where none holds:
+    /// worded as today's refusal of the phrase (so `classify.py` classes it as the phrase).
+    fn unmatched(&self, position: Position) -> String {
+        let what = match (self, position) {
+            (Phrase::Method(m, _), _) => format!("builtin method .{m}"),
+            (Phrase::Static(ns, m), _) => format!("builtin call {ns}.{m}"),
+            (Phrase::Global(g), Position::New) => format!("new {g}"),
+            (Phrase::Global(g), _) => format!("global {g}"),
+        };
+        format!("{what} (no dictionary row's guard holds here)")
+    }
+}
+
+/// The literal an argument is written as (spec 3 `literal`: after parentheses and TS casts).
+fn literal(e: &Expression<'_>) -> Option<(LitKind, Option<LitValue>)> {
+    match strip(e) {
+        Expression::StringLiteral(s) => Some((
+            LitKind::String,
+            s.value.as_str().map(|v| LitValue::Str(v.to_string())),
+        )),
+        Expression::NumericLiteral(n) => {
+            Some((LitKind::Number, Some(LitValue::Num(n.value.to_bits()))))
+        }
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::UnaryNegation => {
+            match strip(&u.argument) {
+                Expression::NumericLiteral(n) => {
+                    Some((LitKind::Number, Some(LitValue::Num((-n.value).to_bits()))))
+                }
+                _ => None,
+            }
+        }
+        Expression::BooleanLiteral(b) => Some((LitKind::Boolean, Some(LitValue::Bool(b.value)))),
+        Expression::NullLiteral(_) => Some((LitKind::Null, None)),
+        _ => None,
+    }
+}
+
+/// The value classes (spec 3, `dictionary::V_*`) a proven fact allows; `V_ALL` for an optimistic
+/// (`top`) fact or one that proves nothing (spec 3: an optimistic value never satisfies a type key).
+fn values_of(f: &Fact) -> u16 {
+    if f.top {
+        return V_ALL;
+    }
+    let mut v = V_ALL;
+    let mut keep = |mask: u16| v &= mask;
+    let number = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+    if f.str_ {
+        keep(V_STR);
+    }
+    if f.num {
+        keep(number);
+    }
+    if f.f64 {
+        keep(V_FINITE_FLOAT | V_NONFINITE);
+    }
+    if f.int_ {
+        keep(V_INDEX | V_INT);
+    }
+    if f.idx {
+        keep(V_INDEX);
+    }
+    if f.finite {
+        keep(!V_NONFINITE);
+    }
+    if f.bool_ {
+        keep(V_BOOL);
+    }
+    if f.bigint || f.big {
+        keep(V_BIGINT);
+    }
+    // `isinstance(v, list)`: a match array (`_JsMatchArray(list)`) too.
+    if f.list {
+        keep(V_ARRAY | V_MATCH);
+    }
+    if f.map {
+        keep(V_MAP);
+    }
+    if f.dict_ {
+        keep(V_OBJECT);
+    }
+    if f.match_ {
+        keep(V_MATCH | V_NULL);
+    }
+    if f.is_null {
+        keep(V_NULL);
+    }
+    if f.is_undef {
+        keep(V_UNDEF);
+    }
+    if f.no_null {
+        keep(!V_NULL);
+    }
+    if f.no_undef {
+        keep(!V_UNDEF);
+    }
+    if let Some(nn) = &f.nn {
+        keep(values_of(nn) | V_NULL | V_UNDEF);
+    }
+    // Contradictory flags prove nothing usable: never let them satisfy every type key.
+    if v == 0 { V_ALL } else { v }
+}
+
+impl Lowerer<'_> {
+    /// Where a call stands: a whole expression statement (`call` records it) or a call.
+    pub(super) fn call_position(&self, span: Span) -> Position {
+        if self.rows.statements.contains(&span.start) {
+            Position::Statement
+        } else {
+            Position::Call
+        }
+    }
+
+    /// J105-GE1: choose the row of the dictionary for a site (see the module text).
+    pub(super) fn pick(&mut self, call: &RowCall<'_, '_>) -> Pick {
+        let d = dictionary::active();
+        let js = call.phrase.js();
+        if d.rows_of(&js).next().is_none() {
+            return Pick::None;
+        }
+        if !d.typed(&js) {
+            let site = Site {
+                position: call.position,
+                receiver: V_ALL,
+                args: syntactic_args(call.args),
+                spread: has_spread(call.args),
+            };
+            return match d.select(&js, &site) {
+                None => Pick::None,
+                Some(row) if row.status == Status::Verified && !row.guarded => Pick::Base(row),
+                Some(row) if row.status == Status::Refuse => {
+                    Pick::Done(self.refuse(call.span, row.why.clone()))
+                }
+                Some(row) => {
+                    let Some((receiver, args)) = self.operands(call, row.callback) else {
+                        return Pick::Done(Py::atom("None"));
+                    };
+                    Pick::Done(self.write(row, call, receiver, args))
+                }
+            };
+        }
+        // Some row reads a type fact: lower the operands once, left to right, then choose. The
+        // arguments' callback slot must be the same in every row (it decides how they lower).
+        let mut callbacks = d.rows_of(&js).map(|r| r.callback);
+        let callback = callbacks.next().flatten();
+        if callbacks.any(|c| c != callback) {
+            let construct = format!(
+                "{} (its dictionary rows disagree on the callback argument)",
+                call.phrase.unmatched(call.position)
+            );
+            return Pick::Done(self.refuse(call.span, construct));
+        }
+        let Some((receiver, args)) = self.operands(call, callback) else {
+            return Pick::Done(Py::atom("None"));
+        };
+        let mut site = Site {
+            position: call.position,
+            receiver: receiver.as_ref().map_or(V_ALL, |r| values_of(&r.fact())),
+            args: Vec::new(),
+            spread: has_spread(call.args),
+        };
+        for (arg, py) in call.args.iter().zip(&args) {
+            let Some(e) = arg.as_expression() else {
+                break;
+            };
+            let lit = literal(e);
+            let mut values = values_of(&py.fact());
+            if let Some((kind, _)) = &lit {
+                values &= kind.values();
+            }
+            site.args.push(ArgSite {
+                values,
+                literal: lit,
+            });
+        }
+        match d.select(&js, &site) {
+            None => {
+                let construct = call.phrase.unmatched(call.position);
+                Pick::Done(self.refuse(call.span, construct))
+            }
+            Some(row) if row.status == Status::Refuse => {
+                Pick::Done(self.refuse(call.span, row.why.clone()))
+            }
+            Some(row) => Pick::Done(self.write(row, call, receiver, args)),
+        }
+    }
+
+    /// The receiver and the arguments, lowered left to right as JS evaluates them.
+    fn operands(
+        &mut self,
+        call: &RowCall<'_, '_>,
+        callback: Option<usize>,
+    ) -> Option<(Option<Py>, Vec<Py>)> {
+        let receiver = call.receiver.map(|r| self.expr(r));
+        // A spread argument is iterated as JS iterates it (`_js_spread_args`).
+        self.spread_call = true;
+        let args = self.args_py(call.args, callback, false)?;
+        Some((receiver, args))
+    }
+
+    /// Write the site with `row` (spec 2.3): its arity checked, its `warn` recorded.
+    fn write(
+        &mut self,
+        row: &'static Meaning,
+        call: &RowCall<'_, '_>,
+        receiver: Option<Py>,
+        args: Vec<Py>,
+    ) -> Py {
+        let (min, max) = row.min_max();
+        let spread = has_spread(call.args);
+        if !spread && (args.len() < min || args.len() > max) {
+            let construct = format!("argument count for {}", call.phrase.counted(call.position));
+            return self.refuse(call.span, construct);
+        }
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((call.span, warn.clone()));
+        }
+        let optimistic = receiver.as_ref().is_some_and(|r| r.top) || args.iter().any(|a| a.top);
+        let py = row.helper();
+        let code = match row.emit {
+            // Every argument is a literal (the load rule of 2.3), so dropping them drops no
+            // effect; a method's receiver is still evaluated, first.
+            Emit::Value => match &receiver {
+                Some(r) => format!("({}, {py})[1]", r.code),
+                None => py.to_string(),
+            },
+            Emit::Call | Emit::Binop => {
+                let mut all: Vec<String> = Vec::new();
+                let dispatch = matches!(call.phrase, Phrase::Method(_, true)) && !row.guarded;
+                if let Some(r) = receiver {
+                    all.push(r.code);
+                }
+                if dispatch {
+                    // A compiled class also declares the name: the receiver decides at run time,
+                    // as the lowering's own dispatch does (`_js_dispatch`).
+                    let Phrase::Method(m, _) = call.phrase else {
+                        unreachable!("checked above")
+                    };
+                    all.insert(1, py_str(m));
+                    all.insert(2, py.to_string());
+                }
+                all.extend(args.into_iter().map(|a| a.code));
+                if dispatch {
+                    format!("_js_dispatch({})", all.join(", "))
+                } else {
+                    format!("{py}({})", all.join(", "))
+                }
+            }
+        };
+        let result = match row.returns {
+            // J105-GE1 (spec 2.4): a Python callable taking JS's arguments positionally: defined
+            // (never `null` or `undefined`), nothing more. Held in a binding, a later call of it is
+            // a call of that binding (`g(...)`, positionally); called where it stands
+            // (`Function('return this')()`) it stays refused as a call of a computed callee.
+            Some(Returns::Function) => Py {
+                no_null: true,
+                no_undef: true,
+                ..Py::atom(code)
+            },
+            other => returned(ret_of(other), code),
+        };
+        let result = if row.emit == Emit::Value && receiver_free(call) {
+            Py {
+                pure: true,
+                ..result
+            }
+        } else {
+            result
+        };
+        if optimistic {
+            result.with_fact(None)
+        } else {
+            result
+        }
+    }
+
+    /// J105-GE1: `new <name>(...)` of an unshadowed global no code of the lowering builds: its
+    /// `position = "new"` row, if one holds.
+    pub(super) fn pick_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
+        let call = RowCall {
+            phrase: Phrase::Global(name),
+            position: Position::New,
+            receiver: None,
+            args: &n.arguments,
+            span: n.span,
+        };
+        match self.pick(&call) {
+            Pick::Done(py) => Some(py),
+            Pick::Base(_) | Pick::None => None,
+        }
+    }
+
+    /// J105-GE1: an unshadowed global the lowering would refuse (`global <name>`) read as a value:
+    /// its `position = "value"` row, if one holds.
+    pub(super) fn pick_global_value(&mut self, name: &str, span: Span) -> Option<Py> {
+        let known = self.catch_params.iter().any(|(n, _)| n == name)
+            || self.scopes.iter().any(|s| s.contains(name))
+            || self.globals.contains_key(name)
+            || matches!(name, "undefined" | "Infinity" | "NaN");
+        if known || !self.is_host_global(name) {
+            return None;
+        }
+        self.pick_value(Phrase::Global(name), span)
+    }
+
+    /// J105-GE1: `Ns.name` read as a value, `Ns` an unshadowed global: its `position = "value"`
+    /// row, if one holds.
+    pub(super) fn pick_static_value(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
+        let Expression::Identifier(ns) = strip(&m.object) else {
+            return None;
+        };
+        if m.optional || !self.is_host_global(ns.name.as_str()) {
+            return None;
+        }
+        let phrase = Phrase::Static(ns.name.as_str(), m.property.name.as_str());
+        self.pick_value(phrase, m.span)
+    }
+
+    fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {
+        let call = RowCall {
+            phrase,
+            position: Position::Value,
+            receiver: None,
+            args: &[],
+            span,
+        };
+        match self.pick(&call) {
+            Pick::Done(py) => Some(py),
+            Pick::Base(_) | Pick::None => None,
+        }
+    }
+
+    /// J105-GE1: the warnings of the translated sites (spec 2.1 `warn`), each site once, in source
+    /// order.
+    pub fn warnings(&self) -> Vec<(Span, String)> {
+        let mut seen = HashSet::new();
+        let mut out: Vec<(Span, String)> = self
+            .rows
+            .warnings
+            .iter()
+            .filter(|(span, text)| seen.insert((span.start, span.end, text.clone())))
+            .cloned()
+            .collect();
+        out.sort_by_key(|(span, _)| (span.start, span.end));
+        out
+    }
+}
+
+/// The arguments as the source writes them: a literal's kind and value, nothing proven of the rest.
+fn syntactic_args(args: &[Argument<'_>]) -> Vec<ArgSite> {
+    let mut out = Vec::new();
+    for arg in args {
+        let Some(e) = arg.as_expression() else {
+            break;
+        };
+        let lit = literal(e);
+        out.push(ArgSite {
+            values: lit.as_ref().map_or(V_ALL, |(kind, _)| kind.values()),
+            literal: lit,
+        });
+    }
+    out
+}
+
+fn has_spread(args: &[Argument<'_>]) -> bool {
+    args.iter().any(|a| matches!(a, Argument::SpreadElement(_)))
+}
+
+/// The site has no receiver to evaluate (a value row's loanword is then a pure read).
+fn receiver_free(call: &RowCall<'_, '_>) -> bool {
+    call.receiver.is_none()
+}

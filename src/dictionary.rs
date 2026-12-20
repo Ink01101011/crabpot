@@ -223,7 +223,7 @@ pub enum LitKind {
 }
 
 impl LitKind {
-    fn values(self) -> u16 {
+    pub fn values(self) -> u16 {
         match self {
             LitKind::String => Type::String.values(),
             LitKind::Number => Type::Number.values(),
