@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, namespace and side-effect imports, `export default` of anything but a declared name | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS (`.cjs`, `require`, `module.exports`; job MS) | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -136,7 +136,14 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 |---|---|---|
 | `function f(...) {...}` | `def _f(...):` | non-exported names get a leading `_` |
 | `export function f(...)` | `def f(...):`, listed in `__all__` | export set = `__all__` (sorted) |
-| `export { a, b }` (J86) | `a`, `b` added to `__all__` | a module-level or imported name, exported as itself (renaming refused) |
+| `export { a, b }` (J86) | `a`, `b` added to `__all__` | a module-level or imported name, exported as itself |
+| `export { a as b }`, `export { a as default }` (J105-MA1, C02) | `a`'s binding exported under `b` (a module importing `b` imports `a`'s Python name, `as` its own) | Node answer: the value of `a` (fixture `modules_esm/renamed`) |
+| `export { x }` of an imported `x` (J105-MA1, C02: an indirect export) | the module binds the Python name `x`'s module exports it under; a module importing `x` from here imports that name | Node answer: the same function or value as `x`'s module (fixture `modules_esm/reexport_import`) |
+| `import { b as c } from './m.js'` | `from .m import <b's Python name> as c` | Node answer: `b`'s value (fixture `modules_esm/renamed`) |
+| `export default function f` / `export default class C` (J105-MA1, C02) | the declaration, `f` / `C` spelled as an exported name, exported as `default` | Node answer: a default import calls / constructs it (fixture `modules_esm/default_forms`); an anonymous function or class stays refused |
+| `export default <expression>` (J105-MA1, C02; also `export default x` of a `let`, `var` or import) | `_jsd_<module> = <expression>`, evaluated once where the statement stands, exported as `default` | Node answer: the value the expression had then (fixture `modules_esm/default_forms`) |
+| `import * as ns from './m.js'` (J105-MA1, C02), `m` compiled in the same call | `ns.x` is `m`'s `x`, imported as `from .m import x as _jsn_ns__x` (every fact of `x` kept: a call, `new`, a constant); `ns` read as a value is `_JsModuleNs({...})`, every value name `m` exports in code-unit order, built where the import stands | Node answer: the member's value; for the object, its keys in code-unit order, `JSON.stringify`, `in`, `typeof`, and Node's TypeError for a write or `delete` (fixture `modules_esm/namespace`). A member `m` does not export (Node: `undefined`) and a namespace of a module in an import cycle read as a value are refused |
+| `export * as ns from './m.js'` (J105-MA1, C02) | `import * as ns` of `m` and `ns` exported | Node answer: the namespace object (fixture `modules_esm/export_star_as`) |
 | `import { a } from './m.js'` (J86) | `from .m import a` when `m.ts` is compiled in the same run; `from ._crabpot_adapters import a` when `adapters.rs` declares it; else refused, naming the import | Modules below |
 | `class C { ... }` / `class E extends Error {}` (J86) | `class C(_JsObject)` / `class E(_JsError)` | Classes below |
 | `const f = (...) => ...` (module level) | `def _f(...):` (`return <expr>` for an expression body) | same as a function |
@@ -705,6 +712,18 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `export interface`, or named by a local `export { T }`), imported without `type`
   (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
   unknown global, refused. A type the module declares but does not export is refused as before.
+- J105-MA1 (research Finding 0): in the package layout (`--package-root`, `--package`) a `.js` or `.mjs`
+  file is a module source as a `.ts` one is, parsed as a JavaScript module (TypeScript-only syntax in
+  it is a syntax error, as in Node). A specifier that names a compiled JavaScript module as written
+  (`./x.js`, `./x.mjs`) is that module, as Node resolves it; otherwise `./x.js` keeps the TypeScript
+  convention (`x.ts`). A bare package name with no `index.ts` is its `index.js` (Node's default
+  `main`). An untyped JavaScript binding has no type facts (as `any`). A `.cjs` file is refused with
+  `global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)`
+  (class C01, job MS), as are `require` and `module.exports` in a `.js` file.
+- J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
+  `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
+  the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source
+  texts still read the source itself.
 - J90-2: two (or more) modules of one run may import each other (an import cycle: `hotindex.ts`
   and `memory/store.ts`). An import whose module imports this one back, directly or not (value
   imports only), is written at the END of the Python module (`from .m import a  # noqa: E402`), on
