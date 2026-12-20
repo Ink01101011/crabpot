@@ -1,0 +1,16 @@
+{"_meta": {"node": "v26.13.0", "flags": ["--disallow-code-generation-from-strings"]}}
+{"id": "new-function-return-1", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "function-call-form-two-args", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "function-call-without-new", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "function-empty-body", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "eval-string-sum", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "eval-string-statement-list", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "eval-indirect", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "eval-non-string-argument", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "try-catch-new-function", "tz": "UTC", "node": "[\"EvalError\",\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "try-catch-function-two-args", "tz": "UTC", "node": "[\"EvalError\",\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "try-catch-eval-string", "tz": "UTC", "node": "[\"EvalError\",\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "try-catch-reports-instanceof", "tz": "UTC", "node": "[true,true,\"EvalError: Code generation from strings disallowed for this context\"]"}
+{"id": "function-prototype-constructor", "tz": "UTC", "node": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "code-generation-failure-is-catchable-and-flow-continues", "tz": "UTC", "node": "[\"EvalError\",\"EvalError\"]"}
+{"id": "zod-allows-eval-probe", "tz": "UTC", "node": "false"}
