@@ -1647,7 +1647,8 @@ fn emit(
     // J86: imports from the other compiled modules and from the adapter module.
     // J105-MSX (MSR B1): the compiled modules in the order their imports stand in the source
     // (`Lowerer::import_order`), as Node evaluates them; a live binding's module object on a line
-    // of its own where its first import stands. The rest (the adapter module's) follow, sorted.
+    // of its own where its first import stands. The rest (the adapter module's, which runs no
+    // code of the call) come first, sorted, where the sorted order wrote them before.
     let own_line: HashSet<(&str, &str)> = lowerer
         .import_order
         .iter()
@@ -1655,11 +1656,22 @@ fn emit(
         .collect();
     let mut written: HashSet<&str> = HashSet::new();
     let mut lines: Vec<(&str, Vec<&str>)> = Vec::new();
-    let slots = lowerer
+    let ordered: HashSet<&str> = lowerer
         .import_order
         .iter()
-        .map(|(m, e)| (m.as_str(), e.as_deref()))
-        .chain(lowerer.imports.keys().map(|m| (m.as_str(), None)));
+        .map(|(m, _)| m.as_str())
+        .collect();
+    let slots = lowerer
+        .imports
+        .keys()
+        .filter(|m| !ordered.contains(m.as_str()))
+        .map(|m| (m.as_str(), None))
+        .chain(
+            lowerer
+                .import_order
+                .iter()
+                .map(|(m, e)| (m.as_str(), e.as_deref())),
+        );
     for (module, entry) in slots {
         let Some(names) = lowerer.imports.get(module) else {
             continue;
