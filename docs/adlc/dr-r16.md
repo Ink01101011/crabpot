@@ -10,8 +10,9 @@ and every one of the 72 fixture cases answers as Node 26.13.0 does. No refusal.
 ## Commands (both runs)
 
 One command, from a crabpot checkout (paths resolve against the current directory; `--ex-workflow`, `--ex-flow`
-and `--exsorted` default to `../ex-workflow`, `../ex-flow` and `../exsorted`; the compiler defaults to
-`target/debug/crabpot`):
+and `--exsorted` default to `../ex-workflow`, `../ex-flow` and `../exsorted`, which exist only if those checkouts sit beside this
+one, so pass them explicitly otherwise; the script stops with the flag to set when a path is missing; the compiler
+defaults to `target/debug/crabpot`):
 
 ```
 cargo build --locked
@@ -82,7 +83,7 @@ The 83-file closure was compiled with `scripts/adlc-b3-closure.py compile` by a 
 - Runtime `_crabpot_runtime.py`: excluded as the brief orders (it differs by design).
 - Sidecars: 51 `*.crabpot-src.json` files exist only at HEAD (DR20 added them).
 - `.py` modules: 67 each; **65 are byte-identical**; **2 differ**: `common/context/snapshot.py` and `core/errors.py`.
-- Cause of both: the DR requirement that every regex literal is a run-time RegExp object (spec DR1, *Amended by DR-T12F1*: "byte-identity with 00e5936 is retired, because DR changed the emitted regex form"). In each, `_JS_RE_<n>: _Final = _js_re.compile("...", _js_re.ASCII)` became `_JS_REP_<n>: _Final = _js_regexp_program_literal("...", "<flags>")`, each use `X.search(...) is not None` became `_js_m_test(_js_regexp_fresh(_JS_REP_<n>), s)` (or `_js_m_test(_DEVICE, s)` for the module-level `_DEVICE`), and the imports changed to match (`_js_code_units` and `_js_re` out, `_js_m_test`, `_js_regexp_fresh` and `_js_regexp_program_literal` in). The pattern text is the JavaScript source (`(\.|$)` and the `i` flag instead of Python's `(?i)` and `\Z`). No other line of any module differs, and no module that holds no regex literal differs.
+- Cause of both: the DR requirement that every regex literal is a run-time RegExp object (spec DR17, *Amended by DR-T12F1*: "byte-identity with 00e5936 is retired, because DR changed the emitted regex form"). In each, `_JS_RE_<n>: _Final = _js_re.compile("...", _js_re.ASCII)` became `_JS_REP_<n>: _Final = _js_regexp_program_literal("...", "<flags>")`, each use `X.search(...) is not None` became `_js_m_test(_js_regexp_fresh(_JS_REP_<n>), s)` (or `_js_m_test(_DEVICE, s)` for the module-level `_DEVICE`), and the imports changed to match (`_js_code_units` and `_js_re` out, `_js_m_test`, `_js_regexp_fresh` and `_js_regexp_program_literal` in). The pattern text is the JavaScript source (`(\.|$)` and the `i` flag instead of Python's `(?i)` and `\Z`). No other line of any module differs, and no module that holds no regex literal differs.
 - Every one of the 67 module hashes equals the list DR-T21 recorded at its base (only the runtime differs, from DR-T22).
 - B3 `parity`: 61/61 matched, 0 mismatched, Node and Python output sha256 `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7`; `evidence`: `"result": "PASS"`, 0 refusals, 67 modules imported, 0 import failures, 3 identical compiles (119 files). Details: `docs/adlc/b3-coverage.md`.
 

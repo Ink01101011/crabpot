@@ -20,6 +20,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 PY=${CRABPOT_PYTHON:-python3.15}
+need() { [ -d "$2" ] || { echo "run.sh: $2 is not a directory; pass $1 DIR" >&2; exit 2; }; }
+need --ex-workflow "$EW"; need --ex-flow "$EF"; need --exsorted "$ES"
 EW=$(abs "$EW"); EF=$(abs "$EF"); ES=$(abs "$ES"); C=$(cd "$(dirname "$C")" && pwd)/$(basename "$C")
 [ -n "$S" ] || S=$(mktemp -d)
 mkdir -p "$S"; S=$(abs "$S")
