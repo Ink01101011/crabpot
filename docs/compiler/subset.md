@@ -1947,7 +1947,6 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | a match past the backtrack ceiling | `crabpot: a RegExp that backtracks this deep is outside the subset` |
 | a modifier group that changes `i` around anything but bare literal characters | `crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset` |
 | a bracket class, `\w` or `\W` in a `u` pattern after a modifier group that changes `i` | `crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset` |
-| a non-sticky `u` pattern ending in `$` with a class that can match an astral character, no unbounded repeat, on a subject with a surrogate (V8 starts such a search too late) | `crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset` |
 | `\k<name>` of a duplicated name written inside one of the groups it names | `crabpot: a RegExp backreference to a name from inside one of its groups is outside the subset` |
 | a pattern character beyond the code units that the matcher cannot take | `crabpot: a RegExp pattern character beyond the code units is outside the subset` |
 | any other construct the matcher does not take | `crabpot: this RegExp syntax is outside the subset` |

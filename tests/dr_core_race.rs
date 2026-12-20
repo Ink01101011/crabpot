@@ -138,3 +138,118 @@ fn threads_racing_the_first_table_load_never_see_a_half_built_table() {
         );
     }
 }
+
+/// J105-RXX (m3 of J105-PY2R): the regex engine's per-subject cache (`_JS_RE_DATA_LAST`: the subject's
+/// units as integers, and whether it holds a surrogate) is one triple published whole. It was three
+/// slots written one by one, so a racing thread read another subject's data (a wrong match, silently)
+/// or a slot not written yet (the first non-ASCII `/i` match raised `TypeError: object of type
+/// 'NoneType' has no len()`). 8 threads per run, `sys.setswitchinterval(1e-6)`, a fresh import per run:
+/// mode "fold" is that first `/i` match, mode "data" runs `exec` 30 times per thread on its own subject.
+/// The answers are Node 26.13.0's (`tests/fixtures/dr/rxx_guards.node.txt` line 4).
+const REGEX_RACE: &str = r#"
+import importlib, json, sys, threading
+sys.path.insert(0, sys.argv[1])
+sys.setswitchinterval(1e-6)
+runs = int(sys.argv[2])
+want = json.loads(sys.argv[3])
+SUBS = ["a\u00e912", "\u00c93", "xx\u00e9456y", "\u00e97\u00e98", "zz\u00c9", "\u00c9\u00c90", "q\u00e9\u00e9\u00e99", "\u00e91234567"]
+wrong = 0
+errors = {}
+for mode in ("fold", "data"):
+    for _ in range(runs):
+        sys.modules.pop("_crabpot_runtime", None)
+        rt = importlib.import_module("_crabpot_runtime")
+        barrier = threading.Barrier(8)
+        out = [None] * 8
+        def go(k):
+            barrier.wait()
+            try:
+                if mode == "fold":
+                    out[k] = rt._js_m_test(rt._js_regexp_new("\u2c2f", "i"), "\u2c5f") == want[0]
+                else:
+                    r = rt._js_regexp_new("\u00e9(\\d+)", "i")
+                    ok = True
+                    for _ in range(30):
+                        m = rt._js_m_exec(r, SUBS[k])
+                        ok = ok and (None if m is None else [m[0], m[1], m.index]) == want[1][k]
+                    out[k] = ok
+            except Exception as e:
+                key = mode + ":" + type(e).__name__
+                errors[key] = errors.get(key, 0) + 1
+                out[k] = True
+        ts = [threading.Thread(target=go, args=(k,)) for k in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        wrong += out.count(False)
+print("python %d.%d.%d" % sys.version_info[:3])
+print("wrong", wrong)
+print("errors", sorted(errors.items()))
+"#;
+
+#[test]
+fn threads_racing_the_regex_engine_never_read_another_subject() {
+    let want = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .nth(3)
+        .unwrap();
+    let mut pythons: Vec<(&str, OsString)> = vec![(
+        "the running Python",
+        std::env::var_os("CRABPOT_PYTHON").unwrap_or_else(|| "python3".into()),
+    )];
+    match floor_python() {
+        Some(floor) => pythons.push(("the floor", floor)),
+        None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
+            "*** SKIPPED the floor leg of the regex race test: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+        ),
+        None => panic!(
+            "the regex race test needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+        ),
+    }
+    let dir = std::env::temp_dir().join(format!("crabpot-regex-race-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    let children: Vec<_> = pythons
+        .iter()
+        .map(|(_, python)| {
+            Command::new(python)
+                .arg("-I")
+                .arg("-c")
+                .arg(REGEX_RACE)
+                .arg(&dir)
+                .arg(RUNS.to_string())
+                .arg(want)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap_or_else(|error| panic!("{python:?} runs: {error}"))
+        })
+        .collect();
+    let outputs: Vec<_> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    for ((role, python), out) in pythons.iter().zip(&outputs) {
+        assert!(
+            out.status.success(),
+            "{role} {python:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let mut lines = text.lines();
+        let version = lines.next().unwrap_or_default();
+        if *role == "the floor" {
+            assert!(
+                version.starts_with("python 3.10."),
+                "the floor {python:?} is {version}, not a Python 3.10"
+            );
+        }
+        let rest: Vec<&str> = lines.collect();
+        assert_eq!(
+            rest,
+            ["wrong 0", "errors []"],
+            "{role} ({version}): racing regex calls answered wrongly or raised"
+        );
+    }
+}

@@ -167,11 +167,67 @@ def main():
         subject = "ab" * 100_000 + "c"
         assert rt._js_m_test(r, subject) is True
         row("/(?:a|b)*c/s on 100,000 ab + c", median(lambda: seconds(lambda: rt._js_m_test(r, subject))[0]), "s", 5.0)
+    if wanted("shapes"):
+        shapes(rt, row)
     if args.extras:
         extras(rt, row, wanted, cur, args.baseline_runtime)
     bad = [r for r in rows if r[4] is False]
     print(f"\n{len(rows)} lines, {len(bad)} over budget")
     return 1 if bad else 0
+
+
+def shape_lines():
+    """J105-RX1: 2,000 deterministic source-like lines (identifiers, calls, comments, blanks)."""
+    words = ["alpha", "beta_2", "gamma", "$delta", "epsilon", "zeta9", "eta", "theta_x"]
+    out = []
+    for i in range(2000):
+        w = [words[(i * 7 + k * 3) % len(words)] for k in range(i % 9)]
+        if i % 11 == 0:
+            out.append("")
+        elif i % 5 == 0:
+            out.append("def " + "_".join(w[:2] or ["f"]) + "(" + ", ".join(w[2:]) + "):")
+        elif i % 7 == 0:
+            out.append("  # " + " ".join(w) + " **note**")
+        else:
+            out.append("    " + " = ".join(w) + "; call(" + str(i) + ")")
+    return out
+
+
+def shapes(rt, row):
+    """J105-RX1: the crabpot call against the plain `re` call that answers the same (checked first)."""
+    import re
+
+    lines = shape_lines()
+    dates = ["2026-%02d-%02d" % (m, d) for m in range(1, 13) for d in range(1, 29)] + lines[:336]
+    cases = [
+        ("ident-run match g", "[A-Za-z_$][A-Za-z0-9_$]*", "g", "[A-Za-z_$][A-Za-z0-9_$]*", "match", lines),
+        ("line-head test", "^(?:[ \\t]*(?:async[ \\t]+)?(?:def|class)[ \\t]|[A-Za-z_$])", "",
+         "^(?:[ \\t]*(?:async[ \\t]+)?(?:def|class)[ \\t]|[A-Za-z_$])", "test", lines),
+        ("token match g", "[a-z0-9]+", "g", "[a-z0-9]+", "match", lines),
+        ("ctrl-run replace g", "[\\u0000-\\u001f]+", "g", "[\\u0000-\\u001f]+", "replace", lines),
+        ("date exec", "^(\\d{4})-(\\d{2})-(\\d{2})$", "", "^([0-9]{4})-([0-9]{2})-([0-9]{2})\\Z", "exec", dates),
+        ("trim replace g", "^\\*+|\\*+$", "g", "^\\*+|\\*+\\Z", "replace", ["**" + x + "**" for x in lines]),
+    ]
+    for label, source, flags, py, call, subjects in cases:
+        r = rt._js_regexp_new(source, flags)
+        p = re.compile(py, re.ASCII)
+        if call == "match":
+            ours, plain = (lambda s: rt._js_m_match(s, r)), (lambda s: [m.group() for m in p.finditer(s)] or None)
+        elif call == "test":
+            ours, plain = (lambda s: rt._js_m_test(r, s)), (lambda s: p.search(s) is not None)
+        elif call == "replace":
+            ours, plain = (lambda s: rt._js_m_replace(s, r, " ")), (lambda s: p.sub(" ", s))
+        else:
+            ours = lambda s: (lambda m: None if m is None else [*m, m.index])(rt._js_m_exec(r, s))
+            plain = lambda s: (lambda m: None if m is None else [m.group(), *m.groups(), m.start()])(p.search(s))
+        assert [ours(s) for s in subjects] == [plain(s) for s in subjects], label
+
+        def each(fn):
+            return lambda: [fn(s) for s in subjects]
+
+        a = median(lambda: per_call_us(each(ours), 5)) / len(subjects)
+        b = median(lambda: per_call_us(each(plain), 5)) / len(subjects)
+        row(f"shape {label} (per call)", a, "us", None, f"plain re {b:.3f} us, ratio {a / max(b, 1e-9):.2f}x")
 
 
 def engine_re(rt, pattern, flags):

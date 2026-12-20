@@ -1,0 +1,17 @@
+match-g-nonascii	["1","22"]
+match-g-nonascii-empty	["","",""]
+match-g-astral-nou	[1,1,1,1]
+match-g-astral-u	["a","bb"]
+match-g-lone-u	["a","b","c"]
+match-g-lastidx-reset	[["b","b"],0]
+exec-g-lastidx-in-pair-u	[[["x"],3,"<nog>"],4]
+matchAll-empty-u	[0,2,4]
+test-nog-lastidx-kept	[true,[["b"],2,"<nog>"],"a-ab",3]
+test-nog-u-astral	[true,[["b"],2,"<nog>"],2]
+replace-nog-quick-lastidx	["bonana",5]
+replace-nomatch-template	"abc"
+replace-g-literal-nonascii	"héll0 wörld"
+replace-g-literal-astral-repl	"a😀b😀c"
+replace-g-lone-surrogate-join	[3,128512]
+match-g-astral-run-nou	["😀","😀😀"]
+match-g-astral-run-cp	[[2,128512],[2,128512]]

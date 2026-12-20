@@ -153,8 +153,9 @@ print("small ok")
 fn not_yet_refuses() {
     // The flag `d` answers (T10), but a `u` class (or `\\W`) written
     // after a `(?-i:` group refuses, which V8 parses with the old flag. A `u` pattern with a bracket
-    // class that can match an astral character and a `$` refuses at run time on a subject that holds a
-    // surrogate (V8 starts such a search too late there); the same pattern answers on another subject.
+    // class that can match an astral character and a `$` answers on a subject that holds a surrogate:
+    // J105-RXX copies V8's late search start (`_js_re_v8_from_end`; the answers are Node's in
+    // engine_groups.json and tests/dr_regex_end_start.rs).
     let out = rt(r#"
 cases = [("(?i:a)", ""), ("(?i:a)b", "s"), ("(?-i:a)", "i"), ("(a)\\1", "i"), ("\u00e9", "i"), ("a", "d"), ("a", "di"), ("(?-i:a)[b]", "iu"), ("(?-i:a)\\W", "iu"), ("(?-i:a)[b]", "i"), ("(?-i:a)(?:)[b]", "iu")]
 for p, f in cases:
@@ -185,11 +186,11 @@ new crabpot: a u RegExp class or word escape after a modifier group that changes
 new crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset
 answers (?-i:a)[b] i
 answers (?-i:a)(?:)[b] iu
-run [^a]$ u True
-run [^a]$ gu True
+answers [^a]$ u
+answers [^a]$ gu
 answers [^a]$ uy
 answers [^a]$ mu
-run (?:[^a]|b)$ u True
+answers (?:[^a]|b)$ u
 answers \\S$ u
 answers [^a]+$ u
 answers x*[^a]$ u
@@ -250,8 +251,8 @@ fn named_groups() {
 fn surrogate_positions() {
     // The controller's V8 item: under `u` V8 tries every code unit, a position inside a pair
     // included, and a lastIndex inside a pair is tried at the pair's start first; there no character
-    // starts or ends and a backreference fails, but a zero-width construct can match. The two
-    // `[^a]$` cases are V8's late search start, refused.
+    // starts or ends and a backreference fails, but a zero-width construct can match. The `[^a]$`
+    // cases are V8's late search start (J105-RXX: copied, no longer refused).
     assert!(check_in(GROUPS, GROUPS_NODE, GROUPS_PATH, "surrogates") >= 24);
 }
 

@@ -129,3 +129,156 @@ print(matched)
     let matched: usize = out.trim().parse().unwrap();
     assert!(matched >= 8, "valid values must match, got {matched}");
 }
+
+/// J105-RXX (m1 of J105-RXR): `quick` (a search from 0 that leaves `lastIndex` alone) is set only
+/// without `g` AND without `y`. FP-0/FP-U admit no `y` today; this holds a widened plan to it. A
+/// program is built by hand with a fast pattern for every flag set that holds `y`, and `/b/y` with
+/// `lastIndex` 1 runs `test` three times on "abb": Node 26.13.0 answers `[true,true,false]`
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 1).
+#[test]
+fn quick_is_never_set_on_a_sticky_program() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .next()
+        .unwrap();
+    let code = r#"
+import itertools, json, re
+tree = rt._js_regexp_parse("b", "y")
+held = []
+for k in range(1, 9):
+    for combo in itertools.combinations("dgimsuvy", k):
+        flags = "".join(combo)
+        if "y" in flags:
+            p = rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None)
+            if p.quick is not None:
+                held.append(flags)
+print(json.dumps(held))
+flags = rt._js_regexp_flags("y")
+r = rt._JsRegExp(rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None))
+r.last_index = 1
+print(json.dumps([rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb")], separators=(",", ":")))
+"#;
+    let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0], "[]",
+        "flag sets whose program keeps `quick` with `y`"
+    );
+    assert_eq!(lines[1], node, "/b/y from lastIndex 1 on \"abb\"");
+}
+
+/// J105-RXX (m2 of J105-RXR): `s.match(re)` with `g` answers by `findall` only when the compiled fast
+/// pattern itself has no group (`findall` answers a group's text, or tuples, as soon as it has one),
+/// not when the JS pattern has no capture. A program is built by hand whose fast pattern holds a
+/// helper group the JS pattern lacks: `"xabab".match(/ab/g)` is Node 26.13.0's `["ab","ab"]`
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 2).
+#[test]
+fn match_g_by_findall_needs_a_fast_pattern_without_groups() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .nth(1)
+        .unwrap();
+    let code = r#"
+import json, re
+flags = rt._js_regexp_flags("g")
+tree = rt._js_regexp_parse("ab", flags)
+assert tree.ncaps == 0
+r = rt._JsRegExp(rt._JsRegExpProgram("ab", flags, tree, re.compile("(a)b", re.ASCII), None))
+print(json.dumps(rt._js_m_match("xabab", r), separators=(",", ":")))
+"#;
+    let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert_eq!(out.trim_end(), node);
+}
+
+/// J105-RXX (m3 of J105-RXR): the fast path's whole-loop shortcuts (J105-RX1) are pinned by call
+/// counts (`tests/fixtures/dr/rx_calls.py`): a `g` match, a `g` replace, and `test` / `exec` /
+/// `replace` without `g` run the per-match step `_js_regexp_match` 0 times. Before J105-RX1 a `g`
+/// match over 50 identifiers ran it 51 times. The answers themselves are Node's in
+/// tests/dr_methods.rs (rx01, rx02).
+#[test]
+fn whole_loop_shortcuts_skip_the_per_match_step() {
+    let out = dr_support::rt(include_str!("fixtures/dr/rx_calls.py"))
+        .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 6, "{out}");
+    for line in lines {
+        assert!(line.starts_with("PASS "), "{line}");
+    }
+}
+
+/// J105-RXX (p2 of J105-RXR): a capture inside a negative lookahead is undefined after it (22.2.2.4,
+/// the lookahead's captures are dropped). CPython before 3.11 keeps what the failed lookahead's body
+/// captured (`/(?!(a)b)a/.exec("ac")` was `["a","a"]` on 3.10.20), so such a pattern runs on the
+/// engine, never on the fast path. Run on `CRABPOT_PYTHON` and on the floor Python (as
+/// tests/dr_core_race.rs finds it); the answers are Node 26.13.0's
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 3).
+#[test]
+fn a_capture_in_a_negative_lookahead_is_undefined_on_every_python() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .nth(2)
+        .unwrap();
+    let code = r#"
+import json
+U = "<U>"
+def show(v):
+    if v is rt._JS_UNDEFINED:
+        return U
+    if isinstance(v, list):
+        return [show(x) for x in v]
+    return v
+def arr(m):
+    return None if m is None else [show(list(m)), m.index]
+def ex(p, s):
+    return arr(rt._js_m_exec(rt._js_regexp_new(p, ""), s))
+for p in ["(?!(a)b)a", "x(?!(y))", "(?!(?=(a))ab)a", "(?!(a)(b)c)ab", "(a)(?!(b)c)"]:
+    assert rt._js_regexp_program(p, "").fast is None, p
+for p in ["(?!ab)a", "(?=(a))a", "(?!(?:a)b)a"]:
+    assert rt._js_regexp_program(p, "").fast is not None, p
+print(json.dumps([
+    ex("(?!(a)b)a", "ac"),
+    ex("(?!(a)b)a", "ab"),
+    ex("x(?!(y))", "xz"),
+    ex("(?!(?=(a))ab)a", "ac"),
+    ex("(?!(a)(b)c)ab", "abd"),
+    ex("(a)(?!(b)c)", "abd"),
+    show(rt._js_m_match("ac ab", rt._js_regexp_new("(?!(a)b)a", "g"))),
+    rt._js_m_replace("ac", rt._js_regexp_new("(?!(a)b)a", ""), "[$1]"),
+], ensure_ascii=False, separators=(",", ":")))
+"#;
+    let dir = std::env::temp_dir().join(format!("crabpot-rxx-p2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    let program = format!(
+        "import sys; sys.path.insert(0, {:?}); import _crabpot_runtime as rt\n{code}",
+        dir.to_str().unwrap()
+    );
+    let mut pythons = vec![std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())];
+    match std::env::var("CRABPOT_FLOOR_PYTHON") {
+        Ok(floor) if !floor.is_empty() => pythons.push(floor),
+        _ if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => {
+            eprintln!(
+                "*** SKIPPED the floor leg: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+            )
+        }
+        _ => pythons.push("python3.10".into()),
+    }
+    for python in &pythons {
+        let out = std::process::Command::new(python)
+            .args(["-I", "-c", &program])
+            .output()
+            .unwrap_or_else(|error| panic!("{python} runs: {error}"));
+        assert!(
+            out.status.success(),
+            "{python}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim_end(),
+            node,
+            "{python}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
