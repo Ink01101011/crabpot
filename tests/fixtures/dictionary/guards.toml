@@ -189,3 +189,16 @@ proof   = "proofs/t.frobnicate.jsonl"
 status  = "verified"
 warn    = "frobnicate is written as String(receiver)"
 why     = "test row: an unguarded method row with a warn"
+
+# J105-GEX (J105-GER m1): a receiver type guard on .join: every .join site is chosen on its facts.
+[[meaning]]
+id      = "t.join.array"
+js      = ".join"
+when    = { receiver = "array" }
+py      = "_js_m_join"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.join.array.jsonl"
+status  = "verified"
+why     = "test row: a proven array's join"

@@ -315,7 +315,9 @@ impl Lowerer<'_> {
     ) -> Py {
         let (min, max) = row.min_max();
         let spread = has_spread(call.args);
-        if !spread && (args.len() < min || args.len() > max) {
+        // J105-GEX (GER m1): a dispatched site's arity is the receiver's to check at run time (a
+        // class's own method may take other arguments), as the lowering's own dispatch does.
+        if !spread && !dispatches(call, row) && (args.len() < min || args.len() > max) {
             let construct = format!("argument count for {}", call.phrase.counted(call.position));
             return self.refuse(call.span, construct);
         }

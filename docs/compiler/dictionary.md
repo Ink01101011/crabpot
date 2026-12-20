@@ -735,6 +735,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   written through `_js_dispatch`, guarded or not, so the class's own method wins; a row whose
   receiver guard lies within the primitive, array, map, match, null and undefined classes calls its
   helper directly.
+  J105-GEX (J105-GER m1): a dispatched site's argument count is not checked against the row's
+  `arity` (the class's own method may take others), as the lowering's own dispatch does.
 - **`status = "refuse"`** prints `unsupported <why>` at the site through `Lowerer::refuse`. Its
   class in the corpus table is its text's (`tests/corpus_classify.rs`,
   `dictionary_refusals_classify_by_their_text`): the 2.5 example text of `global.eval.value`

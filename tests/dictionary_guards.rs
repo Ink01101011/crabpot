@@ -272,3 +272,19 @@ fn an_unguarded_row_with_a_warn_warns_at_each_site() {
         ]
     );
 }
+
+/// J105-GEX (J105-GER m1): once `.join` has a typed row, a call whose arity a compiled class's
+/// method accepts still dispatches as the lowering's own code did (at 6442ef1: `unsupported
+/// argument count for .join`).
+#[test]
+fn a_dispatched_site_keeps_an_arity_a_class_method_accepts() {
+    let src = "class K {\n  join(a: number, b: number): string {\n    return \"K\" + a + b;\n  }\n}\nexport function g(k: K | string[]): string {\n  return k.join(1, 2);\n}\nexport function h(a: string[]): string {\n  return a.join(\"-\");\n}\n";
+    let c = compile(src).unwrap();
+    has(
+        &c,
+        &[
+            "    return _js_dispatch(k, \"join\", _js_m_join, 1, 2)",
+            "    return _js_m_join(a, \"-\")",
+        ],
+    );
+}
