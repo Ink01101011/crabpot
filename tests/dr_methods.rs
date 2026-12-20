@@ -21,3 +21,15 @@ fn state_and_v8_split_answer_as_node() {
     let got = b3_support::run("dr-m02", &[("src/m02.ts", STATE_SOURCE)], "m02");
     assert_eq!(got, STATE_NODE);
 }
+
+const LOOPS_SOURCE: &str = include_str!("fixtures/dr/rx01_loops.ts");
+const LOOPS_NODE: &str = include_str!("fixtures/dr/rx01_loops.node.txt");
+
+#[test]
+fn whole_loop_shortcuts_answer_as_node() {
+    // J105-RX1: a `g` loop run by `finditer` / `findall` up to its first empty match (and, under
+    // `u`, up to an end before a trail surrogate), `test` / `exec` without `g` searching from 0
+    // and leaving `lastIndex` alone, and a `str` replacement searched before it is planned.
+    let got = b3_support::run("dr-rx01", &[("src/rx01.ts", LOOPS_SOURCE)], "rx01");
+    assert_eq!(got, LOOPS_NODE);
+}
