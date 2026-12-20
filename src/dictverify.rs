@@ -351,6 +351,19 @@ pub fn ts_literal(v: &Json) -> Result<String, String> {
                         }
                         _ => Err("units needs `v`: a list of numbers".to_string()),
                     },
+                    // J105-DX3b: a Map and a Set, so that a method row's receiver can be one
+                    // (`{"$": "map", "v": [[1, "a"]]}`, `{"$": "set", "v": [1, 2]}`).
+                    "map" | "set" => match v.get("v") {
+                        Some(Json::Arr(items)) => {
+                            let mut parts = Vec::new();
+                            for item in items {
+                                parts.push(ts_literal(item)?);
+                            }
+                            let kind = if tag == "map" { "Map" } else { "Set" };
+                            Ok(format!("new {kind}([{}])", parts.join(", ")))
+                        }
+                        _ => Err(format!("{tag} needs `v`: a list")),
+                    },
                     "hole" => Err("a hole is only written inside an array".to_string()),
                     other => Err(format!("unknown typed value `{other}`")),
                 };
@@ -453,6 +466,7 @@ fn class_of(v: &Json) -> u16 {
                 "undefined" => V_UNDEF,
                 "bigint" => V_BIGINT,
                 "units" => V_STR,
+                "map" | "set" => V_MAP,
                 _ => 0,
             },
             _ => V_OBJECT,
@@ -1300,7 +1314,14 @@ pub fn verify_row(
         }
     };
     let mut cases = hand;
-    let generated = generate(row)?;
+    // A nondeterministic row (a hand case with `property`) is proven by its properties alone: a
+    // generated case would compare two runs of the clock, or of the random source, value for value.
+    let nondeterministic = cases.iter().any(|c| !c.props.is_empty());
+    let generated = if nondeterministic {
+        Vec::new()
+    } else {
+        generate(row)?
+    };
     cases.extend(generated);
     outcome.cases = cases.len();
 
@@ -1429,7 +1450,7 @@ pub fn verify_row(
                     continue;
                 }
             };
-            if refused_at_compile.is_none() && p0 != p1 {
+            if refused_at_compile.is_none() && c.props.is_empty() && p0 != p1 {
                 outcome.failures.push(Failure {
                     case: c.id.clone(),
                     reason: "seed-dependent: the two hash seeds answered differently".to_string(),
@@ -1764,6 +1785,11 @@ mod tests {
         assert_eq!(ts(r#"{"$": "units", "v": [55296, 97]}"#), "\"\\ud800a\"");
         assert_eq!(ts(r#"[1, {"$": "hole"}, 3]"#), "[1, , 3]");
         assert_eq!(ts(r#"[1, {"$": "hole"}]"#), "[1, ,]");
+        assert_eq!(
+            ts(r#"{"$": "map", "v": [[1, "a"], [{"$": "NaN"}, 2]]}"#),
+            "new Map([[1, \"a\"], [NaN, 2]])"
+        );
+        assert_eq!(ts(r#"{"$": "set", "v": []}"#), "new Set([])");
         assert_eq!(ts("9007199254740993"), "9007199254740993");
         assert_eq!(ts(r#""\ud83d\ude04""#), "\"\\ud83d\\ude04\"");
         assert!(ts_literal(&Json::parse(r#"{"$": "hole"}"#).unwrap()).is_err());

@@ -3750,6 +3750,8 @@ def _js_get_prototype_of(value):
         raise _JsTypeError("Cannot convert undefined or null to object")
     if isinstance(value, dict):
         return _JS_OBJECT_PROTOTYPE
+    if isinstance(value, _JsPrototype):
+        return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
     kind = (
