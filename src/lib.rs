@@ -7,6 +7,7 @@ pub mod adapters;
 pub mod cli;
 pub mod dictionary;
 pub mod dictverify;
+pub mod esm;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;
@@ -680,6 +681,7 @@ pub fn compile_modules(
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut errors = Vec::new();
     let mut programs = Vec::new();
+    let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
         // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
         // compile-time syntax error.
@@ -713,6 +715,7 @@ pub fn compile_modules(
         }
         found.sort_by_key(|(offset, _)| *offset);
         if parsed.fatal_error || !found.is_empty() {
+            programs.push(parsed.program);
             let before = errors.len();
             for (offset, message) in &found {
                 let (line, col) = line_col(source, *offset);
@@ -725,8 +728,38 @@ pub fn compile_modules(
                     "{display_path}:1:1: syntax error: the parser gave up"
                 ));
             }
+            continue;
         }
-        programs.push(parsed.program);
+        // J105-MA1 (C02): the ESM forms compiled by a same-length rewrite (`esm.rs`), parsed
+        // again; the source itself stays what diagnostics and function texts are read from.
+        let desugar = esm::desugar(
+            display_path,
+            source,
+            &parsed.program,
+            &parsed.tokens,
+            &options.packages,
+            &|m| sources.iter().any(|(p, _)| *p == m),
+        );
+        let program = match &desugar.text {
+            Some(text) => {
+                let text = allocator.alloc_str(text);
+                let again = Parser::new(allocator, text, source_type(display_path))
+                    .with_options(ParseOptions {
+                        parse_regular_expression: false,
+                        ..ParseOptions::default()
+                    })
+                    .parse();
+                if again.fatal_error || !again.diagnostics.is_empty() {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported ESM form the compiler could not rewrite: {display_path}"
+                    ));
+                }
+                again.program
+            }
+            None => parsed.program,
+        };
+        desugared.insert(display_path.to_string(), desugar);
+        programs.push(program);
     }
     // J103-CX (review F2): an adapter row's `promise` is held to its TypeScript export.
     check_promise_rows(&options.host, &mut errors);
@@ -835,7 +868,37 @@ pub fn compile_modules(
             },
         };
         stems.push(stem.clone());
-        let (names, methods, private) = lower::scan_module(program);
+        // J105-MA1 (C02): the `const` `export default <expression>` makes is `_jsd_<module>`.
+        if let Some(d) = desugared.get_mut(*display_path)
+            && d.default_is_fresh()
+        {
+            let at = if stem.is_empty() {
+                "init".to_string()
+            } else {
+                stem.replace('.', "_")
+            };
+            d.default_py = Some(format!("_jsd_{at}"));
+        }
+        let rewritten = desugared.get(*display_path).cloned().unwrap_or_default();
+        let default_name = rewritten
+            .default_name
+            .clone()
+            .or_else(|| lower::default_export_name(program));
+        let (mut names, methods, private) = lower::scan_module(
+            program,
+            default_name.as_deref(),
+            rewritten.default_name.is_some(),
+            rewritten.default_py.as_deref(),
+        );
+        // J105-MA1 (C02): `export * as ns` exports the namespace object `ns`.
+        for ns in desugared
+            .get(*display_path)
+            .map(|d| &d.ns_exported)
+            .into_iter()
+            .flatten()
+        {
+            names.insert(ns.clone(), (pyfmt::py_name(ns, true, false), false));
+        }
         // J103-UM5: the exported functions kept async, each under its private Python name.
         let kept_exports: HashMap<String, String> = async_rows
             .get(*display_path)
@@ -856,8 +919,7 @@ pub fn compile_modules(
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
         // ADLC B3 (#27): `export default <name>` exports `default` when `name` is declared here.
-        let default_of =
-            lower::default_export_name(program).filter(|_| names.contains_key("default"));
+        let default_of = default_name.filter(|_| names.contains_key("default"));
         ctx.modules.insert(
             display_path.to_string(),
             lower::ModuleExports {
@@ -876,6 +938,7 @@ pub fn compile_modules(
                 class_keys: Default::default(),
                 fn_decls: HashMap::new(),
                 default_of,
+                aliases: lower::export_aliases(program),
             },
         );
     }
@@ -1110,6 +1173,7 @@ pub fn compile_modules(
             let mut module_ctx = lower::ModuleCtx {
                 path: display_path.to_string(),
                 cyclic_imports,
+                esm: desugared.get(*display_path).cloned().unwrap_or_default(),
                 ..ctx.clone()
             };
             // ADLC B3 (#27): imports start from this module's package in the package layout.

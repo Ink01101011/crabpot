@@ -142,3 +142,82 @@ fn typescript_syntax_in_a_js_file_is_a_syntax_error() {
         "{lines:?}"
     );
 }
+
+/// C02: `export default <expression>` (a number, an arrow, an object), `export default function f`
+/// (also called by name inside its module) and `export default class C`, each default-imported.
+#[test]
+fn default_export_forms_answer_as_node() {
+    assert_eq!(run("default_forms"), node("default_forms"));
+}
+
+/// C02: `import * as ns`: `ns.f(...)`, `ns.x`, `new ns.C(...)`, and the namespace object as a
+/// value (keys in code-unit order, `JSON.stringify`, `in`, `typeof`, writes throw Node's TypeError).
+#[test]
+fn namespace_imports_answer_as_node() {
+    assert_eq!(run("namespace"), node("namespace"));
+}
+
+/// C02: `export * as ns from`, imported by name from the module that exports it.
+#[test]
+fn export_star_as_answers_as_node() {
+    assert_eq!(run("export_star_as"), node("export_star_as"));
+}
+
+/// C02: `export { a as b }`, `export { a as default }` and `import { b as c }`.
+#[test]
+fn renamed_exports_and_imports_answer_as_node() {
+    assert_eq!(run("renamed"), node("renamed"));
+}
+
+/// C02: `export { x }` of an imported `x`, re-exported again by `export { x } from`, imported from
+/// both modules (the same function).
+#[test]
+fn an_imported_binding_exported_again_answers_as_node() {
+    assert_eq!(run("reexport_import"), node("reexport_import"));
+}
+
+/// C02: an import cycle whose bindings are read when a function runs.
+#[test]
+fn an_import_cycle_read_in_functions_answers_as_node() {
+    assert_eq!(run("cycle"), node("cycle"));
+}
+
+/// C02: a module-level read of a binding imported in a cycle stays refused: Node's answer depends
+/// on which module runs first (a ReferenceError from `main.js`, `"ab"` from `b.js`).
+#[test]
+fn a_module_level_read_in_a_cycle_is_refused() {
+    assert_refused(
+        "cycle_module_level",
+        "cycle_module_level/b.js:2:14: unsupported module-level use of A, imported in an import cycle: B = A + 'b'",
+    );
+}
+
+/// C02: a namespace of a module in an import cycle, read as a value, is refused (the module may
+/// not have run when the object would be built).
+#[test]
+fn a_namespace_value_in_a_cycle_is_refused() {
+    assert_refused(
+        "ns_cycle_value",
+        "ns_cycle_value/a.js:1:8: unsupported namespace import read as a value, of a module in an import cycle: * as b",
+    );
+}
+
+/// C02: a namespace member the module does not export (Node reads `undefined`) is refused.
+#[test]
+fn a_namespace_member_the_module_does_not_export_is_refused() {
+    assert_refused(
+        "ns_missing_member",
+        "ns_missing_member/main.js:1:8: unsupported namespace import member absent that ./lib.js does not export (Node reads undefined): * as lib",
+    );
+}
+
+/// C02: an anonymous `export default function () {}` stays refused (its function is named
+/// `default`, which no subset name spells).
+#[test]
+fn an_anonymous_default_function_is_refused() {
+    let lines = refused("anonymous_default");
+    assert!(
+        lines.iter().any(|l| l.starts_with("anonymous_default/lib.js:1:1: unsupported export default of anything but a class, function or const this module declares")),
+        "{lines:?}"
+    );
+}

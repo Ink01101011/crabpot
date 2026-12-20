@@ -272,6 +272,31 @@ class _JsNullProto(dict):
     __slots__ = ()
 
 
+class _JsModuleNs(_JsNullProto):
+    """J105-MA1: a module namespace object (`import * as ns`), keys in code-unit order. Node
+    refuses every write and delete with a TypeError."""
+
+    __slots__ = ()
+
+    def __setitem__(self, key, value):
+        raise _JsTypeError(f"Cannot assign to property '{key}' of [object Module]")
+
+    def __delitem__(self, key):
+        raise _JsTypeError(f"Cannot delete property '{key}' of [object Module]")
+
+    def pop(self, key, *default):
+        if key in self:
+            self.__delitem__(key)
+        return default[0] if default else None
+
+    def update(self, *args, **kwargs):
+        for key in dict(*args, **kwargs):
+            self.__setitem__(key, None)
+
+    def setdefault(self, key, value=None):
+        self.__setitem__(key, value)
+
+
 def _js_is_primitive(value):
     return (
         value is None

@@ -1,0 +1,1 @@
+throws: ReferenceError: Cannot access 'A' before initialization

@@ -664,6 +664,9 @@ pub struct ModuleExports {
     /// (`default_export_name`). `names["default"]` is that name's entry; every other fact of it
     /// stays under the declared name (`declared`).
     pub default_of: Option<String>,
+    /// J105-MA1 (C02): a renamed export of a name the module declares (`export { a as b }`):
+    /// exported name -> declared name. `names[b]` is `a`'s entry; every other fact stays under `a`.
+    pub aliases: BTreeMap<String, String>,
 }
 
 impl ModuleExports {
@@ -672,7 +675,7 @@ impl ModuleExports {
     pub fn declared<'a>(&'a self, exported: &'a str) -> &'a str {
         match &self.default_of {
             Some(name) if exported == "default" => name,
-            _ => exported,
+            _ => self.aliases.get(exported).map_or(exported, String::as_str),
         }
     }
 }
@@ -779,6 +782,9 @@ pub struct ModuleCtx {
     /// ADLC B3 (#27, owner ruling 2026-12-18): the modules of the call left out (`barrel_skips`):
     /// an `export *` of one re-exports nothing.
     pub skipped: HashSet<String>,
+    /// J105-MA1 (C02): what `esm::desugar` rewrote in this module (namespace members and values,
+    /// the `export * as` namespaces, the name exported as `default`).
+    pub esm: crate::esm::Desugar,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
@@ -1034,6 +1040,14 @@ pub struct Lowerer<'s> {
     decl_tys: HashMap<(u32, String), DeclTy>,
     /// J103-U5: an imported function's module and exported name, by local name.
     imported_from: HashMap<String, (String, String)>,
+    /// J105-MA1 (C02): each local an import of a compiled module binds: (the module the import
+    /// names, the name imported from it), so `export { local }` can re-export it.
+    import_sources: HashMap<String, (String, String)>,
+    /// J105-MA1 (C02): per namespace import, the line building its namespace object, written
+    /// where the import stands (`top_level`).
+    ns_lines: HashMap<u32, Vec<String>>,
+    /// J105-MA1: the imported binding each imported Python name holds (`claim_binding`).
+    py_binding: HashMap<String, String>,
     /// ADLC B3 (#27): the module-level functions declared with a body (an overload signature of
     /// one of them is erased).
     implemented: HashSet<String>,
@@ -1490,6 +1504,9 @@ impl<'s> Lowerer<'s> {
             declared_sync: HashMap::new(),
             decl_tys: HashMap::new(),
             imported_from: HashMap::new(),
+            import_sources: HashMap::new(),
+            ns_lines: HashMap::new(),
+            py_binding: HashMap::new(),
             implemented: HashSet::new(),
             statement_call: false,
             spread_list: false,
@@ -2529,7 +2546,9 @@ impl<'s> Lowerer<'s> {
             match decl {
                 Declaration::ClassDeclaration(c) => {
                     if let Some(id) = &c.id {
-                        let py = class_py_name(id.name.as_str(), exported);
+                        let default =
+                            self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
+                        let py = class_py_name(id.name.as_str(), exported || default);
                         if is_py_keyword(&py) {
                             self.refuse(id.span, "class name that is a Python keyword");
                         }
@@ -2561,7 +2580,9 @@ impl<'s> Lowerer<'s> {
                         } else {
                             self.declare_global(id.name.as_str(), exported, id.span);
                         }
-                        let public = exported || listed.contains(id.name.as_str());
+                        let public = exported
+                            || listed.contains(id.name.as_str())
+                            || self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
                         self.add_sig(id.name.as_str(), public, &f.params);
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
@@ -2589,7 +2610,10 @@ impl<'s> Lowerer<'s> {
                     for d in &v.declarations {
                         if let BindingPattern::BindingIdentifier(id) = &d.id {
                             self.declare_global(id.name.as_str(), exported, id.span);
-                            let public = exported || listed.contains(id.name.as_str());
+                            // J105-MA1: the `const` `export default` exports is public.
+                            let public = exported
+                                || listed.contains(id.name.as_str())
+                                || self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
                             match &d.init {
                                 Some(Expression::ArrowFunctionExpression(a)) => {
                                     self.add_sig(id.name.as_str(), public, &a.params);
@@ -2659,6 +2683,14 @@ impl<'s> Lowerer<'s> {
                 items.push(out);
             }
         }
+        // J105-MA1 (C02): the declaration or expression `export default` exports, under the
+        // name `esm::desugar` gave it.
+        if let Some(name) = self.ctx.esm.default_name.clone()
+            && let Some(py) = self.globals.get(&name).cloned()
+            && !self.exports.contains(&py)
+        {
+            self.exports.push(py);
+        }
 
         let mut body = String::new();
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
@@ -2706,7 +2738,12 @@ impl<'s> Lowerer<'s> {
     }
 
     fn declare_global(&mut self, name: &str, exported: bool, span: Span) {
-        let py = py_name(name, true, !exported);
+        // J105-MA1: the name `esm::desugar` exports as `default` (`scan_module` spells it so).
+        let default = self.ctx.esm.default_name.as_deref() == Some(name);
+        let py = match &self.ctx.esm.default_py {
+            Some(py) if default => py.clone(),
+            _ => py_name(name, true, !(exported || default)),
+        };
         self.claim(name, &py, span);
         if exported {
             self.exports.push(py.clone());
@@ -2735,7 +2772,12 @@ impl<'s> Lowerer<'s> {
             }
             Statement::ExportDefaultDeclaration(e) => self.export_default(e),
             // Resolved in pass 1 (`import`), through a compiled module or the adapter seam.
-            Statement::ImportDeclaration(_) => {}
+            // J105-MA1: a namespace object is built where its import stands.
+            Statement::ImportDeclaration(i) => {
+                if let Some(lines) = self.ns_lines.remove(&i.span.start) {
+                    out.extend(lines);
+                }
+            }
             Statement::EmptyStatement(_) => {}
             _ => match stmt.as_declaration() {
                 Some(decl) => self.top_declaration(decl, out),
@@ -12610,7 +12652,24 @@ impl<'s> Lowerer<'s> {
                     ("default".to_string(), d.local.name.as_str(), d.span)
                 }
                 ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => {
-                    self.refuse(ns.span, "namespace import");
+                    // J105-MA1 (C02): a namespace of a compiled module of the call.
+                    match resolved
+                        .as_ref()
+                        .and_then(|path| self.ctx.modules.get(path))
+                        .cloned()
+                    {
+                        Some(module) => self.import_namespace(
+                            spec,
+                            &resolved,
+                            module,
+                            ns.local.name.as_str(),
+                            ns.span,
+                            i.span.start,
+                        ),
+                        None => {
+                            self.refuse(ns.span, "namespace import");
+                        }
+                    }
                     continue;
                 }
             };
@@ -12620,80 +12679,7 @@ impl<'s> Lowerer<'s> {
                 .and_then(|path| self.ctx.modules.get(path))
                 .cloned();
             if let Some(module) = compiled {
-                // ADLC B3 (#27): a type the module exports, imported without `type`: erased.
-                if !module.names.contains_key(imported) && module.type_names.contains(imported) {
-                    continue;
-                }
-                // The module that declares it, through any chain of re-exports, and the name it
-                // declares (`default` is the name `export default` names): what a class's fields,
-                // Error ancestry and the like are keyed by.
-                let (origin, origin_name) = match &resolved {
-                    Some(path) => origin_of(&self.ctx.modules, path, imported),
-                    None => (String::new(), imported.to_string()),
-                };
-                let origin_module = self.ctx.modules.get(&origin).unwrap_or(&module).clone();
-                let reexported = resolved.as_ref().is_some_and(|path| *path != origin)
-                    || origin_name != imported;
-                let declared = origin_module.declared(&origin_name).to_string();
-                let declared = declared.as_str();
-                let Some((py, is_class)) = module.names.get(imported).cloned() else {
-                    let construct = format!(
-                        "import of {imported} from {spec}, which that module does not export"
-                    );
-                    self.refuse(span, construct);
-                    continue;
-                };
-                // J103-UM5: a kept export is imported under its private name (the kept body):
-                // awaited for real from a kept body, crossed into from a boundary.
-                let kept = module
-                    .kept
-                    .get(if reexported { imported } else { declared })
-                    .cloned();
-                let (py, entry) = match &kept {
-                    Some(k) if declared == local => (k.clone(), k.clone()),
-                    Some(k) => {
-                        let alias = kept_py_name(&py_name(local, true, false));
-                        (alias.clone(), format!("{k} as {alias}"))
-                    }
-                    None => renamed_py(declared, local, py, is_class),
-                };
-                self.claim(local, &py, span);
-                if let Some(path) = &resolved {
-                    self.imported_from
-                        .insert(local.to_string(), (origin.clone(), declared.to_string()));
-                    if kept.is_some() {
-                        self.kept_callees.insert(local.to_string());
-                        self.kept_imports.insert(local.to_string(), path.clone());
-                    }
-                }
-                let cyclic = resolved
-                    .as_ref()
-                    .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
-                let into = if cyclic {
-                    self.cyclic_py.insert(py.clone());
-                    &mut self.late_imports
-                } else {
-                    &mut self.imports
-                };
-                into.entry(module_ref(&self.ctx, &module))
-                    .or_default()
-                    .insert(entry);
-                self.globals.insert(local.to_string(), py.clone());
-                if let Some(fact) = origin_module.rets.get(declared) {
-                    self.imported_rets.insert(local.to_string(), fact.clone());
-                }
-                if origin_module.generators.contains(declared) {
-                    self.generator_fns.insert(local.to_string());
-                }
-                if origin_module.asyncs.contains(declared) {
-                    self.async_fns.insert(local.to_string());
-                }
-                if is_class && origin_module.error_classes.contains(declared) {
-                    self.error_classes.insert(local.to_string());
-                }
-                if is_class {
-                    self.classes.insert(local.to_string(), py);
-                }
+                self.import_compiled(spec, &resolved, module, imported, local, span, None);
                 continue;
             }
             match resolved
@@ -12787,6 +12773,196 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+    }
+
+    /// A value import of `imported` from the compiled `module` (`resolved` from `spec`) as
+    /// `local`. J105-MA1: `alias` names the Python binding instead of `local`'s spelling (a
+    /// namespace member `ns$x`).
+    #[allow(clippy::too_many_arguments)]
+    fn import_compiled(
+        &mut self,
+        spec: &str,
+        resolved: &Option<String>,
+        module: ModuleExports,
+        imported: &str,
+        local: &str,
+        span: Span,
+        alias: Option<&str>,
+    ) {
+        // ADLC B3 (#27): a type the module exports, imported without `type`: erased.
+        if !module.names.contains_key(imported) && module.type_names.contains(imported) {
+            return;
+        }
+        // The module that declares it, through any chain of re-exports, and the name it
+        // declares (`default` is the name `export default` names): what a class's fields,
+        // Error ancestry and the like are keyed by.
+        let (origin, origin_name) = match &resolved {
+            Some(path) => origin_of(&self.ctx.modules, path, imported),
+            None => (String::new(), imported.to_string()),
+        };
+        let origin_module = self.ctx.modules.get(&origin).unwrap_or(&module).clone();
+        let reexported =
+            resolved.as_ref().is_some_and(|path| *path != origin) || origin_name != imported;
+        let declared = origin_module.declared(&origin_name).to_string();
+        let declared = declared.as_str();
+        let Some((py, is_class)) = module.names.get(imported).cloned() else {
+            // J105-MA1: Node reads `undefined` for a member the namespace does not hold; the
+            // subset refuses it.
+            let construct = match alias {
+                Some(_) => format!(
+                    "namespace import member {imported} that {spec} does not export (Node reads undefined)"
+                ),
+                None => {
+                    format!("import of {imported} from {spec}, which that module does not export")
+                }
+            };
+            self.refuse(span, construct);
+            return;
+        };
+        // J103-UM5: a kept export is imported under its private name (the kept body):
+        // awaited for real from a kept body, crossed into from a boundary.
+        let kept = module
+            .kept
+            .get(if reexported { imported } else { declared })
+            .cloned();
+        let (py, entry) = match (&kept, alias) {
+            (Some(k), Some(alias)) => (alias.to_string(), format!("{k} as {alias}")),
+            (None, Some(alias)) if alias == py => (py.clone(), py),
+            (None, Some(alias)) => (alias.to_string(), format!("{py} as {alias}")),
+            (Some(k), None) if declared == local => (k.clone(), k.clone()),
+            (Some(k), None) => {
+                let alias = kept_py_name(&py_name(local, true, false));
+                (alias.clone(), format!("{k} as {alias}"))
+            }
+            (None, None) => renamed_py(declared, local, py, is_class),
+        };
+        let binding = resolved
+            .as_deref()
+            .and_then(|path| self.binding_of(Some(path), imported));
+        self.claim_binding(local, &py, binding, span);
+        if let Some(path) = &resolved {
+            self.import_sources
+                .insert(local.to_string(), (path.clone(), imported.to_string()));
+            self.imported_from
+                .insert(local.to_string(), (origin.clone(), declared.to_string()));
+            if kept.is_some() {
+                self.kept_callees.insert(local.to_string());
+                self.kept_imports.insert(local.to_string(), path.clone());
+            }
+        }
+        let cyclic = resolved
+            .as_ref()
+            .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
+        let into = if cyclic {
+            self.cyclic_py.insert(py.clone());
+            &mut self.late_imports
+        } else {
+            &mut self.imports
+        };
+        into.entry(module_ref(&self.ctx, &module))
+            .or_default()
+            .insert(entry);
+        self.globals.insert(local.to_string(), py.clone());
+        if let Some(fact) = origin_module.rets.get(declared) {
+            self.imported_rets.insert(local.to_string(), fact.clone());
+        }
+        if origin_module.generators.contains(declared) {
+            self.generator_fns.insert(local.to_string());
+        }
+        if origin_module.asyncs.contains(declared) {
+            self.async_fns.insert(local.to_string());
+        }
+        if is_class && origin_module.error_classes.contains(declared) {
+            self.error_classes.insert(local.to_string());
+        }
+        if is_class {
+            self.classes.insert(local.to_string(), py);
+        }
+    }
+
+    /// J105-MA1 (C02): `import * as ns from './m'` (or `export * as ns from './m'`, rewritten to
+    /// it by `esm::desugar`), `m` a compiled module of the call. Each `ns.x` the module reads
+    /// (`ns$x` after the rewrite) is bound as `import { x as ns$x }` would bind it, every fact
+    /// kept. Where `ns` is read as a value (or exported), it is the namespace object: a
+    /// `_JsModuleNs` of every value name `m` exports, in code-unit order as Node orders a module
+    /// namespace's keys, written where the import stands. Its members are the values `m`'s
+    /// bindings hold once `m` has run (`m` exports only bindings that are never assigned again,
+    /// so these are the live values); a namespace of a module in an import cycle, read as a
+    /// value, is refused (`m` may not have run yet).
+    fn import_namespace(
+        &mut self,
+        spec: &str,
+        resolved: &Option<String>,
+        module: ModuleExports,
+        ns: &str,
+        span: Span,
+        at: u32,
+    ) {
+        let ns_py = py_name(ns, true, false);
+        let member_alias = |x: &str| format!("_jsn_{ns_py}__{}", py_name(x, true, false));
+        let members: Vec<String> = self
+            .ctx
+            .esm
+            .ns_members
+            .get(ns)
+            .map(|m| m.iter().cloned().collect())
+            .unwrap_or_default();
+        for x in &members {
+            let alias = member_alias(x);
+            self.import_compiled(
+                spec,
+                resolved,
+                module.clone(),
+                x,
+                &format!("{ns}${x}"),
+                span,
+                Some(&alias),
+            );
+        }
+        let exported = self.ctx.esm.ns_exported.contains(ns);
+        if !(exported || self.ctx.esm.ns_values.contains(ns)) {
+            return;
+        }
+        let cyclic = resolved
+            .as_ref()
+            .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
+        if cyclic {
+            self.refuse(
+                span,
+                "namespace import read as a value, of a module in an import cycle",
+            );
+            return;
+        }
+        let mut names: Vec<&String> = module.names.keys().collect();
+        names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+        let mut entries = Vec::new();
+        for name in names {
+            let local = format!("{ns}${name}");
+            if !self.globals.contains_key(&local) {
+                let alias = member_alias(name);
+                self.import_compiled(
+                    spec,
+                    resolved,
+                    module.clone(),
+                    name,
+                    &local,
+                    span,
+                    Some(&alias),
+                );
+            }
+            if let Some(py) = self.globals.get(&local) {
+                entries.push(format!("{}: {py}", py_str(name)));
+            }
+        }
+        self.claim(ns, &ns_py, span);
+        self.globals.insert(ns.to_string(), ns_py.clone());
+        if exported && !self.exports.contains(&ns_py) {
+            self.exports.push(ns_py.clone());
+        }
+        self.ns_lines
+            .entry(at)
+            .or_default()
+            .push(format!("{ns_py} = _JsModuleNs({{{}}})", entries.join(", ")));
     }
 
     /// J89-5: a type imported from a compiled module of the call (`import type { Fact }`,
@@ -12911,10 +13087,40 @@ impl<'s> Lowerer<'s> {
                 self.refuse(specifier.span, construct);
                 continue;
             };
-            self.claim(exported, &py, specifier.span);
+            // J105-MA1: one binding exported under two names (`export { a, a as b }` in its
+            // module) is one Python name: the claim is the binding's, not the export's.
+            let binding = self.binding_of(resolved.as_deref(), local);
+            self.claim_binding(exported, &py, binding, specifier.span);
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
+        }
+    }
+
+    /// J105-MA1: the binding `name` names in the compiled module `path` (`origin_of`: the
+    /// declaring module and its declared name), when `path` is one.
+    fn binding_of(&self, path: Option<&str>, name: &str) -> Option<String> {
+        let path = path.filter(|p| self.ctx.modules.contains_key(*p))?;
+        let (origin, at) = origin_of(&self.ctx.modules, path, name);
+        let declared = self
+            .ctx
+            .modules
+            .get(&origin)
+            .map_or(at.as_str(), |m| m.declared(&at));
+        Some(format!("{origin}#{declared}"))
+    }
+
+    /// `claim`, except that a Python name already bound to the same imported `binding` (one
+    /// binding a module exports under two names: `export { a, a as b }`) is no collision.
+    fn claim_binding(&mut self, src: &str, py: &str, binding: Option<String>, span: Span) {
+        if let Some(b) = &binding
+            && self.py_binding.get(py) == Some(b)
+        {
+            return;
+        }
+        self.claim(src, py, span);
+        if let Some(b) = binding {
+            self.py_binding.entry(py.to_string()).or_insert(b);
         }
     }
 
@@ -12985,7 +13191,8 @@ impl<'s> Lowerer<'s> {
             into.entry(module_ref(&self.ctx, &module))
                 .or_default()
                 .insert(py.clone());
-            self.claim(&name, &py, e.span);
+            let binding = self.binding_of(Some(&path), &name);
+            self.claim_binding(&name, &py, binding, e.span);
             if !self.exports.contains(&py) {
                 self.exports.push(py);
             }
@@ -13021,15 +13228,42 @@ impl<'s> Lowerer<'s> {
                 continue;
             }
             let local = specifier.local.name();
-            if specifier.exported.name() != local {
-                self.refuse(specifier.span, "renamed export");
-                continue;
-            }
+            let exported = specifier.exported.name();
             // J103-UM5: an imported kept export listed here would publish its private kept body.
-            if self.kept_imports.contains_key(local.as_str()) {
+            // J105-MA1: so would a kept function exported under another name.
+            if self.kept_imports.contains_key(local.as_str())
+                || (exported != local && self.ctx.kept_public.contains_key(local.as_str()))
+            {
                 self.refuse(specifier.span, KEPT_RE_EXPORT_REFUSAL);
                 continue;
             }
+            // J105-MA1 (C02): an imported binding of a compiled module is re-exported (an
+            // indirect export): this module binds the Python name that module exports it under,
+            // which is what a module importing it from here imports (`close_re_exports`).
+            if let Some((path, imported)) = self.import_sources.get(local.as_str()).cloned()
+                && let Some(module) = self.ctx.modules.get(&path).cloned()
+                && let Some((py, _)) = module.names.get(&imported).cloned()
+            {
+                if self.globals.get(local.as_str()) != Some(&py) {
+                    let owner = format!("{local} (re-exported as {exported})");
+                    self.claim(&owner, &py, specifier.span);
+                    let into = if self.ctx.cyclic_imports.contains(&path) {
+                        self.cyclic_py.insert(py.clone());
+                        &mut self.late_imports
+                    } else {
+                        &mut self.imports
+                    };
+                    into.entry(module_ref(&self.ctx, &module))
+                        .or_default()
+                        .insert(py.clone());
+                }
+                if !self.exports.contains(&py) {
+                    self.exports.push(py);
+                }
+                continue;
+            }
+            // J105-MA1 (C02): `export { a as b }` of a name the module binds: the module
+            // exports `a`'s binding as `b` (`scan_module`, `ModuleExports::aliases`).
             match self.globals.get(local.as_str()) {
                 Some(py) => {
                     if !self.exports.contains(py) {
@@ -15407,6 +15641,28 @@ pub fn close_re_exports(
                 {
                     (e.source.value.as_str(), None)
                 }
+                // J105-MA1 (C02): `export { x }` of an imported `x` re-exports it, as
+                // `export { x } from` its module would (ECMA-262 ResolveExport: an indirect
+                // export).
+                Statement::ExportNamedDeclaration(e) if !e.export_kind.is_type() => {
+                    let imported = imported_locals(program);
+                    for s in e.specifiers.iter().filter(|s| !s.export_kind.is_type()) {
+                        let Some((spec, name)) = imported.get(s.local.name().as_str()) else {
+                            continue;
+                        };
+                        if let Some(target) =
+                            resolve_module(path, spec, packages, &|m| modules.contains_key(m))
+                            && modules.contains_key(&target)
+                            && target != *path
+                        {
+                            list.push((
+                                target,
+                                Some(vec![(name.clone(), s.exported.name().to_string())]),
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             let Some(spec) = spec else { continue };
@@ -15590,7 +15846,15 @@ pub type ModuleScan = (
     HashSet<String>,
 );
 
-pub fn scan_module(program: &Program<'_>) -> ModuleScan {
+/// J105-MA1: `default_name` is the name the module exports as `default`; `default_public` when
+/// `esm::desugar` made it (its Python name is then public, as an exported name's is, or
+/// `default_py` for the `const` of `export default <expression>`).
+pub fn scan_module(
+    program: &Program<'_>,
+    default_name: Option<&str>,
+    default_public: bool,
+    default_py: Option<&str>,
+) -> ModuleScan {
     let mut exports = HashMap::new();
     let mut class_methods: Vec<(String, Vec<String>)> = Vec::new();
     let mut locals: HashMap<String, (String, bool)> = HashMap::new();
@@ -15606,12 +15870,17 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
                 exports.insert(name.to_string(), entry);
             }
         };
+        // J105-MA1: the name `esm::desugar` exports as `default` is spelled as an exported one.
+        let public = |name: &str| exported || (default_public && default_name == Some(name));
         match decl {
             Declaration::FunctionDeclaration(f) => {
                 if let Some(id) = &f.id {
                     bind(
                         id.name.as_str(),
-                        (py_name(id.name.as_str(), true, !exported), false),
+                        (
+                            py_name(id.name.as_str(), true, !public(id.name.as_str())),
+                            false,
+                        ),
                     );
                 }
             }
@@ -15624,10 +15893,12 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
                 }
                 for d in &v.declarations {
                     if let BindingPattern::BindingIdentifier(id) = &d.id {
-                        bind(
-                            id.name.as_str(),
-                            (py_name(id.name.as_str(), true, !exported), false),
-                        );
+                        let name = id.name.as_str();
+                        let py = match default_py {
+                            Some(py) if default_name == Some(name) => py.to_string(),
+                            _ => py_name(name, true, !public(name)),
+                        };
+                        bind(name, (py, false));
                     }
                 }
             }
@@ -15635,7 +15906,10 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
                 if let Some(id) = &c.id {
                     bind(
                         id.name.as_str(),
-                        (class_py_name(id.name.as_str(), exported), true),
+                        (
+                            class_py_name(id.name.as_str(), public(id.name.as_str())),
+                            true,
+                        ),
                     );
                 }
                 let mut declared = Vec::new();
@@ -15659,16 +15933,18 @@ pub fn scan_module(program: &Program<'_>) -> ModuleScan {
     for stmt in &program.body {
         if let Statement::ExportNamedDeclaration(e) = stmt {
             for specifier in &e.specifiers {
+                // J105-MA1 (C02): `export { a as b }` exports `a`'s entry as `b`.
                 let name = specifier.local.name().to_string();
                 if let Some(entry) = locals.get(&name) {
-                    exports.insert(name, entry.clone());
+                    exports.insert(specifier.exported.name().to_string(), entry.clone());
                 }
             }
         }
     }
     // ADLC B3 (#27): `export default <name>;`, `name` a class, function or `const` the module
-    // declares: exported as `default` under that name's Python name.
-    let default_of = default_export_name(program);
+    // declares: exported as `default` under that name's Python name. J105-MA1: or the name
+    // `esm::desugar` gave the declaration or expression `export default` exports.
+    let default_of = default_name.map(str::to_string);
     if let Some(entry) = default_of.as_ref().and_then(|name| locals.get(name)) {
         exports.insert("default".to_string(), entry.clone());
     }
@@ -16106,6 +16382,72 @@ pub fn default_export_name(program: &Program<'_>) -> Option<String> {
         },
         _ => None,
     })
+}
+
+/// J105-MA1 (C02): the renamed exports of names the module declares at its top level
+/// (`export { a as b }`): exported name -> declared name. An imported name is not one (it is a
+/// re-export: `close_re_exports`).
+pub fn export_aliases(program: &Program<'_>) -> BTreeMap<String, String> {
+    let mut declared = top_level_bindings(program);
+    for stmt in &program.body {
+        if let Statement::ImportDeclaration(i) = stmt {
+            for s in i.specifiers.iter().flatten() {
+                declared.remove(s.local().name.as_str());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for stmt in &program.body {
+        if let Statement::ExportNamedDeclaration(e) = stmt
+            && !e.export_kind.is_type()
+        {
+            for s in &e.specifiers {
+                let (local, exported) = (s.local.name(), s.exported.name());
+                if !s.export_kind.is_type()
+                    && local != exported
+                    && declared.contains(local.as_str())
+                {
+                    out.insert(exported.to_string(), local.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// J105-MA1 (C02): the locals the imports of `program` bind, each with (its specifier, the name
+/// it imports: `default` for a default import). Namespace imports are not listed.
+fn imported_locals(program: &Program<'_>) -> HashMap<String, (String, String)> {
+    let mut out = HashMap::new();
+    for stmt in &program.body {
+        let Statement::ImportDeclaration(i) = stmt else {
+            continue;
+        };
+        if i.import_kind.is_type() {
+            continue;
+        }
+        let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
+            continue;
+        };
+        for s in specifiers {
+            match s {
+                ImportDeclarationSpecifier::ImportSpecifier(n) if !n.import_kind.is_type() => {
+                    out.insert(
+                        n.local.name.to_string(),
+                        (spec.to_string(), n.imported.name().to_string()),
+                    );
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                    out.insert(
+                        d.local.name.to_string(),
+                        (spec.to_string(), "default".to_string()),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 // -------------------------------------------------------------------- helpers
