@@ -9,7 +9,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 | `src/lower.rs`, `src/types.rs` | AST lowering and conservative type facts |
 | `src/pyfmt.rs` | emitted Python formatting |
 | `src/host.rs`, `src/adapters.rs` | optional generic host contract |
-| `python/crabpot/runtime.py` | standard-library Python helpers embedded by default |
+| `python/crabpot/runtime.py`, `python/crabpot/_regex.py` | standard-library Python helpers embedded by default: the core and its lazily imported submodules (below) |
 | `python/pyproject.toml`, `python/crabpot_build.py` | the same helpers as the `crabpot-runtime` package (import `crabpot_runtime`); `--runtime-module crabpot_runtime` makes each generated module check at import that the installed version and `RUNTIME_SHA256` are the compiler's (`docs/release/runtime-package.md`) |
 | `tests/` | refusal, semantics, generic adapter and distribution tests |
 | `packages/`, `scripts/` | distribution assembly and validation, not compiler dependencies |
@@ -17,6 +17,50 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 The parser is OXC. Only the documented subset is lowered; unsupported syntax is a diagnostic, never a speculative translation. Node is the semantic oracle for the fixtures. No consuming application is needed to build the compiler or run its tests.
 
 The source tree is the development package for 0.1.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
+
+## The runtime's submodules (J105-HP3, owner ruling Q1)
+
+The runtime is a **core** (`python/crabpot/runtime.py`, `crabpot::RUNTIME`) plus **submodules** the core imports
+the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_date`,
+`_binary`, `_node` come with the jobs that add their code). A program that never needs a submodule never loads
+it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 650,000 B
+(`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
+
+**How a name in a submodule is reached.** Generated modules do not change: they import every runtime name from
+the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
+- The core keeps no stub. Its module `__getattr__` (PEP 562, bound as `globals()["__getattr__"]` because a
+  compiled `def __getattr__` crashes mypyc 2.4.1's module) maps a missing name to its submodule by the name's
+  prefix (`_JS_SUBMODULES`, the index), imports the submodule and copies the submodule's `__all__` into the
+  core's globals.
+- So a generated module that imports `_js_regexp_new` receives the submodule's own function: no wrapper sits on
+  any call. The core's own helpers that dispatch to the engine (`_js_m_replace`, `_js_get`, ...) read the same
+  globals; they reach the engine only with a `_JsRegExp` in hand (only the submodule makes one), and the two
+  that make one from a string (`.search`, `.matchAll`) call `_js_submodule("_regex")` first.
+- A submodule imports what it reads from the core with one `from <core> import (...)` statement. It lists every
+  name it defines in `__all__`.
+- A module that needs no submodule name imports the core only.
+
+**The modes.**
+- Embedded (`--runtime-module ._x` with `--emit-runtime <dir>/_x.py`): `--emit-runtime` writes the core to the
+  path and each submodule beside it (`<dir>/_regex.py`, its import line rewritten to `from ._x import (`). The
+  core looks for `<its package>._regex`; with no package (a top-level `_x.py`) for a top-level `_regex`. A host
+  that copies the runtime must copy every file `--emit-runtime` writes.
+- Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
+  `crabpot_runtime/_regex.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
+  source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).
+- Inlined (no `--runtime-module`): the runtime is pasted into the module as one text, `crabpot::runtime_single()`:
+  the core, then each submodule's body (its import line and `__all__` left out), then a line that marks it
+  loaded. Tests that write the runtime as one file use the same text.
+- mypyc (the core and its submodules compiled in one group, as bantamkit's build compiles every file of
+  `_generated/`): the core names the submodules to mypy only, `if TYPE_CHECKING: from ._regex import *`, so the
+  types are exact, the core's calls into the engine are native calls, and nothing is imported at run time until
+  first use. A submodule must therefore sit in the same package as the core under the fixed name, and be
+  compiled with it.
+
+**Adding a submodule** takes its file (head: the import line and `__all__`) and an index entry: the
+`_JS_SUBMODULES` line of the core (name and name prefixes) and the `RUNTIME_SUBMODULES` line of `src/lib.rs`.
+`tests/runtime_split.rs` checks that the two agree, that `__all__` is exactly the file's names, that every name
+routes to its own submodule, and, with a made-up `_probe` submodule, that nothing else is needed.
 
 
 ## Experimental downstream compatibility audit (ADLC A3, #26)
