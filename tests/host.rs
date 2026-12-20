@@ -477,8 +477,26 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             "{text}"
         );
     }
-    // A refuse row loads without a proof or a stamp (spec 6), and an unproven adapter as before.
-    crabpot::Host::parse(&refuse("h.sign", "Math.sign", ""), &base).unwrap();
+    // J105-DXX (DXR M2): a refuse row and a guarded row would load and be ignored by the lowering
+    // (it selects only unguarded verified rows): each is refused at load, loudly.
+    let unselected = |id: &str, what: &str| {
+        e(&format!(
+            "row {id}: {what} of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)"
+        ))
+    };
+    assert_eq!(
+        crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap_err(),
+        unselected("h.frob", "a status = \"refuse\" row")
+    );
+    assert_eq!(
+        crabpot::Host::parse(
+            &row("h.sign", "Math.sign", "when = { arity = [1, 1] }\n"),
+            &base
+        )
+        .unwrap_err(),
+        unselected("h.sign", "a guarded row")
+    );
+    // An unproven adapter loads as before.
     crabpot::Host::parse(&adapter("Math.sign", ""), &base).unwrap();
 }
 

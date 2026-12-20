@@ -661,9 +661,11 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
-  id instead). The lowering still answers only unguarded rows (DX2 leftover 6), so a guarded host
-  row loads, is verified and is checked for conflicts, but is not selected until the guard
-  evaluator exists.
+  id instead). The lowering still answers only unguarded verified rows (DX2 leftover 6). J105-DXX
+  (DXR M2): so that no host row is ignored without a word, a guarded host row, a `status =
+  "refuse"` host row and an `op:` host row are refused at load, after rules 1 to 4 (`row <id>: a
+  guarded row of the host layer is not selected by this crabpot yet; ...`), until the guard
+  evaluator and host refusals land.
 - **Stamps** (`<proof>.verified`, one JSON line): `{"row", "row_sha256", "proof_sha256", "crabpot",
   "runtime_sha256", "verdict": "pass"}`. The row's "canonical TOML" is `canonical_toml`: the row's
   TOML table with sorted keys on one line (strings JSON-quoted, a float by its bits); the crate's

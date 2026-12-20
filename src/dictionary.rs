@@ -1257,6 +1257,24 @@ pub fn host_layer(
             }
         }
     }
+    // J105-DXX (DXR M2): the lowering selects only unguarded verified method, static and global
+    // rows (`Dictionary::index`); any other host row would load and be ignored without a word.
+    for r in &rows {
+        let m = &r.meaning;
+        let what = if m.status != Status::Verified {
+            "a status = \"refuse\" row"
+        } else if m.guarded {
+            "a guarded row"
+        } else if matches!(m.js, Js::Op(_)) {
+            "an op: row"
+        } else {
+            continue;
+        };
+        return Err(err(format!(
+            "row {}: {what} of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)",
+            m.id
+        )));
+    }
     // Section 6: the load rule.
     if stamps {
         for r in &rows {
