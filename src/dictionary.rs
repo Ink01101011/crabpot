@@ -444,8 +444,10 @@ impl Dictionary {
     }
 }
 
+// J105-DXX (DXR M4): a row's `py` may be defined in the core or in a submodule (`_regex.py`, J105-HP3),
+// so the names come from the whole runtime as one module.
 static CORE: LazyLock<Result<Dictionary, String>> =
-    LazyLock::new(|| load(CORE_FILES, crate::RUNTIME));
+    LazyLock::new(|| load(CORE_FILES, crate::runtime_single()));
 
 /// Whether the embedded core dictionary loads (the CLI checks this before compiling: exit 2).
 pub fn check_core() -> Result<(), String> {
@@ -1116,8 +1118,9 @@ pub fn canonical_toml(v: &toml::Value) -> String {
 }
 
 /// The stamp a passing `dict verify --config` writes beside a host row's proof as `<proof>.verified`
-/// (spec 5.4): the sha256 of the row's canonical TOML, of the proof file, crabpot's version and the
-/// runtime's sha256, and the verdict. One JSON line.
+/// (spec 5.4): the sha256 of the row's canonical TOML, of the proof file, crabpot's version, the core
+/// dictionary's and the runtime's sha256 (`runtime_sha256`: the core and every submodule, J105-DXX
+/// M4), and the verdict. One JSON line.
 pub fn stamp_text(row: &str, canonical: &str, proof: &[u8]) -> String {
     format!(
         "{{\"row\": {}, \"row_sha256\": \"{}\", \"proof_sha256\": \"{}\", \"crabpot\": \"{}\", \"core_sha256\": \"{}\", \"runtime_sha256\": \"{}\", \"verdict\": \"pass\"}}\n",
@@ -1126,7 +1129,7 @@ pub fn stamp_text(row: &str, canonical: &str, proof: &[u8]) -> String {
         sha256_hex(proof),
         env!("CARGO_PKG_VERSION"),
         core_sha256(),
-        sha256_hex(crate::RUNTIME.as_bytes()),
+        crate::runtime_sha256(),
     )
 }
 
@@ -1195,7 +1198,7 @@ pub fn host_layer(
     stamps: bool,
 ) -> Result<HostLayer, String> {
     let core = core();
-    let defined = runtime_names(crate::RUNTIME);
+    let defined = runtime_names(crate::runtime_single());
     let err = |what: String| format!("crabpot: dictionary: {file}: {what}");
     let mut rows: Vec<HostRow> = Vec::new();
     for item in items {

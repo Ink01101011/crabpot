@@ -1274,11 +1274,10 @@ fn run_python(
     std::fs::create_dir_all(&pkg).map_err(|e| e.to_string())?;
     std::fs::write(pkg.join("__init__.py"), "").map_err(|e| e.to_string())?;
     let host = crate::Host::default();
-    std::fs::write(
-        pkg.join("_crabpot_runtime.py"),
-        host.shipped(crate::RUNTIME),
-    )
-    .map_err(|e| e.to_string())?;
+    // J105-DXX (DXR M4): the core and each submodule it imports on first use (J105-HP3).
+    for (file, text) in crate::runtime_files("_crabpot_runtime", None, &host) {
+        std::fs::write(pkg.join(file), text).map_err(|e| e.to_string())?;
+    }
     std::fs::write(pkg.join("_crabpot_adapters.py"), &setup.adapters_py)
         .map_err(|e| e.to_string())?;
     for m in modules {

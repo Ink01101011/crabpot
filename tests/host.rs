@@ -334,7 +334,12 @@ fn a_stale_stamp_stops_the_compile() {
     std::fs::write(&config, &text).unwrap();
     let stamp = crabpot::dictionary::stamp_path(&dir, "proofs/math.max.jsonl");
     let written = std::fs::read_to_string(&stamp).unwrap();
-    let sha = crabpot::dictionary::sha256_hex(crabpot::RUNTIME.as_bytes());
+    // J105-DXX (DXR M4): the runtime's sha covers its submodules (`_regex.py`), not the core alone.
+    let sha = crabpot::runtime_sha256();
+    assert_ne!(
+        sha,
+        crabpot::dictionary::sha256_hex(crabpot::RUNTIME.as_bytes())
+    );
     assert!(written.contains(&sha), "{written}");
     std::fs::write(&stamp, written.replace(&sha, &"0".repeat(64))).unwrap();
     assert_eq!(
