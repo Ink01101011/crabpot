@@ -1,0 +1,85 @@
+$ (cd work/uuid) pkg/index.ts pkg/max.ts pkg/md5-browser.ts pkg/md5.ts pkg/nil.ts pkg/parse.ts pkg/regex.ts pkg/rng.ts pkg/sha1-browser.ts pkg/sha1.ts pkg/stringify.ts pkg/types.ts pkg/v1.ts pkg/v1ToV6.ts pkg/v3.ts pkg/v35.ts pkg/v4.ts pkg/v5.ts pkg/v6.ts pkg/v6ToV1.ts pkg/v7.ts pkg/validate.ts pkg/version.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:1:10: unsupported re-export of default from ./max.js, which that module does not export: default as MAX
+pkg/index.ts:2:10: unsupported re-export of default from ./nil.js, which that module does not export: default as NIL
+pkg/index.ts:7:10: unsupported re-export of default from ./v1ToV6.js, which that module does not export: default as v1ToV6
+pkg/index.ts:12:10: unsupported re-export of default from ./v6ToV1.js, which that module does not export: default as v6ToV1
+pkg/max.ts:1:1: unsupported export default of anything but a class, function or const this module declares: export default 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+pkg/md5-browser.ts:37:17: unsupported new Uint8Array: new Uint8Array(input.length * 4)
+pkg/md5-browser.ts:56:16: unsupported builtin method .fill: new Uint32Array(getOutputLength(len)).fill(0)
+pkg/md5-browser.ts:57:3: unsupported argument count for .set: xpad.set(x)
+pkg/md5-browser.ts:58:3: unsupported compound assignment operator: xpad[len >> 5] |= 0x80 << (len % 32)
+pkg/md5-browser.ts:147:10: unsupported builtin call Uint32Array.of: Uint32Array.of(a, b, c, d)
+pkg/md5-browser.ts:155:12: unsupported new Uint32Array: new Uint32Array()
+pkg/md5-browser.ts:158:18: unsupported builtin method .fill: new Uint32Array(getOutputLength(input.length * 8)).fill(0)
+pkg/md5-browser.ts:160:5: unsupported compound assignment operator: output[i >> 2] |= (input[i] & 0xff) << ((i % 4) * 8)
+pkg/md5.ts:1:10: unsupported import of createHash from node:crypto: no compiled module and no declared adapter: createHash
+pkg/md5.ts:5:13: unsupported builtin call Buffer.from: Buffer.from(bytes)
+pkg/md5.ts:7:13: unsupported builtin call Buffer.from: Buffer.from(bytes, 'utf8')
+pkg/nil.ts:1:1: unsupported export default of anything but a class, function or const this module declares: export default '00000000-0000-0000-0000-000000000000';
+pkg/parse.ts:6:11: unsupported global TypeError: TypeError
+pkg/parse.ts:10:10: unsupported builtin call Uint8Array.of: Uint8Array.of( ...
+pkg/regex.ts:1:1: unsupported export default of anything but a class, function or const this module declares: export default /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[ ...
+pkg/rng.ts:4:15: unsupported new Uint8Array: new Uint8Array(16)
+pkg/rng.ts:5:1: unsupported export default of anything but a class, function or const this module declares: export default function rng() { ...
+pkg/sha1-browser.ts:24:20: unsupported new Uint8Array: new Uint8Array(bytes.length + 1)
+pkg/sha1-browser.ts:25:3: unsupported argument count for .set: newBytes.set(bytes)
+pkg/sha1-browser.ts:30:13: unsupported builtin call Math.ceil: Math.ceil(l / 16)
+pkg/sha1-browser.ts:34:17: unsupported new Uint32Array: new Uint32Array(16)
+pkg/sha1-browser.ts:52:15: unsupported new Uint32Array: new Uint32Array(80)
+pkg/sha1-browser.ts:86:10: unsupported builtin call Uint8Array.of: Uint8Array.of( ...
+pkg/sha1.ts:1:10: unsupported import of createHash from node:crypto: no compiled module and no declared adapter: createHash
+pkg/sha1.ts:5:13: unsupported builtin call Buffer.from: Buffer.from(bytes)
+pkg/sha1.ts:7:13: unsupported builtin call Buffer.from: Buffer.from(bytes, 'utf8')
+pkg/stringify.ts:9:1: unsupported C-style for loop: for (let i = 0; i < 256; ++i) { ...
+pkg/stringify.ts:52:11: unsupported global TypeError: TypeError
+pkg/v1.ts:1:8: unsupported import of default from ./rng.js, which that module does not export: rng
+pkg/v1.ts:56:44: unsupported global rng: rng
+pkg/v1.ts:67:18: unsupported global rng: rng
+pkg/v1.ts:94:3: unsupported compound assignment operator: state.msecs ??= -Infinity
+pkg/v1.ts:95:3: unsupported compound assignment operator: state.nsecs ??= 0
+pkg/v1.ts:133:5: unsupported compound assignment operator: state.node[0] |= 0x01
+pkg/v1.ts:160:11: unsupported new Uint8Array: new Uint8Array(16)
+pkg/v1.ts:170:3: unsupported compound assignment operator: msecs ??= Date.now()
+pkg/v1.ts:171:3: unsupported compound assignment operator: nsecs ??= 0
+pkg/v1.ts:172:3: unsupported compound assignment operator: clockseq ??= ((rnds[8] << 8) | rnds[9]) & 0x3fff
+pkg/v1.ts:178:5: unsupported compound assignment operator: node[0] |= 0x01
+pkg/v1ToV6.ts:12:1: unsupported export default of anything but a class, function or const this module declares: export default function v1ToV6(uuid: string): string;
+pkg/v1ToV6.ts:13:1: unsupported export default of anything but a class, function or const this module declares: export default function v1ToV6(uuid: Uint8Array): NonSharedArrayBuffer;
+pkg/v1ToV6.ts:14:1: unsupported export default of anything but a class, function or const this module declares: export default function v1ToV6( ...
+pkg/v1ToV6.ts:26:10: unsupported builtin call Uint8Array.of: Uint8Array.of( ...
+pkg/v3.ts:3:8: unsupported import of default from ./v35.js, which that module does not export: v35
+pkg/v3.ts:25:10: unsupported global v35: v35
+pkg/v3.ts:28:1: unsupported top-level statement: v3.DNS = DNS;
+pkg/v3.ts:29:1: unsupported top-level statement: v3.URL = URL;
+pkg/v35.ts:10:5: unsupported module-level let without initializer: encoder: TextEncoder
+pkg/v35.ts:12:1: unsupported export default of anything but a class, function or const this module declares: export default function v35<TBuf extends Uint8Array = Uint8Array>( ...
+pkg/v4.ts:1:8: unsupported import of default from ./rng.js, which that module does not export: rng
+pkg/v4.ts:20:27: unsupported global crypto: crypto
+pkg/v4.ts:21:12: unsupported builtin call crypto.randomUUID: crypto.randomUUID()
+pkg/v4.ts:31:10: unsupported name collision (v4 and _v4 both lower to _v4): _v4
+pkg/v4.ts:38:53: unsupported global rng: rng
+pkg/v5.ts:3:8: unsupported import of default from ./v35.js, which that module does not export: v35
+pkg/v5.ts:25:10: unsupported global v35: v35
+pkg/v5.ts:28:1: unsupported top-level statement: v5.DNS = DNS;
+pkg/v5.ts:29:1: unsupported top-level statement: v5.URL = URL;
+pkg/v6.ts:4:8: unsupported import of default from ./v1ToV6.js, which that module does not export: v1ToV6
+pkg/v6.ts:21:3: unsupported compound assignment operator: options ??= {}
+pkg/v6.ts:22:3: unsupported compound assignment operator: offset ??= 0
+pkg/v6.ts:27:45: unsupported new Uint8Array: new Uint8Array(16)
+pkg/v6.ts:30:11: unsupported global v1ToV6: v1ToV6
+pkg/v6ToV1.ts:12:1: unsupported export default of anything but a class, function or const this module declares: export default function v6ToV1(uuid: string): string;
+pkg/v6ToV1.ts:13:1: unsupported export default of anything but a class, function or const this module declares: export default function v6ToV1(uuid: Uint8Array): Uint8Array;
+pkg/v6ToV1.ts:14:1: unsupported export default of anything but a class, function or const this module declares: export default function v6ToV1(uuid: UUIDTypes): UUIDTypes { ...
+pkg/v6ToV1.ts:24:10: unsupported builtin call Uint8Array.of: Uint8Array.of( ...
+pkg/v7.ts:1:8: unsupported import of default from ./rng.js, which that module does not export: rng
+pkg/v7.ts:32:44: unsupported global rng: rng
+pkg/v7.ts:41:18: unsupported global rng: rng
+pkg/v7.ts:54:3: unsupported compound assignment operator: state.msecs ??= -Infinity
+pkg/v7.ts:55:3: unsupported compound assignment operator: state.seq ??= 0
+pkg/v7.ts:88:11: unsupported new Uint8Array: new Uint8Array(16)
+pkg/v7.ts:99:3: unsupported compound assignment operator: msecs ??= Date.now()
+pkg/v7.ts:100:3: unsupported compound assignment operator: seq ??= v7Sequence(rnds)
+pkg/validate.ts:1:8: unsupported import of default from ./regex.js, which that module does not export: REGEX
+pkg/validate.ts:4:38: unsupported builtin call REGEX.test: REGEX.test(uuid)
+pkg/version.ts:5:11: unsupported global TypeError: TypeError

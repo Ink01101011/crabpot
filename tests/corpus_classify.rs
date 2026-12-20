@@ -1,0 +1,127 @@
+//! Pins the corpus classifier (`scripts/corpus/classify.py`) to the generality research it was ported from, and the
+//! frozen corpus (`tests/corpus/vendor`) to its recorded sha256 lists. Runs the scripts under `CRABPOT_PYTHON`
+//! (default `python3`, 3.11 or later for `tomllib`).
+//!
+//! - The research's raw refusal lines (`tests/corpus/fixtures/research-raw`, crabpot c99a814 with the `.js` -> `.ts`
+//!   measuring device) classify to the research table byte for byte (`classified.txt`: 3005 lines, per-class totals).
+//! - `constructs.txt` (the research's 315 normalized construct strings) classifies to its pinned class totals. Its
+//!   strings replace names with `X` / `Class` (for example `builtin method X`), so these totals are NOT the table's:
+//!   the table is pinned on the raw lines above; this row pins the rules on the normalized vocabulary.
+//! - Every construct of the research's C14 "other" list stays C14.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn python(args: &[&str]) -> Output {
+    let output = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .arg("-I")
+        .args(args)
+        .current_dir(root())
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    assert!(
+        output.status.success(),
+        "python {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+fn script(name: &str) -> String {
+    root()
+        .join("scripts/corpus")
+        .join(name)
+        .display()
+        .to_string()
+}
+
+fn fixture(name: &str) -> PathBuf {
+    root().join("tests/corpus/fixtures").join(name)
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn research_raw_lines_classify_to_the_research_table_byte_for_byte() {
+    let raw = fixture("research-raw");
+    let out = python(&[&script("classify.py"), raw.to_str().unwrap()]);
+    let table = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(table, text(&fixture("classified.txt")));
+    assert!(table.contains("| **total** | | | 3005 | 199 | 190 | 480 | 97 | 216 | 253 | 288 | 98 | 100 | 46 | 49 | 47 | 107 | 238 | 572 | 25 |"));
+}
+
+#[test]
+fn constructs_list_classifies_to_its_pinned_totals() {
+    let out = python(&[
+        &script("classify.py"),
+        "--constructs",
+        fixture("constructs.txt").to_str().unwrap(),
+    ]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap().trim(),
+        concat!(
+            r#"{"C01": 124, "C02": 190, "C03": 480, "C04": 81, "C05": 216, "C06": 372, "C07": 288, "C08": 98, "#,
+            r#""C09": 86, "C10": 47, "C11": 49, "C12a": 47, "C12b": 107, "C12c": 115, "C13": 528, "C14": 177}"#
+        )
+    );
+}
+
+#[test]
+fn every_research_c14_construct_stays_c14() {
+    let classified = text(&fixture("classified.txt"));
+    let list = classified
+        .split("\nC14 other:\n")
+        .nth(1)
+        .expect("classified.txt has a C14 list");
+    let constructs: Vec<&str> = list
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            l.trim_start()
+                .split_once(' ')
+                .expect("count then construct")
+                .1
+        })
+        .collect();
+    assert_eq!(constructs.len(), 25);
+    let s = script("classify.py");
+    let mut args: Vec<&str> = vec![&s];
+    for c in &constructs {
+        args.push("--line");
+        args.push(c);
+    }
+    let out = String::from_utf8(python(&args).stdout).unwrap();
+    let classes: Vec<&str> = out.lines().collect();
+    assert_eq!(classes.len(), constructs.len());
+    for (construct, class) in constructs.iter().zip(classes) {
+        assert_eq!(class, "C14 other", "{construct}");
+    }
+}
+
+#[test]
+fn vendored_corpus_matches_its_recorded_sha256() {
+    let check = r#"
+import hashlib, pathlib, sys, tomllib
+vendor = pathlib.Path(sys.argv[1]); packages = files = 0
+for source in sorted(vendor.glob("*/SOURCE.toml")):
+    spec = tomllib.loads(source.read_text(encoding="utf-8")); packages += 1
+    for row in spec["file"]:
+        data = (source.parent / row["path"]).read_bytes(); files += 1
+        assert hashlib.sha256(data).hexdigest() == row["sha256"], row["path"]
+        assert len(data) == row["bytes"], row["path"]
+    assert sum(r["bytes"] for r in spec["file"]) == spec["file_set_bytes"], spec["slug"]
+    for dep in spec.get("dependency", []):
+        for name, digest in zip(dep["files"], dep["files_sha256"], strict=True):
+            assert hashlib.sha256((source.parent / dep["dir"] / name).read_bytes()).hexdigest() == digest, (dep["package"], name)
+print(packages, files)
+"#;
+    let vendor = root().join("tests/corpus/vendor");
+    let out = python(&["-c", check, vendor.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "16 426");
+}

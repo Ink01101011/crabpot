@@ -1,0 +1,3 @@
+$ (cd work/ms) pkg/index.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:93:13: unsupported global parseFloat: parseFloat

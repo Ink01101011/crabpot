@@ -1,0 +1,120 @@
+$ (cd work/picomatch) pkg/index.ts pkg/lib/constants.ts pkg/lib/parse.ts pkg/lib/picomatch.ts pkg/lib/scan.ts pkg/lib/utils.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:3:14: unsupported global require: require
+pkg/index.ts:4:15: unsupported global require: require
+pkg/index.ts:16:1: unsupported top-level statement: Object.assign(picomatch, pico);
+pkg/index.ts:17:1: unsupported top-level statement: module.exports = picomatch;
+pkg/lib/constants.ts:91:1: unsupported top-level statement: module.exports = { ...
+pkg/lib/parse.ts:3:19: unsupported global require: require
+pkg/lib/parse.ts:4:15: unsupported global require: require
+pkg/lib/parse.ts:10:7: unsupported destructuring declaration: { ...
+pkg/lib/parse.ts:143:61: unsupported callback that is not an inline arrow function: Boolean
+pkg/lib/parse.ts:361:11: unsupported global REPLACEMENTS: REPLACEMENTS
+pkg/lib/parse.ts:364:61: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/lib/parse.ts:364:91: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/lib/parse.ts:368:11: unsupported new SyntaxError: new SyntaxError(`Input length: ${len}, exceeds maximum allowed length: ${max}`)
+pkg/lib/parse.ts:444:16: unsupported assignment inside an expression: state.peek = (n = 1) => input[state.index + n]
+pkg/lib/parse.ts:445:19: unsupported assignment inside an expression: state.advance = () => input[++state.index] || ''
+pkg/lib/parse.ts:508:7: unsupported compound assignment to a property of anything but a local: extglobs[extglobs.length - 1].inner += tok.value
+pkg/lib/parse.ts:579:18: unsupported chained assignment to anything but a local: token.close = `)$))${extglobStar}`
+pkg/lib/parse.ts:590:18: unsupported chained assignment to anything but a local: token.close = `)${expression})${extglobStar})`
+pkg/lib/parse.ts:609:32: unsupported global REGEX_SPECIAL_CHARS_BACKREF: REGEX_SPECIAL_CHARS_BACKREF
+pkg/lib/parse.ts:728:27: unsupported global POSIX_REGEX_SOURCE: POSIX_REGEX_SOURCE
+pkg/lib/parse.ts:800:15: unsupported new SyntaxError: new SyntaxError(syntaxError('opening', '('))
+pkg/lib/parse.ts:821:17: unsupported new SyntaxError: new SyntaxError(syntaxError('closing', ']'))
+pkg/lib/parse.ts:841:17: unsupported new SyntaxError: new SyntaxError(syntaxError('opening', '['))
+pkg/lib/parse.ts:932:9: unsupported chained assignment to anything but a local: brace.value = brace.output = '\\{'
+pkg/lib/parse.ts:952:9: unsupported update of anything but a local name or an element of a local: extglobs[extglobs.length - 1].conditions++
+pkg/lib/parse.ts:1118:21: unsupported builtin call REGEX_NON_SPECIAL_CHARS.exec: REGEX_NON_SPECIAL_CHARS.exec(remaining())
+pkg/lib/parse.ts:1178:9: unsupported assignment to the const binding `rest`: rest
+pkg/lib/parse.ts:1215:33: unsupported operator void: void 0
+pkg/lib/parse.ts:1300:45: unsupported new SyntaxError: new SyntaxError(syntaxError('closing', ']'))
+pkg/lib/parse.ts:1306:45: unsupported new SyntaxError: new SyntaxError(syntaxError('closing', ')'))
+pkg/lib/parse.ts:1312:45: unsupported new SyntaxError: new SyntaxError(syntaxError('closing', '}'))
+pkg/lib/parse.ts:1343:1: unsupported top-level statement: parse.fastpaths = (input, options) => { ...
+pkg/lib/parse.ts:1434:1: unsupported top-level statement: module.exports = parse;
+pkg/lib/picomatch.ts:3:14: unsupported global require: require
+pkg/lib/picomatch.ts:4:15: unsupported global require: require
+pkg/lib/picomatch.ts:5:15: unsupported global require: require
+pkg/lib/picomatch.ts:6:19: unsupported global require: require
+pkg/lib/picomatch.ts:78:40: unsupported argument count for .test: picomatch.test(input, regex, options, { glob, posix })
+pkg/lib/picomatch.ts:128:1: unsupported top-level statement: picomatch.test = (input, regex, options, { glob, posix } = {}) => { ...
+pkg/lib/picomatch.ts:172:1: unsupported top-level statement: picomatch.matchBase = (input, glob, options, posix = options && options.windows) ...
+pkg/lib/picomatch.ts:194:1: unsupported top-level statement: picomatch.isMatch = (str, patterns, options) => picomatch(patterns, options)(str ...
+pkg/lib/picomatch.ts:210:1: unsupported top-level statement: picomatch.parse = (pattern, options) => { ...
+pkg/lib/picomatch.ts:242:1: unsupported top-level statement: picomatch.scan = (input, options) => scan(input, options);
+pkg/lib/picomatch.ts:264:1: unsupported top-level statement: picomatch.compileRe = (state, options, returnOutput = false, returnState = false ...
+pkg/lib/picomatch.ts:305:1: unsupported top-level statement: picomatch.makeRe = (input, options = {}, returnOutput = false, returnState = fal ...
+pkg/lib/picomatch.ts:340:1: unsupported top-level statement: picomatch.toRegex = (source, options) => { ...
+pkg/lib/picomatch.ts:355:1: unsupported top-level statement: picomatch.constants = constants;
+pkg/lib/picomatch.ts:361:1: unsupported top-level statement: module.exports = picomatch;
+pkg/lib/scan.ts:3:15: unsupported global require: require
+pkg/lib/scan.ts:4:7: unsupported destructuring declaration: { ...
+pkg/lib/scan.ts:23:19: unsupported global CHAR_FORWARD_SLASH: CHAR_FORWARD_SLASH
+pkg/lib/scan.ts:23:50: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:88:18: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:89:21: unsupported chained assignment to anything but a local: token.backslashes = true
+pkg/lib/scan.ts:92:20: unsupported global CHAR_LEFT_CURLY_BRACE: CHAR_LEFT_CURLY_BRACE
+pkg/lib/scan.ts:98:43: unsupported global CHAR_LEFT_CURLY_BRACE: CHAR_LEFT_CURLY_BRACE
+pkg/lib/scan.ts:102:22: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:103:25: unsupported chained assignment to anything but a local: token.backslashes = true
+pkg/lib/scan.ts:108:22: unsupported global CHAR_LEFT_CURLY_BRACE: CHAR_LEFT_CURLY_BRACE
+pkg/lib/scan.ts:113:47: unsupported global CHAR_DOT: CHAR_DOT
+pkg/lib/scan.ts:113:82: unsupported global CHAR_DOT: CHAR_DOT
+pkg/lib/scan.ts:114:21: unsupported chained assignment to anything but a local: token.isBrace = true
+pkg/lib/scan.ts:115:20: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:125:47: unsupported global CHAR_COMMA: CHAR_COMMA
+pkg/lib/scan.ts:126:21: unsupported chained assignment to anything but a local: token.isBrace = true
+pkg/lib/scan.ts:127:20: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:137:22: unsupported global CHAR_RIGHT_CURLY_BRACE: CHAR_RIGHT_CURLY_BRACE
+pkg/lib/scan.ts:142:23: unsupported chained assignment to anything but a local: token.isBrace = true
+pkg/lib/scan.ts:156:18: unsupported global CHAR_FORWARD_SLASH: CHAR_FORWARD_SLASH
+pkg/lib/scan.ts:162:20: unsupported global CHAR_DOT: CHAR_DOT
+pkg/lib/scan.ts:172:38: unsupported global CHAR_PLUS: CHAR_PLUS
+pkg/lib/scan.ts:173:21: unsupported global CHAR_AT: CHAR_AT
+pkg/lib/scan.ts:174:21: unsupported global CHAR_ASTERISK: CHAR_ASTERISK
+pkg/lib/scan.ts:175:21: unsupported global CHAR_QUESTION_MARK: CHAR_QUESTION_MARK
+pkg/lib/scan.ts:176:21: unsupported global CHAR_EXCLAMATION_MARK: CHAR_EXCLAMATION_MARK
+pkg/lib/scan.ts:178:48: unsupported global CHAR_LEFT_PARENTHESES: CHAR_LEFT_PARENTHESES
+pkg/lib/scan.ts:179:18: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:180:21: unsupported chained assignment to anything but a local: token.isExtglob = true
+pkg/lib/scan.ts:182:22: unsupported global CHAR_EXCLAMATION_MARK: CHAR_EXCLAMATION_MARK
+pkg/lib/scan.ts:190:26: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:191:29: unsupported chained assignment to anything but a local: token.backslashes = true
+pkg/lib/scan.ts:196:26: unsupported global CHAR_LEFT_PARENTHESES: CHAR_LEFT_PARENTHESES
+pkg/lib/scan.ts:201:26: unsupported global CHAR_RIGHT_PARENTHESES: CHAR_RIGHT_PARENTHESES
+pkg/lib/scan.ts:201:52: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: --parens
+pkg/lib/scan.ts:212:18: unsupported global CHAR_ASTERISK: CHAR_ASTERISK
+pkg/lib/scan.ts:213:20: unsupported global CHAR_ASTERISK: CHAR_ASTERISK
+pkg/lib/scan.ts:213:48: unsupported chained assignment to anything but a local: token.isGlobstar = true
+pkg/lib/scan.ts:214:16: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:223:18: unsupported global CHAR_QUESTION_MARK: CHAR_QUESTION_MARK
+pkg/lib/scan.ts:224:16: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:233:18: unsupported global CHAR_LEFT_SQUARE_BRACKET: CHAR_LEFT_SQUARE_BRACKET
+pkg/lib/scan.ts:235:22: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:236:25: unsupported chained assignment to anything but a local: token.backslashes = true
+pkg/lib/scan.ts:241:22: unsupported global CHAR_RIGHT_SQUARE_BRACKET: CHAR_RIGHT_SQUARE_BRACKET
+pkg/lib/scan.ts:242:23: unsupported chained assignment to anything but a local: token.isBracket = true
+pkg/lib/scan.ts:243:20: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:256:44: unsupported global CHAR_EXCLAMATION_MARK: CHAR_EXCLAMATION_MARK
+pkg/lib/scan.ts:257:17: unsupported chained assignment to anything but a local: token.negated = true
+pkg/lib/scan.ts:262:43: unsupported global CHAR_LEFT_PARENTHESES: CHAR_LEFT_PARENTHESES
+pkg/lib/scan.ts:263:16: unsupported chained assignment to anything but a local: token.isGlob = true
+pkg/lib/scan.ts:269:24: unsupported global CHAR_BACKWARD_SLASH: CHAR_BACKWARD_SLASH
+pkg/lib/scan.ts:270:27: unsupported chained assignment to anything but a local: token.backslashes = true
+pkg/lib/scan.ts:275:24: unsupported global CHAR_LEFT_PARENTHESES: CHAR_LEFT_PARENTHESES
+pkg/lib/scan.ts:280:24: unsupported global CHAR_RIGHT_PARENTHESES: CHAR_RIGHT_PARENTHESES
+pkg/lib/scan.ts:280:50: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: --parens
+pkg/lib/scan.ts:403:1: unsupported top-level statement: module.exports = scan;
+pkg/lib/utils.ts:4:7: unsupported destructuring declaration: { ...
+pkg/lib/utils.ts:11:1: unsupported top-level statement: exports.isObject = val => val !== null && typeof val === 'object' && !Array.isAr ...
+pkg/lib/utils.ts:12:1: unsupported top-level statement: exports.hasRegexChars = str => REGEX_SPECIAL_CHARS.test(str);
+pkg/lib/utils.ts:13:1: unsupported top-level statement: exports.isRegexChar = str => str.length === 1 && exports.hasRegexChars(str);
+pkg/lib/utils.ts:14:1: unsupported top-level statement: exports.escapeRegex = str => str.replace(REGEX_SPECIAL_CHARS_GLOBAL, '\\$1');
+pkg/lib/utils.ts:15:1: unsupported top-level statement: exports.toPosixSlashes = str => str.replace(REGEX_BACKSLASH, '/');
+pkg/lib/utils.ts:17:1: unsupported top-level statement: exports.isWindows = () => { ...
+pkg/lib/utils.ts:30:1: unsupported top-level statement: exports.removeBackslashes = str => { ...
+pkg/lib/utils.ts:36:1: unsupported top-level statement: exports.escapeLast = (input, char, lastIdx) => { ...
+pkg/lib/utils.ts:43:1: unsupported top-level statement: exports.removePrefix = (input, state = {}) => { ...
+pkg/lib/utils.ts:52:1: unsupported top-level statement: exports.wrapOutput = (input, state = {}, options = {}) => { ...
+pkg/lib/utils.ts:63:1: unsupported top-level statement: exports.basename = (path, { windows } = {}) => { ...

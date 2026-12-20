@@ -1,0 +1,552 @@
+$ (cd work/semver) pkg/classes/comparator.ts pkg/classes/index.ts pkg/classes/range.ts pkg/classes/semver.ts pkg/functions/clean.ts pkg/functions/cmp.ts pkg/functions/coerce.ts pkg/functions/compare-build.ts pkg/functions/compare-loose.ts pkg/functions/compare.ts pkg/functions/diff.ts pkg/functions/eq.ts pkg/functions/gt.ts pkg/functions/gte.ts pkg/functions/inc.ts pkg/functions/lt.ts pkg/functions/lte.ts pkg/functions/major.ts pkg/functions/minor.ts pkg/functions/neq.ts pkg/functions/parse.ts pkg/functions/patch.ts pkg/functions/prerelease.ts pkg/functions/rcompare.ts pkg/functions/rsort.ts pkg/functions/satisfies.ts pkg/functions/sort.ts pkg/functions/truncate.ts pkg/functions/valid.ts pkg/index.ts pkg/internal/constants.ts pkg/internal/debug.ts pkg/internal/identifiers.ts pkg/internal/lrucache.ts pkg/internal/parse-options.ts pkg/internal/re.ts pkg/internal/trim-comparator-whitespace.ts pkg/ranges/gtr.ts pkg/ranges/intersects.ts pkg/ranges/ltr.ts pkg/ranges/max-satisfying.ts pkg/ranges/min-satisfying.ts pkg/ranges/min-version.ts pkg/ranges/outside.ts pkg/ranges/simplify.ts pkg/ranges/subset.ts pkg/ranges/to-comparators.ts pkg/ranges/valid.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/classes/comparator.ts:3:13: unsupported global Symbol: Symbol
+pkg/classes/comparator.ts:6:3: unsupported static or computed method: static get ANY () { ...
+pkg/classes/comparator.ts:23:5: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/comparator.ts:24:5: unsupported this.loose for a member the class does not declare: this.loose
+pkg/classes/comparator.ts:27:9: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:28:7: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:30:7: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:30:20: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:30:36: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:37:15: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/comparator.ts:37:36: unsupported global re: re
+pkg/classes/comparator.ts:37:39: unsupported global t: t
+pkg/classes/comparator.ts:37:60: unsupported global re: re
+pkg/classes/comparator.ts:37:63: unsupported global t: t
+pkg/classes/comparator.ts:44:5: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:45:9: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:46:7: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:51:7: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:53:7: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:53:21: unsupported new SemVer: new SemVer(m[2], this.options.loose)
+pkg/classes/comparator.ts:58:12: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:62:39: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/comparator.ts:64:9: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:70:19: unsupported new SemVer: new SemVer(version, this.options)
+pkg/classes/comparator.ts:76:25: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:76:40: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:76:53: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/comparator.ts:84:9: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:85:11: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:88:14: unsupported new Range: new Range(comp.value, options)
+pkg/classes/comparator.ts:88:50: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:93:14: unsupported new Range: new Range(this.value, options)
+pkg/classes/comparator.ts:100:8: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:104:8: unsupported this.value for a member the class does not declare: this.value
+pkg/classes/comparator.ts:109:9: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:113:9: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:118:8: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:119:7: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:123:13: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:124:7: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:128:13: unsupported this.semver for a member the class does not declare: this.semver
+pkg/classes/comparator.ts:129:7: unsupported this.operator for a member the class does not declare: this.operator
+pkg/classes/comparator.ts:136:1: unsupported top-level statement: module.exports = Comparator
+pkg/classes/comparator.ts:138:22: unsupported global require: require
+pkg/classes/comparator.ts:139:7: unsupported destructuring declaration: { safeRe: re, t } = require('../internal/re')
+pkg/classes/comparator.ts:140:13: unsupported global require: require
+pkg/classes/comparator.ts:141:15: unsupported global require: require
+pkg/classes/comparator.ts:142:16: unsupported global require: require
+pkg/classes/comparator.ts:143:15: unsupported global require: require
+pkg/classes/index.ts:3:1: unsupported top-level statement: module.exports = { ...
+pkg/classes/range.ts:21:9: unsupported instanceof anything but a compiled or Error class: range instanceof Comparator
+pkg/classes/range.ts:23:7: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/range.ts:24:7: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:25:7: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:29:5: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:30:5: unsupported this.loose for a member the class does not declare: this.loose
+pkg/classes/range.ts:31:5: unsupported this.includePrerelease for a member the class does not declare: this.includePrerelease
+pkg/classes/range.ts:36:5: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/range.ts:39:5: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:39:16: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/range.ts:48:10: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:49:52: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/range.ts:53:9: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:55:21: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:56:7: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:56:18: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:57:11: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:58:9: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:59:18: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:61:25: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:63:13: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:70:5: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:74:9: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:75:7: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:76:27: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:78:11: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:80:23: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:83:13: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:85:11: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:89:12: unsupported this.formatted for a member the class does not declare: this.formatted
+pkg/classes/range.ts:107:8: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:107:42: unsupported global FLAG_INCLUDE_PRERELEASE: FLAG_INCLUDE_PRERELEASE
+pkg/classes/range.ts:108:8: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:108:30: unsupported global FLAG_LOOSE: FLAG_LOOSE
+pkg/classes/range.ts:115:19: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:117:24: unsupported global re: re
+pkg/classes/range.ts:117:27: unsupported global t: t
+pkg/classes/range.ts:117:49: unsupported global re: re
+pkg/classes/range.ts:117:52: unsupported global t: t
+pkg/classes/range.ts:118:45: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:126:27: unsupported global re: re
+pkg/classes/range.ts:126:30: unsupported global t: t
+pkg/classes/range.ts:126:44: unsupported global tildeTrimReplace: tildeTrimReplace
+pkg/classes/range.ts:130:27: unsupported global re: re
+pkg/classes/range.ts:130:30: unsupported global t: t
+pkg/classes/range.ts:130:44: unsupported global caretTrimReplace: caretTrimReplace
+pkg/classes/range.ts:138:42: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:142:38: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:147:45: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:148:29: unsupported global re: re
+pkg/classes/range.ts:148:32: unsupported global t: t
+pkg/classes/range.ts:157:47: unsupported new Comparator: new Comparator(comp, this.options)
+pkg/classes/range.ts:178:12: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:203:19: unsupported new SemVer: new SemVer(version, this.options)
+pkg/classes/range.ts:209:25: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:210:19: unsupported this.set for a member the class does not declare: this.set
+pkg/classes/range.ts:210:41: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/range.ts:218:1: unsupported top-level statement: module.exports = Range
+pkg/classes/range.ts:220:13: unsupported global require: require
+pkg/classes/range.ts:221:15: unsupported new LRU: new LRU()
+pkg/classes/range.ts:223:22: unsupported global require: require
+pkg/classes/range.ts:224:20: unsupported global require: require
+pkg/classes/range.ts:225:15: unsupported global require: require
+pkg/classes/range.ts:226:16: unsupported global require: require
+pkg/classes/range.ts:227:34: unsupported global require: require
+pkg/classes/range.ts:228:7: unsupported destructuring declaration: { ...
+pkg/classes/range.ts:235:7: unsupported destructuring declaration: { FLAG_INCLUDE_PRERELEASE, FLAG_LOOSE } = require('../internal/constants')
+pkg/classes/range.ts:238:33: unsupported global src: src
+pkg/classes/range.ts:238:37: unsupported global t: t
+pkg/classes/range.ts:265:23: unsupported global re: re
+pkg/classes/range.ts:265:26: unsupported global t: t
+pkg/classes/range.ts:301:29: unsupported global re: re
+pkg/classes/range.ts:301:32: unsupported global t: t
+pkg/classes/range.ts:301:48: unsupported global re: re
+pkg/classes/range.ts:301:51: unsupported global t: t
+pkg/classes/range.ts:313:32: unsupported operator +: +M
+pkg/classes/range.ts:316:40: unsupported operator +: +m
+pkg/classes/range.ts:320:17: unsupported operator +: +m
+pkg/classes/range.ts:324:17: unsupported operator +: +m
+pkg/classes/range.ts:350:29: unsupported global re: re
+pkg/classes/range.ts:350:32: unsupported global t: t
+pkg/classes/range.ts:350:48: unsupported global re: re
+pkg/classes/range.ts:350:51: unsupported global t: t
+pkg/classes/range.ts:359:32: unsupported operator +: +M
+pkg/classes/range.ts:362:42: unsupported operator +: +m
+pkg/classes/range.ts:364:37: unsupported operator +: +M
+pkg/classes/range.ts:371:26: unsupported operator +: +p
+pkg/classes/range.ts:374:21: unsupported operator +: +m
+pkg/classes/range.ts:378:14: unsupported operator +: +M
+pkg/classes/range.ts:385:26: unsupported operator +: +p
+pkg/classes/range.ts:388:21: unsupported operator +: +m
+pkg/classes/range.ts:392:14: unsupported operator +: +M
+pkg/classes/range.ts:411:29: unsupported global re: re
+pkg/classes/range.ts:411:32: unsupported global t: t
+pkg/classes/range.ts:411:49: unsupported global re: re
+pkg/classes/range.ts:411:52: unsupported global t: t
+pkg/classes/range.ts:452:15: unsupported operator +: +M
+pkg/classes/range.ts:456:15: unsupported operator +: +m
+pkg/classes/range.ts:464:15: unsupported operator +: +M
+pkg/classes/range.ts:466:15: unsupported operator +: +m
+pkg/classes/range.ts:476:33: unsupported operator +: +M
+pkg/classes/range.ts:479:17: unsupported operator +: +m
+pkg/classes/range.ts:495:14: unsupported global re: re
+pkg/classes/range.ts:495:17: unsupported global t: t
+pkg/classes/range.ts:502:14: unsupported global re: re
+pkg/classes/range.ts:502:45: unsupported global t: t
+pkg/classes/range.ts:502:57: unsupported global t: t
+pkg/classes/range.ts:529:14: unsupported operator +: +tM
+pkg/classes/range.ts:531:20: unsupported operator +: +tm
+pkg/classes/range.ts:535:26: unsupported operator +: +tp
+pkg/classes/semver.ts:3:15: unsupported global require: require
+pkg/classes/semver.ts:4:7: unsupported destructuring declaration: { MAX_LENGTH, MAX_SAFE_INTEGER } = require('../internal/constants')
+pkg/classes/semver.ts:5:7: unsupported destructuring declaration: { safeRe: re, t } = require('../internal/re')
+pkg/classes/semver.ts:7:22: unsupported global require: require
+pkg/classes/semver.ts:8:7: unsupported destructuring declaration: { compareIdentifiers } = require('../internal/identifiers')
+pkg/classes/semver.ts:17:9: unsupported global compareIdentifiers: compareIdentifiers
+pkg/classes/semver.ts:40:26: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/classes/semver.ts:42:35: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/classes/semver.ts:47:5: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:48:5: unsupported this.loose for a member the class does not declare: this.loose
+pkg/classes/semver.ts:51:5: unsupported this.includePrerelease for a member the class does not declare: this.includePrerelease
+pkg/classes/semver.ts:53:52: unsupported global re: re
+pkg/classes/semver.ts:53:55: unsupported global t: t
+pkg/classes/semver.ts:53:66: unsupported global re: re
+pkg/classes/semver.ts:53:69: unsupported global t: t
+pkg/classes/semver.ts:59:5: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/semver.ts:62:5: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:62:18: unsupported operator +: +m[1]
+pkg/classes/semver.ts:63:5: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:63:18: unsupported operator +: +m[2]
+pkg/classes/semver.ts:64:5: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:64:18: unsupported operator +: +m[3]
+pkg/classes/semver.ts:66:9: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:66:22: unsupported global MAX_SAFE_INTEGER: MAX_SAFE_INTEGER
+pkg/classes/semver.ts:66:42: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:70:9: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:70:22: unsupported global MAX_SAFE_INTEGER: MAX_SAFE_INTEGER
+pkg/classes/semver.ts:70:42: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:74:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:74:22: unsupported global MAX_SAFE_INTEGER: MAX_SAFE_INTEGER
+pkg/classes/semver.ts:74:42: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:80:7: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:82:7: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:84:23: unsupported operator +: +id
+pkg/classes/semver.ts:85:33: unsupported global MAX_SAFE_INTEGER: MAX_SAFE_INTEGER
+pkg/classes/semver.ts:93:5: unsupported this.build for a member the class does not declare: this.build
+pkg/classes/semver.ts:98:5: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:98:23: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:98:37: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:98:51: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:99:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:100:7: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:100:27: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:102:12: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:106:12: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:110:29: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:110:43: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:112:50: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:115:33: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:118:27: unsupported this.version for a member the class does not declare: this.version
+pkg/classes/semver.ts:127:33: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:130:9: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:133:9: unsupported this.major for a member the class does not declare: this.major
+pkg/classes/semver.ts:136:9: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:139:9: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:142:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:145:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:153:33: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:157:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:159:17: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:161:17: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:167:17: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:179:16: unsupported global compareIdentifiers: compareIdentifiers
+pkg/classes/semver.ts:181:14: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++i
+pkg/classes/semver.ts:186:33: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:191:17: unsupported this.build for a member the class does not declare: this.build
+pkg/classes/semver.ts:203:16: unsupported global compareIdentifiers: compareIdentifiers
+pkg/classes/semver.ts:205:14: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++i
+pkg/classes/semver.ts:217:46: unsupported this.options for a member the class does not declare: this.options
+pkg/classes/semver.ts:217:67: unsupported global re: re
+pkg/classes/semver.ts:217:70: unsupported global t: t
+pkg/classes/semver.ts:217:91: unsupported global re: re
+pkg/classes/semver.ts:217:94: unsupported global t: t
+pkg/classes/semver.ts:226:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:227:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:228:9: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:233:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:234:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:242:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:249:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:255:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:256:38: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/semver.ts:258:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:267:11: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:268:11: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:269:11: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:273:9: unsupported this.minor for a member the class does not declare: this.minor
+pkg/classes/semver.ts:274:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:275:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:282:13: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:282:33: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:285:9: unsupported this.patch for a member the class does not declare: this.patch
+pkg/classes/semver.ts:286:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:293:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:296:9: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:303:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:304:11: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:306:19: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:307:18: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: --i
+pkg/classes/semver.ts:308:24: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:309:15: unsupported update of anything but a local name or an element of a local: this.prerelease[i]++
+pkg/classes/semver.ts:315:32: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:318:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:328:38: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:329:36: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:330:17: unsupported global isNaN: isNaN
+pkg/classes/semver.ts:331:15: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:334:13: unsupported this.prerelease for a member the class does not declare: this.prerelease
+pkg/classes/semver.ts:342:5: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/semver.ts:343:9: unsupported this.build for a member the class does not declare: this.build
+pkg/classes/semver.ts:344:7: unsupported this.raw for a member the class does not declare: this.raw
+pkg/classes/semver.ts:344:23: unsupported this.build for a member the class does not declare: this.build
+pkg/classes/semver.ts:350:1: unsupported top-level statement: module.exports = SemVer
+pkg/functions/clean.ts:3:15: unsupported global require: require
+pkg/functions/clean.ts:8:1: unsupported top-level statement: module.exports = clean
+pkg/functions/cmp.ts:3:12: unsupported global require: require
+pkg/functions/cmp.ts:4:13: unsupported global require: require
+pkg/functions/cmp.ts:5:12: unsupported global require: require
+pkg/functions/cmp.ts:6:13: unsupported global require: require
+pkg/functions/cmp.ts:7:12: unsupported global require: require
+pkg/functions/cmp.ts:8:13: unsupported global require: require
+pkg/functions/cmp.ts:54:1: unsupported top-level statement: module.exports = cmp
+pkg/functions/coerce.ts:3:16: unsupported global require: require
+pkg/functions/coerce.ts:4:15: unsupported global require: require
+pkg/functions/coerce.ts:5:7: unsupported destructuring declaration: { safeRe: re, t } = require('../internal/re')
+pkg/functions/coerce.ts:8:7: unsupported instanceof anything but a compiled or Error class: version instanceof SemVer
+pkg/functions/coerce.ts:24:55: unsupported global re: re
+pkg/functions/coerce.ts:24:58: unsupported global t: t
+pkg/functions/coerce.ts:24:74: unsupported global re: re
+pkg/functions/coerce.ts:24:77: unsupported global t: t
+pkg/functions/coerce.ts:35:56: unsupported global re: re
+pkg/functions/coerce.ts:35:59: unsupported global t: t
+pkg/functions/coerce.ts:35:78: unsupported global re: re
+pkg/functions/coerce.ts:35:81: unsupported global t: t
+pkg/functions/coerce.ts:62:1: unsupported top-level statement: module.exports = coerce
+pkg/functions/compare-build.ts:3:16: unsupported global require: require
+pkg/functions/compare-build.ts:5:20: unsupported new SemVer: new SemVer(a, loose)
+pkg/functions/compare-build.ts:6:20: unsupported new SemVer: new SemVer(b, loose)
+pkg/functions/compare-build.ts:9:1: unsupported top-level statement: module.exports = compareBuild
+pkg/functions/compare-loose.ts:3:17: unsupported global require: require
+pkg/functions/compare-loose.ts:5:1: unsupported top-level statement: module.exports = compareLoose
+pkg/functions/compare.ts:3:16: unsupported global require: require
+pkg/functions/compare.ts:5:3: unsupported a call whose callee V8 words differently in `is not a function`: new SemVer(a, loose).compare(new SemVer(b, loose))
+pkg/functions/compare.ts:7:1: unsupported top-level statement: module.exports = compare
+pkg/functions/diff.ts:3:15: unsupported global require: require
+pkg/functions/diff.ts:60:1: unsupported top-level statement: module.exports = diff
+pkg/functions/eq.ts:3:17: unsupported global require: require
+pkg/functions/eq.ts:5:1: unsupported top-level statement: module.exports = eq
+pkg/functions/gt.ts:3:17: unsupported global require: require
+pkg/functions/gt.ts:5:1: unsupported top-level statement: module.exports = gt
+pkg/functions/gte.ts:3:17: unsupported global require: require
+pkg/functions/gte.ts:5:1: unsupported top-level statement: module.exports = gte
+pkg/functions/inc.ts:3:16: unsupported global require: require
+pkg/functions/inc.ts:13:12: unsupported a call whose callee V8 words differently in `is not a function`: new SemVer( ...
+pkg/functions/inc.ts:21:1: unsupported top-level statement: module.exports = inc
+pkg/functions/lt.ts:3:17: unsupported global require: require
+pkg/functions/lt.ts:5:1: unsupported top-level statement: module.exports = lt
+pkg/functions/lte.ts:3:17: unsupported global require: require
+pkg/functions/lte.ts:5:1: unsupported top-level statement: module.exports = lte
+pkg/functions/major.ts:3:16: unsupported global require: require
+pkg/functions/major.ts:4:29: unsupported new SemVer: new SemVer(a, loose)
+pkg/functions/major.ts:5:1: unsupported top-level statement: module.exports = major
+pkg/functions/minor.ts:3:16: unsupported global require: require
+pkg/functions/minor.ts:4:29: unsupported new SemVer: new SemVer(a, loose)
+pkg/functions/minor.ts:5:1: unsupported top-level statement: module.exports = minor
+pkg/functions/neq.ts:3:17: unsupported global require: require
+pkg/functions/neq.ts:5:1: unsupported top-level statement: module.exports = neq
+pkg/functions/parse.ts:3:16: unsupported global require: require
+pkg/functions/parse.ts:5:7: unsupported instanceof anything but a compiled or Error class: version instanceof SemVer
+pkg/functions/parse.ts:9:12: unsupported new SemVer: new SemVer(version, options)
+pkg/functions/parse.ts:18:1: unsupported top-level statement: module.exports = parse
+pkg/functions/patch.ts:3:16: unsupported global require: require
+pkg/functions/patch.ts:4:29: unsupported new SemVer: new SemVer(a, loose)
+pkg/functions/patch.ts:5:1: unsupported top-level statement: module.exports = patch
+pkg/functions/prerelease.ts:3:15: unsupported global require: require
+pkg/functions/prerelease.ts:8:1: unsupported top-level statement: module.exports = prerelease
+pkg/functions/rcompare.ts:3:17: unsupported global require: require
+pkg/functions/rcompare.ts:5:1: unsupported top-level statement: module.exports = rcompare
+pkg/functions/rsort.ts:3:22: unsupported global require: require
+pkg/functions/rsort.ts:5:1: unsupported top-level statement: module.exports = rsort
+pkg/functions/satisfies.ts:3:15: unsupported global require: require
+pkg/functions/satisfies.ts:6:13: unsupported new Range: new Range(range, options)
+pkg/functions/satisfies.ts:12:1: unsupported top-level statement: module.exports = satisfies
+pkg/functions/sort.ts:3:22: unsupported global require: require
+pkg/functions/sort.ts:5:1: unsupported top-level statement: module.exports = sort
+pkg/functions/truncate.ts:3:15: unsupported global require: require
+pkg/functions/truncate.ts:4:19: unsupported global require: require
+pkg/functions/truncate.ts:5:16: unsupported global require: require
+pkg/functions/truncate.ts:18:5: unsupported instanceof anything but a compiled or Error class: version instanceof SemVer
+pkg/functions/truncate.ts:48:1: unsupported top-level statement: module.exports = truncate
+pkg/functions/valid.ts:3:15: unsupported global require: require
+pkg/functions/valid.ts:8:1: unsupported top-level statement: module.exports = valid
+pkg/index.ts:4:20: unsupported global require: require
+pkg/index.ts:5:19: unsupported global require: require
+pkg/index.ts:6:16: unsupported global require: require
+pkg/index.ts:7:21: unsupported global require: require
+pkg/index.ts:8:15: unsupported global require: require
+pkg/index.ts:9:15: unsupported global require: require
+pkg/index.ts:10:15: unsupported global require: require
+pkg/index.ts:11:13: unsupported global require: require
+pkg/index.ts:12:14: unsupported global require: require
+pkg/index.ts:13:15: unsupported global require: require
+pkg/index.ts:14:15: unsupported global require: require
+pkg/index.ts:15:15: unsupported global require: require
+pkg/index.ts:16:20: unsupported global require: require
+pkg/index.ts:17:17: unsupported global require: require
+pkg/index.ts:18:18: unsupported global require: require
+pkg/index.ts:19:22: unsupported global require: require
+pkg/index.ts:20:22: unsupported global require: require
+pkg/index.ts:21:14: unsupported global require: require
+pkg/index.ts:22:15: unsupported global require: require
+pkg/index.ts:23:12: unsupported global require: require
+pkg/index.ts:24:12: unsupported global require: require
+pkg/index.ts:25:12: unsupported global require: require
+pkg/index.ts:26:13: unsupported global require: require
+pkg/index.ts:27:13: unsupported global require: require
+pkg/index.ts:28:13: unsupported global require: require
+pkg/index.ts:29:13: unsupported global require: require
+pkg/index.ts:30:16: unsupported global require: require
+pkg/index.ts:31:18: unsupported global require: require
+pkg/index.ts:32:20: unsupported global require: require
+pkg/index.ts:33:15: unsupported global require: require
+pkg/index.ts:34:19: unsupported global require: require
+pkg/index.ts:35:23: unsupported global require: require
+pkg/index.ts:36:23: unsupported global require: require
+pkg/index.ts:37:23: unsupported global require: require
+pkg/index.ts:38:20: unsupported global require: require
+pkg/index.ts:39:20: unsupported global require: require
+pkg/index.ts:40:17: unsupported global require: require
+pkg/index.ts:41:13: unsupported global require: require
+pkg/index.ts:42:13: unsupported global require: require
+pkg/index.ts:43:20: unsupported global require: require
+pkg/index.ts:44:23: unsupported global require: require
+pkg/index.ts:45:16: unsupported global require: require
+pkg/index.ts:46:1: unsupported top-level statement: module.exports = { ...
+pkg/internal/constants.ts:57:1: unsupported top-level statement: module.exports = { ...
+pkg/internal/debug.ts:4:10: unsupported global process: process
+pkg/internal/debug.ts:5:3: unsupported process.env as a value: no declared adapter: process.env
+pkg/internal/debug.ts:6:3: unsupported process.env read: no declared adapter: process.env.NODE_DEBUG
+pkg/internal/debug.ts:7:22: unsupported process.env read: no declared adapter: process.env.NODE_DEBUG
+pkg/internal/debug.ts:8:18: unsupported builtin call console.error: console.error('SEMVER', ...args)
+pkg/internal/debug.ts:11:1: unsupported top-level statement: module.exports = debug
+pkg/internal/identifiers.ts:13:9: unsupported operator +: +a
+pkg/internal/identifiers.ts:14:9: unsupported operator +: +b
+pkg/internal/identifiers.ts:26:1: unsupported top-level statement: module.exports = { ...
+pkg/internal/lrucache.ts:5:5: unsupported this.max for a member the class does not declare: this.max
+pkg/internal/lrucache.ts:6:5: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:10:19: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:15:7: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:16:7: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:22:12: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:30:11: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:30:28: unsupported this.max for a member the class does not declare: this.max
+pkg/internal/lrucache.ts:31:26: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:35:7: unsupported this.map for a member the class does not declare: this.map
+pkg/internal/lrucache.ts:42:1: unsupported top-level statement: module.exports = LRUCache
+pkg/internal/parse-options.ts:17:1: unsupported top-level statement: module.exports = parseOptions
+pkg/internal/re.ts:3:7: unsupported destructuring declaration: { ...
+pkg/internal/re.ts:8:15: unsupported global require: require
+pkg/internal/re.ts:9:1: unsupported top-level statement: exports = module.exports = {}
+pkg/internal/re.ts:12:12: unsupported assignment inside an expression: exports.re = []
+pkg/internal/re.ts:13:16: unsupported assignment inside an expression: exports.safeRe = []
+pkg/internal/re.ts:14:13: unsupported assignment inside an expression: exports.src = []
+pkg/internal/re.ts:15:17: unsupported assignment inside an expression: exports.safeSrc = []
+pkg/internal/re.ts:16:11: unsupported assignment inside an expression: exports.t = {}
+pkg/internal/re.ts:29:11: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/internal/re.ts:30:22: unsupported global MAX_SAFE_BUILD_LENGTH: MAX_SAFE_BUILD_LENGTH
+pkg/internal/re.ts:59:1: unsupported top-level statement: createToken('NUMERICIDENTIFIER', '0|[1-9]\\d*')
+pkg/internal/re.ts:60:1: unsupported top-level statement: createToken('NUMERICIDENTIFIERLOOSE', '\\d+')
+pkg/internal/re.ts:66:1: unsupported top-level statement: createToken('NONNUMERICIDENTIFIER', `\\d*[a-zA-Z-]${LETTERDASHNUMBER}*`)
+pkg/internal/re.ts:71:1: unsupported top-level statement: createToken('MAINVERSION', `(${src[t.NUMERICIDENTIFIER]})\\.` + ...
+pkg/internal/re.ts:75:1: unsupported top-level statement: createToken('MAINVERSIONLOOSE', `(${src[t.NUMERICIDENTIFIERLOOSE]})\\.` + ...
+pkg/internal/re.ts:84:1: unsupported top-level statement: createToken('PRERELEASEIDENTIFIER', `(?:${src[t.NONNUMERICIDENTIFIER] ...
+pkg/internal/re.ts:87:1: unsupported top-level statement: createToken('PRERELEASEIDENTIFIERLOOSE', `(?:${src[t.NONNUMERICIDENTIFIER] ...
+pkg/internal/re.ts:94:1: unsupported top-level statement: createToken('PRERELEASE', `(?:-(${src[t.PRERELEASEIDENTIFIER] ...
+pkg/internal/re.ts:97:1: unsupported top-level statement: createToken('PRERELEASELOOSE', `(?:-?(${src[t.PRERELEASEIDENTIFIERLOOSE] ...
+pkg/internal/re.ts:103:1: unsupported top-level statement: createToken('BUILDIDENTIFIER', `${LETTERDASHNUMBER}+`)
+pkg/internal/re.ts:109:1: unsupported top-level statement: createToken('BUILD', `(?:\\+(${src[t.BUILDIDENTIFIER] ...
+pkg/internal/re.ts:121:1: unsupported top-level statement: createToken('FULLPLAIN', `v?${src[t.MAINVERSION] ...
+pkg/internal/re.ts:125:1: unsupported top-level statement: createToken('FULL', `^${src[t.FULLPLAIN]}$`)
+pkg/internal/re.ts:130:1: unsupported top-level statement: createToken('LOOSEPLAIN', `[v=\\s]*${src[t.MAINVERSIONLOOSE] ...
+pkg/internal/re.ts:134:1: unsupported top-level statement: createToken('LOOSE', `^${src[t.LOOSEPLAIN]}$`)
+pkg/internal/re.ts:136:1: unsupported top-level statement: createToken('GTLT', '((?:<|>)?=?)')
+pkg/internal/re.ts:141:1: unsupported top-level statement: createToken('XRANGEIDENTIFIERLOOSE', `${src[t.NUMERICIDENTIFIERLOOSE]}|x|X|\\*`)
+pkg/internal/re.ts:142:1: unsupported top-level statement: createToken('XRANGEIDENTIFIER', `${src[t.NUMERICIDENTIFIER]}|x|X|\\*`)
+pkg/internal/re.ts:144:1: unsupported top-level statement: createToken('XRANGEPLAIN', `[v=\\s]*(${src[t.XRANGEIDENTIFIER]})` + ...
+pkg/internal/re.ts:151:1: unsupported top-level statement: createToken('XRANGEPLAINLOOSE', `[v=\\s]*(${src[t.XRANGEIDENTIFIERLOOSE]})` + ...
+pkg/internal/re.ts:158:1: unsupported top-level statement: createToken('XRANGE', `^${src[t.GTLT]}\\s*${src[t.XRANGEPLAIN]}$`)
+pkg/internal/re.ts:159:1: unsupported top-level statement: createToken('XRANGELOOSE', `^${src[t.GTLT]}\\s*${src[t.XRANGEPLAINLOOSE]}$`)
+pkg/internal/re.ts:163:1: unsupported top-level statement: createToken('COERCEPLAIN', `${'(^|[^\\d])' + ...
+pkg/internal/re.ts:167:1: unsupported top-level statement: createToken('COERCE', `${src[t.COERCEPLAIN]}(?:$|[^\\d])`)
+pkg/internal/re.ts:168:1: unsupported top-level statement: createToken('COERCEFULL', src[t.COERCEPLAIN] + ...
+pkg/internal/re.ts:172:1: unsupported top-level statement: createToken('COERCERTL', src[t.COERCE], true)
+pkg/internal/re.ts:173:1: unsupported top-level statement: createToken('COERCERTLFULL', src[t.COERCEFULL], true)
+pkg/internal/re.ts:177:1: unsupported top-level statement: createToken('LONETILDE', '(?:~>?)')
+pkg/internal/re.ts:179:1: unsupported top-level statement: createToken('TILDETRIM', `(\\s*)${src[t.LONETILDE]}\\s+`, true)
+pkg/internal/re.ts:180:1: unsupported top-level statement: exports.tildeTrimReplace = '$1~'
+pkg/internal/re.ts:182:1: unsupported top-level statement: createToken('TILDE', `^${src[t.LONETILDE]}${src[t.XRANGEPLAIN]}$`)
+pkg/internal/re.ts:183:1: unsupported top-level statement: createToken('TILDELOOSE', `^${src[t.LONETILDE]}${src[t.XRANGEPLAINLOOSE]}$`)
+pkg/internal/re.ts:187:1: unsupported top-level statement: createToken('LONECARET', '(?:\\^)')
+pkg/internal/re.ts:189:1: unsupported top-level statement: createToken('CARETTRIM', `(\\s*)${src[t.LONECARET]}\\s+`, true)
+pkg/internal/re.ts:190:1: unsupported top-level statement: exports.caretTrimReplace = '$1^'
+pkg/internal/re.ts:192:1: unsupported top-level statement: createToken('CARET', `^${src[t.LONECARET]}${src[t.XRANGEPLAIN]}$`)
+pkg/internal/re.ts:193:1: unsupported top-level statement: createToken('CARETLOOSE', `^${src[t.LONECARET]}${src[t.XRANGEPLAINLOOSE]}$`)
+pkg/internal/re.ts:196:1: unsupported top-level statement: createToken('COMPARATORLOOSE', `^${src[t.GTLT]}\\s*(${src[t.LOOSEPLAIN]})$|^$`)
+pkg/internal/re.ts:197:1: unsupported top-level statement: createToken('COMPARATOR', `^${src[t.GTLT]}\\s*(${src[t.FULLPLAIN]})$|^$`)
+pkg/internal/re.ts:201:1: unsupported top-level statement: createToken('COMPARATORTRIM', `(\\s*)${src[t.GTLT] ...
+pkg/internal/re.ts:203:1: unsupported top-level statement: exports.comparatorTrimReplace = '$1$2$3'
+pkg/internal/re.ts:209:1: unsupported top-level statement: createToken('HYPHENRANGE', `^\\s*(${src[t.XRANGEPLAIN]})` + ...
+pkg/internal/re.ts:214:1: unsupported top-level statement: createToken('HYPHENRANGELOOSE', `^\\s*(${src[t.XRANGEPLAINLOOSE]})` + ...
+pkg/internal/re.ts:220:1: unsupported top-level statement: createToken('STAR', '(<|>)?=?\\s*\\*')
+pkg/internal/re.ts:222:1: unsupported top-level statement: createToken('GTE0', '^\\s*>=\\s*0\\.0\\.0\\s*$')
+pkg/internal/re.ts:223:1: unsupported top-level statement: createToken('GTE0PRE', '^\\s*>=\\s*0\\.0\\.0-0\\s*$')
+pkg/internal/trim-comparator-whitespace.ts:9:7: unsupported destructuring declaration: { ...
+pkg/internal/trim-comparator-whitespace.ts:27:20: unsupported new Uint8Array: new Uint8Array(0x10000)
+pkg/internal/trim-comparator-whitespace.ts:28:1: unsupported top-level statement: for (const char of WHITESPACE_CHARACTERS) { ...
+pkg/internal/trim-comparator-whitespace.ts:160:51: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/internal/trim-comparator-whitespace.ts:160:64: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/internal/trim-comparator-whitespace.ts:176:54: unsupported global MAX_LENGTH: MAX_LENGTH
+pkg/internal/trim-comparator-whitespace.ts:180:25: unsupported global MAX_SAFE_BUILD_LENGTH: MAX_SAFE_BUILD_LENGTH
+pkg/internal/trim-comparator-whitespace.ts:237:24: unsupported global MAX_SAFE_BUILD_LENGTH: MAX_SAFE_BUILD_LENGTH
+pkg/internal/trim-comparator-whitespace.ts:438:1: unsupported top-level statement: module.exports = trimComparatorWhitespace
+pkg/ranges/gtr.ts:4:17: unsupported global require: require
+pkg/ranges/gtr.ts:6:1: unsupported top-level statement: module.exports = gtr
+pkg/ranges/intersects.ts:3:15: unsupported global require: require
+pkg/ranges/intersects.ts:5:8: unsupported new Range: new Range(r1, options)
+pkg/ranges/intersects.ts:6:8: unsupported new Range: new Range(r2, options)
+pkg/ranges/intersects.ts:9:1: unsupported top-level statement: module.exports = intersects
+pkg/ranges/ltr.ts:3:17: unsupported global require: require
+pkg/ranges/ltr.ts:6:1: unsupported top-level statement: module.exports = ltr
+pkg/ranges/max-satisfying.ts:3:16: unsupported global require: require
+pkg/ranges/max-satisfying.ts:4:15: unsupported global require: require
+pkg/ranges/max-satisfying.ts:11:16: unsupported new Range: new Range(range, options)
+pkg/ranges/max-satisfying.ts:21:17: unsupported new SemVer: new SemVer(max, options)
+pkg/ranges/max-satisfying.ts:27:1: unsupported top-level statement: module.exports = maxSatisfying
+pkg/ranges/min-satisfying.ts:3:16: unsupported global require: require
+pkg/ranges/min-satisfying.ts:4:15: unsupported global require: require
+pkg/ranges/min-satisfying.ts:10:16: unsupported new Range: new Range(range, options)
+pkg/ranges/min-satisfying.ts:20:17: unsupported new SemVer: new SemVer(min, options)
+pkg/ranges/min-satisfying.ts:26:1: unsupported top-level statement: module.exports = minSatisfying
+pkg/ranges/min-version.ts:3:16: unsupported global require: require
+pkg/ranges/min-version.ts:4:15: unsupported global require: require
+pkg/ranges/min-version.ts:5:12: unsupported global require: require
+pkg/ranges/min-version.ts:8:11: unsupported new Range: new Range(range, loose)
+pkg/ranges/min-version.ts:10:16: unsupported new SemVer: new SemVer('0.0.0')
+pkg/ranges/min-version.ts:15:12: unsupported new SemVer: new SemVer('0.0.0-0')
+pkg/ranges/min-version.ts:25:25: unsupported function defined inside a loop: it assigns `setMin`, declared in the loop: (comparator) => { ...
+pkg/ranges/min-version.ts:27:23: unsupported new SemVer: new SemVer(comparator.semver.version)
+pkg/ranges/min-version.ts:29:9: unsupported switch case that falls through: case '>': ...
+pkg/ranges/min-version.ts:63:1: unsupported top-level statement: module.exports = minVersion
+pkg/ranges/outside.ts:3:16: unsupported global require: require
+pkg/ranges/outside.ts:4:20: unsupported global require: require
+pkg/ranges/outside.ts:5:7: unsupported destructuring declaration: { ANY } = Comparator
+pkg/ranges/outside.ts:6:15: unsupported global require: require
+pkg/ranges/outside.ts:7:19: unsupported global require: require
+pkg/ranges/outside.ts:8:12: unsupported global require: require
+pkg/ranges/outside.ts:9:12: unsupported global require: require
+pkg/ranges/outside.ts:10:13: unsupported global require: require
+pkg/ranges/outside.ts:11:13: unsupported global require: require
+pkg/ranges/outside.ts:14:13: unsupported new SemVer: new SemVer(version, options)
+pkg/ranges/outside.ts:15:11: unsupported new Range: new Range(range, options)
+pkg/ranges/outside.ts:51:25: unsupported function defined inside a loop: it assigns `high`, declared in the loop: (comparator) => { ...
+pkg/ranges/outside.ts:51:25: unsupported function defined inside a loop: it assigns `low`, declared in the loop: (comparator) => { ...
+pkg/ranges/outside.ts:52:33: unsupported global ANY: ANY
+pkg/ranges/outside.ts:53:22: unsupported new Comparator: new Comparator('>=0.0.0')
+pkg/ranges/outside.ts:82:1: unsupported top-level statement: module.exports = outside
+pkg/ranges/simplify.ts:6:19: unsupported global require: require
+pkg/ranges/simplify.ts:7:17: unsupported global require: require
+pkg/ranges/simplify.ts:8:1: unsupported top-level statement: module.exports = (versions, range, options) => { ...
+pkg/ranges/subset.ts:3:15: unsupported global require: require
+pkg/ranges/subset.ts:4:20: unsupported global require: require
+pkg/ranges/subset.ts:5:7: unsupported destructuring declaration: { ANY } = Comparator
+pkg/ranges/subset.ts:6:19: unsupported global require: require
+pkg/ranges/subset.ts:7:17: unsupported global require: require
+pkg/ranges/subset.ts:50:9: unsupported new Range: new Range(sub, options)
+pkg/ranges/subset.ts:51:9: unsupported new Range: new Range(dom, options)
+pkg/ranges/subset.ts:54:3: unsupported labelled statement: OUTER: for (const simpleSub of sub.set) { ...
+pkg/ranges/subset.ts:59:9: unsupported labelled continue: continue OUTER
+pkg/ranges/subset.ts:73:39: unsupported new Comparator: new Comparator('>=0.0.0-0')
+pkg/ranges/subset.ts:74:25: unsupported new Comparator: new Comparator('>=0.0.0')
+pkg/ranges/subset.ts:81:45: unsupported global ANY: ANY
+pkg/ranges/subset.ts:82:47: unsupported global ANY: ANY
+pkg/ranges/subset.ts:91:45: unsupported global ANY: ANY
+pkg/ranges/subset.ts:249:1: unsupported top-level statement: module.exports = subset
+pkg/ranges/to-comparators.ts:3:15: unsupported global require: require
+pkg/ranges/to-comparators.ts:7:3: unsupported new Range: new Range(range, options)
+pkg/ranges/to-comparators.ts:10:1: unsupported top-level statement: module.exports = toComparators
+pkg/ranges/valid.ts:3:15: unsupported global require: require
+pkg/ranges/valid.ts:8:12: unsupported new Range: new Range(range, options)
+pkg/ranges/valid.ts:13:1: unsupported top-level statement: module.exports = validRange
