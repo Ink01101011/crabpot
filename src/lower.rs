@@ -6,8 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
-use oxc_span::{GetSpan, Span};
+use oxc_parser::Parser;
+use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
 use crate::dictionary::{self, Returns};
@@ -616,6 +618,9 @@ fn returned(ret: Ret, code: String) -> Py {
     }
 }
 
+/// J105-MS2 (C01): the Python name of a CommonJS module's `module.exports` binding (`cjs.rs`).
+pub const MODULE_EXPORTS_PY: &str = "_js_module_exports";
+
 /// What one compiled module exports, as another compiled module imports it (J86).
 #[derive(Clone, Default)]
 pub struct ModuleExports {
@@ -680,6 +685,8 @@ pub struct ModuleExports {
     /// module assigns, as the previous whole-compile pass found (`lib.rs`): an importer reads
     /// each through the module object at every read (a live binding).
     pub live: HashSet<String>,
+    /// J105-MS2 (C01): the module is CommonJS: its `default` is its `module.exports`.
+    pub cjs: bool,
 }
 
 impl ModuleExports {
@@ -1071,6 +1078,11 @@ pub struct Lowerer<'s> {
     live_reads: HashSet<String>,
     /// J105-MS1: how many module-level statements are lowered so far (`_js_top<n>`).
     top_statements: usize,
+    /// J105-MS2 (C01): while an import a CommonJS `require` became is bound, the start of the
+    /// statement it is written at (`cjs::CjsInfo::inplace`, `synthetic`).
+    inplace_at: Option<u32>,
+    /// J105-MS2: those imports, by statement start: module -> entries, written where it stands.
+    inplace_imports: BTreeMap<u32, BTreeMap<String, BTreeSet<String>>>,
     /// J105-MS1: the `var`s of the function `collect_block` is reading (taken by `push_scope`),
     /// and by name; true while it reads a module-level statement (its `var`s are module ones).
     collected_vars: Vec<String>,
@@ -1609,6 +1621,8 @@ impl<'s> Lowerer<'s> {
             module_vars: Vec::new(),
             cur_item: 0,
             top_statements: 0,
+            inplace_at: None,
+            inplace_imports: BTreeMap::new(),
             live_exports: Vec::new(),
             live_reads: HashSet::new(),
             in_top_statement: false,
@@ -2868,6 +2882,35 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.listed = listed.clone();
+        // J105-MS2 (C01): a CommonJS module's refusals (`cjs::rewrite`), its `module.exports` and
+        // `exports` bindings (the dynamic form), and the imports its requires inside a
+        // statement became.
+        let cjs = self.ctx.esm.cjs.clone();
+        if let Some(c) = &cjs {
+            for (start, end, construct) in &c.refusals {
+                self.refuse(Span::new(*start, *end), construct.clone());
+            }
+            if c.dynamic {
+                let at = Span::new(0, 0);
+                // `module$exports` is no Python name: `_js_module_exports` (the `_js` prefix is
+                // refused in a source, so no source name is spelled so).
+                self.claim("module$exports", MODULE_EXPORTS_PY, at);
+                self.globals
+                    .insert("module$exports".to_string(), MODULE_EXPORTS_PY.to_string());
+                self.exports.push(MODULE_EXPORTS_PY.to_string());
+                self.declare_global("exports", false, at);
+                self.module_lets.insert("module$exports".to_string());
+                self.module_lets.insert("exports".to_string());
+            }
+            for (at, local, spec) in &c.synthetic {
+                self.inplace_import(
+                    *at,
+                    spec,
+                    &[("default", local.as_str())],
+                    Span::new(*at, *at),
+                );
+            }
+        }
         // Pass 1: module-level names, so a function may call one declared below it.
         for stmt in &program.body {
             if let Statement::ImportDeclaration(i) = stmt {
@@ -2946,6 +2989,17 @@ impl<'s> Lowerer<'s> {
                 Declaration::VariableDeclaration(v) if v.declare => {}
                 Declaration::VariableDeclaration(v) => {
                     for d in &v.declarations {
+                        // J105-MS2 (C01): `const { a, b: c } = x`, each name a module `const`.
+                        if let (BindingPattern::ObjectPattern(o), VariableDeclarationKind::Const) =
+                            (&d.id, v.kind)
+                        {
+                            for p in &o.properties {
+                                if let BindingPattern::BindingIdentifier(id) = &p.value {
+                                    self.declare_global(id.name.as_str(), exported, id.span);
+                                    self.module_consts.insert(id.name.to_string());
+                                }
+                            }
+                        }
                         if let BindingPattern::BindingIdentifier(id) = &d.id {
                             // J105-MS1: a `var` declared again binds the same module name.
                             if v.kind == VariableDeclarationKind::Var
@@ -3097,6 +3151,13 @@ impl<'s> Lowerer<'s> {
                 .collect();
             items.insert(0, vec![format!("_JS_TDZ_NAMES = {{{}}}", pairs.join(", "))]);
         }
+        // J105-MS2 (C01): a CommonJS module's `module.exports` and `exports` are one fresh object
+        // from its start (Node's module wrapper), before anything it requires can read them.
+        if cjs.as_ref().is_some_and(|c| c.dynamic) {
+            let me = self.globals["module$exports"].clone();
+            let ex = self.globals["exports"].clone();
+            items.insert(0, vec![format!("{me} = {{}}"), format!("{ex} = {me}")]);
+        }
         // J105-MS1: every module `var` is `undefined` from the module's start (JS hoists it).
         if !self.module_vars.is_empty() {
             let hoisted: Vec<String> = self
@@ -3235,6 +3296,67 @@ impl<'s> Lowerer<'s> {
         out
     }
 
+    /// J105-MS2 (C01): `const { a, b: c } = x` at module level, `x` a name (a require's fresh
+    /// `_rqN`, bound to the module's `module.exports`; a class): `x` read once, V8's TypeError on
+    /// `null` / `undefined`, then each property read in order as `x.a` is, bound to its `const`.
+    /// Rest elements, defaults, computed or nested patterns stay refused.
+    fn module_object_pattern(
+        &mut self,
+        o: &ObjectPattern<'_>,
+        d: &VariableDeclarator<'_>,
+        out: &mut Vec<String>,
+    ) {
+        let Some(Expression::Identifier(src)) = d.init.as_ref().map(|e| e.without_parentheses())
+        else {
+            self.refuse(d.span, "destructuring declaration");
+            return;
+        };
+        if o.rest.is_some() || o.properties.is_empty() {
+            self.refuse(d.span, "destructuring declaration");
+            return;
+        }
+        let mut pairs = Vec::new();
+        for p in &o.properties {
+            match (property_key_name(&p.key), p.computed, &p.value) {
+                (Some(key), false, BindingPattern::BindingIdentifier(id)) => {
+                    pairs.push((key, id, p.span));
+                }
+                _ => {
+                    self.refuse(p.span, "nested, computed or defaulted destructuring");
+                    return;
+                }
+            }
+        }
+        let object = self.expr(d.init.as_ref().expect("checked"));
+        // The text V8 words the TypeError with: the name as written, `require(...)` for a
+        // require (`_rqN` stands where the call stands in the source).
+        let written = self.src.get(src.span.start as usize..).unwrap_or_default();
+        let text = if src.name.starts_with("_rq") && written.starts_with("require(") {
+            py_str("require(...)")
+        } else {
+            py_str(src.name.as_str())
+        };
+        out.push(format!(
+            "_js_destructure_guard({}, {text}, {})",
+            object.code,
+            py_str(&pairs[0].0)
+        ));
+        for (key, id, span) in pairs {
+            // `x.key`, parsed where the property stands so that its spans are the source's.
+            let text = format!("{}{}.{key}", " ".repeat(span.start as usize), src.name);
+            let allocator = Allocator::default();
+            let Ok(read) = Parser::new(&allocator, &text, SourceType::mjs()).parse_expression()
+            else {
+                self.refuse(span, "nested, computed or defaulted destructuring");
+                continue;
+            };
+            let value = self.module_init_expr(&read, out);
+            self.module_eval_use(&value.code, span);
+            let name = self.globals[id.name.as_str()].clone();
+            out.push(format!("{name} = {}", value.code));
+        }
+    }
+
     fn declare_global(&mut self, name: &str, exported: bool, span: Span) {
         // J105-MA1: the name `esm::desugar` exports as `default` (`scan_module` spells it so).
         let default = self.ctx.esm.default_name.as_deref() == Some(name);
@@ -3263,6 +3385,15 @@ impl<'s> Lowerer<'s> {
     }
 
     fn top_level(&mut self, stmt: &Statement<'_>, out: &mut Vec<String>) {
+        // J105-MS2 (C01): the imports a CommonJS module's requires became, where they stand.
+        if let Some(modules) = self.inplace_imports.remove(&stmt.span().start) {
+            for (module, entries) in modules {
+                let entries: Vec<String> = entries.into_iter().collect();
+                out.push(format!("from {module} import {}", entries.join(", ")));
+            }
+        }
+        let cjs_statement = self.ctx.esm.cjs.as_ref().is_some_and(|c| c.dynamic)
+            && matches!(stmt, Statement::ExpressionStatement(_));
         match stmt {
             Statement::ExportDeclaration(e) => self.top_declaration(&e.declaration, out),
             Statement::ExportNamedDeclaration(e) => {
@@ -3290,7 +3421,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Statement::EmptyStatement(_) => {}
-            _ if module_statement(stmt) => self.module_statement(stmt, out),
+            _ if cjs_statement || module_statement(stmt) => self.module_statement(stmt, out),
             _ => match stmt.as_declaration() {
                 Some(decl) => self.top_declaration(decl, out),
                 None => {
@@ -3409,9 +3540,17 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
                 for d in &v.declarations {
-                    let BindingPattern::BindingIdentifier(id) = &d.id else {
-                        self.refuse(d.span, "destructuring declaration");
-                        continue;
+                    let id = match &d.id {
+                        BindingPattern::BindingIdentifier(id) => id,
+                        // J105-MS2 (C01): `const { a, b: c } = x` (a require's `_rqN`, a class).
+                        BindingPattern::ObjectPattern(o) => {
+                            self.module_object_pattern(o, d, out);
+                            continue;
+                        }
+                        _ => {
+                            self.refuse(d.span, "destructuring declaration");
+                            continue;
+                        }
                     };
                     let name = self.globals[id.name.as_str()].clone();
                     match &d.init {
@@ -3419,9 +3558,37 @@ impl<'s> Lowerer<'s> {
                             self.module_function(id.name.as_str(), FnSource::Arrow(a), out);
                         }
                         Some(init) => {
+                            // J105-MS2 (C01): `const x = exports.k = v` in a CommonJS module:
+                            // `x` is bound to `v`, then `exports.k` is set to it (JS's order).
+                            let put = match init.without_parentheses() {
+                                Expression::AssignmentExpression(a)
+                                    if a.operator == AssignmentOperator::Assign
+                                        && self.ctx.esm.cjs.as_ref().is_some_and(|c| c.dynamic) =>
+                                {
+                                    match &a.left {
+                                        AssignmentTarget::StaticMemberExpression(m)
+                                            if matches!(&m.object, Expression::Identifier(o)
+                                                if o.name == "exports" || o.name == "module$exports") =>
+                                        {
+                                            Some((m, &a.right))
+                                        }
+                                        _ => None,
+                                    }
+                                }
+                                _ => None,
+                            };
+                            let init = put.map_or(init, |(_, right)| right);
                             let value = self.module_init_expr(init, out);
                             self.module_eval_use(&value.code, d.span);
                             out.push(format!("{name} = {}", value.code));
+                            if let Some((m, _)) = put {
+                                let object = self.expr(&m.object);
+                                out.push(format!(
+                                    "_js_put({}, {}, {name})",
+                                    object.code,
+                                    py_str(m.property.name.as_str())
+                                ));
+                            }
                             // J87: a frozen array keeps what its elements are; any other const
                             // keeps the flags of its value (the binding never changes).
                             let source = id.name.as_str();
@@ -13408,6 +13575,58 @@ impl<'s> Lowerer<'s> {
             return;
         };
         let resolved = self.resolve_compiled(spec);
+        // J105-MS2 (C01): an import a CommonJS `require` became loads the module that require
+        // resolves to (CommonJS's rules), written where the statement stands.
+        let inplace = self
+            .ctx
+            .esm
+            .cjs
+            .as_ref()
+            .filter(|c| c.inplace.contains(&i.span.start))
+            .map(|c| c.resolved.get(spec).cloned());
+        let resolved = match &inplace {
+            Some(target) => target.clone(),
+            None => resolved,
+        };
+        self.inplace_at = inplace.map(|_| i.span.start);
+        self.import_specifiers(i, spec, specifiers, resolved);
+        self.inplace_at = None;
+    }
+
+    /// J105-MS2 (C01): an import of `m` (the module a CommonJS `require(spec)` loads) binding
+    /// `(imported, local)` pairs, written where the statement at `at` stands.
+    fn inplace_import(&mut self, at: u32, spec: &str, pairs: &[(&str, &str)], span: Span) {
+        let resolved = self
+            .ctx
+            .esm
+            .cjs
+            .as_ref()
+            .and_then(|c| c.resolved.get(spec).cloned());
+        let Some(module) = resolved
+            .as_ref()
+            .and_then(|path| self.ctx.modules.get(path))
+            .cloned()
+        else {
+            self.refuse(
+                span,
+                "global require (a require of a module the call does not compile)",
+            );
+            return;
+        };
+        self.inplace_at = Some(at);
+        for (imported, local) in pairs {
+            self.import_compiled(spec, &resolved, module.clone(), imported, local, span, None);
+        }
+        self.inplace_at = None;
+    }
+
+    fn import_specifiers(
+        &mut self,
+        i: &ImportDeclaration<'_>,
+        spec: &str,
+        specifiers: &oxc_allocator::Vec<'_, ImportDeclarationSpecifier<'_>>,
+        resolved: Option<String>,
+    ) {
         // J105-DX4 (K2a patch `lower.rs` hunk 1): an import from a host facade (`[[facade]]`) is an
         // import from the module it stands for, namespace or named.
         let facade = resolved
@@ -13590,6 +13809,53 @@ impl<'s> Lowerer<'s> {
         if !module.names.contains_key(imported) && module.type_names.contains(imported) {
             return;
         }
+        // J105-MS2 (C01): an import a CommonJS `require` became is a copy of `module.exports`
+        // as it is when the statement runs, written there (`inplace_imports`). In a module whose
+        // `module.exports = E` is static, one that loads a module of an import cycle before that
+        // statement would hand the cycle Node's partial `{}` (`E` is not assigned yet): refused.
+        let inplace = self.inplace_at;
+        let cyclic_target = resolved
+            .as_ref()
+            .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
+        if let Some(at) = inplace
+            && cyclic_target
+            && self
+                .ctx
+                .esm
+                .cjs
+                .as_ref()
+                .and_then(|c| c.export_at)
+                .is_some_and(|e| at < e)
+        {
+            self.refuse(
+                span,
+                "global require (a require of a module in an import cycle before this module assigns module.exports, where Node hands the cycle a partial exports object)",
+            );
+            return;
+        }
+        // J105-MS2: an ES import of a CommonJS module imports its `module.exports` as `default`;
+        // a named import (Node's names are the ones cjs-module-lexer finds) and one in a cycle
+        // are refused.
+        if module.cjs && inplace.is_none() {
+            if imported != "default" {
+                self.refuse(
+                    span,
+                    format!(
+                        "global module (an import of {imported} from the CommonJS module {spec}: Node exports the names cjs-module-lexer finds, which the subset does not compile)"
+                    ),
+                );
+                return;
+            }
+            if cyclic_target {
+                self.refuse(
+                    span,
+                    format!(
+                        "global module (an import of the CommonJS module {spec} in an import cycle)"
+                    ),
+                );
+                return;
+            }
+        }
         // The module that declares it, through any chain of re-exports, and the name it
         // declares (`default` is the name `export default` names): what a class's fields,
         // Error ancestry and the like are keyed by.
@@ -13636,6 +13902,8 @@ impl<'s> Lowerer<'s> {
         // J105-MS1 (C03): a `let`/`var` its module assigns is read through the module object at
         // each read (`m.x`, the binding's current value), as an ES import is a live binding.
         if kept.is_none()
+            && inplace.is_none()
+            && !module.cjs
             && let Some(path) = &resolved
             && let Some((alias, attr)) = self.live_binding(path, imported)
         {
@@ -13667,7 +13935,9 @@ impl<'s> Lowerer<'s> {
         let cyclic = resolved
             .as_ref()
             .is_some_and(|path| self.ctx.cyclic_imports.contains(path));
-        let into = if cyclic {
+        let into = if let Some(at) = inplace {
+            self.inplace_imports.entry(at).or_default()
+        } else if cyclic {
             self.cyclic_py.insert(py.clone());
             &mut self.late_imports
         } else {
@@ -13683,7 +13953,7 @@ impl<'s> Lowerer<'s> {
         if origin_module.generators.contains(declared) {
             self.generator_fns.insert(local.to_string());
         }
-        if origin_module.lets.contains(declared) {
+        if origin_module.lets.contains(declared) && inplace.is_none() && !module.cjs {
             self.let_imports
                 .push((origin.clone(), declared.to_string(), span));
         }
@@ -13716,6 +13986,15 @@ impl<'s> Lowerer<'s> {
         span: Span,
         at: u32,
     ) {
+        // J105-MS2 (C01): Node's namespace of a CommonJS module holds `default`,
+        // `module.exports` and the names cjs-module-lexer finds: not compiled.
+        if module.cjs {
+            self.refuse(
+                span,
+                format!("global module (a namespace import of the CommonJS module {spec}: Node's namespace holds the names cjs-module-lexer finds, which the subset does not compile)"),
+            );
+            return;
+        }
         self.esm_namespaces.insert(ns.to_string());
         let ns_py = py_name(ns, true, false);
         let member_alias = |x: &str| format!("_jsn_{ns_py}__{}", py_name(x, true, false));

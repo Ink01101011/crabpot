@@ -1,0 +1,1 @@
+THROW TypeError: Cannot destructure property 'a' of 'require(...)' as it is undefined.

@@ -199,6 +199,23 @@ pub fn run(args: Vec<String>) -> ExitCode {
     for input in &inputs {
         let shown = package_path(Path::new(input), &roots)
             .unwrap_or_else(|| display_path(Path::new(input)));
+        // J105-MS2 (C01): the nearest package.json above the input, which decides whether a
+        // `.js` file is CommonJS (Node's package scope: the search ends at the first one found,
+        // and does not go above a `node_modules` directory).
+        if shown.ends_with(".js") {
+            // Its directory spelled as the input's path is (`levels` up from the input's own),
+            // or as `display_path` spells a directory above it.
+            let scope = nearest_package_json(Path::new(input)).map(|(dir, levels, text)| {
+                let parts: Vec<&str> = shown.split('/').collect();
+                let dir = if levels < parts.len() {
+                    parts[..parts.len() - 1 - levels].join("/")
+                } else {
+                    display_path(&dir)
+                };
+                crate::cjs::Scope { dir, text }
+            });
+            options.module_scopes.push((shown.clone(), scope));
+        }
         match std::fs::read_to_string(input) {
             Ok(source) => sources.push((shown, source)),
             Err(err) => {
@@ -334,6 +351,25 @@ fn packages(args: &[String]) -> Result<(Vec<crate::Package>, Roots), String> {
         list[at].exports.push((sub.to_string(), below));
     }
     Ok((list, roots))
+}
+
+/// J105-MS2: the directory of the nearest `package.json` above `input` (Node's package scope
+/// lookup), how many levels above the input's own directory it is, and its text; `None` when
+/// there is none up to the root or a `node_modules` directory.
+fn nearest_package_json(input: &Path) -> Option<(PathBuf, usize, String)> {
+    let absolute = input.canonicalize().ok()?;
+    for (levels, dir) in absolute.ancestors().skip(1).enumerate() {
+        let candidate = dir.join("package.json");
+        if candidate.is_file() {
+            // Unreadable: the text "" is not JSON, so the module is refused as Node refuses it.
+            let text = std::fs::read_to_string(&candidate).unwrap_or_default();
+            return Some((dir.to_path_buf(), levels, text));
+        }
+        if dir.file_name().is_some_and(|n| n == "node_modules") {
+            return None;
+        }
+    }
+    None
 }
 
 /// ADLC B3 (#27): an input below a mapped package's directory, printed `NAME/<path below it>`.

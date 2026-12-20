@@ -4,6 +4,7 @@
 //! compile-time refusal with a source location, never a best-effort translation.
 
 pub mod adapters;
+pub mod cjs;
 pub mod cli;
 pub mod dictionary;
 pub mod dictverify;
@@ -261,6 +262,11 @@ pub struct Options {
     /// and compiles to the Python package `<name>` beside the root's modules (the package layout
     /// only). Empty: a bare specifier names no compiled module.
     pub packages: Vec<Package>,
+    /// J105-MS2 (C01): each module's nearest `package.json` as the CLI found it on disk (`None`:
+    /// none up to the file system's root), which decides whether a `.js` file is CommonJS. A
+    /// module not listed here takes the nearest `package.json` given among the sources (a
+    /// source named `package.json` is that directory's, not a module), else none.
+    pub module_scopes: Vec<(String, Option<cjs::Scope>)>,
 }
 
 /// One compiled module (J86).
@@ -317,14 +323,14 @@ impl Layout {
     }
 }
 
-/// J105-MA1: the refusal of a `.cjs` module source (a C01 sentence: CommonJS, job MS).
-const CJS_FILE: &str = "global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)";
-
 /// J105-MA1 (Finding 0): how a module source is parsed: a `.js` or `.mjs` file as a JavaScript
 /// module (so TypeScript-only syntax in it is a syntax error, as Node gives), anything else as
 /// TypeScript.
 pub fn source_type(display_path: &str) -> SourceType {
-    if display_path.ends_with(".js") || display_path.ends_with(".mjs") {
+    if display_path.ends_with(".js")
+        || display_path.ends_with(".mjs")
+        || display_path.ends_with(".cjs")
+    {
         SourceType::mjs()
     } else {
         SourceType::ts()
@@ -364,19 +370,15 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         display_path.strip_prefix(&format!("{root}/"))
     };
     // J105-MA1 (Finding 0): a JavaScript module (`.js`, `.mjs`) is a module source as a `.ts`
-    // one is. A `.cjs` file is CommonJS, which the subset does not compile yet (job MS).
-    if below.is_some_and(|b| b.ends_with(".cjs")) {
-        return Err(format!(
-            "{display_path}:1:1: unsupported {CJS_FILE}: {display_path}"
-        ));
-    }
+    // one is. J105-MS2: a `.cjs` one too (CommonJS, `cjs.rs`).
     let Some(below) = below.and_then(|b| {
         b.strip_suffix(".ts")
             .or_else(|| b.strip_suffix(".mjs"))
+            .or_else(|| b.strip_suffix(".cjs"))
             .or_else(|| b.strip_suffix(".js"))
     }) else {
         return Err(format!(
-            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js or .mjs file below the package root {root}"
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js, .mjs or .cjs file below the package root {root}"
         ));
     };
     let mut dotted = Vec::new();
@@ -686,16 +688,77 @@ pub fn compile_modules(
                 .to_string(),
         ]);
     }
-    let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
+    // J105-MS2 (C01): a source named `package.json` is its directory's package scope, not a
+    // module; each module's kind (ES module or CommonJS) is decided as Node 26 decides it.
+    let is_scope = |p: &str| p == "package.json" || p.ends_with("/package.json");
+    let scope_files: Vec<cjs::Scope> = sources
+        .iter()
+        .filter(|(p, _)| is_scope(p))
+        .map(|(p, text)| cjs::Scope {
+            dir: p
+                .strip_suffix("package.json")
+                .unwrap_or_default()
+                .trim_end_matches('/')
+                .to_string(),
+            text: text.to_string(),
+        })
+        .collect();
+    let module_sources: Vec<(&str, &str)> = sources
+        .iter()
+        .filter(|(p, _)| !is_scope(p))
+        .copied()
+        .collect();
+    let sources = &module_sources[..];
     let mut errors = Vec::new();
+    let scope_of = |path: &str| -> Option<cjs::Scope> {
+        match options.module_scopes.iter().find(|(m, _)| m == path) {
+            Some((_, scope)) => scope.clone(),
+            None => cjs::nearest_scope(path, &scope_files).cloned(),
+        }
+    };
+    let mut kinds: HashMap<String, cjs::ModuleKind> = HashMap::new();
+    for (display_path, source) in sources {
+        let scope = scope_of(display_path);
+        let parses_as_script = || {
+            let allocator = Allocator::default();
+            let parsed = Parser::new(&allocator, source, SourceType::cjs()).parse();
+            !parsed.fatal_error && parsed.diagnostics.is_empty()
+        };
+        match cjs::module_kind(display_path, scope.as_ref(), &parses_as_script) {
+            Ok(kind) => {
+                kinds.insert(display_path.to_string(), kind);
+            }
+            Err(line) => errors.push(line),
+        }
+    }
+    // A directory whose own `package.json` names a `"main"`: `require('./dir')` is not its
+    // `index.js` (`cjs::resolve_require`).
+    let has_main = |dir: &str| -> bool {
+        scope_files
+            .iter()
+            .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
+            .any(|s| s.dir == dir && cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
+    };
+    let is_cjs = |path: &str| kinds.get(path) == Some(&cjs::ModuleKind::Cjs);
+    let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut programs = Vec::new();
     let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
+        let kind = kinds
+            .get(*display_path)
+            .copied()
+            .unwrap_or(cjs::ModuleKind::Esm);
+        // J105-MS2: a CommonJS module is parsed as Node parses it, a script (its syntax errors
+        // are Node's), then rewritten as a module (`cjs::rewrite`) and parsed again.
+        let first_type = match kind {
+            cjs::ModuleKind::Cjs => SourceType::cjs(),
+            cjs::ModuleKind::Esm => source_type(display_path),
+        };
         // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
         // compile-time syntax error.
         // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
         // that one deeply nested literal does not switch the check off for the others.
-        let parsed = Parser::new(allocator, source, source_type(display_path))
+        let parsed = Parser::new(allocator, source, first_type)
             .with_options(ParseOptions {
                 parse_regular_expression: false,
                 ..ParseOptions::default()
@@ -738,16 +801,59 @@ pub fn compile_modules(
             }
             continue;
         }
+        // J105-MS2 (C01): a CommonJS module's forms, rewritten as module forms (`cjs.rs`).
+        let mut cjs_info = None;
+        let (base_text, base_program, base_tokens) = if kind == cjs::ModuleKind::Cjs {
+            let (text, info) = cjs::rewrite(
+                display_path,
+                source,
+                &parsed.program,
+                &parsed.tokens,
+                &options.packages,
+                &|m| sources.iter().any(|(p, _)| *p == m),
+                &has_main,
+                &is_cjs,
+            );
+            cjs_info = Some(info);
+            let text: &str = allocator.alloc_str(text.as_deref().unwrap_or(source));
+            let again = Parser::new(allocator, text, SourceType::mjs())
+                .with_options(ParseOptions {
+                    parse_regular_expression: false,
+                    ..ParseOptions::default()
+                })
+                .with_config(oxc_parser::config::TokensParserConfig)
+                .parse();
+            if again.fatal_error || !again.diagnostics.is_empty() {
+                let why = again.diagnostics.first().map_or_else(
+                    || "the parser gave up".to_string(),
+                    |d| d.message.to_string(),
+                );
+                errors.push(format!(
+                    "{display_path}:1:1: unsupported global module (a CommonJS module the compiler cannot read as a module: {why}): {display_path}"
+                ));
+                programs.push(again.program);
+                continue;
+            }
+            (text, again.program, again.tokens)
+        } else {
+            (*source, parsed.program, parsed.tokens)
+        };
         // J105-MA1 (C02): the ESM forms compiled by a same-length rewrite (`esm.rs`), parsed
         // again; the source itself stays what diagnostics and function texts are read from.
-        let desugar = esm::desugar(
+        let mut desugar = esm::desugar(
             display_path,
-            source,
-            &parsed.program,
-            &parsed.tokens,
+            base_text,
+            &base_program,
+            &base_tokens,
             &options.packages,
             &|m| sources.iter().any(|(p, _)| *p == m),
         );
+        if let Some(info) = cjs_info {
+            if info.default_name.is_some() {
+                desugar.default_name = info.default_name.clone();
+            }
+            desugar.cjs = Some(info);
+        }
         let program = match &desugar.text {
             Some(text) => {
                 let text = allocator.alloc_str(text);
@@ -764,7 +870,7 @@ pub fn compile_modules(
                 }
                 again.program
             }
-            None => parsed.program,
+            None => base_program,
         };
         desugared.insert(display_path.to_string(), desugar);
         programs.push(program);
@@ -907,6 +1013,15 @@ pub fn compile_modules(
         {
             names.insert(ns.clone(), (pyfmt::py_name(ns, true, false), false));
         }
+        // J105-MS2 (C01): a CommonJS module's `module.exports`, when it is the binding
+        // `module$exports` (`cjs.rs`, the dynamic form), is what it exports as `default`.
+        let cjs = desugared.get(*display_path).and_then(|d| d.cjs.clone());
+        if cjs.as_ref().is_some_and(|c| c.dynamic) {
+            names.insert(
+                "default".to_string(),
+                (lower::MODULE_EXPORTS_PY.to_string(), false),
+            );
+        }
         // J103-UM5: the exported functions kept async, each under its private Python name.
         let kept_exports: HashMap<String, String> = async_rows
             .get(*display_path)
@@ -949,6 +1064,7 @@ pub fn compile_modules(
                 default_of,
                 aliases: lower::export_aliases(program),
                 live: HashSet::new(),
+                cjs: cjs.is_some(),
             },
         );
     }
@@ -1086,10 +1202,18 @@ pub fn compile_modules(
     // imports that lead back to it (a cycle): those are written after its body.
     let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        edges.insert(
-            display_path.to_string(),
-            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages),
-        );
+        let mut targets =
+            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages);
+        // J105-MS2: the modules a CommonJS module's requires inside a statement load.
+        if let Some(c) = desugared.get(*display_path).and_then(|d| d.cjs.as_ref()) {
+            targets.extend(
+                c.targets
+                    .iter()
+                    .filter(|t| ctx.modules.contains_key(*t))
+                    .cloned(),
+            );
+        }
+        edges.insert(display_path.to_string(), targets);
     }
     let reaches = |from: &str, to: &str| -> bool {
         let mut seen: HashSet<&str> = HashSet::new();

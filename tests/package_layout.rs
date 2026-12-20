@@ -161,7 +161,7 @@ fn names_python_cannot_import_are_refused() {
     let one = "export function one(): number { return 1; }\n";
     refused(
         &[("lib/one.ts", one)],
-        "is not a .ts, .js or .mjs file below the package root src",
+        "is not a .ts, .js, .mjs or .cjs file below the package root src",
     );
     refused(&[("src/1st.ts", one)], "1st is not a Python identifier");
     refused(&[("src/class.ts", one)], "class is not a Python identifier");

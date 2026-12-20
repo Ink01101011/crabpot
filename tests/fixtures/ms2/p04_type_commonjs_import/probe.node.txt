@@ -1,0 +1,1 @@
+THROW SyntaxError: Named export 'm' not found. The requested module './m.js' is a CommonJS module, which may not support all module.exports as named exports.
