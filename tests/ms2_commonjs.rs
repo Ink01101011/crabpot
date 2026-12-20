@@ -16,6 +16,10 @@ fn options(root: &str) -> crabpot::Options {
     crabpot::Options {
         runtime_module: Some("._crabpot_runtime".to_string()),
         package_root: Some(root.to_string()),
+        // J105-MSX (MSR B2): the files on disk, as the CLI looks them up (a `.json`, an addon).
+        exists: Some(std::sync::Arc::new(|path: &str| {
+            fixtures().join(path).is_file()
+        })),
         ..crabpot::Options::default()
     }
 }
@@ -403,4 +407,45 @@ fn x07_a_live_binding_through_a_re_exporter_loads_the_re_exporter() {
 #[test]
 fn x08_module_objects_of_the_same_leaf_do_not_collide() {
     answers_as_node("x08_live_same_leaf");
+}
+
+// ---- J105-MSX (MSR B2): `require('./x')` walks Node's CommonJS order against the disk
+
+/// MSR probe q18: `x.json` comes before the directory `x/`: Node loads the JSON file, which the
+/// subset does not compile, so the require is refused (never bound to `x/index.js`).
+#[test]
+fn x09_a_json_file_before_the_directory_is_refused() {
+    assert_eq!(node("x09_require_json_before_dir"), "json\n");
+    refused("x09_require_json_before_dir", "unsupported global require: require");
+}
+
+/// MSR probe r31: `x.node` (an addon) comes before the directory `x/`: refused.
+#[test]
+fn x10_an_addon_before_the_directory_is_refused() {
+    assert!(node("x10_require_addon_before_dir").starts_with("THROW Error: dlopen("));
+    refused("x10_require_addon_before_dir", "unsupported global require: require");
+}
+
+/// `x.js` comes before `x.json`: the compiled `x.js` is the module.
+#[test]
+fn x11_a_js_file_comes_before_json_and_the_directory() {
+    answers_as_node("x11_require_js_before_json");
+}
+
+/// The CLI looks on disk: the same refusal as the library's for MSR probe q18.
+#[test]
+fn x12_the_cli_refuses_a_json_file_before_the_directory() {
+    let case = fixtures().join("x09_require_json_before_dir");
+    let out_dir = std::env::temp_dir().join(format!("crabpot-ms2-x12-{}", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .current_dir(&case)
+        .args(["main.mjs", "r.js", "x/index.js", "--out-dir"])
+        .arg(&out_dir)
+        .args(["--runtime-module", "._crabpot_runtime", "--package-root", "."])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "compiled: {err}");
+    assert!(err.contains("unsupported global require: require"), "{err}");
 }

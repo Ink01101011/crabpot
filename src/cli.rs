@@ -224,6 +224,11 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
         }
     }
+    // J105-MSX (MSR B2): `require` walks Node's order against the files on disk.
+    let bases = disk_bases(&inputs, &sources);
+    options.exists = Some(std::sync::Arc::new(move |shown: &str| {
+        on_disk(&bases, shown).is_some_and(|path| path.is_file())
+    }));
     let pairs: Vec<(&str, &str)> = sources
         .iter()
         .map(|(path, source)| (path.as_str(), source.as_str()))
@@ -351,6 +356,47 @@ fn packages(args: &[String]) -> Result<(Vec<crate::Package>, Roots), String> {
         list[at].exports.push((sub.to_string(), below));
     }
     Ok((list, roots))
+}
+
+/// J105-MSX (MSR B2): for each input, the part of its printed path above the file system's
+/// spelling of it (`""`, or a mapped package's `NAME`) and the directory that part stands for,
+/// so that a path spelled as the inputs' are can be looked up on disk (`on_disk`).
+fn disk_bases(inputs: &[String], sources: &[(String, String)]) -> Vec<(String, PathBuf)> {
+    let mut bases: Vec<(String, PathBuf)> = Vec::new();
+    for (input, (shown, _)) in inputs.iter().zip(sources) {
+        let Ok(mut real) = Path::new(input).canonicalize() else {
+            continue;
+        };
+        let mut parts: Vec<&str> = shown.split('/').collect();
+        while let (Some(last), Some(name)) = (parts.last(), real.file_name()) {
+            if name.to_string_lossy() != *last {
+                break;
+            }
+            parts.pop();
+            real.pop();
+        }
+        let base = (parts.join("/"), real);
+        if !bases.contains(&base) {
+            bases.push(base);
+        }
+    }
+    bases
+}
+
+/// J105-MSX: the file a path spelled as the inputs' are names on disk (`disk_bases`), if any.
+fn on_disk(bases: &[(String, PathBuf)], shown: &str) -> Option<PathBuf> {
+    bases
+        .iter()
+        .filter_map(|(prefix, dir)| {
+            let below = if prefix.is_empty() {
+                shown
+            } else {
+                shown.strip_prefix(prefix.as_str())?.strip_prefix('/')?
+            };
+            Some((prefix.len(), dir.join(below)))
+        })
+        .max_by_key(|(len, _)| *len)
+        .map(|(_, path)| path)
 }
 
 /// J105-MS2: the directory of the nearest `package.json` above `input` (Node's package scope

@@ -267,7 +267,15 @@ pub struct Options {
     /// module not listed here takes the nearest `package.json` given among the sources (a
     /// source named `package.json` is that directory's, not a module), else none.
     pub module_scopes: Vec<(String, Option<cjs::Scope>)>,
+    /// J105-MSX (MSR B2): whether a file exists at a path, spelled as the sources' paths are
+    /// (the CLI looks on disk). `require('./x')` walks Node's CommonJS order against it, so a
+    /// `x.json`, `x.node` or uncompiled `x` that Node loads first is refused, never passed over
+    /// for a later candidate (`cjs::resolve_require`). `None`: only the call's modules exist.
+    pub exists: Option<FileExists>,
 }
+
+/// J105-MSX: [`Options::exists`].
+pub type FileExists = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// One compiled module (J86).
 pub struct Compiled {
@@ -733,11 +741,18 @@ pub fn compile_modules(
     }
     // A directory whose own `package.json` names a `"main"`: `require('./dir')` is not its
     // `index.js` (`cjs::resolve_require`).
+    // J105-MSX: one on disk whose text the call was not given may name one: refused too.
+    let on_disk = |path: &str| options.exists.as_ref().is_some_and(|f| f(path));
     let has_main = |dir: &str| -> bool {
-        scope_files
+        let mut given = scope_files
             .iter()
             .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
-            .any(|s| s.dir == dir && cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
+            .filter(|s| s.dir == dir)
+            .peekable();
+        if given.peek().is_none() {
+            return on_disk(&format!("{dir}/package.json"));
+        }
+        given.any(|s| cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
     };
     let is_cjs = |path: &str| kinds.get(path) == Some(&cjs::ModuleKind::Cjs);
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
@@ -811,6 +826,7 @@ pub fn compile_modules(
                 &parsed.tokens,
                 &options.packages,
                 &|m| sources.iter().any(|(p, _)| *p == m),
+                &on_disk,
                 &has_main,
                 &is_cjs,
             );

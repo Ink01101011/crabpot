@@ -378,15 +378,20 @@ pub fn module_kind(
     })
 }
 
-/// The module a `require(spec)` from `importer` loads, when it is one of the call's (`known`):
-/// a relative specifier is the file itself, then `<spec>.js`, then `<spec>/index.js` (Node's
-/// CommonJS order; `.json` and `.node` files are never compiled, and a directory's own
-/// `package.json` `"main"` is refused by `lib.rs`); a bare one resolves as an import does.
+/// The module a `require(spec)` from `importer` loads, when it is one of the call's (`known`).
+/// J105-MSX (MSR B2): a relative specifier walks Node's CommonJS order against what `exists`
+/// (a file on disk, or a module of the call): the file itself, `<spec>.js`, `<spec>.json`,
+/// `<spec>.node`, then the directory: its own `package.json` `"main"` (refused: `has_main`),
+/// `index.js`, `index.json`, `index.node`. The first that exists is the one Node loads: when it
+/// is not a compiled module (a `.json`, an addon, a file the call does not compile), `None`, so
+/// that the require is refused rather than bound to a later candidate. A bare one resolves as
+/// an import does.
 pub fn resolve_require(
     importer: &str,
     spec: &str,
     packages: &[Package],
     known: &dyn Fn(&str) -> bool,
+    exists: &dyn Fn(&str) -> bool,
     has_main: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
     if spec.starts_with("./") || spec.starts_with("../") {
@@ -406,13 +411,26 @@ pub fn resolve_require(
         let mut candidates = Vec::new();
         if !trailing {
             candidates.push(joined.clone());
-            candidates.push(format!("{joined}.js"));
+            for ext in [".js", ".json", ".node"] {
+                candidates.push(format!("{joined}{ext}"));
+            }
         }
-        // A directory whose own package.json names a "main" loads that file: refused (left).
-        if !has_main(&joined) {
-            candidates.push(format!("{joined}/index.js"));
+        for (at, candidate) in candidates.iter().enumerate() {
+            if known(candidate) || exists(candidate) {
+                return known(candidate).then(|| candidates.swap_remove(at));
+            }
         }
-        return candidates.into_iter().find(|c| known(c));
+        // A directory whose own package.json names a "main" loads that file: refused.
+        if has_main(&joined) {
+            return None;
+        }
+        for index in ["index.js", "index.json", "index.node"] {
+            let candidate = format!("{joined}/{index}");
+            if known(&candidate) || exists(&candidate) {
+                return known(&candidate).then_some(candidate);
+            }
+        }
+        return None;
     }
     if spec.starts_with("node:") || spec.starts_with('/') {
         return None;
@@ -472,6 +490,7 @@ pub fn rewrite(
     tokens: &[Token],
     packages: &[Package],
     known: &dyn Fn(&str) -> bool,
+    exists: &dyn Fn(&str) -> bool,
     has_main: &dyn Fn(&str) -> bool,
     cjs_target: &dyn Fn(&str) -> bool,
 ) -> (Option<String>, CjsInfo) {
@@ -588,7 +607,7 @@ pub fn rewrite(
             && let Some(init) = &v.declarations[0].init
             && let Some((spec, raw)) = require_call(init, source)
         {
-            let Some(target) = resolve_require(path, &spec, packages, known, has_main) else {
+            let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main) else {
                 continue;
             };
             if !cjs_target(&target) {
@@ -654,7 +673,7 @@ pub fn rewrite(
                 continue;
             }
             for (span, spec) in found {
-                let Some(target) = resolve_require(path, &spec, packages, known, has_main) else {
+                let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main) else {
                     continue;
                 };
                 if !cjs_target(&target) {

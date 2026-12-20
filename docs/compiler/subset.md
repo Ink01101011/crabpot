@@ -739,8 +739,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     parses only as a module is an ES module. A `package.json` that is not JSON is refused:
     `global module (the nearest package.json, <path>, is not JSON: <why>; Node refuses to load the module)`.
   - **`const|let|var X = require('<literal>')`** (one declarator, on one line) of a compiled CommonJS
-    module of the call (resolved as Node's CommonJS does: the file, `<spec>.js`, `<spec>/index.js`
-    unless that directory's `package.json` names a `main`): an import of its `module.exports`
+    module of the call (resolved as Node's CommonJS does, against the files on disk: the file,
+    `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
+    `index.js`, `index.json`, `index.node`; J105-MSX: the first that exists is the one Node loads,
+    so when it is not a compiled module, such as a `.json` file, an addon or a directory whose
+    `package.json` names a `main`, the require is refused (`global require: require`), never bound
+    to a later candidate; the CLI looks on disk, the library takes `Options::exists`): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. `const { a, b: c } = require(...)` and
     `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
