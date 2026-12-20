@@ -82,3 +82,31 @@ fn reserved_member_names_stay_refused() {
         );
     }
 }
+
+const NAMES: &str = include_str!("fixtures/ma3/t37/names.ts");
+const NAMES_SHAPE: &str = include_str!("fixtures/ma3/t37/shape.ts");
+const NAMES_NODE: &str = include_str!("fixtures/ma3/t37/names.node.txt");
+
+/// Names whose Python spellings fold into one (two private module functions `v4` / `_v4`, a module
+/// function and a local `_boolean` / `_Boolean`, two locals `coll` / `Coll`, an import and a
+/// parameter `Shape` / `shape`, a rest parameter and a local `Rest` / `rest`) each get a
+/// spelling of their own, and answer as Node.
+#[test]
+fn t37_names_that_fold_get_their_own_spelling() {
+    let sources = [("src/names.ts", NAMES), ("src/shape.ts", NAMES_SHAPE)];
+    let got = b3_support::run("t37", &sources, "names");
+    assert_eq!(got, NAMES_NODE);
+    let modules = crabpot::compile_modules(&sources, &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("_jsa"), "{code}");
+}
+
+/// Two exported names that fold stay refused: another module imports each by its spelling.
+#[test]
+fn exported_names_that_fold_stay_refused() {
+    let src = "export const fooBar = 1;\nexport const foo_bar = 2;\n";
+    b3_support::refused(
+        &[("src/e.ts", src)],
+        "name collision (fooBar and foo_bar both lower to foo_bar)",
+    );
+}

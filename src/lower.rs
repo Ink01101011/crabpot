@@ -990,6 +990,12 @@ pub struct Lowerer<'s> {
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
+    /// J105-MA3: a local source name whose Python spelling another source name had claimed (`v4`
+    /// and `_v4`, `coll` and `Coll`) -> its own spelling `_jsa<n>_<name>` (`claim_local`).
+    local_alias: HashMap<String, String>,
+    alias_count: usize,
+    /// J105-MA3: the names a module's `export { ... }` lists name (`declare_global`).
+    listed: HashSet<String>,
     tmp: usize,
     /// J86: the multi-module context (other modules' exports, adapters, class methods).
     ctx: ModuleCtx,
@@ -1520,6 +1526,9 @@ impl<'s> Lowerer<'s> {
             scope_const: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
+            local_alias: HashMap::new(),
+            alias_count: 0,
+            listed: HashSet::new(),
             tmp: 0,
             ctx,
             classes: HashMap::new(),
@@ -1770,8 +1779,39 @@ impl<'s> Lowerer<'s> {
     fn local_py(&self, name: &str) -> String {
         match self.renames.iter().rev().find(|(js, _)| js == name) {
             Some((_, py)) => py.clone(),
-            None => py_name(name, false, false),
+            None => match self.local_alias.get(name) {
+                Some(py) => py.clone(),
+                None => py_name(name, false, false),
+            },
         }
+    }
+
+    /// J105-MA3: a fresh spelling for `name`, whose own (`py`) another source name claimed:
+    /// `_jsa<n>_<py>`. The `_js` prefix is the compiler's (`py_name` spells every source name
+    /// that starts with it `_jsv...`), and `n` counts aliases in claim order, so it is unique and
+    /// the same on every lowering of the module.
+    fn fresh_alias(&mut self, name: &str, py: &str) -> String {
+        let alias = format!("_jsa{}_{}", self.alias_count, py.trim_start_matches('_'));
+        self.alias_count += 1;
+        self.local_alias.insert(name.to_string(), alias.clone());
+        alias
+    }
+
+    /// J105-MA3: claim a local binding's spelling (`local_py`). When another source name already
+    /// owns it (a module name `_boolean` and a local `_Boolean`, two locals `coll` and `Coll`, an
+    /// import `Symbol` and a parameter `symbol`), the local gets its own spelling instead of a
+    /// refusal: from now on every `local_py` of the name answers it, in every function of the
+    /// module (the owners are the module's), so its declaration and every reference agree.
+    fn claim_local(&mut self, name: &str, span: Span) -> String {
+        let py = self.local_py(name);
+        let py = match self.owners.get(&py) {
+            Some(owner) if owner != name && !self.renames.iter().any(|(js, _)| js == name) => {
+                self.fresh_alias(name, &py)
+            }
+            _ => py,
+        };
+        self.claim(name, &py, span);
+        py
     }
 
     /// ADLC B3 (#27): Python has function scope, JS block scope. A closure over a binding of a
@@ -2668,6 +2708,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+        self.listed = listed.clone();
         // Pass 1: module-level names, so a function may call one declared below it.
         for stmt in &program.body {
             if let Statement::ImportDeclaration(i) = stmt {
@@ -2881,10 +2922,20 @@ impl<'s> Lowerer<'s> {
     fn declare_global(&mut self, name: &str, exported: bool, span: Span) {
         // J105-MA1: the name `esm::desugar` exports as `default` (`scan_module` spells it so).
         let default = self.ctx.esm.default_name.as_deref() == Some(name);
-        let py = match &self.ctx.esm.default_py {
+        let mut py = match &self.ctx.esm.default_py {
             Some(py) if default => py.clone(),
             _ => py_name(name, true, !(exported || default)),
         };
+        // J105-MA3: a private module name no export names (`function v4` and `function _v4`,
+        // both `_v4`) whose spelling an earlier one claimed gets its own (`fresh_alias`); every
+        // reference reads it from `globals`. An exported one stays refused: another module
+        // imports it by its spelling.
+        if !(exported || default || self.listed.contains(name))
+            && self.owners.get(&py).is_some_and(|owner| owner != name)
+        {
+            py = self.fresh_alias(name, &py);
+            self.local_alias.remove(name);
+        }
         self.claim(name, &py, span);
         if exported {
             self.exports.push(py.clone());
@@ -3320,7 +3371,7 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             out.push(format!("        return {typed}({})", bare.join(", ")));
         }
-        Self::rest_param_line(params, 1, out);
+        self.rest_param_line(params, 1, out);
         self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
         match (source, statements) {
@@ -3663,8 +3714,7 @@ impl<'s> Lowerer<'s> {
                 names.push((String::new(), spelled));
                 continue;
             };
-            let py = self.local_py(id.name.as_str());
-            self.claim(id.name.as_str(), &py, id.span);
+            let py = self.claim_local(id.name.as_str(), id.span);
             let spelled = if p.optional || p.initializer.is_some() {
                 format!("{py}=_JS_UNDEFINED")
             } else {
@@ -3677,8 +3727,7 @@ impl<'s> Lowerer<'s> {
         if let Some(rest) = &params.rest {
             match &rest.rest.argument {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = self.local_py(id.name.as_str());
-                    self.claim(id.name.as_str(), &py, id.span);
+                    let py = self.claim_local(id.name.as_str(), id.span);
                     names.push((id.name.to_string(), format!("*{py}")));
                 }
                 _ => {
@@ -3691,11 +3740,11 @@ impl<'s> Lowerer<'s> {
 
     /// ADLC B3 (#27), R2.14: `name = list(name)`, the first line of a body whose last parameter is
     /// `...name`: Python hands the extra arguments over as a tuple, JS as a fresh mutable array.
-    fn rest_param_line(params: &FormalParameters<'_>, indent: usize, out: &mut Vec<String>) {
+    fn rest_param_line(&self, params: &FormalParameters<'_>, indent: usize, out: &mut Vec<String>) {
         if let Some(rest) = &params.rest
             && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
         {
-            let py = py_name(id.name.as_str(), false, false);
+            let py = self.local_py(id.name.as_str());
             out.push(format!("{}{py} = list({py})", pad(indent)));
         }
     }
@@ -3876,8 +3925,7 @@ impl<'s> Lowerer<'s> {
                     self.refuse(id.span, "local binding that shadows a module-level name");
                     return;
                 }
-                let py = self.local_py(&name);
-                self.claim(&name, &py, id.span);
+                self.claim_local(&name, id.span);
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
@@ -9558,8 +9606,7 @@ impl<'s> Lowerer<'s> {
             return self.hoisted_arrow(a);
         }
         let rest: Option<(String, String)> = rest.map(|(name, span)| {
-            let py = self.local_py(&name);
-            self.claim(&name, &py, span);
+            let py = self.claim_local(&name, span);
             (name, py)
         });
         let mut params: Vec<String> = Vec::new();
@@ -9572,8 +9619,7 @@ impl<'s> Lowerer<'s> {
             }
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = self.local_py(id.name.as_str());
-                    self.claim(id.name.as_str(), &py, id.span);
+                    let py = self.claim_local(id.name.as_str(), id.span);
                     scope.insert(id.name.to_string());
                     params.push(py);
                 }
@@ -9582,8 +9628,7 @@ impl<'s> Lowerer<'s> {
                     for element in &pattern.elements {
                         match element {
                             Some(BindingPattern::BindingIdentifier(id)) => {
-                                let py = self.local_py(id.name.as_str());
-                                self.claim(id.name.as_str(), &py, id.span);
+                                let py = self.claim_local(id.name.as_str(), id.span);
                                 scope.insert(id.name.to_string());
                                 names.push(py);
                             }
@@ -9762,8 +9807,7 @@ impl<'s> Lowerer<'s> {
             .body
             .as_expression()
             .expect("inlinable_callback checked an expression body");
-        let py = self.local_py(id.name.as_str());
-        self.claim(id.name.as_str(), &py, id.span);
+        let py = self.claim_local(id.name.as_str(), id.span);
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
         self.push_scope(scope, a.span.start);
@@ -12256,8 +12300,7 @@ impl<'s> Lowerer<'s> {
         let BindingPattern::BindingIdentifier(id) = &arrow.params.items[0].pattern else {
             unreachable!("keyed_comparator matched a plain parameter")
         };
-        let py = self.local_py(id.name.as_str());
-        self.claim(id.name.as_str(), &py, id.span);
+        let py = self.claim_local(id.name.as_str(), id.span);
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
         self.open_lambda(arrow.span.start);
@@ -13919,7 +13962,7 @@ impl<'s> Lowerer<'s> {
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
-                    Self::rest_param_line(&ctor.value.params, 2, out);
+                    self.rest_param_line(&ctor.value.params, 2, out);
                     self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
                     self.block(prologue, 2, out);
@@ -14055,7 +14098,7 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
-            Self::rest_param_line(&f.params, 2, out);
+            self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
@@ -14107,7 +14150,7 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push("    @staticmethod".to_string());
             out.push(format!("    def {key}({}):", join_params(&names)));
-            Self::rest_param_line(&f.params, 2, out);
+            self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
@@ -14399,7 +14442,7 @@ impl<'s> Lowerer<'s> {
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
-        Self::rest_param_line(a.params, indent + 1, &mut body_out);
+        self.rest_param_line(a.params, indent + 1, &mut body_out);
         self.param_defaults(a.params, &names, indent + 1, &mut body_out);
         self.hoist_params(a.params, indent + 1, &mut body_out);
         match &a.body {
