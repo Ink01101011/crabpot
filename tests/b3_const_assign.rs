@@ -61,8 +61,9 @@ fn shadowing_and_reads_still_compile() {
     assert_eq!(got.trim_end(), "[1,{\"k\":1,\"z\":2},6,[10,20],[4]]");
 }
 
-/// REV F2: a name declared `const` in one block and `let` in another is refused on a write
-/// (the `let` twin is over-refused, loudly). Probes q13, q14, q02, q12.
+/// REV F2: a name declared `const` in one block and `let` in another: a write to the `const` is
+/// refused. Probes q13, q14, q02, q12. (J105-CP1: the `let` twin's own writes compile and answer
+/// as Node, `tests/b3_block_twins.rs`; each case here writes the `const` itself.)
 #[test]
 fn a_const_name_also_declared_let_elsewhere_is_refused() {
     let cases = [
