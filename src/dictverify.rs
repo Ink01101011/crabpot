@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, Meaning, NODE, Status, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT,
+    self, CORE_FILES, Js, Meaning, NODE, NamesKind, Status, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT,
     V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 
@@ -26,7 +26,7 @@ pub const NODE_DRIVER: &str = include_str!("../scripts/corpus/node_driver.mjs");
 /// The corpus harness's Python half (`scripts/corpus/py_driver.py`).
 pub const PY_DRIVER: &str = include_str!("../scripts/corpus/py_driver.py");
 
-pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]\n                          [--node PATH] [--python PATH] [--jobs N] [--json FILE] [--dictionary DIR]";
+pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE] [--core] [--names] [--record-node]\n                          [--node PATH] [--python PATH] [--jobs N] [--json FILE] [--dictionary DIR]";
 
 /// The hash seeds Python runs under (spec 5.3 step 3).
 const SEEDS: [u32; 2] = [0, 4242];
@@ -1163,6 +1163,26 @@ fn run_node(
     Ok(parse_lines(&String::from_utf8_lossy(&out.stdout)))
 }
 
+/// J105-DX3b: the one adapter row of a proof compile. The compiler declares no adapter of its own
+/// (`adapters.rs`), and a Buffer exists in a program only through one, so the two Buffer rows
+/// (`.subarray`, `.equals`) need `Buffer.from` to be proven at all. It supplies receivers only: what
+/// is proven is the row's helper on the bytes it is given, against Node's own Buffer.
+const PROOF_ADAPTER_PY: &str = "def _dict_proof_buffer_from(value):\n    \"\"\"Buffer.from(text | bytes list): a bytearray, as the shim of a host makes it (UTF-8 text, no lone surrogates).\"\"\"\n    if isinstance(value, str):\n        return bytearray(value.encode(\"utf-8\"))\n    return bytearray(value)\n";
+
+fn proof_host() -> crate::Host {
+    let mut host = crate::Host::default();
+    host.adapters.rows.push(crate::adapters::Adapter {
+        module: None,
+        name: "Buffer.from".to_string(),
+        py_name: "_dict_proof_buffer_from".to_string(),
+        kind: crate::adapters::AdapterKind::Function,
+        contract: None,
+        promise: false,
+        why: "proof receivers only: a Buffer made from UTF-8 text or a list of bytes, as Node's Buffer.from makes one".to_string(),
+    });
+    host
+}
+
 /// Compile the cases; a case the compiler refuses (a line it names) is blanked and noted, the rest
 /// compiled again. Answers the compiled modules and the refused cases' messages.
 fn compile_cases(
@@ -1173,6 +1193,7 @@ fn compile_cases(
     let options = crate::Options {
         runtime_module: Some("._crabpot_runtime".to_string()),
         package_root: Some("pkg".to_string()),
+        host: proof_host().into(),
         ..crate::Options::default()
     };
     loop {
@@ -1223,6 +1244,7 @@ fn run_python(
         host.shipped(crate::RUNTIME),
     )
     .map_err(|e| e.to_string())?;
+    std::fs::write(pkg.join("_crabpot_adapters.py"), PROOF_ADAPTER_PY).map_err(|e| e.to_string())?;
     for m in modules {
         let target = pkg.join(&m.file);
         if let Some(dir) = target.parent() {
@@ -1567,8 +1589,158 @@ pub fn check_checkout(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// ---- the `[[names]]` lists (spec 5.6) ---------------------------------------------------------
+
+/// Node's side of 5.6, run once for every list: the problems of each list, one tab-separated line
+/// per list (`index`, the problems joined with `,`, how many of Node's own names the list leaves out).
+/// A `builtin-methods` name must be an own function of its prototype (`constructor` counts); an
+/// `object-prototype` list must be `Object.prototype`'s own names plus `__proto__`; a
+/// `reserved-globals` name must be a property of `globalThis`.
+const NAMES_SCRIPT: &str = r#"
+const lists = JSON.parse(process.argv[1]);
+const protos = {
+  String: [String.prototype], Array: [Array.prototype], 'Map/Set': [Map.prototype, Set.prototype],
+  RegExp: [RegExp.prototype], Number: [Number.prototype], Function: [Function.prototype],
+  Object: [Object.prototype], Buffer: [Buffer.prototype],
+};
+const functions = (o) => Object.getOwnPropertyNames(o).filter((n) => {
+  const d = Object.getOwnPropertyDescriptor(o, n);
+  return d !== undefined && typeof d.value === 'function';
+});
+lists.forEach((l, i) => {
+  let bad = [];
+  let left = 0;
+  if (l.kind === 'builtin-methods') {
+    const have = new Set((protos[l.proto] || []).flatMap(functions));
+    bad = l.names.filter((n) => !have.has(n));
+    left = [...have].filter((n) => !l.names.includes(n)).length;
+    if (!protos[l.proto]) bad = ['unknown prototype ' + l.proto];
+  } else if (l.kind === 'object-prototype') {
+    const have = new Set([...Object.getOwnPropertyNames(Object.prototype), '__proto__']);
+    bad = [...l.names.filter((n) => !have.has(n)).map((n) => 'not on Object.prototype: ' + n),
+           ...[...have].filter((n) => !l.names.includes(n)).map((n) => 'missing: ' + n)];
+  } else {
+    bad = l.names.filter((n) => !(n in globalThis)).map((n) => 'not a global: ' + n);
+  }
+  console.log([i, bad.join(','), left].join('\t'));
+});
+"#;
+
+/// The names of the runtime's `_JS_OBJECT_PROTO_NAMES`, read from its text.
+fn runtime_object_proto_names() -> Result<Vec<String>, String> {
+    let marker = "_JS_OBJECT_PROTO_NAMES: _Final = frozenset(";
+    let start = crate::RUNTIME
+        .find(marker)
+        .ok_or("the runtime has no _JS_OBJECT_PROTO_NAMES")?;
+    let end = start
+        + crate::RUNTIME[start..]
+            .find("\n)\n")
+            .ok_or("cannot read _JS_OBJECT_PROTO_NAMES")?;
+    Ok(crate::RUNTIME[start..end]
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
+        .map(str::to_string)
+        .collect())
+}
+
+fn names_id(list: &dictionary::Names) -> String {
+    let kind = match list.kind {
+        NamesKind::BuiltinMethods => "builtin-methods",
+        NamesKind::ObjectPrototype => "object-prototype",
+        NamesKind::ReservedGlobals => "reserved-globals",
+    };
+    match &list.proto {
+        Some(p) => format!("names:{kind}:{p}"),
+        None => format!("names:{kind}"),
+    }
+}
+
+/// Check every core `[[names]]` list against Node (spec 5.6). One outcome per list: `cases` is the
+/// list's length, `matched` the names found.
+pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
+    let lists = &dictionary::core().names;
+    let mut spec = Vec::new();
+    for l in lists {
+        let kind = match l.kind {
+            NamesKind::BuiltinMethods => "builtin-methods",
+            NamesKind::ObjectPrototype => "object-prototype",
+            NamesKind::ReservedGlobals => "reserved-globals",
+        };
+        let names: Vec<String> = l.names.iter().map(|n| json_str(n)).collect();
+        spec.push(format!(
+            "{{\"kind\": {}, \"proto\": {}, \"names\": [{}]}}",
+            json_str(kind),
+            json_str(l.proto.as_deref().unwrap_or("")),
+            names.join(", ")
+        ));
+    }
+    let out = base_command(&tools.node)
+        .arg("-e")
+        .arg(NAMES_SCRIPT)
+        .arg(format!("[{}]", spec.join(", ")))
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+    if !out.status.success() {
+        return Err(format!(
+            "node failed on the names lists: {}",
+            String::from_utf8_lossy(&out.stderr)
+                .chars()
+                .take(1000)
+                .collect::<String>()
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut outcomes = Vec::new();
+    for (i, l) in lists.iter().enumerate() {
+        let line = text
+            .lines()
+            .find(|row| row.split('\t').next() == Some(&i.to_string()))
+            .ok_or_else(|| format!("node printed nothing for the names list {i}"))?;
+        let mut parts = line.split('\t');
+        let (_, bad, left) = (
+            parts.next(),
+            parts.next().unwrap_or(""),
+            parts.next().unwrap_or("0"),
+        );
+        let mut outcome = Outcome {
+            id: names_id(l),
+            cases: l.names.len(),
+            ..Outcome::default()
+        };
+        // The number of Node's own functions this list leaves out is information, not a failure
+        // (spec 5.6: a list holds the names the lowering refuses to read as values).
+        outcome.refused = left.parse().unwrap_or(0);
+        for problem in bad.split(',').filter(|p| !p.is_empty()) {
+            outcome.failures.push(Failure {
+                case: problem.to_string(),
+                reason: "the list disagrees with Node".to_string(),
+                node: None,
+                python: None,
+            });
+        }
+        if l.kind == NamesKind::ObjectPrototype {
+            let runtime = runtime_object_proto_names()?;
+            let mut want: Vec<&str> = l.names.iter().map(String::as_str).collect();
+            want.sort_unstable();
+            let mut have: Vec<&str> = runtime.iter().map(String::as_str).collect();
+            have.sort_unstable();
+            if want != have {
+                outcome.failures.push(Failure {
+                    case: "_JS_OBJECT_PROTO_NAMES".to_string(),
+                    reason: "the list differs from the runtime's _JS_OBJECT_PROTO_NAMES".to_string(),
+                    node: Some(want.join(",")),
+                    python: Some(have.join(",")),
+                });
+            }
+        }
+        outcome.matched = l.names.len().saturating_sub(outcome.failures.len());
+        outcomes.push(outcome);
+    }
+    Ok(outcomes)
+}
+
 /// The report: the lines of 5.4 and the JSON.
-pub fn render(outcomes: &[Outcome]) -> (String, String) {
+pub fn render(outcomes: &[Outcome], names: &[Outcome]) -> (String, String) {
     let mut text = String::new();
     let mut rows = Vec::new();
     let failed = outcomes.iter().filter(|o| !o.ok()).count();
@@ -1614,14 +1786,40 @@ pub fn render(outcomes: &[Outcome]) -> (String, String) {
             failures.join(", ")
         ));
     }
+    for o in names {
+        if o.ok() {
+            text.push_str(&format!(
+                "ok {} {} names (Node's own functions the list leaves out: {})\n",
+                o.id, o.cases, o.refused
+            ));
+        } else {
+            for f in &o.failures {
+                text.push_str(&format!("FAIL {} {}: {}\n", o.id, f.case, f.reason));
+                if let Some(n) = &f.node {
+                    text.push_str(&format!("  list:    {n}\n"));
+                }
+                if let Some(p) = &f.python {
+                    text.push_str(&format!("  runtime: {p}\n"));
+                }
+            }
+        }
+    }
+    let names_failed = names.iter().filter(|o| !o.ok()).count();
+    if !names.is_empty() {
+        text.push_str(&format!(
+            "dict verify: {} names lists, {names_failed} failed\n",
+            names.len()
+        ));
+    }
     text.push_str(&format!(
         "dict verify: {} rows, {failed} failed\n",
         outcomes.len()
     ));
     let json = format!(
-        "{{\"rows\": [{}], \"total\": {}, \"failed\": {failed}}}\n",
+        "{{\"rows\": [{}], \"total\": {}, \"failed\": {failed}, \"names\": {}, \"names_failed\": {names_failed}}}\n",
         rows.join(", "),
-        outcomes.len()
+        outcomes.len(),
+        names.len()
     );
     (text, json)
 }
@@ -1635,6 +1833,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut rows: Vec<String> = Vec::new();
     let mut config: Option<String> = None;
     let mut record = false;
+    let mut names_too = false;
     let mut node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
     let mut python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
     let mut jobs = 4usize;
@@ -1663,6 +1862,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 i += 1;
             }
             "--core" => {}
+            "--names" => names_too = true,
             "--record-node" => record = true,
             other => return usage(&format!("unexpected argument {other}")),
         }
@@ -1741,7 +1941,19 @@ pub fn run(args: &[String]) -> ExitCode {
             None => unreachable!("every row was verified"),
         }
     }
-    let (text, data) = render(&outcomes);
+    // Spec 5.6: the `[[names]]` lists are verified too, in a full run (no `--row`) or with `--names`.
+    let names = if rows.is_empty() || names_too {
+        match verify_names(&tools) {
+            Ok(n) => n,
+            Err(e) => {
+                eprintln!("crabpot: dict verify: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let (text, data) = render(&outcomes, &names);
     print!("{text}");
     if let Some(path) = json
         && let Err(e) = std::fs::write(&path, data)
@@ -1749,7 +1961,7 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("crabpot: dict verify: cannot write {path}: {e}");
         return ExitCode::from(2);
     }
-    if outcomes.iter().all(Outcome::ok) {
+    if outcomes.iter().all(Outcome::ok) && names.iter().all(Outcome::ok) {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
