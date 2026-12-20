@@ -627,15 +627,32 @@ def _js_regexp_replace(r, text, replacement):
     `g` every match, found first and then replaced where it stands (DR-TX1: a function, or a string
     with its `$` patterns)."""
     program = r.program
-    plan = _js_replacement_plan(replacement, program.ncaps, bool(program.names))
+    # J105-RX1: a str replacement has no ToString to run, so the search may come first and a text
+    # with no match is answered before the plan is made.
+    plain = type(replacement) is str
+    plan = None if plain else _js_replacement_plan(replacement, program.ncaps, bool(program.names))
     units = _js_code_units(text)
     if "g" in program.flags:
         matches = _js_regexp_all(r, units)
     else:
-        one = _js_regexp_match(r, units)
+        quick = program.quick
+        one = _js_regexp_match(r, units) if quick is None else quick.search(units)
         matches = [] if one is None else [one]
     if not matches:
         return text
+    if plain:
+        plan = _js_replacement_plan(replacement, program.ncaps, bool(program.names))
+        if plan[0] == "lit" and program.engine is None:
+            pieces = []
+            at = 0
+            for one in matches:
+                start, end = one.span()
+                if start >= at:
+                    pieces.append(units[at:start])
+                    pieces.append(plan[1])
+                    at = end
+            pieces.append(units[at:])
+            return _js_from_units("".join(pieces))
     return _js_replace_build(
         text, units, [_js_regexp_hit(program, one, units) for one in matches], plan
     )
