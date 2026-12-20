@@ -517,9 +517,24 @@ def _js_regexp_all(r, units):
     """The matches of `@@match` / `@@replace` with `g`: `lastIndex` is set to 0, each exec reads and
     writes it as `_js_regexp_match` does, an empty match moves it on by AdvanceStringIndex, and the
     failing exec that ends the loop leaves it at 0."""
-    unicode = "u" in r.program.flags
+    program = r.program
+    unicode = "u" in program.flags
     r.last_index = 0
     out = []
+    if program.engine is None:
+        # J105-RX1: up to its first empty match `finditer` searches where the last match ended, as
+        # the loop below does; from there (or where `u` would step back into a pair) the loop goes on.
+        for found in program.fast.finditer(units):
+            out.append(found)
+            start, end = found.span()
+            if start == end:
+                r.last_index = _js_regexp_advance(units, end, unicode)
+                break
+            if unicode and _JS_TRAIL_MIN <= units[end : end + 1] <= _JS_TRAIL_MAX:
+                r.last_index = end
+                break
+        else:
+            return out
     while True:
         found = _js_regexp_match(r, units)
         if found is None:
@@ -537,10 +552,12 @@ def _js_regexp_matches(r, text):
         return _js_regexp_exec(r, text)
     units = _js_code_units(text)
     program = r.program
-    found = [
-        _js_from_units(units[start:end])
-        for start, end in (_js_regexp_span(program, one) for one in _js_regexp_all(r, units))
-    ]
+    if program.engine is None:
+        found = [one.group() for one in _js_regexp_all(r, units)]
+        if not units.isascii():
+            found = [_js_from_units(one) for one in found]
+    else:
+        found = [_js_from_units(units[one[0] : one[1]]) for one in _js_regexp_all(r, units)]
     return found if found else None
 
 
