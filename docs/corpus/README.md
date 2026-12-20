@@ -213,12 +213,12 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | Gate | What | Now | 0.2.0 target |
 |---|---|---|---|
 | G1 | packages compiling with 0 refusals and matching Node on their case file | 0 / 16 | >= 8 / 16 packages |
-| G2 | corpus refusal lines (as-is; rename device) | 2,712; 2,712 | <= 600 lines |
+| G2 | corpus refusal lines (as-is; rename device) | 2,694; 2,694 | <= 600 lines |
 | G3 | lines classified C14 "other" (as-is; rename device) | 28; 28 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
 | G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 69/69; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
-| G7 | ex-workflow library closure at the pin | refused: 29 refusal lines in 169 files | 0 refusals |
+| G7 | ex-workflow library closure at the pin | refused: 28 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/25/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
@@ -227,10 +227,10 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | semver | 48 | 2,917 | no | 550 | 550 | 0 / 54 |
 | uuid | 23 | 1,241 | no | 58 | 58 | - |
 | nanoid | 3 | 211 | no | 19 | 19 | 0 / 26 |
-| zod-v4-core | 21 | 17,253 | no | 575 | 575 | - |
+| zod-v4-core | 21 | 17,253 | no | 559 | 559 | - |
 | date-fns(10 fns) | 22 | 2,301 | no | 38 | 38 | 0 / 32 |
 | lodash-es(10 fns) | 212 | 6,082 | no | 644 | 644 | - |
-| yaml | 76 | 10,587 | no | 437 | 437 | - |
+| yaml | 76 | 10,587 | no | 435 | 435 | - |
 | picomatch | 6 | 2,471 | no | 117 | 117 | 0 / 21 |
 | kleur | 2 | 163 | no | 38 | 38 | 0 / 43 |
 | dequal | 2 | 113 | no | 26 | 26 | 0 / 33 |
@@ -250,7 +250,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C06 | 292 | 292 |
 | C07 | 346 | 346 |
 | C08 | 109 | 109 |
-| C09 | 54 | 54 |
+| C09 | 36 | 36 |
 | C10 | 48 | 48 |
 | C11 | 92 | 92 |
 | C12a | 49 | 49 |

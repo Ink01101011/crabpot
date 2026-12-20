@@ -21,7 +21,7 @@
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 2712,
+   "refusal_lines": 2694,
    "classes": {
     "C01": 199,
     "C02": 13,
@@ -31,7 +31,7 @@
     "C06": 292,
     "C07": 346,
     "C08": 109,
-    "C09": 54,
+    "C09": 36,
     "C10": 48,
     "C11": 92,
     "C12a": 49,
@@ -43,7 +43,7 @@
    "c14": 28
   },
   "rename": {
-   "refusal_lines": 2712,
+   "refusal_lines": 2694,
    "classes": {
     "C01": 199,
     "C02": 13,
@@ -53,7 +53,7 @@
     "C06": 292,
     "C07": 346,
     "C08": 109,
-    "C09": 54,
+    "C09": 36,
     "C10": 48,
     "C11": 92,
     "C12a": 49,
@@ -119,8 +119,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 575,
-   "rename_refusal_lines": 575,
+   "as_is_refusal_lines": 559,
+   "rename_refusal_lines": 559,
    "as_is_c14": 13,
    "rename_c14": 13,
    "cases_total": 0,
@@ -155,8 +155,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 437,
-   "rename_refusal_lines": 437,
+   "as_is_refusal_lines": 435,
+   "rename_refusal_lines": 435,
    "as_is_c14": 5,
    "rename_c14": 5,
    "cases_total": 0,
@@ -402,13 +402,12 @@
   "state": "refused",
   "files": 169,
   "loc": 19539,
-  "refusal_lines": 29,
+  "refusal_lines": 28,
   "classes": {
    "C03": 1,
    "C06": 3,
    "C07": 12,
    "C08": 5,
-   "C09": 1,
    "C10": 2,
    "C12c": 5
   },
