@@ -537,8 +537,8 @@ export const SCRUM_SCENARIOS = [
     steps: [
       { op: "validateConfig", config: SC_IDX_CFG },
       { op: "validateConfig", config: { ...SC_IDX_CFG, sprintBudget: {} }, expectCode: "config-invalid" },
-      { op: "validateConfig", config: { ...SC_IDX_CFG, productGoal: "" } },
-      { op: "validateConfig", config: { ...SC_IDX_CFG, allowMidSprintAdd: "yes" } },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, productGoal: "" }, expectCode: "config-invalid", expectMessage: "productGoal" },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, allowMidSprintAdd: "yes" }, expectCode: "config-invalid", expectMessage: "allowMidSprintAdd" },
       { op: "validateConfig", config: { ...SC_IDX_CFG, autoClose: false, estimateMode: "per-call", fallbackTokensPerWeight: 500 } },
       { op: "validateConfig", config: { ...SC_IDX_CFG, autoClose: "yes" }, expectCode: "config-invalid" },
       { op: "validateConfig", config: { ...SC_IDX_CFG, estimateMode: "per-token" }, expectCode: "config-invalid" },
@@ -551,7 +551,12 @@ export const SCRUM_SCENARIOS = [
     src: SCRUM_IDX + ":64-74",
     methodology: "scrum",
     config: SC_IDX_CFG,
-    steps: [],
+    // the test also asserts init's warnings are [] and scrum().vocabulary.backlog; the driver does not expose those
+    steps: [
+      { op: "get", path: "stages", pick: "id", expect: ["backlog", "sprint", "in_progress", "review", "done"] },
+      { op: "get", path: "stages.3.exitPolicy", expect: SC_IDX_CFG.definitionOfDone },
+      { op: "get", path: "roles", keys: true, expect: ["product-owner", "scrum-master", "developer"] },
+    ],
   },
   {
     id: "scrum.index.candidates-and-invariants",
@@ -746,4 +751,274 @@ export const KANBAN_SCENARIOS = [
   },
 ];
 
-export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS];
+// ---- kanban: fairness.test.ts (src/methodologies/kanban/fairness.test.ts at 96f2ac0). The test's Board class is the
+// driver's `replenish` / `round` operations (exwf_methodologies.ts); its clock is T(n) = n minutes after 2026-10-22.
+const KANBAN_FAIR = "src/methodologies/kanban/fairness.test.ts";
+const TK = (min: number) => new Date(Date.parse("2026-10-22T00:00:00.000Z") + min * 60_000).toISOString(); // :11-12
+const kbRep = (id: string, cos: string, extra: object = {}) => ({ op: "replenish", id, cos, ...extra });
+const kbRound = (...expect: string[][]) => (expect.length === 0 ? { op: "round" } : { op: "round", expect: expect[0] });
+// `for i in 1..n { replenish N<i>; round }` with the ids each round must dispatch (the test's flat calls list)
+const kbLoop = (n: number, extra: object, ...expects: string[][]) =>
+  Array.from({ length: n }, (_, k) => [kbRep("N" + (k + 1), "standard", extra), expects[k] ? kbRound(expects[k]) : kbRound()]).flat();
+const kbFair = (id: string, lines: string, extra: object, steps: unknown[]) => ({
+  id: "kanban.fairness." + id,
+  src: KANBAN_FAIR + ":" + lines,
+  methodology: "kanban",
+  config: {},
+  devLimit: 1,
+  ...extra,
+  steps,
+});
+
+export const KANBAN_FAIRNESS_SCENARIOS = [
+  kbFair("expedite-before-everything", "90-100", {}, [
+    kbRep("S1", "standard", { priority: 1000 }),
+    kbRep("F1", "fixed-date", { priority: 1000, deadline: TK(1) }),
+    kbRep("E1", "expedite", { priority: -50 }),
+    ...kbLoop(3, { priority: 1000 }, ["E1"], ["F1"], ["S1"]),
+  ]),
+  kbFair("fixed-date-earliest-deadline-first", "102-112", {}, [
+    kbRep("F-late", "fixed-date", { deadline: TK(900) }),
+    kbRep("F-early", "fixed-date", { deadline: TK(500) }),
+    kbRep("F-mid", "fixed-date", { deadline: TK(700), priority: -100 }),
+    ...kbLoop(4, { priority: 1_000_000 }, ["F-early"], ["F-mid"], ["F-late"], ["N1"]),
+  ]),
+  kbFair("standard-by-priority-then-age", "114-123", {}, [
+    kbRep("A", "standard", { priority: 1 }),
+    kbRep("B", "standard", { priority: 5 }),
+    kbRep("C", "standard", { priority: 5 }),
+    ...kbLoop(3, {}, ["B"], ["C"], ["A"]),
+  ]),
+  kbFair("aging-promotes-an-older-card", "124-131", {}, [
+    kbRep("OLD", "standard", { priority: 1 }),
+    ...Array.from({ length: 6 }, (_, k) => [
+      kbRep("X" + (k + 1), "standard", { priority: 9 }),
+      kbRound(k < 5 ? ["X" + (k + 1)] : ["OLD"]),
+    ]).flat(),
+  ]),
+  kbFair("aging-off-priority-and-age-only", "132-141", { fairness: { aging: false } }, [
+    kbRep("A", "standard", { priority: 1 }),
+    kbRep("B", "standard", { priority: 5 }),
+    kbRep("C", "standard", { priority: 5 }),
+    kbRep("N0", "standard", { priority: 9 }),
+    kbRound(["N0"]),
+    kbRep("N1", "standard", { priority: 7 }),
+    kbRound(["N1"]),
+    kbRep("N2", "standard", { priority: 6 }),
+    kbRound(["N2"]),
+  ]),
+  kbFair("intangible-after-max-deferral-rounds", "144-154", {}, [
+    kbRep("I", "intangible"),
+    ...kbLoop(8, {}, ["N1"], ["N2"], ["N3"], ["N4"], ["N5"], ["I"]),
+    // the test asserts the first five calls are N1..N5 and calls[5][0] is I (the dev limit is 1, so the call is [I])
+  ]),
+  kbFair("intangible-last-without-aging", "156-163", { fairness: { aging: false } }, [
+    kbRep("I", "intangible"),
+    ...Array.from({ length: 8 }, (_, k) => [
+      kbRep("N" + (k + 1), "standard"),
+      { op: "round", expectExcludes: "I" },
+    ]).flat(),
+    kbRound(["I"]),
+  ]),
+  kbFair("question-before-expedite", "166-189", {}, [
+    kbRep("P", "standard"),
+    kbRound(),
+    kbRep("P2", "standard"),
+    kbRep("E1", "expedite"),
+    kbRep("F1", "fixed-date", { deadline: TK(1) }),
+    // the clock is at T(9) here (two ticks per replenish, one per round), so b.tick() is T(10)
+    { op: "nextDev", options: { now: TK(10) }, expect: ["E1"] },
+    {
+      op: "complete",
+      now: TK(10),
+      handoff: {
+        item: "E1", role: "worker", produced: [{ kind: "test-output", ref: "ci/E1" }], notes: "ok", do_not: [],
+        open_questions: ["which DB?"], verdict: "escalate",
+      },
+      accounting: { item: "E1", role: "worker", model: "small", tokensIn: 1, tokensOut: 1, durationMs: 1, startedAt: TK(10), endedAt: TK(10) },
+    },
+    { op: "get", path: "items.E1-q1.type", expect: "question" },
+    kbRound(["E1-q1"]),
+    kbRound(["E1"]),
+  ]),
+];
+
+// ---- kanban: ceremonies.test.ts (src/methodologies/kanban/ceremonies.test.ts at 96f2ac0)
+const KANBAN_CER = "src/methodologies/kanban/ceremonies.test.ts";
+const SRM = "service-request-manager"; // :14 (the test passes this role name literally in `withOptions`)
+const SDM = "service-delivery-manager";
+// :28-50 withOptions(): A (acceptance), B (none), F (fixed-date, deadline T(500)), E (expedite), all added at T(1)
+const KB_CER_BOARD = [
+  { op: "add", item: { id: "A", title: "a", acceptance: ["ok"] }, by: SRM, now: TK(1) },
+  { op: "add", item: { id: "B", title: "b" }, by: SRM, now: TK(1) },
+  { op: "add", item: { id: "F", title: "f", acceptance: ["ok"], classOfService: "fixed-date", deadline: TK(500) }, by: SRM, now: TK(1) },
+  { op: "add", item: { id: "E", title: "e", acceptance: ["ok"], classOfService: "expedite" }, by: SRM, now: TK(1) },
+];
+const kbCer = (name: string, by: string, minute: number, input: object = {}) => ({
+  op: "ceremony", name, input: { by, now: TK(minute), ...input },
+});
+const kbCerBad = (name: string, by: string, minute: number, input: object, code: string, more: object = {}) => ({
+  ...kbCer(name, by, minute, input), expectCode: code, ...more,
+});
+const KB_LEVEL = { percentile: 85, targetMs: 604_800_000 }; // :190
+const KB_AGREE = { kind: "agreement", text: "name the DB in acceptance criteria" }; // :266
+const kbCerScenario = (id: string, lines: string, steps: unknown[]) => ({
+  id: "kanban.ceremonies." + id, src: KANBAN_CER + ":" + lines, methodology: "kanban", config: {}, steps,
+});
+// :269-301 withRaisedLessons(): A finishes through the pull and its handoff raises two lessons (L1, L2)
+const KB_LESSONS_BOARD = [
+  { op: "add", item: { id: "A", title: "a", acceptance: ["ok"] }, by: "human", now: TK(1) },
+  { op: "move", id: "A", to: { stage: "ready", status: "todo" }, by: "human", now: TK(2) },
+  { op: "next", options: { now: TK(3) } },
+  {
+    op: "complete",
+    now: TK(4),
+    handoff: {
+      item: "A", role: "worker", produced: [{ kind: "test-output", ref: "ci/A" }], notes: "ok", do_not: [], open_questions: [],
+      lessons: [{ text: "name the DB in acceptance", scope: "spec" }, { text: "flaky ci", scope: "review" }],
+    },
+    accounting: { item: "A", role: "worker", model: "small", tokensIn: 50, tokensOut: 50, durationMs: 1000, startedAt: TK(4), endedAt: TK(4) },
+  },
+];
+const kbSdr = (minute: number, input: object) => kbCer("service-delivery-review", SDM, minute, input);
+const kbSdrBad = (minute: number, input: object, code: string, more: object = {}) => kbCerBad("service-delivery-review", SDM, minute, input, code, more);
+
+export const KANBAN_CEREMONY_SCENARIOS = [
+  kbCerScenario("replenishment-pulls-into-the-commitment-column", "52-96", [
+    ...KB_CER_BOARD,
+    kbCerBad("replenishment", "worker", 2, { items: ["A"] }, "missing-capability"),
+    kbCerBad("replenishment", SRM, 2, { items: [] }, "invalid-input"),
+    kbCerBad("replenishment", SRM, 2, { items: ["A", "A"] }, "invalid-input"),
+    kbCerBad("replenishment", SRM, 2, { items: ["B"] }, "policy-unmet"),
+    { ...kbCer("replenishment", SRM, 2, { items: ["A", "F"] }), expect: [] },
+    { op: "get", path: "items.A.stage", expect: "ready" },
+    { op: "get", path: "items.F.stage", expect: "ready" },
+    { op: "get", path: "items.A.status", expect: "todo" },
+    { op: "get", path: "events.-1.type", expect: "cadence.replenishment" },
+    {
+      op: "get",
+      path: "events.-1.payload",
+      expect: {
+        column: "ready",
+        items: [
+          { id: "A", classOfService: "standard", deadline: null },
+          { id: "F", classOfService: "fixed-date", deadline: TK(500) },
+        ],
+      },
+    },
+    kbCerBad("replenishment", SRM, 3, { items: ["A"] }, "rule-violation", { expectRule: "pull-not-push" }),
+    { op: "nextIds", options: { now: TK(3) }, sorted: true, expect: ["A", "F"] },
+    { op: "get", path: "items.F.stage", expect: "dev" },
+  ]),
+  kbCerScenario("delivery-planning-records-the-selection", "98-119", [
+    ...KB_CER_BOARD,
+    { op: "move", id: "A", to: { stage: "review", status: "todo" }, by: "human", now: TK(2) },
+    kbCerBad("delivery-planning", "worker", 3, { items: ["A"] }, "missing-capability"),
+    kbCerBad("delivery-planning", SDM, 3, { items: ["B"] }, "invalid-input"),
+    kbCer("delivery-planning", SDM, 3, { items: ["A"], window: "week-43" }),
+    { op: "get", path: "events.-1.payload", expect: { items: ["A"], window: "week-43", delivered: [] } },
+    { op: "get", path: "items.A.stage", expect: "review" },
+  ]),
+  kbCerScenario("service-delivery-review-changes-wip-policies-sle", "121-248", [
+    ...KB_CER_BOARD,
+    kbCerBad("service-delivery-review", "worker", 2, {}, "missing-capability"),
+    kbSdrBad(2, { wip: { dev: 0 } }, "invalid-input"),
+    kbSdrBad(2, { wip: { nowhere: 1 } }, "unknown-stage"),
+    kbSdrBad(2, { sle: { gold: { percentile: 85, targetMs: 1 } } }, "invalid-input"),
+    kbSdrBad(2, { policies: { dev: [] } }, "rule-violation", { expectRule: "policy-explicit" }),
+    kbSdrBad(2, { policies: { dev: [{ kind: "nope" }] } }, "config-invalid"),
+    kbSdr(2, {}),
+    {
+      op: "get",
+      path: "events.-1.payload",
+      expect: { wip: [], policies: [], sle: [], lessons: [], adopted: [], dismissed: [], agreements: [], retired: [] },
+    },
+    {
+      ...kbSdr(2, {
+        wip: { dev: 2, ready: null, review: 2 },
+        policies: { review: [{ kind: "evidence", evidenceKind: "review-notes" }] },
+        sle: { standard: KB_LEVEL },
+      }),
+      expect: [],
+    },
+    { op: "get", path: "stages.2.wipLimit", expect: 2 }, // stages: options, ready, dev, review, done; `undefined` reads as null
+    { op: "get", path: "stages.1.wipLimit", expect: null },
+    { op: "get", path: "stages.3.exitPolicy", expect: [{ kind: "evidence", evidenceKind: "review-notes" }] },
+    { op: "get", path: "config.columns.2.wipLimit", expect: 2 },
+    { op: "get", path: "config.columns.1.wipLimit", expect: null },
+    { op: "get", path: "config.columns.3.policies", expect: [{ kind: "evidence", evidenceKind: "review-notes" }] },
+    { op: "get", path: "config.classesOfService.standard", expect: { sle: KB_LEVEL } },
+    {
+      op: "get",
+      path: "events.-1.payload",
+      expect: {
+        wip: [{ column: "dev", before: 3, after: 2 }, { column: "ready", before: 4, after: null }],
+        policies: [{ column: "review", before: [{ kind: "no-open-blockers" }], after: [{ kind: "evidence", evidenceKind: "review-notes" }] }],
+        sle: [{ classOfService: "standard", before: null, after: KB_LEVEL }],
+        lessons: [], adopted: [], dismissed: [], agreements: [], retired: [],
+      },
+    },
+    { op: "move", id: "A", to: { stage: "dev", status: "in_progress" }, by: "human", now: TK(3) },
+    { op: "move", id: "F", to: { stage: "dev", status: "in_progress" }, by: "human", now: TK(3) },
+    { ...kbSdr(4, { wip: { dev: 1 } }), expect: ["warning:wip-respected"] },
+    { op: "get", path: "stages.2.wipLimit", expect: 1 },
+    { op: "candidates", expect: [] },
+  ]),
+  kbCerScenario("service-delivery-review-gates-the-column-after-commitment", "250-263", [
+    ...KB_CER_BOARD,
+    kbSdr(2, { policies: { ready: [{ kind: "estimate-present" }] } }),
+    { op: "get", path: "stages.1.exitPolicy", expect: [{ kind: "estimate-present" }] },
+    { op: "get", path: "stages.2.entryPolicy", expect: [{ kind: "estimate-present" }] },
+    // a column that is not the commitment column does not gate its successor
+    kbSdr(3, { policies: { dev: [{ kind: "no-open-blockers" }] } }),
+    { op: "get", path: "stages.3.entryPolicy", expect: [] },
+    kbSdr(4, { policies: { ready: [{ kind: "no-open-blockers" }] } }),
+    { op: "get", path: "stages.2.entryPolicy", expect: [{ kind: "no-open-blockers" }] },
+  ]),
+  kbCerScenario("service-delivery-review-adopts-and-dismisses-lessons", "303-341", [
+    ...KB_LESSONS_BOARD,
+    { op: "get", path: "lessons.0.status", expect: "raised" },
+    { op: "get", path: "lessons.1.status", expect: "raised" },
+    kbSdr(5, { adopt: [{ id: "L1", suggestedChange: KB_AGREE }], dismiss: ["L2"] }),
+    { op: "get", path: "agreements", expect: ["name the DB in acceptance criteria"] },
+    { op: "get", path: "lessons.0.status", expect: "adopted" },
+    { op: "get", path: "lessons.1.status", expect: "dismissed" },
+    {
+      op: "get",
+      path: "events.-1.payload",
+      expect: {
+        wip: [], policies: [], sle: [], lessons: [], adopted: ["L1"], dismissed: ["L2"],
+        agreements: ["name the DB in acceptance criteria"], retired: [],
+      },
+    },
+    { op: "add", item: { id: "B", title: "b", acceptance: ["ok"], role: "worker" }, by: "human", now: TK(6) },
+    { op: "invariants", id: "B", expectIncludes: "name the DB in acceptance criteria" },
+  ]),
+  kbCerScenario("service-delivery-review-creates-lessons-without-cards", "343-362", [
+    ...KB_LESSONS_BOARD,
+    kbSdr(5, { lessons: [{ text: "split big cards", scope: "policy", suggestedChange: { kind: "backlog", item: { id: "X", title: "x" } } }] }),
+    { op: "get", path: "lessons.2.status", expect: "adopted" },
+    { op: "get", path: "lessons.2.from", expect: SDM },
+    { op: "get", path: "items.X", expect: null }, // the test asserts `items["X"]` is undefined
+    { op: "get", path: "events.-1.payload.lessons", expect: ["L3"] },
+    { op: "get", path: "events.-1.payload.adopted", expect: [] },
+  ]),
+  kbCerScenario("service-delivery-review-rejects-bad-lesson-refs", "364-382", [
+    ...KB_LESSONS_BOARD,
+    // the test also matches the error's `fix` text (/raised lessons: L1, L2/); the driver prints message and rule only
+    { ...kbCer("service-delivery-review", SDM, 5, { adopt: [{ id: "L9" }] }), expectCode: "invalid-input" },
+    { ...kbCer("service-delivery-review", SDM, 5, { adopt: [{ id: "L1" }], dismiss: ["L1"] }), expectCode: "invalid-input" },
+    kbSdr(5, { adopt: [{ id: "L1" }] }),
+    { ...kbCer("service-delivery-review", SDM, 5, { dismiss: ["L1"] }), expectCode: "invalid-input" },
+  ]),
+  kbCerScenario("service-delivery-review-retires-an-agreement", "384-405", [
+    ...KB_LESSONS_BOARD,
+    kbSdr(5, { adopt: [{ id: "L1", suggestedChange: KB_AGREE }] }),
+    kbSdr(6, { retire: ["name the DB in acceptance criteria"] }),
+    { op: "get", path: "agreements", expect: [] },
+    { op: "get", path: "events.-1.payload.retired", expect: ["name the DB in acceptance criteria"] },
+    { ...kbSdr(6, { retire: ["nope"] }), expectCode: "invalid-input" },
+  ]),
+];
+
+export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS];

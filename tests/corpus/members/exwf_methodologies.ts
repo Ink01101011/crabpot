@@ -13,9 +13,11 @@
 import { init, validateAction, changeConfig } from "./core/methodology.ts";
 import { addItem, editItem } from "./core/items/record.ts";
 import { moveItem } from "./core/items/move.ts";
-import { next } from "./core/brief.ts";
+import { next, synthesizeBrief } from "./core/brief.ts";
 import { complete } from "./core/complete.ts";
 import { WorkflowError } from "./core/errors.ts";
+import { getItem } from "./core/items/record.ts";
+import { DEFAULT_COLUMNS } from "./methodologies/kanban/config.ts";
 import { scrum } from "./methodologies/scrum/index.ts";
 import { kanban, kanbanStages, validateKanbanConfig } from "./methodologies/kanban/index.ts";
 import { raiseBlocker } from "./core/items/blockers.ts";
@@ -25,6 +27,16 @@ import { experimentation } from "./methodologies/experimentation/index.ts";
 import { SCENARIOS } from "./corpus_methodologies_data.ts";
 
 const T0 = "2026-10-19T00:00:00.000Z";
+
+// The kanban fairness board's clock (fairness.test.ts:11-12, :50-52): T(n) is n minutes after 2026-10-22, every
+// `replenish` takes two ticks and every `round` one; `tickN` restarts at 0 for each scenario.
+const TICK0 = Date.parse("2026-10-22T00:00:00.000Z");
+let tickN = 0;
+function tick(): string {
+  tickN += 1;
+  return new Date(TICK0 + tickN * 60000).toISOString();
+}
+const FAIR_ACTOR = "service-request-manager"; // fairness.test.ts:14
 
 function methodologyOf(name: string): any {
   if (name === "scrum") return scrum();
@@ -70,6 +82,50 @@ function run(state: any, m: any, s: any): any[] {
     const r = m.ceremonies[s.name](state, s.input);
     return [r.state, violations(r.warnings)];
   }
+  if (s.op === "get") {
+    // the value at a dotted path of the state; a negative index counts from the end (the test's `lastEvent`)
+    let at: any = state;
+    for (const k of s.path.split(".")) at = at[Number(k) < 0 ? at.length + Number(k) : k];
+    if (at !== undefined && s.pick !== undefined) at = at.map((x: any) => x[s.pick]); // the field of each element
+    if (at !== undefined && s.keys === true) at = Object.keys(at);
+    return [state, at === undefined ? null : at];
+  }
+  if (s.op === "replenish") {
+    // fairness.test.ts:53-69 Board.replenish: add one card, then pull it into the commitment column
+    const item: any = { id: s.id, title: s.id, acceptance: ["ok"], classOfService: s.cos === undefined ? "standard" : s.cos };
+    if (s.priority !== undefined) item.priority = s.priority;
+    if (s.deadline !== undefined) item.deadline = s.deadline;
+    const added = addItem(state, item, FAIR_ACTOR, tick());
+    return [m.ceremonies["replenishment"](added, { by: FAIR_ACTOR, now: tick(), items: [s.id] }).state, "ok"];
+  }
+  if (s.op === "round") {
+    // fairness.test.ts:70-87 Board.round: one next(); finish what it dispatched; answer the ids that went to dev
+    const r = next(state, m, { now: tick() });
+    let st: any = r.state;
+    const dev = r.briefs.filter((b: any) => b.item.stage === "dev").map((b: any) => b.item.id);
+    const at = new Date(TICK0 + tickN * 60000).toISOString();
+    for (const b of r.briefs) {
+      const role = getItem(st, b.item.id).role;
+      const handoff: any = { item: b.item.id, role, produced: [{ kind: "test-output", ref: "ci/" + b.item.id }], notes: "ok", do_not: [], open_questions: [] };
+      if (b.item.stage !== "dev") handoff.produced = [];
+      const accounting = { item: b.item.id, role, model: "small", tokensIn: 1, tokensOut: 1, durationMs: 1, startedAt: at, endedAt: at };
+      st = complete(st, m, handoff, accounting, at).state;
+    }
+    return [st, dev];
+  }
+  if (s.op === "nextIds") {
+    // the ids next() dispatched, in the order it answered (sorted when the test compares a set); `reason`: its reason
+    const r = next(state, m, s.options);
+    if (s.reason === true) return [r.state, r.reason === undefined ? null : r.reason];
+    const ids = r.briefs.map((b: any) => b.item.id);
+    return [r.state, s.sorted === true ? ids.slice().sort() : ids];
+  }
+  if (s.op === "candidates") return [state, m.candidates(state).map((i: any) => i.id).sort()];
+  if (s.op === "invariants") return [state, synthesizeBrief(state, m, getItem(state, s.id)).invariants];
+  if (s.op === "nextDev") {
+    const r = next(state, m, s.options);
+    return [r.state, r.briefs.filter((b: any) => b.item.stage === "dev").map((b: any) => b.item.id)];
+  }
   if (s.op === "rules") return [state, violations(m.rules.flatMap((r: any) => r.check(state, s.action)))];
   if (s.op === "validate") return [state, violations(validateAction(state, m, s.action))];
   if (s.op === "validateConfig") return [state, m.validateConfig(s.config)];
@@ -86,7 +142,14 @@ function run(state: any, m: any, s: any): any[] {
 
 function scenario(sc: any): unknown {
   const m = methodologyOf(sc.methodology);
+  tickN = 0;
   const input: any = { methodology: m, config: sc.config, now: T0 };
+  if (sc.devLimit !== undefined) {
+    // fairness.test.ts:42-48: the default columns with the dev WIP limit changed, and the fairness setting if given
+    const columns = DEFAULT_COLUMNS.map((c: any) => (c.id === "dev" ? { ...c, wipLimit: sc.devLimit } : c));
+    input.config = sc.fairness ? { columns, fairness: sc.fairness } : { columns };
+    input.now = new Date(TICK0).toISOString();
+  }
   if (sc.stages !== undefined) input.stages = sc.stages;
   if (sc.roles !== undefined) input.roles = sc.roles;
   if (sc.columns !== undefined) input.stages = kanbanStages(validateKanbanConfig({ columns: sc.columns }));
@@ -113,7 +176,13 @@ function scenario(sc: any): unknown {
     }
     if (s.expectCode !== undefined) {
       const err: any = (answer as any).error;
-      answers.push({ op: s.op, answer, ok: err !== undefined && err[1] === s.expectCode });
+      const ok = err !== undefined && err[1] === s.expectCode && (s.expectRule === undefined || err[3] === s.expectRule) &&
+        (s.expectMessage === undefined || String(err[2]).includes(s.expectMessage));
+      answers.push({ op: s.op, answer, ok });
+    } else if (s.expectIncludes !== undefined) {
+      answers.push({ op: s.op, answer, ok: Array.isArray(answer) && answer.includes(s.expectIncludes) });
+    } else if (s.expectExcludes !== undefined) {
+      answers.push({ op: s.op, answer, ok: Array.isArray(answer) && !answer.includes(s.expectExcludes) });
     } else if (s.expect !== undefined) {
       answers.push({ op: s.op, answer, ok: JSON.stringify(answer) === JSON.stringify(s.expect) });
     } else answers.push({ op: s.op, answer });

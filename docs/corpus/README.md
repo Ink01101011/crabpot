@@ -197,7 +197,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
 | G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 69/69; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
-| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/10/0/0/0 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
+| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/0/0/0 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|

@@ -397,24 +397,23 @@
   },
   "meth": {
    "state": "refused",
-   "node_sha256": "cd34ab6c00dfe1c01c114747b81c96207b5895722e0446e82b44406cb3b61cfe",
+   "node_sha256": "378c5d34ef15013400360aef9bdb03d3af6322ce3099af7266134c16359ecacb",
    "scenarios": {
     "scrum": 23,
-    "kanban": 10,
+    "kanban": 26,
     "waterfall": 0,
     "investigation": 0,
     "experimentation": 0
    },
    "steps": {
-    "scrum": 162,
-    "kanban": 57,
+    "scrum": 165,
+    "kanban": 257,
     "waterfall": 0,
     "investigation": 0,
     "experimentation": 0
    },
    "golden": "equal",
    "shortfall": {
-    "kanban": 10,
     "waterfall": 20,
     "investigation": 20,
     "experimentation": 20
