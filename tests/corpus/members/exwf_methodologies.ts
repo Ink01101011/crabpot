@@ -17,7 +17,8 @@ import { next } from "./core/brief.ts";
 import { complete } from "./core/complete.ts";
 import { WorkflowError } from "./core/errors.ts";
 import { scrum } from "./methodologies/scrum/index.ts";
-import { kanban } from "./methodologies/kanban/index.ts";
+import { kanban, kanbanStages, validateKanbanConfig } from "./methodologies/kanban/index.ts";
+import { raiseBlocker } from "./core/items/blockers.ts";
 import { waterfall } from "./methodologies/waterfall/index.ts";
 import { investigation } from "./methodologies/investigation/index.ts";
 import { experimentation } from "./methodologies/experimentation/index.ts";
@@ -35,7 +36,7 @@ function methodologyOf(name: string): any {
 }
 
 function describe(e: unknown): unknown[] {
-  if (e instanceof WorkflowError) return [e.name, e.code, e.message];
+  if (e instanceof WorkflowError) return [e.name, e.code, e.message, (e as any).rule === undefined ? null : (e as any).rule];
   if (e instanceof Error) return [e.name, null, e.message];
   return ["non-error", null, String(e)];
 }
@@ -59,6 +60,7 @@ function run(state: any, m: any, s: any): any[] {
   if (s.op === "edit") return [editItem(state, s.id, s.patch, s.by, now), "ok"];
   if (s.op === "move") return [moveItem(state, s.id, s.to, s.by, now), "ok"];
   if (s.op === "set") return [setPath(state, s.path.split("."), s.value), "ok"];
+  if (s.op === "raiseBlocker") return [raiseBlocker(state, s.item, s.reason, s.owner, s.by, now), "ok"];
   if (s.op === "config") return [{ ...state, config: { ...state.config, ...s.patch } }, "ok"];
   if (s.op === "changeConfig") {
     const r = changeConfig(state, m, s.patch, s.by, now);
@@ -73,7 +75,7 @@ function run(state: any, m: any, s: any): any[] {
   if (s.op === "validateConfig") return [state, m.validateConfig(s.config)];
   if (s.op === "next") {
     const r = next(state, m, s.options);
-    return [r.state, r.briefs.map((b: any) => b.item)];
+    return [r.state, { dispatched: r.briefs.map((b: any) => b.item), reason: r.reason === undefined ? null : r.reason }];
   }
   if (s.op === "complete") {
     const r = complete(state, m, s.handoff, s.accounting, now);
@@ -84,7 +86,21 @@ function run(state: any, m: any, s: any): any[] {
 
 function scenario(sc: any): unknown {
   const m = methodologyOf(sc.methodology);
-  let state: any = init({ methodology: m, config: sc.config, now: T0 }).state;
+  const input: any = { methodology: m, config: sc.config, now: T0 };
+  if (sc.stages !== undefined) input.stages = sc.stages;
+  if (sc.roles !== undefined) input.roles = sc.roles;
+  if (sc.columns !== undefined) input.stages = kanbanStages(validateKanbanConfig({ columns: sc.columns }));
+  let state: any;
+  try {
+    state = init(input).state;
+  } catch (e) {
+    // an init that throws is an answer too (`expectInit`: the code, and optionally the rule and a message fragment)
+    const err: any = describe(e);
+    const want: any = sc.expectInit;
+    const ok = want !== undefined && err[1] === want.code && (want.rule === undefined || err[3] === want.rule) &&
+      (want.message === undefined || String(err[2]).includes(want.message));
+    return { init: { error: err }, initOk: ok, steps: [], state: null };
+  }
   const answers: unknown[] = [];
   for (const s of sc.steps) {
     let answer: unknown;

@@ -8,6 +8,13 @@ const T0 = "2026-10-19T00:00:00.000Z";
 const T1 = "2026-10-19T01:00:00.000Z";
 
 // ---------------------------------------------------------------------------------------------------- scrum
+const SCRUM_IDX = "src/methodologies/scrum/index.test.ts";
+// index.test.ts:9-13
+const SC_IDX_CFG = {
+  sprintBudget: { tokens: 1000 },
+  productGoal: "ship v1",
+  definitionOfDone: [{ kind: "evidence", evidenceKind: "test-output" }],
+};
 const SCRUM_RULES = "src/methodologies/scrum/rules.test.ts";
 const SC_CFG = { sprintBudget: { tokens: 1000 }, productGoal: "ship", definitionOfDone: [] }; // rules.test.ts:12
 // rules.test.ts:20-35 withBacklog()
@@ -20,6 +27,37 @@ const SC_PLANNED = [
   ...SC_BACKLOG,
   { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
 ];
+
+// ceremonies.test.ts:16-75
+const SCRUM_CER = "src/methodologies/scrum/ceremonies.test.ts";
+const SC_CER_CFG = {
+  sprintBudget: { tokens: 1000 },
+  productGoal: "ship v1",
+  definitionOfDone: [{ kind: "evidence", evidenceKind: "test-output" }],
+};
+const SC_CER_BACKLOG = [
+  { op: "add", item: { id: "A", title: "a", weight: 1, priority: 3, acceptance: ["ok"] }, by: "product-owner" },
+  { op: "add", item: { id: "B", title: "b", weight: 2, priority: 2, acceptance: ["ok"] }, by: "product-owner" },
+  { op: "add", item: { id: "C", title: "c", weight: 5, priority: 1, acceptance: ["ok"] }, by: "product-owner" },
+];
+const scHandoff = (item: string) => ({
+  item,
+  role: "developer",
+  produced: [{ kind: "test-output", ref: "ci" }],
+  notes: "",
+  do_not: [],
+  open_questions: [],
+});
+const scAccounting = (item: string, tokens: number) => ({
+  item,
+  role: "developer",
+  model: "haiku",
+  tokensIn: tokens / 2,
+  tokensOut: tokens / 2,
+  durationMs: 10,
+  startedAt: T0,
+  endedAt: T0,
+});
 const planAction = (payload: unknown) => ({ type: "ceremony.plan", by: "scrum-master", payload });
 const commitAction = (by: string, goalImpact: string) => ({
   type: "ceremony.commit",
@@ -227,6 +265,485 @@ export const SCRUM_SCENARIOS = [
       },
     ],
   },
+  // ---- ceremonies.test.ts
+  {
+    id: "scrum.ceremonies.refine-edits-and-splits",
+    src: SCRUM_CER + ":77-106",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      {
+        op: "ceremony",
+        name: "refine",
+        input: {
+          by: "developer",
+          now: T0,
+          items: [{ id: "A", patch: { acceptance: ["ok", "fast"] } }],
+          split: [
+            {
+              from: "C",
+              into: [
+                { id: "C1", title: "c1", weight: 2, acceptance: ["ok"] },
+                { id: "C2", title: "c2", weight: 3, acceptance: ["ok"] },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.refine-needs-capability",
+    src: SCRUM_CER + ":97-105",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      {
+        op: "ceremony",
+        name: "refine",
+        input: { by: "scrum-master", now: T0, items: [{ id: "A", patch: { weight: 2 } }] },
+        expectCode: "missing-capability",
+      },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.plan-auto-fills-the-budget",
+    src: SCRUM_CER + ":108-149",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      // :111-130 a done item Z with 100 tokens of accounting seeds 100 tokens per weight
+      {
+        op: "set",
+        path: "items.Z",
+        value: {
+          id: "Z", type: "task", title: "z", dependsOn: [], weight: 1, stage: "done", status: "done",
+          acceptance: [], evidence: [], blockers: [], transitions: [],
+        },
+      },
+      {
+        op: "set",
+        path: "accounting",
+        value: [
+          { item: "Z", role: "developer", model: "haiku", tokensIn: 50, tokensOut: 50, durationMs: 10, startedAt: T0, endedAt: T0 },
+        ],
+      },
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "finish A and B", items: "auto" } },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.plan-auto-tight-budget",
+    src: SCRUM_CER + ":144-148",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      {
+        op: "set",
+        path: "items.Z",
+        value: {
+          id: "Z", type: "task", title: "z", dependsOn: [], weight: 1, stage: "done", status: "done",
+          acceptance: [], evidence: [], blockers: [], transitions: [],
+        },
+      },
+      {
+        op: "set",
+        path: "accounting",
+        value: [
+          { item: "Z", role: "developer", model: "haiku", tokensIn: 50, tokensOut: 50, durationMs: 10, startedAt: T0, endedAt: T0 },
+        ],
+      },
+      { op: "set", path: "config", value: { ...SC_CER_CFG, sprintBudget: { tokens: 350 } } },
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: "auto" } },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.plan-validates",
+    src: SCRUM_CER + ":151-166",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      {
+        op: "ceremony",
+        name: "plan",
+        input: { by: "scrum-master", now: T0, goal: "", items: ["A"] },
+        expectCode: "invalid-input",
+      },
+      {
+        op: "ceremony",
+        name: "plan",
+        input: { by: "developer", now: T0, goal: "g", items: ["A"] },
+        expectCode: "missing-capability",
+      },
+      { op: "add", item: { id: "D", title: "d", acceptance: ["ok"] }, by: "product-owner" },
+      {
+        op: "ceremony",
+        name: "plan",
+        input: { by: "scrum-master", now: T0, goal: "g", items: ["D"] },
+        expectCode: "policy-unmet",
+      },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.review-needs-an-approver",
+    src: SCRUM_CER + ":199-219",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
+      { op: "next", options: { now: T0, fallbackTokensPerWeight: 10 } },
+      { op: "complete", handoff: scHandoff("A"), accounting: scAccounting("A", 50) },
+      { op: "next", options: { now: T0, fallbackTokensPerWeight: 10 } },
+      {
+        op: "ceremony",
+        name: "review",
+        input: { by: "scrum-master", now: T1, accepted: true, goalMet: true },
+        expectCode: "gate-unmet",
+      },
+      {
+        op: "ceremony",
+        name: "review",
+        input: {
+          by: "human",
+          now: T1,
+          accepted: true,
+          goalMet: true,
+          feedback: [{ id: "F1", title: "stakeholder ask", weight: 1, acceptance: ["ok"] }],
+        },
+      },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.retro-lessons-and-dod",
+    src: SCRUM_CER + ":221-305",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
+      { op: "ceremony", name: "retro", input: { by: "scrum-master", now: T1, lessons: [] }, expectCode: "invalid-input" },
+      { op: "ceremony", name: "cancel", input: { by: "product-owner", now: T1, reason: "goal obsolete" } },
+      {
+        op: "set",
+        path: "lessons",
+        value: [
+          { id: "L1", at: T0, text: "spec never named the DB", scope: "spec", status: "raised", from: "developer", item: "A" },
+          { id: "L2", at: T0, text: "flaky network in CI", scope: "review", status: "raised", from: "developer", item: "A" },
+        ],
+      },
+      {
+        op: "ceremony",
+        name: "cancel",
+        input: { by: "scrum-master", now: T1, reason: "x" },
+        expectCode: "missing-capability",
+      },
+      {
+        op: "ceremony",
+        name: "retro",
+        input: { by: "scrum-master", now: T1, lessons: [], adopt: [{ id: "L9" }] },
+        expectCode: "invalid-input",
+      },
+      {
+        op: "ceremony",
+        name: "retro",
+        input: {
+          by: "scrum-master",
+          now: T1,
+          lessons: [
+            { text: "estimate smaller", scope: "memory" },
+            {
+              text: "reviews must cover error paths",
+              scope: "review",
+              suggestedChange: {
+                kind: "dod",
+                policy: { kind: "custom", id: "error-paths", description: "error paths reviewed" },
+              },
+            },
+          ],
+          adopt: [{ id: "L1", suggestedChange: { kind: "agreement", text: "name the DB in every acceptance criterion" } }],
+          dismiss: ["L2"],
+          dodChanges: [{ kind: "evidence", evidenceKind: "test-output" }, { kind: "no-open-blockers" }],
+        },
+      },
+      { op: "ceremony", name: "retro", input: { by: "scrum-master", now: T1, lessons: [] }, expectCode: "invalid-input" },
+      { op: "ceremony", name: "cancel", input: { by: "product-owner", now: T1, reason: "x" }, expectCode: "invalid-input" },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.commit-and-uncommit",
+    src: SCRUM_CER + ":307-321",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
+      { op: "ceremony", name: "commit", input: { by: "product-owner", now: T1, items: ["B"], goalImpact: "none" } },
+      { op: "ceremony", name: "uncommit", input: { by: "product-owner", now: T1, items: ["B"], reason: "too big" } },
+      {
+        op: "ceremony",
+        name: "uncommit",
+        input: { by: "developer", now: T1, items: ["A"], reason: "x" },
+        expectCode: "missing-capability",
+      },
+    ],
+  },
+  {
+    id: "scrum.ceremonies.commit-and-uncommit-reject",
+    src: SCRUM_CER + ":323-346",
+    methodology: "scrum",
+    config: SC_CER_CFG,
+    steps: [
+      ...SC_CER_BACKLOG,
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
+      {
+        op: "ceremony",
+        name: "commit",
+        input: { by: "product-owner", now: T1, items: ["A"], goalImpact: "none" },
+        expectCode: "invalid-input",
+      },
+      {
+        op: "ceremony",
+        name: "commit",
+        input: { by: "product-owner", now: T1, items: ["B", "B"], goalImpact: "none" },
+        expectCode: "invalid-input",
+      },
+      { op: "set", path: "items.B.status", value: "in_progress" },
+      {
+        op: "ceremony",
+        name: "commit",
+        input: { by: "product-owner", now: T1, items: ["B"], goalImpact: "none" },
+        expectCode: "invalid-input",
+      },
+      { op: "set", path: "items.A.status", value: "done" },
+      {
+        op: "ceremony",
+        name: "uncommit",
+        input: { by: "product-owner", now: T1, items: ["A"], reason: "x" },
+        expectCode: "invalid-input",
+      },
+    ],
+  },
+  // ---- index.test.ts
+  {
+    id: "scrum.index.config-validation",
+    src: SCRUM_IDX + ":19-62",
+    methodology: "scrum",
+    config: SC_IDX_CFG,
+    steps: [
+      { op: "validateConfig", config: SC_IDX_CFG },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, sprintBudget: {} }, expectCode: "config-invalid" },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, productGoal: "" } },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, allowMidSprintAdd: "yes" } },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, autoClose: false, estimateMode: "per-call", fallbackTokensPerWeight: 500 } },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, autoClose: "yes" }, expectCode: "config-invalid" },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, estimateMode: "per-token" }, expectCode: "config-invalid" },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, fallbackTokensPerWeight: 0 }, expectCode: "config-invalid" },
+      { op: "validateConfig", config: { ...SC_IDX_CFG, fallbackTokensPerWeight: "20000" }, expectCode: "config-invalid" },
+    ],
+  },
+  {
+    id: "scrum.index.init-five-stages-three-roles",
+    src: SCRUM_IDX + ":64-74",
+    methodology: "scrum",
+    config: SC_IDX_CFG,
+    steps: [],
+  },
+  {
+    id: "scrum.index.candidates-and-invariants",
+    src: SCRUM_IDX + ":76-105",
+    methodology: "scrum",
+    config: SC_IDX_CFG,
+    steps: [
+      { op: "add", item: { id: "A", title: "a", weight: 1 }, by: "product-owner" },
+      { op: "add", item: { id: "B", title: "b", weight: 1 }, by: "product-owner" },
+      {
+        op: "set",
+        path: "iterations",
+        value: [
+          {
+            id: "S1", goal: "g", budget: { tokens: 1000 }, spent: { tokens: 0, turns: 0, wallclockMs: 0 },
+            startedAt: T0, committed: ["A"], carryover: [],
+          },
+        ],
+      },
+      { op: "set", path: "items.A.stage", value: "sprint" },
+      { op: "set", path: "items.A.iteration", value: "S1" },
+      { op: "next", options: { now: T0, fallbackTokensPerWeight: 10 } },
+    ],
+  },
+  {
+    id: "scrum.index.closes-the-sprint-when-the-budget-is-exhausted",
+    src: SCRUM_IDX + ":107-164",
+    methodology: "scrum",
+    config: { ...SC_IDX_CFG, sprintBudget: { tokens: 100 } },
+    steps: [
+      { op: "add", item: { id: "A", title: "a", weight: 1, priority: 2 }, by: "product-owner" },
+      { op: "add", item: { id: "B", title: "b", weight: 1 }, by: "product-owner" },
+      {
+        op: "set",
+        path: "iterations",
+        value: [
+          {
+            id: "S1", goal: "g", budget: { tokens: 100 }, spent: { tokens: 0, turns: 0, wallclockMs: 0 },
+            startedAt: T0, committed: ["A", "B"], carryover: [],
+          },
+        ],
+      },
+      { op: "set", path: "items.A.stage", value: "sprint" },
+      { op: "set", path: "items.A.iteration", value: "S1" },
+      { op: "set", path: "items.B.stage", value: "sprint" },
+      { op: "set", path: "items.B.iteration", value: "S1" },
+      { op: "next", options: { now: T0, fallbackTokensPerWeight: 10, max: 1 } },
+      {
+        op: "complete",
+        handoff: { item: "A", role: "developer", produced: [{ kind: "code", ref: "a.ts" }], notes: "", do_not: [], open_questions: [] },
+        accounting: { item: "A", role: "developer", model: "haiku", tokensIn: 80, tokensOut: 40, durationMs: 1, startedAt: T0, endedAt: T0 },
+      },
+    ],
+  },
+  {
+    id: "scrum.index.autoclose-false-keeps-the-sprint-closing",
+    src: SCRUM_IDX + ":346-375",
+    methodology: "scrum",
+    config: { ...SC_IDX_CFG, sprintBudget: { turns: 1 }, autoClose: false },
+    steps: [
+      { op: "add", item: { id: "A", title: "a", weight: 1, acceptance: ["ok"] }, by: "product-owner" },
+      { op: "ceremony", name: "plan", input: { by: "scrum-master", now: T0, goal: "g", items: ["A"] } },
+      { op: "next", options: { now: T0 } },
+      { op: "complete", handoff: scHandoff("A"), accounting: scAccounting("A", 10) },
+      { op: "next", options: { now: T0 }, expect: { dispatched: [], reason: "budget-exhausted" } },
+      { op: "ceremony", name: "review", input: { by: "human", now: T0, accepted: true } },
+    ],
+  },
 ];
 
-export const SCENARIOS = [...SCRUM_SCENARIOS];
+// ---- kanban: rules.test.ts (src/methodologies/kanban/rules.test.ts at 96f2ac0)
+const KANBAN_RULES = "src/methodologies/kanban/rules.test.ts";
+const KP = [{ kind: "acceptance-written" }]; // :19
+// :21-40 withOptions()
+const KB_OPTIONS = [
+  { op: "add", item: { id: "O1", title: "o1", acceptance: ["ok"] }, by: "human" },
+  { op: "add", item: { id: "Q1", title: "q1", acceptance: ["ok"] }, by: "human" },
+  { op: "add", item: { id: "Q2", title: "q2", acceptance: ["ok"] }, by: "human" },
+  { op: "add", item: { id: "Q3", title: "q3", acceptance: ["ok"] }, by: "human" },
+  { op: "add", item: { id: "F", title: "f", acceptance: ["ok"], classOfService: "fixed-date" }, by: "human" },
+  { op: "add", item: { id: "E2", title: "e2", acceptance: ["ok"], classOfService: "expedite" }, by: "human" },
+];
+const kbBad = (id: string, lines: string, columns: unknown[], rule: string, message: string) => ({
+  id: "kanban.rules." + id,
+  src: KANBAN_RULES + ":" + lines,
+  methodology: "kanban",
+  config: {},
+  columns,
+  expectInit: { code: "rule-violation", rule, message },
+  steps: [],
+});
+const kbReplenish = (items: string[], column?: string) => ({
+  op: "rules",
+  action: { type: "ceremony.replenishment", by: "human", payload: column ? { items, column } : { items } },
+});
+const KB_REPLENISH_BOARD = [
+  ...KB_OPTIONS,
+  { op: "add", item: { id: "E1", title: "e1", acceptance: ["ok"], classOfService: "expedite" }, by: "human" },
+  { op: "move", id: "E1", to: { stage: "ready", status: "todo" }, by: "human" },
+  { op: "add", item: { id: "D", title: "d", acceptance: ["ok"] }, by: "human" },
+  { op: "move", id: "D", to: { stage: "dev", status: "todo" }, by: "human" },
+];
+export const KANBAN_SCENARIOS = [
+  kbBad("init-column-without-policy", "52-61", [
+    { id: "options", policies: [] },
+    { id: "ready", policies: KP, commitmentPoint: true },
+    { id: "done", policies: [], deliveryPoint: true },
+  ], "policy-explicit", 'column "options" has no explicit policy'),
+  kbBad("init-two-commitment-points", "62-71", [
+    { id: "options", policies: KP },
+    { id: "ready", policies: KP, commitmentPoint: true },
+    { id: "dev", policies: KP, commitmentPoint: true },
+    { id: "done", policies: [], deliveryPoint: true },
+  ], "commitment-point-once", "2 columns are marked commitmentPoint"),
+  kbBad("init-delivery-point-not-last", "72-81", [
+    { id: "options", policies: KP },
+    { id: "ready", policies: KP, commitmentPoint: true },
+    { id: "done", policies: [], deliveryPoint: true },
+    { id: "after", policies: KP },
+  ], "commitment-point-once", "not the last column"),
+  kbBad("init-commitment-point-first", "82-90", [
+    { id: "options", policies: KP, commitmentPoint: true },
+    { id: "dev", policies: KP },
+    { id: "done", policies: [], deliveryPoint: true },
+  ], "commitment-point-once", "is the first column"),
+  kbBad("init-no-commitment-point", "91-99", [
+    { id: "options", policies: KP },
+    { id: "ready", policies: KP },
+    { id: "done", policies: [], deliveryPoint: true },
+  ], "commitment-point-once", "0 columns are marked commitmentPoint"),
+  {
+    id: "kanban.rules.init-rules-pass-on-the-default-board",
+    src: KANBAN_RULES + ":100",
+    methodology: "kanban",
+    config: {},
+    steps: [...KB_OPTIONS, { op: "rules", action: { type: "init", by: "system" }, expect: [] }],
+  },
+  {
+    id: "kanban.rules.replenishment-pull-and-wip",
+    src: KANBAN_RULES + ":103-127",
+    methodology: "kanban",
+    config: {},
+    steps: [
+      ...KB_REPLENISH_BOARD,
+      { ...kbReplenish(["O1"]), expect: [] },
+      { ...kbReplenish(["F"]), expect: ["error:fixed-date-needs-deadline"] },
+      { ...kbReplenish(["E2"]), expect: ["error:one-expedite"] },
+      { ...kbReplenish(["D"]), expect: ["error:pull-not-push"] },
+      { ...kbReplenish(["O1"], "dev"), expect: ["error:pull-not-push"] },
+      { ...kbReplenish(["O1", "Q1", "Q2"]), expect: [] },
+      { ...kbReplenish(["O1", "Q1", "Q2", "Q3"]), expect: ["error:wip-respected"] },
+      { ...kbReplenish(["Q1", "Q2", "Q3", "E2"]), expect: ["error:one-expedite"] },
+    ],
+  },
+  {
+    id: "kanban.rules.replenishment-wider-expedite-limit",
+    src: KANBAN_RULES + ":136-140",
+    methodology: "kanban",
+    config: { maxExpedite: 2 }, // the test spreads validateKanbanConfig(s.config) with maxExpedite 2
+    steps: [...KB_REPLENISH_BOARD, { ...kbReplenish(["E2"]), expect: [] }],
+  },
+  {
+    id: "kanban.rules.service-delivery-review",
+    src: KANBAN_RULES + ":143-152",
+    methodology: "kanban",
+    config: {},
+    steps: [
+      ...KB_OPTIONS,
+      { op: "add", item: { id: "D", title: "d", acceptance: ["ok"] }, by: "human" },
+      { op: "move", id: "D", to: { stage: "dev", status: "in_progress" }, by: "human" },
+      { op: "rules", action: { type: "ceremony.service-delivery-review", by: "human", payload: { policies: { dev: [] } } }, expect: ["error:policy-explicit"] },
+      { op: "rules", action: { type: "ceremony.service-delivery-review", by: "human", payload: { wip: { dev: 0 } } }, expect: ["warning:wip-respected"] },
+      { op: "rules", action: { type: "ceremony.service-delivery-review", by: "human", payload: { wip: { dev: 1, ready: null }, policies: { done: [] } } }, expect: [] },
+    ],
+  },
+  {
+    id: "kanban.rules.blocker-has-owner",
+    src: KANBAN_RULES + ":154-169",
+    methodology: "kanban",
+    config: {},
+    steps: [
+      ...KB_OPTIONS,
+      { op: "raiseBlocker", item: "O1", reason: "stuck", owner: "", by: "human" },
+      { op: "rules", action: { type: "ceremony.risk-review", by: "human" }, expect: ["warning:blocker-has-owner"] },
+      {
+        op: "rules",
+        action: { type: "ceremony.operations-review", by: "human", payload: { assign: [{ item: "O1", blocker: "O1-b1", owner: " " }] } },
+        expect: ["error:blocker-has-owner", "warning:blocker-has-owner"],
+      },
+      { op: "rules", action: { type: "item.add", by: "human" }, expect: [] },
+    ],
+  },
+];
+
+export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS];

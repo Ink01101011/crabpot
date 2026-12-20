@@ -189,6 +189,8 @@ def row_meth(args, spec, crabpot, work, clones, from_github, python, compiled, p
             errors.append(line["scenario"])
             continue
         steps[name] += len(line["result"]["steps"])
+        if line["result"].get("initOk") is False:
+            defects.append(f"{line['scenario']} init: {json.dumps(line['result']['init'])[:160]}")
         for number, step in enumerate(line["result"]["steps"], 1):
             if step.get("ok") is False:
                 defects.append(f"{line['scenario']} step {number} ({step['op']}): {json.dumps(step['answer'])[:160]}")
