@@ -357,16 +357,16 @@ fn g2_refusals() {
 
 #[test]
 fn g3_refusals() {
-    // J89-2: a module-level `let` needs an initializer, and only a module function may assign it
-    // (a closure would need `global` inside a nested def).
-    assert_refused(
+    // J89-2 refused a module-level `let` without an initializer and a closure's write to one;
+    // J105-MS1 compiles both (`let n;` is undefined; the closure's `def` declares it `global`).
+    for source in [
         "export let n: number;\nexport function f(): number {\n  return 1;\n}\n",
-        "t.ts:1:12: unsupported module-level let without initializer: n: number",
-    );
-    assert_refused(
         "export let n = 0;\nexport function f(): void {\n  const g = (): void => {\n    n = 1;\n  };\n  g();\n}\n",
-        "t.ts:4:5: unsupported assignment to a module-level name: n",
-    );
+    ] {
+        if let Err(lines) = crabpot::compile(source, "t.ts", &crabpot::Options::default()) {
+            panic!("refused: {lines:?}");
+        }
+    }
     // `x++` as a loop update is lowered for a local name only.
     assert_refused(
         "export function f(g: () => { n: number }): void {\n  for (; g().n < 3; g().n++) {}\n}\n",

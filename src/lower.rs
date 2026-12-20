@@ -1036,6 +1036,8 @@ pub struct Lowerer<'s> {
     /// J86: index into `scopes` where each enclosing `def` starts, innermost last, with the names
     /// it must declare `nonlocal`.
     defs: Vec<(usize, BTreeSet<String>)>,
+    /// J105-MS1: per nested `def` in `defs`, the module `let`s/`var`s it assigns (`global`).
+    def_globals: Vec<BTreeSet<String>>,
     /// J86: what an unlabelled `break` would leave, innermost last.
     breaks: Vec<BreakTarget>,
     /// J87: this round's assumptions (`types::Assume`), and what this round observed.
@@ -1057,6 +1059,14 @@ pub struct Lowerer<'s> {
     entries_aliases: HashSet<String>,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
     module_lets: HashSet<String>,
+    /// J105-MS1: the item `program` is lowering (its index among the module's items).
+    cur_item: usize,
+    /// J105-MS1: each module-level `let` binding: (source name, its item, the index of the line
+    /// that binds it in that item, its span), for `tdz_names`.
+    module_decls: Vec<(String, usize, usize, Span)>,
+    /// J105-MS1: the module-level `var` names, in the order they are first declared (each is
+    /// bound to `undefined` before any statement of the module runs, as JS hoists it).
+    module_vars: Vec<String>,
     /// J89-2: per function being lowered, the module `let`s it assigns (`global` declarations).
     global_writes: Vec<BTreeSet<String>>,
     /// J105-MA3: every module-level `let` a function of this module assigns (`global_writes`).
@@ -1563,6 +1573,7 @@ impl<'s> Lowerer<'s> {
             before_super: false,
             super_base: None,
             defs: Vec::new(),
+            def_globals: Vec::new(),
             breaks: Vec::new(),
             assume,
             observed: Observed::default(),
@@ -1574,6 +1585,9 @@ impl<'s> Lowerer<'s> {
             fn_objects: HashMap::new(),
             entries_aliases: HashSet::new(),
             module_lets: HashSet::new(),
+            module_vars: Vec::new(),
+            cur_item: 0,
+            module_decls: Vec::new(),
             global_writes: Vec::new(),
             let_writes: BTreeSet::new(),
             let_imports: Vec::new(),
@@ -2766,6 +2780,7 @@ impl<'s> Lowerer<'s> {
         self.comments = program.comments.iter().map(|c| c.span).collect();
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
+        let lexical = lexical_names(program);
         for stmt in &program.body {
             let decl = match stmt {
                 Statement::ExportDeclaration(e) => Some(&e.declaration),
@@ -2866,12 +2881,34 @@ impl<'s> Lowerer<'s> {
                 Declaration::VariableDeclaration(v) => {
                     for d in &v.declarations {
                         if let BindingPattern::BindingIdentifier(id) = &d.id {
+                            // J105-MS1: a `var` declared again binds the same module name.
+                            if v.kind == VariableDeclarationKind::Var
+                                && self.module_vars.contains(&id.name.to_string())
+                            {
+                                continue;
+                            }
                             self.declare_global(id.name.as_str(), exported, id.span);
                             // J105-MA1: the `const` `export default` exports is public.
                             let public = exported
                                 || listed.contains(id.name.as_str())
                                 || self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
+                            if v.kind == VariableDeclarationKind::Var {
+                                // A module's function, class, `let` or `const` of the same name
+                                // is a SyntaxError in an ES module (Node refuses to load it).
+                                if lexical.contains(id.name.as_str()) {
+                                    self.refuse(id.span, "var that redeclares a module-level name");
+                                }
+                                self.module_vars.push(id.name.to_string());
+                            }
                             match &d.init {
+                                // J105-MS1: a `let` or `var` bound to an arrow is a module
+                                // binding like any other (a function may assign it); its value
+                                // is the arrow, called as a value.
+                                Some(Expression::ArrowFunctionExpression(_))
+                                    if v.kind != VariableDeclarationKind::Const =>
+                                {
+                                    self.module_lets.insert(id.name.to_string());
+                                }
                                 Some(Expression::ArrowFunctionExpression(a)) => {
                                     self.add_sig(id.name.as_str(), public, &a.params);
                                     if v.kind == VariableDeclarationKind::Const
@@ -2881,7 +2918,7 @@ impl<'s> Lowerer<'s> {
                                     }
                                 }
                                 init => {
-                                    if v.kind == VariableDeclarationKind::Let {
+                                    if v.kind != VariableDeclarationKind::Const {
                                         self.module_lets.insert(id.name.to_string());
                                     }
                                     if v.kind == VariableDeclarationKind::Const {
@@ -2936,13 +2973,31 @@ impl<'s> Lowerer<'s> {
         let mut fn_items: Vec<bool> = Vec::new();
         for stmt in &program.body {
             let mut out = Vec::new();
+            self.cur_item = items.len();
             self.top_level(stmt, &mut out);
             if !out.is_empty() {
                 items.push(out);
                 fn_items.push(is_function_declaration(stmt));
             }
         }
-        let items = hoist_function_items(items, &fn_items);
+        let tdz = self.tdz_names(&items, &fn_items);
+        let mut items = hoist_function_items(items, &fn_items);
+        if !tdz.is_empty() {
+            let pairs: Vec<String> = tdz
+                .iter()
+                .map(|(py, src)| format!("{}: {}", py_str(py), py_str(src)))
+                .collect();
+            items.insert(0, vec![format!("_JS_TDZ_NAMES = {{{}}}", pairs.join(", "))]);
+        }
+        // J105-MS1: every module `var` is `undefined` from the module's start (JS hoists it).
+        if !self.module_vars.is_empty() {
+            let hoisted: Vec<String> = self
+                .module_vars
+                .iter()
+                .map(|name| format!("{} = _JS_UNDEFINED", self.globals[name]))
+                .collect();
+            items.insert(0, hoisted);
+        }
         // J105-MA1 (C02): the declaration or expression `export default` exports, under the
         // name `esm::desugar` gave it.
         if let Some(name) = self.ctx.esm.default_name.clone()
@@ -2995,6 +3050,81 @@ impl<'s> Lowerer<'s> {
             let construct = format!("module-level use of {py}, imported in an import cycle");
             self.refuse(span, construct);
         }
+    }
+
+    /// J105-MS1: a module-level `let` bound by line `line` of the current item.
+    fn note_decl(&mut self, name: &str, line: usize, span: Span) {
+        self.module_decls
+            .push((name.to_string(), self.cur_item, line, span));
+    }
+
+    /// J105-MS1: the module-level `let` bindings that module-time code may reach before
+    /// their declaration runs (in their temporal dead zone): what an item standing before the
+    /// declaration (or the declaration's own initializer) may read at module time, through every
+    /// function it calls (`module_needs`, as J105-MA2 hoists by). A read of one there raises
+    /// Python's `NameError` (the name is unbound), which `_js_catch` turns into Node's
+    /// `ReferenceError` by the module's `_JS_TDZ_NAMES` table. A write there would bind it
+    /// silently (JS throws): a binding some reachable function assigns (`global`) is refused.
+    fn tdz_names(&mut self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
+        if self.module_decls.is_empty() {
+            return Vec::new();
+        }
+        let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+        let mut bodies: HashMap<&str, &str> = HashMap::new();
+        for part in &parts {
+            for (name, body) in &part.bodies {
+                bodies.entry(name.as_str()).or_insert(body.as_str());
+            }
+        }
+        let writes = |body: &str, py: &str| {
+            body.lines().any(|l| {
+                l.trim_start()
+                    .strip_prefix("global ")
+                    .is_some_and(|names| names.split(", ").any(|n| n == py))
+            })
+        };
+        let mut needs: Vec<Option<BTreeSet<String>>> = vec![None; items.len()];
+        let mut out = Vec::new();
+        let decls = std::mem::take(&mut self.module_decls);
+        for (src, at, line, span) in &decls {
+            let py = self.globals[src.as_str()].clone();
+            let mut reached: BTreeSet<String> = BTreeSet::new();
+            for k in 0..*at {
+                let own = if fn_items[k] {
+                    item_binds(&items[k])
+                } else {
+                    Vec::new()
+                };
+                let n = needs[k].get_or_insert_with(|| module_needs(&parts[k], &bodies, &own));
+                reached.extend(n.iter().cloned());
+            }
+            // Its own item, up to the line that binds it, that line read from its value on.
+            let mut head: Vec<String> = items[*at][..*line].to_vec();
+            let bind = &items[*at][*line];
+            head.push(
+                bind.strip_prefix(&format!("{py} = "))
+                    .unwrap_or(bind)
+                    .to_string(),
+            );
+            reached.extend(module_needs(&item_parts(&head), &bodies, &[]));
+            if !reached.contains(&py) {
+                continue;
+            }
+            let written = parts.iter().any(|p| writes(&p.now, &py))
+                || reached
+                    .iter()
+                    .filter_map(|n| bodies.get(n.as_str()))
+                    .any(|b| writes(b, &py));
+            if written {
+                let construct = format!(
+                    "module-level binding {src} that a function may assign before its declaration runs"
+                );
+                self.refuse(*span, construct);
+            }
+            out.push((py, src.clone()));
+        }
+        self.module_decls = decls;
+        out
     }
 
     fn declare_global(&mut self, name: &str, exported: bool, span: Span) {
@@ -3087,7 +3217,16 @@ impl<'s> Lowerer<'s> {
                 // J89-2: a module-level `let` is a Python module global. Every function reads it
                 // at call time (as JS reads the live binding); a function that assigns it declares
                 // it `global` (`local_target`). It holds no facts: anything may be assigned to it.
-                if v.kind == VariableDeclarationKind::Let {
+                // J105-MS1: `let x;` binds `undefined` where it stands; a `var` was bound to
+                // `undefined` before the module's first statement (`module_vars`), so `var x;`
+                // emits nothing and `var x = v` is an assignment. A `let` or `var` bound to an
+                // arrow holds the arrow as a value (a module function may assign another).
+                if v.kind != VariableDeclarationKind::Const {
+                    let var = v.kind == VariableDeclarationKind::Var;
+                    if !var && v.kind != VariableDeclarationKind::Let {
+                        self.refuse(v.span, "module-level using declaration");
+                        return;
+                    }
                     for d in &v.declarations {
                         let BindingPattern::BindingIdentifier(id) = &d.id else {
                             self.refuse(d.span, "destructuring declaration");
@@ -3095,21 +3234,19 @@ impl<'s> Lowerer<'s> {
                         };
                         let name = self.globals[id.name.as_str()].clone();
                         let Some(init) = &d.init else {
-                            self.refuse(d.span, "module-level let without initializer");
+                            if !var {
+                                self.note_decl(id.name.as_str(), out.len(), d.span);
+                                out.push(format!("{name} = _JS_UNDEFINED"));
+                            }
                             continue;
                         };
-                        if matches!(init, Expression::ArrowFunctionExpression(_)) {
-                            self.refuse(d.span, "module-level let bound to a function");
-                            continue;
-                        }
                         let value = self.module_init_expr(init, out);
                         self.module_eval_use(&value.code, d.span);
+                        if !var {
+                            self.note_decl(id.name.as_str(), out.len(), d.span);
+                        }
                         out.push(format!("{name} = {}", value.code));
                     }
-                    return;
-                }
-                if v.kind != VariableDeclarationKind::Const {
-                    self.refuse(v.span, "module-level let/var");
                     return;
                 }
                 for d in &v.declarations {
@@ -14585,6 +14722,7 @@ impl<'s> Lowerer<'s> {
         }
         self.bind_params(a.params, &[]);
         self.defs.push((self.scopes.len() - 1, BTreeSet::new()));
+        self.def_globals.push(BTreeSet::new());
         let saved_breaks = std::mem::take(&mut self.breaks);
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let mut body_out = Vec::new();
@@ -14622,6 +14760,7 @@ impl<'s> Lowerer<'s> {
         self.breaks = saved_breaks;
         self.in_generator = saved_generator;
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
+        let globals = self.def_globals.pop().expect("pushed with defs");
         self.rets.pop();
         self.pop_scope();
         self.loops = saved_loops;
@@ -14659,6 +14798,10 @@ impl<'s> Lowerer<'s> {
         if !nonlocals.is_empty() {
             let names: Vec<String> = nonlocals.iter().map(|n| self.local_py(n)).collect();
             out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
+        }
+        if !globals.is_empty() {
+            let names: Vec<String> = globals.iter().map(|n| self.globals[n].clone()).collect();
+            out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
         out.extend(body_out);
         returns.filter(|f| !f.top)
@@ -14725,13 +14868,16 @@ impl<'s> Lowerer<'s> {
     fn local_target(&mut self, name: &str, span: Span) -> Py {
         let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
-            // there. From a nested function it is refused (it would need `global` in a closure,
-            // which is not worth a rule while no source does it).
+            // there. J105-MS1: from a nested function (a closure) too, in that `def`.
             if self.module_lets.contains(name)
-                && self.defs.is_empty()
                 && let Some(writes) = self.global_writes.last_mut()
             {
-                writes.insert(name.to_string());
+                if let Some(globals) = self.def_globals.last_mut() {
+                    globals.insert(name.to_string());
+                    self.let_writes.insert(name.to_string());
+                } else {
+                    writes.insert(name.to_string());
+                }
                 return Py::atom(self.globals[name].clone());
             }
             return self.refuse(span, "assignment to a module-level name");
@@ -15624,7 +15770,7 @@ pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
             _ => stmt.as_declaration(),
         };
         if let Some(Declaration::VariableDeclaration(v)) = decl
-            && v.kind == VariableDeclarationKind::Let
+            && v.kind != VariableDeclarationKind::Const
             && !v.declare
         {
             for d in &v.declarations {
@@ -15632,6 +15778,41 @@ pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
                     out.insert(id.name.to_string());
                 }
             }
+        }
+    }
+    out
+}
+
+/// J105-MS1: the names a module's function, class, `let` and `const` declarations bind (a `var`
+/// of one of them is a SyntaxError in an ES module).
+fn lexical_names(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            _ => stmt.as_declaration(),
+        };
+        match decl {
+            Some(Declaration::VariableDeclaration(v))
+                if v.kind != VariableDeclarationKind::Var && !v.declare =>
+            {
+                for d in &v.declarations {
+                    if let BindingPattern::BindingIdentifier(id) = &d.id {
+                        out.insert(id.name.to_string());
+                    }
+                }
+            }
+            Some(Declaration::FunctionDeclaration(f)) => {
+                if let Some(id) = &f.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            Some(Declaration::ClassDeclaration(c)) => {
+                if let Some(id) = &c.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+            _ => {}
         }
     }
     out
