@@ -24,12 +24,13 @@ function target(from, specifier) {
   if (specifier.startsWith(".")) return probe(path.resolve(path.dirname(from), specifier));
   return Object.hasOwn(packages, specifier) ? probe(packages[specifier]) : null;
 }
-// `a, b as c, type d` -> [{imported, local, type}]
+// `a, b as c, type d` -> [{imported, local, type}]. Comments in the list (`// note`, `/* note */`) are dropped first and a part
+// that is not a specifier is skipped (J105-CHX: a commented import list threw a TypeError on a null match).
 function specifiers(list) {
-  return list.split(",").map((part) => part.trim()).filter(Boolean).map((part) => {
+  return list.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ").split(",").map((part) => part.trim()).filter(Boolean).flatMap((part) => {
     const type = /^type\s+(?!as\b)/.test(part);
     const m = /^(?:type\s+)?(\S+?)(?:\s+as\s+(\S+))?$/.exec(part);
-    return { imported: m[1], local: m[2] ?? m[1], type };
+    return m ? [{ imported: m[1], local: m[2] ?? m[1], type }] : [];
   });
 }
 function hasValue(src, name) {
