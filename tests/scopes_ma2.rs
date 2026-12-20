@@ -106,3 +106,36 @@ fn loop_closures_one_declaration_cannot_answer_stay_refused() {
         b3_support::refused(&[(&name, &loop_wrap(body))], expected);
     }
 }
+
+const TWIN_LOCALS: &str = include_str!("fixtures/b3/t30_block_twin_locals.ts");
+const TWIN_LOCALS_NODE: &str = include_str!("fixtures/b3/t30_block_twin_locals.node.txt");
+
+/// CP1's cause B, the `let` side: a closure over the function's own `let` beside a block `const`,
+/// over a block `let` the function declares again, one that assigns it, sibling blocks, a block
+/// in a loop, try/catch blocks, switch case blocks, and UTF-16 views of each twin answer as Node.
+#[test]
+fn t30_each_block_declaration_has_its_own_local() {
+    let got = b3_support::run("t30", &[("src/t30.ts", TWIN_LOCALS)], "t30");
+    assert_eq!(got, TWIN_LOCALS_NODE);
+}
+
+/// The block declarations get distinct `_jsb<n>_` locals (the `_js` prefix is the compiler's, so
+/// no source name is spelled so), and a body lowered twice (typed and guarded) keeps them.
+#[test]
+fn t30_block_locals_never_collide() {
+    let src = "export function f(n: number): number {\n  const fs: Array<() => number> = [];\n  if (n > 0) { const x = n * 2; fs.push(() => x); }\n  else { let x = 5; x++; fs.push(() => x); }\n  let x = 2; fs.push(() => x); x = 3;\n  return fs.length;\n}\n";
+    let modules = crabpot::compile_modules(&[("src/f.ts", src)], &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("_jsb0_x = "), "{code}");
+    assert!(code.contains("_jsb1_x = "), "{code}");
+    assert!(!code.contains("_jsb2_x"), "{code}");
+    let src = "export function g(): number {\n  const _jsb0_x = 1;\n  return _jsb0_x;\n}\n";
+    match crabpot::compile_modules(&[("src/g.ts", src)], &b3_support::options()) {
+        Ok(modules) => assert!(
+            !modules[0].code.contains("_jsb0_x = 1"),
+            "{}",
+            modules[0].code
+        ),
+        Err(lines) => assert!(lines.iter().any(|l| l.contains("_js")), "{lines:?}"),
+    }
+}

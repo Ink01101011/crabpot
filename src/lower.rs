@@ -967,8 +967,18 @@ pub struct Lowerer<'s> {
     /// `const` at least once there. A write resolves to the innermost one whose block holds it:
     /// assigning a `const` throws in JS; its `let` twin in another block is assigned as usual.
     scope_const: Vec<HashMap<String, Vec<DeclSite>>>,
-    /// J105-CP1: the source ranges of the blocks being collected, innermost last.
-    collect_ranges: Vec<(u32, u32, bool)>,
+    /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
+    /// whether the range is a `{ ... }` block's).
+    collect_ranges: Vec<(u32, u32, bool, bool)>,
+    /// J105-MA2 (CP1's cause B, the `let` side): the Python local of each block declaration that
+    /// gets its own, by the block's range (`block`), and the ones in force while lowering.
+    block_renames: HashMap<u32, Vec<(String, String)>>,
+    /// Where each such declaration's name starts, and its Python local (`check_renamed`).
+    renamed_at: HashMap<u32, String>,
+    /// Per scope in `scopes`: `rename_block_twins`' answer for the function.
+    scope_twins: Vec<HashMap<String, (Vec<DeclSite>, bool)>>,
+    renames: Vec<(String, String)>,
+    rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
     collect_decl_end: u32,
     collect_loops: u32,
@@ -1424,6 +1434,11 @@ struct DeclSite {
     decl_end: u32,
     /// Declared directly in a `switch` body, whose cases a jump may enter past the declaration.
     in_switch: bool,
+    /// J105-MA2: scoped to a `{ ... }` block (not a `for` head or a `switch` body), declared in
+    /// no loop of the function, and where its name starts (for a diagnostic).
+    block: bool,
+    in_loop: bool,
+    at: u32,
 }
 
 impl DeclSite {
@@ -1489,6 +1504,11 @@ impl<'s> Lowerer<'s> {
             decl_tally: HashMap::new(),
             decl_sites: HashMap::new(),
             collect_ranges: Vec::new(),
+            block_renames: HashMap::new(),
+            renamed_at: HashMap::new(),
+            scope_twins: Vec::new(),
+            renames: Vec::new(),
+            rename_count: 0,
             collect_decl_end: 0,
             scope_const: Vec::new(),
             collect_loops: 0,
@@ -1661,8 +1681,11 @@ impl<'s> Lowerer<'s> {
     fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
+        let sites = std::mem::take(&mut self.decl_sites);
+        let renamed = self.rename_block_twins(&sites);
+        self.scope_twins.push(renamed);
         self.scope_const.push(
-            std::mem::take(&mut self.decl_sites)
+            sites
                 .into_iter()
                 .filter(|(_, sites)| sites.iter().any(|site| site.konst))
                 .collect(),
@@ -1675,6 +1698,62 @@ impl<'s> Lowerer<'s> {
                 .map(|(name, _)| name)
                 .collect(),
         );
+    }
+
+    /// J105-MA2 (CP1's cause B, the `let` side): Python gives a function one local per name, JS
+    /// one binding per block. A name declared more than once in a function, a `let` at least once,
+    /// gets one Python local per `{ ... }` block declaration outside every loop of the function
+    /// (`_jsb<n>_<name>`: the `_js` prefix is the compiler's, so no source name is spelled so),
+    /// in force while that block is lowered (`block`, `local_py`). Then no other declaration
+    /// writes the local a closure over it reads. A declaration in a loop, a `for` head or directly
+    /// in a `switch` body keeps the shared local and its rules (R2.9, J105-CP1). Returns, per name
+    /// that got a local of its own, its declarations and whether the shared local is left to one
+    /// declaration outside the function's loops (`check_block_capture`).
+    fn rename_block_twins(
+        &mut self,
+        sites: &HashMap<String, Vec<DeclSite>>,
+    ) -> HashMap<String, (Vec<DeclSite>, bool)> {
+        let mut done = HashMap::new();
+        let mut names: Vec<&String> = sites.keys().collect();
+        names.sort();
+        for name in names {
+            let list = &sites[name];
+            let own = |site: &&DeclSite| site.depth > 2 && site.block && !site.in_loop;
+            if list.len() < 2 || list.iter().all(|site| site.konst) || !list.iter().any(|s| own(&s))
+            {
+                continue;
+            }
+            let mut ordered: Vec<&DeclSite> = list.iter().filter(own).collect();
+            ordered.sort_by_key(|site| site.at);
+            for site in ordered {
+                // A body lowered again (a typed and a guarded entry) keeps the names it got.
+                if self.renamed_at.contains_key(&site.at) {
+                    continue;
+                }
+                let py = format!("_jsb{}_{}", self.rename_count, py_name(name, false, false));
+                self.rename_count += 1;
+                self.claim(name, &py, Span::new(site.at, site.at));
+                self.renamed_at.insert(site.at, py.clone());
+                self.block_renames
+                    .entry(site.start)
+                    .or_default()
+                    .push((name.clone(), py));
+            }
+            let alone = !list
+                .iter()
+                .any(|site| site.depth > 2 && !site.in_loop && !own(&site));
+            done.insert(name.clone(), (list.clone(), alone));
+        }
+        done
+    }
+
+    /// J105-MA2: the Python local a reference to `name` reads where it is being lowered: the
+    /// block declaration's own (`rename_block_twins`), or the function's shared one.
+    fn local_py(&self, name: &str) -> String {
+        match self.renames.iter().rev().find(|(js, _)| js == name) {
+            Some((_, py)) => py.clone(),
+            None => py_name(name, false, false),
+        }
     }
 
     /// ADLC B3 (#27): Python has function scope, JS block scope. A closure over a binding of a
@@ -1702,6 +1781,22 @@ impl<'s> Lowerer<'s> {
         if starts.is_empty() || !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
             return;
         }
+        // J105-MA2: a block declaration with its own Python local (`rename_block_twins`) is read
+        // by a closure as any local is, unless the closure is made before its declaration ends
+        // (it might run in the TDZ, kept refused as J105-CP1 refuses it); the shared local, once
+        // every twin outside a loop has its own, is too.
+        if let Some((sites, alone)) = self.scope_twins.get(at).and_then(|t| t.get(name)) {
+            let own = |site: &DeclSite| site.depth > 2 && site.block && !site.in_loop;
+            match DeclSite::resolve(sites, span.start) {
+                Some(site) if own(site) => {
+                    if starts.iter().all(|s| site.decl_end <= *s) {
+                        return;
+                    }
+                }
+                Some(_) | None if *alone => return,
+                _ => {}
+            }
+        }
         let site = self
             .scope_const
             .get(at)
@@ -1718,7 +1813,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        let py = py_name(name, false, false);
+        let py = self.local_py(name);
         for frame in &mut self.def_frames {
             if at < frame.scope {
                 frame.binds.insert(py.clone());
@@ -1733,6 +1828,7 @@ impl<'s> Lowerer<'s> {
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.scope_twins.pop();
         self.scope_redecl.pop();
         self.scope_owner.pop();
         self.scope_const.pop();
@@ -1851,7 +1947,7 @@ impl<'s> Lowerer<'s> {
         self.assume
             .hoist
             .contains(&key)
-            .then(|| units_name(id.name.as_str()))
+            .then(|| units_name(&self.local_py(id.name.as_str())))
     }
 
     /// J87: `_jsu_<name> = _js_code_units(<name>)` after a binding whose view is hoisted.
@@ -1862,8 +1958,8 @@ impl<'s> Lowerer<'s> {
             out.push(format!(
                 "{}{} = _js_code_units({})",
                 pad(indent),
-                units_name(name),
-                py_name(name, false, false)
+                units_name(&self.local_py(name)),
+                self.local_py(name)
             ));
         }
     }
@@ -3356,7 +3452,7 @@ impl<'s> Lowerer<'s> {
                         );
                         continue;
                     }
-                    let name = py_name(id.name.as_str(), false, false);
+                    let name = self.local_py(id.name.as_str());
                     let (value, defs) = self.default_value(init, indent + 1);
                     out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
                     out.extend(defs);
@@ -3540,7 +3636,7 @@ impl<'s> Lowerer<'s> {
                 names.push((String::new(), spelled));
                 continue;
             };
-            let py = py_name(id.name.as_str(), false, false);
+            let py = self.local_py(id.name.as_str());
             self.claim(id.name.as_str(), &py, id.span);
             let spelled = if p.optional || p.initializer.is_some() {
                 format!("{py}=_JS_UNDEFINED")
@@ -3554,7 +3650,7 @@ impl<'s> Lowerer<'s> {
         if let Some(rest) = &params.rest {
             match &rest.rest.argument {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = py_name(id.name.as_str(), false, false);
+                    let py = self.local_py(id.name.as_str());
                     self.claim(id.name.as_str(), &py, id.span);
                     names.push((id.name.to_string(), format!("*{py}")));
                 }
@@ -3586,8 +3682,8 @@ impl<'s> Lowerer<'s> {
         all: &mut HashSet<String>,
     ) {
         let range = match (stmts.first(), stmts.last()) {
-            (Some(first), Some(last)) => (first.span().start, last.span().end, false),
-            _ => (0, 0, false),
+            (Some(first), Some(last)) => (first.span().start, last.span().end, false, true),
+            _ => (0, 0, false, true),
         };
         self.collect_ranges.push(range);
         stack.push(HashSet::new());
@@ -3647,7 +3743,8 @@ impl<'s> Lowerer<'s> {
             }
             Statement::ForStatement(f) => {
                 self.collect_loops += 1;
-                self.collect_ranges.push((f.span.start, f.span.end, false));
+                self.collect_ranges
+                    .push((f.span.start, f.span.end, false, false));
                 stack.push(HashSet::new());
                 if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     self.collect_decl_end = v.span.end;
@@ -3682,7 +3779,8 @@ impl<'s> Lowerer<'s> {
             }
             // A switch body is one block scope, whatever case a declaration sits under.
             Statement::SwitchStatement(sw) => {
-                self.collect_ranges.push((sw.span.start, sw.span.end, true));
+                self.collect_ranges
+                    .push((sw.span.start, sw.span.end, true, false));
                 stack.push(HashSet::new());
                 for case in &sw.cases {
                     for s in &case.consequent {
@@ -3695,7 +3793,8 @@ impl<'s> Lowerer<'s> {
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
                 self.collect_loops += 1;
-                self.collect_ranges.push((f.span.start, f.span.end, false));
+                self.collect_ranges
+                    .push((f.span.start, f.span.end, false, false));
                 stack.push(HashSet::new());
                 if let ForStatementLeft::VariableDeclaration(v) = &f.left {
                     self.collect_decl_end = v.span.end;
@@ -3750,16 +3849,16 @@ impl<'s> Lowerer<'s> {
                     self.refuse(id.span, "local binding that shadows a module-level name");
                     return;
                 }
-                let py = py_name(&name, false, false);
+                let py = self.local_py(&name);
                 self.claim(&name, &py, id.span);
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
-                let (start, end, in_switch) =
-                    self.collect_ranges
-                        .last()
-                        .copied()
-                        .unwrap_or((0, u32::MAX, false));
+                let (start, end, in_switch, block) = self
+                    .collect_ranges
+                    .last()
+                    .copied()
+                    .unwrap_or((0, u32::MAX, false, false));
                 self.decl_sites
                     .entry(name.clone())
                     .or_default()
@@ -3770,6 +3869,9 @@ impl<'s> Lowerer<'s> {
                         konst,
                         decl_end: self.collect_decl_end,
                         in_switch,
+                        block,
+                        in_loop: self.collect_loops > 0,
+                        at: id.span.start,
                     });
                 stack
                     .last_mut()
@@ -3824,7 +3926,7 @@ impl<'s> Lowerer<'s> {
             self.check_block_capture(name, at, span, true);
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
-                let py = py_name(name, false, false);
+                let py = self.local_py(name);
                 for (opened, caps) in &mut self.lambda_caps {
                     if *opened > at {
                         caps.insert(py.clone());
@@ -3852,7 +3954,7 @@ impl<'s> Lowerer<'s> {
             }
             let read = Py {
                 pure: true,
-                ..Py::atom(py_name(name, false, false))
+                ..Py::atom(self.local_py(name))
             };
             return self.with_binding_facts(name, read);
         }
@@ -4138,6 +4240,21 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- statements
 
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
+        // J105-MA2: the block declarations with their own Python local, in force inside. A block
+        // is known by where its first statement starts (`collect_block`), which a lowering that
+        // drops a trailing `break` (`case_body`) keeps.
+        let renamed = stmts
+            .first()
+            .and_then(|first| self.block_renames.get(&first.span().start))
+            .cloned()
+            .unwrap_or_default();
+        let depth = self.renames.len();
+        self.renames.extend(renamed);
+        self.block_scoped(stmts, indent, out);
+        self.renames.truncate(depth);
+    }
+
+    fn block_scoped(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
         // J103-UX (F3, UM2 residual 3): a block of a kept body that holds a promise in a `const`
         // keeps the promises not yet observed in a list (`_js_liveN`; an observation takes its
         // promise out, `_js_seen`), and a throw that leaves the block runs `_js_unobserved`, which
@@ -4257,7 +4374,7 @@ impl<'s> Lowerer<'s> {
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
                 let x = match &key {
-                    Key::Var { name, .. } => py_name(name, false, false),
+                    Key::Var { name, .. } => self.local_py(name),
                     Key::Ret { .. } => unreachable!("object_guard answers a binding"),
                 };
                 let depth = self.narrow.len();
@@ -4768,7 +4885,7 @@ impl<'s> Lowerer<'s> {
         if self.current(&key).is_some_and(|f| !f.top && f.dict_) {
             return None;
         }
-        Some((key, py_name(&name, false, false), when))
+        Some((key, self.local_py(&name), when))
     }
 
     /// J103-U3: the branch a `dict` takes through `if (<object_guard>) ...`, under `x: dict`.
@@ -4782,7 +4899,7 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) {
         let x = match key {
-            Key::Var { name, .. } => py_name(name, false, false),
+            Key::Var { name, .. } => self.local_py(name),
             Key::Ret { .. } => unreachable!("object_guard answers a binding"),
         };
         out.push(format!("{}if type({x}) is dict:", pad(indent)));
@@ -4828,7 +4945,7 @@ impl<'s> Lowerer<'s> {
             {
                 return None;
             }
-            return Some((key, py_name(name, false, false), positive));
+            return Some((key, self.local_py(name), positive));
         }
         None
     }
@@ -5776,18 +5893,18 @@ impl<'s> Lowerer<'s> {
                     return None;
                 }
                 let py = if self.is_scoped(&name) {
-                    py_name(&name, false, false)
+                    self.local_py(&name)
                 } else {
                     self.globals.get(&name)?.clone()
                 };
-                (py, Some(py_name(&name, false, false)))
+                (py, Some(self.local_py(&name)))
             }
             Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
                 (py_number(n.value)?, None)
             }
             Expression::StaticMemberExpression(m) if m.property.name == "length" => {
                 let name = self.typed_array(&m.object)?;
-                (format!("len({})", py_name(&name, false, false)), None)
+                (format!("len({})", self.local_py(&name)), None)
             }
             _ => return None,
         };
@@ -5908,14 +6025,14 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) -> bool {
         let p = pad(indent);
-        let i = py_name(&plan.var, false, false);
+        let i = self.local_py(&plan.var);
         let b = plan.bound.clone();
         let mut guard = vec![format!("type({i}) is int"), format!("0 <= {i}")];
         if plan.bound_name.is_some() {
             guard.push(format!("type({b}) is int"));
         }
         for t in &plan.typed {
-            guard.push(format!("{b} <= len({})", py_name(t, false, false)));
+            guard.push(format!("{b} <= len({})", self.local_py(t)));
         }
         // J90-P3: the last index a read `x[i + c]` reaches is `last + c`, `last` the largest
         // value `range(i, b, step)` takes (none when `b <= i`).
@@ -5938,7 +6055,7 @@ impl<'s> Lowerer<'s> {
         };
         for x in &plan.plain {
             let c = plan.offsets.get(x).copied().unwrap_or(0);
-            let x = py_name(x, false, false);
+            let x = self.local_py(x);
             guard.push(format!("type({x}) is list"));
             guard.push(in_range(&x, c));
             if step == 1 && c == 0 {
@@ -5951,12 +6068,12 @@ impl<'s> Lowerer<'s> {
         }
         for x in &plan.pass {
             let c = plan.offsets.get(x).copied().unwrap_or(0);
-            let x = py_name(x, false, false);
+            let x = self.local_py(x);
             guard.push(format!("type({x}) is list"));
             guard.push(in_range(&x, c));
         }
         for x in &plan.filled {
-            let x = py_name(x, false, false);
+            let x = self.local_py(x);
             guard.push(format!("type({x}) is list"));
             guard.push(format!("{b} <= len({x})"));
         }
@@ -5965,7 +6082,7 @@ impl<'s> Lowerer<'s> {
             .iter()
             .filter(|x| !plan.plain.contains(*x) && !plan.filled.contains(*x))
         {
-            guard.push(format!("type({}) is list", py_name(x, false, false)));
+            guard.push(format!("type({}) is list", self.local_py(x)));
         }
         let carried: Vec<String> = if carry {
             plan.carried.clone()
@@ -5973,7 +6090,7 @@ impl<'s> Lowerer<'s> {
             Vec::new()
         };
         for v in plan.speculated.iter().chain(&carried) {
-            guard.push(format!("_js_is_double({})", py_name(v, false, false)));
+            guard.push(format!("_js_is_double({})", self.local_py(v)));
         }
         out.push(format!("{p}if {}:", guard.join(" and ")));
         // The loop starts at the value the init gave `i` (a Python `range` reads it once).
@@ -6477,6 +6594,22 @@ impl<'s> Lowerer<'s> {
         ) {
             self.refuse(v.span, "using declaration");
         }
+        // J105-MA2: a block declaration with its own Python local is lowered with it in force
+        // (`block`); were it not, two bindings would share one local, so the program is refused.
+        for d in &v.declarations {
+            let mut ids = Vec::new();
+            binding_ids(&d.id, &mut ids);
+            for (at, name) in ids {
+                if let Some(py) = self.renamed_at.get(&at)
+                    && self.local_py(&name) != *py
+                {
+                    self.refuse(
+                        Span::new(at, at),
+                        format!("block declaration of `{name}` lowered outside its block"),
+                    );
+                }
+            }
+        }
         for d in &v.declarations {
             let id = match &d.id {
                 BindingPattern::BindingIdentifier(id) => id,
@@ -6505,7 +6638,7 @@ impl<'s> Lowerer<'s> {
                     continue;
                 }
             };
-            let name = py_name(id.name.as_str(), false, false);
+            let name = self.local_py(id.name.as_str());
             self.declare_annotation(id.name.as_str(), d.type_annotation.as_deref());
             // J103-U5: an unannotated binding is declared what its initializer declares.
             if d.type_annotation.is_none()
@@ -6663,7 +6796,7 @@ impl<'s> Lowerer<'s> {
                 if let Some(Expression::Identifier(src)) = d.init.as_ref().map(strip)
                     && self
                         .dict_split_names
-                        .contains(&py_name(src.name.as_str(), false, false))
+                        .contains(&self.local_py(src.name.as_str()))
                 {
                     self.dict_split_names.push(name.clone());
                 }
@@ -6842,7 +6975,7 @@ impl<'s> Lowerer<'s> {
                 // at a valid index (`_js_ta_put`); in the proven copy of a counted loop, at the loop
                 // variable, the store itself.
                 let name = self.typed_array(&m.object).unwrap();
-                let py = py_name(&name, false, false);
+                let py = self.local_py(&name);
                 if op.is_some() {
                     self.refuse(a.span, "compound assignment to a Float64Array element");
                     return;
@@ -6850,7 +6983,7 @@ impl<'s> Lowerer<'s> {
                 if self.is_fast_index(&m.expression)
                     && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
                 {
-                    let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
+                    let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     let value = self.expr(&a.right);
                     if value.is_f64 && !value.top {
                         out.push(format!("{p}{py}[{var}] = {}", value.code));
@@ -6905,8 +7038,8 @@ impl<'s> Lowerer<'s> {
                         .as_ref()
                         .is_some_and(|f| f.filled.contains(id.name.as_str()))
                 {
-                    let py = py_name(id.name.as_str(), false, false);
-                    let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
+                    let py = self.local_py(id.name.as_str());
+                    let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     let value = self.expr(&a.right);
                     // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
                     out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
@@ -7004,7 +7137,7 @@ impl<'s> Lowerer<'s> {
         }
         match &v.declarations[0].id {
             BindingPattern::BindingIdentifier(id) => {
-                let name = py_name(id.name.as_str(), false, false);
+                let name = self.local_py(id.name.as_str());
                 self.bind(id.name.as_str(), element.clone());
                 // J94-3P: each element of a proven `str` is one code point (a `str` of length 1).
                 if right.is_str
@@ -7021,7 +7154,7 @@ impl<'s> Lowerer<'s> {
                 for element in &a.elements {
                     match element {
                         Some(BindingPattern::BindingIdentifier(id)) => {
-                            names.push(py_name(id.name.as_str(), false, false))
+                            names.push(self.local_py(id.name.as_str()))
                         }
                         // J89-4a: a hole (`[, p]`) binds nothing (each named element is read by
                         // its index, as before).
@@ -7167,7 +7300,7 @@ impl<'s> Lowerer<'s> {
         let n = self.tmp;
         self.tmp += 1;
         let it = format!("_js_l{n}");
-        let name = py_name(id.name.as_str(), false, false);
+        let name = self.local_py(id.name.as_str());
         self.bind(id.name.as_str(), Fact::default());
         if let Some(key) = self.var_key(id.name.as_str()) {
             self.consts.insert(key);
@@ -7609,7 +7742,7 @@ impl<'s> Lowerer<'s> {
                 let construct = format!("a Float64Array's .{}", m.property.name);
                 return self.refuse(m.span, construct);
             }
-            let py = py_name(&name, false, false);
+            let py = self.local_py(&name);
             return Py {
                 pure: true,
                 ..returned(Ret::Num, format!("len({py})"))
@@ -7773,11 +7906,11 @@ impl<'s> Lowerer<'s> {
         // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
         // loop variable, the element itself.
         if let Some(name) = self.typed_array(&m.object) {
-            let py = py_name(&name, false, false);
+            let py = self.local_py(&name);
             if self.is_fast_index(&m.expression)
                 && self.fast.as_ref().is_some_and(|f| f.typed.contains(&name))
             {
-                let var = py_name(&self.fast.as_ref().unwrap().var, false, false);
+                let var = self.local_py(&self.fast.as_ref().unwrap().var);
                 return Py {
                     pure: true,
                     ..Py::atom(format!("{py}[{var}]")).with_fact(Some(&Fact::f64()))
@@ -7800,8 +7933,8 @@ impl<'s> Lowerer<'s> {
             } else {
                 Fact::default()
             };
-            let py = py_name(id.name.as_str(), false, false);
-            let var = py_name(&fast.var, false, false);
+            let py = self.local_py(id.name.as_str());
+            let var = self.local_py(&fast.var);
             let at = if c == 0 { var } else { format!("{var} + {c}") };
             return Py {
                 pure: true,
@@ -9380,7 +9513,7 @@ impl<'s> Lowerer<'s> {
             return self.hoisted_arrow(a);
         }
         let rest: Option<(String, String)> = rest.map(|(name, span)| {
-            let py = py_name(&name, false, false);
+            let py = self.local_py(&name);
             self.claim(&name, &py, span);
             (name, py)
         });
@@ -9394,7 +9527,7 @@ impl<'s> Lowerer<'s> {
             }
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = py_name(id.name.as_str(), false, false);
+                    let py = self.local_py(id.name.as_str());
                     self.claim(id.name.as_str(), &py, id.span);
                     scope.insert(id.name.to_string());
                     params.push(py);
@@ -9404,7 +9537,7 @@ impl<'s> Lowerer<'s> {
                     for element in &pattern.elements {
                         match element {
                             Some(BindingPattern::BindingIdentifier(id)) => {
-                                let py = py_name(id.name.as_str(), false, false);
+                                let py = self.local_py(id.name.as_str());
                                 self.claim(id.name.as_str(), &py, id.span);
                                 scope.insert(id.name.to_string());
                                 names.push(py);
@@ -9584,7 +9717,7 @@ impl<'s> Lowerer<'s> {
             .body
             .as_expression()
             .expect("inlinable_callback checked an expression body");
-        let py = py_name(id.name.as_str(), false, false);
+        let py = self.local_py(id.name.as_str());
         self.claim(id.name.as_str(), &py, id.span);
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
@@ -11421,7 +11554,7 @@ impl<'s> Lowerer<'s> {
                     let code = format!(
                         "_js_sort_by_f64({}, {}, {}, {})",
                         receiver.code,
-                        py_name(&keys, false, false),
+                        self.local_py(&keys),
                         if descending { "True" } else { "False" },
                         args[0].code
                     );
@@ -12078,7 +12211,7 @@ impl<'s> Lowerer<'s> {
         let BindingPattern::BindingIdentifier(id) = &arrow.params.items[0].pattern else {
             unreachable!("keyed_comparator matched a plain parameter")
         };
-        let py = py_name(id.name.as_str(), false, false);
+        let py = self.local_py(id.name.as_str());
         self.claim(id.name.as_str(), &py, id.span);
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
@@ -14280,7 +14413,7 @@ impl<'s> Lowerer<'s> {
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
-            let names: Vec<String> = nonlocals.iter().map(|n| py_name(n, false, false)).collect();
+            let names: Vec<String> = nonlocals.iter().map(|n| self.local_py(n)).collect();
             out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
         }
         out.extend(body_out);
@@ -14336,7 +14469,7 @@ impl<'s> Lowerer<'s> {
                     l.captures.push((name.clone(), decl.end, span));
                 }
             }
-            let py = py_name(name, false, false);
+            let py = self.local_py(name);
             binds.push(format!("{py}={py}"));
         }
         binds
@@ -14395,7 +14528,7 @@ impl<'s> Lowerer<'s> {
                 .insert(span.start);
             self.observed.assigned.insert(key);
         }
-        let target = Py::atom(py_name(name, false, false));
+        let target = Py::atom(self.local_py(name));
         self.with_binding_facts(name, target)
     }
 
@@ -14449,7 +14582,7 @@ impl<'s> Lowerer<'s> {
         for element in &a.elements {
             match element {
                 Some(BindingPattern::BindingIdentifier(id)) => {
-                    names.push(py_name(id.name.as_str(), false, false))
+                    names.push(self.local_py(id.name.as_str()))
                 }
                 None => names.push("_".to_string()),
                 Some(other) => {
@@ -14623,7 +14756,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
-            let target = py_name(id.name.as_str(), false, false);
+            let target = self.local_py(id.name.as_str());
             out.push(format!(
                 "{}{target} = _js_get({source}, {})",
                 pad(indent),
@@ -14659,7 +14792,7 @@ impl<'s> Lowerer<'s> {
                 [one] => format!("({one},)"),
                 many => format!("({})", many.join(", ")),
             };
-            let target = py_name(id.name.as_str(), false, false);
+            let target = self.local_py(id.name.as_str());
             out.push(format!(
                 "{}{target} = _js_object_rest({source}, {tuple})",
                 pad(indent)
@@ -16517,10 +16650,35 @@ fn imported_locals(program: &Program<'_>) -> HashMap<String, (String, String)> {
 
 // -------------------------------------------------------------------- helpers
 
-/// J87: the Python name of a hoisted UTF-16 view (`_jsu_` is neither a runtime name, which all
-/// start `_js_`, `_Js` or `_JS_`, nor a source one, which may not start `_js`).
+/// J87: the Python name of the hoisted UTF-16 view of local `name` (its Python spelling, J105-MA2:
+/// a block twin's own local has its own view). `_jsu_` is neither a runtime name, which all
+/// start `_js_`, `_Js` or `_JS_`, nor a source one, which may not start `_js`.
+/// J105-MA2: where each name a binding pattern declares starts, and the name.
+fn binding_ids(p: &BindingPattern<'_>, out: &mut Vec<(u32, String)>) {
+    match p {
+        BindingPattern::BindingIdentifier(id) => out.push((id.span.start, id.name.to_string())),
+        BindingPattern::ArrayPattern(a) => {
+            for element in a.elements.iter().flatten() {
+                binding_ids(element, out);
+            }
+            if let Some(rest) = &a.rest {
+                binding_ids(&rest.argument, out);
+            }
+        }
+        BindingPattern::ObjectPattern(o) => {
+            for property in &o.properties {
+                binding_ids(&property.value, out);
+            }
+            if let Some(rest) = &o.rest {
+                binding_ids(&rest.argument, out);
+            }
+        }
+        BindingPattern::AssignmentPattern(a) => binding_ids(&a.left, out),
+    }
+}
+
 fn units_name(name: &str) -> String {
-    format!("_jsu_{}", py_name(name, false, false))
+    format!("_jsu_{name}")
 }
 
 /// J90-2: `name` appears in `code` as a whole Python identifier (as `lib.rs`'s `uses`).
