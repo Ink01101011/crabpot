@@ -12569,6 +12569,11 @@ impl<'s> Lowerer<'s> {
             .as_deref()
             .and_then(|path| self.ctx.adapters.facade(path))
             .map(str::to_string);
+        // J105-DXX (DXR m3): a refusal names the module as written, and the one it stands for.
+        let shown = match &facade {
+            Some(of) => format!("{spec} (a facade of {of})"),
+            None => spec.to_string(),
+        };
         let (spec, resolved) = match &facade {
             Some(of) => (of.as_str(), Some(of.clone())),
             None => (spec, resolved),
@@ -12767,7 +12772,7 @@ impl<'s> Lowerer<'s> {
                 }
                 None => {
                     let construct = format!(
-                        "import of {imported} from {spec}: no compiled module and no declared adapter"
+                        "import of {imported} from {shown}: no compiled module and no declared adapter"
                     );
                     self.refuse(span, construct);
                     // Bound anyway, so each use is not refused again as an unknown global.
