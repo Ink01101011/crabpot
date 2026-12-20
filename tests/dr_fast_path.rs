@@ -189,3 +189,19 @@ print(json.dumps(rt._js_m_match("xabab", r), separators=(",", ":")))
     let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(out.trim_end(), node);
 }
+
+/// J105-RXX (m3 of J105-RXR): the fast path's whole-loop shortcuts (J105-RX1) are pinned by call
+/// counts (`tests/fixtures/dr/rx_calls.py`): a `g` match, a `g` replace, and `test` / `exec` /
+/// `replace` without `g` run the per-match step `_js_regexp_match` 0 times. Before J105-RX1 a `g`
+/// match over 50 identifiers ran it 51 times. The answers themselves are Node's in
+/// tests/dr_methods.rs (rx01, rx02).
+#[test]
+fn whole_loop_shortcuts_skip_the_per_match_step() {
+    let out = dr_support::rt(include_str!("fixtures/dr/rx_calls.py"))
+        .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 6, "{out}");
+    for line in lines {
+        assert!(line.starts_with("PASS "), "{line}");
+    }
+}
