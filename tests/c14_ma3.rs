@@ -12,15 +12,16 @@ const AMBIENT_NODE: &str = include_str!("fixtures/ma3/t33_ambient_declare.node.t
 fn t33_an_ambient_declaration_emits_nothing() {
     let got = b3_support::run("t33", &[("src/t33.ts", AMBIENT)], "t33");
     assert_eq!(got, AMBIENT_NODE);
-    let modules = crabpot::compile_modules(&[("src/t33.ts", AMBIENT)], &b3_support::options())
-        .unwrap();
+    let modules =
+        crabpot::compile_modules(&[("src/t33.ts", AMBIENT)], &b3_support::options()).unwrap();
     assert!(!modules[0].code.contains("dummy"), "{}", modules[0].code);
 }
 
 /// A value read of an ambient name (Node: a ReferenceError, nothing binds it) stays refused.
 #[test]
 fn a_value_read_of_an_ambient_name_stays_refused() {
-    let src = "declare const ghost: number;\nexport function probe(): number { return ghost + 1; }\n";
+    let src =
+        "declare const ghost: number;\nexport function probe(): number { return ghost + 1; }\n";
     match crabpot::compile_modules(&[("src/g.ts", src)], &b3_support::options()) {
         Ok(m) => panic!("compiled:\n{}", m[0].code),
         Err(lines) => assert!(lines.iter().any(|l| l.contains("ghost")), "{lines:?}"),
@@ -36,9 +37,21 @@ const ABSTRACT_NODE: &str = include_str!("fixtures/ma3/t34_abstract_class.node.t
 fn t34_an_abstract_class_is_an_ordinary_class() {
     let got = b3_support::run("t34", &[("src/t34.ts", ABSTRACT)], "t34");
     assert_eq!(got, ABSTRACT_NODE);
-    let modules = crabpot::compile_modules(&[("src/t34.ts", ABSTRACT)], &b3_support::options())
-        .unwrap();
+    let modules =
+        crabpot::compile_modules(&[("src/t34.ts", ABSTRACT)], &b3_support::options()).unwrap();
     let code = &modules[0].code;
     assert!(!code.contains("def area"), "{code}");
     assert!(!code.contains("\"kind\""), "{code}");
+}
+
+const INTEGER_KEYS: &str = include_str!("fixtures/ma3/t35_integer_keys.ts");
+const INTEGER_KEYS_NODE: &str = include_str!("fixtures/ma3/t35_integer_keys.node.txt");
+
+/// An object literal with integer-like keys out of Node's order (a module `const` and a local):
+/// `Object.keys` / `values` / `entries`, `JSON.stringify`, spread, `Object.assign` and reads by
+/// key answer as Node.
+#[test]
+fn t35_integer_like_keys_answer_in_nodes_order() {
+    let got = b3_support::run("t35", &[("src/t35.ts", INTEGER_KEYS)], "t35");
+    assert_eq!(got, INTEGER_KEYS_NODE);
 }

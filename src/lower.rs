@@ -8846,9 +8846,12 @@ impl<'s> Lowerer<'s> {
                             continue;
                         }
                     };
+                    // J105-MA3: an integer-like key (`'0': v`, `1: v`) is a dict key as written:
+                    // every reflective read (`_js_own_keys`) answers array indices first, ascending,
+                    // as Node does, and reads by key need no order. As for a computed key, no fact
+                    // is kept for the object.
                     if is_array_index(&key) {
-                        self.refuse(p.span, "integer-like property key");
-                        continue;
+                        spread = true;
                     }
                     let value = match &p.value {
                         Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
