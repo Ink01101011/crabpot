@@ -18,10 +18,10 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 335404,
-  "shipped": 215331,
+  "runtime": 336206,
+  "shipped": 215944,
   "submodule_max": 123706,
-  "total": 459110
+  "total": 459912
  },
  "corpus": {
   "as_is": {
