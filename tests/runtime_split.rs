@@ -239,6 +239,36 @@ fn unidata_loads_at_the_first_non_ascii_fold_or_group_name() {
 }
 
 #[test]
+fn unidata_loads_for_the_core_only_where_cpython_is_not_unicode_17() {
+    // J105-PY2: the core's lowercase and combining-class tables are `_unidata`'s too. On a Python whose Unicode is
+    // 17.0.0 a non-ASCII `toLowerCase()` without U+03A3 and a non-ASCII `normalize()` load nothing; the Final_Sigma
+    // of a U+03A3 loads it on every Python. On an older Python the first non-ASCII `toLowerCase()` loads it. ASCII
+    // never does. The answers are Node's.
+    let script = "import unicodedata, pkg._crabpot_runtime as c\n\
+         new = unicodedata.unidata_version == '17.0.0'\n\
+         loaded = lambda: 'pkg._unidata' in sys.modules\n\
+         print(c._js_m_toLowerCase('ABC'), c._js_m_normalize('abc'), loaded())\n\
+         print(c._js_m_toLowerCase('\\u2c2f\\u00c9'), loaded() != new)\n\
+         print(c._js_m_normalize('a\\u1ac1\\u0316').encode('unicode_escape').decode(), loaded() != new)\n\
+         print(c._js_m_toLowerCase('\\u039f\\u0394\\u039f\\u03a3'), loaded())\n";
+    let dir = scratch("unidata-core");
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(package.join("_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(
+        py(&dir, script),
+        "abc abc False\n\u{2c5f}\u{e9} True\na\\u0316\\u1ac1 True\n\u{3bf}\u{3b4}\u{3bf}\u{3c2} True\n"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn generated_modules_import_regex_names_from_the_core() {
     // The generated text is the one-module form: every runtime name comes from the core.
     let options = crabpot::Options {

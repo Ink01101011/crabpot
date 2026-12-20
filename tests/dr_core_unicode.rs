@@ -213,3 +213,12 @@ fn to_lower_case_trim_and_space_are_nodes_over_every_code_point() {
     );
     sweep_equals_node("LGWS", "lower");
 }
+
+#[test]
+fn normalize_is_nodes_over_every_code_point() {
+    // N: normalize() of each code point and its canonical ordering against one mark of each of the 55
+    // combining classes; D: the NFC of every canonical decomposition (Hangul syllables aside); E: the
+    // canonical reordering cases J105-PYR named (`a\u1ac1\u0316`, `a\u0898\u0316`).
+    assert!(NODE.contains("\nE 61.1ac1.316 61.316.1ac1\n"));
+    sweep_equals_node("NDE", "normalize");
+}
