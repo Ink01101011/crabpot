@@ -1,0 +1,187 @@
+{
+ "construction_only": 197,
+ "constructions": 5436,
+ "corpora": {
+  "annexb": {
+   "pass": 78
+  },
+  "core": {
+   "pass": 61
+  },
+  "fold": {
+   "pass": 254,
+   "refused": 43
+  },
+  "fz_annexb": {
+   "pass": 2999,
+   "refused": 1
+  },
+  "fz_c": {
+   "pass": 2715
+  },
+  "fz_class": {
+   "pass": 3000
+  },
+  "fz_digits": {
+   "pass": 1939
+  },
+  "fz_digits0": {
+   "pass": 128
+  },
+  "fz_escape": {
+   "pass": 1859
+  },
+  "fz_multi": {
+   "pass": 2968,
+   "refused": 32
+  },
+  "fz_named": {
+   "pass": 1248
+  },
+  "fz_quant": {
+   "pass": 1933,
+   "refused": 19
+  },
+  "fz_rand": {
+   "pass": 3000
+  },
+  "fz_tame": {
+   "pass": 2941,
+   "refused": 59
+  },
+  "fz_uannexb": {
+   "pass": 2906,
+   "refused": 94
+  },
+  "fz_uc": {
+   "pass": 2715
+  },
+  "fz_uclass": {
+   "pass": 2916,
+   "refused": 84
+  },
+  "fz_udigits": {
+   "pass": 1939
+  },
+  "fz_uescape": {
+   "pass": 1837,
+   "refused": 22
+  },
+  "fz_unamed": {
+   "pass": 1248
+  },
+  "fz_uquant": {
+   "pass": 1884,
+   "refused": 68
+  },
+  "fz_urand": {
+   "pass": 2920,
+   "refused": 80
+  },
+  "fz_utame": {
+   "pass": 2916,
+   "refused": 84
+  },
+  "groups": {
+   "pass": 119,
+   "refused": 13
+  },
+  "indices": {
+   "pass": 42
+  },
+  "modrand": {
+   "pass": 221648,
+   "refused": 121661,
+   "tier-refused": 147
+  },
+  "new": {
+   "pass": 1812,
+   "refused": 3624
+  },
+  "obj": {
+   "pass": 44
+  },
+  "ops": {
+   "pass": 67393,
+   "refused": 2050,
+   "tier-refused": 5
+  },
+  "ops1414": {
+   "pass": 4676,
+   "refused": 1324
+  },
+  "opsc": {
+   "pass": 540,
+   "refused": 160
+  },
+  "syntax": {
+   "pass": 625,
+   "refused": 10
+  },
+  "tier": {
+   "pass": 58592,
+   "refused": 4698,
+   "tier-refused": 70
+  }
+ },
+ "files": 1897,
+ "loud_refusal": 636,
+ "negative_parse": {
+  "pass": 172,
+  "refused": 20
+ },
+ "negative_parse_rejected": 172,
+ "node": "v26.13.0",
+ "operations": 69448,
+ "outside_files_by_reason": {
+  "RegExp.prototype or RegExp[Symbol.species] was modified": 1,
+  "Symbol.match with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "Symbol.match/replace/split/search/matchAll protocol on the regexp": 23,
+  "Symbol.matchAll with an object, symbol or bigint subject (ToString runs user code or throws)": 1,
+  "Symbol.replace with a function replacer on a test-built regexp": 6,
+  "Symbol.replace with a non-string replacement or missing argument": 2,
+  "Symbol.replace with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "Symbol.search with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "Symbol.split with an object, symbol or bigint subject (ToString runs user code or throws)": 2,
+  "cross-realm ($262)": 1,
+  "exec/test with a non-string or missing argument": 38,
+  "lastIndex holds an object, symbol, bigint or false": 6,
+  "lastIndex not a writable data property": 8,
+  "no regexp operation of the subset in the test (constructor or prototype object checks)": 67,
+  "not a RegExp": 54,
+  "not an object": 15,
+  "property descriptors, name and length of built-in functions": 118,
+  "regexp with another prototype (subclass or setPrototypeOf)": 3,
+  "regexp with own properties besides lastIndex": 62,
+  "split with a limit": 4,
+  "subclassing or species of RegExp": 5,
+  "user objects with custom conversions or accessors": 15
+ },
+ "outside_subset": 437,
+ "pass": 455,
+ "pass_files_operations": 67437,
+ "refusal_classes": {
+  "crabpot: a RegExp lastIndex that is not a number is outside the subset": 1432,
+  "crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset": 125320,
+  "crabpot: a RegExp nested deeper than 256 groups is outside the subset": 1,
+  "crabpot: a RegExp property escape \\p{...} is outside the subset": 5164,
+  "crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset": 1241,
+  "crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset": 243,
+  "crabpot: the RegExp flag v is outside the subset": 436
+ },
+ "silent_mismatch": 0,
+ "test262": "2d7b22ad527737bf5017469aacffb5fa7ba19c60",
+ "tier_modes": {
+  "cold": "default, fresh process",
+  "interpret": "--regexp-interpret-all",
+  "native": "--regexp-tier-up-ticks=0",
+  "noopt": "--no-regexp-optimization",
+  "noopt-interpret": "--no-regexp-optimization --regexp-interpret-all",
+  "nopeephole": "--regexp-interpret-all --no-regexp-peephole-optimization",
+  "noquick": "--no-regexp-quick-check",
+  "nounroll": "--no-regexp-unroll",
+  "warm": "default, each case run 4 times"
+ },
+ "tier_refused": 222,
+ "tier_unrefused": 0
+}

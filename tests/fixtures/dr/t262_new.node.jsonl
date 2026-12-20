@@ -1,0 +1,189 @@
+{"flags":""}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":""}
+{"flags":"v"}
+{"flags":""}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":""}
+{"flags":"u"}
+{"flags":""}
+{"flags":"u"}
+{"flags":"v"}
+{"flags":"u"}
+{"flags":""}
+{"flags":""}
+{"flags":"g"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\A+/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z+/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z{1}/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z{1,}?/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z{1,}?/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z{1,2}?/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\A??/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z+/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z{1}/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\z*?/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z*/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z{1}/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z{1,}?/v: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\Z{1,2}?/v: Invalid escape"}
+{"flags":"su"}
+{"flags":"msu"}
+{"flags":"s"}
+{"flags":"ms"}
+{"flags":"u"}
+{"flags":"mu"}
+{"flags":""}
+{"flags":"m"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?<x>a)(?<x>b)/: Duplicate capture group name"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"m"}
+{"flags":""}
+{"flags":"g"}
+{"flags":""}
+{"flags":""}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":""}
+{"flags":"d"}
+{"flags":"du"}
+{"flags":"du"}
+{"flags":"du"}
+{"flags":"du"}
+{"flags":"u"}
+{"flags":"du"}
+{"flags":"du"}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":"d"}
+{"flags":""}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"g"}
+{"flags":"i"}
+{"flags":"y"}
+{"flags":"m"}
+{"flags":"s"}
+{"flags":"is"}
+{"flags":"gs"}
+{"flags":"sy"}
+{"flags":"ms"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"g"}
+{"flags":"g"}
+{"flags":"g"}
+{"flags":"g"}
+{"flags":""}
+{"flags":"gy"}
+{"flags":""}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"u"}
+{"flags":"v"}
+{"flags":"dgu"}
+{"flags":"gu"}
+{"flags":"y"}
+{"flags":"y"}
+{"flags":"y"}
+{"flags":"dgimsuy"}
+{"flags":"dgimsuy"}
+{"flags":"di"}
+{"flags":"dg"}
+{"flags":"dy"}
+{"flags":"dm"}
+{"flags":"ds"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":""}
+{"flags":"dv"}
+{"flags":"iv"}
+{"flags":"mv"}
+{"flags":"sv"}
+{"flags":"vy"}
+{"error":"SyntaxError","message":"Invalid flags supplied to RegExp constructor 'uv'"}
+{"flags":"m"}
+{"flags":"u"}
+{"flags":"u"}
+{"flags":"s"}
+{"flags":""}
+{"flags":""}
+{"flags":""}
+{"flags":"s"}
+{"flags":""}
+{"flags":"s"}
+{"flags":"iu"}
+{"flags":""}
+{"flags":""}
+{"flags":"ims"}
+{"error":"SyntaxError","message":"Invalid regular expression: /(?mͫ-:a)/: Invalid group"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"flags":"v"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\W-a]/u: Invalid character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c]/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\c\u0007/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c0]/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\c7]/u: Invalid Unicode escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\3/u: Invalid escape"}
+{"error":"SyntaxError","message":"Invalid regular expression: /\\4/u: Invalid escape"}

@@ -298,11 +298,8 @@ fn frozen_module_array_unpacks_and_an_escaped_one_does_not() {
     let classify = def_of(&module, "_classify");
     has(classify, "for tag, pattern, firsts in _TABLE:");
     has(classify, "first in firsts");
-    // J103-UX2 (row c): the test's argument, a proven `str` that is a name, is read inline.
-    has(
-        classify,
-        "pattern.search((value if value.isascii() else _js_code_units(value))) is not None",
-    );
+    // DR-T12F1: a regex test is the method call on the RegExp object.
+    has(classify, "_js_m_test(pattern, value)");
     // SHARED is also pushed to, so its rows prove nothing: each is read the general way (J90-P:
     // `_js_get` of each name's index unless the row is a list that long). J91-2 (#341): SHARED
     // itself is a list, so the loop is Python's over it and each row is unpacked there, through
@@ -529,7 +526,7 @@ fn proven_receiver_helpers_answer_as_the_general_helpers() {
         String::from_utf8_lossy(&run.stderr)
     );
     let stdout = String::from_utf8(run.stdout).unwrap();
-    assert_eq!(stdout.trim_end(), "calls 30000 diffs 0", "{stdout}");
+    assert_eq!(stdout.trim_end(), "calls 25500 diffs 0", "{stdout}");
 }
 
 const HELPER_FUZZ: &str = r###""""J87: each proven-receiver helper against the general helper it shortcuts, over random inputs of
@@ -559,18 +556,13 @@ pairs = [
     ("_js_str_starts_with", R._js_str_starts_with, R._js_m_startsWith, lambda: (r.choice(STRS), r.choice(STRS))),
     ("_js_str_index_of", R._js_str_index_of, R._js_m_indexOf, lambda: (r.choice(STRS), r.choice(STRS), *([r.choice(NUMS)] if r.random() < 0.7 else []))),
     ("_js_str_slice", R._js_str_slice, R._js_m_slice, lambda: (r.choice(STRS), *[r.choice(NUMS) for _ in range(r.randint(0, 2))])),
-    ("regex test", lambda p, s: p.search(R._js_code_units(s)) is not None, R._js_m_test, lambda: (r.choice(PATS), r.choice(STRS))),
     ("str truthy", lambda s: s != "", R._js_truthy, lambda: (r.choice(STRS),)),
     ("_js_is_double", R._js_is_double, lambda v: R._js_is_number(v) and R._js_num(v) is v, lambda: (r.choice(ANY),)),
     ("_js_units_index_of", lambda s, t, *p: R._js_units_index_of(R._js_code_units(s), t, *p), R._js_m_indexOf, lambda: (r.choice(STRS), r.choice(["\n", " #", "a", "", "b", " "]), *([r.choice(NUMS)] if r.random() < 0.7 else []))),
     ("_js_units_slice", lambda s, *a: R._js_units_slice(R._js_code_units(s), *a), R._js_m_slice, lambda: (r.choice(STRS), *[r.choice(NUMS + [R._JS_UNDEFINED]) for _ in range(r.randint(0, 2))])),
     ("_js_list_join", R._js_list_join, R._js_m_join, lambda: (list(r.choice(LISTS + [["a", "\ud83d"], ["\ude00", "x"], ["a", None, "b"], [R._JS_UNDEFINED]])), r.choice(["", ",", " ", "\ud83d", "é"]))),
-    ("_js_re_exec", lambda p, s: (lambda m: None if m is None else (list(m), m.index, m.input))(R._js_re_exec(p, s)), lambda p, s: (lambda m: None if m is None else (list(m), m.index, m.input))(R._js_m_exec(p, s)), lambda: (r.choice(PATS + GPATS), r.choice(STRS))),
-    ("_js_re_replace", R._js_re_replace, R._js_m_replace, lambda: (r.choice(STRS), r.choice(PATS + GPATS), r.choice(["", "x", "é", "😀", " "]))),
     ("_js_m_push list", lambda xs, v: (R._js_m_push(xs, v), xs), lambda xs, v: (R._js_dispatch(xs, "push", R._js_m_push, v), xs), lambda: (list(r.choice(LISTS)), r.choice(ANY))),
 ]
-PATS = [re.compile(p, re.ASCII) for p in ["a", "^a", "\\ud83d", "[^\\n\\r\\u2028\\u2029]{2}", "b\\Z", "^$"]]
-GPATS = [re.compile(p, re.ASCII) for p in ["^( *)(a)?", "(?:#[^\\n]*)?$", "[ \\t]+\\Z", "^[ \\t]+", "(x)|(a)"]]
 n = diffs = 0
 for name, fast, general, gen in pairs:
     for _ in range(ROUNDS):

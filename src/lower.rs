@@ -71,10 +71,6 @@ struct Py {
     is_int: bool,
     /// J91-1: always an index (`types::Fact::idx`); set only with `is_int`.
     is_idx: bool,
-    /// J87: always a compiled `re.Pattern` without the `g` flag.
-    is_regex: bool,
-    /// J91-3 (#341): always a `_JsGlobalRegExp` (`types::Fact::gregex`).
-    is_gregex: bool,
     /// J91-3: a list, Map or Set nothing else can reach (`types::Fact::own`).
     own: bool,
     /// J87: a fresh array of exactly these element facts (`types::Fact::tuple`).
@@ -135,8 +131,6 @@ impl Py {
             map: self.is_map,
             int_: self.is_int && self.is_num && self.is_double,
             idx: self.is_idx && self.is_int && self.is_num && self.is_double,
-            regex: self.is_regex,
-            gregex: self.is_gregex,
             match_: self.is_match,
             tuple: self.tuple.clone(),
             elem: self.elem.clone(),
@@ -168,8 +162,6 @@ impl Py {
                 self.is_map = true;
                 self.is_int = true;
                 self.is_idx = true;
-                self.is_regex = true;
-                self.is_gregex = true;
                 self.own = true;
                 self.is_big = true;
                 self.is_bigint = true;
@@ -201,8 +193,6 @@ impl Py {
                     self.is_int = true;
                     self.is_idx = true;
                 }
-                self.is_regex |= f.regex;
-                self.is_gregex |= f.gregex;
                 self.is_big |= f.big;
                 self.is_bigint |= f.bigint || f.big;
                 self.is_dict |= f.dict_;
@@ -240,8 +230,6 @@ impl Py {
             is_map: both.map,
             is_int: both.int_,
             is_idx: both.idx,
-            is_regex: both.regex,
-            is_gregex: both.gregex,
             own: both.own,
             tuple: both.tuple,
             elem: both.elem,
@@ -403,16 +391,6 @@ fn contents_fact(method: &str, receiver: &Py, args: &[Fact]) -> Option<Fact> {
             elem: receiver.elem.clone(),
             ..Fact::default()
         }),
-        "match" if args.len() == 1 && args[0].gregex && !args[0].top => Some(Fact {
-            nn: Some(Box::new(Fact {
-                list: true,
-                own: true,
-                elem: Some(Box::new(Fact::str_())),
-                ..Fact::default()
-            })),
-            no_undef: true,
-            ..Fact::default()
-        }),
         _ => None,
     }
 }
@@ -508,6 +486,9 @@ const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
     // ADLC B3 (#27, owner ruling 2026-12-18): ASCII by ICU's root collation, other text refused at
     // run time; locales and options arguments are refused (max 1 argument).
     ("localeCompare", 1, 1, None, Ret::Num),
+    // ADLC DR (#48, DR-T11): `s.search(re)`, a regex literal's or a dynamic RegExp's first match
+    // index (`@@search`: `lastIndex` is saved, set to 0 and put back).
+    ("search", 1, 1, None, Ret::Num),
 ];
 
 /// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
@@ -1175,7 +1156,12 @@ pub struct Lowerer<'s> {
     comments: Vec<Span>,
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
-    regexes: Vec<(String, bool)>,
+    /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
+    /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated.
+    regex_programs: Vec<(String, String)>,
+    /// ADLC DR (#48, DR20.4a): each function value and class lowered to a `def` or `class`, as the
+    /// sidecar of function source texts (`fnsrc.rs`) identifies it in the final module text.
+    pub fn_sources: Vec<crate::fnsrc::FnRecord>,
     /// Module-level source name -> Python name.
     globals: HashMap<String, String>,
     /// J87-3: source names of the Error classes visible here (an adapter `ErrorClass`, or a class
@@ -1381,10 +1367,6 @@ pub struct Lowerer<'s> {
     /// J94-4P: module `const`s bound to a plain object literal (`plain_object`): a `dict` in
     /// Python whatever is done to it later (no rebinding, no prototype change in the subset).
     plain_objects: HashSet<String>,
-    /// J94-7P: module `const`s, not exported, bound to a regex literal with no flag or `g`: the
-    /// pattern's text and whether it is `g`, for the `replace` forms that read the pattern (G6-5,
-    /// G6-16) through the name as through the literal.
-    regex_consts: HashMap<String, (String, bool)>,
     /// J94-4P: the argument's code of the array literal just lowered when it is `[...s]`, one
     /// spread of a proven `str` and nothing else (`array` sets it, a `.length` read takes it).
     str_spread: Option<String>,
@@ -1577,6 +1559,8 @@ struct Sig {
     exported: bool,
     /// Per parameter: the fact its annotation proves inside the typed body (None: not guarded).
     params: Vec<Option<Fact>>,
+    /// DR-T13F1: the function declares a rest parameter (not counted in `params`).
+    rest: bool,
 }
 
 impl Sig {
@@ -1651,7 +1635,8 @@ impl<'s> Lowerer<'s> {
             src,
             comments: Vec::new(),
             refusals: Vec::new(),
-            regexes: Vec::new(),
+            regex_programs: Vec::new(),
+            fn_sources: Vec::new(),
             globals: HashMap::new(),
             error_classes: HashSet::new(),
             adapter_fns: HashSet::new(),
@@ -1736,7 +1721,6 @@ impl<'s> Lowerer<'s> {
             async_read_ok: HashSet::new(),
             frozen_objects: HashSet::new(),
             plain_objects: HashSet::new(),
-            regex_consts: HashMap::new(),
             str_spread: None,
             consts: HashSet::new(),
             narrow: Vec::new(),
@@ -2788,19 +2772,6 @@ impl<'s> Lowerer<'s> {
                                         {
                                             self.plain_objects.insert(id.name.to_string());
                                         }
-                                        if !public
-                                            && let Some(Expression::RegExpLiteral(r)) = init
-                                            && (r.regex.flags.is_empty()
-                                                || r.regex.flags == RegExpFlags::G)
-                                        {
-                                            self.regex_consts.insert(
-                                                id.name.to_string(),
-                                                (
-                                                    r.regex.pattern.text.to_string(),
-                                                    r.regex.flags == RegExpFlags::G,
-                                                ),
-                                            );
-                                        }
                                         if let Some(Expression::ObjectExpression(o)) = init
                                             && let Some(table) = fn_table(o)
                                         {
@@ -2832,15 +2803,14 @@ impl<'s> Lowerer<'s> {
         }
 
         let mut body = String::new();
-        if !self.regexes.is_empty() {
-            for (i, (pattern, global)) in self.regexes.iter().enumerate() {
-                let compiled = format!("_js_re.compile({}, _js_re.ASCII)", py_str(pattern));
-                if *global {
-                    body.push_str(&format!("_JS_RE_{i} = _JsGlobalRegExp({compiled})\n"));
-                } else {
-                    body.push_str(&format!("_JS_RE_{i} = {compiled}\n"));
-                }
-            }
+        for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
+            body.push_str(&format!(
+                "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
+                py_str(source),
+                py_str(flags)
+            ));
+        }
+        if !self.regex_programs.is_empty() {
             body.push_str("\n\n");
         }
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
@@ -3047,6 +3017,7 @@ impl<'s> Lowerer<'s> {
             py,
             exported,
             params: facts,
+            rest: params.rest.is_some(),
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -3132,6 +3103,7 @@ impl<'s> Lowerer<'s> {
             name: src.to_string(),
             typed,
         };
+        self.note_fn_source(&sig.py, &source, true);
         if !sig.typed() {
             self.typed = false;
             let def_at = out.len();
@@ -3205,6 +3177,21 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.typed = false;
+    }
+
+    /// ADLC DR (#48, DR20.4a): a module-level function value (a declaration or a function-valued
+    /// `const`) the sidecar may give the source text of. Its Python name is its qualname.
+    fn note_fn_source(&mut self, py: &str, source: &FnSource<'_, '_>, module_level: bool) {
+        let (span, kind) = match source {
+            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function),
+            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: py.to_string(),
+            span,
+            kind,
+            module_level,
+        });
     }
 
     fn function_body(
@@ -5238,7 +5225,7 @@ impl<'s> Lowerer<'s> {
         let SimpleAssignmentTarget::StaticMemberExpression(m) = &u.argument else {
             return None;
         };
-        if m.optional || m.property.name == "lastIndex" || !self.pure_chain(&m.object) {
+        if m.optional || !self.pure_chain(&m.object) {
             return None;
         }
         let object = self.expr(&m.object);
@@ -6809,11 +6796,28 @@ impl<'s> Lowerer<'s> {
                 }
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            // J89-4a: `re.lastIndex = n` (a `g` regex's position): the subset models no
-            // `lastIndex` (`.test` / `.exec` on a `g` regex raise at run time), so the write that
-            // would set one is refused where it is written.
-            AssignmentTarget::StaticMemberExpression(m) if m.property.name == "lastIndex" => {
-                self.refuse(a.span, "assignment to lastIndex");
+            // ADLC DR (#48, DR-T11): `re.lastIndex = v` of a value that plainly is no number. JS runs
+            // ToLength on it (and its `valueOf`) at every exec; the subset stores numbers only
+            // (`_js_regexp_put` refuses any other at run time), so the write is refused where it
+            // is written.
+            AssignmentTarget::StaticMemberExpression(m)
+                if m.property.name == "lastIndex"
+                    && op.is_none()
+                    && matches!(
+                        strip(&a.right),
+                        Expression::StringLiteral(_)
+                            | Expression::TemplateLiteral(_)
+                            | Expression::BooleanLiteral(_)
+                            | Expression::NullLiteral(_)
+                            | Expression::BigIntLiteral(_)
+                            | Expression::ArrayExpression(_)
+                            | Expression::ObjectExpression(_)
+                    )
+                    || (m.property.name == "lastIndex"
+                        && op.is_none()
+                        && matches!(strip(&a.right), Expression::Identifier(id) if id.name == "undefined")) =>
+            {
+                self.refuse(a.span, "assignment of a non-number to lastIndex");
             }
             AssignmentTarget::StaticMemberExpression(m) => {
                 if op.is_some() {
@@ -9293,8 +9297,17 @@ impl<'s> Lowerer<'s> {
                         let args: Vec<String> =
                             (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
                         let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
+                        // DR-T13F1: a rest parameter takes every argument the slot passes beyond
+                        // the declared ones.
+                        let rest = self.sigs[id.name.as_str()].rest;
                         let mut params = args;
-                        params.push("*_".to_string());
+                        let mut pass = pass;
+                        if rest {
+                            params.push("*_js_rest".to_string());
+                            pass.push("*_js_rest".to_string());
+                        } else {
+                            params.push("*_".to_string());
+                        }
                         out.push(Py::new(
                             format!(
                                 "lambda {}: {}({})",
@@ -9791,19 +9804,13 @@ impl<'s> Lowerer<'s> {
                     format!("_js_list_join({}, {separator})", receiver.code),
                 ))
             }
-            "exec" if receiver.is_regex && one_str => {
-                Some(returned(Ret::Match, format!("_js_re_exec({})", all(args))))
-            }
             // J94-4P: `s.replace(/^[C]+/, '')` / `s.replace(/[C]+$/, '')`, `s` a proven `str`, no
             // flag, `C` a class of ASCII characters listed one by one (`strip_class`): the run of
             // them that starts (ends) the string removed, which is `str.lstrip(C)` (`rstrip`). `C`
             // is ASCII, so each unit it matches is its own code point, and taking units off an end
             // leaves no new surrogate pair, so the answer is canonical as it stands.
             //
-            // J94-7P (G6-16): the pattern read through a module `const` bound to the literal
-            // (`regex_consts`, not exported, the name not shadowed; `replace` resets or ignores
-            // `lastIndex`, so the shared object answers as a fresh literal would), and the
-            // alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
+            // J94-7P (G6-16): the alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
             // `str.strip(C)`: the first branch takes the leading run, the second the trailing run
             // (the leftmost position whose rest is all `C`), and a string all of `C` is taken
             // whole by the first.
@@ -9819,16 +9826,6 @@ impl<'s> Lowerer<'s> {
                     Ret::Str,
                     format!("{}.{side}({})", receiver.at(ATOM), py_str(&chars)),
                 ))
-            }
-            "replace"
-                if receiver.is_str
-                    && args.len() == 2
-                    && args[0].is_regex
-                    && matches!(call.arguments.get(1).and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::StringLiteral(l))
-                            if l.value.as_str().is_some_and(|v| !v.contains(['$', '\\']))) =>
-            {
-                Some(returned(Ret::Str, format!("_js_re_replace({})", all(args))))
             }
             // J90-PF: `s.endsWith(lit)` / `s.startsWith(lit)`, `lit` an ASCII string literal and
             // the one argument: Python's own `endswith` / `startswith` on a `str` (an ASCII unit
@@ -9935,26 +9932,6 @@ impl<'s> Lowerer<'s> {
             "slice" if receiver.is_str && args.len() <= 2 => {
                 Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
             }
-            // J103-UX2 (row c): a proven `str` that is a name and ASCII is its own code units
-            // (`_js_code_units`' own answer for it), read without the call.
-            "test" if receiver.is_regex && one_str && !args[0].top && is_name(&args[0].code) => {
-                let s = &args[0].code;
-                Some(Py::boolean(
-                    format!(
-                        "{}.search(({s} if {s}.isascii() else _js_code_units({s}))) is not None",
-                        receiver.at(ATOM)
-                    ),
-                    CMP,
-                ))
-            }
-            "test" if receiver.is_regex && one_str => Some(Py::boolean(
-                format!(
-                    "{}.search(_js_code_units({})) is not None",
-                    receiver.at(ATOM),
-                    args[0].code
-                ),
-                CMP,
-            )),
             _ => None,
         }
     }
@@ -11250,16 +11227,17 @@ impl<'s> Lowerer<'s> {
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
-                // J103-U6 (B3): `s.matchAll(re)` is an iterator in JS and a list of the match
-                // arrays here; the two iterate alike, and differ anywhere else (`.next()`,
-                // `.length`, the iterator helpers), so the call stands only where it is iterated at
-                // once.
-                if method == "matchAll" && !class_method && !generator_ok {
-                    return self.refuse(
-                        c.span,
-                        "matchAll anywhere but as a for-of's iterable or an array spread",
-                    );
-                }
+                // J103-U6 (B3): `s.matchAll(re)` is an iterator in JS. DR-TX1: it is a lazy one
+                // here too (`_JsLiveIter`: the clone is made at the call, each match found when
+                // the loop asks for it). DR-TX1F1: it may be stored, read with `.next()`, spread,
+                // looped over or handed to `Array.from`; what is not modelled (`.length`, `[i]`,
+                // the iterator helpers) is a loud run-time refusal. Only a call that is iterated
+                // at once keeps the list fact of its elements.
+                let ret = if method == "matchAll" && !class_method && !generator_ok {
+                    Ret::Any
+                } else {
+                    ret
+                };
                 // J87-3: an adapter function may be `.sort`'s comparator (`xs.sort(cmpCodepoint)`):
                 // `_js_m_sort` calls it with exactly the two values JS passes.
                 let callback = match c.arguments.first().and_then(Argument::as_expression) {
@@ -11617,9 +11595,10 @@ impl<'s> Lowerer<'s> {
                 if optimistic {
                     return result.with_fact(None);
                 }
-                // J103-U6 (B3): `_js_m_matchAll` answers a fresh list of match arrays (each what
-                // `exec` answers: `Fact::match_`) or raises.
-                if method == "matchAll" {
+                // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
+                // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
+                // a spread), so the list fact stands for its elements only.
+                if method == "matchAll" && generator_ok {
                     let each = Fact {
                         match_: true,
                         ..Fact::default()
@@ -12488,14 +12467,26 @@ impl<'s> Lowerer<'s> {
 
     /// `new RegExp(`...`)` (J86): a template literal whose every substitution is a whole `{n}`
     /// repeat count, so the pattern is checked against the whitelist grammar at compile time and
-    /// only the count is supplied at run time (`_js_regexp_dynamic` checks it is an integer).
+    /// only the count is supplied at run time (`_js_regexp_dynamic` checks it is an integer and builds
+    /// a `_JsRegExp` over the JS pattern text).
     fn dynamic_regex(&mut self, n: &NewExpression<'_>) -> Py {
+        if n.arguments
+            .iter()
+            .any(|a| matches!(a, Argument::SpreadElement(_)))
+        {
+            return self.refuse(n.span, "new RegExp with a spread argument");
+        }
+        if n.arguments.len() > 2 {
+            return self.refuse(n.span, "new RegExp with more than two arguments");
+        }
+        // DR-T4: a single template literal keeps the J86 path; every other shape is a run-time
+        // `_JsRegExp`, each argument lowered in order.
         let template = match n.arguments.as_slice() {
             [arg] => match arg.as_expression().map(strip) {
                 Some(Expression::TemplateLiteral(t)) => t,
-                _ => return self.refuse(n.span, "new RegExp of anything but a template literal"),
+                _ => return self.dynamic_regexp_object(n),
             },
-            _ => return self.refuse(n.span, "new RegExp with flags"),
+            _ => return self.dynamic_regexp_object(n),
         };
         let mut source = String::new();
         for (i, quasi) in template.quasis.iter().enumerate() {
@@ -12511,12 +12502,13 @@ impl<'s> Lowerer<'s> {
                 source.push(REGEX_HOLE);
             }
         }
-        let translated = match translate_regex(&source) {
-            Ok(pattern) => pattern,
-            Err(why) => return self.refuse(n.span, why),
-        };
+        // ADLC DR (#48, DR1): a template J86's translation refuses is a run-time pattern.
+        // The translation is only the compile-time check; the run time gets the JS pattern text.
+        if translate_regex(&source).is_err() {
+            return self.dynamic_regexp_object(n);
+        }
         let mut parts = Vec::new();
-        for (i, piece) in translated.split(REGEX_HOLE).enumerate() {
+        for (i, piece) in source.split(REGEX_HOLE).enumerate() {
             if i > 0 {
                 let value = self.expr(&template.expressions[i - 1]);
                 parts.push(value.code);
@@ -12526,8 +12518,21 @@ impl<'s> Lowerer<'s> {
         Py::atom(format!("_js_regexp_dynamic({})", parts.join(", ")))
     }
 
+    /// DR1/DR4: `new RegExp(p, f)` outside the J86 template form: `_js_regexp_new(p, f)`.
+    fn dynamic_regexp_object(&mut self, n: &NewExpression<'_>) -> Py {
+        // `dynamic_regex` refused a spread before it got here, so every argument is an expression.
+        let mut args: Vec<String> = Vec::new();
+        for arg in &n.arguments {
+            args.push(self.expr(arg.to_expression()).code);
+        }
+        while args.len() < 2 {
+            args.push("_JS_UNDEFINED".to_string());
+        }
+        Py::atom(format!("_js_regexp_new({})", args.join(", ")))
+    }
+
     /// J94-7P: a `replace` pattern argument's text and whether it is `g`: a regex literal with no
-    /// flag or `g`, or a name bound to one in `regex_consts` and not shadowed here.
+    /// flag or `g`.
     fn regex_pattern(&self, arg: Option<&Argument<'_>>) -> Option<(String, bool)> {
         match arg.and_then(|a| a.as_expression()).map(strip)? {
             Expression::RegExpLiteral(r)
@@ -12538,50 +12543,106 @@ impl<'s> Lowerer<'s> {
                     r.regex.flags == RegExpFlags::G,
                 ))
             }
-            Expression::Identifier(id) if !self.is_scoped(id.name.as_str()) => {
-                self.regex_consts.get(id.name.as_str()).cloned()
-            }
             _ => None,
         }
     }
 
     fn regex(&mut self, r: &RegExpLiteral<'_>) -> Py {
-        // J86: `g` is the one flag accepted (only `.replace` takes a `g` regex at run time).
-        // J103-U6 (B6): and `i` on a pattern whose every literal is ASCII (`ascii_pattern`).
+        // ADLC DR (#48, DR8): every regex literal is a run-time RegExp: a shared program and a
+        // fresh object per evaluation.
+        self.regex_program(r)
+    }
+
+    /// ADLC DR (#48, DR8.2): a regex literal is the module constant
+    /// `_JS_REP_<n>` (its shared program, built at load) and each evaluation makes a fresh
+    /// RegExp object over it, as JS does: its own identity, its own `lastIndex` 0. The value
+    /// is a run-time `_JsRegExp`, so every method on it takes that path.
+    /// The flag `v`, and `\p` / `\P` under `u`, are refused (DR4).
+    fn regex_program(&mut self, r: &RegExpLiteral<'_>) -> Py {
         let flags = r.regex.flags;
-        let global = flags.contains(RegExpFlags::G);
-        let ignore_case = flags.contains(RegExpFlags::I);
-        if !flags.difference(RegExpFlags::G | RegExpFlags::I).is_empty() {
-            return self.refuse(r.span, "regex flags other than g");
+        let source = r.regex.pattern.text.as_str();
+        if flags.contains(RegExpFlags::V) {
+            return self.refuse(r.span, "regex flag v");
         }
-        if ignore_case && !ascii_pattern(r.regex.pattern.text.as_str()) {
-            return self.refuse(r.span, "regex flag i on a pattern that is not all ASCII");
+        if flags.contains(RegExpFlags::U) && has_property_escape(source) {
+            return self.refuse(r.span, "regex property escape \\p");
         }
-        let pattern = match translate_regex(r.regex.pattern.text.as_str()) {
-            // J103-U6 (B6): `(?i)` under the `re.ASCII` every pattern is compiled with: Python
-            // folds `a-z` and `A-Z` and nothing else, which is JS's non-`u` `/i` on a subject
-            // matched against ASCII atoms (its Canonicalize keeps a non-ASCII unit off ASCII:
-            // U+017F, U+0130, U+0131 and U+212A never match `s`, `i` or `k`).
-            Ok(pattern) if ignore_case => format!("(?i){pattern}"),
-            Ok(pattern) => pattern,
-            Err(why) => return self.refuse(r.span, why),
-        };
-        let key = (pattern, global);
-        let index = match self.regexes.iter().position(|p| *p == key) {
+        // DR-T12F1 (M2): the runtime parser stops at 256 nested groups; refuse where it is read.
+        if group_depth(source) > 256 {
+            return self.refuse(r.span, "regex nesting deeper than 256 groups");
+        }
+        // `\c` before a non-letter under `u` is not refused here: `regex_literal_diagnostics`
+        // (src/lib.rs) reports it as a syntax error before the literal is lowered.
+        let text: String = [
+            (RegExpFlags::D, 'd'),
+            (RegExpFlags::G, 'g'),
+            (RegExpFlags::I, 'i'),
+            (RegExpFlags::M, 'm'),
+            (RegExpFlags::S, 's'),
+            (RegExpFlags::U, 'u'),
+            (RegExpFlags::Y, 'y'),
+        ]
+        .iter()
+        .filter(|(flag, _)| flags.contains(*flag))
+        .map(|(_, c)| *c)
+        .collect();
+        let key = (source.to_string(), text);
+        let index = match self.regex_programs.iter().position(|p| *p == key) {
             Some(i) => i,
             None => {
-                self.regexes.push(key);
-                self.regexes.len() - 1
+                self.regex_programs.push(key);
+                self.regex_programs.len() - 1
             }
         };
-        // J91-3 (#341): a `g` literal is a `_JsGlobalRegExp` (`_JS_RE_<i>` is bound to one).
-        Py {
-            pure: true,
-            is_regex: !global,
-            is_gregex: global,
-            ..Py::atom(format!("_JS_RE_{index}"))
+        Py::atom(format!("_js_regexp_fresh(_JS_REP_{index})"))
+    }
+}
+
+/// The deepest nesting of `(` in a pattern: escapes and classes skipped.
+pub(crate) fn group_depth(source: &str) -> usize {
+    let (mut depth, mut deepest, mut class) = (0usize, 0usize, false);
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '[' => class = true,
+            ']' => class = false,
+            '(' if !class => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            ')' if !class => depth = depth.saturating_sub(1),
+            _ => {}
         }
     }
+    deepest
+}
+
+/// Under `u`: a `\c` escape not followed by an ASCII letter (inside a class too).
+pub(crate) fn has_bad_control_escape(source: &str) -> bool {
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.next() == Some('c') {
+            let mut ahead = chars.clone();
+            if !ahead.next().is_some_and(|n| n.is_ascii_alphabetic()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// DR4: the source holds `\p` or `\P` (an escape, so `\\p` is a backslash and a `p`).
+fn has_property_escape(source: &str) -> bool {
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && matches!(chars.next(), Some('p' | 'P')) {
+            return true;
+        }
+    }
+    false
 }
 
 // -------------------------------------------------------------------- J86: modules and classes
@@ -13306,6 +13367,12 @@ impl<'s> Lowerer<'s> {
         // `_JsObject` or an Error, is one, and `_js_object_get` reads its `__dict__`); the three
         // reflective lists are class attributes, so they say so.
         out.push("@_mypyc_attr(native_class=False)".to_string());
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: c.span,
+            kind: crate::fnsrc::FnKind::Class,
+            module_level: self.scopes.is_empty() && saved.is_none(),
+        });
         out.push(format!("class {name}({base}):"));
         out.push(format!(
             "    _js_name: _ClassVar[str] = {}",
@@ -13759,6 +13826,10 @@ impl<'s> Lowerer<'s> {
             "Error" if !self.is_local(name) => Some("_JsError".to_string()),
             "TypeError" if !self.is_local(name) => Some("_JsTypeError".to_string()),
             "RangeError" if !self.is_local(name) => Some("_JsRangeError".to_string()),
+            // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
+            "SyntaxError" if !self.is_local(name) => Some("_JsSyntaxError".to_string()),
+            // DR-T12F1: `x instanceof RegExp`; every RegExp the subset makes is a `_JsRegExp`.
+            "RegExp" if !self.is_local(name) => Some("_JsRegExp".to_string()),
             _ => None,
         }
     }
@@ -13877,6 +13948,12 @@ impl<'s> Lowerer<'s> {
             params: &a.params,
             body,
         };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.to_string(),
+            span: a.span,
+            kind: crate::fnsrc::FnKind::Arrow,
+            module_level: false,
+        });
         self.nested_def_closure(name, &closure, indent, out, loose)
     }
 
@@ -17182,7 +17259,7 @@ fn regex_hole_misplaced() -> String {
 /// letter, which is refused rather than relied on).
 /// J103-U6 (B6): every literal of a regex's source is ASCII: no character past U+007F, and no
 /// `\xHH` / `\uHHHH` escape naming one.
-fn ascii_pattern(pattern: &str) -> bool {
+pub(crate) fn ascii_pattern(pattern: &str) -> bool {
     let chars: Vec<char> = pattern.chars().collect();
     let mut i = 0;
     while i < chars.len() {

@@ -438,28 +438,15 @@ fn j103_u6_b3_builtin_methods_answer_as_node() {
     let module = format!("{SHOW}{VALUES}{B3}");
     let (js, py) = run(&[("grid", &module)], "grid", &["dollar", "regex_all"]);
     same_main(&js, &py);
-    assert!(
-        py.contains(
-            "dollar refused crabpot: .replaceAll() with a $ pattern in the replacement is outside the subset"
-        ),
-        "{py}"
-    );
-    assert!(
-        py.contains("regex_all refused crabpot: .replaceAll() of a regex is outside the subset"),
-        "{py}"
-    );
+    // DR-TX1: `$&` is the matched text, so replacing `b` by it leaves the string as it was.
+    assert!(py.contains("dollar answered abc"), "{py}");
+    // DR-T12F1: `replaceAll` of a `g` regex answers as Node (it was a refusal on the old path).
+    assert!(py.contains("regex_all answered axc"), "{py}");
 }
 
 #[test]
 fn j103_u6_b3_twins_stay_refused() {
     refused(&[
-        (
-            &[(
-                "t",
-                "export function f(s: string): unknown {\n  const it = s.matchAll(/a/g);\n  return it;\n}\n",
-            )],
-            "src/t.ts:2:14: unsupported matchAll anywhere but as a for-of's iterable or an array spread: s.matchAll(/a/g)",
-        ),
         (
             &[(
                 "t",
@@ -675,32 +662,13 @@ fn j103_u6_b6_an_ascii_pattern_under_i_answers_as_node() {
     assert_eq!(js, py, "node:\n{js}\npython:\n{py}");
 }
 
+/// DR8.5 (#48): the non-ASCII `i`, `m` and `iu` literals this test once refused now answer as
+/// Node (`tests/fixtures/dr/l01_literal.ts`, `dr_literal::answers_as_node`). The flag `v` is
+/// still a compile-time refusal (DR8.4).
 #[test]
 fn j103_u6_b6_twins_stay_refused() {
-    refused(&[
-        (
-            &[("t", "export const R = /\u{17f}/i;\n")],
-            "src/t.ts:1:18: unsupported regex flag i on a pattern that is not all ASCII: /\u{17f}/i",
-        ),
-        (
-            &[("t", "export const R = /\\u212a/i;\n")],
-            "src/t.ts:1:18: unsupported regex flag i on a pattern that is not all ASCII: /\\u212a/i",
-        ),
-        (
-            &[("t", "export const R = /[\\u0100-\\u017f]/i;\n")],
-            "src/t.ts:1:18: unsupported regex flag i on a pattern that is not all ASCII: /[\\u0100-\\u017f]/i",
-        ),
-        (
-            &[("t", "export const R = /\\xe9/i;\n")],
-            "src/t.ts:1:18: unsupported regex flag i on a pattern that is not all ASCII: /\\xe9/i",
-        ),
-        (
-            &[("t", "export const R = /a/m;\n")],
-            "src/t.ts:1:18: unsupported regex flags other than g: /a/m",
-        ),
-        (
-            &[("t", "export const R = /a/iu;\n")],
-            "src/t.ts:1:18: unsupported regex flags other than g: /a/iu",
-        ),
-    ]);
+    refused(&[(
+        &[("t", "export const R = /a/v;\n")],
+        "src/t.ts:1:18: unsupported regex flag v: /a/v",
+    )]);
 }

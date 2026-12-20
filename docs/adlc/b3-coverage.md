@@ -2,7 +2,7 @@
 
 Scope: the pinned ex-workflow pure core (`src/core` and `src/common`) and what it reaches in ex-flow and exsorted, compiled by crabpot in one call and compared with Node 26.13.0. Spec: `docs/adlc/specs/B3-spec.md`. This is a record of evidence, not a verdict: whether B3 is GO is decided by the B3-REV review.
 
-Everything under "Observed" below was produced by re-running the commands at crabpot HEAD `afb708c84394df4d31466feb7900358c675f847e` (re-run for the B3-REVF2 fix round, the final code commit before this document; the first record was taken at `fa2083d`, before B3-X6 changed the compiler and runtime) on branch `experimental/adlc`, with `target/debug/crabpot` built from that tree. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
+Everything under "Observed" below was produced by re-running the commands at crabpot code HEAD `94822b82140a28398954896ba6ddb70de4cc637b` (the DR-T17 closing run; the commit that records it changes documents and `scripts/dr-r16/` only, no compiler or runtime source) on branch `feat/dynamic-regexp`, with `target/debug/crabpot` built from that tree. Earlier records were taken at `fa2083d` and `afb708c` on `experimental/adlc`. Host tools reported by `evidence`: node v26.13.0, Python 3.15.2 (`python3.15`), rustc 1.100.1. Numbers that the script pins (manifest hash, counts) were observed equal to the pins.
 
 ## Pins
 
@@ -16,24 +16,28 @@ Inputs are staged with `git archive` at these commits, never from a working tree
 
 ## Observed at HEAD
 
+Re-recorded at the DR (#48) closing run (DR-T17). Since the previous record DR changed three things: the emitted regex form (every regex literal is a run-time RegExp object, DR-T12F1), the runtime (memoized engine, function source reader), and the output set (DR20, below). The reproducibility sha256, the compiler sha256 and the runtime sha256 are new; parity (61/61, same output sha256), refusals (0) and the module count are unchanged.
+
 | Check | Result |
 |---|---|
 | compile (one call, exit status) | 0 |
 | refusals | **0** (baseline at plan time: 115, `docs/adlc/b3-baseline-refusals.txt`) |
 | modules imported on Python 3.15.2 | **67**, import failures **0** |
-| output files | 68 = 67 modules + `_crabpot_runtime.py` |
+| output files | **119** = 67 modules + `_crabpot_runtime.py` + 51 sidecars (`*.crabpot-src.json`, DR20) |
 | barrel-skipped inputs | **16** (83 = 67 + 16), listed below |
 | `async` functions in the closure | 0 (`async_count`) |
-| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 68 files, outputs sha256 `ec30be8784029afff68a5b0798e925d0a2a10771fb05f2ea783ca3e6d2225131` |
+| reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 119 files, outputs sha256 `c287b14cf8c2f5a68b9a1d3750986c3ea9d75885f74ca5bbfb2f9c9efab27233` |
 | fail-closed (`refuse`: a loose-equality line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:50` (`unsupported loose equality other than == null`), output directory empty |
 | parity, Node 26.13.0 vs Python 3.15.2 | **61/61** scenarios matched, 0 mismatched |
 | Node output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` |
 | Python output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` (equal; the Python run is repeated under two hash seeds and must not differ) |
 | non-ASCII ids under `id-asc` | raise `TypeError: crabpot: localeCompare of text outside ASCII is outside the subset` (the pinned ruling) |
-| `python3.15 tests/adlc_b3_closure_script.py` | 15 tests, OK (about 22 s) |
-| cargo gates | fmt and clippy clean, 431 passed, 0 failed (see `.shiftwork/reports/B3-REVF2.md`) |
+| `python3.15 tests/adlc_b3_closure_script.py` | 15 tests, OK (25.1 s) |
+| cargo gates | fmt and clippy clean; plain leg 556 passed, 0 failed, 1 ignored; `CRABPOT_MYPYC` leg 556 passed, 0 failed, 1 ignored (DR-T17) |
 
-Also reported by `evidence`: compiler sha256 `a7fe4f64cbfb4d3e31af2c4b23957ac68bcf7be46fb0b82507b1f8a18aeda682` (a debug build on this host; it will differ on another), `runtime_py_sha256` `058bff363a0de515b43cac03581ec71a5569f2c89b28bc05f392bac9ed4b6cb6`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638`.
+Also reported by `evidence`: compiler sha256 `01b3ae12ed26c26fb7c21b15ce34a6856f924d8f5c9b67b5be1155393bf023cf` (a debug build on this host; it will differ on another), `runtime_py_sha256` `433b3180a5dbbac7bdc95095eb245bf06966e4f0c9071b774734c8d1343707dc`, `Cargo.lock` sha256 `37f3b17363948297dc1d6e6ace6f4ede2d2dcaee0d538a69b0df41c12e90d638` (unchanged).
+
+**Sidecars (DR20).** DR20 added one `<stem>.crabpot-src.json` beside every emitted module that has at least one function or class entry: 51 of the 67 modules, 51 sidecar files in the 119. They carry the TypeScript source text that `String(f)` answers (spec DR20). A sidecar carries the `source_sha256` of the module's `# source-sha256:` header, and `check_emitted_set` accepts a sidecar only beside its module with that sha equal; any other extra file is still an error. Every one of the 67 module `.py` files has the same sha256 as in DR-T21's base list (`.shiftwork` report DR-T21, 68 entries; only `_crabpot_runtime.py` differs, because DR-T22 added the reader to the runtime). Against 00e5936 (the pre-DR compiler) only two modules differ, `common/context/snapshot.py` and `core/errors.py`, both because DR emits their regex literals as run-time RegExp objects (DR-T17 byte-identity record in `docs/adlc/dr-r16.md`).
 
 ## How to run it
 
@@ -74,9 +78,10 @@ One Python module per compiled input, named from the input's path relative to it
 | `ex-flow/src/index.ts` | `ex_flow/__init__.py` |
 | `exsorted/src/sorted/base/merge/mergeSort.ts` | `exsorted/sorted/base/merge/merge_sort.py` (package `exsorted`) |
 | `exsorted/src/sorted/non-compare/radix/radixSort.ts` | `exsorted/sorted/non_compare/radix/radix_sort.py` (package `exsorted`, sub-path `exsorted/non-compare`) |
+| `ex-workflow/src/core/errors.ts` | `core/errors.py` and the sidecar `core/errors.crabpot-src.json` (DR20, one beside each module that has entries) |
 | (runtime) | `_crabpot_runtime.py` |
 
-Each module carries a header naming its source; the script cross-checks every emitted file against the manifest and fails if a manifest input has neither a module nor a pinned barrel skip.
+Each module carries a header naming its source; the script cross-checks every emitted file against the manifest and fails if a manifest input has neither a module nor a pinned barrel skip, or if an emitted file is neither a module, the runtime, nor a sidecar that matches its module.
 
 ## Not compiled
 

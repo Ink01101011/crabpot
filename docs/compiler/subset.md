@@ -40,12 +40,12 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 | array | `list` (only a `list`; a tuple is not an array) |
 | plain object | `dict` with `str` keys |
 | `Map` / `Set` | `_JsMap` / `_JsSet` (runtime support) |
-| regex literal | a compiled `re.Pattern`, hoisted to a module constant `_JS_RE_<n>`; with the `g` flag, `_JsGlobalRegExp(<pattern>)` (J86) |
+| regex literal | `_js_regexp_fresh(_JS_REP_<n>)`: a fresh `_JsRegExp` per evaluation over a module constant `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` (ADLC DR, #48; it was a hoisted `re.Pattern` `_JS_RE_<n>`, with `g` a `_JsGlobalRegExp`, J86) | *Dynamic RegExp* below. `new RegExp(p, f)` is `_js_regexp_new(p, f)`, also a `_JsRegExp` |
 | BigInt (J86) | `_JsBigInt`: exact, `typeof` is `bigint`, never equal to a number (`1n !== 1`, distinct `Map` keys) |
 | `-0` (J86) | the float `-0.0` (an `int` has no negative zero) |
 | class instance (J86) | an instance of the generated class, a subclass of `_JsObject`; fields are attributes spelled as in JS |
 | `Error` and subclasses (J86) | `_JsError` (a Python `Exception`); `TypeError` is `_JsTypeError` (also a Python `TypeError`) |
-| a hand-written Python object (J103-U1) | **not a value of the subset.** A hand-written Python object reaches compiled code only as a value of the subset (a `dict`, a `list`, a `str`, a number, a `_JsObject`, a declared adapter class, or an adapter link such as `_DrafterLink`); the shim converts at the crossing (a dataclass to a `dict`, a tuple to a `list`, a Python callable that may raise to a link that turns its `Exception` into a `_JsError`, because a generated `catch` takes only what JS could throw). What slips through is refused: `obj.k` raises `TypeError: crabpot: reading 'k' of a <type> (a Python object that is not a value of the subset) is outside the subset`, and `k in obj` the same family (`crabpot: 'k' in a <type> ...`), where `obj.k` answered `undefined`; `Object.keys`, `Object.hasOwn` and a property read of a Python exception already refused. `obj.k` still answers `undefined` for a number, boolean, BigInt, regex, Map, Set, prototype stand-in and any callable where JS answers `undefined` too. J103-UX (review F4) corrects this line: it said "as JS does" of every key, but JS answers a function's `name` and `length` (and `prototype`, `call`, `apply`, `bind`, `caller`, `arguments`) and a regular expression's `source`, `flags`, `global` (and `ignoreCase`, `multiline`, `sticky`, `unicode`, `unicodeSets`, `dotAll`, `hasIndices`, `lastIndex`), where Python answered `undefined`; those reads now raise `crabpot: reading 'name' of a function is outside the subset` / `crabpot: reading 'source' of a regular expression is outside the subset` (a lowered name and a translated pattern have no faithful reading) |
+| a hand-written Python object (J103-U1) | **not a value of the subset.** A hand-written Python object reaches compiled code only as a value of the subset (a `dict`, a `list`, a `str`, a number, a `_JsObject`, a declared adapter class, or an adapter link such as `_DrafterLink`); the shim converts at the crossing (a dataclass to a `dict`, a tuple to a `list`, a Python callable that may raise to a link that turns its `Exception` into a `_JsError`, because a generated `catch` takes only what JS could throw). What slips through is refused: `obj.k` raises `TypeError: crabpot: reading 'k' of a <type> (a Python object that is not a value of the subset) is outside the subset`, and `k in obj` the same family (`crabpot: 'k' in a <type> ...`), where `obj.k` answered `undefined`; `Object.keys`, `Object.hasOwn` and a property read of a Python exception already refused. `obj.k` still answers `undefined` for a number, boolean, BigInt, regex, Map, Set, prototype stand-in and any callable where JS answers `undefined` too. J103-UX (review F4) corrects this line: it said "as JS does" of every key, but JS answers a function's `name` and `length` (and `prototype`, `call`, `apply`, `bind`, `caller`, `arguments`) and a regular expression's `source`, `flags`, `global` (and `ignoreCase`, `multiline`, `sticky`, `unicode`, `unicodeSets`, `dotAll`, `hasIndices`, `lastIndex`), where Python answered `undefined`; those reads now raise `crabpot: reading 'name' of a function is outside the subset` / `crabpot: reading 'source' of a regular expression is outside the subset` (a lowered name and a translated pattern have no faithful reading; ADLC DR, #48: a regex literal and a `new RegExp` value are `_JsRegExp` objects and answer those reads, *Dynamic RegExp* below) |
 
 ## Numbers
 
@@ -106,7 +106,7 @@ it (J85-R F2, F3):
   through the runtime as any unknown value is: `{length: '\uffff'}.length < {length: '😀'}.length`
   is `false` (UTF-16 order), `{length: true}.length === 1` is `false`, and
   `{size: '2'}.size + 1` is `'21'`, as in Node (J85-R2 L1).
-- A regex (no flags, or `g`) matches UTF-16 code units: crabpot writes an astral literal in the
+- A regex matches UTF-16 code units (code points with `u`, on the engine and fast path of *Dynamic RegExp* below). For a J86 `{n}` template, which is the one form compiled to `re`, crabpot writes an astral literal in the
   pattern as its two surrogates (in a class, two members), and `re.test` / `re.exec` /
   `s.replace` split each astral character of the subject into its surrogates before matching. So
   `.` and a class like `[^x]` match one code unit, and `/^a.b$/.test('a😀b')` is `false` while
@@ -216,7 +216,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | the same five, and `<<` / `>>`, with an operand PROVEN a BigInt (J103-U6, B4: a BigInt literal, `BigInt(x)`, a BigInt operator's answer; J103-UX2: the negation of one, so `x ^ -1n` takes this helper) | `_js_big_and` / `_js_big_or` / `_js_big_xor` / `_js_big_not` / `_js_big_shl` / `_js_big_sar` / `_js_big_ushr` | two BigInts exactly (Python's unbounded two's complement ints, `>>` flooring); a BigInt and anything else throw JS's TypeError (`Cannot mix BigInt and other types, use explicit conversions`), `>>>` always throws (`BigInts have no unsigned right shift, use >> instead`); a left shift whose answer has more than 2**30 bits of magnitude throws V8's RangeError (`Maximum BigInt size exceeded`: `BigInt::kMaxLengthBits`, J103-UX2; it was refused past 2**20 bits). An operand not proven a BigInt (a parameter typed `bigint`) takes the number helper, which refuses a BigInt at run time |
 | `new Date().toISOString()` (J89-4a) | `_js_date_to_iso(_js_now())` | `new Date(Date.now())`'s spelling, as `new Date(ms).toISOString()` (J88-2) |
 | `new C(...)` (J86) | `C(...)` for a compiled class; `_JsError(...)` / `_JsTypeError(...)` / `_JsRangeError(...)` (J88-2) for `Error` / `TypeError` / `RangeError`; an adapter class (`new TextDecoder(...)`, `new Date()`) from the adapter module | extra arguments ignored, as JS ignores them |
-| `new RegExp(`...${n}...`)` (J86) | `_js_regexp_dynamic("<pattern>", n, ...)` | the template is checked against the whitelist grammar at compile time with each substitution as a whole `{n}` repeat count, and `n` must be an integer in 0..65535 at run time; a substitution anywhere else is refused |
+| `new RegExp(`...${n}...`)` (J86) | `_js_regexp_dynamic("<pattern>", n, ...)` | the template is checked against the whitelist grammar at compile time with each substitution as a whole `{n}` repeat count, and `n` must be an integer in 0..65535 at run time (else a refusal); the answer is a fresh `_JsRegExp` over the JS pattern text, as `new RegExp(p)` makes it, so every method and property works. A substitution anywhere else, or a flags argument, takes the run-time `_js_regexp_new` path of *Dynamic RegExp* below |
 | `x instanceof C` (J86) | `isinstance(x, C)` | `C` a compiled class or `Error` / `TypeError`; a primitive is never an instance |
 | `k in o` (J86) | `_js_in(k, o)` | own keys, plus the names `Object.prototype` gives a plain object or instance (`'toString' in {}` is true); an array index; a TypeError on a primitive |
 | `Object.prototype` (J86) | `_JS_OBJECT_PROTOTYPE` | compared by identity with `Object.getPrototypeOf` |
@@ -236,7 +236,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `a + b` | `_js_num(...)` of `a + b` when both are known numbers, `a + b` when both known strings (`_js_cat(a, b)` when neither edge is a known-safe literal, J86), else `_js_add(a, b)` | string concatenation via `String()` when either side is a string (two surrogate halves meeting form one character); numbers as doubles; two BigInts exactly |
 | `f(args)` (a module function or a local) | `f(args)` | |
 | `new Map(entries?)`, `new Set(items?)` | `_JsMap(...)`, `_JsSet(...)` | insertion order; SameValueZero keys, so `true` and `1` are different keys and `1.0` and `1` the same; a `-0` key or item is stored as `0`, as JS stores `+0` (J90-RF2) |
-| `/pattern/` (no flags, or `g`, J86) | `_JS_RE_<n> = re.compile(<translated>, re.ASCII)`; with `g`, wrapped in `_JsGlobalRegExp` (only `.replace` accepts it: `.test` / `.exec` on a `g` regex read `lastIndex`, which is not modelled, and raise) | `\d`, `\w`, `\b` are ASCII; `$` is end of input (`\Z`); `.` excludes `\n`, `\r`, U+2028, U+2029; an astral literal is written as its two surrogates (Strings above). The pattern is parsed against a whitelist grammar, so every accepted pattern is valid JS and compiles under `re`; anything else is refused at compile time with its reason, never an `re.error` at import (Refused below). J86 adds `\xHH` and `\uHHHH` (one code unit each, in and out of a class) and a lookbehind `(?<=...)` / `(?<!...)` holding only single-unit atoms, so its width is fixed (as `re` requires) and reading it backwards (JS) or forwards (`re`) is the same |
+| `/pattern/flags` (J86; ADLC DR, #48) | `_js_regexp_fresh(_JS_REP_<n>)`, `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` (the J86 `_JS_RE_<n> = re.compile(<translated>, re.ASCII)` and `_JsGlobalRegExp` are retired) | flags `d g i m s u y`; every literal is a `_JsRegExp`, the fast path or the engine of *Dynamic RegExp* below decides how it matches, and `.test`, `.exec`, `lastIndex` and the properties answer as Node. A literal Node rejects is a compile-time syntax error; `v`, `\p` under `u` and nesting past 256 groups are refused at compile time (*Refusals, as emitted*). The J86 whitelist grammar (`translate_regex`) now serves only the fast path and the `{n}` template |
 | an arrow used as a value (J88-2): passed to a function or method (`exclusive(p, (held) => {...})`), a block-bodied callback, or bound by `let` | a nested `def _js_fnN(p=_JS_UNDEFINED, ..., *_)` emitted just before the statement, closing over the enclosing locals (`nonlocal` for each it assigns) | a JS function called with fewer arguments sees `undefined`, with more ignores them; inside a loop it follows R2.9 (accepted when it captures nothing, or only per-iteration `const` / `let` bindings) and it is refused inside a callback lambda (the `def` could not see the lambda's parameters). ADLC B3 (#27): in a module-level `const` / `let` initializer (an object literal's member or an array element, exsorted's `ERROR_MESSAGES`) it is a module-level `def` written before the binding; it reads module bindings when it is called and may not assign a module-level `let` (as any closure). Calling it as a property (`o.f(x)`) stays refused: bind it first (`const f = o.f; f(x)`) |
 | a module function named as a callback (J88-2, `rows.map(dumpsLine)`) | `lambda _js_a0=_JS_UNDEFINED, ..., *_: f(_js_a0, ...)` with as many arguments as `f` declares | JS binds the first N of `(item, index, array)` to a function of N parameters |
 | `(params) => expr` **as a callback argument** of the methods below | `lambda params, *_: expr` | JS passes `(item, index, array)`; extra arguments are absorbed. J86: a parameter may be an array pattern of names, `([k]) => e` is `lambda _js_argN, *_: (lambda k: e)(*_js_destructure(_js_argN, 1))` |
@@ -269,8 +269,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `Math.fround(x)` (J103-U6, B2d) | `_js_fround` | the nearest float32 (ties to even, subnormals kept), as a double; past the float32 range an infinity; NaN and -0 kept |
 | `a.unshift(...xs)` (J103-U6, B3) | `_js_m_unshift` | an array: the items in front, in order; the new length |
 | `m.clear()` (J103-U6, B3) | `_js_m_clear` | a `Map` or `Set` emptied in place (a loop over it ends); `undefined` |
-| `s.matchAll(re)` (J103-U6, B3: a `g` regex literal, only as a for-of's iterable or an array spread) | `_js_m_matchAll` | every match array (`exec`'s, `index` and `input` included) over UTF-16 units, the next search from the end of the last, one unit further after an empty match (`AdvanceStringIndex`: not `finditer`, which takes a longer match at an empty one's position); a regex without `g` throws JS's TypeError |
-| `s.replaceAll(a, b)` (J103-U6, B3: two strings) | `_js_m_replaceAll` | every occurrence of `a`'s UTF-16 units, left to right, never overlapping (an empty `a` is every position, both ends); a regex `a`, a `b` that is not a string or holds `$`, are outside the subset at run time |
+| `s.matchAll(re)` (J103-U6; ADLC DR, #48) | `_js_m_matchAll` | a `_JsRegExp` with `g`, or a string made `new RegExp(x, "g")`: every match array (`exec`'s, `index` and `input` included) over UTF-16 units (code points with `u`), lazily, from a copy that starts at the regex's `lastIndex`, the next search from the end of the last, one unit (one code point under `u`) further after an empty match; a regex without `g` throws JS's TypeError at the call; a stored iterator is consumed by `next()`, a for-of, a spread or `Array.from`, and `.length`, `[i]` and array methods on it refuse at run time |
+| `s.replaceAll(a, b)` (J103-U6; ADLC DR, #48) | `_js_m_replaceAll` | every occurrence of a string `a`'s UTF-16 units, left to right, never overlapping (an empty `a` is every position, both ends), or every match of a regex `a`; a regex without `g` throws JS's TypeError; `b` is as for `replace` |
 | `x.toExponential()` (J103-U6, B3: no digits argument) | `_js_m_toExponential` | the shortest digits that read back as `x` (those `repr` and `String(x)` write) as `d.ddde+N`; `-0` is `0e+0` |
 | `s.trim()`, `s.endsWith(x)` (J88-2) | `_js_m_trim`, `_js_m_endsWith` | JS's WhiteSpace and LineTerminator (U+FEFF trimmed, U+001C-U+001F and U+0085 not: not `str.strip()`); by UTF-16 unit |
 | `m.values()` (J88-2) | `_js_m_values` | a Map's values, a Set's items (ADLC B3, #27, X6: walked live as the loop runs, so an entry added meanwhile is visited) or an array's elements (a fresh list) |
@@ -286,11 +286,11 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)` (J88-2) | `_js_sleep_ms(ms)` | the one spelling of a synchronous sleep (nothing can notify a fresh buffer); a wait that never ends is outside the subset; any other `Atomics.wait` is refused |
 | Buffers (J88-2) | `bytes` / `bytearray` (`Buffer.alloc`) / `memoryview` (`subarray`, sharing the bytes as Node's does) | `buf.length`, `buf[i]` (`undefined` out of range), `buf.toString('utf8' / 'hex')`; `Buffer.from(s, 'utf8')`, `Buffer.concat`, `Buffer.alloc` through the adapter seam |
 | `s.charCodeAt(i)` (J89-2) | `_js_m_charCodeAt` | the UTF-16 code unit at `i` (half of an astral pair), NaN outside the string; `i` ToIntegerOrInfinity (missing or NaN is 0) |
-| `s.match(re)` (J89-2, a regex literal) | `_js_m_match` | with `g`: every match's text over UTF-16 code units, each search from the end of the last and one unit further after an empty match (`_js_global_matches`, `lastIndex`'s steps; J103-UX2: it was `finditer`, which takes a longer match at an empty one's position: `'a'.match(/\|a/g)` is `["", ""]`, not three), `null` when none; without `g`: what `re.exec(s)` answers. `s.replace(re, str)` with a `g` regex takes the same matches (J103-UX2: it was `sub`'s) |
+| `s.match(re)` (J89-2; ADLC DR, #48: a regex literal or a `new RegExp` value) | `_js_m_match` | with `g`: `lastIndex` is set to 0, then every match's text over UTF-16 code units, each search from the end of the last and one unit (one code point under `u`) further after an empty match, `null` when none, `lastIndex` left at 0; without `g`: what `re.exec(s)` answers (`index`, `input`, `groups`, and `indices` under `d`); a sticky regex is matched at its `lastIndex` only. `s.replace(re, str)` with a `g` regex takes the same matches. Any other argument is refused at run time (`crabpot: .match() of anything but a regex is outside the subset`) |
 | `x.toFixed(f)` (J89-2) | `_js_m_toFixed` | Number.prototype.toFixed: the integer nearest `x * 10**f` on x's EXACT binary value, the larger on a tie (so a tie rounds away from zero: `(0.0009765625).toFixed(9)` is `0.000976563`, where Python's `format` rounds half to even); `-0` is `0`; NaN, the infinities and `|x| >= 1e21` are the number's `String()`; `f` outside 0..100 is RangeError; a receiver that is not a number is TypeError |
 | `buf.indexOf(byte, offset?)` (J89-2, a Buffer, `byte` a number) | `_js_m_indexOf` | `byte >>> 0` truncated to eight bits; the offset ToNumber (NaN or missing is 0), negative from the end, truncated toward zero |
 | `k in m` (J89-2, `m` a Map or Set) | `_js_in` | false for every key but what `Map.prototype` / `Set.prototype` / `Object.prototype` hold (`'get' in m`, `'size' in m`), as JS's prototype chain answers |
-| `s.replace(p, r)` (J86) | `_js_m_replace` | a string `p` replaces its first occurrence, a regex its first match, a `g` regex every match (empty matches as JS steps over them); `r` must be a string without `$` (JS's substitution patterns are outside the subset) |
+| `s.replace(p, r)` (J86; ADLC DR, #48) | `_js_m_replace` | a string `p` replaces its first occurrence, a regex its first match, a `g` regex every match (empty matches as JS steps over them); `r` is a string, whose `$$ $& $\` $' $n $nn $<name>` patterns are expanded as GetSubstitution does, or a function called as `(match, ...captures, position, string[, groups])`; any other value goes through ToString. A class as `r` is refused at run time |
 | `re.exec(s)` (J86) | `_js_m_exec` | `null` on no match; else an array of the match and groups (`undefined` for a group that did not take part) with `index` and `input` |
 | `x.toString(radix?)` (J86; J103-U6, B1c: V8's RangeError sentence `toString() radix argument must be between 2 and 36`; J103-UX2: a fraction, and an integer past 2**53, in a radix other than 10 are V8's `DoubleToRadixCString` digits, `_js_double_to_radix`: they were refused) | `_js_m_toString` | an instance's own `toString`; `Error.prototype.toString` (`name: message`); a number (an integer up to 2**53 exactly, anything else as V8 writes it: zeros for the digits past 2**53, fraction digits while they tell the double apart, rounded half to even) or BigInt in radix 2..36 |
 | `a.reverse()`, `a.pop()`, `a.filter(cb)` (J86) | `_js_m_reverse`, `_js_m_pop`, `_js_m_filter` | in place / `undefined` when empty / callback through ToBoolean |
@@ -315,8 +315,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `s.includes(x)`, `a.includes(x)` | `_js_m_includes` | substring (J86: by UTF-16 unit); array membership by SameValueZero |
 | `s.startsWith(p)` | `_js_m_startsWith` | J86: by UTF-16 unit |
 | `s.split(sep)` (string separator) | `_js_m_split` | J86: by UTF-16 unit, so `""` splits into code units |
-| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. A limit (a second argument) is refused at compile time |
-| `re.test(s)` | `_js_m_test` | `re.search` on `String(s)` with each astral character split into its surrogates, so the pattern sees UTF-16 code units |
+| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. A limit (a second argument) is refused at compile time (ADLC DR, #48: on a `_JsRegExp`, without `y` it is V8's plain search while the regex's own `lastIndex` is an integer in 0..2^31-1 and the sticky splitter otherwise; *Dynamic RegExp* below) |
+| `re.test(s)` | `_js_m_test` | `_js_regexp_test` on a `_JsRegExp` (ADLC DR, #48: the engine, or the fast path where one applies; `lastIndex` as ECMA-262 `RegExpBuiltinExec` reads and writes it) over `String(s)` as UTF-16 code units, each astral character two units |
 
 A method above called on a receiver of the wrong runtime type raises
 `TypeError("crabpot: .<method>() on <type> is outside the subset")` instead of guessing.
@@ -352,7 +352,6 @@ returns), so nothing reads it.
 | `f64` (J89-3) | `type(v) is float` (so also `num`) | a literal Python spells as a float (`0.75`, `1e+21`, `-0.0`); a Float64Array element read in a proven loop copy; `+ - * /` of two proven numbers one of which is a float |
 | `bool` | `type(v) is bool` | a comparison, `!`, a method or builtin that always returns a boolean; a `boolean` parameter in a typed body |
 | `list` | a Python `list` | an array literal; `split`, `map`, `filter`, `sort`, `reverse`, `entries`; an array or tuple parameter in a typed body |
-| `regex` | a compiled `re.Pattern` without `g` | a regex literal |
 | `map` (J91-1) | `type(v) is _JsMap` | `new Map(...)` of the builtin; `new Map(Object.entries(x))` |
 | `int` (J91-1) | `type(v) is int` within +-2^53 (so also `num`) | a whole literal below 2^53 and its negation; `+` / `-` of two indices; a counted loop's update |
 | `idx` (J91-1) | `type(v) is int` in `[0, 2^52]` (so also `int`) | a whole literal in that range; `.length` of a proven list or string (no one object holds 2^52 items or UTF-16 units); a proven list's `push`; a counted loop's variable in its body (rules.md, *J91-1 rules*) |
@@ -459,9 +458,6 @@ it red).
 | `s.indexOf(t, p?)` | `str`, `t` a `str` | `_js_str_index_of` | `_js_m_indexOf` |
 | `s.slice(a?, b?)` | `str` | `_js_str_slice` | `_js_m_slice` |
 | `xs.join(sep?)` | `list`, `sep` a `str` | `_js_list_join` (`str.join`, which refuses all but `str` elements, then the general join) | `_js_m_join` |
-| `re.test(s)` | `regex` and `str` | `re.search(_js_code_units(s)) is not None`; J103-UX2 (row c): `s` a name, `re.search((s if s.isascii() else _js_code_units(s))) is not None` (an ASCII string is its own code units) | `_js_m_test` |
-| `re.exec(s)` | `regex` and `str` | `_js_re_exec` | `_js_m_exec` |
-| `s.replace(re, 'lit')` | `str`, `regex`, a literal without `$` or `\` | `_js_re_replace` (`re.sub` with the literal) | `_js_m_replace` |
 | truthiness, `!s` | `str` | `s != ""` | `_js_truthy` |
 | `const [a, b] = e` | `e` a fresh tuple of exactly that length | `a, b = e` | `_js_destructure` |
 | `for (const [a, b] of T)` | `T` frozen, rows of exactly that length | `for a, b in T:` | `_js_get(row, i)` |
@@ -1636,6 +1632,296 @@ Also added by the B3 closure work (not R2 rows): the table rows (*Expressions*) 
 
 Iterators of a Map or Set (`m.keys()`, `m.values()`, `m.entries()`, `s.entries()`) can be destructured: `const [a, b] = m.keys()` steps the iterator lazily in V8's order (one step per name, holes included, `undefined` after the end), an iterator held in a variable is not closed, so a later destructuring or loop resumes where it stopped. Rest (`[a, ...r]`), nested and defaulted array patterns over them are refused at compile time. Other uses of the iterator object are refused at run time with a labelled `TypeError` where Node answers: `.length`, `[i]`, `String(it)`, `Object.keys(it)`, `structuredClone(it)`, JSON of it; `.concat` and `instanceof Object` are refused at compile time.
 
+## Dynamic RegExp, regex literals and the engine (ADLC DR, #48)
+
+Spec: `docs/adlc/specs/DR-spec.md`. The parity reference is Node 26.13.0 (ICU 78.3, Unicode 17.0). A construct is
+either answered as Node answers it or refused loudly: at compile time when it is static (a regex literal, a call
+shape), and at run time, uncatchably (`crabpot: ... is outside the subset`; `_js_catch` re-raises it, so a generated
+`catch` never sees it), when only the value can tell (a pattern or flag string built at run time). Where Node throws a
+`SyntaxError`, crabpot throws the same catchable one. No change to the compiled source or its dependencies is ever
+needed for an ordinary regex.
+
+| Construct | Emitted | Meaning |
+|---|---|---|
+| regex literal `/p/f`, every flag set (DR8; DR-T12F1 retired the old shared `re.Pattern` constants, so the B3 set no longer differs) | `_js_regexp_fresh(_JS_REP_<n>)`, with the module constant `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` built at import | a fresh `_JsRegExp` per evaluation (own identity, `lastIndex` 0) over a shared immutable program. Every literal is checked by oxc at compile time; a literal Node rejects is a syntax error. A pattern the runtime defers refuses where the literal is evaluated, so one such literal does not stop its module from loading |
+| `new RegExp()`, `new RegExp(p)`, `new RegExp(p, f)` (DR1, DR-T4) | `_js_regexp_new(p, f)` | a fresh `_JsRegExp` with `lastIndex` 0. An absent or `undefined` pattern is the empty pattern (source `(?:)`); a `_JsRegExp` pattern gives its source, and its flags when `f` is `undefined`; any other value goes through `_js_str`; flags `undefined` are `""`, any other value goes through `_js_str`. A regex literal as the pattern answers as Node (it is a `_JsRegExp`). The program is shared through a bounded cache of 512 entries keyed by `(source, flags)` |
+| `new RegExp(`...${n}...`)` whose substitutions are whole `{n}` repeat counts (J86) | `_js_regexp_dynamic("<pattern>", n, ...)` | a fresh `_JsRegExp`, built through the same program cache and fast path as `_js_regexp_new(p)` (DR-TT1; it used to build a `re.Pattern` the methods refused). A count that is not an integer in 0..65535 is a refusal. A template the J86 grammar refuses, or one with a flags argument, takes the general `_js_regexp_new` path |
+| `_JsRegExp` | a runtime class holding its program (source, flags, parsed pattern, chosen matcher) and its own `lastIndex` | `typeof` is `"object"`, `JSON.stringify(r)` is `{}`, `r instanceof RegExp` holds, equality is identity, `structuredClone` resets `lastIndex`. A `_JsRegExp` is a value of the subset at the host crossing |
+
+The `regex` proven fact (a compiled `re.Pattern` without `g`) and the `_js_re_exec` / `_js_re_replace` / `re.search`
+fast paths of the Types tables were retired with the `re` literals; no regex fact is proven any more.
+
+### Engine and fast path
+
+A pattern and its flags go to one decider, `_js_regexp_program(source, flags)`, in the runtime, for a literal (at
+import) and a dynamic pattern alike: it parses and validates the pattern as Node does, decides between the fast path
+and the engine, and compiles. The fast path is `re` over UTF-16 code units compiled with `re.ASCII`. The engine is
+a port of the ECMA-262 §22.2.2 backtracking semantics in pure-stdlib Python, run as a VM with an explicit backtrack
+stack (no recursion per subject character). `_js_regexp_path(r)` answers `"fast"` or `"engine"` for tests. The choice
+never changes an answer; the fast path is chosen only when one of these rows holds (spec DR6):
+
+> **FP-0 (B3 subset).** Flags ⊆ {`g`, `i`}. `i` only when `ascii_pattern(source)` holds. The runtime fast translator
+> accepts the pattern, and it accepts exactly what `translate_regex` accepts (DR7). Proof of equivalence: B3's
+> existing proofs. This is the rule literals have used since J86 and J103-U6. The text is `translate_regex`'s
+> output, prefixed with `(?i)` under `i`.
+>
+> **FP-U (`u`, widening).** Flags are `u`, or `u` with `g`. There is no `i`, `m`, `s`, `y` or `d`. The pattern
+> passes the `u`-mode parser. Its non-`u` translation passes FP-0. Its least width is at least 1. Every atom's match
+> set contains no surrogate (U+D800–U+DFFF) and no astral code point. That means no `.`, no negated class, no
+> `\D \W \S`, and no literal, escape or class member at or above U+D800. `\s` is allowed: its set is BMP and has no
+> surrogates.
+> *Proof.* Under these conditions every atom matches only one non-surrogate BMP code unit, which is the same
+> character in both views. So the `u` and non-`u` meanings agree at every position that is not inside a surrogate
+> pair. A match of least width ≥ 1 starts at a unit its first atom matched, which is not a surrogate. So no match
+> starts inside a pair. That holds for the search loop, for `lastIndex`, and for the `u` rule that moves a mid-pair
+> `lastIndex` back to the pair start (the pair is astral, so no atom matches there either). Lookarounds and `\b`
+> see a surrogate unit (non-`u`) where `u` sees an astral code point. No atom or word test matches either, so the
+> answers agree. `u`'s stricter syntax is checked by the parser before translation. So `u` changes nothing but the
+> syntax. X1–X4 all satisfy FP-U.
+
+Every other pattern runs on the engine. A row may widen only by a spec change that states its proof and a test that
+pins it. The fast path and the engine are tested against each other on the same inputs.
+
+**Memoization (DR19, #48).** Node's backtracking is exponential on a pattern such as `(a*)*b`, `(a+)+b` or `(a|aa)+$`.
+The engine records each state that has already failed and fails at once when it reaches that state again (after Davis
+et al., IEEE S&P 2021, and Ruby 3.2's Onigmo cache). **It applies only to a pattern that runs on the engine**, and
+only if the pattern has no backreference and no lookaround. It starts late: a run memoizes only after it has popped
+more than `4 * (n + 1) + 64` entries for a subject of `n` units, so a pattern that does not backtrack much pays
+nothing. **Answers are unchanged**: the same match, captures, `lastIndex`, `SyntaxError` and refusals as without it,
+except that a match which hit the backtrack ceiling (*Budgets and limits*) before may now answer.
+
+*Which patterns run on the engine (DR6).* A pattern takes the Python `re` fast path when its flags are within `g`, `i`
+and `u` (`i` only on an all-ASCII pattern, and `u` only under the FP-U row, not with `i`) and the fast translator
+accepts it. Any other flag (`d`, `m`, `s`, `y`, `v`), a repeated flag, a non-ASCII pattern under `i`, or a pattern the translator
+refuses sends it to the engine. The fast path does not memoize, so a pattern on it keeps Python `re`'s cost. For a
+nested quantifier that cost is exponential, as in Node. Probe at this commit, subject `"a"*n + "c"`, `new RegExp(src,
+flags).test(subject)`: `/(a+)+b/` with no flags is on the fast path, 0.19 s at 22 a's and 0.74 s at 24 (it
+quadruples every two units); `/(a|a)*b/` with no flags 0.35 s at 22 and 1.41 s at 24; `/(a|aa)+$/` with no flags 0.0045 s
+at 22 and 0.031 s at 26 (exponential, with a smaller base). The same three patterns with flag `s` run on the engine
+and answer in under a millisecond at each size. `/(a*)*b/` with no flags is already on the engine (the fast translator
+refuses a quantified group that can match empty), so it is memoized without a flag.
+
+Measured (DR-T19, `dr-bench`; the benchmark forces the engine, by flag `s` or `engine_re`, so these figures are for
+engine runs): against Node, `(a*)*b` 0.002x, `(a+)+b` 0.003x and `(a|aa)+$` 0.017x of Node's time on the same subject;
+linear in the subject, `(a*)*b` 0.365 s at 50,000 units and 0.728 s at 100,000 (`(a+)+b` 0.459 / 0.922, `(a|aa)+$`
+0.498 / 0.996; ratios 1.99–2.01 for a doubled subject); peak memory 21–44 MB; the non-catastrophic cases move by at
+most 1.12x (`X3` 1.043x, `(?:a|b)*c` 1.102x). A pattern outside the scope keeps V8-like exponential cost: a
+backreference or a lookaround (`(a*)*\1b`), and a pattern the fast path takes (the three above with no flag that sends
+them to the engine; `(a|a)*b` stays exponential unless a literal prefilter answers first). Nothing caps the time of such
+a pattern; it answers, it does not refuse. The same pattern with a flag that sends it to the engine, such as `s`, is
+memoized and runs in linear time; the answer does not change.
+
+### Flags, syntax and errors
+
+- **Flags** `d g i m s u y` in any combination but `u` with `v`. A flag string is validated as ECMAScript does (every
+  character in `dgimsuvy`, no repeat, not `u` with `v`); a bad one throws a catchable `SyntaxError`,
+  `Invalid flags supplied to RegExp constructor '<flags>'`. `.flags` lists them in the order `dgimsuvy`.
+- **Syntax.** The parser accepts exactly what Node accepts, in each mode: the ES2025 grammar under `u`, and ES2025
+  Annex B without it (a lone `]` or `}`, a `{` that starts no quantifier, legacy octal escapes, `\8` and `\9`, a
+  decimal escape above the group count, `\c` as a backslash, identity escapes, `\k` as an identity escape when the
+  pattern has no group names, a class escape at the end of a range, and a quantified lookahead). Also covered:
+  named groups, duplicate names in different alternatives, `\u{...}` under `u`, variable-length lookbehind, `[]`
+  and `[^]`, and modifier groups `(?ims-ims:...)`.
+- **Errors.** An invalid pattern throws a catchable `SyntaxError` (`e.name === "SyntaxError"`, `e instanceof
+  SyntaxError`) with V8's `Invalid regular expression: /<source>/<flags>: <reason>` for the 21 reasons the runtime
+  reproduces (table M of the spec). For any other reason (for example `Too many captures`) the error is thrown but
+  reading its `message` is refused (`crabpot: the message of this RegExp SyntaxError is outside the subset`). A literal
+  Node rejects is a syntax error with a source location at compile time. oxc's check is corrected where it differs
+  from Node (`\A`, `\Z`, `\z` and `\c` before a non-letter under `u`; `\0` before a digit under `u`; a decimal escape
+  above the group count under `u` in a pattern with modifier groups; a group name used twice outside alternatives;
+  `\c` in a class range). The check is per literal. A literal whose syntax the check cannot tell apart from Node's
+  is a load-time refusal, never a wrong answer.
+- **The flag `v`** is refused, and so is every pattern given with it, including a pattern Node itself rejects with
+  a `SyntaxError` (the flag string validates first, so a bad flag string still throws Node's error).
+
+### Semantics
+
+- Without `u` the engine matches UTF-16 code units (an astral character is two units, a lone surrogate is matched as
+  written); with `u` it matches code points. `\d` and `\w` are ASCII, `\s` is the ECMAScript set, `.` excludes the four
+  line terminators unless `s`, `^` and `$` with `m` see all four. Every iteration of a quantified group clears its
+  captures, and an empty iteration after the minimum fails (`(a*)*` on `b` is `["", undefined]`).
+- **Lookaround, backreferences, named groups.** Lookahead and lookbehind are atomic; captures of a positive one are
+  kept, of a negative one dropped; a lookbehind matches leftwards (`(?<=(\d+)(\d+))$` on `1053` is `["", "1", "053"]`).
+  A backreference by number or name matches empty when its group has not taken part (a forward reference, a group in
+  another alternative, one still open); with duplicate names `\k<n>` follows the group that took part. `groups` holds
+  every group name in source order (`undefined` for a group that did not take part; a duplicate name takes the
+  participating group's value) and is `undefined` when the pattern has no names.
+- **Search under `u`.** The engine reproduces V8's search, which tries every UTF-16 position: inside a surrogate pair
+  no character starts or ends and a backreference fails, but a zero-width construct (`\B`, `(?!.)`, `^` under a
+  lookaround) can match there, and a `lastIndex` inside a pair is tried at the pair's start and then at itself.
+- **Case-insensitive matching (`i`).** Without `u` two characters match when their upper cases are one character each
+  and equal (a non-ASCII character never matches an ASCII one: `ſ` is not `s`, `K` is not `k`, `ß` is not `ẞ`). With
+  `u` simple case folding is used (`ſ` is `s`, `K` is `k`, `ß` is `ẞ`, `σ ς Σ` are one, Deseret, Cherokee, Osage and
+  Adlam fold, `ǅ ǆ Ǆ` are one), `\w` and `\b` also hold U+017F and U+212A, and a bracket class matches a character
+  when any case variant of it is in the class (so `[^\W]` holds U+212A). A backreference compares by the same rule.
+  The fold is derived from the Unicode tables of the Python that runs the program and pinned to Unicode 17.0.0.
+- **Modifier groups.** `(?m:` `(?s:` `(?-m:` `(?-s:` switch those flags for their body. A modifier group that changes
+  `i` (`(?i:` while `i` is off, `(?-i:` while it is on) is refused at construction (see the list below) unless its body
+  is only bare literal characters (no nested group, not even a modifier group of the same kind), it is unquantified,
+  and it is not inside a capture group, a lookaround or a quantified group: `(?i:a)` and `/(?-i:abc)d/i` answer;
+  `(?i:[a-z])`, `(?i:\w)`, `(?i:a+)`, `(?i:\b)` and `(?i:a(?-i:b)c)` refuse. The reason is that V8 answers these
+  differently per regexp tier (interpreter, optimized and unoptimized code) and as the process ages, for example
+  `/(?i:\b)(.)\1/u.exec("aA")` is `null` by default and `["aA","a"]` unoptimized, so Node has no single answer; 250 of
+  190,080 grid cases with a nested modifier group disagreed, and the earlier "8.3M clean" claim is withdrawn. The
+  evidence is empirical: no other disagreement was found (docs/adlc/dr-test262.md has the counts). The test
+  `v8_tiers_still_disagree_on_those_patterns` fails on purpose once V8 fixes this, which says the refusal may be
+  lifted. Groups that change only `m` or `s` are unaffected. The run-time text is `crabpot: a RegExp modifier group that
+  changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the
+  subset` (DR21.2: it, and the sentinel test, stay until the pinned Node carries a V8 fix).
+
+### Objects, `lastIndex`, properties and methods
+
+- **`lastIndex`** follows RegExpBuiltinExec: read only with `g` or `y`; the search starts there (`y` anchors the match
+  there); a failure sets it to 0, a success under `g` or `y` sets it to the match end; a value past the length fails;
+  under `u` a `lastIndex` inside a surrogate pair is tried at the pair's start. `re.lastIndex = n` (also `+=` and `++`)
+  stores a number; ToLength runs where `exec` reads it. A write of anything that is not a number is outside the subset,
+  as is writing `source`, `flags` or any other property of a RegExp.
+- **Properties.** `source` (the pattern as `RegExp.prototype.source` writes it: `/` outside a class escaped, line
+  terminators written as `\n` `\r` `\u2028` `\u2029`, the empty pattern `(?:)`), `flags`, `global`, `ignoreCase`,
+  `multiline`, `dotAll`, `unicode`, `unicodeSets` (always `false`), `sticky`, `hasIndices` and `lastIndex`; any other
+  key reads `undefined`. `String(re)`, a template and `toString()` give `/source/flags`. Reading a method (`re.test`)
+  as a value stays outside the subset.
+- **`test` and `exec`** work on any `_JsRegExp`, a `g` literal included (`/x/g.test(s)` and the `exec` loop answer as
+  Node). `exec` returns `index`, `input` and `groups`; under `d` it adds `indices`, an array of `[start, end]` pairs
+  (`undefined` for a group that did not take part) with `indices.groups`.
+- **`match`, `matchAll`, `replace`, `replaceAll`, `search`, `split`** take a regex literal or a `new RegExp` value.
+  With `g`, `match` and `replace` set `lastIndex` to 0 first and leave it at 0 (also after an `exec` loop); an empty
+  match moves on by one code point under `u` (a unit otherwise); `matchAll` works on a copy that starts at the regex's
+  `lastIndex`, leaves the regex alone, is lazy, and may be stored and consumed by `next()`, a for-of, a spread or
+  `Array.from` (`.length`, `[i]` and array methods on the iterator refuse at run time); a string argument is made
+  `new RegExp(x, "g")`. `matchAll` and `replaceAll` of a regex without `g` throw Node's TypeError. A sticky regex is
+  matched at its `lastIndex` only. `s.search(re)` answers the first match's index or -1 and leaves `lastIndex` as it was;
+  a string, number, boolean, `null` or `undefined` argument is first made `new RegExp(x)`.
+- **`replace` and `replaceAll` replacements** (DR-TX1): a string whose `$$ $& $\` $' $n $nn $<name>` patterns are
+  expanded as GetSubstitution does, or a function called as Node calls it (`match`, the captures with `undefined`
+  for one that did not take part, the position, the subject, and the `groups` object when the pattern has named
+  groups); any other value goes through ToString. A class as the replacer is refused at run time. A declared function
+  that takes fewer or more parameters than it is called with gets `undefined` for the rest or ignores the extra
+  arguments, as JS does (also `map`, `filter`, `find`, `findIndex`, `some`, `every`, `flatMap`, `reduce`, `forEach`,
+  `sort`, `Array.from`, the `JSON.stringify` replacer and `then` / `finally` handlers); a function value that is a
+  variable, a parameter or a member is still refused at compile time.
+- **`split`.** Without `y`, `s.split(re)` is V8's plain search, and only while the regex's own `lastIndex` is a
+  Smi (an integer in 0..2^31-1, which includes the default 0); with `-0`, a negative, a fraction, NaN, Infinity or a
+  value from 2^31 up, the sticky splitter of the spec runs. With `y` the sticky splitter runs. Under `u` a zero-width
+  match of the plain search may split a surrogate pair, as V8's does. `split` never changes `lastIndex`. A limit (a
+  second argument) is refused at compile time.
+- **`+`.** `number + boolean`, `+ null` and `+ undefined` answer as Node (ToNumber); a function operand (`1 + f`) is
+  converted to its source text as *Function to string* below says (`"1function f() ..."`). A plain object or an instance is converted by ToPrimitive on both operands.
+
+### Function to string (ADLC DR, #48, DR20)
+
+| Construct | Emitted | Meaning |
+|---|---|---|
+| `String(f)`, `` `${f}` ``, `'' + f`, `1 + f`, `[f].join()` and `f.toString()` of a function declaration, a function-valued `const`, a nested arrow or a class | `_js_str`, `_js_to_primitive`, `_js_m_toString` (all through `_js_function_source`); the emitted `.py` is byte-identical to the one without this feature | the TypeScript source text of the function, as Node 26.13 answers it: the slice from `function` (or `class`, or the arrow's parameters; `export` is not part of it) with every type-only range (annotations, generics, `as`, `satisfies`, `!`, `implements`, `private`, `readonly`) blanked to whitespace of the same UTF-8 length, comments, spacing and line terminators kept. `f.toString(99)` answers the text, as Node does. It answers only when the sidecar identifies the function; otherwise it refuses |
+
+- **The sidecar.** The compiler writes `<stem>.crabpot-src.json` beside each module that has at least one entry, where
+  `<stem>` is the module file's name up to its first `.`: `-o out.py` writes `out.crabpot-src.json`; `--out-dir` writes
+  it beside each `.py`; the package layout writes `__init__.crabpot-src.json` for a package's `index.ts` (and
+  `sub/m.crabpot-src.json` beside `sub/m.py`); `--runtime-module` writes it the same way. `--emit-runtime` and `--emit-adapters`
+  write none, and a module with no entry writes none (a stale `crabpot` sidecar at that path is removed; a file that
+  is not a crabpot sidecar is left alone; a foreign file at the path of a module that has entries is overwritten).
+  It is UTF-8 JSON: `{"crabpot_function_sources": 1, "source_sha256": "<the module's header sha>", "functions": [{"qualname", "line", "text"}]}`.
+- **It must ship beside the `.py`.** The first conversion of a function reads `sys.modules[M].__file__`, finds the sidecar
+  and the `.py` of the same stem beside it, and checks the sidecar's `source_sha256` against the `# source-sha256:` line
+  in the first 2,000 bytes of the `.py`. A missing sidecar, a missing `.py`, a missing header or a different sha makes
+  every function of that module refuse. **A mypyc build must still ship the `.py` and the sidecar** beside the `.so`:
+  with only the `.so`, every function refuses (loud, never a wrong text).
+- **What identifies a function.** The entry for `(__module__, __qualname__)` whose `line` equals `co_firstlineno` (or a
+  class's `__firstlineno__`). The compiler writes an entry only when the qualname occurs exactly once in the emitted
+  module, and none for a function that contains TypeScript outside the pinned strip corpus (a type alias in the body, a
+  decorator, a parameter property, a `this` parameter).
+- **Trust.** It rests on the `.py` header's `source_sha256`. A `.py` edited by hand that keeps the header (and the line
+  numbers) is outside the contract: it still answers the TypeScript text of the sidecar. The text itself is not checked.
+- **The table is cached for the process,** per module name, with a failed load cached as absent. Reloading a module
+  (`importlib.reload`) or loading another file under the same name does not read the sidecar again; a function that kept
+  its qualname and line but changed text would answer the old text. Restart the process after rebuilding.
+- **Compile-time refusals, so not stripped forms.** `export default function f() {}` (`unsupported export default of
+  anything but a class, function or const this module declares`), `declare` (`unsupported function overload signature`
+  for `declare function`) and `abstract` (`unsupported abstract class`) never reach the runtime. An async function, or
+  an async arrow, used as a value is refused too (`unsupported async function used as a value (it may only be called, as
+  the operand of await)`; `unsupported async arrow function (declare an async function instead)`), so no async text is
+  ever converted. A declared function exported with `export default name;` is converted.
+- **Object-literal method shorthand** (`{ m() {} }`) gets no entry: Node's text starts at the key, which the compiler's
+  span does not include. `String(o.m)` compiles and refuses at run time.
+- **Run-time refusals** (uncatchable, `_js_catch` re-raises them): `crabpot: String() of a function whose source text is
+  not known is outside the subset`. It is raised for: a nested function or lambda in a mypyc build (no `__qualname__`);
+  a wrapper or runtime helper; a missing, stale or edited sidecar or `.py` (including a hand edit that moves a line); a
+  qualname seen twice; a function whose TypeScript is outside the corpus; a bound method; a class with a static
+  `toString` or `valueOf` (JS would call it, which is a separate feature); an object whose module has no sidecar.
+- A method read as a value (`o.m`, `C.s`), `.bind` and built-in function values (`Number`, `parseInt`, `Math.max`)
+  stay refused at compile time.
+- **Cost.** The first conversion from a module with a 1 MB sidecar took 3–4 ms (limit 50 ms); later ones are a dict
+  lookup (under 0.004 ms). Importing the runtime or a module opens no file.
+
+### Budgets and limits
+
+- A match whose backtrack stack plus undo log would pass 16,000,000 integers (128 MB) is refused at run time. This
+  includes a quantifier with a huge count over a body that is not empty-only (`(a?){4294967295}`, `(|a){huge}`),
+  where Node throws a `RangeError`. A quantifier whose body can only match empty (`(?:){4294967295}`, `(){2147483648}`,
+  assertions) answers at once, as Node does. A quantifier over a single-character atom pushes one entry, so
+  `/^a*$/s` on 1,000,000 `a` answers. Nothing recurses with the subject's length.
+- **Huge counts (DR21.1).** `(|a){99999999999}`, `(a?){4294967295}` and `(?:a|){4294967295}b` keep the refusal
+  `crabpot: a RegExp that backtracks this deep is outside the subset`. Node throws a catchable `RangeError` there at a
+  depth that is not one fixed number, so no exact limit can be stated, and lifting the refusal would be a guess.
+  Memoization does not change this verdict (`tests/dr_budget.rs::counts_node_cannot_run_are_refused`).
+- There is no time limit. A catastrophic pattern in the scope of *Memoization* above (it runs on the engine) runs in linear time. One outside
+  it (a backreference, a lookaround, or a pattern the fast path takes) keeps V8-like exponential cost, is not capped, and
+  answers, it does not refuse (before DR19 these patterns ran 25–45 times slower than Node).
+- `crabpot::RUNTIME` is at most 455,000 bytes (measured 452,216 after DR-T22); the shipped form is at most 309,000
+  bytes (measured 306,984). DR-T22 raised them from 450,000 / 305,000 by the owner's ruling: `RUNTIME` went 2,216 B past
+  the old 450,000 limit, and DR20's reader alone is about 2,350 B shipped (spec DR16).
+
+### Verification
+
+`built-ins/RegExp` of test262 `2d7b22ad` was run against Node 26.13.0 (`docs/adlc/dr-test262.md`): no silent
+mismatch. Patterns with `\p{..}` or the flag `v`, subclassing, the `Symbol.*` protocol and property descriptors are
+outside the subset. The `docs/adlc/dr-r16.md` replay and the B3 closure (`parity`, `evidence`) are the
+non-regression records.
+
+### Refusals, as emitted
+
+Compile time (the compiler's line is `<file>:<line>:<col>: unsupported <construct>`):
+
+| Construct | Refusal |
+|---|---|
+| a regex literal with the flag `v` | `unsupported regex flag v` |
+| `\p{...}` or `\P{...}` in a `u` literal, naming a property oxc accepts (a name oxc rejects is a syntax error, below) | `unsupported regex property escape \p` |
+| a literal nested deeper than 256 groups | `unsupported regex nesting deeper than 256 groups` |
+| `\c` before a non-letter in a `u` literal (Node: SyntaxError) | not an `unsupported` line but a compile-time `syntax error: <message>`: `/[\c_]/u` gives `syntax error: Invalid Unicode escape`; `/\c1/u`, `/\c/u` and `/a\|\c1/u` give `syntax error: Invalid regular expression: Could not parse the entire pattern`; `/(\c1)/u` gives `syntax error: Invalid regular expression: Unterminated capturing group` |
+| `new RegExp(...x)` | `unsupported new RegExp with a spread argument` |
+| `new RegExp(a, b, c)` | `unsupported new RegExp with more than two arguments` |
+| `RegExp(p)` without `new` | `unsupported global RegExp: RegExp` |
+| `re.lastIndex = <a string, template, boolean, null, BigInt, array, object or undefined>` | `unsupported assignment of a non-number to lastIndex` |
+| `s.split(re, limit)` | `unsupported argument count for .split` |
+
+Run time (each is an uncatchable `TypeError`; the text is exactly what is raised):
+
+| Cause | Refusal |
+|---|---|
+| the flag `v` | `crabpot: the RegExp flag v is outside the subset` |
+| `\p{...}` or `\P{...}` under `u` | `crabpot: a RegExp property escape \p{...} is outside the subset` |
+| a pattern nested deeper than 256 groups | `crabpot: a RegExp nested deeper than 256 groups is outside the subset` |
+| a pattern nested too deeply for the matcher | `crabpot: a RegExp nested this deeply is outside the subset` |
+| lookarounds nested too deeply | `crabpot: a RegExp with lookarounds nested this deeply is outside the subset` |
+| a match past the backtrack ceiling | `crabpot: a RegExp that backtracks this deep is outside the subset` |
+| a non-ASCII `i` comparison on a Python whose Unicode data is not 17.0.0 | `crabpot: a case-insensitive RegExp over non-ASCII text on this Python's Unicode version is outside the subset` |
+| a modifier group that changes `i` around anything but bare literal characters | `crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset` |
+| a bracket class, `\w` or `\W` in a `u` pattern after a modifier group that changes `i` | `crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset` |
+| a non-sticky `u` pattern ending in `$` with a class that can match an astral character, no unbounded repeat, on a subject with a surrogate (V8 starts such a search too late) | `crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset` |
+| `\k<name>` of a duplicated name written inside one of the groups it names | `crabpot: a RegExp backreference to a name from inside one of its groups is outside the subset` |
+| a pattern character beyond the code units that the matcher cannot take | `crabpot: a RegExp pattern character beyond the code units is outside the subset` |
+| any other construct the matcher does not take | `crabpot: this RegExp syntax is outside the subset` |
+| `re.lastIndex` written with a value that is not a number | `crabpot: a RegExp lastIndex that is not a number is outside the subset` |
+| writing any property of a RegExp but `lastIndex` | `crabpot: assigning 'k' on a RegExp (anything but lastIndex) is outside the subset` (`'k'` is the key) |
+| reading `message` of a RegExp `SyntaxError` whose reason is not in table M | `crabpot: the message of this RegExp SyntaxError is outside the subset` |
+| a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected at load` |
+| a class as a replacement function | `crabpot: a class as a replacement function is outside the subset` |
+| `s.search(x)` with an `x` that is neither a regex nor a primitive | `crabpot: .search() of anything but a regex or a primitive is outside the subset` |
+| `s.match(x)` with an `x` that is not a regex | `crabpot: .match() of anything but a regex is outside the subset` |
+| `s.matchAll(x)` with an unsupported `x` | `crabpot: .matchAll() of this kind of argument is outside the subset` |
+| a J86 template substitution that is not an integer in 0..65535 | `crabpot: a RegExp repeat count that is not an integer in 0..65535 is outside the subset` |
+| `String(f)` and the other conversions of *Function to string* when the sidecar does not identify the function | `crabpot: String() of a function whose source text is not known is outside the subset` |
+
 ## Refused (not exhaustive: anything unlisted above is refused)
 
 Generator methods and arrows, `yield*`, a `yield` used as a value or inside a `try`, a generator
@@ -1656,37 +1942,13 @@ between locals), assignment to a `const` binding by any form, a closure's includ
 function (J89-2), a module-level `let` without an initializer, the comma operator outside the forms the *ADLC B3* section lists, `switch` fallthrough between non-empty cases, a
 `break` that does not end its case, a `default` that is not the last case, a labelled `do-while` (ADLC B3, #27, accepts the rest), a C-style
 `for` whose init is not a `let` declaration or whose update is not an assignment (J87-3; J89-4a
-lowers a `continue`), `for-in`, `for await`, a write to a regex's `lastIndex` (J89-4a: the subset
-models none),
+lowers a `continue`), `for-in`, `for await`, a write of a non-number to a regex's `lastIndex` (ADLC DR, #48: a number is stored, as Node does),
 computed or integer-like object keys, getters/setters and object-literal methods that name `this`, `super` or `arguments` (ADLC B3, #27, accepts the others), tagged
-templates, non-finite number literals, regex flags other than `g` and `i` (J103-U6: `i` only on a
-pattern whose every literal is ASCII, `re.ASCII` with `(?i)`; a character past U+007F, or an
-`\x` / `\u` escape naming one, under `i` is refused: `regex flag i on a pattern that is not all
-ASCII`), regex syntax whose meaning
-differs between the engines (`\s` inside a class (J89-4a spells it out elsewhere), `\B`, named groups, backreferences, a lookbehind holding
-anything but single-unit atoms, Annex B leniencies such as a bare `{`, `}` or `]` or an `\x`
-/ `\u` without its digits, a quantified lookaround, a class escape as a range endpoint), regexes
-JS itself rejects (a range out of order in UTF-16 code units such as `[😀-😂]`, `{3,2}`, a
-quantifier with nothing to repeat, unbalanced parentheses), repeats the two engines run
-differently (J103-UX3, review 2 M5; in a literal and in a `new RegExp` template alike: JS gives up
-an iteration of a repeat that matched nothing once the least count is met and tries the group's next
-way to match, `re` keeps it and stops, `'abcd'.replace(/(a*|b)+/, '<>')` is `<>cd` on Node and was
-`<>bcd`; and JS clears the captures inside a repeated group at each iteration, `re` keeps them.
-Refused: a group under a quantifier that is not an exact count, which can match the empty string
-and is or holds a capture group: `regex capture group in a repeat that can match the empty string
-...`; such a group with no capture in which an empty match is tried before a longer one, that is an
-alternative that can be empty standing before one that can be more, or a lazy repeat that can take
-nothing: `regex group under a quantifier that can match the empty string before something longer
-...`; a capture group inside a group repeated more than once: `regex capture group inside a repeated
-group ...`. Still accepted, the engines agreeing: `(?:a?)*b`, `(a*){2}`, `(a)+`, `(a|b)*c`,
-`(?:x(a)?)?`, and a repeat whose only empty match comes last, `^(?: *(?:#[^\n]*)?(?:\n|$))*`),
-regexes `re` cannot compile (a
-repeat count above 65535, groups nested deeper than 64), `new RegExp` of anything but a
-template literal whose substitutions are whole `{n}` repeat counts, the class members listed
+templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, `s.split(re, limit)`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
+the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
-`from .m import a as b`, `b` in Python spelling, a class keeping its own), `s.matchAll(re)` anywhere
-but a for-of's iterable or an array spread (J103-U6), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
+`from .m import a as b`, `b` in Python spelling, a class keeping its own), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
 shadows a module-level name, and any global identifier other than `undefined`, `Infinity`,
 `NaN` and the builtins in the tables above.
 
@@ -1763,8 +2025,7 @@ run-time refusal where an instance arrives).
 
 Some operations are checked at run time instead, because only the value can tell: each raises
 a `TypeError` naming the subset rather than answering differently from JS. `.toUpperCase()` on a
-non-ASCII string; `.replace` with a `$` in the replacement or a function; `.test` / `.exec` on a
-`g` regex; a `new RegExp` repeat count that is not an integer in
+non-ASCII string; a RegExp refusal listed under *Dynamic RegExp* below; a J86 `{n}` template's repeat count that is not an integer in
 0..65535; reading an `Object.prototype` name (`constructor`, `toString`, ...) that a plain
 object or instance does not own (JS answers with an inherited function); assigning
 `__proto__`; `Object.freeze` of a Map, Set or function (ADLC B3, #27: a plain object, an array, a class instance and a primitive are accepted); `throw` of a value that is not an

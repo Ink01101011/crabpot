@@ -192,6 +192,28 @@ pub fn run(args: Vec<String>) -> ExitCode {
                     eprintln!("crabpot: cannot write {}: {err}", target.display());
                     return ExitCode::from(2);
                 }
+                // ADLC DR (#48, DR20.3): the function source sidecar beside the module. A module
+                // without entries writes none, and removes a stale one left at that path.
+                let sidecar = match &output {
+                    Some(path) => PathBuf::from(crate::fnsrc::sidecar_file(path)),
+                    None => target.with_file_name(
+                        Path::new(&module.sidecar_file)
+                            .file_name()
+                            .unwrap_or_default(),
+                    ),
+                };
+                let done = match &module.sidecar {
+                    Some(json) => std::fs::write(&sidecar, json),
+                    // Only a file that carries the crabpot marker (DR20.3) is ours to remove.
+                    None => match std::fs::read_to_string(&sidecar) {
+                        Ok(text) if is_crabpot_sidecar(&text) => std::fs::remove_file(&sidecar),
+                        _ => Ok(()),
+                    },
+                };
+                if let Err(err) = done {
+                    eprintln!("crabpot: cannot update {}: {err}", sidecar.display());
+                    return ExitCode::from(2);
+                }
             }
             ExitCode::SUCCESS
         }
@@ -311,4 +333,10 @@ fn display_path(input: &Path) -> String {
             .join("/"),
         None => fallback,
     }
+}
+
+/// Whether `text` is a sidecar crabpot wrote: its first key is the `crabpot_function_sources`
+/// marker (DR20.3), as `fnsrc` writes it. Anything else at that path is not ours to remove.
+fn is_crabpot_sidecar(text: &str) -> bool {
+    text.starts_with("{\"crabpot_function_sources\": 1,")
 }

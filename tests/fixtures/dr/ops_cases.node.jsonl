@@ -1,0 +1,2569 @@
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":0}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":0}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":1}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":1}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":100}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":100}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":2147483647}
+{"v":["a\ud83d","\ude00\ud83d","\ude00b"],"li":2147483647}
+{"v":["a😀😀b"],"li":"-0"}
+{"v":["a😀😀b"],"li":"-0"}
+{"v":["a😀😀b"],"li":-1}
+{"v":["a😀😀b"],"li":-1}
+{"v":["a😀😀b"],"li":-5}
+{"v":["a😀😀b"],"li":-5}
+{"v":["a😀😀b"],"li":0.5}
+{"v":["a😀😀b"],"li":0.5}
+{"v":["a😀😀b"],"li":1.5}
+{"v":["a😀😀b"],"li":1.5}
+{"v":["a😀😀b"],"li":"NaN"}
+{"v":["a😀😀b"],"li":"NaN"}
+{"v":["a😀😀b"],"li":"1"}
+{"v":["a😀😀b"],"li":"1"}
+{"v":["a😀😀b"]}
+{"v":["a😀😀b"]}
+{"v":["a😀😀b"],"li":2147483648}
+{"v":["a😀😀b"],"li":2147483648}
+{"v":["a😀😀b"],"li":4294967296}
+{"v":["a😀😀b"],"li":4294967296}
+{"v":["a😀😀b"],"li":9007199254740992}
+{"v":["a😀😀b"],"li":9007199254740992}
+{"v":["a😀😀b"],"li":"Infinity"}
+{"v":["a😀😀b"],"li":"Infinity"}
+{"v":null,"li":4294967296}
+{"v":false,"li":4294967296}
+{"v":null,"li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":"ab\n","li":4294967296}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"v":["ab\n"],"li":4294967296}
+{"v":-1,"li":4294967296}
+{"v":["\\p{L}","",false,false,false,false,false,false,false,false,"/\\p{L}/","object","{}"],"li":4294967296}
+{"v":null,"li":2147483648}
+{"v":false,"li":2147483648}
+{"v":null,"li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":"x\ud83dy","li":2147483648}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":["x\ud83dy"],"li":2147483648}
+{"v":-1,"li":2147483648}
+{"v":["[\\u{1F600}-\\u{1F64F}]","u",false,false,false,false,true,false,false,false,"/[\\u{1F600}-\\u{1F64F}]/u","object","{}"],"li":2147483648}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":5}
+{"v":true,"li":5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":5}
+{"v":"#bab","li":5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":5}
+{"v":["","b","b"],"li":5}
+{"v":0,"li":5}
+{"v":["a{1,2}?","d",false,false,false,false,false,false,false,true,"/a{1,2}?/d","object","{}"],"li":5}
+{"v":null,"li":null}
+{"v":false,"li":null}
+{"v":null,"li":null}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":null}
+{"v":"x\ud83dy","li":null}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":null}
+{"v":["x\ud83dy"],"li":null}
+{"v":-1,"li":null}
+{"v":["ß","du",false,false,false,false,true,false,false,true,"/ß/du","object","{}"],"li":null}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"aaaa b","li":0}
+{"v":"aaaa b","li":0}
+{"v":["aaaa b"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\ude00","g",true,false,false,false,false,false,false,false,"/\\ude00/g","object","{}"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":["","","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null}],"li":0}
+{"v":"#x#\ud83d#y#","li":0}
+{"v":"#x#\ud83d#y#","li":0}
+{"v":["x","\ud83d","y"],"li":0}
+{"v":0,"li":0}
+{"v":["\\b","gu",true,false,false,false,true,false,false,false,"/\\b/gu","object","{}"],"li":0}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":4294967296}
+{"v":true,"li":4294967296}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":"a#","li":4294967296}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"v":["a"],"li":4294967296}
+{"v":1,"li":4294967296}
+{"v":["$","i",false,true,false,false,false,false,false,false,"/$/i","object","{}"],"li":4294967296}
+{"v":null,"li":"-0"}
+{"v":false,"li":"-0"}
+{"v":null,"li":"-0"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-0"}
+{"v":"éÉßẞ","li":"-0"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":["éÉßẞ"],"li":"-0"}
+{"v":-1,"li":"-0"}
+{"v":["a+?","iu",false,true,false,false,true,false,false,false,"/a+?/iu","object","{}"],"li":"-0"}
+{"v":null,"li":"abc"}
+{"v":false,"li":"abc"}
+{"v":null,"li":"abc"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"abc"}
+{"v":"a\nb","li":"abc"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"abc"}
+{"v":["a\nb"],"li":"abc"}
+{"v":-1,"li":"abc"}
+{"v":["\\p{L}","m",false,false,true,false,false,false,false,false,"/\\p{L}/m","object","{}"],"li":"abc"}
+{"v":null,"li":5}
+{"v":false,"li":5}
+{"v":null,"li":5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":5}
+{"v":"a\nb","li":5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":5}
+{"v":["a\nb"],"li":5}
+{"v":-1,"li":5}
+{"v":["\\ude00","mu",false,false,true,false,true,false,false,false,"/\\ude00/mu","object","{}"],"li":5}
+{"v":null,"li":2147483648}
+{"v":false,"li":2147483648}
+{"v":null,"li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":"","li":2147483648}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":[""],"li":2147483648}
+{"v":-1,"li":2147483648}
+{"v":["\\ude00","s",false,false,false,true,false,false,false,false,"/\\ude00/s","object","{}"],"li":2147483648}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["(a)|b","su",false,false,false,true,true,false,false,false,"/(a)|b/su","object","{}"],"li":0}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#yz1 23","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["","","","","","","",""],"li":-1}
+{"v":0,"li":-1}
+{"v":[".","u",false,false,false,false,true,false,false,false,"/./u","object","{}"],"li":-1}
+{"v":null,"li":"-Infinity"}
+{"v":false,"li":"-Infinity"}
+{"v":null,"li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":"","li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":[""],"li":"-Infinity"}
+{"v":-1,"li":"-Infinity"}
+{"v":["(?<=\\ud83d)\\ude00","u",false,false,false,false,true,false,false,false,"/(?<=\\ud83d)\\ude00/u","object","{}"],"li":"-Infinity"}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":{"m":["\ud83d"],"index":1,"groups":null,"indices":null},"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"v":"x\ud83d#","li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":3}
+{"v":["","","",""],"li":3}
+{"v":0,"li":3}
+{"v":[".","y",false,false,false,false,false,false,true,false,"/./y","object","{}"],"li":3}
+{"v":{"m":["\ude00"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":2}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#a","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["","",""],"li":1}
+{"v":0,"li":1}
+{"v":[".","uy",false,false,false,false,true,false,true,false,"/./uy","object","{}"],"li":1}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["(a)\\1","dg",true,false,false,false,false,false,false,true,"/(a)\\1/dg","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<n>a)|(?<m>b)","dgu",true,false,false,false,true,false,false,true,"/(?<n>a)|(?<m>b)/dgu","object","{}"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":4294967296}
+{"v":true,"li":4294967296}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":"#😀","li":4294967296}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"v":["\ud83d","\ude00"],"li":4294967296}
+{"v":0,"li":4294967296}
+{"v":["(?!a)","di",false,true,false,false,false,false,false,true,"/(?!a)/di","object","{}"],"li":4294967296}
+{"v":{"m":["A","A",null],"index":0,"groups":{"n":"A","m":null},"indices":[[0,1],[0,1],null]},"li":-5}
+{"v":true,"li":-5}
+{"v":{"m":["A","A",null],"index":0,"groups":{"n":"A","m":null},"indices":[[0,1],[0,1],null]},"li":-5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-5}
+{"v":"#baB","li":-5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-5}
+{"v":["","A",null,"",null,"b","","a",null,"",null,"B",""],"li":-5}
+{"v":0,"li":-5}
+{"v":["(?<n>a)|(?<m>b)","diu",false,true,false,false,true,false,false,true,"/(?<n>a)|(?<m>b)/diu","object","{}"],"li":-5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#aaa b","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["","","","","","",""],"li":-1}
+{"v":0,"li":-1}
+{"v":[".","dm",false,false,true,false,false,false,false,true,"/./dm","object","{}"],"li":-1}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"ab c","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["ab c"],"li":0}
+{"v":-1,"li":0}
+{"v":["ß","dmu",false,false,true,false,true,false,false,true,"/ß/dmu","object","{}"],"li":0}
+{"v":null,"li":2}
+{"v":false,"li":2}
+{"v":null,"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"v":"éÉßẞ","li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":["éÉßẞ"],"li":2}
+{"v":-1,"li":2}
+{"v":["(a)|b","ds",false,false,false,true,false,false,false,true,"/(a)|b/ds","object","{}"],"li":2}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":0.5}
+{"v":true,"li":0.5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":0.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0.5}
+{"v":"#","li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":["",""],"li":0.5}
+{"v":0,"li":0.5}
+{"v":["a|ab","dsu",false,false,false,true,true,false,false,true,"/a|ab/dsu","object","{}"],"li":0.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#a","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a"],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","du",false,false,false,false,true,false,false,true,"/(?:)/du","object","{}"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":100}
+{"v":true,"li":100}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":"#bab","li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":["","b","b"],"li":100}
+{"v":0,"li":100}
+{"v":["a","du",false,false,false,false,true,false,false,true,"/a/du","object","{}"],"li":100}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#x\ud83dy","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["x","\ud83d","y"],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","dy",false,false,false,false,false,false,true,true,"/(?:)/dy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"😀","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["😀"],"li":0}
+{"v":-1,"li":0}
+{"v":["a|ab","duy",false,false,false,false,true,false,true,true,"/a|ab/duy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a\nb","li":0}
+{"v":"a\nb","li":0}
+{"v":["a\nb"],"li":0}
+{"v":-1,"li":0}
+{"v":["a{2}","gi",true,true,false,false,false,false,false,false,"/a{2}/gi","object","{}"],"li":0}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":1}
+{"v":true,"li":1}
+{"v":["","","",""],"li":0}
+{"v":[{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null},{"m":[""],"index":5,"groups":null,"indices":null},{"m":[""],"index":6,"groups":null,"indices":null}],"li":0}
+{"v":"a#😀#😀#b#","li":0}
+{"v":"a#😀#😀#b#","li":0}
+{"v":["a","😀","😀","b"],"li":0}
+{"v":1,"li":0}
+{"v":["(?!a)","giu",true,true,false,false,true,false,false,false,"/(?!a)/giu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a😀😀b","li":0}
+{"v":"a😀😀b","li":0}
+{"v":["a😀😀b"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\u{1F600}","gm",true,false,true,false,false,false,false,false,"/\\u{1F600}/gm","object","{}"],"li":0}
+{"v":{"m":["aa","aa"],"index":2,"groups":null,"indices":null},"li":4}
+{"v":true,"li":4}
+{"v":["aaaa","","",""],"li":0}
+{"v":[{"m":["aaaa","aaaa"],"index":0,"groups":null,"indices":null},{"m":["",null],"index":4,"groups":null,"indices":null},{"m":["",null],"index":5,"groups":null,"indices":null},{"m":["",null],"index":6,"groups":null,"indices":null}],"li":0}
+{"v":"## #b#","li":0}
+{"v":"## #b#","li":0}
+{"v":["","aaaa"," ",null,"b"],"li":0}
+{"v":0,"li":0}
+{"v":["(a*)*","gmu",true,false,true,false,true,false,false,false,"/(a*)*/gmu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":[""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#abab","li":0}
+{"v":"#abab","li":0}
+{"v":["abab"],"li":0}
+{"v":0,"li":0}
+{"v":["^","gs",true,false,false,true,false,false,false,false,"/^/gs","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"","li":0}
+{"v":"","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["\\b","gsu",true,false,false,true,true,false,false,false,"/\\b/gsu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"aaaa b","li":0}
+{"v":"aaaa b","li":0}
+{"v":["aaaa b"],"li":0}
+{"v":-1,"li":0}
+{"v":["[\\u{1F600}-\\u{1F64F}]","gu",true,false,false,false,true,false,false,false,"/[\\u{1F600}-\\u{1F64F}]/gu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a\nb","li":0}
+{"v":"a\nb","li":0}
+{"v":["a\nb"],"li":0}
+{"v":-1,"li":0}
+{"v":["a$","gu",true,false,false,false,true,false,false,false,"/a$/gu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":["x","\ud83d","y"],"li":0}
+{"v":[{"m":["x"],"index":0,"groups":null,"indices":null},{"m":["\ud83d"],"index":1,"groups":null,"indices":null},{"m":["y"],"index":2,"groups":null,"indices":null}],"li":0}
+{"v":"###","li":0}
+{"v":"###","li":0}
+{"v":["","","",""],"li":0}
+{"v":0,"li":0}
+{"v":[".","gy",true,false,false,false,false,false,true,false,"/./gy","object","{}"],"li":0}
+{"v":{"m":["B"],"index":3,"groups":null,"indices":null},"li":4}
+{"v":false,"li":0}
+{"v":["A","b","a","B"],"li":0}
+{"v":[{"m":["A"],"index":0,"groups":null,"indices":null},{"m":["b"],"index":1,"groups":null,"indices":null},{"m":["a"],"index":2,"groups":null,"indices":null},{"m":["B"],"index":3,"groups":null,"indices":null}],"li":0}
+{"v":"####","li":0}
+{"v":"####","li":0}
+{"v":["","","","",""],"li":0}
+{"v":0,"li":0}
+{"v":[".","guy",true,false,false,false,true,false,true,false,"/./guy","object","{}"],"li":0}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":null},"li":"-0"}
+{"v":true,"li":"-0"}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":null},"li":"-0"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-0"}
+{"v":"#\nb","li":"-0"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":["","a","\n",null,"b"],"li":"-0"}
+{"v":0,"li":"-0"}
+{"v":["(a*)*","im",false,true,true,false,false,false,false,false,"/(a*)*/im","object","{}"],"li":"-0"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":"Infinity"}
+{"v":true,"li":"Infinity"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":"Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":"#😀","li":"Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":["😀"],"li":"Infinity"}
+{"v":0,"li":"Infinity"}
+{"v":["\\B","imu",false,true,true,false,true,false,false,false,"/\\B/imu","object","{}"],"li":"Infinity"}
+{"v":null,"li":-5}
+{"v":false,"li":-5}
+{"v":null,"li":-5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-5}
+{"v":"","li":-5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-5}
+{"v":[""],"li":-5}
+{"v":-1,"li":-5}
+{"v":["[^]","is",false,true,false,true,false,false,false,false,"/[^]/is","object","{}"],"li":-5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#b c","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["","b c"],"li":0}
+{"v":0,"li":0}
+{"v":["a{1,2}?","isu",false,true,false,true,true,false,false,false,"/a{1,2}?/isu","object","{}"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":"-0"}
+{"v":true,"li":"-0"}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":"-0"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-0"}
+{"v":"#aa","li":"-0"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":["","","",""],"li":"-0"}
+{"v":0,"li":"-0"}
+{"v":["[^]","iu",false,true,false,false,true,false,false,false,"/[^]/iu","object","{}"],"li":"-0"}
+{"v":null,"li":9007199254740992}
+{"v":false,"li":9007199254740992}
+{"v":null,"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":"a\nb","li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["a\nb"],"li":9007199254740992}
+{"v":-1,"li":9007199254740992}
+{"v":["(?<=\\ud83d)\\ude00","iu",false,true,false,false,true,false,false,false,"/(?<=\\ud83d)\\ude00/iu","object","{}"],"li":9007199254740992}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["\\b","iy",false,true,false,false,false,false,true,false,"/\\b/iy","object","{}"],"li":0}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":2}
+{"v":{"m":["y"],"index":2,"groups":null,"indices":null},"li":3}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":3}
+{"v":"x\ud83dy","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["","","",""],"li":0}
+{"v":0,"li":0}
+{"v":["[^]","iuy",false,true,false,false,true,false,true,false,"/[^]/iuy","object","{}"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null}}
+{"v":true}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null}}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument"}
+{"v":"#aaa b"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument"}
+{"v":["","","",""," b"]}
+{"v":0}
+{"v":["a","ms",false,false,true,true,false,false,false,false,"/a/ms","object","{}"]}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":null},"li":0.5}
+{"v":true,"li":0.5}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":null},"li":0.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0.5}
+{"v":"#\n","li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":["","\n"],"li":0.5}
+{"v":0,"li":0.5}
+{"v":["[a-z]+","msu",false,false,true,true,true,false,false,false,"/[a-z]+/msu","object","{}"],"li":0.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":1}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"#a","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["a"],"li":1}
+{"v":0,"li":1}
+{"v":["(?:)","mu",false,false,true,false,true,false,false,false,"/(?:)/mu","object","{}"],"li":1}
+{"v":{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":null},"li":9007199254740992}
+{"v":true,"li":9007199254740992}
+{"v":{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":null},"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":"#bab","li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["","a",null,"",null,"b","","a",null,"",null,"b",""],"li":9007199254740992}
+{"v":0,"li":9007199254740992}
+{"v":["(?<n>a)|(?<m>b)","mu",false,false,true,false,true,false,false,false,"/(?<n>a)|(?<m>b)/mu","object","{}"],"li":9007199254740992}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=a)b","my",false,false,true,false,false,false,true,false,"/(?<=a)b/my","object","{}"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#a😀😀b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a","😀","😀","b"],"li":0}
+{"v":0,"li":0}
+{"v":["x*?","muy",false,false,true,false,true,false,true,false,"/x*?/muy","object","{}"],"li":0}
+{"v":null,"li":9007199254740992}
+{"v":false,"li":9007199254740992}
+{"v":null,"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":"aaa","li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["aaa"],"li":9007199254740992}
+{"v":-1,"li":9007199254740992}
+{"v":["[\\u{1F600}-\\u{1F64F}]","su",false,false,false,true,true,false,false,false,"/[\\u{1F600}-\\u{1F64F}]/su","object","{}"],"li":9007199254740992}
+{"v":null,"li":9007199254740992}
+{"v":false,"li":9007199254740992}
+{"v":null,"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":"ab\n","li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["ab\n"],"li":9007199254740992}
+{"v":-1,"li":9007199254740992}
+{"v":["\\d+","su",false,false,false,true,true,false,false,false,"/\\d+/su","object","{}"],"li":9007199254740992}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#ab\n","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["ab\n"],"li":0}
+{"v":0,"li":0}
+{"v":["^","sy",false,false,false,true,false,false,true,false,"/^/sy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a\nb","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a\nb"],"li":0}
+{"v":-1,"li":0}
+{"v":["a$","suy",false,false,false,true,true,false,true,false,"/a$/suy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"xyz1 23","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["xyz1 23"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\u{1F600}","uy",false,false,false,false,true,false,true,false,"/\\u{1F600}/uy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"abab","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["abab"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\ude00","uy",false,false,false,false,true,false,true,false,"/\\ude00/uy","object","{}"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":true,"li":2}
+{"v":["a","a","a"],"li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},{"m":["a"],"index":1,"groups":null,"indices":[[1,2]]},{"m":["a"],"index":2,"groups":null,"indices":[[2,3]]}],"li":0}
+{"v":"###","li":0}
+{"v":"###","li":0}
+{"v":["","","",""],"li":0}
+{"v":0,"li":0}
+{"v":[".","dgi",true,true,false,false,false,false,false,true,"/./dgi","object","{}"],"li":0}
+{"v":{"m":["b"],"index":1,"groups":null,"indices":[[1,2]]},"li":2}
+{"v":true,"li":4}
+{"v":["b","b"],"li":0}
+{"v":[{"m":["b"],"index":1,"groups":null,"indices":[[1,2]]},{"m":["b"],"index":3,"groups":null,"indices":[[3,4]]}],"li":0}
+{"v":"a#a#","li":0}
+{"v":"a#a#","li":0}
+{"v":["a","a",""],"li":0}
+{"v":1,"li":0}
+{"v":["[^a]","dgiu",true,true,false,false,true,false,false,true,"/[^a]/dgiu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":["","","","","","","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},{"m":[""],"index":2,"groups":null,"indices":[[2,2]]},{"m":[""],"index":3,"groups":null,"indices":[[3,3]]},{"m":[""],"index":4,"groups":null,"indices":[[4,4]]},{"m":[""],"index":5,"groups":null,"indices":[[5,5]]},{"m":[""],"index":6,"groups":null,"indices":[[6,6]]},{"m":[""],"index":7,"groups":null,"indices":[[7,7]]}],"li":0}
+{"v":"#x#y#z#1# #2#3#","li":0}
+{"v":"#x#y#z#1# #2#3#","li":0}
+{"v":["x","y","z","1"," ","2","3"],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","dgm",true,false,true,false,false,false,false,true,"/(?:)/dgm","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a","li":0}
+{"v":"a","li":0}
+{"v":["a"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=\\ud83d)\\ude00","dgmu",true,false,true,false,true,false,false,true,"/(?<=\\ud83d)\\ude00/dgmu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":["",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},{"m":[""],"index":1,"groups":null,"indices":[[1,1]]}],"li":0}
+{"v":"#a#","li":0}
+{"v":"#a#","li":0}
+{"v":["a"],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","dgs",true,false,false,true,false,false,false,true,"/(?:)/dgs","object","{}"],"li":0}
+{"v":{"m":["a"],"index":1,"groups":null,"indices":[[1,2]]},"li":2}
+{"v":false,"li":0}
+{"v":["a"],"li":0}
+{"v":[{"m":["a"],"index":1,"groups":null,"indices":[[1,2]]}],"li":0}
+{"v":"\ude00#","li":0}
+{"v":"\ude00#","li":0}
+{"v":["\ude00",""],"li":0}
+{"v":1,"li":0}
+{"v":["a+?","dgsu",true,false,false,true,true,false,false,true,"/a+?/dgsu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"AbaB","li":0}
+{"v":"AbaB","li":0}
+{"v":["AbaB"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=a)b","dgu",true,false,false,false,true,false,false,true,"/(?<=a)b/dgu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":["a"],"li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]}],"li":0}
+{"v":"#b c","li":0}
+{"v":"#b c","li":0}
+{"v":["","b c"],"li":0}
+{"v":0,"li":0}
+{"v":["a|ab","dgu",true,false,false,false,true,false,false,true,"/a|ab/dgu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=\\ud83d)\\ude00","dgy",true,false,false,false,false,false,true,true,"/(?<=\\ud83d)\\ude00/dgy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"aaa","li":0}
+{"v":"aaa","li":0}
+{"v":["aaa"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\s","dguy",true,false,false,false,true,false,true,true,"/\\s/dguy","object","{}"],"li":0}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":[[0,1],[0,1]]},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":[[0,1],[0,1]]},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#aa","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["","a","","a","","a",""],"li":-1}
+{"v":0,"li":-1}
+{"v":["(a)|b","dim",false,true,true,false,false,false,false,true,"/(a)|b/dim","object","{}"],"li":-1}
+{"v":null,"li":null}
+{"v":false,"li":null}
+{"v":null,"li":null}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":null}
+{"v":"\ude00a","li":null}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":null}
+{"v":["\ude00a"],"li":null}
+{"v":-1,"li":null}
+{"v":["\\d+","dimu",false,true,true,false,true,false,false,true,"/\\d+/dimu","object","{}"],"li":null}
+{"v":null,"li":1}
+{"v":false,"li":1}
+{"v":null,"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"éÉßẞ","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["éÉßẞ"],"li":1}
+{"v":-1,"li":1}
+{"v":["\\ude00","dis",false,true,false,true,false,false,false,true,"/\\ude00/dis","object","{}"],"li":1}
+{"v":{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},"li":100}
+{"v":true,"li":100}
+{"v":{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},"li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":"a#bab","li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":["a","ba","b"],"li":100}
+{"v":1,"li":100}
+{"v":["(?!a)","disu",false,true,false,true,true,false,false,true,"/(?!a)/disu","object","{}"],"li":100}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":-5}
+{"v":true,"li":-5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":-5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-5}
+{"v":"#","li":-5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-5}
+{"v":["",""],"li":-5}
+{"v":0,"li":-5}
+{"v":["a*","diu",false,true,false,false,true,false,false,true,"/a*/diu","object","{}"],"li":-5}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":[[0,0],null]},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":[[0,0],null]},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#x\ud83dy","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["x",null,"\ud83d",null,"y"],"li":-1}
+{"v":0,"li":-1}
+{"v":["(a*)*","diu",false,true,false,false,true,false,false,true,"/(a*)*/diu","object","{}"],"li":-1}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","diy",false,true,false,false,false,false,true,true,"/(?:)/diy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a😀😀b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a😀😀b"],"li":0}
+{"v":-1,"li":0}
+{"v":["(a)\\1","diuy",false,true,false,false,true,false,true,true,"/(a)\\1/diuy","object","{}"],"li":0}
+{"v":{"m":["aa"],"index":0,"groups":null,"indices":[[0,2]]},"li":1}
+{"v":true,"li":1}
+{"v":{"m":["aa"],"index":0,"groups":null,"indices":[[0,2]]},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"#a","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["","a"],"li":1}
+{"v":0,"li":1}
+{"v":["a{2}","dms",false,false,true,true,false,false,false,true,"/a{2}/dms","object","{}"],"li":1}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":"-Infinity"}
+{"v":true,"li":"-Infinity"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":"#aaa","li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":["a","a","a"],"li":"-Infinity"}
+{"v":0,"li":"-Infinity"}
+{"v":["x*?","dmsu",false,false,true,true,true,false,false,true,"/x*?/dmsu","object","{}"],"li":"-Infinity"}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":"abc"}
+{"v":true,"li":"abc"}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":"abc"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"abc"}
+{"v":"#\nb","li":"abc"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"abc"}
+{"v":["","\n",""],"li":"abc"}
+{"v":0,"li":"abc"}
+{"v":["[a-z]+","dmu",false,false,true,false,true,false,false,true,"/[a-z]+/dmu","object","{}"],"li":"abc"}
+{"v":null,"li":3}
+{"v":false,"li":3}
+{"v":null,"li":3}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":3}
+{"v":"éÉßẞ","li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":3}
+{"v":["éÉßẞ"],"li":3}
+{"v":-1,"li":3}
+{"v":["\\s","dmu",false,false,true,false,true,false,false,true,"/\\s/dmu","object","{}"],"li":3}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["a{1,2}?","dmy",false,false,true,false,false,false,true,true,"/a{1,2}?/dmy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"xyz1 23","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["xyz"," ",""],"li":0}
+{"v":-1,"li":0}
+{"v":["\\d+","dmuy",false,false,true,false,true,false,true,true,"/\\d+/dmuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":0}
+{"v":["\\u{1F600}","dsu",false,false,false,true,true,false,false,true,"/\\u{1F600}/dsu","object","{}"],"li":0}
+{"v":null,"li":1}
+{"v":false,"li":1}
+{"v":null,"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"a\nb","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["a\nb"],"li":1}
+{"v":-1,"li":1}
+{"v":["(?<=\\ud83d)\\ude00","dsu",false,false,false,true,true,false,false,true,"/(?<=\\ud83d)\\ude00/dsu","object","{}"],"li":1}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\d+","dsy",false,false,false,true,false,false,true,true,"/\\d+/dsy","object","{}"],"li":0}
+{"v":{"m":["😀"],"index":3,"groups":null,"indices":[[3,5]]},"li":5}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a😀😀b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a","","b"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\u{1F600}","dsuy",false,false,false,true,true,false,true,true,"/\\u{1F600}/dsuy","object","{}"],"li":0}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":[[0,1],[0,1]]},"li":1}
+{"v":false,"li":0}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":[[0,1],[0,1]]},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"a","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["","a",""],"li":0}
+{"v":0,"li":0}
+{"v":["(a)|b","duy",false,false,false,false,true,false,true,true,"/(a)|b/duy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a😀😀b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a😀😀b"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?i:a)b","duy",false,false,false,false,true,false,true,true,"/(?i:a)b/duy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"xyz1 23","li":0}
+{"v":"xyz1 23","li":0}
+{"v":["xyz1 23"],"li":0}
+{"v":-1,"li":0}
+{"v":["a+?","gim",true,true,true,false,false,false,false,false,"/a+?/gim","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":[""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#aaaa b","li":0}
+{"v":"#aaaa b","li":0}
+{"v":["aaaa b"],"li":0}
+{"v":0,"li":0}
+{"v":["^","gimu",true,true,true,false,true,false,false,false,"/^/gimu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":["a"],"li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#","li":0}
+{"v":"#","li":0}
+{"v":["",""],"li":0}
+{"v":0,"li":0}
+{"v":["\\w+","gis",true,true,false,true,false,false,false,false,"/\\w+/gis","object","{}"],"li":0}
+{"v":{"m":["1"],"index":3,"groups":null,"indices":null},"li":4}
+{"v":true,"li":7}
+{"v":["1","23"],"li":0}
+{"v":[{"m":["1"],"index":3,"groups":null,"indices":null},{"m":["23"],"index":5,"groups":null,"indices":null}],"li":0}
+{"v":"xyz# #","li":0}
+{"v":"xyz# #","li":0}
+{"v":["xyz"," ",""],"li":0}
+{"v":3,"li":0}
+{"v":["\\d+","gisu",true,true,false,true,true,false,false,false,"/\\d+/gisu","object","{}"],"li":0}
+{"v":{"m":["aaaa","aaaa"],"index":0,"groups":null,"indices":null},"li":4}
+{"v":true,"li":4}
+{"v":["aaaa","","",""],"li":0}
+{"v":[{"m":["aaaa","aaaa"],"index":0,"groups":null,"indices":null},{"m":["",null],"index":4,"groups":null,"indices":null},{"m":["",null],"index":5,"groups":null,"indices":null},{"m":["",null],"index":6,"groups":null,"indices":null}],"li":0}
+{"v":"## #b#","li":0}
+{"v":"## #b#","li":0}
+{"v":["","aaaa"," ",null,"b"],"li":0}
+{"v":0,"li":0}
+{"v":["(a*)*","giu",true,true,false,false,true,false,false,false,"/(a*)*/giu","object","{}"],"li":0}
+{"v":{"m":["é"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":2}
+{"v":["é","É"],"li":0}
+{"v":[{"m":["é"],"index":0,"groups":null,"indices":null},{"m":["É"],"index":1,"groups":null,"indices":null}],"li":0}
+{"v":"##ßẞ","li":0}
+{"v":"##ßẞ","li":0}
+{"v":["","","ßẞ"],"li":0}
+{"v":0,"li":0}
+{"v":["é","giu",true,true,false,false,true,false,false,false,"/é/giu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a\nb","li":0}
+{"v":"a\nb","li":0}
+{"v":["a\nb"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\ude00","giy",true,true,false,false,false,false,true,false,"/\\ude00/giy","object","{}"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":["","","","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null},{"m":[""],"index":4,"groups":null,"indices":null}],"li":0}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":["é","É","ß","ẞ"],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","giuy",true,true,false,false,true,false,true,false,"/(?:)/giuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"a","li":0}
+{"v":"a","li":0}
+{"v":["a"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=\\ud83d)\\ude00","gms",true,false,true,true,false,false,false,false,"/(?<=\\ud83d)\\ude00/gms","object","{}"],"li":0}
+{"v":{"m":["b",null,"b"],"index":2,"groups":{"n":null,"m":"b"},"indices":null},"li":3}
+{"v":false,"li":0}
+{"v":["a","b"],"li":0}
+{"v":[{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":null},{"m":["b",null,"b"],"index":2,"groups":{"n":null,"m":"b"},"indices":null}],"li":0}
+{"v":"#\n#","li":0}
+{"v":"#\n#","li":0}
+{"v":["","a",null,"\n",null,"b",""],"li":0}
+{"v":0,"li":0}
+{"v":["(?<n>a)|(?<m>b)","gmsu",true,false,true,true,true,false,false,false,"/(?<n>a)|(?<m>b)/gmsu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"xyz1 23","li":0}
+{"v":"xyz1 23","li":0}
+{"v":["xyz1 23"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?=a)","gmu",true,false,true,false,true,false,false,false,"/(?=a)/gmu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"😀","li":0}
+{"v":"😀","li":0}
+{"v":["😀"],"li":0}
+{"v":-1,"li":0}
+{"v":["[a-z]+","gmu",true,false,true,false,true,false,false,false,"/[a-z]+/gmu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["a{1,2}?","gmy",true,false,true,false,false,false,true,false,"/a{1,2}?/gmy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"ab\n","li":0}
+{"v":"ab\n","li":0}
+{"v":["ab\n"],"li":0}
+{"v":-1,"li":0}
+{"v":["[\\u{1F600}-\\u{1F64F}]","gmuy",true,false,true,false,true,false,true,false,"/[\\u{1F600}-\\u{1F64F}]/gmuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":2}
+{"v":["a"],"li":0}
+{"v":[{"m":["a","a",null],"index":1,"groups":{"n":"a","m":null},"indices":null}],"li":0}
+{"v":"\ude00#","li":0}
+{"v":"\ude00#","li":0}
+{"v":["\ude00","a",null,""],"li":0}
+{"v":1,"li":0}
+{"v":["(?<n>a)|(?<m>b)","gsu",true,false,false,true,true,false,false,false,"/(?<n>a)|(?<m>b)/gsu","object","{}"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":1}
+{"v":["a","","","",""],"li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null},{"m":[""],"index":4,"groups":null,"indices":null}],"li":0}
+{"v":"##b# #c#","li":0}
+{"v":"##b# #c#","li":0}
+{"v":["","b"," ","c"],"li":0}
+{"v":0,"li":0}
+{"v":["a*","gsu",true,false,false,true,true,false,false,false,"/a*/gsu","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["(?<n>a)|(?<m>b)","gsy",true,false,false,true,false,false,true,false,"/(?<n>a)|(?<m>b)/gsy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":[""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#AbaB","li":0}
+{"v":"#AbaB","li":0}
+{"v":["AbaB"],"li":0}
+{"v":0,"li":0}
+{"v":["(?<!.)","gsuy",true,false,false,true,true,false,true,false,"/(?<!.)/gsuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"aaaa b","li":0}
+{"v":"aaaa b","li":0}
+{"v":["aaaa b"],"li":0}
+{"v":-1,"li":0}
+{"v":["é","guy",true,false,false,false,true,false,true,false,"/é/guy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":"ab c","li":0}
+{"v":"ab c","li":0}
+{"v":["ab c"],"li":0}
+{"v":-1,"li":0}
+{"v":["é","guy",true,false,false,false,true,false,true,false,"/é/guy","object","{}"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":3}
+{"v":true,"li":3}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":3}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":3}
+{"v":"#ab c","li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":3}
+{"v":["a","b"," ","c"],"li":3}
+{"v":0,"li":3}
+{"v":["x*?","ims",false,true,true,true,false,false,false,false,"/x*?/ims","object","{}"],"li":3}
+{"v":null,"li":2147483648}
+{"v":false,"li":2147483648}
+{"v":null,"li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":"abab","li":2147483648}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":["abab"],"li":2147483648}
+{"v":-1,"li":2147483648}
+{"v":["\\ude00","imsu",false,true,true,true,true,false,false,false,"/\\ude00/imsu","object","{}"],"li":2147483648}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1.5}
+{"v":true,"li":1.5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1.5}
+{"v":"#aaa b","li":1.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1.5}
+{"v":["","aaa b"],"li":1.5}
+{"v":0,"li":1.5}
+{"v":["^a","imu",false,true,true,false,true,false,false,false,"/^a/imu","object","{}"],"li":1.5}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#\ud83dy","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["","\ud83d",""],"li":-1}
+{"v":0,"li":-1}
+{"v":["\\p{L}","imu",false,true,true,false,true,false,false,false,"/\\p{L}/imu","object","{}"],"li":-1}
+{"v":{"m":["\ude00"],"index":1,"groups":null,"indices":null},"li":2}
+{"v":false,"li":0}
+{"v":{"m":["\ud83d"],"index":0,"groups":null,"indices":null},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"\ud83d#","li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":["","",""],"li":2}
+{"v":0,"li":2}
+{"v":[".","imy",false,true,true,false,false,false,true,false,"/./imy","object","{}"],"li":2}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#abab","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["ab","ab"],"li":0}
+{"v":0,"li":0}
+{"v":["(?=a)","imuy",false,true,true,false,true,false,true,false,"/(?=a)/imuy","object","{}"],"li":0}
+{"v":null,"li":100}
+{"v":false,"li":100}
+{"v":null,"li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":"aaaa b","li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":["aaaa b"],"li":100}
+{"v":-1,"li":100}
+{"v":["(a|b)*c","isu",false,true,false,true,true,false,false,false,"/(a|b)*c/isu","object","{}"],"li":100}
+{"v":{"m":["😀"],"index":0,"groups":null,"indices":null},"li":-1}
+{"v":true,"li":-1}
+{"v":{"m":["😀"],"index":0,"groups":null,"indices":null},"li":-1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"v":"#","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":["",""],"li":-1}
+{"v":0,"li":-1}
+{"v":["[^]","isu",false,true,false,true,true,false,false,false,"/[^]/isu","object","{}"],"li":-1}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"xyz1 23","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["xyz1 23"],"li":0}
+{"v":-1,"li":0}
+{"v":["a{1,2}?","isy",false,true,false,true,false,false,true,false,"/a{1,2}?/isy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":{"m":["a"],"index":1,"groups":null,"indices":null},"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"v":"aa#","li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":3}
+{"v":["","","",""],"li":3}
+{"v":0,"li":3}
+{"v":["[^]","isuy",false,true,false,true,true,false,true,false,"/[^]/isuy","object","{}"],"li":3}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a😀😀b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["a😀😀b"],"li":0}
+{"v":-1,"li":0}
+{"v":["é","iuy",false,true,false,false,true,false,true,false,"/é/iuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":{"m":["b",null],"index":1,"groups":null,"indices":null},"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"v":"ab c","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["","a","",null," c"],"li":0}
+{"v":0,"li":0}
+{"v":["(a)|b","iuy",false,true,false,false,true,false,true,false,"/(a)|b/iuy","object","{}"],"li":0}
+{"v":null,"li":2147483647}
+{"v":false,"li":2147483647}
+{"v":null,"li":2147483647}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483647}
+{"v":"x\ud83dy","li":2147483647}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483647}
+{"v":["x\ud83dy"],"li":2147483647}
+{"v":-1,"li":2147483647}
+{"v":["\\B","msu",false,false,true,true,true,false,false,false,"/\\B/msu","object","{}"],"li":2147483647}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":100}
+{"v":true,"li":100}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":"#xyz1 23","li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":["x","y","z","1"," ","2","3"],"li":100}
+{"v":0,"li":100}
+{"v":["(?!a)","msu",false,false,true,true,true,false,false,false,"/(?!a)/msu","object","{}"],"li":100}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#😀","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["\ud83d",null,"\ude00"],"li":0}
+{"v":0,"li":0}
+{"v":["(a*)*","msy",false,false,true,true,false,false,true,false,"/(a*)*/msy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"x\ud83dy","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":-1,"li":0}
+{"v":["\\s","msuy",false,false,true,true,true,false,true,false,"/\\s/msuy","object","{}"],"li":0}
+{"v":{"m":["A"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":true,"li":2}
+{"v":{"m":["a"],"index":2,"groups":null,"indices":null},"li":3}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":3}
+{"v":"Aba#","li":4}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4}
+{"v":["","","","",""],"li":4}
+{"v":0,"li":4}
+{"v":[".","muy",false,false,true,false,true,false,true,false,"/./muy","object","{}"],"li":4}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#😀😀b","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["","😀😀",""],"li":1}
+{"v":0,"li":1}
+{"v":["\\p{L}","muy",false,false,true,false,true,false,true,false,"/\\p{L}/muy","object","{}"],"li":1}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":false,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":"ab c","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["","b c"],"li":0}
+{"v":0,"li":0}
+{"v":["a+?","suy",false,false,false,true,true,false,true,false,"/a+?/suy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"#\nb","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["","\nb"],"li":1}
+{"v":0,"li":1}
+{"v":["a+?","suy",false,false,false,true,true,false,true,false,"/a+?/suy","object","{}"],"li":1}
+{"v":false,"li":0}
+{"v":0,"li":4294967296}
+{"v":["",""],"li":100}
+{"v":["a"],"li":0}
+{"v":0,"li":0}
+{"v":0,"li":0}
+{"v":true,"li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":["a"],"li":0}
+{"v":1,"li":0}
+{"v":["a"],"li":0}
+{"v":["\\s","uy",false,false,false,false,true,false,true,false,"/\\s/uy","object","{}"],"li":4294967296}
+{"v":["\\s","uy",false,false,false,false,true,false,true,false,"/\\s/uy","object","{}"],"li":4294967296}
+{"v":[],"li":2147483648}
+{"v":["éÉßẞ"],"li":2147483648}
+{"v":["(?=a)","dgs",true,false,false,true,false,false,false,true,"/(?=a)/dgs","object","{}"],"li":2147483648}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":["\ude00a"],"li":0}
+{"v":true,"li":1}
+{"v":0,"li":1}
+{"v":true,"li":1}
+{"v":["a*","gmsu",true,false,true,true,true,false,false,false,"/a*/gmsu","object","{}"],"li":1}
+{"v":["(?=a)","m",false,false,true,false,false,false,false,false,"/(?=a)/m","object","{}"],"li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#abab","li":0}
+{"v":["\\B","i",false,true,false,false,false,false,false,false,"/\\B/i","object","{}"]}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":["😀"],"li":0}
+{"v":true,"li":2}
+{"v":"\ude00#","li":0}
+{"v":"\ude00#","li":0}
+{"v":true,"li":2}
+{"v":null,"li":1.5}
+{"v":false,"li":1.5}
+{"v":["a","","b"],"li":4294967296}
+{"v":["😀","😀"],"li":0}
+{"v":"AbaB","li":0}
+{"v":-1,"li":0}
+{"v":false,"li":0}
+{"v":["ß","dgims",true,true,true,true,false,false,false,true,"/ß/dgims","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":["a\nb"],"li":0}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":["(?:)","gs",true,false,false,true,false,false,false,false,"/(?:)/gs","object","{}"],"li":0}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":[],"li":1}
+{"v":null,"li":0}
+{"v":"#","li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":true,"li":0}
+{"v":"a\nb","li":0}
+{"v":["\\ude00","gmsuy",true,false,true,true,true,false,true,false,"/\\ude00/gmsuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":"a\nb","li":0}
+{"v":[],"li":2147483648}
+{"v":[],"li":2147483648}
+{"v":[".","gimy",true,true,true,false,false,false,true,false,"/./gimy","object","{}"],"li":null}
+{"v":[{"m":["x"],"index":0,"groups":null,"indices":null},{"m":["y"],"index":1,"groups":null,"indices":null},{"m":["z"],"index":2,"groups":null,"indices":null},{"m":["1"],"index":3,"groups":null,"indices":null},{"m":[" "],"index":4,"groups":null,"indices":null},{"m":["2"],"index":5,"groups":null,"indices":null},{"m":["3"],"index":6,"groups":null,"indices":null}],"li":null}
+{"v":"#x#\ud83d#y#","li":0}
+{"v":["x","\ud83d","y"],"li":0}
+{"v":["","","",""],"li":0}
+{"v":"#x#\ud83d#y#","li":0}
+{"v":["\ude00a"],"li":9007199254740992}
+{"v":"x\ud83dy","li":"NaN"}
+{"v":null,"li":"NaN"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"NaN"}
+{"v":0,"li":"-0"}
+{"v":"##","li":0}
+{"v":[{"m":["\ude00"],"index":0,"groups":null,"indices":[[0,1]]},{"m":["a"],"index":1,"groups":null,"indices":[[1,2]]}],"li":0}
+{"v":-1,"li":0.5}
+{"v":"##\ud83d#\ude00#\ud83d#\ude00#b#","li":0}
+{"v":0,"li":1.5}
+{"v":["aaaa"," ","b"],"li":1.5}
+{"v":"#aaaa b","li":0}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":null},"li":"-Infinity"}
+{"v":["","\n"],"li":"-Infinity"}
+{"v":true,"li":"-Infinity"}
+{"v":["","aB"],"li":1.5}
+{"v":null,"li":0}
+{"v":0,"li":0}
+{"v":"x\ud83dy","li":5}
+{"v":["x\ud83dy"],"li":5}
+{"v":-1,"li":-1}
+{"v":-1,"li":"NaN"}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":["a$","dsu",false,false,false,true,true,false,false,true,"/a$/dsu","object","{}"],"li":0}
+{"v":["a$","dsu",false,false,false,true,true,false,false,true,"/a$/dsu","object","{}"],"li":0}
+{"v":"AbaB","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":"#b\n","li":1}
+{"v":["","","",""],"li":1}
+{"v":null,"li":0}
+{"v":["a","",""],"li":0}
+{"v":-1,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":true}
+{"v":["xyz1 23"],"li":true}
+{"v":["a{2}","dy",false,false,false,false,false,false,true,true,"/a{2}/dy","object","{}"],"li":true}
+{"v":false,"li":0}
+{"v":true,"li":1}
+{"v":["a","b"],"li":0}
+{"v":true,"li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":[{"m":["ß"],"index":2,"groups":null,"indices":[[2,3]]}],"li":-5}
+{"v":["ß","dgi",true,true,false,false,false,false,false,true,"/ß/dgi","object","{}"],"li":-5}
+{"v":{"m":["ß"],"index":2,"groups":null,"indices":[[2,3]]},"li":3}
+{"v":"\ude00a","li":0}
+{"v":["[a-z]+","dgsuy",true,false,false,true,true,false,true,true,"/[a-z]+/dgsuy","object","{}"],"li":0}
+{"v":true,"li":0}
+{"v":[""],"li":0}
+{"v":["\\d+","isy",false,true,false,true,false,false,true,false,"/\\d+/isy","object","{}"],"li":-5}
+{"v":null,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":["^a","sy",false,false,false,true,false,false,true,false,"/^a/sy","object","{}"],"li":1}
+{"v":null,"li":0}
+{"v":["","A","b","a","B"]}
+{"v":0}
+{"v":["x","\ud83d","y"],"li":1.5}
+{"v":true,"li":1.5}
+{"v":true,"li":1.5}
+{"v":["\\b","",false,false,false,false,false,false,false,false,"/\\b/","object","{}"],"li":1.5}
+{"v":"éÉßẞ","li":2}
+{"v":false,"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":null},"li":0}
+{"v":"#x#y#z#1# #2#3#","li":0}
+{"v":[{"m":["",null],"index":0,"groups":null,"indices":null},{"m":["",null],"index":1,"groups":null,"indices":null},{"m":["",null],"index":2,"groups":null,"indices":null},{"m":["",null],"index":3,"groups":null,"indices":null},{"m":["",null],"index":4,"groups":null,"indices":null},{"m":["",null],"index":5,"groups":null,"indices":null},{"m":["",null],"index":6,"groups":null,"indices":null},{"m":["",null],"index":7,"groups":null,"indices":null}],"li":0}
+{"v":"#x#y#z#1# #2#3#","li":0}
+{"v":"x\ud83dy","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":0,"li":0}
+{"v":["\\d+","gsu",true,false,false,true,true,false,false,false,"/\\d+/gsu","object","{}"],"li":100}
+{"v":[],"li":100}
+{"v":["A","b","a","B"],"li":0.5}
+{"v":true,"li":0}
+{"v":["","","","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null},{"m":[""],"index":4,"groups":null,"indices":null}],"li":0}
+{"v":[],"li":3}
+{"v":"ab c","li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":[".","dgmy",true,false,true,false,false,false,true,true,"/./dgmy","object","{}"],"li":0}
+{"v":true,"li":-1}
+{"v":["é","É","ß","ẞ"],"li":-1}
+{"v":[]}
+{"v":true,"li":2}
+{"v":false,"li":0}
+{"v":["a$","msuy",false,false,true,true,true,false,true,false,"/a$/msuy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":["aaaa b"],"li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":["(?<=a)b","dsy",false,false,false,true,false,false,true,true,"/(?<=a)b/dsy","object","{}"],"li":0}
+{"v":"#\nb","li":2}
+{"v":"#\nb","li":2}
+{"v":null,"li":"-0"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":null,"li":"-0"}
+{"v":-1,"li":"-0"}
+{"v":0,"li":null}
+{"v":0,"li":null}
+{"v":0,"li":null}
+{"v":[],"li":0}
+{"v":"\ude00a","li":0}
+{"v":false,"li":0}
+{"v":"\ude00a","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":"a#","li":0.5}
+{"v":["$","imu",false,true,true,false,true,false,false,false,"/$/imu","object","{}"],"li":0.5}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":3}
+{"v":1,"li":3}
+{"v":["\ude00",""],"li":3}
+{"v":{"m":["é"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":{"m":["É"],"index":1,"groups":null,"indices":null},"li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":["(?=a)","dimsu",false,true,true,true,true,false,false,true,"/(?=a)/dimsu","object","{}"],"li":1}
+{"v":true,"li":0}
+{"v":["",""],"li":0}
+{"v":"#","li":0}
+{"v":0}
+{"v":["a","b"," ","c"]}
+{"v":false,"li":0}
+{"v":"😀","li":0}
+{"v":false,"li":0}
+{"v":-1,"li":0}
+{"v":"#a#a#a#","li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null}],"li":0}
+{"v":false,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":"#ab c","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"NaN"}
+{"v":["","","","",""],"li":"NaN"}
+{"v":"#Éßẞ","li":"NaN"}
+{"v":"a","li":2}
+{"v":"\ude00a","li":0}
+{"v":"\ude00a","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["aaaa"],"li":0}
+{"v":[{"m":["aaaa"],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":["AbaB"],"li":"-0"}
+{"v":"AbaB","li":0}
+{"v":["AbaB"],"li":0}
+{"v":["^","dims",false,true,true,true,false,false,false,true,"/^/dims","object","{}"],"li":2147483647}
+{"v":["^a","dgsu",true,false,false,true,true,false,false,true,"/^a/dgsu","object","{}"],"li":3}
+{"v":"#\nb","li":0}
+{"v":"## c","li":0}
+{"v":"## c","li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},{"m":["b"],"index":1,"groups":null,"indices":[[1,2]]}],"li":0}
+{"v":true,"li":1}
+{"v":0,"li":4294967296}
+{"v":null,"li":0}
+{"v":["","","\n"],"li":0}
+{"v":"##\n","li":0}
+{"v":["a","a","a"],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null}],"li":0.5}
+{"v":0,"li":0.5}
+{"v":[],"li":0.5}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":null},"li":9007199254740992}
+{"v":false,"li":0}
+{"v":"a#","li":0}
+{"v":"a#","li":0}
+{"v":[""],"li":2147483648}
+{"v":["é","É","ß","ẞ"],"li":2147483647}
+{"v":0,"li":2147483647}
+{"v":[],"li":2147483647}
+{"v":{"m":["",null],"index":0,"groups":null,"indices":null},"li":"abc"}
+{"v":["a"],"li":2147483648}
+{"v":0,"li":2147483648}
+{"v":["a"],"li":2147483648}
+{"v":["a"],"li":2147483648}
+{"v":null,"li":0}
+{"v":["(?<!.)","diy",false,true,false,false,false,false,true,true,"/(?<!.)/diy","object","{}"],"li":0}
+{"v":0,"li":0}
+{"v":[""],"li":0}
+{"v":[""],"li":0}
+{"v":["abab"],"li":100}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":false,"li":0}
+{"v":[],"li":0}
+{"v":["a$","dgiuy",true,true,false,false,true,false,true,true,"/a$/dgiuy","object","{}"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":3}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":"a","li":0}
+{"v":[".","d",false,false,false,false,false,false,false,true,"/./d","object","{}"],"li":2147483647}
+{"v":["",""],"li":2147483647}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483647}
+{"v":[],"li":"Infinity"}
+{"v":-1,"li":"Infinity"}
+{"v":false,"li":0}
+{"v":"AbaB","li":0}
+{"v":["",""],"li":1.5}
+{"v":["",""],"li":1.5}
+{"v":"a#","li":3}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":null,"li":0}
+{"v":["aaaa b"],"li":0}
+{"v":[{"m":[""],"index":6,"groups":null,"indices":null}],"li":0}
+{"v":["$","gm",true,false,true,false,false,false,false,false,"/$/gm","object","{}"],"li":0}
+{"v":true,"li":6}
+{"v":["(a)|b","",false,false,false,false,false,false,false,false,"/(a)|b/","object","{}"],"li":2}
+{"v":["","a","",null,"\n"],"li":2}
+{"v":["x\ud83dy"],"li":"-Infinity"}
+{"v":"aaaa b#","li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":[],"li":3}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-5}
+{"v":"😀","li":"NaN"}
+{"v":"😀","li":"NaN"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"NaN"}
+{"v":["(?<n>a)|(?<m>b)","iu",false,true,false,false,true,false,false,false,"/(?<n>a)|(?<m>b)/iu","object","{}"],"li":true}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":true}
+{"v":["","a",null,"","a",null,"","a",null,""],"li":true}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":true}
+{"v":null,"li":0}
+{"v":true,"li":2}
+{"v":["a{1,2}?","dgu",true,false,false,false,true,false,false,true,"/a{1,2}?/dgu","object","{}"],"li":2}
+{"v":"###","li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":[],"li":1.5}
+{"v":"#","li":0}
+{"v":"#","li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":{"m":[""],"index":7,"groups":null,"indices":null},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":["$","mu",false,false,true,false,true,false,false,false,"/$/mu","object","{}"],"li":0}
+{"v":["aaaa b"],"li":true}
+{"v":-1,"li":true}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":["x\ud83dy"],"li":0}
+{"v":["x\ud83dy"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":5}
+{"v":["",""],"li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":true,"li":-1}
+{"v":0,"li":-1}
+{"v":["\ude00","a"],"li":"-Infinity"}
+{"v":["(?=a)","diuy",false,true,false,false,true,false,true,true,"/(?=a)/diuy","object","{}"],"li":"-Infinity"}
+{"v":"#\ude00#a#","li":0}
+{"v":0,"li":0}
+{"v":["","",""],"li":0}
+{"v":0,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"1"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"1"}
+{"v":false,"li":0}
+{"v":["(a)\\1","msu",false,false,true,true,true,false,false,false,"/(a)\\1/msu","object","{}"],"li":2147483647}
+{"v":null,"li":2147483647}
+{"v":"ab c","li":2147483647}
+{"v":["(a)|b","dgiu",true,true,false,false,true,false,false,true,"/(a)|b/dgiu","object","{}"],"li":0.5}
+{"v":"\ude00#","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":true}
+{"v":{"m":[""],"index":2,"groups":null,"indices":null},"li":true}
+{"v":{"m":[""],"index":2,"groups":null,"indices":null},"li":true}
+{"v":false,"li":"1"}
+{"v":["(a)|b","di",false,true,false,false,false,false,false,true,"/(a)|b/di","object","{}"],"li":"1"}
+{"v":"#","li":"1"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"1"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"1"}
+{"v":null,"li":0}
+{"v":true,"li":0}
+{"v":["(?!a)","y",false,false,false,false,false,false,true,false,"/(?!a)/y","object","{}"],"li":0}
+{"v":["",""],"li":"Infinity"}
+{"v":[],"li":"Infinity"}
+{"v":["","\ud83d",""],"li":100}
+{"v":["x","y"],"li":0}
+{"v":{"m":[""],"index":4,"groups":null,"indices":[[4,4]]},"li":0.5}
+{"v":["(?<!.)","dmsuy",false,false,true,true,true,false,true,true,"/(?<!.)/dmsuy","object","{}"],"li":1}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":1,"li":0}
+{"v":["","","",""],"li":0}
+{"v":"#a#a#a#","li":0}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":true,"li":2}
+{"v":{"m":["z"],"index":2,"groups":null,"indices":[[2,3]]},"li":3}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":0}
+{"v":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument"}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":"###","li":0}
+{"v":"###","li":0}
+{"v":"#a","li":true}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":true}
+{"v":0,"li":true}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":true}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":"abab","li":0}
+{"v":false,"li":0}
+{"v":0,"li":2147483647}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["xyz"," ",""],"li":"NaN"}
+{"v":"##a#","li":0}
+{"v":["A","b","B"],"li":0}
+{"v":[{"m":["A"],"index":0,"groups":null,"indices":[[0,1]]},{"m":["b"],"index":1,"groups":null,"indices":[[1,2]]},{"m":["B"],"index":3,"groups":null,"indices":[[3,4]]}],"li":0}
+{"v":"##a#","li":0}
+{"v":false,"li":0.5}
+{"v":null,"li":0.5}
+{"v":false,"li":0.5}
+{"v":"aaaa b","li":0.5}
+{"v":["\ud83d","\ude00"],"li":null}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":"#\ud83d#\ude00#","li":0}
+{"v":0,"li":0}
+{"v":["é","diy",false,true,false,false,false,false,true,true,"/é/diy","object","{}"],"li":1.5}
+{"v":["AbaB"],"li":1.5}
+{"v":-1,"li":2}
+{"v":null,"li":0}
+{"v":"\ude00a","li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-0"}
+{"v":["x","y","z","1"," ","2","3"],"li":"-0"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-0"}
+{"v":false,"li":0}
+{"v":null,"li":5}
+{"v":["(a|b)*c","",false,false,false,false,false,false,false,false,"/(a|b)*c/","object","{}"],"li":5}
+{"v":false,"li":5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":5}
+{"v":0,"li":0}
+{"v":["ab\n"],"li":9007199254740992}
+{"v":-1,"li":9007199254740992}
+{"v":["éÉßẞ"],"li":"abc"}
+{"v":null,"li":0}
+{"v":["éÉßẞ"],"li":0}
+{"v":false,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["a|ab","im",false,true,true,false,false,false,false,false,"/a|ab/im","object","{}"],"li":9007199254740992}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":["","a","😀",null,"😀",null,"b"],"li":1}
+{"v":false,"li":"abc"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"abc"}
+{"v":"aaaa b","li":"abc"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"abc"}
+{"v":["\ude00a"],"li":"NaN"}
+{"v":null,"li":"NaN"}
+{"v":["\ude00a"],"li":"NaN"}
+{"v":["ab\n"],"li":9007199254740992}
+{"v":false,"li":9007199254740992}
+{"v":["[a-z]+","i",false,true,false,false,false,false,false,false,"/[a-z]+/i","object","{}"],"li":9007199254740992}
+{"v":{"m":["aaa"],"index":0,"groups":null,"indices":null},"li":9007199254740992}
+{"v":"#","li":9007199254740992}
+{"v":true,"li":1}
+{"v":null,"li":0}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/sy: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/sy: Range out of order in character class"}
+{"v":{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},"li":1}
+{"v":true,"li":1}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null},{"m":[""],"index":3,"groups":null,"indices":null},{"m":[""],"index":4,"groups":null,"indices":null}],"li":0}
+{"v":0,"li":5}
+{"v":["","","",""],"li":5}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":5}
+{"v":[],"li":2147483647}
+{"v":["(?:)","uy",false,false,false,false,true,false,true,false,"/(?:)/uy","object","{}"],"li":"Infinity"}
+{"v":["a","a","a","a"," ","b"],"li":"Infinity"}
+{"v":false,"li":0}
+{"v":true,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":"#x\ud83dy","li":0}
+{"v":["x*?","dimsy",false,true,true,true,false,false,true,true,"/x*?/dimsy","object","{}"],"li":0}
+{"v":"\ude00a","li":0.5}
+{"v":null,"li":0.5}
+{"v":-1,"li":2147483648}
+{"v":false,"li":2147483648}
+{"v":["AbaB"],"li":2147483648}
+{"v":{"m":["\ude00"],"index":0,"groups":null,"indices":[[0,1]]},"li":"NaN"}
+{"v":"#a","li":"NaN"}
+{"v":["[^a]","dsu",false,false,false,true,true,false,false,true,"/[^a]/dsu","object","{}"],"li":"NaN"}
+{"v":["(a)|b","g",true,false,false,false,false,false,false,false,"/(a)|b/g","object","{}"],"li":"-Infinity"}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":[],"li":-1}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument"}
+{"v":true}
+{"v":[],"li":9007199254740992}
+{"v":null,"li":0}
+{"v":-1,"li":true}
+{"v":["x\ud83dy"],"li":"abc"}
+{"v":["x\ud83dy"],"li":"abc"}
+{"v":null,"li":0}
+{"v":["[a-z]+","imsuy",false,true,true,true,true,false,true,false,"/[a-z]+/imsuy","object","{}"],"li":"Infinity"}
+{"v":["",""],"li":"Infinity"}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":["ab c"],"li":0}
+{"v":"#a#\n#b#","li":0}
+{"v":"#a#\n#b#","li":0}
+{"v":true,"li":0}
+{"v":["x*?","gmsu",true,false,true,true,true,false,false,false,"/x*?/gmsu","object","{}"],"li":0}
+{"v":"##b##b#","li":0}
+{"v":["a","","a","",""],"li":0}
+{"v":"##b##b#","li":0}
+{"v":["","a","b","a","b"],"li":0}
+{"v":-1,"li":5}
+{"v":null,"li":5}
+{"v":"abab","li":5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":null}
+{"v":["a","b","\n"],"li":"-0"}
+{"v":"ab\n","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":["(?!a)","iy",false,true,false,false,false,false,true,false,"/(?!a)/iy","object","{}"],"li":0}
+{"v":null,"li":"Infinity"}
+{"v":["aaa"],"li":"Infinity"}
+{"v":"#\nb","li":0}
+{"v":["a$","gmu",true,false,true,false,true,false,false,false,"/a$/gmu","object","{}"],"li":0}
+{"v":0,"li":0}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":-1,"li":5}
+{"v":"","li":0}
+{"v":-1,"li":0}
+{"v":["[^a]","gisy",true,true,false,true,false,false,true,false,"/[^a]/gisy","object","{}"],"li":0}
+{"v":["aaaa b"],"li":true}
+{"v":-1,"li":true}
+{"v":["aaaa b"],"li":true}
+{"v":false,"li":0}
+{"v":[],"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":[],"li":"-Infinity"}
+{"v":"éÉßẞ","li":0}
+{"v":[],"li":2147483647}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":["a","","b"],"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"1"}
+{"v":["aaaa b"],"li":"1"}
+{"v":[""],"li":0}
+{"v":["xyz1 23"],"li":"NaN"}
+{"v":[],"li":"NaN"}
+{"v":"xyz1 23","li":0}
+{"v":["xyz1 23"],"li":0}
+{"v":"a\nb","li":0}
+{"v":[".","i",false,true,false,false,false,false,false,false,"/./i","object","{}"],"li":-5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":-1,"li":100}
+{"v":-1,"li":"NaN"}
+{"v":"","li":0}
+{"v":"","li":0}
+{"v":null,"li":0}
+{"v":{"m":["\ude00"],"index":0,"groups":null,"indices":null},"li":"Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":5}
+{"v":false,"li":5}
+{"v":true,"li":0.5}
+{"v":{"m":["\n"],"index":2,"groups":null,"indices":null},"li":0.5}
+{"v":{"m":["\n"],"index":2,"groups":null,"indices":null},"li":0.5}
+{"v":{"m":["\n"],"index":2,"groups":null,"indices":null},"li":0.5}
+{"v":["\\B","mu",false,false,true,false,true,false,false,false,"/\\B/mu","object","{}"],"li":1}
+{"v":[],"li":1}
+{"v":true,"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":false,"li":0}
+{"v":0,"li":5}
+{"v":0,"li":5}
+{"v":"a","li":0}
+{"v":["é","gims",true,true,true,true,false,false,false,false,"/é/gims","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":true,"li":0}
+{"v":["abab"],"li":2147483647}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483647}
+{"v":["(?<n>a)|(?<m>b)","gmy",true,false,true,false,false,false,true,false,"/(?<n>a)|(?<m>b)/gmy","object","{}"],"li":1.5}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":-1,"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":-1,"li":1}
+{"v":true,"li":0}
+{"v":"#a#a#a#a# #b#","li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":["\\u{1F600}","dguy",true,false,false,false,true,false,true,true,"/\\u{1F600}/dguy","object","{}"],"li":"-0"}
+{"v":-1,"li":"-0"}
+{"v":false,"li":0}
+{"v":"a","li":0}
+{"v":["(?!a)","",false,false,false,false,false,false,false,false,"/(?!a)/","object","{}"]}
+{"v":["a"],"li":-1}
+{"v":null,"li":0}
+{"v":"a","li":0}
+{"v":0,"li":2}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":null,"li":0}
+{"v":["a{1,2}?","isy",false,true,false,true,false,false,true,false,"/a{1,2}?/isy","object","{}"],"li":0}
+{"v":["😀"],"li":0}
+{"v":null,"li":0}
+{"v":"😀","li":0}
+{"v":[],"li":"abc"}
+{"v":["a+?","gim",true,true,true,false,false,false,false,false,"/a+?/gim","object","{}"]}
+{"v":"###","li":0}
+{"v":["a+?","gim",true,true,true,false,false,false,false,false,"/a+?/gim","object","{}"],"li":0}
+{"v":true,"li":1}
+{"v":{"m":["b"],"index":1,"groups":null,"indices":null},"li":2}
+{"v":{"m":["\n"],"index":2,"groups":null,"indices":null},"li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"abc"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":["A","b","a","B"],"li":0}
+{"v":["a"],"li":0}
+{"v":[{"m":["a"],"index":0,"groups":null,"indices":null}],"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":null}
+{"v":-1,"li":"NaN"}
+{"v":null,"li":"NaN"}
+{"v":null,"li":"NaN"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"NaN"}
+{"v":["a","b","a","b"],"li":"NaN"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":"NaN"}
+{"v":["(?:)","d",false,false,false,false,false,false,false,true,"/(?:)/d","object","{}"],"li":"NaN"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"NaN"}
+{"v":"#a#😀#😀#b#","li":0}
+{"v":true,"li":1}
+{"v":["","","","",""],"li":1}
+{"v":"####","li":0}
+{"v":-1,"li":2147483648}
+{"v":null,"li":0}
+{"v":["éÉßẞ"],"li":0}
+{"v":"éÉßẞ","li":0}
+{"v":"a#😀😀b","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":-1,"li":"1"}
+{"v":-1,"li":"1"}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":["A","ba","B"],"li":2147483648}
+{"v":["(?!a)","ds",false,false,false,true,false,false,false,true,"/(?!a)/ds","object","{}"],"li":2147483648}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":[],"li":0.5}
+{"v":null,"li":0}
+{"v":"a","li":0}
+{"v":["(?!a)","dgimy",true,true,true,false,false,false,true,true,"/(?!a)/dgimy","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":5}
+{"v":true,"li":5}
+{"v":false,"li":0}
+{"v":"éÉßẞ","li":0}
+{"v":-1,"li":"1"}
+{"v":null,"li":0}
+{"v":[""],"li":"abc"}
+{"v":[],"li":"abc"}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":[""],"li":0}
+{"v":null,"li":0}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":["x\ud83dy"],"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":0,"li":3}
+{"v":true,"li":3}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":[],"li":2}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":true,"li":0}
+{"v":[],"li":0}
+{"v":[""],"li":0}
+{"v":["a","dgim",true,true,true,false,false,false,false,true,"/a/dgim","object","{}"],"li":5}
+{"v":"#b c","li":0}
+{"v":1,"li":100}
+{"v":"a#a#","li":0}
+{"v":"#a#","li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null}],"li":0}
+{"v":["a"],"li":0}
+{"v":["",""],"li":0}
+{"v":"#\ude00a","li":0}
+{"v":true,"li":0}
+{"v":[],"li":true}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":["(?<n>a)|(?<m>b)","d",false,false,false,false,false,false,false,true,"/(?<n>a)|(?<m>b)/d","object","{}"],"li":"1"}
+{"v":0,"li":"1"}
+{"v":["(?<n>a)|(?<m>b)","d",false,false,false,false,false,false,false,true,"/(?<n>a)|(?<m>b)/d","object","{}"],"li":"1"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"abc"}
+{"v":["ab","c"],"li":"abc"}
+{"v":2,"li":"abc"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":9007199254740992}
+{"v":["a"],"li":2147483647}
+{"v":-1,"li":0}
+{"v":["[^a]","uy",false,false,false,false,true,false,true,false,"/[^a]/uy","object","{}"],"li":2147483647}
+{"v":0,"li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":"abab","li":0}
+{"v":"abab","li":0}
+{"v":["abab"],"li":0}
+{"v":["(a|b)*c","sy",false,false,false,true,false,false,true,false,"/(a|b)*c/sy","object","{}"],"li":"Infinity"}
+{"v":["(a|b)*c","sy",false,false,false,true,false,false,true,false,"/(a|b)*c/sy","object","{}"],"li":"Infinity"}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":"a","li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":0,"li":"Infinity"}
+{"v":false,"li":0}
+{"v":["(a|b)*c","gsy",true,false,false,true,false,false,true,false,"/(a|b)*c/gsy","object","{}"],"li":-1}
+{"v":["aaa"],"li":-1}
+{"v":false,"li":0}
+{"v":"\ude00#","li":"abc"}
+{"v":true,"li":"abc"}
+{"v":0,"li":100}
+{"v":["\\b","gim",true,true,true,false,false,false,false,false,"/\\b/gim","object","{}"],"li":100}
+{"v":-1,"li":"-0"}
+{"v":"a😀😀b","li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":null,"li":0}
+{"v":0,"li":0}
+{"v":"#aaaa b","li":0}
+{"v":["$","ms",false,false,true,true,false,false,false,false,"/$/ms","object","{}"],"li":2147483647}
+{"v":true,"li":2147483647}
+{"v":2,"li":2147483647}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":["\\s","dgi",true,true,false,false,false,false,false,true,"/\\s/dgi","object","{}"],"li":"1"}
+{"v":"😀","li":0}
+{"v":[],"li":0}
+{"v":false,"li":0}
+{"v":{"m":["x"],"index":0,"groups":null,"indices":null},"li":"1"}
+{"v":"#yz1 23","li":"1"}
+{"v":["a","gi",true,true,false,false,false,false,false,false,"/a/gi","object","{}"],"li":-5}
+{"v":"x\ud83dy","li":0}
+{"v":"x\ud83dy","li":0}
+{"v":[],"li":0}
+{"v":"#","li":0}
+{"v":[],"li":true}
+{"v":-1,"li":true}
+{"v":"aaaa b","li":0}
+{"v":"aaaa b","li":0}
+{"v":{"m":[""],"index":2,"groups":null,"indices":null},"li":2147483648}
+{"v":["(a)\\1","gmy",true,false,true,false,false,false,true,false,"/(a)\\1/gmy","object","{}"],"li":-5}
+{"v":"ab\n","li":0}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":"#baB","li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":"#😀😀b","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["","b\n"],"li":5}
+{"v":0,"li":5}
+{"v":["","b\n"],"li":5}
+{"v":false,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":[".","duy",false,false,false,false,true,false,true,true,"/./duy","object","{}"],"li":1}
+{"v":["","a",null,"\n",null,"b",""],"li":-1}
+{"v":"#\nb","li":-1}
+{"v":false,"li":5}
+{"v":["a$","i",false,true,false,false,false,false,false,false,"/a$/i","object","{}"],"li":5}
+{"v":null,"li":5}
+{"v":-1,"li":5}
+{"v":["\\u{1F600}","msy",false,false,true,true,false,false,true,false,"/\\u{1F600}/msy","object","{}"],"li":"-Infinity"}
+{"v":["\\u{1F600}","msy",false,false,true,true,false,false,true,false,"/\\u{1F600}/msy","object","{}"],"li":"-Infinity"}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0.5}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":[""],"li":0}
+{"v":-1,"li":2147483647}
+{"v":[],"li":2147483647}
+{"v":-1,"li":2147483647}
+{"v":["(a|b)*c","d",false,false,false,false,false,false,false,true,"/(a|b)*c/d","object","{}"],"li":"-0"}
+{"v":["(a|b)*c","d",false,false,false,false,false,false,false,true,"/(a|b)*c/d","object","{}"],"li":"-0"}
+{"v":["aaaa b"],"li":"-0"}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":"\ude00a","li":0}
+{"v":["","","",""],"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":["a$","gimsu",true,true,true,true,true,false,false,false,"/a$/gimsu","object","{}"],"li":0}
+{"v":-1,"li":0}
+{"v":null,"li":0}
+{"v":{"m":["aaaa","aaaa"],"index":0,"groups":null,"indices":[[0,4],[0,4]]},"li":4}
+{"v":{"m":["",null],"index":4,"groups":null,"indices":[[4,4],null]},"li":4}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4}
+{"v":{"m":["",null],"index":4,"groups":null,"indices":[[4,4],null]},"li":4}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":["\ude00a"],"li":0}
+{"v":-1,"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"v":"aaaa# b","li":"-Infinity"}
+{"v":"\ude00a","li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":null}
+{"v":["(?<!.)","iy",false,true,false,false,false,false,true,false,"/(?<!.)/iy","object","{}"],"li":null}
+{"v":["ab c"],"li":null}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-1}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":"#","li":0}
+{"v":true,"li":0}
+{"v":["\\ude00","dgi",true,true,false,false,false,false,false,true,"/\\ude00/dgi","object","{}"],"li":1}
+{"v":false,"li":0}
+{"v":true,"li":"Infinity"}
+{"v":-1,"li":"-0"}
+{"v":"\ude00a","li":0}
+{"v":true,"li":2147483647}
+{"v":0,"li":2147483647}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":2147483647}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":2147483647}
+{"v":[]}
+{"v":"ab\n","li":0}
+{"v":["a$","gsu",true,false,false,true,true,false,false,false,"/a$/gsu","object","{}"],"li":0}
+{"v":-1}
+{"v":["ß","imsu",false,true,true,true,true,false,false,false,"/ß/imsu","object","{}"]}
+{"v":-1,"li":"NaN"}
+{"v":-1,"li":"NaN"}
+{"v":["[a-z]+","gmsy",true,false,true,true,false,false,true,false,"/[a-z]+/gmsy","object","{}"],"li":2}
+{"v":["x*?","",false,false,false,false,false,false,false,false,"/x*?/","object","{}"],"li":100}
+{"v":"#\ude00a","li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":"#a#\n#b#","li":0}
+{"v":true,"li":0}
+{"v":["a","\n","b"],"li":0}
+{"v":"#a#\n#b#","li":0}
+{"v":-1,"li":0}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"a","li":0}
+{"v":"#a","li":0.5}
+{"v":true,"li":0.5}
+{"v":{"m":["\ude00"],"index":0,"groups":null,"indices":[[0,1]]},"li":0.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":-1,"li":-1}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":null}
+{"v":{"m":["aa"],"index":0,"groups":null,"indices":[[0,2]]},"li":null}
+{"v":true,"li":null}
+{"v":{"m":["aa"],"index":0,"groups":null,"indices":[[0,2]]},"li":null}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":100}
+{"v":0,"li":100}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":["(?<n>a)|(?<m>b)","i",false,true,false,false,false,false,false,false,"/(?<n>a)|(?<m>b)/i","object","{}"],"li":0}
+{"v":0,"li":0}
+{"v":["\ude00a"],"li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":["\\B","isy",false,true,false,true,false,false,true,false,"/\\B/isy","object","{}"],"li":100}
+{"v":["a","a",""],"li":1}
+{"v":1,"li":1}
+{"v":"a#a#","li":0}
+{"v":[],"li":0}
+{"v":"","li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":true,"li":1}
+{"v":[{"m":["b"],"index":1,"groups":null,"indices":null},{"m":["a"],"index":2,"groups":null,"indices":null},{"m":["B"],"index":3,"groups":null,"indices":null}],"li":1}
+{"v":["[^]","gmsu",true,false,true,true,true,false,false,false,"/[^]/gmsu","object","{}"],"li":1}
+{"v":null,"li":100}
+{"v":null,"li":0}
+{"v":"😀","li":0}
+{"v":false,"li":0}
+{"v":["","","","",""],"li":0}
+{"v":["","","","",""],"li":0}
+{"v":["\\ude00","dgy",true,false,false,false,false,false,true,true,"/\\ude00/dgy","object","{}"],"li":9007199254740992}
+{"v":null,"li":0}
+{"v":"aaaa b","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":-1,"li":100}
+{"v":"AbaB","li":0}
+{"v":false,"li":0}
+{"v":-1,"li":0}
+{"v":false,"li":0}
+{"v":["a😀😀b"],"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":0,"li":0}
+{"v":"#","li":0}
+{"v":["é","dgi",true,true,false,false,false,false,false,true,"/é/dgi","object","{}"],"li":4294967296}
+{"v":false,"li":0}
+{"v":"😀","li":0}
+{"v":["a","\n","b"],"li":4294967296}
+{"v":"#x\ud83dy","li":"-0"}
+{"v":["x","\ud83d","y"],"li":"-0"}
+{"v":true,"li":"-0"}
+{"v":false,"li":100}
+{"v":null,"li":0}
+{"v":"\ud83d#\ude00","li":1}
+{"v":"\ud83d#\ude00","li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1}
+{"v":null,"li":0}
+{"v":["a+?","isy",false,true,false,true,false,false,true,false,"/a+?/isy","object","{}"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":null,"li":0}
+{"v":{"m":["aa"],"index":1,"groups":null,"indices":null},"li":3}
+{"v":0,"li":3}
+{"v":false,"li":0}
+{"v":["(a|b)*c","dgisy",true,true,false,true,false,false,true,true,"/(a|b)*c/dgisy","object","{}"],"li":0}
+{"v":["(a|b)*c","dgisy",true,true,false,true,false,false,true,true,"/(a|b)*c/dgisy","object","{}"],"li":0}
+{"v":-1,"li":0}
+{"v":"abab","li":0}
+{"v":null,"li":0}
+{"v":[],"li":"1"}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":null},"li":2}
+{"v":true,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":-5}
+{"v":-1,"li":-5}
+{"v":null,"li":-5}
+{"v":null,"li":-5}
+{"v":["","","\n"],"li":true}
+{"v":[".","gu",true,false,false,false,true,false,false,false,"/./gu","object","{}"],"li":true}
+{"v":["a"],"li":0}
+{"v":1,"li":0}
+{"v":"\ude00#","li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":[],"li":0}
+{"v":false,"li":100}
+{"v":-1,"li":100}
+{"v":0,"li":0}
+{"v":0,"li":0}
+{"v":["A","b","a","B"]}
+{"v":-1,"li":4294967296}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":4294967296}
+{"v":false,"li":2}
+{"v":["a\nb"],"li":"Infinity"}
+{"v":["a\nb"],"li":"Infinity"}
+{"v":{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":[[0,1],[0,1],null]},"li":1}
+{"v":false,"li":0}
+{"v":["(?<n>a)|(?<m>b)","dsy",false,false,false,true,false,false,true,true,"/(?<n>a)|(?<m>b)/dsy","object","{}"],"li":0}
+{"v":false,"li":0}
+{"v":-1,"li":0}
+{"v":false,"li":0}
+{"v":"aaa","li":0}
+{"v":["\\p{L}","dg",true,false,false,false,false,false,false,true,"/\\p{L}/dg","object","{}"],"li":0}
+{"v":"aaa","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":0,"li":2147483648}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":2147483648}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":2147483648}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":["a","b\n"],"li":4294967296}
+{"v":null,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":"ab\n","li":0}
+{"v":"#x#\ud83d#y#","li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":"1"}
+{"v":["","","",""," b"],"li":"1"}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":"1"}
+{"v":["ab","c"],"li":"abc"}
+{"v":["\\s","gmu",true,false,true,false,true,false,false,false,"/\\s/gmu","object","{}"],"li":"abc"}
+{"v":true,"li":3}
+{"v":["ab","c"],"li":3}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":[],"li":0}
+{"v":null,"li":0.5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0.5}
+{"v":"x\ud83dy","li":0.5}
+{"v":["(?=a)","isy",false,true,false,true,false,false,true,false,"/(?=a)/isy","object","{}"],"li":9007199254740992}
+{"v":["\ude00","a"],"li":9007199254740992}
+{"v":"\ude00a","li":0}
+{"v":null,"li":0}
+{"v":-1,"li":-5}
+{"v":-1,"li":-5}
+{"v":null,"li":-5}
+{"v":["\\p{L}","iu",false,true,false,false,true,false,false,false,"/\\p{L}/iu","object","{}"],"li":"abc"}
+{"v":"#😀😀b","li":"abc"}
+{"v":"#😀😀b","li":"abc"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":false,"li":0}
+{"v":"#b c","li":1}
+{"v":["ab c"],"li":"abc"}
+{"v":["","","",""],"li":3}
+{"v":null}
+{"v":null}
+{"v":false}
+{"v":null}
+{"v":["","\n"],"li":2147483648}
+{"v":{"m":["ab"],"index":0,"groups":null,"indices":[[0,2]]},"li":2147483648}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":"\ude00a","li":0}
+{"v":["^","dgsu",true,false,false,true,true,false,false,true,"/^/dgsu","object","{}"],"li":"Infinity"}
+{"v":["\ude00a"],"li":"Infinity"}
+{"v":"#\ude00a","li":0}
+{"v":true,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":"aaaa b#","li":0}
+{"v":["$","gim",true,true,true,false,false,false,false,false,"/$/gim","object","{}"],"li":0}
+{"v":"aaaa b#","li":0}
+{"v":["aaaa b"],"li":0}
+{"v":true,"li":0}
+{"v":"#a#a#a","li":0}
+{"v":0,"li":0}
+{"v":["a","a","a"],"li":0}
+{"v":null,"li":0}
+{"v":["A",null,"b","a","B"],"li":"1"}
+{"v":{"m":["",null],"index":1,"groups":null,"indices":null},"li":1}
+{"v":true,"li":2147483647}
+{"v":["","",""],"li":"NaN"}
+{"v":"##","li":0}
+{"v":{"m":["aaa"],"index":0,"groups":null,"indices":null},"li":-5}
+{"v":"#","li":-5}
+{"v":true,"li":-5}
+{"v":null,"li":-1}
+{"v":"#b\n","li":true}
+{"v":0,"li":true}
+{"v":true,"li":true}
+{"v":-1,"li":9007199254740992}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":["(?:)","i",false,true,false,false,false,false,false,false,"/(?:)/i","object","{}"],"li":4294967296}
+{"v":true,"li":1}
+{"v":null,"li":0}
+{"v":["","😀😀b"],"li":0}
+{"v":"#😀😀b","li":1}
+{"v":null,"li":0}
+{"v":0,"li":0}
+{"v":["^a","disuy",false,true,false,true,true,false,true,true,"/^a/disuy","object","{}"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":null,"li":0}
+{"v":["","A","",null,"","a","",null,""],"li":2147483648}
+{"v":"####","li":0}
+{"v":["(a)|b","dgimsy",true,true,true,true,false,false,true,true,"/(a)|b/dgimsy","object","{}"],"li":0}
+{"v":"####","li":0}
+{"v":[],"li":1}
+{"v":"abab","li":0}
+{"v":["(a|b)*c","imy",false,true,true,false,false,false,true,false,"/(a|b)*c/imy","object","{}"],"li":"1"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"1"}
+{"v":-1,"li":"1"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":4,"li":2147483648}
+{"v":4,"li":2147483648}
+{"v":["\ude00"],"li":0}
+{"v":["","a"],"li":0}
+{"v":null,"li":0}
+{"v":["(?=a)","gimy",true,true,true,false,false,false,true,false,"/(?=a)/gimy","object","{}"],"li":0}
+{"v":[""],"li":2147483648}
+{"v":["ab","ab"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":0,"li":1}
+{"v":{"m":["\ud83d"],"index":1,"groups":null,"indices":[[1,2]]},"li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":["a","a","a","a b"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":["a\nb"],"li":5}
+{"v":null,"li":5}
+{"v":false,"li":5}
+{"v":["a\nb"],"li":5}
+{"v":["a*","i",false,true,false,false,false,false,false,false,"/a*/i","object","{}"],"li":-5}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":2}
+{"v":["(?!a)","imu",false,true,true,false,true,false,false,false,"/(?!a)/imu","object","{}"],"li":2}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":2}
+{"v":["(?:)","gisuy",true,true,false,true,true,false,true,false,"/(?:)/gisuy","object","{}"],"li":9007199254740992}
+{"v":0,"li":0}
+{"v":"#😀😀b","li":0}
+{"v":["","a","😀😀",null,""],"li":0}
+{"v":[{"m":["a","a"],"index":0,"groups":null,"indices":null}],"li":0}
+{"v":"#","li":0}
+{"v":["(?<!.)","giy",true,true,false,false,false,false,true,false,"/(?<!.)/giy","object","{}"],"li":0}
+{"v":["ab c"],"li":100}
+{"v":"#é#É#ß#ẞ#","li":0}
+{"v":0,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":100}
+{"v":0,"li":0}
+{"v":"aaaa b","li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":["","","","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},{"m":[""],"index":2,"groups":null,"indices":[[2,2]]},{"m":[""],"index":3,"groups":null,"indices":[[3,3]]},{"m":[""],"index":4,"groups":null,"indices":[[4,4]]}],"li":0}
+{"v":true,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"Infinity"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":"-Infinity"}
+{"v":true,"li":"-Infinity"}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":null,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":["(?<!.)","diuy",false,true,false,false,true,false,true,true,"/(?<!.)/diuy","object","{}"],"li":0}
+{"v":0,"li":0}
+{"v":0,"li":0}
+{"v":"#a","li":0}
+{"v":["😀"],"li":0.5}
+{"v":false,"li":0}
+{"v":0,"li":0}
+{"v":["a","a"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":"#aaaa b","li":0}
+{"v":"#aaaa b","li":0}
+{"v":0,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":-1,"li":"NaN"}
+{"v":null,"li":1}
+{"v":false,"li":1}
+{"v":false,"li":0}
+{"v":"aaa","li":0}
+{"v":-1,"li":0}
+{"v":"aaa","li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument"}
+{"v":["\\B","s",false,false,false,true,false,false,false,false,"/\\B/s","object","{}"]}
+{"v":["\\B","s",false,false,false,true,false,false,false,false,"/\\B/s","object","{}"]}
+{"v":"#a#\ud83d#\ude00#\ud83d#\ude00#b#","li":0}
+{"v":null,"li":0}
+{"v":"abab","li":0}
+{"v":[],"li":0}
+{"v":["ab c"],"li":1}
+{"v":null,"li":1}
+{"v":[""],"li":0}
+{"v":true,"li":2}
+{"v":["a*","msuy",false,false,true,true,true,false,true,false,"/a*/msuy","object","{}"],"li":2}
+{"v":true,"li":2}
+{"v":0,"li":2}
+{"v":0,"li":null}
+{"v":{"m":["\ud83d"],"index":0,"groups":null,"indices":[[0,1]]},"li":null}
+{"v":[".","dm",false,false,true,false,false,false,false,true,"/./dm","object","{}"],"li":null}
+{"v":{"m":["\ud83d"],"index":0,"groups":null,"indices":[[0,1]]},"li":null}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},{"m":[""],"index":2,"groups":null,"indices":[[2,2]]},{"m":[""],"index":3,"groups":null,"indices":[[3,3]]},{"m":[""],"index":4,"groups":null,"indices":[[4,4]]}],"li":0}
+{"v":["é","É","ß","ẞ"],"li":0}
+{"v":["é","É","ß","ẞ"],"li":0}
+{"v":["\ude00","a"],"li":"Infinity"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/g: Range out of order in character class"}
+{"v":{"m":["\ude00"],"index":0,"groups":null,"indices":[[0,1]]},"li":true}
+{"v":0,"li":true}
+{"v":0}
+{"v":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]}}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":2}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":2}
+{"v":["a","a","a"],"li":0}
+{"v":[],"li":2}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":0,"li":2}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2147483648}
+{"v":null,"li":2147483648}
+{"v":null,"li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1.5}
+{"v":false,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":-1,"li":5}
+{"v":"x\ud83dy","li":0}
+{"v":null,"li":0}
+{"v":["(?<!.)","gimsu",true,true,true,true,true,false,false,false,"/(?<!.)/gimsu","object","{}"],"li":4294967296}
+{"v":false,"li":0}
+{"v":-1,"li":"1"}
+{"v":[],"li":"1"}
+{"v":"ab\n","li":0}
+{"v":"#b\n","li":1}
+{"v":false,"li":0}
+{"v":["(?i:a)b","s",false,false,false,true,false,false,false,false,"/(?i:a)b/s","object","{}"],"li":-5}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":-5}
+{"v":false,"li":-5}
+{"v":null,"li":-5}
+{"v":"##b#\n#","li":0}
+{"v":0,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0.5}
+{"v":["a|ab","ds",false,false,false,true,false,false,false,true,"/a|ab/ds","object","{}"],"li":0.5}
+{"v":["(a*)*","",false,false,false,false,false,false,false,false,"/(a*)*/","object","{}"],"li":9007199254740992}
+{"v":true,"li":9007199254740992}
+{"v":true,"li":9007199254740992}
+{"v":{"m":["a","a"],"index":0,"groups":null,"indices":null},"li":9007199254740992}
+{"v":["a","\n","b"],"li":null}
+{"v":["AbaB"],"li":1}
+{"v":0,"li":100}
+{"v":["\ude00","a"],"li":100}
+{"v":true,"li":100}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":100}
+{"v":-1}
+{"v":"xyz1 23","li":0}
+{"v":true,"li":0}
+{"v":"#\ude00a#","li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":true,"li":0}
+{"v":-1,"li":"-0"}
+{"v":["é","giu",true,true,false,false,true,false,false,false,"/é/giu","object","{}"],"li":"-0"}
+{"v":["é","giu",true,true,false,false,true,false,false,false,"/é/giu","object","{}"],"li":"-0"}
+{"v":1,"li":null}
+{"v":{"m":["b"],"index":1,"groups":null,"indices":null},"li":2}
+{"v":null,"li":100}
+{"v":null,"li":"NaN"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"NaN"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"NaN"}
+{"v":false,"li":0}
+{"v":false,"li":0}
+{"v":"aaa","li":0}
+{"v":"aaa","li":0}
+{"v":null,"li":0}
+{"v":["\\u{1F600}","my",false,false,true,false,false,false,true,false,"/\\u{1F600}/my","object","{}"],"li":0}
+{"v":"😀","li":0}
+{"v":-1,"li":0}
+{"v":null,"li":0}
+{"v":["(?=a)","gim",true,true,true,false,false,false,false,false,"/(?=a)/gim","object","{}"],"li":"Infinity"}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":"éÉßẞ","li":0}
+{"v":"a\nb","li":2147483648}
+{"v":-1,"li":2147483648}
+{"v":"","li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":["(?!a)","gim",true,true,true,false,false,false,false,false,"/(?!a)/gim","object","{}"],"li":1.5}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":1}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":null,"li":0}
+{"v":-1,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0}
+{"v":null,"li":9007199254740992}
+{"v":-1,"li":9007199254740992}
+{"v":["aaaa b"],"li":9007199254740992}
+{"v":"#xyz1# #23#","li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":4,"groups":null,"indices":null},{"m":[""],"index":5,"groups":null,"indices":null},{"m":[""],"index":7,"groups":null,"indices":null}],"li":0}
+{"v":"#","li":-5}
+{"v":0,"li":1.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":1.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":["(?i:a)b","mu",false,false,true,false,true,false,false,false,"/(?i:a)b/mu","object","{}"],"li":4294967296}
+{"v":["","",""],"li":4294967296}
+{"v":["a","b c"],"li":3}
+{"v":-1,"li":3}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":"😀","li":0}
+{"v":[],"li":0}
+{"v":"#\nb","li":"NaN"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"NaN"}
+{"v":["a😀😀b"],"li":4294967296}
+{"v":"xyz1 23","li":0}
+{"v":["(?i:a)b","ms",false,false,true,true,false,false,false,false,"/(?i:a)b/ms","object","{}"],"li":1}
+{"v":["a\n","b"],"li":0.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":0.5}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":[[0,0]]},"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":2147483648}
+{"v":-1,"li":2147483648}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":-5}
+{"v":["a","b"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":1}
+{"v":["\\p{L}","gisuy",true,true,false,true,true,false,true,false,"/\\p{L}/gisuy","object","{}"],"li":1}
+{"v":["(?<=a)b","gims",true,true,true,true,false,false,false,false,"/(?<=a)b/gims","object","{}"],"li":5}
+{"v":[],"li":5}
+{"v":null,"li":0}
+{"v":"#b\n","li":0}
+{"v":[],"li":3}
+{"v":[".","dgisu",true,true,false,true,true,false,false,true,"/./dgisu","object","{}"],"li":3}
+{"v":["a","a","a"],"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":"#######","li":0}
+{"v":[".","dgis",true,true,false,true,false,false,false,true,"/./dgis","object","{}"],"li":0}
+{"v":0,"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":1.5}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":"-Infinity"}
+{"v":"###","li":0}
+{"v":0,"li":0}
+{"v":"###","li":0}
+{"v":["a","a","a"],"li":0}
+{"v":["",""],"li":0}
+{"v":["[a-z]+","iuy",false,true,false,false,true,false,true,false,"/[a-z]+/iuy","object","{}"],"li":0}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":0}
+{"v":true,"li":1}
+{"v":-1,"li":2147483647}
+{"v":"#","li":1}
+{"v":null,"li":3}
+{"v":0,"li":2}
+{"v":["","","a","",""],"li":0}
+{"v":"#A#b##B#","li":0}
+{"v":[{"m":["",null],"index":0,"groups":null,"indices":null},{"m":["",null],"index":1,"groups":null,"indices":null},{"m":["a","a"],"index":2,"groups":null,"indices":null},{"m":["",null],"index":3,"groups":null,"indices":null},{"m":["",null],"index":4,"groups":null,"indices":null}],"li":0}
+{"v":[""],"li":0}
+{"v":0,"li":0}
+{"v":["(?:)","giy",true,true,false,false,false,false,true,false,"/(?:)/giy","object","{}"],"li":"1"}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":1}
+{"v":{"m":[""],"index":1,"groups":null,"indices":null},"li":1}
+{"v":[{"m":["a"],"index":2,"groups":null,"indices":null}],"li":2}
+{"v":[{"m":["a"],"index":2,"groups":null,"indices":null}],"li":2}
+{"v":["","","",""],"li":0}
+{"v":["","","",""],"li":0}
+{"v":["x",null,"\ud83d",null,"y"],"li":0}
+{"v":["(a*)*","dgms",true,false,true,true,false,false,false,true,"/(a*)*/dgms","object","{}"],"li":0}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/dgis: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/dgis: Range out of order in character class"}
+{"error":"SyntaxError","message":"Invalid regular expression: /[\\u{1F600}-\\u{1F64F}]/dgis: Range out of order in character class"}
+{"v":"#","li":1}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":1}
+{"v":["(?<!.)","g",true,false,false,false,false,false,false,false,"/(?<!.)/g","object","{}"],"li":5}
+{"v":[],"li":5}
+{"v":"#x\ud83dy","li":0}
+{"v":"#x\ud83dy","li":0}
+{"v":["aaa"],"li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":2}
+{"v":-1,"li":"Infinity"}
+{"v":["(a|b)*c","dgu",true,false,false,false,true,false,false,true,"/(a|b)*c/dgu","object","{}"],"li":"Infinity"}
+{"v":false,"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":4294967296}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":4294967296}
+{"v":["^","i",false,true,false,false,false,false,false,false,"/^/i","object","{}"],"li":4294967296}
+{"v":null,"li":0}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":[[0,1]]},"li":1}
+{"v":0,"li":1}
+{"v":["",""],"li":1}
+{"v":0,"li":null}
+{"v":["a","b"," ","c"],"li":null}
+{"v":true,"li":null}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":null}
+{"v":true,"li":null}
+{"v":["(?:)","dimy",false,true,true,false,false,false,true,true,"/(?:)/dimy","object","{}"],"li":null}
+{"v":false,"li":0}
+{"v":["(?<=\\ud83d)\\ude00","gm",true,false,true,false,false,false,false,false,"/(?<=\\ud83d)\\ude00/gm","object","{}"],"li":0}
+{"v":null,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":0}
+{"v":["","","ßẞ"],"li":0}
+{"v":null,"li":"abc"}
+{"v":["\\ude00","msu",false,false,true,true,true,false,false,false,"/\\ude00/msu","object","{}"],"li":"abc"}
+{"v":["\\ude00","msu",false,false,true,true,true,false,false,false,"/\\ude00/msu","object","{}"],"li":"abc"}
+{"v":"éÉßẞ","li":"abc"}
+{"v":{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},"li":1}
+{"v":"a#b c","li":1}
+{"v":{"m":[""],"index":1,"groups":null,"indices":[[1,1]]},"li":1}
+{"v":["a","a","a","a"],"li":0}
+{"v":["a","a","a","a"],"li":0}
+{"v":["a+?","gm",true,false,true,false,false,false,false,false,"/a+?/gm","object","{}"],"li":0}
+{"error":"TypeError","message":"String.prototype.matchAll called with a non-global RegExp argument","li":true}
+{"v":{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":null},"li":true}
+{"v":{"m":["a","a",null],"index":0,"groups":{"n":"a","m":null},"indices":null},"li":true}
+{"v":false,"li":0}
+{"v":{"m":[""],"index":0,"groups":null,"indices":null},"li":0}
+{"v":["","","","",""],"li":0}
+{"v":["(?:)","dg",true,false,false,false,false,false,false,true,"/(?:)/dg","object","{}"],"li":2147483647}
+{"v":0,"li":2147483647}
+{"v":false,"li":0}
+{"v":0,"li":0}
+{"v":false,"li":0}
+{"v":-1,"li":0}
+{"v":["a\n","b"],"li":0}
+{"v":true,"li":0}
+{"v":true,"li":0}
+{"v":"##","li":0}
+{"v":"##","li":0}
+{"v":"##","li":0}
+{"v":true,"li":2}
+{"v":null,"li":100}
+{"v":["ab\n"],"li":100}
+{"v":[""],"li":0}
+{"v":null,"li":0}
+{"v":["abab"],"li":0}
+{"v":-1,"li":0}
+{"v":null,"li":0}
+{"v":false,"li":"NaN"}
+{"v":["[\\u{1F600}-\\u{1F64F}]","mu",false,false,true,false,true,false,false,false,"/[\\u{1F600}-\\u{1F64F}]/mu","object","{}"],"li":"NaN"}
+{"v":-1,"li":"NaN"}
+{"v":false,"li":"NaN"}
+{"v":{"m":["a"],"index":0,"groups":null,"indices":null},"li":2147483647}
+{"v":0,"li":2147483647}
+{"v":["","","","",""],"li":2147483647}
+{"v":"#\ude00#a#","li":0}
+{"v":true,"li":0}
+{"v":["","",""],"li":0}
+{"v":[{"m":[""],"index":0,"groups":null,"indices":null},{"m":[""],"index":1,"groups":null,"indices":null},{"m":[""],"index":2,"groups":null,"indices":null}],"li":0}
+{"v":-1,"li":0}
+{"v":true,"li":1}
+{"v":0,"li":1}
+{"v":[""],"li":"NaN"}
+{"error":"TypeError","message":"String.prototype.replaceAll called with a non-global RegExp argument","li":"NaN"}
+{"v":false,"li":0}

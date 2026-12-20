@@ -5,6 +5,7 @@
 
 pub mod adapters;
 pub mod cli;
+pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
@@ -14,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{SourceType, Span};
 use sha2::{Digest, Sha256};
 
@@ -25,6 +26,27 @@ pub use lower::Package;
 /// unless `runtime_module` names a module to import it from (`--emit-runtime` writes this text to
 /// that module's file).
 pub const RUNTIME: &str = include_str!("../python/crabpot/runtime.py");
+
+/// ADLC DR (#48), DR7: what the compiler would emit for a RegExp literal's pattern under `flags`
+/// (the flag rule of `Lowerer::regex`: `g`, and `i` on an all-ASCII pattern, with a `(?i)` prefix),
+/// or `None` where it refuses. The runtime's fast translator is checked against this
+/// (`tests/dr_agreement_fast.rs`).
+#[doc(hidden)]
+pub fn regex_fast_translation(pattern: &str, flags: &str) -> Option<String> {
+    if flags.chars().any(|c| c != 'g' && c != 'i') {
+        return None;
+    }
+    let ignore_case = flags.contains('i');
+    if ignore_case && !lower::ascii_pattern(pattern) {
+        return None;
+    }
+    let text = lower::translate_regex(pattern).ok()?;
+    Some(if ignore_case {
+        format!("(?i){text}")
+    } else {
+        text
+    })
+}
 
 /// J90-P2: the form of a support module `--emit-runtime` / `--emit-adapters` write (and a host
 /// ships): its leading comment block and `note` (the host's `shipped_note`), then every line but
@@ -140,6 +162,12 @@ pub struct Compiled {
     /// in the package layout `a/b/name.py` / `a/b/__init__.py`.
     pub file: String,
     pub code: String,
+    /// ADLC DR (#48, DR20.3): the sidecar of function source texts (JSON), when at least one
+    /// function or class of the module has a text the runtime can answer `String(f)` with.
+    pub sidecar: Option<String>,
+    /// The sidecar's file, relative to the output directory, beside `file`:
+    /// `<stem>.crabpot-src.json`.
+    pub sidecar_file: String,
 }
 
 /// ADLC B3 (#27): where a module lands in the package layout.
@@ -233,6 +261,256 @@ fn deepen(module: &str, depth: usize) -> String {
     }
 }
 
+/// oxc's regex parser recurses per group and overflows the stack on a pathologically nested
+/// literal. The runtime parser stops at 256 nested groups and the lowering refuses such a literal,
+/// so a literal nested deeper than this is not handed to oxc's regex check.
+const MAX_REGEX_DEPTH: usize = 256;
+
+/// oxc's diagnostics for the regex literal `/<pattern>/<flags>;`, parsed on its own with its regex
+/// check on, as `(offset into the literal, message)`.
+fn oxc_regex_diagnostics(pattern: &str, flags: &str) -> Vec<(u32, String)> {
+    let text = format!("/{pattern}/{flags};");
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &text, SourceType::ts())
+        .with_options(ParseOptions {
+            parse_regular_expression: true,
+            ..ParseOptions::default()
+        })
+        .parse();
+    let mut found: Vec<(u32, String)> = parsed
+        .diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d.labels.first().map_or(0, |label| label.offset()),
+                d.message.to_string(),
+            )
+        })
+        .collect();
+    if found.is_empty() && parsed.fatal_error {
+        found.push((0, "the parser gave up".to_string()));
+    }
+    found
+}
+
+/// ADLC DR (#48, DR9): the compiler's diagnostics for one regex literal `/<pattern>/<flags>`, as
+/// `(offset into the literal, message)`: oxc's, corrected where oxc and Node 26.13 disagree (Node
+/// wins; see [`v8_regex_error`] and [`spell_class_controls`]). The literal is parsed on its own, so
+/// its verdict does not depend on the rest of its source. A pattern nested past
+/// [`MAX_REGEX_DEPTH`] is not parsed (the lowering refuses it).
+fn regex_literal_diagnostics(pattern: &str, flags: &str) -> Vec<(u32, String)> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Vec::new();
+    }
+    let unicode = flags.contains(['u', 'v']);
+    let mut found = oxc_regex_diagnostics(&spell_class_controls(pattern, unicode), flags);
+    if found.is_empty()
+        && let Some(reason) = v8_regex_error(pattern, unicode)
+    {
+        found.push((1, reason.to_string()));
+    }
+    found
+}
+
+/// ADLC DR (#48, DR9): oxc's verdict on the regex literal `/<pattern>/<flags>;` with its regex
+/// check on: `Ok` if it accepts it, else its first message. oxc as it is: it accepts `\A` under
+/// `u` and refuses `[\ca-\ca]`, where Node does the opposite (`regex_literal_check` is the
+/// compiler's, corrected, verdict). A pattern nested deeper than 256 groups is answered `Err`
+/// without parsing it (oxc's regex parser would overflow the stack; the compiler refuses such a
+/// literal anyway). The pattern must be writable as a literal: no `/` that is not escaped, no line
+/// terminator, and not starting with `*`.
+#[doc(hidden)]
+pub fn regex_literal_verdict(pattern: &str, flags: &str) -> Result<(), String> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Err("regex nesting deeper than 256 groups".to_string());
+    }
+    match oxc_regex_diagnostics(pattern, flags).into_iter().next() {
+        None => Ok(()),
+        Some((_, message)) => Err(message),
+    }
+}
+
+/// ADLC DR (#48, DR9): the compiler's verdict on the regex literal `/<pattern>/<flags>`: `Ok` if
+/// Node 26.13 accepts it (as far as its syntax goes), else the first message of the syntax error
+/// the compiler reports. It is oxc's verdict with the corrections of [`regex_literal_diagnostics`].
+/// Same limits as [`regex_literal_verdict`].
+#[doc(hidden)]
+pub fn regex_literal_check(pattern: &str, flags: &str) -> Result<(), String> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Err("regex nesting deeper than 256 groups".to_string());
+    }
+    match regex_literal_diagnostics(pattern, flags).into_iter().next() {
+        None => Ok(()),
+        Some((_, message)) => Err(message),
+    }
+}
+
+/// oxc takes the value of a class control escape `[\cA]` for the value of its letter, so it
+/// accepts `[--\cA]` and refuses `[\ca-\ca]`; V8 gives the escape the value `& 0x1f`. The patterns
+/// are spelled with `\xHH` instead, for oxc: `\c` and a letter, in a class; without `u`, a digit
+/// or `_` too (Annex B's ClassControlLetter).
+fn spell_class_controls(pattern: &str, unicode: bool) -> String {
+    if !pattern.contains("\\c") {
+        return pattern.to_string();
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let (mut i, mut class) = (0, false);
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '\\' => {
+                let next = chars.get(i + 1).copied();
+                let letter = chars.get(i + 2).copied();
+                match (next, letter) {
+                    (Some('c'), Some(l))
+                        if class
+                            && (l.is_ascii_alphabetic()
+                                || (!unicode && (l.is_ascii_digit() || l == '_'))) =>
+                    {
+                        out.push_str(&format!("\\x{:02x}", l as u32 & 0x1f));
+                        i += 3;
+                    }
+                    (Some(n), _) => {
+                        out.push('\\');
+                        out.push(n);
+                        i += 2;
+                    }
+                    (None, _) => {
+                        out.push('\\');
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            '[' => class = true,
+            ']' => class = false,
+            _ => {}
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// Syntax errors of V8 (Node 26.13) that oxc 0.156 does not report, found by the differential fuzz
+/// of `tests/dr_agreement_syntax.rs`; each is an error wherever it stands in the pattern, so the
+/// first one found is the answer:
+/// - under `u`: `\A`, `\Z` and `\z` are identity escapes of a letter (Invalid escape);
+/// - under `u`: `\c` before anything but a letter (Invalid Unicode escape);
+/// - under `u`: `\0` before a digit (Invalid decimal escape);
+/// - under `u`: a decimal escape `\N` outside a class above the number of capture groups
+///   (Invalid escape; oxc counts a modifier group `(?i:...)` as one);
+/// - a group name used twice unless the two groups are in different alternatives of a common
+///   disjunction (Duplicate capture group name).
+fn v8_regex_error(pattern: &str, unicode: bool) -> Option<&'static str> {
+    if unicode && lower::has_bad_control_escape(pattern) {
+        return Some("Invalid Unicode escape");
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    // the open groups, as (disjunction id, current alternative); id 0 is the pattern itself
+    let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
+    let mut next_id = 1;
+    let mut names: Vec<(String, Vec<(usize, usize)>)> = Vec::new();
+    let (mut caps, mut references) = (0u64, Vec::new());
+    let (mut i, mut class) = (0, false);
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                let next = chars.get(i + 1).copied();
+                if unicode && !class && matches!(next, Some('A' | 'Z' | 'z')) {
+                    return Some("Invalid escape");
+                }
+                if unicode
+                    && next == Some('0')
+                    && chars.get(i + 2).is_some_and(char::is_ascii_digit)
+                {
+                    return Some("Invalid decimal escape");
+                }
+                if unicode && !class && next.is_some_and(|d| ('1'..='9').contains(&d)) {
+                    let mut end = i + 1;
+                    let mut value = 0u64;
+                    while let Some(d) = chars.get(end).and_then(|d| d.to_digit(10)) {
+                        value = value.saturating_mul(10).saturating_add(u64::from(d));
+                        end += 1;
+                    }
+                    references.push(value);
+                    i = end;
+                    continue;
+                }
+                i += 2;
+                continue;
+            }
+            '[' => class = true,
+            ']' => class = false,
+            '|' if !class => {
+                if let Some(top) = stack.last_mut() {
+                    top.1 += 1;
+                }
+            }
+            ')' if !class => {
+                if stack.len() > 1 {
+                    stack.pop();
+                }
+            }
+            '(' if !class => {
+                let rest = &chars[i + 1..];
+                let named =
+                    rest.starts_with(&['?', '<']) && !matches!(rest.get(2), Some('=' | '!'));
+                if named {
+                    caps += 1;
+                    let name: String = rest[2..].iter().take_while(|c| **c != '>').collect();
+                    let path = stack.clone();
+                    for (other, other_path) in &names {
+                        if *other == name && !exclusive(&path, other_path) {
+                            return Some("Duplicate capture group name");
+                        }
+                    }
+                    names.push((name, path));
+                } else if rest.first() != Some(&'?') {
+                    caps += 1;
+                }
+                stack.push((next_id, 0));
+                next_id += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    references
+        .iter()
+        .any(|n| *n > caps)
+        .then_some("Invalid escape")
+}
+
+/// Whether two groups (as their paths of `(disjunction, alternative)`) are in different
+/// alternatives of the same disjunction.
+fn exclusive(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
+    for (x, y) in a.iter().zip(b) {
+        if x != y {
+            return x.0 == y.0;
+        }
+    }
+    false
+}
+
+/// The regex literals of a parse, as `(start, pattern, flags)`: the lexer's `RegExp` tokens, so
+/// that a literal inside a string or a comment is not one.
+fn regex_literals<'s>(
+    source: &'s str,
+    tokens: &[oxc_parser::Token],
+) -> Vec<(u32, &'s str, &'s str)> {
+    tokens
+        .iter()
+        .filter(|t| t.kind() == oxc_parser::Kind::RegExp)
+        .filter_map(|t| {
+            let text = source.get(t.start() as usize..t.end() as usize)?;
+            let close = text.rfind('/')?;
+            (close > 0).then(|| (t.start(), &text[1..close], &text[close + 1..]))
+        })
+        .collect()
+}
+
 /// Compile `source` (whose path, as printed in the header and in diagnostics, is `display_path`).
 ///
 /// `Ok` is the whole Python module. `Err` is one line per offence:
@@ -264,15 +542,43 @@ pub fn compile_modules(
     let mut errors = Vec::new();
     let mut programs = Vec::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
-        let parsed = Parser::new(allocator, source, SourceType::ts()).parse();
-        if parsed.fatal_error || !parsed.diagnostics.is_empty() {
+        // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
+        // compile-time syntax error.
+        // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
+        // that one deeply nested literal does not switch the check off for the others.
+        let parsed = Parser::new(allocator, source, SourceType::ts())
+            .with_options(ParseOptions {
+                parse_regular_expression: false,
+                ..ParseOptions::default()
+            })
+            .with_config(oxc_parser::config::TokensParserConfig)
+            .parse();
+        let mut found: Vec<(u32, String)> = parsed
+            .diagnostics
+            .iter()
+            .map(|d| {
+                (
+                    d.labels.first().map_or(0, |label| label.offset()),
+                    d.message.to_string(),
+                )
+            })
+            .collect();
+        for (start, pattern, flags) in regex_literals(source, &parsed.tokens) {
+            for (offset, message) in regex_literal_diagnostics(pattern, flags) {
+                // the flag errors are the lexer's, and already in `found`
+                let at = start + offset;
+                if !found.iter().any(|(o, m)| *o == at && *m == message) {
+                    found.push((at, message));
+                }
+            }
+        }
+        found.sort_by_key(|(offset, _)| *offset);
+        if parsed.fatal_error || !found.is_empty() {
             let before = errors.len();
-            for diagnostic in parsed.diagnostics.iter() {
-                let offset = diagnostic.labels.first().map_or(0, |label| label.offset());
-                let (line, col) = line_col(source, offset);
+            for (offset, message) in &found {
+                let (line, col) = line_col(source, *offset);
                 errors.push(format!(
-                    "{display_path}:{line}:{col}: syntax error: {}",
-                    diagnostic.message
+                    "{display_path}:{line}:{col}: syntax error: {message}"
                 ));
             }
             if errors.len() == before {
@@ -731,7 +1037,7 @@ pub fn compile_modules(
     }
 
     let mut out = Vec::new();
-    for ((((display_path, source), _), stem), (mut lowerer, body, rounds)) in
+    for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
     {
         if rounds >= MAX_ROUNDS && lowerer.next_assume() != *lowerer.assumed() {
@@ -759,11 +1065,17 @@ pub fn compile_modules(
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
         let code = emit(source, display_path, options, depth, &lowerer, &body);
+        let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
+        let digest = Sha256::digest(source.as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let sidecar = fnsrc::sidecar(source, program, &lowerer.fn_sources, &code, &hex);
         out.push(Compiled {
             path: display_path.to_string(),
-            file: layout.map_or_else(|| format!("{stem}.py"), Layout::file),
+            sidecar_file: fnsrc::sidecar_file(&file),
+            file,
             py_module: stem,
             code,
+            sidecar,
         });
     }
     if !errors.is_empty() {

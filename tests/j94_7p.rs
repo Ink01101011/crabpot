@@ -117,23 +117,17 @@ print("checked", checked, "bad", bad)
 #[test]
 fn j94_7p_fast_forms_are_written_where_their_facts_hold() {
     let code = compiled().code;
-    for taken in [
-        // G6-16 through the module `const`, through the literal, and G6-5 through a `const`; the
-        // two classes, the one-sided `g`, the exported pattern, another replacement and the
-        // opaque receiver dispatched; the alternation without `g` the one-match `_js_re_replace`.
-        "    return [s.strip(\" \\t\\r\\n\"), s.strip(\" \\t\\r\\n\"), s.lstrip(\" \\t\"), \
+    // G6-16: through a literal the `strip` form is kept (a fresh literal has no state). DR-T12F1:
+    // a name bound to a regex literal is a RegExp object, so `replace` through it is the dispatch.
+    let taken = "    return [_js_dispatch(s, \"replace\", _js_m_replace, _EDGE, \"\"), s.strip(\" \\t\\r\\n\"), \
+         _js_dispatch(s, \"replace\", _js_m_replace, _LEFT, \"\"), \
          _js_dispatch(s, \"replace\", _js_m_replace, _MIXED, \"\"), \
-         _js_dispatch(s, \"replace\", _js_m_replace, _ONE_G, \"\"), _js_re_replace(s, _NO_G, \"\"), \
+         _js_dispatch(s, \"replace\", _js_m_replace, _ONE_G, \"\"), \
+         _js_dispatch(s, \"replace\", _js_m_replace, _NO_G, \"\"), \
          _js_dispatch(s, \"replace\", _js_m_replace, SHARED, \"\"), \
          _js_dispatch(s, \"replace\", _js_m_replace, _EDGE, \"-\"), \
-         _js_dispatch(_opaque(s), \"replace\", _js_m_replace, _EDGE, \"\")]\n",
-        // G6-17: `text` is proven a `str`, so `endsWith`, `slice` and `length` are its own.
-        "def _bound__typed(s):\n    text = s.strip(\" \\t\\r\\n\")\n    if text.endswith(\"`\"):\n        \
-         text = _js_str_slice(text, 1, _js_str_len(text) - 1).strip(\" \\t\\r\\n\")\n    \
-         return [text, _js_str(_js_str_len(text))]\n",
-    ] {
-        assert!(code.contains(taken), "`{taken}` missing in:\n{code}");
-    }
+         _js_dispatch(_opaque(s), \"replace\", _js_m_replace, _EDGE, \"\")]\n";
+    assert!(code.contains(taken), "`{taken}` missing in:\n{code}");
     // The guarded entry keeps the general path for a receiver that is not a `str`.
     assert!(
         code.contains("    text = _js_dispatch(s, \"replace\", _js_m_replace, _EDGE, \"\")\n"),
