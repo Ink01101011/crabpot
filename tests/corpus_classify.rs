@@ -197,6 +197,10 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ),
         ("generator method: * drain() { ...", "C04"),
         (
+            "name collision under Python's NFKC (ﬁx and fix both lower to fix): fix",
+            "C09",
+        ),
+        (
             "C-style for loop init other than a let declaration: i = 0",
             "C03",
         ),
@@ -216,8 +220,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     let expected: Vec<&str> = cases.iter().map(|(_, class)| *class).collect();
     assert_eq!(classify("gate"), expected);
     let research = classify("research");
-    assert_eq!(research[..9], ["C14"; 9]);
-    assert_eq!(research[9], "C03");
+    assert_eq!(research[..10], ["C14"; 10]);
+    assert_eq!(research[10], "C03");
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
