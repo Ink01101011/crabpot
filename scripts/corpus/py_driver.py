@@ -98,6 +98,12 @@ def canon(v, seen=()):
     if id(v) in seen:
         return "<cycle>"
     seen = seen + (id(v),)
+    if isinstance(v, runtime._JsBigInt):  # J105-DX3a: a BigInt prints as Node prints it (`12n`)
+        return f"{v.value}n"
+    if isinstance(v, runtime._JsMap):  # J105-DX3a: `Map[[k,v],...]` in insertion order
+        return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
+    if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
+        return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
     if isinstance(v, BaseException):
         name = getattr(v, "name", type(v).__name__)
         message = getattr(v, "message", str(v))
