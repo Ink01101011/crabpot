@@ -113,3 +113,130 @@ or the two Python hash seeds, 0 and 4242, differ: a silent mismatch); `node-erro
 side threw); and the harness's own `no-golden`, `golden-stale` (Node no longer prints the recorded answer) and
 `doc-mismatch`. Everything except `match` and `refused` fails the run (exit 1). At the base where nothing but the
 self-test compiles, every other case is `refused`: expected.
+
+## The gate (`scripts/corpus/gate.py`) and the ratchet
+
+One command measures the per-PR rows and compares them with `tests/corpus/baseline.json`:
+
+```sh
+cargo build --locked --release
+CRABPOT_PYTHON=/path/to/python3.12.13 \
+CRABPOT_CORPUS_REPOS=bantamkit=../bantamkit,ex-workflow=../ex-workflow,ex-flow=../ex-flow,exsorted=../exsorted \
+python3 -I scripts/corpus/gate.py --crabpot target/release/crabpot --work "$SCRATCH/gate" --members require
+```
+
+| Row | Script | Gate |
+|---|---|---|
+| `corpus` | `run.py` as-is and `--rename-js`, `classify.py` | G2 refusal lines, G3 C14, the compile flag of each package (G1 with `diff`) |
+| `diff` | `diff.py` | G1, G4 (silent mismatches), G5 (the eval-class and fixed-phrase case files) |
+| `g6` | `member_bantamkit.py` | bantamkit at the pin: 0 refusals, every generated module imports, every changed file explained |
+| `g7` | `member_exworkflow.py` | ex-workflow closure at the pin (G7) and Node parity (G7b: B3, DR-R16, the methodology driver) |
+
+The baseline records, per package and member, whether it compiles, the cases matched out of total, the refusal lines per
+class (as-is and the rename device), the runtime sizes and the state of each member row. The gate FAILS when a package or
+member that compiled stops compiling; a case that matched stops matching; there is ANY silent mismatch (always, whatever the
+baseline says); C14 "other" lines rise (after job MA the baseline holds 0); the eval row differs once it matched; a G7b part
+that passed stops passing or Node's methodology answers differ from their golden file; or the published table below is not
+the one the baseline gives. A rise in the total refusal lines (new code became visible) is allowed only with
+`--update --unmasked "<reason>"`, which records the reason in the baseline's `unmasked` list. `--update` rewrites the baseline
+and the table from a full run and refuses a measurement that would lower anything else; the baseline diff is reviewed in the PR.
+`--members auto` (the default, `npm run check`) skips a member whose clone is missing with a warning; `--members require` (the
+CI job) fails instead. Known red items that are not rows (the 13 DR tests on Python 3.12.13, owned by job PY; the hand-written
+bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
+
+**Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
+insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
+
+**G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
+reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 69 modules, the two module flags
+of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
+modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
+met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with every
+hunk (difflib opcodes, the `from ._ts2py_runtime import (...)` block compared on its own) carrying a class of
+`members/bantamkit-allow.toml`: `runtime-emission`, `sidecar` (`.crabpot-src.json`), `regex-engine`, `typed-twin`,
+`b3-lowering`. A hunk without a class is UNEXPLAINED and fails; so does a class used by more files than its `files` count. A
+new kind of change adds a class by name, with its count and reason, in the PR that causes it. Under the compiler before job
+CP the member refuses (46 refusal lines, 3 of 69 outputs); the row then says `refused` and the baseline records it.
+
+**G6b (`bantamkit_trial.sh`).** Not per PR: run it at milestones (the 0.2.0 candidate, after a compiler change that moves
+bantamkit's output). It makes a DETACHED bantamkit worktree under a scratch directory at the pin, builds its offline
+environment (wheelhouse and npm cache from `~/.cache/bantamkit-offline`, HOME in the scratch directory), regenerates
+`_generated/` with the compiler under test, optionally applies an `--overlay` patch (the bantamkit-side fixes; never
+committed), then runs job103's gates 3 (`--suite ts2py`), 4 (`--all`), 5 (pytest `runtime-py tools`) and 8
+(`test_ts2py_fresh.py`, which is expected to flag the new runtime) one after another under their timeouts with a PID file, a
+`summary.txt` and a `done` sentinel, and removes the worktree without `--force`. `--dry-run` prints the plan and changes
+nothing. The pass line: 0 failures other than answers that moved TOWARD Node, each listed.
+
+**G7 and G7b (`member_exworkflow.py`).** G7 compiles the 169-file closure and requires 0 refusals and every module
+importing (refusals are counted per class). G7b runs `scripts/adlc-b3-closure.py parity` (61 scenarios) and
+`scripts/dr-r16/run.sh` (72 cases and the R22 fingerprint) as they are, and the methodology driver:
+`members/exwf_methodologies.ts` replays scenarios (`members/exwf_methodologies_data.ts`) through ex-workflow's own
+`init`, `addItem`, `next`, `complete`, ceremonies and rules, for scrum, kanban, waterfall, investigation and
+experimentation, and prints one JSON line per scenario. Every scenario is taken from ex-workflow's own tests at 96f2ac0
+and cites the test file and line; `expect` / `expectCode` are what that test asserts, so Node's answer is checked against
+the test (`ok: false` is a data defect, reported as a doc-mismatch), and the whole output is checked against
+`tests/corpus/expected/exwf_methodologies.jsonl` (`member_exworkflow.py --update-expected` rewrites it; review the diff). The
+TypeScript runs on Node through `scripts/corpus/node_hooks.mjs` (strip-only types, as B3 does). On the Python side the closure
+is compiled together with the driver and `members/exwf_methodologies.py` prints `main()` under two hash seeds; it must equal
+Node's text. That side is `refused` until the closure compiles.
+
+## The published table
+
+Generated from `tests/corpus/baseline.json` by `python3 -I scripts/corpus/gate.py --table --write`; `--table --check`
+(and every full gate run) fails when this section is not the one the baseline gives. The "0.2.0 target" column is the
+gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
+
+<!-- corpus-table:start (generated by scripts/corpus/gate.py --table --write; do not edit) -->
+
+| Gate | What | Now | 0.2.0 target |
+|---|---|---|---|
+| G1 | packages compiling with 0 refusals and matching Node on their case file | 0 / 16 | >= 8 / 16 packages |
+| G2 | corpus refusal lines (as-is; rename device) | 1,489; 2,959 | <= 600 lines |
+| G3 | lines classified C14 "other" (as-is; rename device) | 20; 25 | 0 |
+| G4 | silent mismatches | 0 | 0 |
+| G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 69/69; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
+| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 9/0/0/0/0 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
+
+| Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
+|---|---:|---:|---|---:|---:|---|
+| ms | 1 | 244 | no | 1 | 1 | 0 / 33 |
+| semver | 48 | 2,917 | no | 48 | 550 | 0 / 54 |
+| uuid | 23 | 1,241 | no | 83 | 83 | - |
+| nanoid | 3 | 211 | no | 3 | 19 | 0 / 26 |
+| zod-v4-core | 21 | 17,253 | no | 646 | 646 | - |
+| date-fns(10 fns) | 22 | 2,301 | no | 38 | 38 | 0 / 32 |
+| lodash-es(10 fns) | 212 | 6,082 | no | 212 | 818 | - |
+| yaml | 76 | 10,587 | no | 438 | 438 | - |
+| picomatch | 6 | 2,471 | no | 6 | 117 | 0 / 21 |
+| kleur | 2 | 163 | no | 2 | 38 | 0 / 43 |
+| dequal | 2 | 113 | no | 2 | 26 | 0 / 33 |
+| p-limit+yocto-queue | 2 | 238 | no | 2 | 5 | - |
+| mitt | 1 | 123 | no | 1 | 1 | 0 / 22 |
+| events (old, prototype) | 1 | 497 | no | 1 | 63 | - |
+| qs (old, CJS) | 5 | 2,013 | no | 5 | 112 | 0 / 40 |
+| minimist (old, CJS) | 1 | 271 | no | 1 | 4 | 0 / 35 |
+
+| Class | Lines as-is | Lines rename device |
+|---|---:|---:|
+| C01 | 0 | 199 |
+| C02 | 347 | 190 |
+| C03 | 10 | 480 |
+| C04 | 96 | 97 |
+| C05 | 44 | 216 |
+| C06 | 62 | 253 |
+| C07 | 90 | 288 |
+| C08 | 68 | 98 |
+| C09 | 40 | 54 |
+| C10 | 30 | 46 |
+| C11 | 48 | 49 |
+| C12a | 35 | 47 |
+| C12b | 100 | 107 |
+| C12c | 156 | 238 |
+| C13 | 343 | 572 |
+| C14 | 20 | 25 |
+
+Runtime sizes: RUNTIME 452,216 B of 455,000, shipped 306,984 B of 309,000. Gate Python 3.12.13.
+
+<!-- corpus-table:end -->
