@@ -60,6 +60,81 @@ function violations(list: any[]): string[] {
   return list.map((v: any) => v.severity + ":" + v.rule);
 }
 
+// Marks (`mark` / `unchanged` / `stateIsMark`): the tests' `JSON.stringify(state) === snapshot` checks. A mark keeps the
+// state object and its JSON text, so `unchanged` can tell that a later call did not mutate the object it was given.
+let marks: any = {};
+const INV_NOW = "2026-01-01T00:00:00.000Z"; // the investigation tests pass no `now`; the driver fixes one
+const EXP_NOW = "2026-10-28T00:00:00Z"; // experimentation index.test.ts:36
+
+// investigation index.test.ts:77-186 `harness()`: the last round's item and its role, `finish` and `run`
+function invLast(state: any): any {
+  const rounds = state.investigation.rounds;
+  return rounds[rounds.length - 1];
+}
+function invCall(m: any, state: any, name: string, input: any, by: string): any {
+  return m.ceremonies[name](state, { by, now: INV_NOW, ...input }).state;
+}
+function invComplete(m: any, state: any, verdict: string, acc: any, output: string): any {
+  const item = invLast(state).item;
+  const role = state.items[item].role;
+  const handoff: any = {
+    item, role, verdict, produced: output === "" ? [] : [{ kind: "experiment-output", ref: output }], notes: "execution",
+    do_not: [], open_questions: [],
+  };
+  const accounting: any = {
+    item, role, model: "test", tokensIn: 1, tokensOut: 1, durationMs: 1, startedAt: "2026-01-01T00:00:00Z",
+    endedAt: "2026-01-01T00:00:01Z", ...acc,
+  };
+  return complete(state, m, handoff, accounting, INV_NOW).state;
+}
+function invRun(m: any, state: any, s: any): any {
+  const id = s.id;
+  const valid = s.valid === undefined ? true : s.valid;
+  const experiment: any = {
+    id, procedureRef: "proc",
+    predictions: [{ hypothesis: "a", prediction: "yes" }, { hypothesis: "b", prediction: "no" }],
+  };
+  if (s.replayOf !== undefined) experiment.replayOf = s.replayOf;
+  let st = invCall(m, state, "preregister", { experiment }, "investigator");
+  st = next(st, m, { now: INV_NOW }).state;
+  const item = invLast(st).item;
+  const role = st.items[item].role;
+  st = complete(
+    st, m,
+    { item, role, produced: [{ kind: "experiment-output", ref: "log-" + id }], notes: "execution", do_not: [], open_questions: [] },
+    { item, role, model: "test", tokensIn: 1, tokensOut: 1, durationMs: 1, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T00:00:01Z" },
+    INV_NOW,
+  ).state;
+  st = invCall(m, st, "observe", { experiment: id, result: { id: "r-" + id, valid, summary: "observed", provenanceRefs: ["log-" + id] } }, "investigator");
+  return invCall(m, st, "update-belief", {
+    result: "r-" + id,
+    assessments: [
+      { hypothesis: "a", assessment: valid ? "supported" : "uncertain", reason: "matches prediction" },
+      { hypothesis: "b", assessment: valid ? "refuted" : "uncertain", reason: "differs" },
+    ],
+    next: s.next === undefined ? "conclusion" : s.next,
+  }, "investigator");
+}
+
+// experimentation index.test.ts:18-37 `call()`: the same defaults, taken from the state
+function expCall(m: any, state: any, name: string, input0: any, by: string): any {
+  let input: any = input0 === undefined ? {} : input0;
+  const e: any = state.experimentation;
+  if (["validate", "integrate", "validate-integration", "stop", "terminate"].includes(name)) {
+    input = { spent: { tokens: 0, turns: 0, wallclockMs: 0 }, log: "failure-log", ...input };
+  }
+  if (name === "provision") input = { baseSha: e === undefined ? undefined : e.baseSha, isolated: true, ...input };
+  if (name === "submit") {
+    const cand: any = e === undefined ? undefined : e.candidates[String(input.candidate)];
+    input = {
+      baseSha: e === undefined ? undefined : e.baseSha, harness: e === undefined ? undefined : e.harness,
+      workspace: cand === undefined ? undefined : cand.workspace, ...input,
+    };
+    input = { command: "benchmark --frozen", log: "benchmark-log", ...input };
+  }
+  return m.ceremonies[name](state, { by, now: EXP_NOW, ...input }).state;
+}
+
 function setPath(state: any, path: string[], value: unknown): any {
   const copy: any = JSON.parse(JSON.stringify(state));
   let at: any = copy;
@@ -123,6 +198,8 @@ function run(state: any, m: any, s: any): any[] {
   if (s.op === "nextIds") {
     // the ids next() dispatched, in the order it answered (sorted when the test compares a set); `reason`: its reason
     const r = next(state, m, s.options);
+    if (s.count === true) return [r.state, r.briefs.length];
+    if (s.brief !== undefined) return [r.state, r.briefs[0][s.brief]]; // the first brief's field
     if (s.reason === true) return [r.state, r.reason === undefined ? null : r.reason];
     const ids = r.briefs.map((b: any) => b.item.id);
     return [r.state, s.sorted === true ? ids.slice().sort() : ids];
@@ -137,6 +214,37 @@ function run(state: any, m: any, s: any): any[] {
     // the events of one type (the test's `s.events.filter(e => e.type === ...)`): their count, or `field` of each payload
     const found = state.events.filter((e: any) => e.type === s.type);
     return [state, s.count === true ? found.length : found.map((e: any) => e.payload[s.field])];
+  }
+  if (s.op === "delete") {
+    // remove the key at a dotted path (the test builds the state with that entry filtered out)
+    const copy: any = JSON.parse(JSON.stringify(state));
+    const path = s.path.split(".");
+    let at: any = copy;
+    for (let i = 0; i < path.length - 1; i++) at = at[path[i]];
+    delete at[path[path.length - 1]];
+    return [copy, "ok"];
+  }
+  if (s.op === "mark") {
+    marks[s.name] = { ref: state, text: JSON.stringify(state) };
+    return [state, "ok"];
+  }
+  if (s.op === "unchanged") return [state, JSON.stringify(marks[s.name].ref) === marks[s.name].text]; // the marked object itself
+  if (s.op === "stateIsMark") return [state, JSON.stringify(state) === marks[s.name].text];
+  if (s.op === "invRun") return [invRun(m, state, s), "ok"];
+  if (s.op === "invFinish") return [invComplete(m, state, s.verdict === undefined ? "done" : s.verdict, s.acc === undefined ? {} : s.acc, s.output === undefined ? "actual" : s.output), "ok"];
+  if (s.op === "invCall") return [invCall(m, state, s.name, s.input === undefined ? {} : s.input, s.by === undefined ? "investigator" : s.by), "ok"];
+  if (s.op === "expCall") return [expCall(m, state, s.name, s.input, s.by === undefined ? "coordinator" : s.by), "ok"];
+  if (s.op === "report" || s.op === "metrics") {
+    // m.report(state)[field] / m.metrics(state)[field]; `field` is a dotted path
+    let at: any = s.op === "report" ? m.report(state) : m.metrics(state);
+    for (const k of s.field.split(".")) at = at[k];
+    return [state, at];
+  }
+  if (s.op === "violationRules") {
+    // the rule ids (or the items, with `field: "item"`) of every violation of an action across all rules; `by` lists actors
+    const out: any[] = [];
+    for (const by of s.by) for (const r of m.rules) for (const v of r.check(state, { ...s.action, by })) out.push(s.field === "item" ? v.item : v.rule);
+    return [state, out];
   }
   if (s.op === "ruleIds") return [state, m.rules.map((r: any) => r.id)];
   if (s.op === "rule") {
@@ -167,6 +275,7 @@ function run(state: any, m: any, s: any): any[] {
 function scenario(sc: any): unknown {
   const m = methodologyOf(sc.methodology);
   tickN = 0;
+  marks = {};
   const input: any = { methodology: m, config: sc.config, now: T0 };
   if (sc.devLimit !== undefined) {
     // fairness.test.ts:42-48: the default columns with the dev WIP limit changed, and the fairness setting if given
@@ -208,6 +317,8 @@ function scenario(sc: any): unknown {
     if (s.expectMessage !== undefined) checks.push(err !== undefined && String(err[2]).includes(s.expectMessage));
     if (s.expectMatch !== undefined) checks.push(new RegExp(s.expectMatch).test(target));
     if (s.expectNoMatch !== undefined) checks.push(!new RegExp(s.expectNoMatch).test(target));
+    if (s.expectError === true) checks.push(err !== undefined);
+    if (s.expectDistinct === true) checks.push(Array.isArray(answer) && answer[0] !== answer[1]);
     if (s.expectIncludes !== undefined) checks.push(Array.isArray(answer) && answer.includes(s.expectIncludes));
     if (s.expectExcludes !== undefined) checks.push(Array.isArray(answer) && !answer.includes(s.expectExcludes));
     if (s.expect !== undefined) checks.push(JSON.stringify(answer) === JSON.stringify(s.expect));

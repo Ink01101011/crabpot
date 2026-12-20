@@ -1381,4 +1381,234 @@ export const WATERFALL_CEREMONY_SCENARIOS = [
   ], { humanGates: [] }),
 ];
 
-export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS, ...WATERFALL_SCENARIOS, ...WATERFALL_CEREMONY_SCENARIOS];
+// ---------------------------------------------------------------------------------------------------- investigation
+// src/methodologies/investigation/index.test.ts at 96f2ac0. The test's `harness(maxRounds, turns)` (init, intake "q",
+// hypotheses a and b) is the first steps of a scenario; its `call` / `run` / `finish` / `dispatch` are the driver's
+// `invCall` / `invRun` / `invFinish` / `next`. The tests pass no clock, so the driver fixes one (2026-01-01).
+const INV = "src/methodologies/investigation/index.test.ts";
+const IV_HYPS = [
+  { id: "a", claim: "A", falsifiedBy: "not A" },
+  { id: "b", claim: "B", falsifiedBy: "not B" },
+];
+const ivCall = (name: string, input: object = {}, by?: string) => ({ op: "invCall", name, input, ...(by === undefined ? {} : { by }) });
+const ivBad = (name: string, input: object = {}, by?: string, more: object = {}) => ({ ...ivCall(name, input, by), expectError: true, ...more });
+const IV_REVIEWER = "conclusion-reviewer";
+const ivHarness = [ivCall("intake", { item: "q" }), ivCall("hypotheses", { hypotheses: IV_HYPS })];
+const ivPre = (id = "e1", replayOf?: string) => // :335-347
+  ivCall("preregister", {
+    experiment: {
+      id, procedureRef: "proc",
+      predictions: [{ hypothesis: "a", prediction: "yes" }, { hypothesis: "b", prediction: "no" }],
+      ...(replayOf ? { replayOf } : {}),
+    },
+  });
+const ivObserve = (id = "e1", provenanceRefs = ["actual"]) => // :348-353
+  ivCall("observe", { experiment: id, result: { id: "r-" + id, valid: true, summary: "observed", provenanceRefs } });
+const ivUpdate = (id = "e1", nextPhase = "round") => // :354-363
+  ivCall("update-belief", {
+    result: "r-" + id,
+    assessments: [{ hypothesis: "a", assessment: "supported", reason: "yes" }, { hypothesis: "b", assessment: "refuted", reason: "no" }],
+    next: nextPhase,
+  });
+const ivConclude = (evidenceRefs: string[] = ["log-e1"]) => // :364-371 (the refs of round 1's result)
+  ivCall("conclude", { outcome: "resolved", summary: "A", supportedHypothesis: "a", evidenceRefs });
+const ivRevise = () => // :372-379
+  ivCall("hypotheses", {
+    hypotheses: [{ id: "a", claim: "different A", falsifiedBy: "different criterion" }, { id: "b", claim: "B", falsifiedBy: "not B" }],
+  });
+const ivRun = (id: string, extra: object = {}) => ({ op: "invRun", id, ...extra });
+const ivNext = { op: "next", options: { now: "2026-01-01T00:00:00.000Z" } };
+const ivScenario = (id: string, src: string, steps: unknown[], maxRounds = 3, turns = 10) => ({
+  id: "investigation." + id, src: INV + ":" + src, methodology: "investigation",
+  config: { question: "why", maxRounds, budget: { turns } }, steps: [...ivHarness, ...steps],
+});
+
+export const INVESTIGATION_SCENARIOS = [
+  {
+    id: "investigation.config-rejects-unbounded-or-malformed", src: INV + ":6-11", methodology: "investigation",
+    config: { question: "why", maxRounds: 3, budget: { turns: 10 } },
+    steps: [
+      { op: "validateConfig", config: { question: "why", maxRounds: 0, budget: { turns: 2 } }, expectError: true },
+      { op: "validateConfig", config: { question: "why", maxRounds: 2, budget: { tokens: Infinity } }, expectError: true },
+    ],
+  },
+  {
+    id: "investigation.lifecycle-needs-competing-predictions-and-provenance", src: INV + ":12-71", methodology: "investigation",
+    config: { question: "why", maxRounds: 3, budget: { turns: 10 } },
+    steps: [
+      ivCall("intake", { item: "q" }),
+      { op: "mark", name: "before" },
+      ivBad("hypotheses", { hypotheses: [{ id: "a", claim: "A", falsifiedBy: "not A" }] }),
+      { op: "stateIsMark", name: "before", expect: true },
+      ivCall("hypotheses", { hypotheses: IV_HYPS }),
+      ivBad("preregister", { experiment: { id: "e1", procedureRef: "proc", predictions: [{ hypothesis: "a", prediction: "yes" }, { hypothesis: "b", prediction: "yes" }] } }),
+      ivPre(),
+      ivBad("observe", { experiment: "e1", result: { id: "r1", valid: true, summary: "yes", provenanceRefs: [] } }),
+      ivBad("observe", { experiment: "e1", result: { id: "r1", valid: true, summary: "yes", provenanceRefs: ["log"] } }), // no completed execution item
+      ivCall("stop", { reason: "execution unavailable" }),
+      { op: "get", path: "investigation.outcome", expect: "stopped" },
+      ivBad("hypotheses", { hypotheses: [] }),
+      { op: "report", field: "outcome", expect: "stopped" },
+    ],
+  },
+  ivScenario("resolved-conclusion-needs-replay-and-independent-reviewer", "187-223", [
+    ivRun("e1"),
+    ivCall("conclude", { outcome: "resolved", summary: "A explains observation", supportedHypothesis: "a", evidenceRefs: ["log-e1"] }),
+    ivBad("review-conclusion", { approve: true, reason: "ok", replayRefs: ["r-e1"] }, "investigator"),
+    ivBad("review-conclusion", { approve: true, reason: "ok", replayRefs: ["r-e1"] }, IV_REVIEWER),
+    ivCall("review-conclusion", { approve: false, reason: "replicate" }, IV_REVIEWER),
+    ivCall("conclude", { outcome: "inconclusive", summary: "replay unavailable", evidenceRefs: ["log-e1"] }),
+    ivCall("review-conclusion", { approve: true, reason: "appropriately uncertain" }, IV_REVIEWER),
+    { op: "get", path: "investigation.outcome", expect: "inconclusive" },
+  ]),
+  ivScenario("successful-replay-closes-resolved-and-keeps-prior-state", "224-243", [
+    ivRun("e1", { next: "round" }),
+    { op: "mark", name: "prior" },
+    ivRun("e2", { replayOf: "e1" }),
+    ivCall("conclude", { outcome: "resolved", summary: "replicated A", supportedHypothesis: "a", evidenceRefs: ["log-e1", "log-e2"] }),
+    ivCall("review-conclusion", { approve: true, reason: "evidence replayed", replayRefs: ["r-e2"] }, IV_REVIEWER),
+    { op: "get", path: "investigation.outcome", expect: "resolved" },
+    { op: "unchanged", name: "prior", expect: true },
+  ]),
+  ivScenario("invalid-runs-consume-the-round-limit", "244-250", [
+    ivRun("invalid", { valid: false, next: "round" }),
+    { op: "get", path: "investigation.outcome", expect: "stopped" },
+    { op: "candidates", expect: [] }, // the test asserts candidates(state).length === 0
+    { op: "metrics", field: "invalidRuns", expect: 1 },
+  ], 1, 10),
+  ivScenario("spent-turns-prevent-another-run", "251-255", [
+    ivRun("e1", { next: "round" }),
+    { op: "get", path: "investigation.outcome", expect: "stopped" },
+  ], 4, 1),
+  ivScenario("replay-cannot-change-the-procedure", "256-272", [
+    ivRun("e1", { next: "round" }),
+    ivBad("preregister", {
+      experiment: {
+        id: "e2", procedureRef: "different-procedure", replayOf: "e1",
+        predictions: [{ hypothesis: "a", prediction: "yes" }, { hypothesis: "b", prediction: "no" }],
+      },
+    }),
+  ]),
+  ivScenario("closing-only-touches-investigation-items", "273-278", [
+    { op: "add", item: { id: "unrelated", title: "unrelated" }, by: "investigator" },
+    ivCall("stop", { reason: "stop" }),
+    { op: "get", path: "items.unrelated.status", expect: "todo" },
+  ]),
+  ivScenario("hypotheses-revised-between-rounds-keep-snapshots", "280-290", [
+    ivRun("e1", { next: "round" }),
+    ivCall("hypotheses", { hypotheses: [{ id: "a", claim: "revised A", falsifiedBy: "other" }, { id: "b", claim: "B", falsifiedBy: "not B" }] }),
+    { op: "get", path: "investigation.rounds.0.hypotheses.0.claim", expect: "A" },
+  ]),
+  ivScenario("replay-execution-uses-an-independent-actor", "291-300", [
+    ivRun("e1", { next: "round" }),
+    ivRun("e2", { replayOf: "e1" }),
+    { op: "get", path: "accounting", pick: "role", expectDistinct: true }, // the roles of the two executions differ
+  ]),
+  ivScenario("old-support-cannot-override-latest-uncertain-beliefs", "301-313", [
+    ivRun("e1", { next: "round" }),
+    ivRun("e2", { valid: false }),
+    ivBad("conclude", { outcome: "resolved", summary: "old A", supportedHypothesis: "a", evidenceRefs: ["log-e1"] }),
+  ]),
+  ivScenario("completion-rule-refuses-a-reused-replay-runner", "314-333", [
+    ivRun("e1", { next: "round" }),
+    ivPre("e2", "e1"),
+    { op: "violationRules", by: ["investigator"], action: { type: "item.complete", payload: { item: "q-run-2" } }, expectIncludes: "independent-replay" },
+  ]),
+  ivScenario("replay-rejects-changed-hypothesis-definitions", "380-385", [
+    ivRun("e1", { next: "round" }),
+    ivRevise(),
+    { ...ivPre("e2", "e1"), expectError: true, expectMatch: "hypothes" },
+  ]),
+  ivScenario("replay-of-an-old-hypothesis-version-cannot-resolve", "386-402", [
+    ivRun("e1", { next: "round" }),
+    ivRun("e2", { replayOf: "e1", next: "round" }),
+    ivRevise(),
+    ivRun("e3"),
+    ivConclude(["log-e1"]),
+    ivBad("review-conclusion", { approve: true, reason: "ok", replayRefs: ["r-e2"] }, IV_REVIEWER, { expectMatch: "replay" }),
+  ], 4),
+  ivScenario("review-independence-counts-real-execution-actors", "432-460", [
+    ivPre(),
+    { op: "set", path: "roles.investigator.capabilities", value: ["facilitate", "define-acceptance", "verify"] },
+    { op: "set", path: "roles.conclusion-reviewer.capabilities", value: ["review", "deliver", "define-acceptance"] },
+    ivNext,
+    { op: "invFinish", acc: { role: "fake", item: "unrelated" } },
+    ivObserve(),
+    ivUpdate("e1", "conclusion"),
+    ivConclude(["actual"]),
+    ivBad("review-conclusion", { approve: false, reason: "own work" }, IV_REVIEWER, { expectMatch: "independent" }),
+  ]),
+  ivScenario("observation-provenance-includes-the-experiment-output", "461-468", [
+    ivPre(),
+    ivNext,
+    { op: "invFinish" },
+    { ...ivObserve("e1", ["unproduced"]), expectError: true, expectMatch: "experiment-output" },
+    ivObserve("e1", ["actual", "supplemental"]),
+  ]),
+  ivScenario("observation-cannot-link-superseded-output", "469-478", [
+    ivPre(),
+    ivNext,
+    { op: "invFinish", verdict: "rework", output: "old" },
+    ivNext,
+    { op: "invFinish", verdict: "done", output: "fresh" },
+    { ...ivObserve("e1", ["old"]), expectError: true, expectMatch: "experiment-output" },
+    ivObserve("e1", ["fresh"]),
+  ]),
+  ivScenario("review-rejection-requests-and-retains-a-replay-round", "479-502", [
+    ivRun("e1"),
+    ivConclude(),
+    ivCall("review-conclusion", { approve: false, reason: "run replay", next: "round" }, IV_REVIEWER),
+    { op: "get", path: "investigation.phase", expect: "preregister" },
+    ivRun("e2", { replayOf: "e1" }),
+    ivConclude(),
+    ivCall("review-conclusion", { approve: true, reason: "replayed", replayRefs: ["r-e2"] }, IV_REVIEWER),
+    { op: "get", path: "investigation.outcome", expect: "resolved" },
+    { op: "get", path: "investigation.reviewHistory", pick: "reason", expectIncludes: "run replay" },
+  ]),
+  ivScenario("review-rejection-validates-next-and-defaults-to-conclusion", "503-518", [
+    ivRun("e1"),
+    ivConclude(),
+    ivBad("review-conclusion", { approve: false, reason: "again", next: "arbitrary" }, IV_REVIEWER, { expectMatch: "next" }),
+    ivCall("review-conclusion", { approve: false, reason: "wording" }, IV_REVIEWER),
+    { op: "get", path: "investigation.phase", expect: "conclusion" },
+  ]),
+  ivScenario("review-requesting-evidence-enforces-the-round-bound", "519-534", [
+    ivRun("e1"),
+    ivConclude(),
+    ivCall("review-conclusion", { approve: false, reason: "replay", next: "round" }, IV_REVIEWER),
+    { op: "get", path: "investigation.outcome", expect: "stopped" },
+  ], 1, 10),
+  ivScenario("review-requesting-evidence-enforces-the-turn-bound", "519-534", [
+    ivRun("e1"),
+    ivConclude(),
+    ivCall("review-conclusion", { approve: false, reason: "replay", next: "round" }, IV_REVIEWER),
+    { op: "get", path: "investigation.outcome", expect: "stopped" },
+  ], 3, 1),
+  ...["rework", "blocked"].map((verdict) =>
+    ivScenario("budget-exhausted-" + verdict + "-execution-stops", "535-545", [
+      ivPre(),
+      ivNext,
+      { op: "invFinish", verdict },
+      { op: "get", path: "investigation.outcome", expect: "stopped" },
+      { op: "get", path: "items.q-run-1.status", expect: "dropped" },
+      { op: "get", path: "investigation.stopReason", expectMatch: "budget" },
+    ], 3, 1)),
+  ivScenario("successful-last-budget-execution-remains-observable", "546-555", [
+    ivPre(),
+    ivNext,
+    { op: "invFinish" },
+    { op: "get", path: "investigation.phase", expect: "observe" },
+    ivObserve(),
+    ivUpdate("e1", "conclusion"),
+    { op: "get", path: "investigation.phase", expect: "conclusion" },
+  ], 3, 1),
+  ivScenario("missing-independent-deliver-role-fails-before-replay-dispatch", "556-574", [
+    ivRun("e1", { next: "round" }),
+    ivPre("e2", "e1"),
+    { op: "delete", path: "roles.replay-worker" },
+    { ...ivNext, expectCode: "missing-capability" }, // the test also checks the error's items and fix text
+    { op: "get", path: "items.q-run-2.status", expect: "todo" },
+  ]),
+];
+
+export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS, ...WATERFALL_SCENARIOS, ...WATERFALL_CEREMONY_SCENARIOS, ...INVESTIGATION_SCENARIOS];
