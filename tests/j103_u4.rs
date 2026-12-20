@@ -127,12 +127,12 @@ fn j103_u4_the_base_runs_first_then_the_fields_then_the_body() {
 #[test]
 fn j103_u4_refusals() {
     assert_refused(
-        "export class E extends Error {\n  constructor(m: string) {\n    const x = m;\n    super(x);\n  }\n}\n",
+        "export class E extends Error {\n  constructor(m: string) {\n    const x = m;\n  }\n}\n",
         "t.ts:2:3: unsupported constructor in a class that extends Error whose first statement is not super(...): constructor(m: string) { ...",
     );
     assert_refused(
-        "export class E extends Error {\n  constructor(m: string) {\n    const x = m;\n    super(x);\n  }\n}\n",
-        "t.ts:4:5: unsupported super(...) anywhere but as the first statement of a constructor: super(x)",
+        "export class E extends Error {\n  constructor(m: string) {\n    const x = this;\n    super(m);\n  }\n}\n",
+        "t.ts:2:3: unsupported constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return: constructor(m: string) { ...",
     );
     assert_refused(
         "export class E extends Error {\n  constructor(m: string) {\n    super(m);\n    super(m);\n  }\n}\n",

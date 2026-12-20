@@ -1,0 +1,820 @@
+$ (cd work/lodash-es-10-fns) pkg/_DataView.ts pkg/_Hash.ts pkg/_ListCache.ts pkg/_Map.ts pkg/_MapCache.ts pkg/_Promise.ts pkg/_Set.ts pkg/_SetCache.ts pkg/_Stack.ts pkg/_Symbol.ts pkg/_Uint8Array.ts pkg/_WeakMap.ts pkg/_apply.ts pkg/_arrayAggregator.ts pkg/_arrayEach.ts pkg/_arrayFilter.ts pkg/_arrayIncludes.ts pkg/_arrayIncludesWith.ts pkg/_arrayLikeKeys.ts pkg/_arrayMap.ts pkg/_arrayPush.ts pkg/_arrayReduce.ts pkg/_arraySome.ts pkg/_asciiToArray.ts pkg/_asciiWords.ts pkg/_assignMergeValue.ts pkg/_assignValue.ts pkg/_assocIndexOf.ts pkg/_baseAggregator.ts pkg/_baseAssign.ts pkg/_baseAssignIn.ts pkg/_baseAssignValue.ts pkg/_baseClone.ts pkg/_baseCreate.ts pkg/_baseEach.ts pkg/_baseFindIndex.ts pkg/_baseFor.ts pkg/_baseForOwn.ts pkg/_baseGet.ts pkg/_baseGetAllKeys.ts pkg/_baseGetTag.ts pkg/_baseHasIn.ts pkg/_baseIndexOf.ts pkg/_baseIsArguments.ts pkg/_baseIsEqual.ts pkg/_baseIsEqualDeep.ts pkg/_baseIsMap.ts pkg/_baseIsMatch.ts pkg/_baseIsNaN.ts pkg/_baseIsNative.ts pkg/_baseIsSet.ts pkg/_baseIsTypedArray.ts pkg/_baseIteratee.ts pkg/_baseKeys.ts pkg/_baseKeysIn.ts pkg/_baseMatches.ts pkg/_baseMatchesProperty.ts pkg/_baseMerge.ts pkg/_baseMergeDeep.ts pkg/_baseProperty.ts pkg/_basePropertyDeep.ts pkg/_basePropertyOf.ts pkg/_baseRest.ts pkg/_baseSet.ts pkg/_baseSetToString.ts pkg/_baseSlice.ts pkg/_baseTimes.ts pkg/_baseToString.ts pkg/_baseTrim.ts pkg/_baseUnary.ts pkg/_baseUniq.ts pkg/_cacheHas.ts pkg/_castPath.ts pkg/_castSlice.ts pkg/_cloneArrayBuffer.ts pkg/_cloneBuffer.ts pkg/_cloneDataView.ts pkg/_cloneRegExp.ts pkg/_cloneSymbol.ts pkg/_cloneTypedArray.ts pkg/_copyArray.ts pkg/_copyObject.ts pkg/_copySymbols.ts pkg/_copySymbolsIn.ts pkg/_coreJsData.ts pkg/_createAggregator.ts pkg/_createAssigner.ts pkg/_createBaseEach.ts pkg/_createBaseFor.ts pkg/_createCaseFirst.ts pkg/_createCompounder.ts pkg/_createSet.ts pkg/_deburrLetter.ts pkg/_defineProperty.ts pkg/_equalArrays.ts pkg/_equalByTag.ts pkg/_equalObjects.ts pkg/_freeGlobal.ts pkg/_getAllKeys.ts pkg/_getAllKeysIn.ts pkg/_getMapData.ts pkg/_getMatchData.ts pkg/_getNative.ts pkg/_getPrototype.ts pkg/_getRawTag.ts pkg/_getSymbols.ts pkg/_getSymbolsIn.ts pkg/_getTag.ts pkg/_getValue.ts pkg/_hasPath.ts pkg/_hasUnicode.ts pkg/_hasUnicodeWord.ts pkg/_hashClear.ts pkg/_hashDelete.ts pkg/_hashGet.ts pkg/_hashHas.ts pkg/_hashSet.ts pkg/_initCloneArray.ts pkg/_initCloneByTag.ts pkg/_initCloneObject.ts pkg/_isIndex.ts pkg/_isIterateeCall.ts pkg/_isKey.ts pkg/_isKeyable.ts pkg/_isMasked.ts pkg/_isPrototype.ts pkg/_isStrictComparable.ts pkg/_listCacheClear.ts pkg/_listCacheDelete.ts pkg/_listCacheGet.ts pkg/_listCacheHas.ts pkg/_listCacheSet.ts pkg/_mapCacheClear.ts pkg/_mapCacheDelete.ts pkg/_mapCacheGet.ts pkg/_mapCacheHas.ts pkg/_mapCacheSet.ts pkg/_mapToArray.ts pkg/_matchesStrictComparable.ts pkg/_memoizeCapped.ts pkg/_nativeCreate.ts pkg/_nativeKeys.ts pkg/_nativeKeysIn.ts pkg/_nodeUtil.ts pkg/_objectToString.ts pkg/_overArg.ts pkg/_overRest.ts pkg/_root.ts pkg/_safeGet.ts pkg/_setCacheAdd.ts pkg/_setCacheHas.ts pkg/_setToArray.ts pkg/_setToString.ts pkg/_shortOut.ts pkg/_stackClear.ts pkg/_stackDelete.ts pkg/_stackGet.ts pkg/_stackHas.ts pkg/_stackSet.ts pkg/_strictIndexOf.ts pkg/_stringToArray.ts pkg/_stringToPath.ts pkg/_toKey.ts pkg/_toSource.ts pkg/_trimmedEndIndex.ts pkg/_unicodeToArray.ts pkg/_unicodeWords.ts pkg/camelCase.ts pkg/capitalize.ts pkg/chunk.ts pkg/cloneDeep.ts pkg/constant.ts pkg/debounce.ts pkg/deburr.ts pkg/eq.ts pkg/get.ts pkg/groupBy.ts pkg/hasIn.ts pkg/identity.ts pkg/isArguments.ts pkg/isArray.ts pkg/isArrayLike.ts pkg/isArrayLikeObject.ts pkg/isBuffer.ts pkg/isEqual.ts pkg/isFunction.ts pkg/isLength.ts pkg/isMap.ts pkg/isObject.ts pkg/isObjectLike.ts pkg/isPlainObject.ts pkg/isSet.ts pkg/isSymbol.ts pkg/isTypedArray.ts pkg/keys.ts pkg/keysIn.ts pkg/memoize.ts pkg/merge.ts pkg/noop.ts pkg/now.ts pkg/property.ts pkg/set.ts pkg/stubArray.ts pkg/stubFalse.ts pkg/toFinite.ts pkg/toInteger.ts pkg/toNumber.ts pkg/toPlainObject.ts pkg/toString.ts pkg/uniq.ts pkg/upperFirst.ts pkg/words.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/_DataView.ts:2:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_DataView.ts:5:1: unsupported module-level let/var: var DataView = getNative(root, 'DataView');
+pkg/_DataView.ts:7:1: unsupported export default of anything but a class, function or const this module declares: export default DataView;
+pkg/_Hash.ts:15:3: unsupported var declaration: var index = -1, ...
+pkg/_Hash.ts:18:3: unsupported this.clear() for a method the class does not declare: this.clear()
+pkg/_Hash.ts:19:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_Hash.ts:20:5: unsupported var declaration: var entry = entries[index];
+pkg/_Hash.ts:21:5: unsupported this.set() for a method the class does not declare: this.set(entry[0], entry[1])
+pkg/_Hash.ts:26:1: unsupported top-level statement: Hash.prototype.clear = hashClear;
+pkg/_Hash.ts:27:1: unsupported top-level statement: Hash.prototype['delete'] = hashDelete;
+pkg/_Hash.ts:28:1: unsupported top-level statement: Hash.prototype.get = hashGet;
+pkg/_Hash.ts:29:1: unsupported top-level statement: Hash.prototype.has = hashHas;
+pkg/_Hash.ts:30:1: unsupported top-level statement: Hash.prototype.set = hashSet;
+pkg/_ListCache.ts:15:3: unsupported var declaration: var index = -1, ...
+pkg/_ListCache.ts:18:3: unsupported this.clear() for a method the class does not declare: this.clear()
+pkg/_ListCache.ts:19:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_ListCache.ts:20:5: unsupported var declaration: var entry = entries[index];
+pkg/_ListCache.ts:21:5: unsupported this.set() for a method the class does not declare: this.set(entry[0], entry[1])
+pkg/_ListCache.ts:26:1: unsupported top-level statement: ListCache.prototype.clear = listCacheClear;
+pkg/_ListCache.ts:27:1: unsupported top-level statement: ListCache.prototype['delete'] = listCacheDelete;
+pkg/_ListCache.ts:28:1: unsupported top-level statement: ListCache.prototype.get = listCacheGet;
+pkg/_ListCache.ts:29:1: unsupported top-level statement: ListCache.prototype.has = listCacheHas;
+pkg/_ListCache.ts:30:1: unsupported top-level statement: ListCache.prototype.set = listCacheSet;
+pkg/_Map.ts:2:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_Map.ts:5:1: unsupported module-level let/var: var Map = getNative(root, 'Map');
+pkg/_Map.ts:7:1: unsupported export default of anything but a class, function or const this module declares: export default Map;
+pkg/_MapCache.ts:15:3: unsupported var declaration: var index = -1, ...
+pkg/_MapCache.ts:18:3: unsupported this.clear() for a method the class does not declare: this.clear()
+pkg/_MapCache.ts:19:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_MapCache.ts:20:5: unsupported var declaration: var entry = entries[index];
+pkg/_MapCache.ts:21:5: unsupported this.set() for a method the class does not declare: this.set(entry[0], entry[1])
+pkg/_MapCache.ts:26:1: unsupported top-level statement: MapCache.prototype.clear = mapCacheClear;
+pkg/_MapCache.ts:27:1: unsupported top-level statement: MapCache.prototype['delete'] = mapCacheDelete;
+pkg/_MapCache.ts:28:1: unsupported top-level statement: MapCache.prototype.get = mapCacheGet;
+pkg/_MapCache.ts:29:1: unsupported top-level statement: MapCache.prototype.has = mapCacheHas;
+pkg/_MapCache.ts:30:1: unsupported top-level statement: MapCache.prototype.set = mapCacheSet;
+pkg/_Promise.ts:2:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_Promise.ts:5:1: unsupported module-level let/var: var Promise = getNative(root, 'Promise');
+pkg/_Promise.ts:7:1: unsupported export default of anything but a class, function or const this module declares: export default Promise;
+pkg/_Set.ts:2:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_Set.ts:5:1: unsupported module-level let/var: var Set = getNative(root, 'Set');
+pkg/_Set.ts:7:1: unsupported export default of anything but a class, function or const this module declares: export default Set;
+pkg/_SetCache.ts:14:3: unsupported var declaration: var index = -1, ...
+pkg/_SetCache.ts:17:3: unsupported this outside a class: this.__data__
+pkg/_SetCache.ts:17:19: unsupported new MapCache: new MapCache
+pkg/_SetCache.ts:18:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_SetCache.ts:19:5: unsupported this.add() for a method the class does not declare: this.add(values[index])
+pkg/_SetCache.ts:24:1: unsupported top-level statement: SetCache.prototype.add = SetCache.prototype.push = setCacheAdd;
+pkg/_SetCache.ts:25:1: unsupported top-level statement: SetCache.prototype.has = setCacheHas;
+pkg/_Stack.ts:16:3: unsupported var declaration: var data = this.__data__ = new ListCache(entries);
+pkg/_Stack.ts:16:14: unsupported assignment inside an expression: this.__data__ = new ListCache(entries)
+pkg/_Stack.ts:17:3: unsupported this outside a class: this.size
+pkg/_Stack.ts:21:1: unsupported top-level statement: Stack.prototype.clear = stackClear;
+pkg/_Stack.ts:22:1: unsupported top-level statement: Stack.prototype['delete'] = stackDelete;
+pkg/_Stack.ts:23:1: unsupported top-level statement: Stack.prototype.get = stackGet;
+pkg/_Stack.ts:24:1: unsupported top-level statement: Stack.prototype.has = stackHas;
+pkg/_Stack.ts:25:1: unsupported top-level statement: Stack.prototype.set = stackSet;
+pkg/_Symbol.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_Symbol.ts:4:1: unsupported module-level let/var: var Symbol = root.Symbol;
+pkg/_Symbol.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default Symbol;
+pkg/_Uint8Array.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_Uint8Array.ts:4:1: unsupported module-level let/var: var Uint8Array = root.Uint8Array;
+pkg/_Uint8Array.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default Uint8Array;
+pkg/_WeakMap.ts:2:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_WeakMap.ts:5:1: unsupported module-level let/var: var WeakMap = getNative(root, 'WeakMap');
+pkg/_WeakMap.ts:7:1: unsupported export default of anything but a class, function or const this module declares: export default WeakMap;
+pkg/_apply.ts:13:20: unsupported builtin method .call: func.call(thisArg)
+pkg/_apply.ts:14:20: unsupported builtin method .call: func.call(thisArg, args[0])
+pkg/_apply.ts:15:20: unsupported builtin method .call: func.call(thisArg, args[0], args[1])
+pkg/_apply.ts:16:20: unsupported builtin method .call: func.call(thisArg, args[0], args[1], args[2])
+pkg/_apply.ts:18:10: unsupported builtin method .apply: func.apply(thisArg, args)
+pkg/_arrayAggregator.ts:12:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayAggregator.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayAggregator.ts:16:5: unsupported var declaration: var value = array[index];
+pkg/_arrayEach.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayEach.ts:14:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayFilter.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayFilter.ts:16:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayFilter.ts:17:5: unsupported var declaration: var value = array[index];
+pkg/_arrayIncludes.ts:13:3: unsupported var declaration: var length = array == null ? 0 : array.length;
+pkg/_arrayIncludesWith.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayIncludesWith.ts:14:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayLikeKeys.ts:2:8: unsupported import of default from ./isArguments.js, which that module does not export: isArguments
+pkg/_arrayLikeKeys.ts:3:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_arrayLikeKeys.ts:4:8: unsupported import of default from ./isBuffer.js, which that module does not export: isBuffer
+pkg/_arrayLikeKeys.ts:6:8: unsupported import of default from ./isTypedArray.js, which that module does not export: isTypedArray
+pkg/_arrayLikeKeys.ts:9:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_arrayLikeKeys.ts:12:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_arrayLikeKeys.ts:23:3: unsupported var declaration: var isArr = isArray(value), ...
+pkg/_arrayLikeKeys.ts:23:15: unsupported global isArray: isArray
+pkg/_arrayLikeKeys.ts:24:25: unsupported global isArguments: isArguments
+pkg/_arrayLikeKeys.ts:25:36: unsupported global isBuffer: isBuffer
+pkg/_arrayLikeKeys.ts:26:47: unsupported global isTypedArray: isTypedArray
+pkg/_arrayLikeKeys.ts:28:54: unsupported global String: String
+pkg/_arrayLikeKeys.ts:31:3: unsupported for-in: for (var key in value) { ...
+pkg/_arrayMap.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayMap.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayPush.ts:10:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayPush.ts:14:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arrayReduce.ts:14:3: unsupported var declaration: var index = -1, ...
+pkg/_arrayReduce.ts:20:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_arraySome.ts:12:3: unsupported var declaration: var index = -1, ...
+pkg/_arraySome.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_asciiWords.ts:2:1: unsupported module-level let/var: var reAsciiWord = /[^\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]+/g;
+pkg/_assignValue.ts:5:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_assignValue.ts:8:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_assignValue.ts:21:3: unsupported var declaration: var objValue = object[key];
+pkg/_assignValue.ts:22:9: unsupported builtin method .call: hasOwnProperty.call(object, key)
+pkg/_assocIndexOf.ts:12:3: unsupported var declaration: var length = array.length;
+pkg/_assocIndexOf.ts:13:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: length--
+pkg/_baseAggregator.ts:1:8: unsupported import of default from ./_baseEach.js, which that module does not export: baseEach
+pkg/_baseAggregator.ts:15:3: unsupported global baseEach: baseEach
+pkg/_baseAggregator.ts:15:24: unsupported function expression: function(value, key, collection) { ...
+pkg/_baseAssignValue.ts:1:8: unsupported import of default from ./_defineProperty.js, which that module does not export: defineProperty
+pkg/_baseAssignValue.ts:13:7: unsupported loose equality other than == null: key == '__proto__'
+pkg/_baseAssignValue.ts:13:29: unsupported global defineProperty: defineProperty
+pkg/_baseAssignValue.ts:14:5: unsupported global defineProperty: defineProperty
+pkg/_baseClone.ts:12:8: unsupported import of default from ./_getTag.js, which that module does not export: getTag
+pkg/_baseClone.ts:16:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseClone.ts:17:8: unsupported import of default from ./isBuffer.js, which that module does not export: isBuffer
+pkg/_baseClone.ts:18:8: unsupported import of default from ./isMap.js, which that module does not export: isMap
+pkg/_baseClone.ts:20:8: unsupported import of default from ./isSet.js, which that module does not export: isSet
+pkg/_baseClone.ts:25:1: unsupported module-level let/var: var CLONE_DEEP_FLAG = 1, ...
+pkg/_baseClone.ts:30:1: unsupported module-level let/var: var argsTag = '[object Arguments]', ...
+pkg/_baseClone.ts:46:1: unsupported module-level let/var: var arrayBufferTag = '[object ArrayBuffer]', ...
+pkg/_baseClone.ts:59:1: unsupported module-level let/var: var cloneableTags = {};
+pkg/_baseClone.ts:60:1: unsupported top-level statement: cloneableTags[argsTag] = cloneableTags[arrayTag] = ...
+pkg/_baseClone.ts:71:1: unsupported top-level statement: cloneableTags[errorTag] = cloneableTags[funcTag] = ...
+pkg/_baseClone.ts:91:3: unsupported var declaration: var result, ...
+pkg/_baseClone.ts:105:3: unsupported var declaration: var isArr = isArray(value);
+pkg/_baseClone.ts:105:15: unsupported global isArray: isArray
+pkg/_baseClone.ts:112:5: unsupported var declaration: var tag = getTag(value), ...
+pkg/_baseClone.ts:112:15: unsupported global getTag: getTag
+pkg/_baseClone.ts:113:18: unsupported loose equality other than == null: tag == funcTag
+pkg/_baseClone.ts:113:36: unsupported loose equality other than == null: tag == genTag
+pkg/_baseClone.ts:115:9: unsupported global isBuffer: isBuffer
+pkg/_baseClone.ts:118:9: unsupported loose equality other than == null: tag == objectTag
+pkg/_baseClone.ts:118:29: unsupported loose equality other than == null: tag == argsTag
+pkg/_baseClone.ts:133:21: unsupported new Stack: new Stack
+pkg/_baseClone.ts:134:3: unsupported var declaration: var stacked = stack.get(value);
+pkg/_baseClone.ts:140:7: unsupported global isSet: isSet
+pkg/_baseClone.ts:141:19: unsupported callback that is not an inline arrow function: function(subValue) { ...
+pkg/_baseClone.ts:144:14: unsupported global isMap: isMap
+pkg/_baseClone.ts:145:19: unsupported callback that is not an inline arrow function: function(subValue, key) { ...
+pkg/_baseClone.ts:150:3: unsupported var declaration: var keysFunc = isFull ...
+pkg/_baseClone.ts:154:3: unsupported var declaration: var props = isArr ? undefined : keysFunc(value);
+pkg/_baseClone.ts:155:29: unsupported function expression: function(subValue, key) { ...
+pkg/_baseCreate.ts:4:1: unsupported module-level let/var: var objectCreate = Object.create;
+pkg/_baseCreate.ts:14:1: unsupported module-level let/var: var baseCreate = (function() { ...
+pkg/_baseCreate.ts:30:1: unsupported export default of anything but a class, function or const this module declares: export default baseCreate;
+pkg/_baseEach.ts:12:1: unsupported module-level let/var: var baseEach = createBaseEach(baseForOwn);
+pkg/_baseEach.ts:14:1: unsupported export default of anything but a class, function or const this module declares: export default baseEach;
+pkg/_baseFindIndex.ts:13:3: unsupported var declaration: var length = array.length, ...
+pkg/_baseFindIndex.ts:16:23: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: index--
+pkg/_baseFindIndex.ts:16:33: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseFor.ts:14:1: unsupported module-level let/var: var baseFor = createBaseFor();
+pkg/_baseFor.ts:16:1: unsupported export default of anything but a class, function or const this module declares: export default baseFor;
+pkg/_baseForOwn.ts:1:8: unsupported import of default from ./_baseFor.js, which that module does not export: baseFor
+pkg/_baseForOwn.ts:13:20: unsupported global baseFor: baseFor
+pkg/_baseGet.ts:15:3: unsupported var declaration: var index = 0, ...
+pkg/_baseGet.ts:21:20: unsupported loose equality other than == null: index == length
+pkg/_baseGetAllKeys.ts:2:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseGetAllKeys.ts:16:3: unsupported var declaration: var result = keysFunc(object);
+pkg/_baseGetAllKeys.ts:17:10: unsupported global isArray: isArray
+pkg/_baseGetTag.ts:1:8: unsupported import of default from ./_Symbol.js, which that module does not export: Symbol
+pkg/_baseGetTag.ts:6:1: unsupported module-level let/var: var nullTag = '[object Null]', ...
+pkg/_baseGetTag.ts:10:1: unsupported module-level let/var: var symToStringTag = Symbol ? Symbol.toStringTag : undefined;
+pkg/_baseGetTag.ts:23:47: unsupported global Object: Object
+pkg/_baseHasIn.ts:10:35: unsupported global Object: Object
+pkg/_baseIsArguments.ts:5:1: unsupported module-level let/var: var argsTag = '[object Arguments]';
+pkg/_baseIsArguments.ts:15:33: unsupported loose equality other than == null: baseGetTag(value) == argsTag
+pkg/_baseIsEqualDeep.ts:5:8: unsupported import of default from ./_getTag.js, which that module does not export: getTag
+pkg/_baseIsEqualDeep.ts:6:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseIsEqualDeep.ts:7:8: unsupported import of default from ./isBuffer.js, which that module does not export: isBuffer
+pkg/_baseIsEqualDeep.ts:8:8: unsupported import of default from ./isTypedArray.js, which that module does not export: isTypedArray
+pkg/_baseIsEqualDeep.ts:11:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1;
+pkg/_baseIsEqualDeep.ts:14:1: unsupported module-level let/var: var argsTag = '[object Arguments]', ...
+pkg/_baseIsEqualDeep.ts:19:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_baseIsEqualDeep.ts:22:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_baseIsEqualDeep.ts:39:3: unsupported var declaration: var objIsArr = isArray(object), ...
+pkg/_baseIsEqualDeep.ts:39:18: unsupported global isArray: isArray
+pkg/_baseIsEqualDeep.ts:40:18: unsupported global isArray: isArray
+pkg/_baseIsEqualDeep.ts:41:38: unsupported global getTag: getTag
+pkg/_baseIsEqualDeep.ts:42:38: unsupported global getTag: getTag
+pkg/_baseIsEqualDeep.ts:44:12: unsupported loose equality other than == null: objTag == argsTag
+pkg/_baseIsEqualDeep.ts:45:12: unsupported loose equality other than == null: othTag == argsTag
+pkg/_baseIsEqualDeep.ts:47:3: unsupported var declaration: var objIsObj = objTag == objectTag, ...
+pkg/_baseIsEqualDeep.ts:47:18: unsupported loose equality other than == null: objTag == objectTag
+pkg/_baseIsEqualDeep.ts:48:18: unsupported loose equality other than == null: othTag == objectTag
+pkg/_baseIsEqualDeep.ts:49:19: unsupported loose equality other than == null: objTag == othTag
+pkg/_baseIsEqualDeep.ts:51:20: unsupported global isBuffer: isBuffer
+pkg/_baseIsEqualDeep.ts:52:10: unsupported global isBuffer: isBuffer
+pkg/_baseIsEqualDeep.ts:59:23: unsupported new Stack: new Stack
+pkg/_baseIsEqualDeep.ts:60:25: unsupported global isTypedArray: isTypedArray
+pkg/_baseIsEqualDeep.ts:65:5: unsupported var declaration: var objIsWrapped = objIsObj && hasOwnProperty.call(object, '__wrapped__'), ...
+pkg/_baseIsEqualDeep.ts:65:36: unsupported builtin method .call: hasOwnProperty.call(object, '__wrapped__')
+pkg/_baseIsEqualDeep.ts:66:36: unsupported builtin method .call: hasOwnProperty.call(other, '__wrapped__')
+pkg/_baseIsEqualDeep.ts:69:7: unsupported var declaration: var objUnwrapped = objIsWrapped ? object.value() : object, ...
+pkg/_baseIsEqualDeep.ts:72:25: unsupported new Stack: new Stack
+pkg/_baseIsEqualDeep.ts:79:21: unsupported new Stack: new Stack
+pkg/_baseIsMap.ts:1:8: unsupported import of default from ./_getTag.js, which that module does not export: getTag
+pkg/_baseIsMap.ts:5:1: unsupported module-level let/var: var mapTag = '[object Map]';
+pkg/_baseIsMap.ts:15:33: unsupported loose equality other than == null: getTag(value) == mapTag
+pkg/_baseIsMatch.ts:5:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1, ...
+pkg/_baseIsMatch.ts:19:3: unsupported var declaration: var index = matchData.length, ...
+pkg/_baseIsMatch.ts:26:12: unsupported global Object: Object
+pkg/_baseIsMatch.ts:27:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: index--
+pkg/_baseIsMatch.ts:28:5: unsupported var declaration: var data = matchData[index];
+pkg/_baseIsMatch.ts:36:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseIsMatch.ts:38:5: unsupported var declaration: var key = data[0], ...
+pkg/_baseIsMatch.ts:47:7: unsupported var declaration: var stack = new Stack;
+pkg/_baseIsMatch.ts:47:19: unsupported new Stack: new Stack
+pkg/_baseIsMatch.ts:49:9: unsupported var declaration: var result = customizer(objValue, srcValue, key, object, source, stack);
+pkg/_baseIsNative.ts:10:1: unsupported module-level let/var: var reRegExpChar = /[\\^$.*+?()[\]{}|]/g;
+pkg/_baseIsNative.ts:13:1: unsupported module-level let/var: var reIsHostCtor = /^\[object .+?Constructor\]$/;
+pkg/_baseIsNative.ts:16:1: unsupported module-level let/var: var funcProto = Function.prototype, ...
+pkg/_baseIsNative.ts:20:1: unsupported module-level let/var: var funcToString = funcProto.toString;
+pkg/_baseIsNative.ts:23:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_baseIsNative.ts:26:1: unsupported module-level let/var: var reIsNative = RegExp('^' + ...
+pkg/_baseIsNative.ts:43:3: unsupported var declaration: var pattern = isFunction(value) ? reIsNative : reIsHostCtor;
+pkg/_baseIsSet.ts:1:8: unsupported import of default from ./_getTag.js, which that module does not export: getTag
+pkg/_baseIsSet.ts:5:1: unsupported module-level let/var: var setTag = '[object Set]';
+pkg/_baseIsSet.ts:15:33: unsupported loose equality other than == null: getTag(value) == setTag
+pkg/_baseIsTypedArray.ts:6:1: unsupported module-level let/var: var argsTag = '[object Arguments]', ...
+pkg/_baseIsTypedArray.ts:20:1: unsupported module-level let/var: var arrayBufferTag = '[object ArrayBuffer]', ...
+pkg/_baseIsTypedArray.ts:33:1: unsupported module-level let/var: var typedArrayTags = {};
+pkg/_baseIsTypedArray.ts:34:1: unsupported top-level statement: typedArrayTags[float32Tag] = typedArrayTags[float64Tag] = ...
+pkg/_baseIsTypedArray.ts:39:1: unsupported top-level statement: typedArrayTags[argsTag] = typedArrayTags[arrayTag] = ...
+pkg/_baseIteratee.ts:4:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseIteratee.ts:17:7: unsupported loose equality other than == null: typeof value == 'function'
+pkg/_baseIteratee.ts:23:7: unsupported loose equality other than == null: typeof value == 'object'
+pkg/_baseIteratee.ts:24:12: unsupported global isArray: isArray
+pkg/_baseKeys.ts:2:8: unsupported import of default from ./_nativeKeys.js, which that module does not export: nativeKeys
+pkg/_baseKeys.ts:5:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_baseKeys.ts:8:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_baseKeys.ts:19:12: unsupported global nativeKeys: nativeKeys
+pkg/_baseKeys.ts:21:3: unsupported var declaration: var result = [];
+pkg/_baseKeys.ts:22:3: unsupported for-in: for (var key in Object(object)) { ...
+pkg/_baseKeysIn.ts:6:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_baseKeysIn.ts:9:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_baseKeysIn.ts:22:3: unsupported var declaration: var isProto = isPrototype(object), ...
+pkg/_baseKeysIn.ts:25:3: unsupported for-in: for (var key in object) { ...
+pkg/_baseMatches.ts:13:3: unsupported var declaration: var matchData = getMatchData(source);
+pkg/_baseMatches.ts:14:7: unsupported loose equality other than == null: matchData.length == 1
+pkg/_baseMatches.ts:17:10: unsupported function expression: function(object) { ...
+pkg/_baseMatchesProperty.ts:10:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1, ...
+pkg/_baseMatchesProperty.ts:25:10: unsupported function expression: function(object) { ...
+pkg/_baseMerge.ts:3:8: unsupported import of default from ./_baseFor.js, which that module does not export: baseFor
+pkg/_baseMerge.ts:24:3: unsupported global baseFor: baseFor
+pkg/_baseMerge.ts:24:19: unsupported function expression: function(srcValue, key) { ...
+pkg/_baseMergeDeep.ts:6:8: unsupported import of default from ./isArguments.js, which that module does not export: isArguments
+pkg/_baseMergeDeep.ts:7:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseMergeDeep.ts:9:8: unsupported import of default from ./isBuffer.js, which that module does not export: isBuffer
+pkg/_baseMergeDeep.ts:13:8: unsupported import of default from ./isTypedArray.js, which that module does not export: isTypedArray
+pkg/_baseMergeDeep.ts:33:3: unsupported var declaration: var objValue = safeGet(object, key), ...
+pkg/_baseMergeDeep.ts:41:3: unsupported var declaration: var newValue = customizer ...
+pkg/_baseMergeDeep.ts:45:3: unsupported var declaration: var isCommon = newValue === undefined;
+pkg/_baseMergeDeep.ts:48:5: unsupported var declaration: var isArr = isArray(srcValue), ...
+pkg/_baseMergeDeep.ts:48:17: unsupported global isArray: isArray
+pkg/_baseMergeDeep.ts:49:28: unsupported global isBuffer: isBuffer
+pkg/_baseMergeDeep.ts:50:40: unsupported global isTypedArray: isTypedArray
+pkg/_baseMergeDeep.ts:54:11: unsupported global isArray: isArray
+pkg/_baseMergeDeep.ts:72:41: unsupported global isArguments: isArguments
+pkg/_baseMergeDeep.ts:74:11: unsupported global isArguments: isArguments
+pkg/_baseMergeDeep.ts:89:5: unsupported call of a computed callee: stack['delete']
+pkg/_baseProperty.ts:9:10: unsupported function expression: function(object) { ...
+pkg/_basePropertyDeep.ts:11:10: unsupported function expression: function(object) { ...
+pkg/_basePropertyOf.ts:9:10: unsupported function expression: function(key) { ...
+pkg/_baseRest.ts:3:8: unsupported import of default from ./_setToString.js, which that module does not export: setToString
+pkg/_baseRest.ts:14:10: unsupported global setToString: setToString
+pkg/_baseSet.ts:23:3: unsupported var declaration: var index = -1, ...
+pkg/_baseSet.ts:28:28: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseSet.ts:29:5: unsupported var declaration: var key = toKey(path[index]), ...
+pkg/_baseSet.ts:36:9: unsupported loose equality other than == null: index != lastIndex
+pkg/_baseSet.ts:37:7: unsupported var declaration: var objValue = nested[key];
+pkg/_baseSetToString.ts:2:8: unsupported import of default from ./_defineProperty.js, which that module does not export: defineProperty
+pkg/_baseSetToString.ts:13:1: unsupported module-level let/var: var baseSetToString = !defineProperty ? identity : function(func, string) { ...
+pkg/_baseSetToString.ts:22:1: unsupported export default of anything but a class, function or const this module declares: export default baseSetToString;
+pkg/_baseSlice.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_baseSlice.ts:22:3: unsupported compound assignment operator: start >>>= 0
+pkg/_baseSlice.ts:24:3: unsupported var declaration: var result = Array(length);
+pkg/_baseSlice.ts:25:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseTimes.ts:11:3: unsupported var declaration: var index = -1, ...
+pkg/_baseTimes.ts:14:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseToString.ts:1:8: unsupported import of default from ./_Symbol.js, which that module does not export: Symbol
+pkg/_baseToString.ts:3:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_baseToString.ts:7:1: unsupported module-level let/var: var INFINITY = 1 / 0;
+pkg/_baseToString.ts:10:1: unsupported module-level let/var: var symbolProto = Symbol ? Symbol.prototype : undefined, ...
+pkg/_baseToString.ts:23:7: unsupported loose equality other than == null: typeof value == 'string'
+pkg/_baseToString.ts:26:7: unsupported global isArray: isArray
+pkg/_baseToString.ts:31:29: unsupported builtin method .call: symbolToString.call(value)
+pkg/_baseToString.ts:33:3: unsupported var declaration: var result = (value + '');
+pkg/_baseToString.ts:34:11: unsupported loose equality other than == null: result == '0'
+pkg/_baseToString.ts:34:28: unsupported loose equality other than == null: (1 / value) == -INFINITY
+pkg/_baseTrim.ts:4:1: unsupported module-level let/var: var reTrimStart = /^\s+/;
+pkg/_baseUnary.ts:9:10: unsupported function expression: function(value) { ...
+pkg/_baseUniq.ts:5:8: unsupported import of default from ./_createSet.js, which that module does not export: createSet
+pkg/_baseUniq.ts:9:1: unsupported module-level let/var: var LARGE_ARRAY_SIZE = 200;
+pkg/_baseUniq.ts:21:3: unsupported var declaration: var index = -1, ...
+pkg/_baseUniq.ts:33:5: unsupported var declaration: var set = iteratee ? null : createSet(array);
+pkg/_baseUniq.ts:33:33: unsupported global createSet: createSet
+pkg/_baseUniq.ts:39:12: unsupported new SetCache: new SetCache
+pkg/_baseUniq.ts:44:3: unsupported labelled statement: outer: ...
+pkg/_baseUniq.ts:45:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_baseUniq.ts:46:5: unsupported var declaration: var value = array[index], ...
+pkg/_baseUniq.ts:51:7: unsupported var declaration: var seenIndex = seen.length;
+pkg/_baseUniq.ts:52:14: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: seenIndex--
+pkg/_baseUniq.ts:54:11: unsupported labelled continue: continue outer;
+pkg/_castPath.ts:1:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_castPath.ts:3:8: unsupported import of default from ./_stringToPath.js, which that module does not export: stringToPath
+pkg/_castPath.ts:15:7: unsupported global isArray: isArray
+pkg/_castPath.ts:18:43: unsupported global stringToPath: stringToPath
+pkg/_castSlice.ts:13:3: unsupported var declaration: var length = array.length;
+pkg/_cloneArrayBuffer.ts:1:8: unsupported import of default from ./_Uint8Array.js, which that module does not export: Uint8Array
+pkg/_cloneArrayBuffer.ts:11:3: unsupported var declaration: var result = new arrayBuffer.constructor(arrayBuffer.byteLength);
+pkg/_cloneArrayBuffer.ts:11:16: unsupported new arrayBuffer.constructor: new arrayBuffer.constructor(arrayBuffer.byteLength)
+pkg/_cloneArrayBuffer.ts:12:3: unsupported argument count for .set: new Uint8Array(result).set(new Uint8Array(arrayBuffer))
+pkg/_cloneBuffer.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_cloneBuffer.ts:4:1: unsupported module-level let/var: var freeExports = typeof exports == 'object' && exports && !exports.nodeType &&  ...
+pkg/_cloneBuffer.ts:7:1: unsupported module-level let/var: var freeModule = freeExports && typeof module == 'object' && module && !module.n ...
+pkg/_cloneBuffer.ts:10:1: unsupported module-level let/var: var moduleExports = freeModule && freeModule.exports === freeExports;
+pkg/_cloneBuffer.ts:13:1: unsupported module-level let/var: var Buffer = moduleExports ? root.Buffer : undefined, ...
+pkg/_cloneBuffer.ts:28:3: unsupported var declaration: var length = buffer.length, ...
+pkg/_cloneBuffer.ts:29:52: unsupported new buffer.constructor: new buffer.constructor(length)
+pkg/_cloneDataView.ts:12:3: unsupported var declaration: var buffer = isDeep ? cloneArrayBuffer(dataView.buffer) : dataView.buffer;
+pkg/_cloneDataView.ts:13:10: unsupported new dataView.constructor: new dataView.constructor(buffer, dataView.byteOffset, dataView.byteLength)
+pkg/_cloneRegExp.ts:2:1: unsupported module-level let/var: var reFlags = /\w*$/;
+pkg/_cloneRegExp.ts:12:3: unsupported var declaration: var result = new regexp.constructor(regexp.source, reFlags.exec(regexp));
+pkg/_cloneRegExp.ts:12:16: unsupported new regexp.constructor: new regexp.constructor(regexp.source, reFlags.exec(regexp))
+pkg/_cloneSymbol.ts:1:8: unsupported import of default from ./_Symbol.js, which that module does not export: Symbol
+pkg/_cloneSymbol.ts:4:1: unsupported module-level let/var: var symbolProto = Symbol ? Symbol.prototype : undefined, ...
+pkg/_cloneSymbol.ts:15:26: unsupported global Object: Object
+pkg/_cloneSymbol.ts:15:33: unsupported builtin method .call: symbolValueOf.call(symbol)
+pkg/_cloneTypedArray.ts:12:3: unsupported var declaration: var buffer = isDeep ? cloneArrayBuffer(typedArray.buffer) : typedArray.buffer;
+pkg/_cloneTypedArray.ts:13:10: unsupported new typedArray.constructor: new typedArray.constructor(buffer, typedArray.byteOffset, typedArray.length)
+pkg/_copyArray.ts:10:3: unsupported var declaration: var index = -1, ...
+pkg/_copyArray.ts:14:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_copyObject.ts:15:3: unsupported var declaration: var isNew = !object;
+pkg/_copyObject.ts:18:3: unsupported var declaration: var index = -1, ...
+pkg/_copyObject.ts:21:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_copyObject.ts:22:5: unsupported var declaration: var key = props[index];
+pkg/_copyObject.ts:24:5: unsupported var declaration: var newValue = customizer ...
+pkg/_copySymbols.ts:2:8: unsupported import of default from ./_getSymbols.js, which that module does not export: getSymbols
+pkg/_copySymbols.ts:13:29: unsupported global getSymbols: getSymbols
+pkg/_copySymbolsIn.ts:2:8: unsupported import of default from ./_getSymbolsIn.js, which that module does not export: getSymbolsIn
+pkg/_copySymbolsIn.ts:13:29: unsupported global getSymbolsIn: getSymbolsIn
+pkg/_coreJsData.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/_coreJsData.ts:4:1: unsupported module-level let/var: var coreJsData = root['__core-js_shared__'];
+pkg/_coreJsData.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default coreJsData;
+pkg/_createAggregator.ts:4:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_createAggregator.ts:15:10: unsupported function expression: function(collection, iteratee) { ...
+pkg/_createAssigner.ts:12:19: unsupported function expression: function(object, sources) { ...
+pkg/_createBaseEach.ts:12:10: unsupported function expression: function(collection, iteratee) { ...
+pkg/_createBaseFor.ts:9:10: unsupported function expression: function(object, iteratee, keysFunc) { ...
+pkg/_createCaseFirst.ts:14:10: unsupported function expression: function(string) { ...
+pkg/_createCompounder.ts:6:1: unsupported module-level let/var: var rsApos = "['\u2019]";
+pkg/_createCompounder.ts:9:1: unsupported module-level let/var: var reApos = RegExp(rsApos, 'g');
+pkg/_createCompounder.ts:19:10: unsupported function expression: function(string) { ...
+pkg/_createSet.ts:1:8: unsupported import of default from ./_Set.js, which that module does not export: Set
+pkg/_createSet.ts:6:1: unsupported module-level let/var: var INFINITY = 1 / 0;
+pkg/_createSet.ts:15:1: unsupported module-level let/var: var createSet = !(Set && (1 / setToArray(new Set([,-0]))[1]) == INFINITY) ? noop ...
+pkg/_createSet.ts:19:1: unsupported export default of anything but a class, function or const this module declares: export default createSet;
+pkg/_deburrLetter.ts:4:1: unsupported module-level let/var: var deburredLetters = { ...
+pkg/_deburrLetter.ts:69:1: unsupported module-level let/var: var deburrLetter = basePropertyOf(deburredLetters);
+pkg/_deburrLetter.ts:71:1: unsupported export default of anything but a class, function or const this module declares: export default deburrLetter;
+pkg/_defineProperty.ts:3:1: unsupported module-level let/var: var defineProperty = (function() { ...
+pkg/_defineProperty.ts:11:1: unsupported export default of anything but a class, function or const this module declares: export default defineProperty;
+pkg/_equalArrays.ts:6:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1, ...
+pkg/_equalArrays.ts:23:3: unsupported var declaration: var isPartial = bitmask & COMPARE_PARTIAL_FLAG, ...
+pkg/_equalArrays.ts:27:7: unsupported loose equality other than == null: arrLength != othLength
+pkg/_equalArrays.ts:31:3: unsupported var declaration: var arrStacked = stack.get(array);
+pkg/_equalArrays.ts:32:3: unsupported var declaration: var othStacked = stack.get(other);
+pkg/_equalArrays.ts:34:12: unsupported loose equality other than == null: arrStacked == other
+pkg/_equalArrays.ts:34:35: unsupported loose equality other than == null: othStacked == array
+pkg/_equalArrays.ts:36:3: unsupported var declaration: var index = -1, ...
+pkg/_equalArrays.ts:38:51: unsupported new SetCache: new SetCache
+pkg/_equalArrays.ts:44:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_equalArrays.ts:45:5: unsupported var declaration: var arrValue = array[index], ...
+pkg/_equalArrays.ts:49:7: unsupported var declaration: var compared = isPartial ...
+pkg/_equalArrays.ts:62:29: unsupported function expression: function(othValue, othIndex) { ...
+pkg/_equalArrays.ts:79:3: unsupported call of a computed callee: stack['delete']
+pkg/_equalArrays.ts:80:3: unsupported call of a computed callee: stack['delete']
+pkg/_equalByTag.ts:1:8: unsupported import of default from ./_Symbol.js, which that module does not export: Symbol
+pkg/_equalByTag.ts:2:8: unsupported import of default from ./_Uint8Array.js, which that module does not export: Uint8Array
+pkg/_equalByTag.ts:9:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1, ...
+pkg/_equalByTag.ts:13:1: unsupported module-level let/var: var boolTag = '[object Boolean]', ...
+pkg/_equalByTag.ts:23:1: unsupported module-level let/var: var arrayBufferTag = '[object ArrayBuffer]', ...
+pkg/_equalByTag.ts:27:1: unsupported module-level let/var: var symbolProto = Symbol ? Symbol.prototype : undefined, ...
+pkg/_equalByTag.ts:49:5: unsupported switch case that falls through: case dataViewTag: ...
+pkg/_equalByTag.ts:58:12: unsupported loose equality other than == null: object.byteLength != other.byteLength
+pkg/_equalByTag.ts:59:22: unsupported new Uint8Array: new Uint8Array(object)
+pkg/_equalByTag.ts:59:46: unsupported new Uint8Array: new Uint8Array(other)
+pkg/_equalByTag.ts:69:17: unsupported operator +: +object
+pkg/_equalByTag.ts:69:26: unsupported operator +: +other
+pkg/_equalByTag.ts:72:14: unsupported loose equality other than == null: object.name == other.name
+pkg/_equalByTag.ts:72:43: unsupported loose equality other than == null: object.message == other.message
+pkg/_equalByTag.ts:79:14: unsupported loose equality other than == null: object == (other + '')
+pkg/_equalByTag.ts:81:5: unsupported switch case that falls through: case mapTag: ...
+pkg/_equalByTag.ts:85:7: unsupported var declaration: var isPartial = bitmask & COMPARE_PARTIAL_FLAG;
+pkg/_equalByTag.ts:88:11: unsupported loose equality other than == null: object.size != other.size
+pkg/_equalByTag.ts:92:7: unsupported var declaration: var stacked = stack.get(object);
+pkg/_equalByTag.ts:94:16: unsupported loose equality other than == null: stacked == other
+pkg/_equalByTag.ts:96:7: unsupported compound assignment operator: bitmask |= COMPARE_UNORDERED_FLAG
+pkg/_equalByTag.ts:100:7: unsupported var declaration: var result = equalArrays(convert(object), convert(other), bitmask, customizer, e ...
+pkg/_equalByTag.ts:101:7: unsupported call of a computed callee: stack['delete']
+pkg/_equalByTag.ts:106:16: unsupported loose equality other than == null: symbolValueOf.call(object) == symbolValueOf.call(other)
+pkg/_equalObjects.ts:4:1: unsupported module-level let/var: var COMPARE_PARTIAL_FLAG = 1;
+pkg/_equalObjects.ts:7:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_equalObjects.ts:10:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_equalObjects.ts:26:3: unsupported var declaration: var isPartial = bitmask & COMPARE_PARTIAL_FLAG, ...
+pkg/_equalObjects.ts:32:7: unsupported loose equality other than == null: objLength != othLength
+pkg/_equalObjects.ts:35:3: unsupported var declaration: var index = objLength;
+pkg/_equalObjects.ts:36:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: index--
+pkg/_equalObjects.ts:37:5: unsupported var declaration: var key = objProps[index];
+pkg/_equalObjects.ts:38:38: unsupported builtin method .call: hasOwnProperty.call(other, key)
+pkg/_equalObjects.ts:43:3: unsupported var declaration: var objStacked = stack.get(object);
+pkg/_equalObjects.ts:44:3: unsupported var declaration: var othStacked = stack.get(other);
+pkg/_equalObjects.ts:46:12: unsupported loose equality other than == null: objStacked == other
+pkg/_equalObjects.ts:46:35: unsupported loose equality other than == null: othStacked == object
+pkg/_equalObjects.ts:48:3: unsupported var declaration: var result = true;
+pkg/_equalObjects.ts:52:3: unsupported var declaration: var skipCtor = isPartial;
+pkg/_equalObjects.ts:53:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_equalObjects.ts:55:5: unsupported var declaration: var objValue = object[key], ...
+pkg/_equalObjects.ts:59:7: unsupported var declaration: var compared = isPartial ...
+pkg/_equalObjects.ts:71:29: unsupported loose equality other than == null: key == 'constructor'
+pkg/_equalObjects.ts:74:5: unsupported var declaration: var objCtor = object.constructor, ...
+pkg/_equalObjects.ts:78:9: unsupported loose equality other than == null: objCtor != othCtor
+pkg/_equalObjects.ts:80:11: unsupported loose equality other than == null: typeof objCtor == 'function'
+pkg/_equalObjects.ts:80:43: unsupported instanceof anything but a compiled or Error class: objCtor instanceof objCtor
+pkg/_equalObjects.ts:81:11: unsupported loose equality other than == null: typeof othCtor == 'function'
+pkg/_equalObjects.ts:81:43: unsupported instanceof anything but a compiled or Error class: othCtor instanceof othCtor
+pkg/_equalObjects.ts:85:3: unsupported call of a computed callee: stack['delete']
+pkg/_equalObjects.ts:86:3: unsupported call of a computed callee: stack['delete']
+pkg/_freeGlobal.ts:2:1: unsupported module-level let/var: var freeGlobal = typeof global == 'object' && global && global.Object === Object ...
+pkg/_freeGlobal.ts:4:1: unsupported export default of anything but a class, function or const this module declares: export default freeGlobal;
+pkg/_getAllKeys.ts:2:8: unsupported import of default from ./_getSymbols.js, which that module does not export: getSymbols
+pkg/_getAllKeys.ts:13:39: unsupported global getSymbols: getSymbols
+pkg/_getAllKeysIn.ts:2:8: unsupported import of default from ./_getSymbolsIn.js, which that module does not export: getSymbolsIn
+pkg/_getAllKeysIn.ts:14:41: unsupported global getSymbolsIn: getSymbolsIn
+pkg/_getMapData.ts:12:3: unsupported var declaration: var data = map.__data__;
+pkg/_getMapData.ts:14:12: unsupported loose equality other than == null: typeof key == 'string'
+pkg/_getMatchData.ts:12:3: unsupported var declaration: var result = keys(object), ...
+pkg/_getMatchData.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: length--
+pkg/_getMatchData.ts:16:5: unsupported var declaration: var key = result[length], ...
+pkg/_getNative.ts:13:3: unsupported var declaration: var value = getValue(object, key);
+pkg/_getPrototype.ts:4:1: unsupported module-level let/var: var getPrototype = overArg(Object.getPrototypeOf, Object);
+pkg/_getPrototype.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default getPrototype;
+pkg/_getRawTag.ts:1:8: unsupported import of default from ./_Symbol.js, which that module does not export: Symbol
+pkg/_getRawTag.ts:4:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_getRawTag.ts:7:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_getRawTag.ts:14:1: unsupported module-level let/var: var nativeObjectToString = objectProto.toString;
+pkg/_getRawTag.ts:17:1: unsupported module-level let/var: var symToStringTag = Symbol ? Symbol.toStringTag : undefined;
+pkg/_getRawTag.ts:27:3: unsupported var declaration: var isOwn = hasOwnProperty.call(value, symToStringTag), ...
+pkg/_getRawTag.ts:27:15: unsupported builtin method .call: hasOwnProperty.call(value, symToStringTag)
+pkg/_getRawTag.ts:32:5: unsupported var declaration: var unmasked = true;
+pkg/_getRawTag.ts:35:3: unsupported var declaration: var result = nativeObjectToString.call(value);
+pkg/_getRawTag.ts:35:16: unsupported builtin method .call: nativeObjectToString.call(value)
+pkg/_getSymbols.ts:5:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_getSymbols.ts:8:1: unsupported module-level let/var: var propertyIsEnumerable = objectProto.propertyIsEnumerable;
+pkg/_getSymbols.ts:11:1: unsupported module-level let/var: var nativeGetSymbols = Object.getOwnPropertySymbols;
+pkg/_getSymbols.ts:20:1: unsupported module-level let/var: var getSymbols = !nativeGetSymbols ? stubArray : function(object) { ...
+pkg/_getSymbols.ts:30:1: unsupported export default of anything but a class, function or const this module declares: export default getSymbols;
+pkg/_getSymbolsIn.ts:2:8: unsupported import of default from ./_getPrototype.js, which that module does not export: getPrototype
+pkg/_getSymbolsIn.ts:3:8: unsupported import of default from ./_getSymbols.js, which that module does not export: getSymbols
+pkg/_getSymbolsIn.ts:7:1: unsupported module-level let/var: var nativeGetSymbols = Object.getOwnPropertySymbols;
+pkg/_getSymbolsIn.ts:16:1: unsupported module-level let/var: var getSymbolsIn = !nativeGetSymbols ? stubArray : function(object) { ...
+pkg/_getSymbolsIn.ts:25:1: unsupported export default of anything but a class, function or const this module declares: export default getSymbolsIn;
+pkg/_getTag.ts:1:8: unsupported import of default from ./_DataView.js, which that module does not export: DataView
+pkg/_getTag.ts:2:8: unsupported import of default from ./_Map.js, which that module does not export: Map
+pkg/_getTag.ts:3:8: unsupported import of default from ./_Promise.js, which that module does not export: Promise
+pkg/_getTag.ts:4:8: unsupported import of default from ./_Set.js, which that module does not export: Set
+pkg/_getTag.ts:5:8: unsupported import of default from ./_WeakMap.js, which that module does not export: WeakMap
+pkg/_getTag.ts:10:1: unsupported module-level let/var: var mapTag = '[object Map]', ...
+pkg/_getTag.ts:16:1: unsupported module-level let/var: var dataViewTag = '[object DataView]';
+pkg/_getTag.ts:19:1: unsupported module-level let/var: var dataViewCtorString = toSource(DataView), ...
+pkg/_getTag.ts:32:1: unsupported module-level let/var: var getTag = baseGetTag;
+pkg/_getTag.ts:35:1: unsupported top-level statement: if ((DataView && getTag(new DataView(new ArrayBuffer(1))) != dataViewTag) || ...
+pkg/_getTag.ts:58:1: unsupported export default of anything but a class, function or const this module declares: export default getTag;
+pkg/_hasPath.ts:2:8: unsupported import of default from ./isArguments.js, which that module does not export: isArguments
+pkg/_hasPath.ts:3:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_hasPath.ts:20:3: unsupported var declaration: var index = -1, ...
+pkg/_hasPath.ts:24:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_hasPath.ts:25:5: unsupported var declaration: var key = toKey(path[index]);
+pkg/_hasPath.ts:31:17: unsupported loose equality other than == null: ++index != length
+pkg/_hasPath.ts:36:6: unsupported global isArray: isArray
+pkg/_hasPath.ts:36:25: unsupported global isArguments: isArguments
+pkg/_hasUnicode.ts:2:1: unsupported module-level let/var: var rsAstralRange = '\\ud800-\\udfff', ...
+pkg/_hasUnicode.ts:10:1: unsupported module-level let/var: var rsZWJ = '\\u200d';
+pkg/_hasUnicode.ts:13:1: unsupported module-level let/var: var reHasUnicode = RegExp('[' + rsZWJ + rsAstralRange  + rsComboRange + rsVarRan ...
+pkg/_hasUnicodeWord.ts:2:1: unsupported module-level let/var: var reHasUnicodeWord = /[a-z][A-Z]|[A-Z]{2}[a-z]|[0-9][a-zA-Z]|[a-zA-Z][0-9]|[^a ...
+pkg/_hashClear.ts:1:8: unsupported import of default from ./_nativeCreate.js, which that module does not export: nativeCreate
+pkg/_hashClear.ts:11:3: unsupported this outside a class: this.__data__
+pkg/_hashClear.ts:11:19: unsupported global nativeCreate: nativeCreate
+pkg/_hashClear.ts:11:34: unsupported global nativeCreate: nativeCreate
+pkg/_hashClear.ts:12:3: unsupported this outside a class: this.size
+pkg/_hashDelete.ts:12:3: unsupported var declaration: var result = this.has(key) && delete this.__data__[key];
+pkg/_hashDelete.ts:12:16: unsupported this.has() for a method the class does not declare: this.has(key)
+pkg/_hashDelete.ts:12:40: unsupported this outside a class: this.__data__
+pkg/_hashDelete.ts:13:3: unsupported this outside a class: this.size
+pkg/_hashGet.ts:1:8: unsupported import of default from ./_nativeCreate.js, which that module does not export: nativeCreate
+pkg/_hashGet.ts:4:1: unsupported module-level let/var: var HASH_UNDEFINED = '__lodash_hash_undefined__';
+pkg/_hashGet.ts:7:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_hashGet.ts:10:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_hashGet.ts:22:3: unsupported var declaration: var data = this.__data__;
+pkg/_hashGet.ts:22:14: unsupported this outside a class: this.__data__
+pkg/_hashGet.ts:23:7: unsupported global nativeCreate: nativeCreate
+pkg/_hashGet.ts:24:5: unsupported var declaration: var result = data[key];
+pkg/_hashGet.ts:27:10: unsupported builtin method .call: hasOwnProperty.call(data, key)
+pkg/_hashHas.ts:1:8: unsupported import of default from ./_nativeCreate.js, which that module does not export: nativeCreate
+pkg/_hashHas.ts:4:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_hashHas.ts:7:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_hashHas.ts:19:3: unsupported var declaration: var data = this.__data__;
+pkg/_hashHas.ts:19:14: unsupported this outside a class: this.__data__
+pkg/_hashHas.ts:20:10: unsupported global nativeCreate: nativeCreate
+pkg/_hashHas.ts:20:53: unsupported builtin method .call: hasOwnProperty.call(data, key)
+pkg/_hashSet.ts:1:8: unsupported import of default from ./_nativeCreate.js, which that module does not export: nativeCreate
+pkg/_hashSet.ts:4:1: unsupported module-level let/var: var HASH_UNDEFINED = '__lodash_hash_undefined__';
+pkg/_hashSet.ts:17:3: unsupported var declaration: var data = this.__data__;
+pkg/_hashSet.ts:17:14: unsupported this outside a class: this.__data__
+pkg/_hashSet.ts:18:3: unsupported this outside a class: this.size
+pkg/_hashSet.ts:18:16: unsupported this.has() for a method the class does not declare: this.has(key)
+pkg/_hashSet.ts:19:16: unsupported global nativeCreate: nativeCreate
+pkg/_hashSet.ts:20:10: unsupported this outside a class: this
+pkg/_initCloneArray.ts:2:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_initCloneArray.ts:5:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/_initCloneArray.ts:15:3: unsupported var declaration: var length = array.length, ...
+pkg/_initCloneArray.ts:16:16: unsupported new array.constructor: new array.constructor(length)
+pkg/_initCloneArray.ts:19:17: unsupported loose equality other than == null: typeof array[0] == 'string'
+pkg/_initCloneArray.ts:19:48: unsupported builtin method .call: hasOwnProperty.call(array, 'index')
+pkg/_initCloneByTag.ts:8:1: unsupported module-level let/var: var boolTag = '[object Boolean]', ...
+pkg/_initCloneByTag.ts:17:1: unsupported module-level let/var: var arrayBufferTag = '[object ArrayBuffer]', ...
+pkg/_initCloneByTag.ts:42:3: unsupported var declaration: var Ctor = object.constructor;
+pkg/_initCloneByTag.ts:49:14: unsupported new Ctor: new Ctor(+object)
+pkg/_initCloneByTag.ts:60:14: unsupported new Ctor: new Ctor
+pkg/_initCloneByTag.ts:64:14: unsupported new Ctor: new Ctor(object)
+pkg/_initCloneByTag.ts:70:14: unsupported new Ctor: new Ctor
+pkg/_initCloneObject.ts:1:8: unsupported import of default from ./_baseCreate.js, which that module does not export: baseCreate
+pkg/_initCloneObject.ts:2:8: unsupported import of default from ./_getPrototype.js, which that module does not export: getPrototype
+pkg/_initCloneObject.ts:13:11: unsupported loose equality other than == null: typeof object.constructor == 'function'
+pkg/_initCloneObject.ts:14:7: unsupported global baseCreate: baseCreate
+pkg/_initCloneObject.ts:14:18: unsupported global getPrototype: getPrototype
+pkg/_isIndex.ts:2:1: unsupported module-level let/var: var MAX_SAFE_INTEGER = 9007199254740991;
+pkg/_isIndex.ts:5:1: unsupported module-level let/var: var reIsUint = /^(?:0|[1-9]\d*)$/;
+pkg/_isIndex.ts:16:3: unsupported var declaration: var type = typeof value;
+pkg/_isIndex.ts:20:6: unsupported loose equality other than == null: type == 'number'
+pkg/_isIndex.ts:21:8: unsupported loose equality other than == null: type != 'symbol'
+pkg/_isIndex.ts:22:24: unsupported loose equality other than == null: value % 1 == 0
+pkg/_isIterateeCall.ts:20:3: unsupported var declaration: var type = typeof index;
+pkg/_isIterateeCall.ts:21:7: unsupported loose equality other than == null: type == 'number'
+pkg/_isIterateeCall.ts:23:12: unsupported loose equality other than == null: type == 'string'
+pkg/_isKey.ts:1:8: unsupported import of default from ./isArray.js, which that module does not export: isArray
+pkg/_isKey.ts:5:1: unsupported module-level let/var: var reIsDeepProp = /\.|\[(?:[^[\]]*|(["'])(?:(?!\1)[^\\]|\\.)*?\1)\]/, ...
+pkg/_isKey.ts:17:7: unsupported global isArray: isArray
+pkg/_isKey.ts:20:3: unsupported var declaration: var type = typeof value;
+pkg/_isKey.ts:21:7: unsupported loose equality other than == null: type == 'number'
+pkg/_isKey.ts:21:27: unsupported loose equality other than == null: type == 'symbol'
+pkg/_isKey.ts:21:47: unsupported loose equality other than == null: type == 'boolean'
+pkg/_isKey.ts:26:33: unsupported global Object: Object
+pkg/_isKeyable.ts:9:3: unsupported var declaration: var type = typeof value;
+pkg/_isKeyable.ts:10:11: unsupported loose equality other than == null: type == 'string'
+pkg/_isKeyable.ts:10:31: unsupported loose equality other than == null: type == 'number'
+pkg/_isKeyable.ts:10:51: unsupported loose equality other than == null: type == 'symbol'
+pkg/_isKeyable.ts:10:71: unsupported loose equality other than == null: type == 'boolean'
+pkg/_isMasked.ts:1:8: unsupported import of default from ./_coreJsData.js, which that module does not export: coreJsData
+pkg/_isMasked.ts:4:1: unsupported module-level let/var: var maskSrcKey = (function() { ...
+pkg/_isPrototype.ts:2:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_isPrototype.ts:12:3: unsupported var declaration: var Ctor = value && value.constructor, ...
+pkg/_isPrototype.ts:13:16: unsupported loose equality other than == null: typeof Ctor == 'function'
+pkg/_listCacheClear.ts:9:3: unsupported this outside a class: this.__data__
+pkg/_listCacheClear.ts:10:3: unsupported this outside a class: this.size
+pkg/_listCacheDelete.ts:4:1: unsupported module-level let/var: var arrayProto = Array.prototype;
+pkg/_listCacheDelete.ts:7:1: unsupported module-level let/var: var splice = arrayProto.splice;
+pkg/_listCacheDelete.ts:19:3: unsupported var declaration: var data = this.__data__, ...
+pkg/_listCacheDelete.ts:19:14: unsupported this outside a class: this.__data__
+pkg/_listCacheDelete.ts:25:3: unsupported var declaration: var lastIndex = data.length - 1;
+pkg/_listCacheDelete.ts:26:7: unsupported loose equality other than == null: index == lastIndex
+pkg/_listCacheDelete.ts:29:5: unsupported builtin method .call: splice.call(data, index, 1)
+pkg/_listCacheDelete.ts:31:5: unsupported this outside a class: this
+pkg/_listCacheGet.ts:13:3: unsupported var declaration: var data = this.__data__, ...
+pkg/_listCacheGet.ts:13:14: unsupported this outside a class: this.__data__
+pkg/_listCacheHas.ts:13:23: unsupported this outside a class: this.__data__
+pkg/_listCacheSet.ts:14:3: unsupported var declaration: var data = this.__data__, ...
+pkg/_listCacheSet.ts:14:14: unsupported this outside a class: this.__data__
+pkg/_listCacheSet.ts:18:7: unsupported this outside a class: this
+pkg/_listCacheSet.ts:23:10: unsupported this outside a class: this
+pkg/_mapCacheClear.ts:3:8: unsupported import of default from ./_Map.js, which that module does not export: Map
+pkg/_mapCacheClear.ts:13:3: unsupported this outside a class: this.size
+pkg/_mapCacheClear.ts:14:3: unsupported this outside a class: this.__data__
+pkg/_mapCacheClear.ts:15:13: unsupported new Hash: new Hash
+pkg/_mapCacheClear.ts:16:12: unsupported new (Map || ListCache): new (Map || ListCache)
+pkg/_mapCacheClear.ts:17:15: unsupported new Hash: new Hash
+pkg/_mapCacheDelete.ts:13:3: unsupported var declaration: var result = getMapData(this, key)['delete'](key);
+pkg/_mapCacheDelete.ts:13:16: unsupported call of a computed callee: getMapData(this, key)['delete']
+pkg/_mapCacheDelete.ts:14:3: unsupported this outside a class: this.size
+pkg/_mapCacheGet.ts:13:21: unsupported this outside a class: this
+pkg/_mapCacheHas.ts:13:21: unsupported this outside a class: this
+pkg/_mapCacheSet.ts:14:3: unsupported var declaration: var data = getMapData(this, key), ...
+pkg/_mapCacheSet.ts:14:25: unsupported this outside a class: this
+pkg/_mapCacheSet.ts:18:3: unsupported this outside a class: this.size
+pkg/_mapCacheSet.ts:18:16: unsupported loose equality other than == null: data.size == size
+pkg/_mapCacheSet.ts:19:10: unsupported this outside a class: this
+pkg/_mapToArray.ts:9:3: unsupported var declaration: var index = -1, ...
+pkg/_mapToArray.ts:12:15: unsupported callback that is not an inline arrow function: function(value, key) { ...
+pkg/_matchesStrictComparable.ts:11:10: unsupported function expression: function(object) { ...
+pkg/_memoizeCapped.ts:4:1: unsupported module-level let/var: var MAX_MEMOIZE_SIZE = 500;
+pkg/_memoizeCapped.ts:15:3: unsupported var declaration: var result = memoize(func, function(key) { ...
+pkg/_memoizeCapped.ts:15:30: unsupported function expression: function(key) { ...
+pkg/_memoizeCapped.ts:22:3: unsupported var declaration: var cache = result.cache;
+pkg/_nativeCreate.ts:4:1: unsupported module-level let/var: var nativeCreate = getNative(Object, 'create');
+pkg/_nativeCreate.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default nativeCreate;
+pkg/_nativeKeys.ts:4:1: unsupported module-level let/var: var nativeKeys = overArg(Object.keys, Object);
+pkg/_nativeKeys.ts:6:1: unsupported export default of anything but a class, function or const this module declares: export default nativeKeys;
+pkg/_nativeKeysIn.ts:11:3: unsupported var declaration: var result = [];
+pkg/_nativeKeysIn.ts:13:5: unsupported for-in: for (var key in Object(object)) { ...
+pkg/_nodeUtil.ts:1:8: unsupported import of default from ./_freeGlobal.js, which that module does not export: freeGlobal
+pkg/_nodeUtil.ts:4:1: unsupported module-level let/var: var freeExports = typeof exports == 'object' && exports && !exports.nodeType &&  ...
+pkg/_nodeUtil.ts:7:1: unsupported module-level let/var: var freeModule = freeExports && typeof module == 'object' && module && !module.n ...
+pkg/_nodeUtil.ts:10:1: unsupported module-level let/var: var moduleExports = freeModule && freeModule.exports === freeExports;
+pkg/_nodeUtil.ts:13:1: unsupported module-level let/var: var freeProcess = moduleExports && freeGlobal.process;
+pkg/_nodeUtil.ts:16:1: unsupported module-level let/var: var nodeUtil = (function() { ...
+pkg/_nodeUtil.ts:30:1: unsupported export default of anything but a class, function or const this module declares: export default nodeUtil;
+pkg/_objectToString.ts:2:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/_objectToString.ts:9:1: unsupported module-level let/var: var nativeObjectToString = objectProto.toString;
+pkg/_objectToString.ts:19:10: unsupported builtin method .call: nativeObjectToString.call(value)
+pkg/_overArg.ts:10:10: unsupported function expression: function(arg) { ...
+pkg/_overRest.ts:4:1: unsupported module-level let/var: var nativeMax = Math.max;
+pkg/_overRest.ts:17:10: unsupported function expression: function() { ...
+pkg/_root.ts:1:8: unsupported import of default from ./_freeGlobal.js, which that module does not export: freeGlobal
+pkg/_root.ts:4:1: unsupported module-level let/var: var freeSelf = typeof self == 'object' && self && self.Object === Object && self ...
+pkg/_root.ts:7:1: unsupported module-level let/var: var root = freeGlobal || freeSelf || Function('return this')();
+pkg/_root.ts:9:1: unsupported export default of anything but a class, function or const this module declares: export default root;
+pkg/_safeGet.ts:14:7: unsupported loose equality other than == null: key == '__proto__'
+pkg/_setCacheAdd.ts:2:1: unsupported module-level let/var: var HASH_UNDEFINED = '__lodash_hash_undefined__';
+pkg/_setCacheAdd.ts:15:3: unsupported this outside a class: this.__data__
+pkg/_setCacheAdd.ts:16:10: unsupported this outside a class: this
+pkg/_setCacheHas.ts:11:10: unsupported this outside a class: this.__data__
+pkg/_setToArray.ts:9:3: unsupported var declaration: var index = -1, ...
+pkg/_setToArray.ts:12:15: unsupported callback that is not an inline arrow function: function(value) { ...
+pkg/_setToString.ts:1:8: unsupported import of default from ./_baseSetToString.js, which that module does not export: baseSetToString
+pkg/_setToString.ts:12:1: unsupported module-level let/var: var setToString = shortOut(baseSetToString);
+pkg/_setToString.ts:14:1: unsupported export default of anything but a class, function or const this module declares: export default setToString;
+pkg/_shortOut.ts:2:1: unsupported module-level let/var: var HOT_COUNT = 800, ...
+pkg/_shortOut.ts:6:1: unsupported module-level let/var: var nativeNow = Date.now;
+pkg/_shortOut.ts:18:3: unsupported var declaration: var count = 0, ...
+pkg/_shortOut.ts:21:10: unsupported function expression: function() { ...
+pkg/_stackClear.ts:11:3: unsupported this outside a class: this.__data__
+pkg/_stackClear.ts:11:19: unsupported new ListCache: new ListCache
+pkg/_stackClear.ts:12:3: unsupported this outside a class: this.size
+pkg/_stackDelete.ts:11:3: unsupported var declaration: var data = this.__data__, ...
+pkg/_stackDelete.ts:11:14: unsupported this outside a class: this.__data__
+pkg/_stackDelete.ts:12:16: unsupported call of a computed callee: data['delete']
+pkg/_stackDelete.ts:14:3: unsupported this outside a class: this.size
+pkg/_stackGet.ts:11:10: unsupported this outside a class: this.__data__
+pkg/_stackHas.ts:11:10: unsupported this outside a class: this.__data__
+pkg/_stackSet.ts:2:8: unsupported import of default from ./_Map.js, which that module does not export: Map
+pkg/_stackSet.ts:6:1: unsupported module-level let/var: var LARGE_ARRAY_SIZE = 200;
+pkg/_stackSet.ts:19:3: unsupported var declaration: var data = this.__data__;
+pkg/_stackSet.ts:19:14: unsupported this outside a class: this.__data__
+pkg/_stackSet.ts:20:7: unsupported instanceof anything but a compiled or Error class: data instanceof ListCache
+pkg/_stackSet.ts:21:5: unsupported var declaration: var pairs = data.__data__;
+pkg/_stackSet.ts:22:10: unsupported global Map: Map
+pkg/_stackSet.ts:24:7: unsupported this outside a class: this.size
+pkg/_stackSet.ts:25:14: unsupported this outside a class: this
+pkg/_stackSet.ts:27:12: unsupported chained assignment to anything but a local: this.__data__ = new MapCache(pairs)
+pkg/_stackSet.ts:30:3: unsupported this outside a class: this.size
+pkg/_stackSet.ts:31:10: unsupported this outside a class: this
+pkg/_strictIndexOf.ts:12:3: unsupported var declaration: var index = fromIndex - 1, ...
+pkg/_strictIndexOf.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++index
+pkg/_stringToPath.ts:4:1: unsupported module-level let/var: var rePropName = /[^.[\]]+|\[(?:(-?\d+(?:\.\d+)?)|(["'])((?:(?!\2)[^\\]|\\.)*?)\ ...
+pkg/_stringToPath.ts:7:1: unsupported module-level let/var: var reEscapeChar = /\\(\\)?/g;
+pkg/_stringToPath.ts:16:1: unsupported module-level let/var: var stringToPath = memoizeCapped(function(string) { ...
+pkg/_stringToPath.ts:27:1: unsupported export default of anything but a class, function or const this module declares: export default stringToPath;
+pkg/_toKey.ts:4:1: unsupported module-level let/var: var INFINITY = 1 / 0;
+pkg/_toKey.ts:14:7: unsupported loose equality other than == null: typeof value == 'string'
+pkg/_toKey.ts:17:3: unsupported var declaration: var result = (value + '');
+pkg/_toKey.ts:18:11: unsupported loose equality other than == null: result == '0'
+pkg/_toKey.ts:18:28: unsupported loose equality other than == null: (1 / value) == -INFINITY
+pkg/_toSource.ts:2:1: unsupported module-level let/var: var funcProto = Function.prototype;
+pkg/_toSource.ts:5:1: unsupported module-level let/var: var funcToString = funcProto.toString;
+pkg/_toSource.ts:17:14: unsupported builtin method .call: funcToString.call(func)
+pkg/_trimmedEndIndex.ts:2:1: unsupported module-level let/var: var reWhitespace = /\s/;
+pkg/_trimmedEndIndex.ts:13:3: unsupported var declaration: var index = string.length;
+pkg/_trimmedEndIndex.ts:15:10: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: index--
+pkg/_trimmedEndIndex.ts:15:39: unsupported builtin method .charAt: string.charAt(index)
+pkg/_unicodeToArray.ts:2:1: unsupported module-level let/var: var rsAstralRange = '\\ud800-\\udfff', ...
+pkg/_unicodeToArray.ts:10:1: unsupported module-level let/var: var rsAstral = '[' + rsAstralRange + ']', ...
+pkg/_unicodeToArray.ts:20:1: unsupported module-level let/var: var reOptMod = rsModifier + '?', ...
+pkg/_unicodeToArray.ts:27:1: unsupported module-level let/var: var reUnicode = RegExp(rsFitz + '(?=' + rsFitz + ')|' + rsSymbol + rsSeq, 'g');
+pkg/_unicodeWords.ts:2:1: unsupported module-level let/var: var rsAstralRange = '\\ud800-\\udfff', ...
+pkg/_unicodeWords.ts:18:1: unsupported module-level let/var: var rsApos = "['\u2019]", ...
+pkg/_unicodeWords.ts:34:1: unsupported module-level let/var: var rsMiscLower = '(?:' + rsLower + '|' + rsMisc + ')', ...
+pkg/_unicodeWords.ts:47:1: unsupported module-level let/var: var reUnicodeWord = RegExp([ ...
+pkg/camelCase.ts:24:1: unsupported module-level let/var: var camelCase = createCompounder(function(result, word, index) { ...
+pkg/camelCase.ts:29:1: unsupported export default of anything but a class, function or const this module declares: export default camelCase;
+pkg/capitalize.ts:2:8: unsupported import of default from ./upperFirst.js, which that module does not export: upperFirst
+pkg/capitalize.ts:20:10: unsupported global upperFirst: upperFirst
+pkg/chunk.ts:6:1: unsupported module-level let/var: var nativeCeil = Math.ceil, ...
+pkg/chunk.ts:36:3: unsupported var declaration: var length = array == null ? 0 : array.length;
+pkg/chunk.ts:40:3: unsupported var declaration: var index = 0, ...
+pkg/cloneDeep.ts:4:1: unsupported module-level let/var: var CLONE_DEEP_FLAG = 1, ...
+pkg/constant.ts:21:10: unsupported function expression: function() { ...
+pkg/debounce.ts:2:8: unsupported import of default from ./now.js, which that module does not export: now
+pkg/debounce.ts:6:1: unsupported module-level let/var: var FUNC_ERROR_TEXT = 'Expected a function';
+pkg/debounce.ts:9:1: unsupported module-level let/var: var nativeMax = Math.max, ...
+pkg/debounce.ts:67:3: unsupported var declaration: var lastArgs, ...
+pkg/debounce.ts:78:7: unsupported loose equality other than == null: typeof func != 'function'
+pkg/debounce.ts:89:3: unsupported nested function declaration: function invokeFunc(time) { ...
+pkg/debounce.ts:99:3: unsupported nested function declaration: function leadingEdge(time) { ...
+pkg/debounce.ts:108:3: unsupported nested function declaration: function remainingWait(time) { ...
+pkg/debounce.ts:118:3: unsupported nested function declaration: function shouldInvoke(time) { ...
+pkg/debounce.ts:129:3: unsupported nested function declaration: function timerExpired() { ...
+pkg/debounce.ts:138:3: unsupported nested function declaration: function trailingEdge(time) { ...
+pkg/debounce.ts:150:3: unsupported nested function declaration: function cancel() { ...
+pkg/debounce.ts:158:3: unsupported nested function declaration: function flush() { ...
+pkg/debounce.ts:162:3: unsupported nested function declaration: function debounced() { ...
+pkg/debounce.ts:186:3: unsupported global debounced: debounced
+pkg/debounce.ts:186:22: unsupported global cancel: cancel
+pkg/debounce.ts:187:3: unsupported global debounced: debounced
+pkg/debounce.ts:187:21: unsupported global flush: flush
+pkg/debounce.ts:188:10: unsupported global debounced: debounced
+pkg/deburr.ts:1:8: unsupported import of default from ./_deburrLetter.js, which that module does not export: deburrLetter
+pkg/deburr.ts:5:1: unsupported module-level let/var: var reLatin = /[\xc0-\xd6\xd8-\xf6\xf8-\xff\u0100-\u017f]/g;
+pkg/deburr.ts:8:1: unsupported module-level let/var: var rsComboMarksRange = '\\u0300-\\u036f', ...
+pkg/deburr.ts:14:1: unsupported module-level let/var: var rsCombo = '[' + rsComboRange + ']';
+pkg/deburr.ts:20:1: unsupported module-level let/var: var reComboMark = RegExp(rsCombo, 'g');
+pkg/deburr.ts:42:44: unsupported global deburrLetter: deburrLetter
+pkg/get.ts:29:3: unsupported var declaration: var result = object == null ? undefined : baseGet(object, path);
+pkg/groupBy.ts:5:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/groupBy.ts:8:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/groupBy.ts:33:1: unsupported module-level let/var: var groupBy = createAggregator(function(result, value, key) { ...
+pkg/groupBy.ts:41:1: unsupported export default of anything but a class, function or const this module declares: export default groupBy;
+pkg/isArguments.ts:5:1: unsupported module-level let/var: var objectProto = Object.prototype;
+pkg/isArguments.ts:8:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/isArguments.ts:11:1: unsupported module-level let/var: var propertyIsEnumerable = objectProto.propertyIsEnumerable;
+pkg/isArguments.ts:31:1: unsupported module-level let/var: var isArguments = baseIsArguments(function() { return arguments; }()) ? baseIsAr ...
+pkg/isArguments.ts:36:1: unsupported export default of anything but a class, function or const this module declares: export default isArguments;
+pkg/isArray.ts:24:1: unsupported module-level let/var: var isArray = Array.isArray;
+pkg/isArray.ts:26:1: unsupported export default of anything but a class, function or const this module declares: export default isArray;
+pkg/isBuffer.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/isBuffer.ts:5:1: unsupported module-level let/var: var freeExports = typeof exports == 'object' && exports && !exports.nodeType &&  ...
+pkg/isBuffer.ts:8:1: unsupported module-level let/var: var freeModule = freeExports && typeof module == 'object' && module && !module.n ...
+pkg/isBuffer.ts:11:1: unsupported module-level let/var: var moduleExports = freeModule && freeModule.exports === freeExports;
+pkg/isBuffer.ts:14:1: unsupported module-level let/var: var Buffer = moduleExports ? root.Buffer : undefined;
+pkg/isBuffer.ts:17:1: unsupported module-level let/var: var nativeIsBuffer = Buffer ? Buffer.isBuffer : undefined;
+pkg/isBuffer.ts:36:1: unsupported module-level let/var: var isBuffer = nativeIsBuffer || stubFalse;
+pkg/isBuffer.ts:38:1: unsupported export default of anything but a class, function or const this module declares: export default isBuffer;
+pkg/isFunction.ts:5:1: unsupported module-level let/var: var asyncTag = '[object AsyncFunction]', ...
+pkg/isFunction.ts:33:3: unsupported var declaration: var tag = baseGetTag(value);
+pkg/isFunction.ts:34:10: unsupported loose equality other than == null: tag == funcTag
+pkg/isFunction.ts:34:28: unsupported loose equality other than == null: tag == genTag
+pkg/isFunction.ts:34:45: unsupported loose equality other than == null: tag == asyncTag
+pkg/isFunction.ts:34:64: unsupported loose equality other than == null: tag == proxyTag
+pkg/isLength.ts:2:1: unsupported module-level let/var: var MAX_SAFE_INTEGER = 9007199254740991;
+pkg/isLength.ts:31:10: unsupported loose equality other than == null: typeof value == 'number'
+pkg/isLength.ts:32:19: unsupported loose equality other than == null: value % 1 == 0
+pkg/isMap.ts:3:8: unsupported import of default from ./_nodeUtil.js, which that module does not export: nodeUtil
+pkg/isMap.ts:6:1: unsupported module-level let/var: var nodeIsMap = nodeUtil && nodeUtil.isMap;
+pkg/isMap.ts:25:1: unsupported module-level let/var: var isMap = nodeIsMap ? baseUnary(nodeIsMap) : baseIsMap;
+pkg/isMap.ts:27:1: unsupported export default of anything but a class, function or const this module declares: export default isMap;
+pkg/isObject.ts:27:3: unsupported var declaration: var type = typeof value;
+pkg/isObject.ts:28:28: unsupported loose equality other than == null: type == 'object'
+pkg/isObject.ts:28:48: unsupported loose equality other than == null: type == 'function'
+pkg/isObjectLike.ts:26:27: unsupported loose equality other than == null: typeof value == 'object'
+pkg/isPlainObject.ts:2:8: unsupported import of default from ./_getPrototype.js, which that module does not export: getPrototype
+pkg/isPlainObject.ts:6:1: unsupported module-level let/var: var objectTag = '[object Object]';
+pkg/isPlainObject.ts:9:1: unsupported module-level let/var: var funcProto = Function.prototype, ...
+pkg/isPlainObject.ts:13:1: unsupported module-level let/var: var funcToString = funcProto.toString;
+pkg/isPlainObject.ts:16:1: unsupported module-level let/var: var hasOwnProperty = objectProto.hasOwnProperty;
+pkg/isPlainObject.ts:19:1: unsupported module-level let/var: var objectCtorString = funcToString.call(Object);
+pkg/isPlainObject.ts:50:31: unsupported loose equality other than == null: baseGetTag(value) != objectTag
+pkg/isPlainObject.ts:53:3: unsupported var declaration: var proto = getPrototype(value);
+pkg/isPlainObject.ts:53:15: unsupported global getPrototype: getPrototype
+pkg/isPlainObject.ts:57:3: unsupported var declaration: var Ctor = hasOwnProperty.call(proto, 'constructor') && proto.constructor;
+pkg/isPlainObject.ts:57:14: unsupported builtin method .call: hasOwnProperty.call(proto, 'constructor')
+pkg/isPlainObject.ts:58:10: unsupported loose equality other than == null: typeof Ctor == 'function'
+pkg/isPlainObject.ts:58:39: unsupported instanceof anything but a compiled or Error class: Ctor instanceof Ctor
+pkg/isPlainObject.ts:59:5: unsupported loose equality other than == null: funcToString.call(Ctor) == objectCtorString
+pkg/isSet.ts:3:8: unsupported import of default from ./_nodeUtil.js, which that module does not export: nodeUtil
+pkg/isSet.ts:6:1: unsupported module-level let/var: var nodeIsSet = nodeUtil && nodeUtil.isSet;
+pkg/isSet.ts:25:1: unsupported module-level let/var: var isSet = nodeIsSet ? baseUnary(nodeIsSet) : baseIsSet;
+pkg/isSet.ts:27:1: unsupported export default of anything but a class, function or const this module declares: export default isSet;
+pkg/isSymbol.ts:5:1: unsupported module-level let/var: var symbolTag = '[object Symbol]';
+pkg/isSymbol.ts:25:10: unsupported loose equality other than == null: typeof value == 'symbol'
+pkg/isSymbol.ts:26:29: unsupported loose equality other than == null: baseGetTag(value) == symbolTag
+pkg/isTypedArray.ts:3:8: unsupported import of default from ./_nodeUtil.js, which that module does not export: nodeUtil
+pkg/isTypedArray.ts:6:1: unsupported module-level let/var: var nodeIsTypedArray = nodeUtil && nodeUtil.isTypedArray;
+pkg/isTypedArray.ts:25:1: unsupported module-level let/var: var isTypedArray = nodeIsTypedArray ? baseUnary(nodeIsTypedArray) : baseIsTypedA ...
+pkg/isTypedArray.ts:27:1: unsupported export default of anything but a class, function or const this module declares: export default isTypedArray;
+pkg/memoize.ts:4:1: unsupported module-level let/var: var FUNC_ERROR_TEXT = 'Expected a function';
+pkg/memoize.ts:51:7: unsupported loose equality other than == null: typeof func != 'function'
+pkg/memoize.ts:51:57: unsupported loose equality other than == null: typeof resolver != 'function'
+pkg/memoize.ts:54:3: unsupported var declaration: var memoized = function() { ...
+pkg/memoize.ts:54:18: unsupported function expression: function() { ...
+pkg/memoize.ts:66:20: unsupported new (memoize.Cache || MapCache): new (memoize.Cache || MapCache)
+pkg/memoize.ts:71:1: unsupported top-level statement: memoize.Cache = MapCache;
+pkg/merge.ts:35:1: unsupported module-level let/var: var merge = createAssigner(function(object, source, srcIndex) { ...
+pkg/merge.ts:39:1: unsupported export default of anything but a class, function or const this module declares: export default merge;
+pkg/now.ts:1:8: unsupported import of default from ./_root.js, which that module does not export: root
+pkg/now.ts:19:1: unsupported module-level let/var: var now = function() { ...
+pkg/now.ts:23:1: unsupported export default of anything but a class, function or const this module declares: export default now;
+pkg/toFinite.ts:4:1: unsupported module-level let/var: var INFINITY = 1 / 0, ...
+pkg/toFinite.ts:36:5: unsupported var declaration: var sign = (value < 0 ? -1 : 1);
+pkg/toInteger.ts:30:3: unsupported var declaration: var result = toFinite(value), ...
+pkg/toNumber.ts:6:1: unsupported module-level let/var: var NAN = 0 / 0;
+pkg/toNumber.ts:9:1: unsupported module-level let/var: var reIsBadHex = /^[-+]0x[0-9a-f]+$/i;
+pkg/toNumber.ts:12:1: unsupported module-level let/var: var reIsBinary = /^0b[01]+$/i;
+pkg/toNumber.ts:15:1: unsupported module-level let/var: var reIsOctal = /^0o[0-7]+$/i;
+pkg/toNumber.ts:18:1: unsupported module-level let/var: var freeParseInt = parseInt;
+pkg/toNumber.ts:44:7: unsupported loose equality other than == null: typeof value == 'number'
+pkg/toNumber.ts:51:5: unsupported var declaration: var other = typeof value.valueOf == 'function' ? value.valueOf() : value;
+pkg/toNumber.ts:51:17: unsupported loose equality other than == null: typeof value.valueOf == 'function'
+pkg/toNumber.ts:51:54: unsupported builtin method .valueOf: value.valueOf()
+pkg/toNumber.ts:54:7: unsupported loose equality other than == null: typeof value != 'string'
+pkg/toNumber.ts:55:34: unsupported operator +: +value
+pkg/toNumber.ts:58:3: unsupported var declaration: var isBinary = reIsBinary.test(value);
+pkg/toNumber.ts:61:39: unsupported operator +: +value
+pkg/upperFirst.ts:20:1: unsupported module-level let/var: var upperFirst = createCaseFirst('toUpperCase');
+pkg/upperFirst.ts:22:1: unsupported export default of anything but a class, function or const this module declares: export default upperFirst;

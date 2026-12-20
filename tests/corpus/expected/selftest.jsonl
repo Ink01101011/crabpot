@@ -1,0 +1,27 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "sum-basic", "tz": "UTC", "node": "6"}
+{"id": "sum-empty", "tz": "UTC", "node": "0"}
+{"id": "sum-float", "tz": "UTC", "node": "0.30000000000000004"}
+{"id": "ratio-div-zero", "tz": "UTC", "node": "Infinity"}
+{"id": "ratio-neg-div-zero", "tz": "UTC", "node": "-Infinity"}
+{"id": "ratio-zero-zero", "tz": "UTC", "node": "NaN"}
+{"id": "negate-zero", "tz": "UTC", "node": "-0"}
+{"id": "negate-nan", "tz": "UTC", "node": "NaN"}
+{"id": "clamp-above", "tz": "UTC", "node": "3"}
+{"id": "clamp-negative-zero", "tz": "UTC", "node": "-0"}
+{"id": "half-odd", "tz": "UTC", "node": "2.5"}
+{"id": "half-large", "tz": "UTC", "node": "1.5e+21"}
+{"id": "checked-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"flag was set\")"}
+{"id": "checked-ok", "tz": "UTC", "node": "\"ok\""}
+{"id": "nothing-is-undefined", "tz": "UTC", "node": "undefined"}
+{"id": "empty-is-null", "tz": "UTC", "node": "null"}
+{"id": "shout-basic", "tz": "UTC", "node": "\"ABC!\""}
+{"id": "shout-empty", "tz": "UTC", "node": "\"!\""}
+{"id": "words-gap", "tz": "UTC", "node": "[\"a\",\"b\",\"\",\"c\"]"}
+{"id": "repeat-to", "tz": "UTC", "node": "\"ababab\""}
+{"id": "echo-astral", "tz": "UTC", "node": "\"\\ud83d\\ude00\""}
+{"id": "echo-lone-surrogate", "tz": "UTC", "node": "\"\\ud800x\""}
+{"id": "first-unit-astral", "tz": "UTC", "node": "55357"}
+{"id": "describe-shape", "tz": "UTC", "node": "{\"id\":3,\"tags\":[\"a\",\"b\"],\"ok\":true}"}
+{"id": "pair-sum-twice", "tz": "UTC", "node": "6"}
+{"id": "program-mixed", "tz": "UTC", "node": "[3,-0,undefined,null]"}

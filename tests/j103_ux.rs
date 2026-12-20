@@ -846,23 +846,11 @@ const PROP_CASES: [(&str, &str, Option<&str>); 13] = [
     ("fnOther", "fn_other", None),
     ("directName", "direct_name", Some(FN_NAME)),
     ("directLength", "direct_length", Some(FN_LENGTH)),
-    ("reSource", "re_source", Some(RE_SOURCE)),
-    (
-        "reFlags",
-        "re_flags",
-        Some(
-            "THROW TypeError: crabpot: reading 'flags' of a regular expression is outside the subset",
-        ),
-    ),
-    (
-        "reGlobal",
-        "re_global",
-        Some(
-            "THROW TypeError: crabpot: reading 'global' of a regular expression is outside the subset",
-        ),
-    ),
+    ("reSource", "re_source", None),
+    ("reFlags", "re_flags", None),
+    ("reGlobal", "re_global", None),
     ("reOther", "re_other", None),
-    ("reDirect", "re_direct", Some(RE_SOURCE)),
+    ("reDirect", "re_direct", None),
     ("mapSize", "map_size", None),
     ("numProp", "num_prop", None),
 ];
@@ -870,8 +858,6 @@ const FN_NAME: &str =
     "THROW TypeError: crabpot: reading 'name' of a function is outside the subset";
 const FN_LENGTH: &str =
     "THROW TypeError: crabpot: reading 'length' of a function is outside the subset";
-const RE_SOURCE: &str =
-    "THROW TypeError: crabpot: reading 'source' of a regular expression is outside the subset";
 
 const PROP_NODE: &str = r#"fnName => "foo"
 fnLength => "2"

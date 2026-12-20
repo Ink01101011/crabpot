@@ -1,0 +1,457 @@
+$ (cd work/yaml) pkg/compose/compose-collection.ts pkg/compose/compose-doc.ts pkg/compose/compose-node.ts pkg/compose/compose-scalar.ts pkg/compose/composer.ts pkg/compose/resolve-block-map.ts pkg/compose/resolve-block-scalar.ts pkg/compose/resolve-block-seq.ts pkg/compose/resolve-end.ts pkg/compose/resolve-flow-collection.ts pkg/compose/resolve-flow-scalar.ts pkg/compose/resolve-props.ts pkg/compose/util-contains-newline.ts pkg/compose/util-empty-scalar-position.ts pkg/compose/util-flow-indent-check.ts pkg/doc/Document.ts pkg/doc/NodeCreator.ts pkg/doc/anchors.ts pkg/doc/applyReviver.ts pkg/doc/directives.ts pkg/errors.ts pkg/index.ts pkg/log.ts pkg/nodes/Alias.ts pkg/nodes/Pair.ts pkg/nodes/Scalar.ts pkg/nodes/YAMLMap.ts pkg/nodes/YAMLSeq.ts pkg/nodes/YAMLSet.ts pkg/nodes/addPairToJSMap.ts pkg/nodes/identity.ts pkg/nodes/toJS.ts pkg/nodes/types.ts pkg/nodes/util-clone-map-or-set.ts pkg/options.ts pkg/parse/cst-scalar.ts pkg/parse/cst-stringify.ts pkg/parse/cst-visit.ts pkg/parse/cst.ts pkg/parse/lexer.ts pkg/parse/line-counter.ts pkg/parse/parser.ts pkg/public-api.ts pkg/schema/Schema.ts pkg/schema/common/map.ts pkg/schema/common/null.ts pkg/schema/common/seq.ts pkg/schema/common/string.ts pkg/schema/core/bool.ts pkg/schema/core/float.ts pkg/schema/core/int.ts pkg/schema/core/schema.ts pkg/schema/json-schema.ts pkg/schema/json/schema.ts pkg/schema/tags.ts pkg/schema/types.ts pkg/schema/util-primitive-key.ts pkg/schema/yaml-1.1/binary.ts pkg/schema/yaml-1.1/bool.ts pkg/schema/yaml-1.1/float.ts pkg/schema/yaml-1.1/int.ts pkg/schema/yaml-1.1/merge.ts pkg/schema/yaml-1.1/omap.ts pkg/schema/yaml-1.1/pairs.ts pkg/schema/yaml-1.1/schema.ts pkg/schema/yaml-1.1/set.ts pkg/schema/yaml-1.1/timestamp.ts pkg/stringify/foldFlowLines.ts pkg/stringify/stringify.ts pkg/stringify/stringifyComment.ts pkg/stringify/stringifyDocument.ts pkg/stringify/stringifyNumber.ts pkg/stringify/stringifyPair.ts pkg/stringify/stringifyString.ts pkg/util.ts pkg/visit.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/compose/compose-collection.ts:35:9: unsupported name collision (coll and Coll both lower to coll): Coll
+pkg/compose/compose-collection.ts:40:38: unsupported method .tagName read as a value (a method may only be called directly): Coll.tagName
+pkg/compose/compose-collection.ts:41:16: unsupported method .tagName read as a value (a method may only be called directly): Coll.tagName
+pkg/compose/compose-collection.ts:97:18: unsupported method .tagName read as a value (a method may only be called directly): YAMLMap.tagName
+pkg/compose/compose-collection.ts:98:18: unsupported method .tagName read as a value (a method may only be called directly): YAMLSeq.tagName
+pkg/compose/compose-collection.ts:135:5: unsupported method .resolve read as a value (a method may only be called directly): tag.resolve
+pkg/compose/compose-collection.ts:135:5: unsupported method .resolve read as a value (a method may only be called directly): tag.resolve?.( ...
+pkg/compose/compose-node.ts:62:33: unsupported builtin method .substring: anchor.source.substring(1)
+pkg/compose/compose-node.ts:69:35: unsupported builtin method .substring: anchor.source.substring(1)
+pkg/compose/compose-node.ts:85:3: unsupported compound assignment operator: node ??= composeEmptyNode(ctx, token.offset, undefined, null, props, onError)
+pkg/compose/compose-node.ts:124:19: unsupported builtin method .substring: anchor.source.substring(1)
+pkg/compose/compose-node.ts:141:27: unsupported builtin method .substring: source.substring(1)
+pkg/compose/compose-scalar.ts:74:40: unsupported method .test read as a value (a method may only be called directly): tag.test?.(value)
+pkg/compose/compose-scalar.ts:111:9: unsupported method .test read as a value (a method may only be called directly): t.test?.(value)
+pkg/compose/compose-scalar.ts:116:48: unsupported method .test read as a value (a method may only be called directly): tag.test?.(value)
+pkg/compose/composer.ts:35:10: unsupported global process: process
+pkg/compose/composer.ts:35:37: unsupported process.env as a value: no declared adapter: process.env
+pkg/compose/composer.ts:36:25: unsupported builtin call console.dir: console.dir(token, { depth: null })
+pkg/compose/composer.ts:49:12: unsupported builtin method .substring: source.substring(1)
+pkg/compose/composer.ts:119:7: unsupported builtin method .apply: Array.prototype.push.apply(doc.errors, this.errors)
+pkg/compose/composer.ts:120:7: unsupported builtin method .apply: Array.prototype.push.apply(doc.warnings, this.warnings)
+pkg/compose/composer.ts:224:11: unsupported break that does not end its switch case: break
+pkg/compose/composer.ts:228:11: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/compose/resolve-block-map.ts:22:15: unsupported new NodeClass: new NodeClass(ctx.schema)
+pkg/compose/resolve-block-scalar.ts:39:24: unsupported assignment to the const binding `end`: end
+pkg/compose/resolve-block-scalar.ts:80:5: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:86:15: unsupported assignment to the const binding `content`: content
+pkg/compose/resolve-block-scalar.ts:95:7: unsupported assignment to the const binding `indent`: indent
+pkg/compose/resolve-block-scalar.ts:99:7: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:105:7: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:110:25: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:113:7: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:124:9: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:125:45: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:128:7: unsupported assignment to the const binding `value`: value
+pkg/compose/resolve-block-scalar.ts:171:7: unsupported switch case that falls through: case 'space': ...
+pkg/compose/resolve-block-scalar.ts:184:19: unsupported builtin method .substring: token.source.substring(1)
+pkg/compose/resolve-block-seq.ts:17:15: unsupported new NodeClass: new NodeClass(ctx.schema)
+pkg/compose/resolve-block-seq.ts:23:14: unsupported destructuring pattern: { start, value }
+pkg/compose/resolve-end.ts:27:22: unsupported builtin method .substring: source.substring(1)
+pkg/compose/resolve-flow-collection.ts:29:12: unsupported new tag.nodeClass: new tag.nodeClass(ctx.schema)
+pkg/compose/resolve-flow-collection.ts:86:9: unsupported labelled statement: loop: for (const st of start) { ...
+pkg/compose/resolve-flow-collection.ts:91:13: unsupported switch case that falls through: case 'comment': ...
+pkg/compose/resolve-flow-collection.ts:95:15: unsupported labelled break: break loop
+pkg/compose/resolve-flow-collection.ts:105:27: unsupported builtin method .substring: props.comment.substring(prevItemComment.length + 1)
+pkg/compose/resolve-flow-collection.ts:215:9: unsupported destructuring rest element: [ce, ...ee]
+pkg/compose/resolve-flow-collection.ts:219:44: unsupported builtin method .substring: fcName.substring(1)
+pkg/compose/resolve-flow-collection.ts:224:39: unsupported builtin call ee.unshift: ee.unshift(ce)
+pkg/compose/resolve-flow-collection.ts:226:7: unsupported global ee: ee
+pkg/compose/resolve-flow-collection.ts:227:28: unsupported global ee: ee
+pkg/compose/resolve-flow-scalar.ts:183:21: unsupported builtin method .substr: source.substr(i - 1, 2)
+pkg/compose/resolve-flow-scalar.ts:221:3: unsupported integer-like property key: '0': '\0'
+pkg/compose/resolve-flow-scalar.ts:247:14: unsupported builtin method .substr: source.substr(offset, length)
+pkg/compose/resolve-flow-scalar.ts:253:17: unsupported builtin method .substr: source.substr(offset - 2, length + 2)
+pkg/compose/resolve-props.ts:52:8: unsupported for-of over an existing binding: token
+pkg/compose/util-contains-newline.ts:11:11: unsupported method .end read as a value (a method may only be called directly): key.end
+pkg/compose/util-contains-newline.ts:12:26: unsupported method .end read as a value (a method may only be called directly): key.end
+pkg/compose/util-empty-scalar-position.ts:9:5: unsupported compound assignment operator: pos ??= before.length
+pkg/compose/util-flow-indent-check.ts:11:17: unsupported method .end read as a value (a method may only be called directly): fc.end
+pkg/doc/Document.ts:31:8: unsupported declaration: declare namespace Document { ...
+pkg/doc/Document.ts:69:3: unsupported static, computed or declared class field: declare range?: Range
+pkg/doc/Document.ts:73:3: unsupported static, computed or declared class field: declare schema: Schema
+pkg/doc/Document.ts:82:3: unsupported method overload signature: constructor( ...
+pkg/doc/Document.ts:86:3: unsupported method overload signature: constructor( ...
+pkg/doc/Document.ts:138:35: unsupported builtin call Object.create: Object.create(Document.prototype)
+pkg/doc/Document.ts:145:19: unsupported this.schema for a member the class does not declare: this.schema
+pkg/doc/Document.ts:147:9: unsupported this.range for a member the class does not declare: this.range
+pkg/doc/Document.ts:147:34: unsupported this.range for a member the class does not declare: this.range
+pkg/doc/Document.ts:174:3: unsupported method overload signature: createNode<T = unknown>(value: T, options?: CreateNodeOptions): NodeType<T>
+pkg/doc/Document.ts:175:3: unsupported method overload signature: createNode<T = unknown>( ...
+pkg/doc/Document.ts:187:15: unsupported builtin method .call: replacer.call({ '': value }, '', value)
+pkg/doc/Document.ts:191:34: unsupported instanceof anything but a compiled or Error class: v instanceof String
+pkg/doc/Document.ts:191:57: unsupported instanceof anything but a compiled or Error class: v instanceof Number
+pkg/doc/Document.ts:192:37: unsupported callback that is not an inline arrow function: keyToStr
+pkg/doc/Document.ts:192:51: unsupported callback that is not an inline arrow function: String
+pkg/doc/Document.ts:196:7: unsupported compound assignment operator: options ??= replacer ?? undefined
+pkg/doc/Document.ts:235:9: unsupported this.schema for a member the class does not declare: this.schema
+pkg/doc/Document.ts:353:9: unsupported instanceof anything but a compiled or Error class: options.schema instanceof Object
+pkg/doc/Document.ts:353:43: unsupported this.schema for a member the class does not declare: this.schema
+pkg/doc/Document.ts:354:19: unsupported this.schema for a member the class does not declare: this.schema
+pkg/doc/NodeCreator.ts:19:3: unsupported class member key: #anchorPrefix: string
+pkg/doc/NodeCreator.ts:20:3: unsupported class member key: #aliasObjects: unknown[] = []
+pkg/doc/NodeCreator.ts:21:3: unsupported class member key: #doc?: Document<DocValue>
+pkg/doc/NodeCreator.ts:22:3: unsupported class member key: #flow: boolean
+pkg/doc/NodeCreator.ts:23:3: unsupported class member key: #onTagObj?: (tagObj: ScalarTag | CollectionTag) => void
+pkg/doc/NodeCreator.ts:24:3: unsupported class member key: #prevAnchors: Set<string> | null = null
+pkg/doc/NodeCreator.ts:25:3: unsupported class member key: #sourceObjects: Map<unknown, { anchor: string | null; node: Node | null }> = ...
+pkg/doc/NodeCreator.ts:28:3: unsupported method overload signature: constructor( ...
+pkg/doc/NodeCreator.ts:33:3: unsupported method overload signature: constructor(schema: Schema, options?: CreateNodeOptions)
+pkg/doc/NodeCreator.ts:42:5: unsupported assignment target: this.#flow
+pkg/doc/NodeCreator.ts:43:5: unsupported assignment target: this.#onTagObj
+pkg/doc/NodeCreator.ts:46:5: unsupported assignment target: this.#anchorPrefix
+pkg/doc/NodeCreator.ts:48:50: unsupported assignment target: this.#doc
+pkg/doc/NodeCreator.ts:63:7: unsupported instanceof anything but a compiled or Error class: value instanceof String
+pkg/doc/NodeCreator.ts:64:7: unsupported instanceof anything but a compiled or Error class: value instanceof Number
+pkg/doc/NodeCreator.ts:65:7: unsupported instanceof anything but a compiled or Error class: value instanceof Boolean
+pkg/doc/NodeCreator.ts:66:7: unsupported instanceof anything but a compiled or Error class: value instanceof BigInt
+pkg/doc/NodeCreator.ts:69:15: unsupported builtin method .valueOf: value.valueOf()
+pkg/doc/NodeCreator.ts:76:9: unsupported expression: this.#doc
+pkg/doc/NodeCreator.ts:77:13: unsupported expression: this.#sourceObjects
+pkg/doc/NodeCreator.ts:80:11: unsupported expression: this.#aliasObjects
+pkg/doc/NodeCreator.ts:81:11: unsupported compound assignment operator: this.#prevAnchors ??= anchorNames(this.#doc)
+pkg/doc/NodeCreator.ts:82:38: unsupported expression: this.#anchorPrefix
+pkg/doc/NodeCreator.ts:82:58: unsupported expression: this.#prevAnchors
+pkg/doc/NodeCreator.ts:83:11: unsupported expression: this.#prevAnchors
+pkg/doc/NodeCreator.ts:88:9: unsupported expression: this.#sourceObjects
+pkg/doc/NodeCreator.ts:103:27: unsupported method .toJSON read as a value (a method may only be called directly): (value as any).toJSON
+pkg/doc/NodeCreator.ts:107:50: unsupported global JSON: JSON
+pkg/doc/NodeCreator.ts:115:13: unsupported global Symbol: Symbol
+pkg/doc/NodeCreator.ts:115:32: unsupported global Object: Object
+pkg/doc/NodeCreator.ts:119:9: unsupported expression: this.#onTagObj
+pkg/doc/NodeCreator.ts:120:7: unsupported call of a computed callee: this.#onTagObj
+pkg/doc/NodeCreator.ts:121:7: unsupported assignment target: this.#onTagObj
+pkg/doc/NodeCreator.ts:124:18: unsupported method .createNode read as a value (a method may only be called directly): tagObj?.createNode
+pkg/doc/NodeCreator.ts:124:18: unsupported method .createNode read as a value (a method may only be called directly): tagObj?.createNode?.(this, value)
+pkg/doc/NodeCreator.ts:129:9: unsupported expression: this.#flow
+pkg/doc/NodeCreator.ts:129:36: unsupported closure over a block-scoped binding whose name is declared again in this function: node
+pkg/doc/NodeCreator.ts:145:26: unsupported expression: this.#aliasObjects
+pkg/doc/NodeCreator.ts:146:19: unsupported expression: this.#sourceObjects
+pkg/doc/applyReviver.ts:56:16: unsupported instanceof anything but a compiled or Error class: val instanceof Set
+pkg/doc/applyReviver.ts:73:19: unsupported builtin call Object.create: Object.create(null)
+pkg/doc/applyReviver.ts:76:10: unsupported builtin method .call: ctx.reviver.call(obj, key, val, context)
+pkg/doc/directives.ts:17:3: unsupported static, computed or declared class field: static defaultYaml: Directives['yaml'] = { explicit: false, version: '1.2' }
+pkg/doc/directives.ts:18:3: unsupported static, computed or declared class field: static defaultTags: Directives['tags'] = { '!!': 'tag:yaml.org,2002:' }
+pkg/doc/directives.ts:87:18: unsupported builtin method .shift: parts.shift()
+pkg/doc/directives.ts:150:25: unsupported global decodeURIComponent: decodeURIComponent
+pkg/doc/directives.ts:169:39: unsupported builtin method .substring: tag.substring(prefix.length)
+pkg/errors.ts:73:19: unsupported builtin method .substring: src ...
+pkg/errors.ts:80:23: unsupported builtin method .substring: lineStr.substring(trimStart)
+pkg/errors.ts:83:40: unsupported builtin method .substring: lineStr.substring(0, 79)
+pkg/errors.ts:86:33: unsupported builtin method .substring: lineStr.substring(0, ci)
+pkg/errors.ts:88:18: unsupported builtin method .substring: src.substring(lc.lineStarts[line - 2], lc.lineStarts[line - 1])
+pkg/errors.ts:89:36: unsupported builtin method .substring: prev.substring(0, 79)
+pkg/index.ts:38:1: unsupported export * as a namespace: export * as CST from './parse/cst.ts'
+pkg/log.ts:4:29: unsupported builtin call console.log: console.log(...messages)
+pkg/log.ts:10:14: unsupported global process: process
+pkg/log.ts:11:14: unsupported global process: process
+pkg/log.ts:13:7: unsupported builtin call process.emitWarning: process.emitWarning(warning)
+pkg/log.ts:15:7: unsupported builtin call console.warn: console.warn(warning)
+pkg/nodes/Alias.ts:16:3: unsupported static, computed or declared class field: declare anchor?: never
+pkg/nodes/Alias.ts:19:3: unsupported static, computed or declared class field: declare comment?: string | null
+pkg/nodes/Alias.ts:22:3: unsupported static, computed or declared class field: declare commentBefore?: string | null
+pkg/nodes/Alias.ts:29:3: unsupported static, computed or declared class field: declare range?: Range | null
+pkg/nodes/Alias.ts:32:3: unsupported static, computed or declared class field: declare spaceBefore?: boolean
+pkg/nodes/Alias.ts:35:3: unsupported static, computed or declared class field: declare srcToken?: FlowScalar & { type: 'alias' }
+pkg/nodes/Alias.ts:37:3: unsupported static, computed or declared class field: declare tag?: never
+pkg/nodes/Alias.ts:41:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'tag', { ...
+pkg/nodes/Alias.ts:50:24: unsupported builtin call Object.create: Object.create( ...
+pkg/nodes/Alias.ts:54:9: unsupported this.range for a member the class does not declare: this.range
+pkg/nodes/Alias.ts:54:38: unsupported this.range for a member the class does not declare: this.range
+pkg/nodes/Alias.ts:67:13: unsupported new ReferenceError: new ReferenceError('Alias resolution is disabled')
+pkg/nodes/Alias.ts:94:5: unsupported compound assignment operator: ctx ??= new ToJSContext()
+pkg/nodes/Alias.ts:99:13: unsupported new ReferenceError: new ReferenceError(msg)
+pkg/nodes/Pair.ts:18:3: unsupported static, computed or declared class field: declare comment?: never
+pkg/nodes/Pair.ts:19:3: unsupported static, computed or declared class field: declare commentBefore?: never
+pkg/nodes/Pair.ts:20:3: unsupported static, computed or declared class field: declare spaceBefore?: never
+pkg/nodes/Pair.ts:23:3: unsupported static, computed or declared class field: declare srcToken?: CollectionItem
+pkg/nodes/Scalar.ts:7:8: unsupported declaration: declare namespace Scalar { ...
+pkg/nodes/Scalar.ts:18:3: unsupported static, computed or declared class field: static readonly BLOCK_FOLDED = 'BLOCK_FOLDED'
+pkg/nodes/Scalar.ts:19:3: unsupported static, computed or declared class field: static readonly BLOCK_LITERAL = 'BLOCK_LITERAL'
+pkg/nodes/Scalar.ts:20:3: unsupported static, computed or declared class field: static readonly PLAIN = 'PLAIN'
+pkg/nodes/Scalar.ts:21:3: unsupported static, computed or declared class field: static readonly QUOTE_DOUBLE = 'QUOTE_DOUBLE'
+pkg/nodes/Scalar.ts:22:3: unsupported static, computed or declared class field: static readonly QUOTE_SINGLE = 'QUOTE_SINGLE'
+pkg/nodes/Scalar.ts:27:3: unsupported static, computed or declared class field: declare anchor?: string
+pkg/nodes/Scalar.ts:30:3: unsupported static, computed or declared class field: declare comment?: string | null
+pkg/nodes/Scalar.ts:33:3: unsupported static, computed or declared class field: declare commentBefore?: string | null
+pkg/nodes/Scalar.ts:40:3: unsupported static, computed or declared class field: declare format?: string
+pkg/nodes/Scalar.ts:47:3: unsupported static, computed or declared class field: declare minFractionDigits?: number
+pkg/nodes/Scalar.ts:54:3: unsupported static, computed or declared class field: declare range?: Range | null
+pkg/nodes/Scalar.ts:57:3: unsupported static, computed or declared class field: declare spaceBefore?: boolean
+pkg/nodes/Scalar.ts:60:3: unsupported static, computed or declared class field: declare srcToken?: FlowScalar | BlockScalar
+pkg/nodes/Scalar.ts:63:3: unsupported static, computed or declared class field: declare source?: string
+pkg/nodes/Scalar.ts:66:3: unsupported static, computed or declared class field: declare tag?: string
+pkg/nodes/Scalar.ts:69:3: unsupported static, computed or declared class field: declare type?: Scalar.Type
+pkg/nodes/Scalar.ts:75:3: unsupported static, computed or declared class field: declare addToJSMap?: ( ...
+pkg/nodes/Scalar.ts:88:24: unsupported builtin call Object.create: Object.create( ...
+pkg/nodes/Scalar.ts:92:9: unsupported this.range for a member the class does not declare: this.range
+pkg/nodes/Scalar.ts:92:38: unsupported this.range for a member the class does not declare: this.range
+pkg/nodes/Scalar.ts:98:16: unsupported this.anchor for a member the class does not declare: this.anchor
+pkg/nodes/YAMLMap.ts:26:3: unsupported static, computed or declared class field: static readonly tagName = 'tag:yaml.org,2002:map'
+pkg/nodes/YAMLMap.ts:28:3: unsupported static, computed or declared class field: declare schema: Schema
+pkg/nodes/YAMLMap.ts:33:3: unsupported static, computed or declared class field: declare anchor?: string
+pkg/nodes/YAMLMap.ts:36:3: unsupported static, computed or declared class field: declare flow?: boolean
+pkg/nodes/YAMLMap.ts:39:3: unsupported static, computed or declared class field: declare comment?: string | null
+pkg/nodes/YAMLMap.ts:42:3: unsupported static, computed or declared class field: declare commentBefore?: string | null
+pkg/nodes/YAMLMap.ts:49:3: unsupported static, computed or declared class field: declare range?: Range | null
+pkg/nodes/YAMLMap.ts:52:3: unsupported static, computed or declared class field: declare spaceBefore?: boolean
+pkg/nodes/YAMLMap.ts:55:3: unsupported static, computed or declared class field: declare srcToken?: BlockMap | FlowCollection
+pkg/nodes/YAMLMap.ts:58:3: unsupported static, computed or declared class field: declare tag?: string
+pkg/nodes/YAMLMap.ts:66:17: unsupported new this: new this(nc.schema)
+pkg/nodes/YAMLMap.ts:72:21: unsupported builtin method .call: replacer.call(obj, key, value)
+pkg/nodes/YAMLMap.ts:86:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'schema', { ...
+pkg/nodes/YAMLMap.ts:93:30: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:115:14: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:132:14: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:144:14: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:160:14: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:173:3: unsupported method overload signature: set( ...
+pkg/nodes/YAMLMap.ts:178:3: unsupported method overload signature: set(pair: Pair<K, V>): this
+pkg/nodes/YAMLMap.ts:184:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:192:34: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLMap.ts:219:5: unsupported compound assignment operator: ctx ??= new ToJSContext()
+pkg/nodes/YAMLMap.ts:221:9: unsupported this.anchor for a member the class does not declare: this.anchor
+pkg/nodes/YAMLMap.ts:233:60: unsupported callback that is not an inline arrow function: ctx.sortMapEntries
+pkg/nodes/YAMLMap.ts:234:27: unsupported this.flow for a member the class does not declare: this.flow
+pkg/nodes/YAMLMap.ts:235:9: unsupported call of a computed callee: this.#stringifyFlowMap
+pkg/nodes/YAMLMap.ts:236:9: unsupported call of a computed callee: this.#stringifyBlockMap
+pkg/nodes/YAMLMap.ts:239:3: unsupported class member key: #stringifyBlockMap( ...
+pkg/nodes/YAMLMap.ts:294:3: unsupported class member key: #stringifyFlowMap(ctx: StringifyContext, pairs: Iterable<Pair<K, V>>) { ...
+pkg/nodes/YAMLSeq.ts:21:11: unsupported extends anything but an Error class: Array
+pkg/nodes/YAMLSeq.ts:356:5: unsupported compound assignment operator: nc ??= new NodeCreator(schema)
+pkg/nodes/YAMLSeq.ts:362:13: unsupported nested, computed or defaulted destructuring: options: { commentString }
+pkg/nodes/YAMLSeq.ts:370:16: unsupported builtin method .trimStart: ic.trimStart()
+pkg/nodes/YAMLSet.ts:17:3: unsupported static, computed or declared class field: static readonly tagName = 'tag:yaml.org,2002:set'
+pkg/nodes/YAMLSet.ts:19:3: unsupported static, computed or declared class field: declare schema: Schema
+pkg/nodes/YAMLSet.ts:27:3: unsupported static, computed or declared class field: declare anchor?: string
+pkg/nodes/YAMLSet.ts:30:3: unsupported static, computed or declared class field: declare flow?: boolean
+pkg/nodes/YAMLSet.ts:33:3: unsupported static, computed or declared class field: declare comment?: string | null
+pkg/nodes/YAMLSet.ts:36:3: unsupported static, computed or declared class field: declare commentBefore?: string | null
+pkg/nodes/YAMLSet.ts:43:3: unsupported static, computed or declared class field: declare range?: Range | null
+pkg/nodes/YAMLSet.ts:46:3: unsupported static, computed or declared class field: declare spaceBefore?: boolean
+pkg/nodes/YAMLSet.ts:49:3: unsupported static, computed or declared class field: declare srcToken?: BlockMap | FlowCollection
+pkg/nodes/YAMLSet.ts:52:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'schema', { ...
+pkg/nodes/YAMLSet.ts:70:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:73:25: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:92:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:104:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:115:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:130:16: unsupported this.schema for a member the class does not declare: this.schema
+pkg/nodes/YAMLSet.ts:140:5: unsupported compound assignment operator: ctx ??= new ToJSContext()
+pkg/nodes/YAMLSet.ts:142:9: unsupported this.anchor for a member the class does not declare: this.anchor
+pkg/nodes/YAMLSet.ts:160:15: unsupported callback that is not an inline arrow function: ctx.sortMapEntries
+pkg/nodes/YAMLSet.ts:163:23: unsupported this.flow for a member the class does not declare: this.flow
+pkg/nodes/YAMLSet.ts:164:14: unsupported call of a computed callee: this.#stringifyFlowSet
+pkg/nodes/YAMLSet.ts:166:14: unsupported call of a computed callee: this.#stringifyBlockSet
+pkg/nodes/YAMLSet.ts:170:3: unsupported class member key: #stringifyBlockSet( ...
+pkg/nodes/YAMLSet.ts:229:3: unsupported class member key: #stringifyFlowSet(ctx: StringifyContext, items: Iterable<NodeOf<T>>) { ...
+pkg/nodes/addPairToJSMap.ts:26:30: unsupported global Object: Object
+pkg/nodes/addPairToJSMap.ts:30:9: unsupported builtin call Object.defineProperty: Object.defineProperty(map, stringKey, { ...
+pkg/nodes/addPairToJSMap.ts:59:40: unsupported builtin method .substring: jsonStr.substring(0, 36)
+pkg/nodes/toJS.ts:40:13: unsupported new ReferenceError: new ReferenceError(msg)
+pkg/nodes/toJS.ts:44:7: unsupported compound assignment operator: data.aliasCount ||= this.#getAliasCount(doc, source)
+pkg/nodes/toJS.ts:48:15: unsupported new ReferenceError: new ReferenceError(msg)
+pkg/nodes/toJS.ts:54:3: unsupported class member key: #getAliasCount(doc: Document, node: Node | Pair | null): number { ...
+pkg/nodes/toJS.ts:95:14: unsupported method .toJSON read as a value (a method may only be called directly): value?.toJSON
+pkg/nodes/util-clone-map-or-set.ts:9:3: unsupported compound assignment operator: schema ??= coll.schema
+pkg/nodes/util-clone-map-or-set.ts:10:16: unsupported new (coll.constructor as typeof YAMLMap): new (coll.constructor as typeof YAMLMap)(schema)
+pkg/nodes/util-clone-map-or-set.ts:15:20: unsupported builtin call Object.getOwnPropertyDescriptors: Object.getOwnPropertyDescriptors(coll)
+pkg/nodes/util-clone-map-or-set.ts:17:26: unsupported builtin call Object.defineProperty: Object.defineProperty(copy, name, prop)
+pkg/parse/cst-scalar.ts:115:20: unsupported builtin method .substring: source.substring(0, he)
+pkg/parse/cst-scalar.ts:116:20: unsupported builtin method .substring: source.substring(he + 1)
+pkg/parse/cst-scalar.ts:204:16: unsupported builtin method .substring: source.substring(0, he)
+pkg/parse/cst-scalar.ts:205:16: unsupported builtin method .substring: source.substring(he + 1)
+pkg/parse/cst-scalar.ts:218:53: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-scalar.ts:276:41: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-scalar.ts:277:13: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-stringify.ts:28:24: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-stringify.ts:33:11: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-stringify.ts:33:39: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-stringify.ts:38:29: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-stringify.ts:39:26: unsupported method .end read as a value (a method may only be called directly): token.end
+pkg/parse/cst-visit.ts:9:15: unsupported global Symbol: Symbol
+pkg/parse/cst-visit.ts:10:14: unsupported global Symbol: Symbol
+pkg/parse/cst-visit.ts:11:16: unsupported global Symbol: Symbol
+pkg/parse/cst-visit.ts:75:5: unsupported function expression: function visit(cst, visitor) { ...
+pkg/parse/cst-visit.ts:81:1: unsupported top-level statement: visit.BREAK = BREAK
+pkg/parse/cst-visit.ts:82:1: unsupported top-level statement: visit.SKIP = SKIP
+pkg/parse/cst-visit.ts:83:1: unsupported top-level statement: visit.REMOVE = REMOVE
+pkg/parse/cst-visit.ts:85:1: unsupported top-level statement: visit.itemAtPath = ( ...
+pkg/parse/cst-visit.ts:99:1: unsupported top-level statement: visit.parentCollection = ( ...
+pkg/parse/lexer.ts:60:41: unsupported global TypeError: TypeError
+pkg/parse/lexer.ts:227:7: unsupported switch case that falls through: case '#': ...
+pkg/parse/lexer.ts:256:7: unsupported switch case that falls through: case '\r': ...
+pkg/parse/lexer.ts:275:9: unsupported chained assignment to anything but a local: this.indentValue = indent = sp
+pkg/parse/lexer.ts:359:7: unsupported switch case that falls through: case '\r': ...
+pkg/parse/lexer.ts:374:7: unsupported compound assignment operator: hasIndicators ||= true
+pkg/parse/lexer.ts:380:9: unsupported compound assignment operator: this.flowKey &&= false
+pkg/parse/lexer.ts:406:16: unsupported builtin method .substring: this.source.substring(0, end)
+pkg/parse/lexer.ts:441:5: unsupported labelled statement: loop: for (let i = this.pos; (cc = this.source.charCodeAt(i)); ++i) { ...
+pkg/parse/lexer.ts:450:9: unsupported switch case that falls through: case CHAR_CR: ...
+pkg/parse/lexer.ts:454:11: unsupported labelled break: break loop
+pkg/parse/lexer.ts:487:13: unsupported shadowed binding: i
+pkg/parse/lexer.ts:488:13: unsupported shadowed binding: cc
+pkg/parse/lexer.ts:506:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++i
+pkg/parse/lexer.ts:519:13: unsupported assignment to the const binding `next`: next
+pkg/parse/lexer.ts:540:17: unsupported builtin method .substr: this.source.substr(this.pos, n)
+pkg/parse/lexer.ts:584:17: unsupported builtin method .substr: this.source.substr(this.pos, n)
+pkg/parse/parser.ts:27:10: unsupported global process: process
+pkg/parse/parser.ts:27:37: unsupported process.env as a value: no declared adapter: process.env
+pkg/parse/parser.ts:28:26: unsupported builtin call console.log: console.log('|', prettyToken(token))
+pkg/parse/parser.ts:81:3: unsupported labelled statement: loop: while (--i >= 0) { ...
+pkg/parse/parser.ts:81:16: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: --i
+pkg/parse/parser.ts:88:9: unsupported labelled break: break loop
+pkg/parse/parser.ts:91:15: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++i
+pkg/parse/parser.ts:109:15: unsupported method .end read as a value (a method may only be called directly): it.value.end
+pkg/parse/parser.ts:109:29: unsupported builtin method .apply: Array.prototype.push.apply(it.value.end, it.sep)
+pkg/parse/parser.ts:111:16: unsupported builtin method .apply: Array.prototype.push.apply(it.start, it.sep)
+pkg/parse/parser.ts:357:22: unsupported closure over a block-scoped binding whose name is declared again in this function: it
+pkg/parse/parser.ts:518:43: unsupported method .end read as a value (a method may only be called directly): it.value.end
+pkg/parse/parser.ts:537:25: unsupported method .end read as a value (a method may only be called directly): (prev?.value as { end: SourceToken[] })?.end
+pkg/parse/parser.ts:539:15: unsupported builtin method .apply: Array.prototype.push.apply(end, it.start)
+pkg/parse/parser.ts:619:23: unsupported shadowed binding: start
+pkg/parse/parser.ts:640:21: unsupported shadowed binding: start
+pkg/parse/parser.ts:738:43: unsupported method .end read as a value (a method may only be called directly): it.value.end
+pkg/parse/parser.ts:750:25: unsupported method .end read as a value (a method may only be called directly): (prev?.value as { end: SourceToken[] })?.end
+pkg/parse/parser.ts:752:15: unsupported builtin method .apply: Array.prototype.push.apply(end, it.start)
+pkg/parse/parser.ts:763:52: unsupported break that does not end its switch case: break
+pkg/parse/parser.ts:767:41: unsupported break that does not end its switch case: break
+pkg/parse/parser.ts:981:7: unsupported switch case that falls through: case 'newline': ...
+pkg/parse/parser.ts:986:7: unsupported default that is not the last, separate switch case: default: ...
+pkg/public-api.ts:50:26: unsupported callback that is not an inline arrow function: prettifyError(source, lineCounter)
+pkg/public-api.ts:51:28: unsupported callback that is not an inline arrow function: prettifyError(source, lineCounter)
+pkg/public-api.ts:94:24: unsupported callback that is not an inline arrow function: prettifyError(source, lineCounter)
+pkg/public-api.ts:95:26: unsupported callback that is not an inline arrow function: prettifyError(source, lineCounter)
+pkg/schema/Schema.ts:20:3: unsupported static, computed or declared class field: declare readonly map: typeof map
+pkg/schema/Schema.ts:22:3: unsupported static, computed or declared class field: declare readonly scalar: typeof string
+pkg/schema/Schema.ts:24:3: unsupported static, computed or declared class field: declare readonly seq: typeof seq
+pkg/schema/Schema.ts:46:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'map', { value: map })
+pkg/schema/Schema.ts:47:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'scalar', { value: string })
+pkg/schema/Schema.ts:48:5: unsupported builtin call Object.defineProperty: Object.defineProperty(this, 'seq', { value: seq })
+pkg/schema/Schema.ts:52:26: unsupported builtin call Object.create: Object.create( ...
+pkg/schema/common/map.ts:6:14: unsupported module-level use of YAMLMap, imported in an import cycle: map: { ...
+pkg/schema/common/map.ts:26:3: unsupported object method that uses this, super or arguments: resolve(map, onError) { ...
+pkg/schema/common/seq.ts:6:14: unsupported module-level use of YAMLSeq, imported in an import cycle: seq: { ...
+pkg/schema/common/seq.ts:23:3: unsupported object method that uses this, super or arguments: resolve(seq, onError): YAMLSeq { ...
+pkg/schema/common/string.ts:5:51: unsupported global JSON: JSON
+pkg/schema/core/float.ts:54:19: unsupported global parseFloat: parseFloat
+pkg/schema/core/float.ts:57:12: unsupported global isFinite: isFinite
+pkg/schema/core/float.ts:67:29: unsupported global parseFloat: parseFloat
+pkg/schema/core/int.ts:14:44: unsupported builtin method .substring: str.substring(offset)
+pkg/schema/core/schema.ts:10:14: unsupported module-level use of map, imported in an import cycle: schema: (CollectionTag | ScalarTag)[] = [ ...
+pkg/schema/json/schema.ts:53:21: unsupported global parseFloat: parseFloat
+pkg/schema/json/schema.ts:68:14: unsupported module-level use of map, imported in an import cycle: schema: (CollectionTag | ScalarTag)[] = [ ...
+pkg/schema/tags.ts:20:7: unsupported module-level use of core, imported in an import cycle: schemas = new Map<string, Array<CollectionTag | ScalarTag>>([ ...
+pkg/schema/tags.ts:30:7: unsupported module-level use of map, imported in an import cycle: tagsByName: { ...
+pkg/schema/tags.ts:74:14: unsupported module-level use of merge, imported in an import cycle: coreKnownTags: { ...
+pkg/schema/tags.ts:119:42: unsupported builtin method .concat: tags.concat(tag)
+pkg/schema/yaml-1.1/binary.ts:6:22: unsupported instanceof anything but a compiled or Error class: value instanceof Uint8Array
+pkg/schema/yaml-1.1/binary.ts:19:16: unsupported global Buffer: Buffer
+pkg/schema/yaml-1.1/binary.ts:20:14: unsupported builtin call Buffer.from: Buffer.from(src, 'base64')
+pkg/schema/yaml-1.1/binary.ts:21:23: unsupported global Uint8Array: Uint8Array
+pkg/schema/yaml-1.1/binary.ts:22:14: unsupported builtin call Uint8Array.fromBase64: Uint8Array.fromBase64(src)
+pkg/schema/yaml-1.1/binary.ts:23:23: unsupported global atob: atob
+pkg/schema/yaml-1.1/binary.ts:25:19: unsupported global atob: atob
+pkg/schema/yaml-1.1/binary.ts:26:22: unsupported new Uint8Array: new Uint8Array(str.length)
+pkg/schema/yaml-1.1/binary.ts:43:23: unsupported global Buffer: Buffer
+pkg/schema/yaml-1.1/binary.ts:45:9: unsupported instanceof anything but a compiled or Error class: buf instanceof Buffer
+pkg/schema/yaml-1.1/binary.ts:47:13: unsupported builtin call Buffer.from: Buffer.from(buf.buffer)
+pkg/schema/yaml-1.1/binary.ts:48:23: unsupported global btoa: btoa
+pkg/schema/yaml-1.1/binary.ts:51:13: unsupported global btoa: btoa
+pkg/schema/yaml-1.1/binary.ts:58:5: unsupported compound assignment operator: type ??= Scalar.BLOCK_LITERAL
+pkg/schema/yaml-1.1/binary.ts:64:17: unsupported builtin call Math.ceil: Math.ceil(str.length / lineWidth)
+pkg/schema/yaml-1.1/binary.ts:67:20: unsupported builtin method .substr: str.substr(o, lineWidth)
+pkg/schema/yaml-1.1/float.ts:26:29: unsupported global parseFloat: parseFloat
+pkg/schema/yaml-1.1/float.ts:29:12: unsupported global isFinite: isFinite
+pkg/schema/yaml-1.1/float.ts:39:29: unsupported global parseFloat: parseFloat
+pkg/schema/yaml-1.1/float.ts:42:17: unsupported builtin method .substring: str.substring(dot + 1)
+pkg/schema/yaml-1.1/int.ts:17:9: unsupported builtin method .substring: str.substring(offset)
+pkg/schema/yaml-1.1/int.ts:41:39: unsupported builtin method .substr: str.substr(1)
+pkg/schema/yaml-1.1/merge.ts:38:31: unsupported extends anything but an Error class: Scalar
+pkg/schema/yaml-1.1/merge.ts:79:17: unsupported Object.prototype.hasOwnProperty.call with a key not proven a string or a number: Object.prototype.hasOwnProperty.call(map, key)
+pkg/schema/yaml-1.1/merge.ts:81:29: unsupported global Object: Object
+pkg/schema/yaml-1.1/merge.ts:85:9: unsupported builtin call Object.defineProperty: Object.defineProperty(map, key, { ...
+pkg/schema/yaml-1.1/merge.ts:110:11: unsupported new ReferenceError: new ReferenceError(msg)
+pkg/schema/yaml-1.1/omap.ts:15:11: unsupported extends anything but an Error class: YAMLSeq
+pkg/schema/yaml-1.1/omap.ts:99:16: unsupported destructuring pattern: { key }
+pkg/schema/yaml-1.1/pairs.ts:43:9: unsupported local binding that shadows a module-level name: pairs
+pkg/schema/yaml-1.1/pairs.ts:46:19: unsupported global Symbol: Symbol
+pkg/schema/yaml-1.1/pairs.ts:46:38: unsupported global Object: Object
+pkg/schema/yaml-1.1/pairs.ts:49:14: unsupported builtin method .call: nc.replacer.call(iterable, String(i++), it)
+pkg/schema/yaml-1.1/pairs.ts:56:24: unsupported instanceof anything but a compiled or Error class: it instanceof Object
+pkg/schema/yaml-1.1/schema.ts:16:14: unsupported module-level use of map, imported in an import cycle: schema: (CollectionTag | ScalarTag)[] = [ ...
+pkg/schema/yaml-1.1/set.ts:5:14: unsupported module-level use of YAMLSet, imported in an import cycle: set: CollectionTag = { ...
+pkg/schema/yaml-1.1/set.ts:7:22: unsupported instanceof anything but a compiled or Error class: value instanceof Set
+pkg/schema/yaml-1.1/set.ts:13:11: unsupported local binding that shadows a module-level name: set
+pkg/schema/yaml-1.1/set.ts:14:21: unsupported global Symbol: Symbol
+pkg/schema/yaml-1.1/set.ts:14:40: unsupported global Object: Object
+pkg/schema/yaml-1.1/set.ts:17:19: unsupported builtin method .call: nc.replacer.call(iterable, value, value)
+pkg/schema/yaml-1.1/set.ts:24:3: unsupported object method that uses this, super or arguments: resolve(set, onError) { ...
+pkg/schema/yaml-1.1/timestamp.ts:8:48: unsupported builtin method .substring: str.substring(1)
+pkg/schema/yaml-1.1/timestamp.ts:29:12: unsupported global isNaN: isNaN
+pkg/schema/yaml-1.1/timestamp.ts:29:29: unsupported global isFinite: isFinite
+pkg/schema/yaml-1.1/timestamp.ts:77:21: unsupported global RegExp: RegExp
+pkg/schema/yaml-1.1/timestamp.ts:99:66: unsupported callback that is not an inline arrow function: Number
+pkg/schema/yaml-1.1/timestamp.ts:100:40: unsupported builtin method .substr: (match[7] + '00').substr(1, 3)
+pkg/schema/yaml-1.1/timestamp.ts:101:16: unsupported builtin call Date.UTC: Date.UTC( ...
+pkg/schema/yaml-1.1/timestamp.ts:116:12: unsupported new Date: new Date(date)
+pkg/stringify/foldFlowLines.ts:140:12: unsupported shadowed binding: i
+pkg/stringify/foldFlowLines.ts:142:11: unsupported shadowed binding: end
+pkg/stringify/stringify.ts:115:71: unsupported closure over a block-scoped binding whose name is declared again in this function: match
+pkg/stringify/stringify.ts:125:33: unsupported assignment to the const binding `match`: match
+pkg/stringify/stringify.ts:128:52: unsupported closure over a block-scoped binding whose name is declared again in this function: match
+pkg/stringify/stringify.ts:131:44: unsupported instanceof anything but a compiled or Error class: obj instanceof t.nodeClass
+pkg/stringify/stringify.ts:180:3: unsupported compound assignment operator: node ??= ctx.doc.createNode(null, { onTagObj: o => (tagObj = o) })
+pkg/stringify/stringify.ts:181:3: unsupported compound assignment operator: tagObj ??= getTagObject(ctx.doc.schema.tags, node)
+pkg/stringify/stringifyComment.ts:12:37: unsupported builtin method .substring: comment.substring(1)
+pkg/stringify/stringifyNumber.ts:9:8: unsupported global isFinite: isFinite
+pkg/stringify/stringifyNumber.ts:12:11: unsupported global parseFloat: parseFloat
+pkg/stringify/stringifyNumber.ts:14:12: unsupported global isNaN: isNaN
+pkg/stringify/stringifyNumber.ts:30:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: d--
+pkg/stringify/stringifyPair.ts:18:5: unsupported nested, computed or defaulted destructuring: options: { commentString, indentSeq, simpleKeys }
+pkg/stringify/stringifyPair.ts:107:18: unsupported builtin method .substring: ctx.indent.substring(2)
+pkg/stringify/stringifyString.ts:59:47: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: ++i
+pkg/stringify/stringifyString.ts:72:26: unsupported builtin method .substr: json.substr(i + 2, 4)
+pkg/stringify/stringifyString.ts:99:21: unsupported builtin method .substr: code.substr(0, 2)
+pkg/stringify/stringifyString.ts:99:64: unsupported builtin method .substr: code.substr(2)
+pkg/stringify/stringifyString.ts:100:29: unsupported builtin method .substr: json.substr(i, 6)
+pkg/stringify/stringifyString.ts:173:5: unsupported module-level let without initializer: blockEndNewlines: RegExp
+pkg/stringify/stringifyString.ts:174:1: unsupported try: try { ...
+pkg/stringify/stringifyString.ts:209:8: unsupported C-style for loop init other than a let declaration: endStart = value.length
+pkg/stringify/stringifyString.ts:213:13: unsupported builtin method .substring: value.substring(endStart)
+pkg/stringify/stringifyString.ts:233:8: unsupported C-style for loop init other than a let declaration: startEnd = 0
+pkg/stringify/stringifyString.ts:239:15: unsupported builtin method .substring: value.substring( ...
+pkg/stringify/stringifyString.ts:244:13: unsupported builtin method .substring: value.substring(start.length)
+pkg/stringify/stringifyString.ts:334:61: unsupported method .test read as a value (a method may only be called directly): tag.test?.(str)
+pkg/stringify/stringifyString.ts:336:19: unsupported callback that is not an inline arrow function: test
+pkg/stringify/stringifyString.ts:336:41: unsupported callback that is not an inline arrow function: test
+pkg/stringify/stringifyString.ts:357:9: unsupported global JSON: JSON
+pkg/visit.ts:11:15: unsupported global Symbol: Symbol
+pkg/visit.ts:12:14: unsupported global Symbol: Symbol
+pkg/visit.ts:13:16: unsupported global Symbol: Symbol
+pkg/visit.ts:100:5: unsupported function expression: function visit(node, visitor) { ...
+pkg/visit.ts:108:1: unsupported top-level statement: visit.BREAK = BREAK
+pkg/visit.ts:109:1: unsupported top-level statement: visit.SKIP = SKIP
+pkg/visit.ts:110:1: unsupported top-level statement: visit.REMOVE = REMOVE
+pkg/visit.ts:207:5: unsupported function expression: async function visitAsync(node, visitor) { ...
+pkg/visit.ts:215:1: unsupported top-level statement: visitAsync.BREAK = BREAK
+pkg/visit.ts:216:1: unsupported top-level statement: visitAsync.SKIP = SKIP
+pkg/visit.ts:217:1: unsupported top-level statement: visitAsync.REMOVE = REMOVE
+pkg/visit.ts:225:45: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): visitor
+pkg/visit.ts:229:12: unsupported async call anywhere but as the operand of await: visitAsync_(key, ctrl, visitor, path)
+pkg/visit.ts:273:12: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): visitor
+pkg/visit.ts:274:6: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Collection
+pkg/visit.ts:274:28: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Node
+pkg/visit.ts:274:44: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Value
+pkg/visit.ts:278:16: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Node
+pkg/visit.ts:279:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Node
+pkg/visit.ts:280:17: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Node
+pkg/visit.ts:281:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Node
+pkg/visit.ts:283:7: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Value
+pkg/visit.ts:284:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Value
+pkg/visit.ts:285:17: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Value
+pkg/visit.ts:286:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Value
+pkg/visit.ts:288:7: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Collection
+pkg/visit.ts:289:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Collection
+pkg/visit.ts:290:14: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Collection
+pkg/visit.ts:292:7: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): visitor
+pkg/visit.ts:296:10: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): visitor
+pkg/visit.ts:317:14: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): visitor
+pkg/visit.ts:317:45: unsupported async call anywhere but as the operand of await: visitor(key, node, path)
+pkg/visit.ts:319:12: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Map
+pkg/visit.ts:320:39: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Seq
+pkg/visit.ts:321:36: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Pair
+pkg/visit.ts:322:38: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Scalar
+pkg/visit.ts:323:37: unsupported async member read as a value (it may only be called, as the operand of await): visitor.Alias

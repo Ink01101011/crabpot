@@ -5,6 +5,7 @@
 
 pub mod adapters;
 pub mod cli;
+pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
@@ -14,16 +15,38 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{SourceType, Span};
 use sha2::{Digest, Sha256};
 
 pub use host::{Host, PythonArgs, Rebound};
+pub use lower::Package;
 
 /// The runtime support module, pure stdlib (`python/crabpot/runtime.py`). Inlined into the output
 /// unless `runtime_module` names a module to import it from (`--emit-runtime` writes this text to
 /// that module's file).
 pub const RUNTIME: &str = include_str!("../python/crabpot/runtime.py");
+
+/// ADLC DR (#48), DR7: what the compiler would emit for a RegExp literal's pattern under `flags`
+/// (the flag rule of `Lowerer::regex`: `g`, and `i` on an all-ASCII pattern, with a `(?i)` prefix),
+/// or `None` where it refuses. The runtime's fast translator is checked against this
+/// (`tests/dr_agreement_fast.rs`).
+#[doc(hidden)]
+pub fn regex_fast_translation(pattern: &str, flags: &str) -> Option<String> {
+    if flags.chars().any(|c| c != 'g' && c != 'i') {
+        return None;
+    }
+    let ignore_case = flags.contains('i');
+    if ignore_case && !lower::ascii_pattern(pattern) {
+        return None;
+    }
+    let text = lower::translate_regex(pattern).ok()?;
+    Some(if ignore_case {
+        format!("(?i){text}")
+    } else {
+        text
+    })
+}
 
 /// J90-P2: the form of a support module `--emit-runtime` / `--emit-adapters` write (and a host
 /// ships): its leading comment block and `note` (the host's `shipped_note`), then every line but
@@ -115,15 +138,377 @@ pub struct Options {
     pub adapter_module: Option<String>,
     /// #337: what the project being compiled supplies (`host.rs`); empty by default.
     pub host: Arc<Host>,
+    /// ADLC B3 (#27, owner ruling 2026-12-17): opt-in package layout. Every input must lie under
+    /// this directory (as its path is printed); each compiles to the Python module its path below
+    /// it names (`Compiled::file`), `index.ts` to its directory's `__init__.py`, and imports
+    /// between them are relative across packages. `None` keeps the flat layout (one module per
+    /// input, named after its stem).
+    pub package_root: Option<String>,
+    /// ADLC B3 (#27, owner ruling 2026-12-18): packages mapped opt-in for bare specifiers
+    /// (`--package`). A module whose path, as printed, starts `<name>/` belongs to package `name`
+    /// and compiles to the Python package `<name>` beside the root's modules (the package layout
+    /// only). Empty: a bare specifier names no compiled module.
+    pub packages: Vec<Package>,
 }
 
 /// One compiled module (J86).
 pub struct Compiled {
     /// The TypeScript path, as printed.
     pub path: String,
-    /// The Python module name (the file's stem): `<py_module>.py`.
+    /// The Python module name (the file's stem): `<py_module>.py`. ADLC B3 (#27): in the package
+    /// layout, its dotted path below the package root (empty for the root's `__init__`).
     pub py_module: String,
+    /// ADLC B3 (#27): the file to write it to, relative to the output directory: `<stem>.py`, or
+    /// in the package layout `a/b/name.py` / `a/b/__init__.py`.
+    pub file: String,
     pub code: String,
+    /// ADLC DR (#48, DR20.3): the sidecar of function source texts (JSON), when at least one
+    /// function or class of the module has a text the runtime can answer `String(f)` with.
+    pub sidecar: Option<String>,
+    /// The sidecar's file, relative to the output directory, beside `file`:
+    /// `<stem>.crabpot-src.json`.
+    pub sidecar_file: String,
+}
+
+/// ADLC B3 (#27): where a module lands in the package layout.
+struct Layout {
+    /// Its dotted path below the package root (`utils.assertion` for `utils/assertion/index.ts`).
+    dotted: Vec<String>,
+    /// It is a package's `__init__` (an `index.ts`).
+    init: bool,
+}
+
+impl Layout {
+    /// The package its relative imports start from.
+    fn package(&self) -> Vec<String> {
+        if self.init {
+            self.dotted.clone()
+        } else {
+            self.dotted[..self.dotted.len() - 1].to_vec()
+        }
+    }
+
+    fn file(&self) -> String {
+        let mut parts = self.dotted.clone();
+        if self.init {
+            parts.push("__init__".to_string());
+        }
+        format!("{}.py", parts.join("/"))
+    }
+}
+
+/// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
+/// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
+/// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
+/// Python identifier, or a path outside the root, is an error line.
+fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Result<Layout, String> {
+    // ADLC B3 (#27): a mapped package's module is `<name>/...`, its own Python package `<name>`.
+    if let Some(package) = packages
+        .iter()
+        .find(|p| display_path.starts_with(&format!("{}/", p.name)))
+    {
+        let mut layout = package_layout(&display_path[package.name.len() + 1..], ".", &[])
+            .map_err(|_| {
+                format!(
+                    "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file whose path is Python identifiers"
+                )
+            })?;
+        let name = pyfmt::snake_case(&package.name.replace(['-', '.'], "_"));
+        if !is_identifier(&name) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: package {} is not a Python identifier ({name})",
+                package.name
+            ));
+        }
+        layout.dotted.insert(0, name);
+        return Ok(layout);
+    }
+    let root = root.trim_end_matches('/');
+    let below = if root.is_empty() || root == "." {
+        Some(display_path)
+    } else {
+        display_path.strip_prefix(&format!("{root}/"))
+    };
+    let Some(below) = below.and_then(|b| b.strip_suffix(".ts")) else {
+        return Err(format!(
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file below the package root {root}"
+        ));
+    };
+    let mut dotted = Vec::new();
+    for segment in below.split('/') {
+        let py = pyfmt::snake_case(&segment.replace(['-', '.'], "_"));
+        if !is_identifier(&py) {
+            return Err(format!(
+                "{display_path}:1:1: unsupported module name: {segment} is not a Python identifier ({py})"
+            ));
+        }
+        dotted.push(py);
+    }
+    let init = dotted.last().is_some_and(|last| last == "index");
+    if init {
+        dotted.pop();
+    }
+    Ok(Layout { dotted, init })
+}
+
+/// ADLC B3 (#27): a relative module (`._crabpot_runtime`) as seen from a package `depth` levels
+/// below the output directory; an absolute one unchanged.
+fn deepen(module: &str, depth: usize) -> String {
+    if module.starts_with('.') {
+        format!("{}{module}", ".".repeat(depth))
+    } else {
+        module.to_string()
+    }
+}
+
+/// oxc's regex parser recurses per group and overflows the stack on a pathologically nested
+/// literal. The runtime parser stops at 256 nested groups and the lowering refuses such a literal,
+/// so a literal nested deeper than this is not handed to oxc's regex check.
+const MAX_REGEX_DEPTH: usize = 256;
+
+/// oxc's diagnostics for the regex literal `/<pattern>/<flags>;`, parsed on its own with its regex
+/// check on, as `(offset into the literal, message)`.
+fn oxc_regex_diagnostics(pattern: &str, flags: &str) -> Vec<(u32, String)> {
+    let text = format!("/{pattern}/{flags};");
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &text, SourceType::ts())
+        .with_options(ParseOptions {
+            parse_regular_expression: true,
+            ..ParseOptions::default()
+        })
+        .parse();
+    let mut found: Vec<(u32, String)> = parsed
+        .diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d.labels.first().map_or(0, |label| label.offset()),
+                d.message.to_string(),
+            )
+        })
+        .collect();
+    if found.is_empty() && parsed.fatal_error {
+        found.push((0, "the parser gave up".to_string()));
+    }
+    found
+}
+
+/// ADLC DR (#48, DR9): the compiler's diagnostics for one regex literal `/<pattern>/<flags>`, as
+/// `(offset into the literal, message)`: oxc's, corrected where oxc and Node 26.13 disagree (Node
+/// wins; see [`v8_regex_error`] and [`spell_class_controls`]). The literal is parsed on its own, so
+/// its verdict does not depend on the rest of its source. A pattern nested past
+/// [`MAX_REGEX_DEPTH`] is not parsed (the lowering refuses it).
+fn regex_literal_diagnostics(pattern: &str, flags: &str) -> Vec<(u32, String)> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Vec::new();
+    }
+    let unicode = flags.contains(['u', 'v']);
+    let mut found = oxc_regex_diagnostics(&spell_class_controls(pattern, unicode), flags);
+    if found.is_empty()
+        && let Some(reason) = v8_regex_error(pattern, unicode)
+    {
+        found.push((1, reason.to_string()));
+    }
+    found
+}
+
+/// ADLC DR (#48, DR9): oxc's verdict on the regex literal `/<pattern>/<flags>;` with its regex
+/// check on: `Ok` if it accepts it, else its first message. oxc as it is: it accepts `\A` under
+/// `u` and refuses `[\ca-\ca]`, where Node does the opposite (`regex_literal_check` is the
+/// compiler's, corrected, verdict). A pattern nested deeper than 256 groups is answered `Err`
+/// without parsing it (oxc's regex parser would overflow the stack; the compiler refuses such a
+/// literal anyway). The pattern must be writable as a literal: no `/` that is not escaped, no line
+/// terminator, and not starting with `*`.
+#[doc(hidden)]
+pub fn regex_literal_verdict(pattern: &str, flags: &str) -> Result<(), String> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Err("regex nesting deeper than 256 groups".to_string());
+    }
+    match oxc_regex_diagnostics(pattern, flags).into_iter().next() {
+        None => Ok(()),
+        Some((_, message)) => Err(message),
+    }
+}
+
+/// ADLC DR (#48, DR9): the compiler's verdict on the regex literal `/<pattern>/<flags>`: `Ok` if
+/// Node 26.13 accepts it (as far as its syntax goes), else the first message of the syntax error
+/// the compiler reports. It is oxc's verdict with the corrections of [`regex_literal_diagnostics`].
+/// Same limits as [`regex_literal_verdict`].
+#[doc(hidden)]
+pub fn regex_literal_check(pattern: &str, flags: &str) -> Result<(), String> {
+    if lower::group_depth(pattern) > MAX_REGEX_DEPTH {
+        return Err("regex nesting deeper than 256 groups".to_string());
+    }
+    match regex_literal_diagnostics(pattern, flags).into_iter().next() {
+        None => Ok(()),
+        Some((_, message)) => Err(message),
+    }
+}
+
+/// oxc takes the value of a class control escape `[\cA]` for the value of its letter, so it
+/// accepts `[--\cA]` and refuses `[\ca-\ca]`; V8 gives the escape the value `& 0x1f`. The patterns
+/// are spelled with `\xHH` instead, for oxc: `\c` and a letter, in a class; without `u`, a digit
+/// or `_` too (Annex B's ClassControlLetter).
+fn spell_class_controls(pattern: &str, unicode: bool) -> String {
+    if !pattern.contains("\\c") {
+        return pattern.to_string();
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let (mut i, mut class) = (0, false);
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '\\' => {
+                let next = chars.get(i + 1).copied();
+                let letter = chars.get(i + 2).copied();
+                match (next, letter) {
+                    (Some('c'), Some(l))
+                        if class
+                            && (l.is_ascii_alphabetic()
+                                || (!unicode && (l.is_ascii_digit() || l == '_'))) =>
+                    {
+                        out.push_str(&format!("\\x{:02x}", l as u32 & 0x1f));
+                        i += 3;
+                    }
+                    (Some(n), _) => {
+                        out.push('\\');
+                        out.push(n);
+                        i += 2;
+                    }
+                    (None, _) => {
+                        out.push('\\');
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            '[' => class = true,
+            ']' => class = false,
+            _ => {}
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// Syntax errors of V8 (Node 26.13) that oxc 0.156 does not report, found by the differential fuzz
+/// of `tests/dr_agreement_syntax.rs`; each is an error wherever it stands in the pattern, so the
+/// first one found is the answer:
+/// - under `u`: `\A`, `\Z` and `\z` are identity escapes of a letter (Invalid escape);
+/// - under `u`: `\c` before anything but a letter (Invalid Unicode escape);
+/// - under `u`: `\0` before a digit (Invalid decimal escape);
+/// - under `u`: a decimal escape `\N` outside a class above the number of capture groups
+///   (Invalid escape; oxc counts a modifier group `(?i:...)` as one);
+/// - a group name used twice unless the two groups are in different alternatives of a common
+///   disjunction (Duplicate capture group name).
+fn v8_regex_error(pattern: &str, unicode: bool) -> Option<&'static str> {
+    if unicode && lower::has_bad_control_escape(pattern) {
+        return Some("Invalid Unicode escape");
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    // the open groups, as (disjunction id, current alternative); id 0 is the pattern itself
+    let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
+    let mut next_id = 1;
+    let mut names: Vec<(String, Vec<(usize, usize)>)> = Vec::new();
+    let (mut caps, mut references) = (0u64, Vec::new());
+    let (mut i, mut class) = (0, false);
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                let next = chars.get(i + 1).copied();
+                if unicode && !class && matches!(next, Some('A' | 'Z' | 'z')) {
+                    return Some("Invalid escape");
+                }
+                if unicode
+                    && next == Some('0')
+                    && chars.get(i + 2).is_some_and(char::is_ascii_digit)
+                {
+                    return Some("Invalid decimal escape");
+                }
+                if unicode && !class && next.is_some_and(|d| ('1'..='9').contains(&d)) {
+                    let mut end = i + 1;
+                    let mut value = 0u64;
+                    while let Some(d) = chars.get(end).and_then(|d| d.to_digit(10)) {
+                        value = value.saturating_mul(10).saturating_add(u64::from(d));
+                        end += 1;
+                    }
+                    references.push(value);
+                    i = end;
+                    continue;
+                }
+                i += 2;
+                continue;
+            }
+            '[' => class = true,
+            ']' => class = false,
+            '|' if !class => {
+                if let Some(top) = stack.last_mut() {
+                    top.1 += 1;
+                }
+            }
+            ')' if !class => {
+                if stack.len() > 1 {
+                    stack.pop();
+                }
+            }
+            '(' if !class => {
+                let rest = &chars[i + 1..];
+                let named =
+                    rest.starts_with(&['?', '<']) && !matches!(rest.get(2), Some('=' | '!'));
+                if named {
+                    caps += 1;
+                    let name: String = rest[2..].iter().take_while(|c| **c != '>').collect();
+                    let path = stack.clone();
+                    for (other, other_path) in &names {
+                        if *other == name && !exclusive(&path, other_path) {
+                            return Some("Duplicate capture group name");
+                        }
+                    }
+                    names.push((name, path));
+                } else if rest.first() != Some(&'?') {
+                    caps += 1;
+                }
+                stack.push((next_id, 0));
+                next_id += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    references
+        .iter()
+        .any(|n| *n > caps)
+        .then_some("Invalid escape")
+}
+
+/// Whether two groups (as their paths of `(disjunction, alternative)`) are in different
+/// alternatives of the same disjunction.
+fn exclusive(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
+    for (x, y) in a.iter().zip(b) {
+        if x != y {
+            return x.0 == y.0;
+        }
+    }
+    false
+}
+
+/// The regex literals of a parse, as `(start, pattern, flags)`: the lexer's `RegExp` tokens, so
+/// that a literal inside a string or a comment is not one.
+fn regex_literals<'s>(
+    source: &'s str,
+    tokens: &[oxc_parser::Token],
+) -> Vec<(u32, &'s str, &'s str)> {
+    tokens
+        .iter()
+        .filter(|t| t.kind() == oxc_parser::Kind::RegExp)
+        .filter_map(|t| {
+            let text = source.get(t.start() as usize..t.end() as usize)?;
+            let close = text.rfind('/')?;
+            (close > 0).then(|| (t.start(), &text[1..close], &text[close + 1..]))
+        })
+        .collect()
 }
 
 /// Compile `source` (whose path, as printed in the header and in diagnostics, is `display_path`).
@@ -146,19 +531,54 @@ pub fn compile_modules(
     sources: &[(&str, &str)],
     options: &Options,
 ) -> Result<Vec<Compiled>, Vec<String>> {
+    // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
+    if !options.packages.is_empty() && options.package_root.is_none() {
+        return Err(vec![
+            "crabpot: a mapped package (--package) needs the package layout (--package-root)"
+                .to_string(),
+        ]);
+    }
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut errors = Vec::new();
     let mut programs = Vec::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
-        let parsed = Parser::new(allocator, source, SourceType::ts()).parse();
-        if parsed.fatal_error || !parsed.diagnostics.is_empty() {
+        // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
+        // compile-time syntax error.
+        // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
+        // that one deeply nested literal does not switch the check off for the others.
+        let parsed = Parser::new(allocator, source, SourceType::ts())
+            .with_options(ParseOptions {
+                parse_regular_expression: false,
+                ..ParseOptions::default()
+            })
+            .with_config(oxc_parser::config::TokensParserConfig)
+            .parse();
+        let mut found: Vec<(u32, String)> = parsed
+            .diagnostics
+            .iter()
+            .map(|d| {
+                (
+                    d.labels.first().map_or(0, |label| label.offset()),
+                    d.message.to_string(),
+                )
+            })
+            .collect();
+        for (start, pattern, flags) in regex_literals(source, &parsed.tokens) {
+            for (offset, message) in regex_literal_diagnostics(pattern, flags) {
+                // the flag errors are the lexer's, and already in `found`
+                let at = start + offset;
+                if !found.iter().any(|(o, m)| *o == at && *m == message) {
+                    found.push((at, message));
+                }
+            }
+        }
+        found.sort_by_key(|(offset, _)| *offset);
+        if parsed.fatal_error || !found.is_empty() {
             let before = errors.len();
-            for diagnostic in parsed.diagnostics.iter() {
-                let offset = diagnostic.labels.first().map_or(0, |label| label.offset());
-                let (line, col) = line_col(source, offset);
+            for (offset, message) in &found {
+                let (line, col) = line_col(source, *offset);
                 errors.push(format!(
-                    "{display_path}:{line}:{col}: syntax error: {}",
-                    diagnostic.message
+                    "{display_path}:{line}:{col}: syntax error: {message}"
                 ));
             }
             if errors.len() == before {
@@ -192,6 +612,7 @@ pub fn compile_modules(
             .unwrap_or_else(|| "._crabpot_adapters".to_string()),
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
+        packages: options.packages.clone(),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -230,16 +651,50 @@ pub fn compile_modules(
         }
     }
     let mut stems = Vec::new();
+    // ADLC B3 (#27): each module's place in the package layout, when one is asked for.
+    let mut layouts: HashMap<String, Layout> = HashMap::new();
     // J89-5a: each module's own non-exported classes' method names (`scan_module`).
     let mut private_methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut exported_methods: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        let stem = py_module_name(display_path);
-        if !is_identifier(&stem) || stems.contains(&stem) {
-            errors.push(format!(
-                "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
-            ));
-        }
+        let stem = match &options.package_root {
+            None => {
+                let stem = py_module_name(display_path);
+                if !is_identifier(&stem) || stems.contains(&stem) {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
+                    ));
+                }
+                stem
+            }
+            Some(root) => match package_layout(display_path, root, &options.packages) {
+                Ok(layout) => {
+                    let dotted = layout.dotted.join(".");
+                    // A module `a.b` and a package `a.b` (or a module inside it) are one name in
+                    // Python: `a/b.py` and `a/b/` cannot both be imported.
+                    let clash = layouts.iter().find(|(_, other)| {
+                        let (short, long) = if other.dotted.len() <= layout.dotted.len() {
+                            (*other, &layout)
+                        } else {
+                            (&layout, *other)
+                        };
+                        long.dotted.starts_with(&short.dotted)
+                            && (short.dotted.len() == long.dotted.len() || !short.init)
+                    });
+                    if let Some((other, _)) = clash {
+                        errors.push(format!(
+                            "{display_path}:1:1: unsupported module name: {dotted} is not a distinct Python module (it collides with {other})"
+                        ));
+                    }
+                    layouts.insert(display_path.to_string(), layout);
+                    dotted
+                }
+                Err(line) => {
+                    errors.push(line);
+                    String::new()
+                }
+            },
+        };
         stems.push(stem.clone());
         let (names, methods, private) = lower::scan_module(program);
         // J103-UM5: the exported functions kept async, each under its private Python name.
@@ -261,10 +716,17 @@ pub fn compile_modules(
         private_methods.insert(display_path.to_string(), private);
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
+        // ADLC B3 (#27): `export default <name>` exports `default` when `name` is declared here.
+        let default_of =
+            lower::default_export_name(program).filter(|_| names.contains_key("default"));
         ctx.modules.insert(
             display_path.to_string(),
             lower::ModuleExports {
                 py_module: stem,
+                dotted: layouts.get(*display_path).map(|l| l.dotted.clone()),
+                type_names: lower::exported_type_names(program),
+                re_exports: Default::default(),
+                re_names: Default::default(),
                 names,
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
@@ -274,11 +736,64 @@ pub fn compile_modules(
                 kept: kept_exports,
                 class_keys: Default::default(),
                 fn_decls: HashMap::new(),
+                default_of,
             },
         );
     }
+    // ADLC B3 (#27): what each module exports through `export { a } from` and `export * from`.
+    {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
+    }
+    // ADLC B3 (#27, owner ruling 2026-12-18): the modules a barrel loads that nothing kept needs,
+    // proved load-pure (`barrel_skips`), are left out: not lowered, not written, and the names
+    // the kept modules re-export through them dropped (no kept module imports one).
+    let skipped = {
+        let pairs: Vec<(&str, &oxc_ast::ast::Program<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .map(|((path, _), program)| (*path, program))
+            .collect();
+        lower::barrel_skips(&ctx.modules, &pairs, &options.packages)
+    };
+    let (sources, programs, stems) = {
+        let mut kept_sources: Vec<(&str, &str)> = Vec::new();
+        let mut kept_programs = Vec::new();
+        let mut kept_stems = Vec::new();
+        for ((source, program), stem) in sources.iter().zip(programs).zip(stems) {
+            if !skipped.contains(source.0) {
+                kept_sources.push(*source);
+                kept_programs.push(program);
+                kept_stems.push(stem);
+            }
+        }
+        (kept_sources, kept_programs, kept_stems)
+    };
+    for path in &skipped {
+        ctx.modules.remove(path);
+    }
+    for m in ctx.modules.values_mut() {
+        let gone: Vec<String> = m
+            .re_exports
+            .iter()
+            .filter(|(_, (via, origin, _))| skipped.contains(via) || skipped.contains(origin))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in gone {
+            m.re_exports.remove(&name);
+            m.re_names.remove(&name);
+            m.names.remove(&name);
+            m.generators.remove(&name);
+            m.asyncs.remove(&name);
+        }
+    }
+    ctx.skipped = skipped;
     // J103-U5: the declared types the read and async checks use (`class_registry`).
-    class_registry(&mut ctx, sources, &programs, &options.host.adapters);
+    class_registry(&mut ctx, &sources, &programs, &options.host.adapters);
     // J103-C1: what is called async in any module of the call, once every module's Promise
     // aliases are known (an interface member may be typed by another module's alias).
     for program in &programs {
@@ -323,7 +838,9 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases(program, display_path),
+                lower::class_bases_in(program, display_path, &options.packages, &|m| {
+                    sources.iter().any(|(path, _)| *path == m)
+                }),
             )
         })
         .collect();
@@ -332,10 +849,12 @@ pub fn compile_modules(
         for (path, classes) in &bases {
             for (class, base, from) in classes {
                 let is_error = match from {
-                    Some((module, name)) => ctx
-                        .modules
-                        .get(module)
-                        .is_some_and(|m| m.error_classes.contains(name)),
+                    Some((module, name)) => {
+                        let (at, name) = lower::origin_of(&ctx.modules, module, name);
+                        ctx.modules
+                            .get(&at)
+                            .is_some_and(|m| m.error_classes.contains(m.declared(&name)))
+                    }
                     None => base == "Error" || ctx.modules[path].error_classes.contains(base),
                 };
                 if is_error
@@ -357,7 +876,7 @@ pub fn compile_modules(
     for ((display_path, _), program) in sources.iter().zip(&programs) {
         edges.insert(
             display_path.to_string(),
-            lower::compiled_imports(program, display_path, &ctx.modules),
+            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages),
         );
     }
     let reaches = |from: &str, to: &str| -> bool {
@@ -390,7 +909,7 @@ pub fn compile_modules(
         for ((display_path, _), program) in sources.iter().zip(&programs) {
             every.insert(
                 display_path.to_string(),
-                lower::imported_modules(program, display_path, &ctx.modules),
+                lower::imported_modules(program, display_path, &ctx.modules, &options.packages),
             );
         }
         let adapter_methods: HashSet<String> = options
@@ -454,6 +973,12 @@ pub fn compile_modules(
                 cyclic_imports,
                 ..ctx.clone()
             };
+            // ADLC B3 (#27): imports start from this module's package in the package layout.
+            if let Some(layout) = layouts.get(*display_path) {
+                let package = layout.package();
+                module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                module_ctx.package = Some(package);
+            }
             if let Some(private) = private_methods.get(*display_path) {
                 module_ctx.class_methods.extend(private.iter().cloned());
             }
@@ -512,7 +1037,7 @@ pub fn compile_modules(
     }
 
     let mut out = Vec::new();
-    for ((((display_path, source), _), stem), (mut lowerer, body, rounds)) in
+    for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
     {
         if rounds >= MAX_ROUNDS && lowerer.next_assume() != *lowerer.assumed() {
@@ -537,11 +1062,20 @@ pub fn compile_modules(
             }));
             continue;
         }
-        let code = emit(source, display_path, options, &lowerer, &body);
+        let layout = layouts.get(*display_path);
+        let depth = layout.map_or(0, |l| l.package().len());
+        let code = emit(source, display_path, options, depth, &lowerer, &body);
+        let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
+        let digest = Sha256::digest(source.as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let sidecar = fnsrc::sidecar(source, program, &lowerer.fn_sources, &code, &hex);
         out.push(Compiled {
             path: display_path.to_string(),
+            sidecar_file: fnsrc::sidecar_file(&file),
+            file,
             py_module: stem,
             code,
+            sidecar,
         });
     }
     if !errors.is_empty() {
@@ -554,6 +1088,7 @@ fn emit(
     source: &str,
     display_path: &str,
     options: &Options,
+    depth: usize,
     lowerer: &lower::Lowerer<'_>,
     body: &str,
 ) -> String {
@@ -668,6 +1203,7 @@ fn emit(
                 })
                 .collect();
             if !used.is_empty() {
+                let module = deepen(module, depth);
                 out.push_str(&format!("from {module} import (  # noqa: F401\n"));
                 for name in used {
                     out.push_str(&format!("    {name},\n"));
@@ -1066,7 +1602,7 @@ fn class_registry(
     let mut keyed: Vec<(String, BTreeMap<String, String>)> = Vec::new();
     for ((display_path, _), program) in sources.iter().zip(programs) {
         let decls = types::TypeDecls::read(program);
-        let keys = lower::class_keys(program, display_path, &ctx.modules, adapters);
+        let keys = lower::class_keys(program, display_path, &ctx.modules, &ctx.packages, adapters);
         for (name, mut info) in types::class_infos(program, &decls) {
             for (field, t) in std::mem::take(&mut info.ref_fields) {
                 if keys.contains_key(&t) {
@@ -1171,7 +1707,13 @@ fn class_registry(
             continue;
         }
         let decls = types::TypeDecls::read(&parsed.program);
-        let keys = lower::class_keys(&parsed.program, module, &ctx.modules, adapters);
+        let keys = lower::class_keys(
+            &parsed.program,
+            module,
+            &ctx.modules,
+            &ctx.packages,
+            adapters,
+        );
         let found = lower::fn_decls(&parsed.program, &decls, &keys, &infos);
         for row in &adapters.rows {
             if row.module.as_deref() == Some(module)

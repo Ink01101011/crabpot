@@ -1,0 +1,24 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "minimist (old, CJS)"
+slug = "minimist-old-cjs"
+order = 16
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 6332
+
+[[source]]
+dir = "."
+package = "minimist"
+version = "1.2.8"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/minimistjs/minimist.git"
+commit = "ecfdaea23e7931c0d529c52b743c711c3278a8ce"
+dependencies = []
+
+[[file]]
+path = "index.js"
+compile_as = "index.js"
+bytes = 6332
+sha256 = "b851dc59691951bbd8daf1dd4dd38e5644e614a3bb75fdc4575c4a6fa84166dd"

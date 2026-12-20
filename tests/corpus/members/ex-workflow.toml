@@ -1,0 +1,62 @@
+# Corpus member (J105-CG1): ex-workflow's whole library closure (G7), pinned by SHA, staged with
+# scripts/corpus/stage.py (never vendored). Entry points and package flags as J105-P2 exwf_closure.sh: src/index.ts,
+# registry.ts, schema/, interface/, policies/, common/ index files; ex-flow and exsorted resolved by --package; no
+# cli/, no adapters/file.ts, no tests. Manifest ex-workflow.sha256 = the closure (169 files at these pins).
+# {inputs} = every manifest path, relative to the command's cwd, sorted.
+name = "ex-workflow"
+manifest = "ex-workflow.sha256"
+gate = "G7"
+
+[[repo]]
+name = "ex-workflow"
+dir = "ex-workflow"
+github = "Ink01101011/ex-workflow"
+sha = "96f2ac00efe69dba6c8cf75c3538933f2ebe0f1f"  # origin/feat/adlc at planning
+paths = ["src"]
+
+[[repo]]
+name = "ex-flow"
+dir = "ex-flow"
+github = "Ink01101011/ex-flow"
+sha = "5490108745ecc0ce4a084fbd9211f28ede507955"  # ex-flow 1.1.1
+paths = ["src"]
+
+[[repo]]
+name = "exsorted"
+dir = "exsorted"
+github = "Ink01101011/exsorted"
+sha = "a32224305b41141693f9c8cbc55a02b53d0534bc"  # exsorted 1.2.3
+paths = ["src"]
+
+[closure]
+cwd = "ex-workflow"
+entry_points = [
+  "src/index.ts",
+  "src/registry.ts",
+  "src/schema/index.ts",
+  "src/interface/index.ts",
+  "src/policies/index.ts",
+  "src/common/index.ts",
+]
+packages = { "ex-flow" = "../ex-flow/src", "exsorted" = "../exsorted/src" }
+
+[[command]]
+cwd = "ex-workflow"
+args = [
+  "{crabpot}",
+  "{inputs}",
+  "--out-dir",
+  "{out}",
+  "--runtime-module",
+  "._crabpot_runtime",
+  "--package-root",
+  "src",
+  "--package",
+  "ex-flow=../ex-flow/src",
+  "--package",
+  "exsorted=../exsorted/src",
+  "--package",
+  "exsorted/base=../exsorted/src/sorted/base",
+  "--package",
+  "exsorted/non-compare=../exsorted/src/sorted/non-compare",
+]

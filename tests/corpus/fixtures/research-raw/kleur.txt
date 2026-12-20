@@ -1,0 +1,40 @@
+$ (cd work/kleur) pkg/colors.ts pkg/index.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/colors.ts:1:5: unsupported module-level let without initializer: FORCE_COLOR
+pkg/colors.ts:1:18: unsupported module-level let without initializer: NODE_DISABLE_COLORS
+pkg/colors.ts:1:39: unsupported module-level let without initializer: NO_COLOR
+pkg/colors.ts:1:49: unsupported module-level let without initializer: TERM
+pkg/colors.ts:2:1: unsupported top-level statement: if (typeof process !== 'undefined') { ...
+pkg/colors.ts:17:9: unsupported function expression: function (txt) { ...
+pkg/index.ts:3:5: unsupported module-level let without initializer: FORCE_COLOR
+pkg/index.ts:3:18: unsupported module-level let without initializer: NODE_DISABLE_COLORS
+pkg/index.ts:3:39: unsupported module-level let without initializer: NO_COLOR
+pkg/index.ts:3:49: unsupported module-level let without initializer: TERM
+pkg/index.ts:4:1: unsupported top-level statement: if (typeof process !== 'undefined') { ...
+pkg/index.ts:63:14: unsupported builtin method .bind: $.reset.bind(ctx)
+pkg/index.ts:64:13: unsupported builtin method .bind: $.bold.bind(ctx)
+pkg/index.ts:65:12: unsupported builtin method .bind: $.dim.bind(ctx)
+pkg/index.ts:66:15: unsupported builtin method .bind: $.italic.bind(ctx)
+pkg/index.ts:67:18: unsupported builtin method .bind: $.underline.bind(ctx)
+pkg/index.ts:68:16: unsupported builtin method .bind: $.inverse.bind(ctx)
+pkg/index.ts:69:15: unsupported builtin method .bind: $.hidden.bind(ctx)
+pkg/index.ts:70:22: unsupported builtin method .bind: $.strikethrough.bind(ctx)
+pkg/index.ts:72:14: unsupported builtin method .bind: $.black.bind(ctx)
+pkg/index.ts:73:12: unsupported builtin method .bind: $.red.bind(ctx)
+pkg/index.ts:74:14: unsupported builtin method .bind: $.green.bind(ctx)
+pkg/index.ts:75:15: unsupported builtin method .bind: $.yellow.bind(ctx)
+pkg/index.ts:76:13: unsupported builtin method .bind: $.blue.bind(ctx)
+pkg/index.ts:77:16: unsupported builtin method .bind: $.magenta.bind(ctx)
+pkg/index.ts:78:13: unsupported builtin method .bind: $.cyan.bind(ctx)
+pkg/index.ts:79:14: unsupported builtin method .bind: $.white.bind(ctx)
+pkg/index.ts:80:13: unsupported builtin method .bind: $.gray.bind(ctx)
+pkg/index.ts:81:13: unsupported builtin method .bind: $.grey.bind(ctx)
+pkg/index.ts:83:16: unsupported builtin method .bind: $.bgBlack.bind(ctx)
+pkg/index.ts:84:14: unsupported builtin method .bind: $.bgRed.bind(ctx)
+pkg/index.ts:85:16: unsupported builtin method .bind: $.bgGreen.bind(ctx)
+pkg/index.ts:86:17: unsupported builtin method .bind: $.bgYellow.bind(ctx)
+pkg/index.ts:87:15: unsupported builtin method .bind: $.bgBlue.bind(ctx)
+pkg/index.ts:88:18: unsupported builtin method .bind: $.bgMagenta.bind(ctx)
+pkg/index.ts:89:15: unsupported builtin method .bind: $.bgCyan.bind(ctx)
+pkg/index.ts:90:16: unsupported builtin method .bind: $.bgWhite.bind(ctx)
+pkg/index.ts:101:9: unsupported function expression: function (txt) { ...

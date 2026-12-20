@@ -1,0 +1,144 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "zod-v4-core"
+slug = "zod-v4-core"
+order = 5
+package_root = "packages/zod/src/v4/core"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 627234
+
+[[source]]
+dir = "."
+package = "zod"
+version = "4.6.7"
+license = "MIT"
+package_json = "packages/zod/package.json"
+license_files = ["LICENSE", "packages/zod/LICENSE"]
+repository = "https://github.com/colinhacks/zod.git"
+commit = "a68a1aee7b3b4c189bac19680dd6f0a1ac9e9e9f"
+dependencies = []
+
+[[file]]
+path = "packages/zod/src/v4/core/api.ts"
+compile_as = "api.ts"
+bytes = 58092
+sha256 = "1857de36905b59495d43b63c209ca47c9035d0903d1dc95415bd7207529085a9"
+
+[[file]]
+path = "packages/zod/src/v4/core/checks.ts"
+compile_as = "checks.ts"
+bytes = 38979
+sha256 = "cf27b227a465ec925dcf6f6a8a153fe1b58a9cb868378a6789f02f54dc5dde5b"
+
+[[file]]
+path = "packages/zod/src/v4/core/compile.ts"
+compile_as = "compile.ts"
+bytes = 113829
+sha256 = "a44029d63c1b9e0f6074125df74c40cd53236b9afe49f6f433bb2b0090f817f8"
+
+[[file]]
+path = "packages/zod/src/v4/core/core.ts"
+compile_as = "core.ts"
+bytes = 10182
+sha256 = "12a5909fc50a6e6cd0c8cd3e9007ec4f6d5d78e0e623d5d51b6e8e45cc53af15"
+
+[[file]]
+path = "packages/zod/src/v4/core/doc.ts"
+compile_as = "doc.ts"
+bytes = 1535
+sha256 = "255fabfab8cec6c8485b201bf12ebf7a2cde2bb341b8862e0872066d561722c4"
+
+[[file]]
+path = "packages/zod/src/v4/core/errors.ts"
+compile_as = "errors.ts"
+bytes = 19115
+sha256 = "4ccf2c560e67c2b89907146d76f536dda6d4aeb73919d3f608a99eaa7438c5b2"
+
+[[file]]
+path = "packages/zod/src/v4/core/index.ts"
+compile_as = "index.ts"
+bytes = 690
+sha256 = "2a0e452323aa5b75b7d7de4879289e2579b9dd2d6af291c0416ba6806ca2199d"
+
+[[file]]
+path = "packages/zod/src/v4/core/json-schema-generator.ts"
+compile_as = "json-schema-generator.ts"
+bytes = 4647
+sha256 = "8404f82a03975ac4ad31072332a46a5f94468db308b7369d6dccd0d11f882c87"
+
+[[file]]
+path = "packages/zod/src/v4/core/json-schema-processors.ts"
+compile_as = "json-schema-processors.ts"
+bytes = 39407
+sha256 = "7d3789686049b03bad5dffb18c14e63bf4a1e8ce19edd8092d67fdb19d4bc99c"
+
+[[file]]
+path = "packages/zod/src/v4/core/json-schema.ts"
+compile_as = "json-schema.ts"
+bytes = 3861
+sha256 = "633d28210ea2e86270d47a6d14a61792280fe5b7677731f00ea320862338356a"
+
+[[file]]
+path = "packages/zod/src/v4/core/memoizer.ts"
+compile_as = "memoizer.ts"
+bytes = 18974
+sha256 = "3b8670aa3f91758b5d57358edd9ace2b224ddbbfacd830483b67249aad3e2f44"
+
+[[file]]
+path = "packages/zod/src/v4/core/parse.ts"
+compile_as = "parse.ts"
+bytes = 12907
+sha256 = "bacd039295958faef3c0c905e31a2629db81fec5305eb2e03ed32798867768c6"
+
+[[file]]
+path = "packages/zod/src/v4/core/regexes.ts"
+compile_as = "regexes.ts"
+bytes = 12664
+sha256 = "5bc05778bc40a6d5a1f3c827b172f40face4e55414503e42efdd1006ad28fa9b"
+
+[[file]]
+path = "packages/zod/src/v4/core/registries.ts"
+compile_as = "registries.ts"
+bytes = 3373
+sha256 = "699d7991cefa6282b97537b67e7a701465e50107b02d216b8da271a95672c47f"
+
+[[file]]
+path = "packages/zod/src/v4/core/schemas.ts"
+compile_as = "schemas.ts"
+bytes = 182078
+sha256 = "c3c73a395ca128ca7cfa00f5c98423654b9fa91b83e733636bc285af3fda9f73"
+
+[[file]]
+path = "packages/zod/src/v4/core/standard-schema.ts"
+compile_as = "standard-schema.ts"
+bytes = 6324
+sha256 = "7f9ce0873e08c80de2f2a9f6d4968c2c6b2b1541058ca849a8ddd6e66edabaeb"
+
+[[file]]
+path = "packages/zod/src/v4/core/to-json-schema.ts"
+compile_as = "to-json-schema.ts"
+bytes = 35427
+sha256 = "658b5079fe001aa89a3cb0639ec5b3b657dac8e8ca1043056b1d256b30cbb2bb"
+
+[[file]]
+path = "packages/zod/src/v4/core/util.ts"
+compile_as = "util.ts"
+bytes = 51460
+sha256 = "2f7b6949509bfb7d36bcc68e52d846d4d54d289c0836e096ef428c3b43c81d8f"
+
+[[file]]
+path = "packages/zod/src/v4/core/versions.ts"
+compile_as = "versions.ts"
+bytes = 83
+sha256 = "215c237a872f89d781cb40b9fe81fd321dff498816784db6eefdff88fa9ae943"
+
+[[file]]
+path = "packages/zod/src/v4/core/visit.ts"
+compile_as = "visit.ts"
+bytes = 6930
+sha256 = "04108723a4a821de6f420a6adfe8e5dbca08e68bf30e7d9b079fab23d701ad69"
+
+[[file]]
+path = "packages/zod/src/v4/core/zsf.ts"
+compile_as = "zsf.ts"
+bytes = 6677
+sha256 = "975e61b52c8de9fad0a0086952b9ee8a1abbacfa4489659529c53e80dd78094e"

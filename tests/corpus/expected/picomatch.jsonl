@@ -1,0 +1,22 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "readme-star-js-1", "tz": "UTC", "node": "false"}
+{"id": "readme-star-js-2", "tz": "UTC", "node": "true"}
+{"id": "readme-star-js-3", "tz": "UTC", "node": "false"}
+{"id": "readme-star-js-4", "tz": "UTC", "node": "false"}
+{"id": "readme-extglob-a", "tz": "UTC", "node": "false"}
+{"id": "readme-extglob-b", "tz": "UTC", "node": "true"}
+{"id": "readme-slash-star", "tz": "UTC", "node": "true"}
+{"id": "readme-array-of-patterns", "tz": "UTC", "node": "true"}
+{"id": "readme-single-pattern-miss", "tz": "UTC", "node": "false"}
+{"id": "readme-star-group-zero", "tz": "UTC", "node": "true"}
+{"id": "readme-star-group-many", "tz": "UTC", "node": "true"}
+{"id": "readme-plus-group-zero", "tz": "UTC", "node": "false"}
+{"id": "readme-plus-group-one", "tz": "UTC", "node": "true"}
+{"id": "readme-multiple-extglobs", "tz": "UTC", "node": "false"}
+{"id": "readme-nested-extglobs", "tz": "UTC", "node": "true"}
+{"id": "readme-extglob-recursion-limit", "tz": "UTC", "node": "true"}
+{"id": "readme-match-base", "tz": "UTC", "node": "true"}
+{"id": "readme-make-re-risky-extglob-literal", "tz": "UTC", "node": "RegExp(\"/^(?:\\\\+\\\\(a\\\\|aa\\\\))$/\")"}
+{"id": "readme-format-option", "tz": "UTC", "node": "true"}
+{"id": "readme-expand-range-option", "tz": "UTC", "node": "[true,true,false]"}
+{"id": "readme-test-with-regex", "tz": "UTC", "node": "[true,\"foo/bar\"]"}

@@ -1,0 +1,91 @@
+//! ADLC B3 (#27): shared by the `tests/b3_*.rs` probes (`mod b3_support;`). A probe is a fixture
+//! under `tests/fixtures/b3/` whose exported `probe()` returns a JSON string; the pinned Node
+//! 26.13.0 answer is the `.node.txt` file beside it (`node` run on the fixture as written).
+#![allow(dead_code)]
+use std::process::Command;
+
+pub fn options() -> crabpot::Options {
+    crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    }
+}
+
+/// Compiles `sources` (`(path, text)` pairs) twice and requires the same bytes, writes the
+/// modules and the runtime to a fresh package, runs `from pkg.<entry> import probe; print(probe())`
+/// on `CRABPOT_PYTHON`, and returns Python's stdout, or `Err` with its stderr when it fails.
+pub fn try_run(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
+    try_run_entry(name, sources, entry, "probe")
+}
+
+/// `try_run`, calling the exported function `function` (not `probe`) of module `entry`.
+pub fn try_run_entry(
+    name: &str,
+    sources: &[(&str, &str)],
+    entry: &str,
+    function: &str,
+) -> Result<String, String> {
+    let modules = crabpot::compile_modules(sources, &options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let again = crabpot::compile_modules(sources, &options()).unwrap();
+    let dir = std::env::temp_dir().join(format!("crabpot-b3-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    for (module, repeated) in modules.iter().zip(&again) {
+        assert_eq!(
+            module.code, repeated.code,
+            "non-deterministic {}",
+            module.path
+        );
+        std::fs::write(
+            package.join(format!("{}.py", module.py_module)),
+            &module.code,
+        )
+        .unwrap();
+        // ADLC DR (#48, DR20.3): the function source sidecar, beside its module.
+        if let Some(sidecar) = &module.sidecar {
+            std::fs::write(
+                package.join(
+                    std::path::Path::new(&module.sidecar_file)
+                        .file_name()
+                        .unwrap(),
+                ),
+                sidecar,
+            )
+            .unwrap();
+        }
+    }
+    let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .current_dir(&dir)
+        .args([
+            "-c",
+            &format!("from pkg.{entry} import {function}; print({function}())"),
+        ])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    if out.status.success() {
+        Ok(String::from_utf8(out.stdout).unwrap())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// `try_run`, failing the test with Python's stderr when it raises.
+pub fn run(name: &str, sources: &[(&str, &str)], entry: &str) -> String {
+    try_run(name, sources, entry).unwrap_or_else(|stderr| panic!("{stderr}"))
+}
+
+/// Requires that `sources` are refused with a diagnostic line containing `expected`.
+pub fn refused(sources: &[(&str, &str)], expected: &str) {
+    match crabpot::compile_modules(sources, &options()) {
+        Ok(_) => panic!("compiled, not refused: {expected}"),
+        Err(lines) => assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "expected {expected:?} in {lines:?}"
+        ),
+    }
+}

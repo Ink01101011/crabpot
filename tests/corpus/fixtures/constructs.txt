@@ -1,0 +1,315 @@
+ 301 module-level let/var
+ 207 this.X for a member the class does not declare
+ 201 top-level statement
+ 157 var declaration
+ 124 global require
+ 123 builtin method X
+  99 builtin call core.$constructor
+  93 import of default from X
+  84 new Class
+  81 loose equality other than == null
+  62 compound assignment operator
+  54 static, computed or declared class field
+  51 this outside a class
+  51 export default of anything but a class, function or const this module declares
+  47 update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension
+  47 operator +
+  40 instanceof anything but a compiled or Error class
+  37 method X read as a value (a method may only be called directly)
+  32 closure over a block-scoped binding whose name is declared again in this function
+  31 builtin call Object.defineProperty
+  29 function expression
+  29 chained assignment to anything but a local
+  26 global t
+  24 global re
+  21 namespace import
+  20 callback that is not an inline arrow function
+  19 for-in
+  19 async member X as a value (it may only be called, as the operand of await)
+  17 global Symbol
+  16 identifier with the reserved _js prefix
+  16 builtin call Reflect.ownKeys
+  15 new SemVer
+  15 call of a computed callee
+  14 new Uint8Array
+  14 nested function declaration
+  14 global util
+  14 destructuring declaration
+  14 assignment to const binding
+  13 Promise-callable binding read as a value (it may only be called, as the operand of await)
+  13 new Range
+  13 builtin call util.esc
+  12 module-level let without initializer
+  12 global isArray
+  12 global errors
+  12 class member key
+  11 local binding that shadows a module-level name
+  11 global Object
+  11 global isNaN
+  11 expression
+  10 switch case that falls through
+  10 new Date
+  10 method X signature
+  10 global regexes
+   9 this.X for a method the class does not declare
+   8 global parseFloat
+   8 global MAX_LENGTH
+   8 builtin call Object.getOwnPropertyDescriptor
+   8 assignment inside an expression
+   7 new SyntaxError
+   7 builtin call util.pushPrefixed
+   7 builtin call util.finalizeIssue
+   7 builtin call Object.create
+   6 shadowed binding
+   6 promise method X (await the async call instead)
+   6 operator void
+   6 global CHAR_BACKWARD_SLASH
+   6 builtin call Buffer.from
+   6 async arrow function (declare an async function instead)
+   5 renamed export
+   5 new Stack
+   5 new ReferenceError
+   5 labelled statement
+   5 global rng
+   5 global process
+   5 global nativeCreate
+   5 global isBuffer
+   5 global Error
+   5 global atob
+   5 function defined inside a loop
+   5 export * as a namespace
+   5 declaration
+   5 builtin call Symbol.for
+   5 assignment target
+   4 new F
+   4 new Ctor
+   4 new Comparator
+   4 module-level use of map, imported in an import cycle
+   4 global URL
+   4 global TypeError
+   4 global registries
+   4 global MAX_SAFE_INTEGER
+   4 global isFinite
+   4 global isArguments
+   4 global Function
+   4 global CHAR_LEFT_PARENTHESES
+   4 global ANY
+   4 for-of over an existing binding
+   4 C-style for loop init other than a let declaration
+   4 builtin call util.cleanRegex
+   4 builtin call Uint8Array.of
+   4 builtin call Math.ceil
+   4 async call anywhere but as the operand of await
+   4 assignment to a module-level name
+   3 process.env as a value
+   3 Object.prototype.hasOwnProperty.call with a key not proven a string or a number
+   3 object method that uses this, super or arguments
+   3 object method or accessor
+   3 new Uint32Array
+   3 new Definition
+   3 new core.$ZodAsyncError
+   3 new checks.$ZodCheck
+   3 nested, computed or defaulted destructuring
+   3 labelled break
+   3 global schemas
+   3 global RegExp
+   3 global MAX_SAFE_BUILD_LENGTH
+   3 global Map
+   3 global JSON
+   3 global isTypedArray
+   3 global getTag
+   3 global debounced
+   3 global Date
+   3 global compareIdentifiers
+   3 global CHAR_LEFT_CURLY_BRACE
+   3 global CHAR_EXCLAMATION_MARK
+   3 global CHAR_DOT
+   3 global CHAR_ASTERISK
+   3 global btoa
+   3 extends anything but an Error class
+   3 builtin call util.sizeCaps
+   3 builtin call util.normalizeParams
+   3 builtin call util.issue
+   3 builtin call Object.getOwnPropertySymbols
+   3 builtin call Buffer.allocUnsafe
+   3 break that does not end its switch case
+   3 argument count for .set
+   3 a call whose callee V8 words differently in `is not a function`
+   2 update of anything but a local name or an element of a local
+   2 process.env read
+   2 new URL
+   2 new SetCache
+   2 new NodeClass
+   2 new Hash
+   2 new checks.$ZodCheckLessThan
+   2 new checks.$ZodCheckGreaterThan
+   2 module-level let bound to a function
+   2 labelled continue
+   2 import of createHash from node
+   2 global v35
+   2 global Set
+   2 global navigator
+   2 global globalThis
+   2 global getSymbolsIn
+   2 global getSymbols
+   2 global getPrototype
+   2 global ee
+   2 global defineProperty
+   2 global console
+   2 global CHAR_RIGHT_PARENTHESES
+   2 global CHAR_QUESTION_MARK
+   2 global CHAR_FORWARD_SLASH
+   2 global Buffer
+   2 global baseFor
+   2 global Array
+   2 destructuring rest element
+   2 destructuring pattern
+   2 builtin call util.nullish
+   2 builtin call util.isPlainObject
+   2 builtin call util.escapeRegex
+   2 builtin call util.aborted
+   2 builtin call Object.getOwnPropertyDescriptors
+   2 builtin call console.warn
+   2 builtin call console.log
+   1 WeakSet with entries
+   1 try
+   1 static or computed method
+   1 setter
+   1 re-export of default from ./v6ToV1.js, which that module does not export
+   1 re-export of default from ./v1ToV6.js, which that module does not export
+   1 re-export of default from ./nil.js, which that module does not export
+   1 re-export of default from ./max.js, which that module does not export
+   1 Promise (each async call is awaited where it is made)
+   1 new typedArray.constructor
+   1 new this
+   1 new tag.nodeClass
+   1 new regexp.constructor
+   1 new Proxy
+   1 new MapCache
+   1 new LRU
+   1 new ListCache
+   1 new inst._zod.constr
+   1 new dataView.constructor
+   1 new checks.$ZodCheckUpperCase
+   1 new checks.$ZodCheckStartsWith
+   1 new checks.$ZodCheckSizeEquals
+   1 new checks.$ZodCheckRegex
+   1 new checks.$ZodCheckProperty
+   1 new checks.$ZodCheckProperties
+   1 new checks.$ZodCheckOverwrite
+   1 new checks.$ZodCheckMultipleOf
+   1 new checks.$ZodCheckMinSize
+   1 new checks.$ZodCheckMinLength
+   1 new checks.$ZodCheckMimeType
+   1 new checks.$ZodCheckMaxSize
+   1 new checks.$ZodCheckMaxLength
+   1 new checks.$ZodCheckLowerCase
+   1 new checks.$ZodCheckLengthEquals
+   1 new checks.$ZodCheckIncludes
+   1 new checks.$ZodCheckEndsWith
+   1 new buffer.constructor
+   1 new arrayBuffer.constructor
+   1 new array.constructor
+   1 new (memoize.Cache || MapCache)
+   1 new (Map || ListCache)
+   1 new (date.constructor as GenericDateConstructor<ResultDate>)
+   1 new (coll.constructor as typeof YAMLMap)
+   1 new (_params?.Err ?? _Err)
+   1 new _String
+   1 new _Codec
+   1 new _Boolean
+   1 name collision (v4 and _v4 both lower to _v4)
+   1 name collision (coll and Coll both lower to coll)
+   1 name collision (_string and _String both lower to _string)
+   1 name collision (_boolean and _Boolean both lower to _boolean)
+   1 module-level use of YAMLSet, imported in an import cycle
+   1 module-level use of YAMLSeq, imported in an import cycle
+   1 module-level use of YAMLMap, imported in an import cycle
+   1 module-level use of merge, imported in an import cycle
+   1 module-level use of core, imported in an import cycle
+   1 integer-like property key
+   1 import of urlAlphabet from ./url-alphabet/index.js, which that module does not export
+   1 import of urlAlphabet from ../url-alphabet/index.js, which that module does not export
+   1 global v1ToV6
+   1 global urlAlphabet
+   1 global upperFirst
+   1 global Uint8Array
+   1 global tildeTrimReplace
+   1 global stringToPath
+   1 global String
+   1 global src
+   1 global setToString
+   1 global run
+   1 global rest
+   1 global REPLACEMENTS
+   1 global REGEX_SPECIAL_CHARS_BACKREF
+   1 global POSIX_REGEX_SOURCE
+   1 global pLimit
+   1 global nativeKeys
+   1 global isSet
+   1 global isMap
+   1 global Internals
+   1 global flush
+   1 global FLAG_LOOSE
+   1 global FLAG_INCLUDE_PRERELEASE
+   1 global File
+   1 global decodeURIComponent
+   1 global deburrLetter
+   1 global DataView
+   1 global crypto
+   1 global createSet
+   1 global CHAR_RIGHT_SQUARE_BRACKET
+   1 global CHAR_RIGHT_CURLY_BRACE
+   1 global CHAR_PLUS
+   1 global CHAR_LEFT_SQUARE_BRACKET
+   1 global CHAR_COMMA
+   1 global CHAR_AT
+   1 global caretTrimReplace
+   1 global cancel
+   1 global baseEach
+   1 global baseCreate
+   1 global ArrayBuffer
+   1 global arguments
+   1 global _
+   1 export of a name this module does not bind
+   1 default that is not the last, separate switch case
+   1 const without initializer
+   1 compound assignment to a property of anything but a local
+   1 class member named _value
+   1 class member named _schema
+   1 class member named _meta
+   1 class member named _map
+   1 class member named _idmap
+   1 class member named _getter
+   1 class
+   1 C-style for loop
+   1 builtin call util.slugify
+   1 builtin call util.rawShape
+   1 builtin call util.ownPaths
+   1 builtin call util.optionalKeys
+   1 builtin call util.clone
+   1 builtin call util.captureStackTrace
+   1 builtin call util.attachSchema
+   1 builtin call URL.canParse
+   1 builtin call Uint8Array.fromBase64
+   1 builtin call Uint8Array.from
+   1 builtin call Uint32Array.of
+   1 builtin call rest.map
+   1 builtin call regexes.string
+   1 builtin call REGEX.test
+   1 builtin call REGEX_NON_SPECIAL_CHARS.exec
+   1 builtin call process.emitWarning
+   1 builtin call Object.defineProperties
+   1 builtin call Math.random
+   1 builtin call Math.pow
+   1 builtin call Math.clz32
+   1 builtin call ee.unshift
+   1 builtin call Date.UTC
+   1 builtin call crypto.randomUUID
+   1 builtin call crypto.getRandomValues
+   1 builtin call core.config
+   1 builtin call console.error
+   1 builtin call console.dir
+   1 builtin call ArrayBuffer.isView
+   1 argument count for .test
+   1 abstract class

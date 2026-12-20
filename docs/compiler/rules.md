@@ -6,6 +6,7 @@ The [supported subset](subset.md) is the normative per-construct contract. The c
 - **Strings and collections:** preserve UTF-16 ordering and indexing, JS equality and indexing semantics; runtime helpers cover unproven cases.
 - **Types:** annotations alone are not proof. Use checked facts, narrowings and conservative propagation for optimized lowering.
 - **Modules and classes:** compile explicit module sets; resolve noncompiled imports only through declared adapters. Preserve the supported class, exception and member contracts.
+- **Scopes:** Python gives a function one binding per name, JS one per block. A name declared in two blocks is one Python local: a write is checked against the declaration it reaches in JS, and a closure over a block `const` binds its own copy; a closure one local cannot answer as Node is refused (J105-CP1).
 - **Async:** default erasure only for supported synchronous-equivalent forms; explicitly configured kept functions and boundaries preserve supported async behavior.
 - **Refusals:** unsupported operations are diagnostics rather than guessed translation.
 

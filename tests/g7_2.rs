@@ -8,12 +8,14 @@
 //! G7-3 (no emitter change; a check): a quantifier over a class in a regex WITHOUT the `u` flag
 //! counts UTF-16 code units, as JS does, because crabpot matches every regex over the subject's code
 //! units (`_js_code_units`): `'[^'\n]{2,}'` takes a single astral character, which is two units.
-//! A regex with `u` stays refused ("regex flags other than g"). replynative.ts's quote rule (owner
+//! A regex with `u` answers as Node since #48 (`g7_3_a_u_flag_answers_as_node`). replynative.ts's quote rule (owner
 //! ruling 2026-12-04 Q9, code points) is spelled without `u` on that footing.
 //!
 //! Pinned ANSWERING as Node does: `probe()` of `tests/fixtures/g7_2_probe.ts` against what Node
 //! v26.13.0 printed (`fixtures/g7_2_probe.node.txt`). Red: the Map test written against `_JsSet`
 //! (G7-2), and the regex matched over the code points of the subject instead of its units (G7-3).
+
+mod b3_support;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -119,17 +121,12 @@ fn g7_3_goes_red_over_code_points() {
     );
 }
 
+/// DR8.5 (#48): a `u` regex no longer refuses; it answers as Node, here against the same pattern
+/// without `u` (a quantifier counts code points under `u`, units without it).
 #[test]
-fn g7_3_a_u_flag_stays_refused() {
-    let source = "export const R = /'[^'\\n]{2,}'/u;\n";
-    let options = crabpot::Options::default();
-    let refused = crabpot::compile_modules(&[("src/g7_3_u.ts", source)], &options)
-        .err()
-        .expect("a `u` regex compiled");
-    assert!(
-        refused
-            .iter()
-            .any(|l| l.contains("regex flags other than g")),
-        "{refused:?}"
-    );
+fn g7_3_a_u_flag_answers_as_node() {
+    let source = include_str!("fixtures/g7_3_u.ts");
+    let node = include_str!("fixtures/g7_3_u.node.txt");
+    let got = b3_support::run("g7-3-u", &[("src/g7_3_u.ts", source)], "g7_3_u");
+    assert_eq!(got, node);
 }

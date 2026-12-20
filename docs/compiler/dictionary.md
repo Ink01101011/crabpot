@@ -1,0 +1,874 @@
+# The meaning dictionary (v1 specification)
+
+Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). Nothing here is implemented
+yet. Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
+it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
+(`experimental/adlc`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
+`J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit
+`.shiftwork/briefs-job105/J105-DX1-scripts/`); so are the `J105-P-scripts` / `J105-P2-scripts` of section 7.4.
+
+In this document **MEASURED** means a command was run (the command is named); **ESTIMATE** means it was
+not. Owner rulings of 2026-12-20 bind: rows load only with a proof (no `--allow-unproven`, QUESTIONS-P1
+Q3), K2's facade rows join the host layer (Q6), and `eval` / `new Function` throw the catchable error Node
+throws under `--disallow-code-generation-from-strings` (eval-class ruling).
+
+---
+
+## 1. The model, in plain words
+
+"Have you eaten yet?" is said differently in two dialects, but it means the same thing. TypeScript and
+Python are the same: the words differ, the meaning is often the same. crabpot is a **dictionary of
+meanings, not of words**. Each entry (a *row*) has four parts:
+
+1. **The meaning**: what the JS phrase says (`Math.round(x)`: "round half up").
+2. **When it applies**: the context, from a short fixed list of things the compiler can prove: the types
+   of the receiver and the arguments, how many arguments there are, whether an argument is a literal
+   (and which), and where the phrase stands (called, read as a value, a statement, after `new`).
+3. **How Python says it**: a crabpot runtime helper that behaves as JS does (`_js_round`). A plain Python
+   word (`==`, `round`) only when the context proves the two languages agree.
+4. **The proof**: the same inputs run in Node 26.13.0 and in the compiled Python give the same answer,
+   including the hard values (`-0`, `NaN`, an empty string, a lone surrogate, `undefined`...).
+
+Words Python does not have (`undefined`, the JS RegExp engine, a UTF-16 string length, the global object)
+are **loanwords**: Python borrows them from crabpot's runtime (`_JS_UNDEFINED`, `_JsRegExp`, ...). A row
+points at the loanword; it never contains code.
+
+A phrase that cannot be translated (run text as a program: `eval`, `new Function`) still gets a row: by
+the owner's ruling it means exactly what Node means when code generation from strings is switched off
+(a catchable `EvalError`), and the compiler warns that it does.
+
+**What stays compiler code** (rows can never express it):
+
+- **choosing the meaning**: reading the types and the context and picking the row (`src/types.rs`, the
+  guard evaluator of section 3);
+- scopes, closures and block bindings; `this` at the call site and the function/prototype object model;
+- the number model and the string model (doubles, `-0`, UTF-16 units);
+- exceptions (which Python exception carries which JS error);
+- async and the event loop;
+- the RegExp engine;
+- the module system (ESM, CommonJS, imports, the adapter seam);
+- refusing what cannot be translated (the diagnostic machinery itself);
+- the runtime helpers themselves: Python code in `python/crabpot/runtime.py` (and, after HP3, its lazily
+  loaded submodules). A row only names a helper.
+
+Today crabpot already has the rows, compiled into `src/lower.rs` as five Rust tables (`METHODS`,
+`STATIC_CALLS`, `GLOBAL_CALLS`, `JS_METHOD_NAMES`, `OBJECT_PROTO_NAMES`). 0.2.0 moves them into data
+files, gives every row a proof, and lets a project add rows of its own with the same proof burden.
+
+---
+
+## 2. Row schema
+
+Rows live in TOML files (the host configuration is already TOML). A file holds any number of
+`[[meaning]]` rows and `[[names]]` lists. Unknown keys are a load error (no silently ignored typo).
+
+### 2.1 `[[meaning]]` keys
+
+| Key | Type | Required | Meaning | Today's column |
+|---|---|---|---|---|
+| `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
+| `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
+| `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
+| `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
+| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
+| `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
+| `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. | none |
+| `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
+| `node_flags` | array of strings, from `["--disallow-code-generation-from-strings"]` only | no | Flags Node runs with for this row's proof (the eval-class rows). | none |
+| `proof` | string, a path (core: relative to `dictionary/`; host: relative to the config file) | if `status = "verified"` | The row's proof cases (section 5.1). | none |
+| `status` | `"verified"` \| `"refuse"` | always | `verified`: the row translates and its proof passes. `refuse`: an explicit, documented refusal. Nothing else exists (section 6). | none |
+| `why` | string, one line | always | `verified`: what the helper preserves, in plain words. `refuse`: the refusal text printed as `unsupported <why>`. | the comments; for refusals, code strings |
+| `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
+| `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
+
+### 2.2 The `js` grammar
+
+| Form | Example | Meaning |
+|---|---|---|
+| `.name` | `.split` | A call of the method `name` on any receiver (`x.split(...)`). The compiler cannot type every receiver, so a method row is keyed by name, as `METHODS` is today; the helper dispatches on the receiver at run time and refuses any receiver it does not model. A receiver-specific meaning is the same `js` with a `when.receiver` guard. |
+| `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
+| `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
+| `op:<operator>` | `op:==`, `op:+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). Parsed and checked by the v1 loader; consulted by the lowering only once OP lands. |
+| `node:<module>.<name>`, `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using them is a load error in 0.2.0. |
+
+### 2.3 `emit`
+
+- `"call"` (default): method rows write `py(receiver, arg0, arg1, ...)`; other rows `py(arg0, ...)`. The
+  receiver and the arguments are evaluated left to right, as in JS, before the helper runs.
+- `"value"`: the site becomes the loanword `py` itself. Allowed only when every argument of the site is
+  guarded as a literal (`when.literal`), so dropping them drops no effect.
+- `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
+  `*`. Allowed only with a `when.args` guard proving both operand types (the proof must show the two
+  languages agree there); a load error otherwise.
+
+### 2.4 Mapping today's tuples (mechanical, for DX2)
+
+| Today | Row |
+|---|---|
+| `METHODS` `(name, min, max, cb, ret)` | `id = "method.<name>"`, `js = ".<name>"`, `py = "_js_m_<name>"`, `arity = [min, max]`, `callback = cb` (omitted for `None`), `returns` from `ret` |
+| `STATIC_CALLS` `(obj, name, helper, min, max, ret)` | `id = "<obj lower-cased>.<name>"`, `js = "<obj>.<name>"`, `py = helper`, `arity`, `returns`; `array.from` gains `callback = 1` (today `lower.rs` sets it in code) |
+| `GLOBAL_CALLS` `(name, helper, min, max, ret)` | `id = "global.<name>"`, `js = "<name>"`, `py = helper`, `arity`, `returns` |
+| `JS_METHOD_NAMES` | `[[names]]` `kind = "builtin-methods"`, one list per prototype (2.6) |
+| `OBJECT_PROTO_NAMES` | `[[names]]` `kind = "object-prototype"` |
+| `usize::MAX` | `"inf"` |
+| `Ret::Bool / Str / Num / List / Match / Any` | `"boolean" / "string" / "number" / "array" / "match" / "any"` (`Num`: always a number, never `undefined`, as today) |
+
+`returns = "function"` (new, needed by the `Function('return this')` row) means "a Python callable that
+takes JS's arguments positionally"; DX2 does not add it (no migrated row uses it); VR adds the type fact.
+
+### 2.5 Example rows (every one valid under this schema; checked by `J105-DX1-scripts/check_examples.py`)
+
+A method (`String.prototype.split`). The migrated row keeps today's name key; the meaning is the
+string method, and `protos` says so:
+
+```toml
+[[meaning]]
+id      = "method.split"
+js      = ".split"
+protos  = ["String"]
+py      = "_js_m_split"
+arity   = [1, 1]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/method.split.jsonl"
+status  = "verified"
+why     = "split by UTF-16 code unit, a regex separator as RegExp.prototype[@@split]; a limit argument is refused (arity)"
+```
+
+A static (`Math.round`):
+
+```toml
+[[meaning]]
+id      = "math.round"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up toward +Infinity, -0 and NaN kept; Python's round() is banker's"
+```
+
+A global (`parseFloat`, a VR row; today refused as `global parseFloat`, MEASURED, section 7.3):
+
+```toml
+[[meaning]]
+id      = "global.parseFloat"
+js      = "parseFloat"
+py      = "_js_parse_float"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.parseFloat.jsonl"
+status  = "verified"
+why     = "StrDecimalLiteral prefix after JS whitespace: '3.5px' is 3.5, '' is NaN, 'Infinityx' is Infinity"
+```
+
+An operator meaning with a guard (consumed by job OP; the general `op:==` row, `_js_loose_eq`, comes with
+it):
+
+```toml
+[[meaning]]
+id      = "op.loose-eq.same-string"
+js      = "op:=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS == compares them as === does, which is Python == on the same code units"
+```
+
+A fixed phrase with a literal guard (`Function('return this')`, lodash's idiom for the global object).
+It is more specific than the eval-class `Function` row below, so it wins where both could apply
+(section 4.3). Its proof runs Node WITHOUT the flag (MEASURED: under
+`--disallow-code-generation-from-strings` Node throws here too, see the note after the eval rows):
+
+```toml
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = "return this" }] }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS_FN"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase Function('return this') is a function answering the global object"
+```
+
+Eval-class rows (owner ruling 2026-12-20 ~21:35). MEASURED with
+`node --disallow-code-generation-from-strings` (v26.13.0, `probe-eval.js` in `J105-DX1-scripts/`):
+`new Function(...)`, `Function(...)`, `eval(...)` (direct or indirect, ANY argument: `eval(42)` and
+`Function()` throw too) all throw `EvalError` with the message
+`Code generation from strings disallowed for this context`, catchable, after the arguments are evaluated:
+
+```toml
+[[meaning]]
+id         = "global.Function.new"
+js         = "Function"
+when       = { position = "new" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.new.jsonl"
+status     = "verified"
+warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id         = "global.Function.call"
+js         = "Function"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.call.jsonl"
+status     = "verified"
+warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id         = "global.eval.call"
+js         = "eval"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.eval.call.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+```
+
+The `warn` text of `global.Function.new` is the ruling's own sentence. **Note for VR and the owner:**
+PLAN-P1 1a makes `Function('return this')` mean the global object, which is plain Node's answer; Node
+WITH the flag throws there as well (MEASURED). The two rulings are compatible only as written above: the
+fixed phrase is a separate, more specific row proven against plain Node, and gate row G5 compares every
+other eval-class probe with the flag. VR records both Node runs side by side.
+
+A refusal row (`eval` read as a value, e.g. `const e = eval`: a function value, job FM's ground):
+
+```toml
+[[meaning]]
+id     = "global.eval.value"
+js     = "eval"
+when   = { position = "value" }
+status = "refuse"
+why    = "eval read as a value (only a direct call is translated)"
+```
+
+An arity-guarded second meaning (today `JSON.stringify` with 2 or 3 arguments is code at `lower.rs`
+static_call, before the table; as data it is a guarded row, which DX2 may move byte-identically):
+
+```toml
+[[meaning]]
+id      = "json.stringify.with"
+js      = "JSON.stringify"
+when    = { arity = [2, 3] }
+py      = "_js_json_stringify_with"
+arity   = [2, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/json.stringify.with.jsonl"
+status  = "verified"
+why     = "SerializeJSONProperty with a function replacer and a space argument"
+```
+
+### 2.6 `[[names]]` lists
+
+Some table data are not meanings but facts about JS's prototypes, read by the lowering's checks
+("is this name a builtin method, so reading it as a value is refused"; "does a plain object inherit this
+key"). They are lists:
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"` | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
+| `names` | array of strings | always | The names, in today's order |
+| `node` | string | always | The Node version the list was checked against (5.6) |
+
+```toml
+[[names]]
+kind  = "object-prototype"
+node  = "26.13.0"
+names = ["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
+         "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
+         "toString", "valueOf"]
+```
+
+---
+
+## 3. The FIXED guard vocabulary
+
+A guard (`when`) is a conjunction of the keys below and nothing else. Every key is optional. Each key
+reads a fact the compiler already proves; adding a key, or a type, is a compiler change (it needs a
+`Fact` in `src/types.rs` first), never a data change.
+
+| Key | Value | Holds when |
+|---|---|---|
+| `receiver` | a type name (table below) | method rows only: the receiver is proven that type |
+| `args` | array of type names | argument `i` is proven `args[i]`; arguments past the list are unconstrained; for `op:` rows, `[left, right]` (unary operators: `[operand]`) |
+| `arity` | `[min, max]` (`max` may be `"inf"`) | the site passes between `min` and `max` arguments (selects between rows; the row's own `arity` says what it accepts) |
+| `literal` | array of `{ arg = i, kind = K, value = V }`, `kind` one of `"string"`, `"number"`, `"boolean"`, `"null"`; `value` optional | argument `i` is written as a literal of that kind (after parentheses and TS casts are stripped) and, if `value` is given, equals it exactly (numbers as doubles: `-0` is not `0`; strings by code unit; a lone surrogate cannot be written in TOML, so cannot be a literal guard) |
+| `position` | `"call"` \| `"statement"` \| `"value"` \| `"new"` | `call`: the phrase is called (`F(...)`, `x.m(...)`), including as a statement; `statement`: called and its answer discarded (the lowering's `as_statement`); `value`: read and not called (`const g = Math.abs`, a callback by name); `new`: `new F(...)`. Default for `.name`, `Ns.name` and global rows: `call`. `op:` rows take no `position`. |
+| `spread` | `false` | no argument is a spread (`f(...xs)`) |
+
+**Type names and the `types.rs` facts they read** (`src/types.rs`, `struct Fact`):
+
+| Type | Fact | Implies |
+|---|---|---|
+| `string` | `str_` (`type(v) is str`) | |
+| `number` | `num` (an `int`/`float` a double holds exactly) | |
+| `float` | `f64` (`type(v) is float`) | `number` |
+| `int` | `int_` (`type(v) is int`, within ±2^53) | `number` |
+| `index` | `idx` (`int` in 0..2^52) | `int` |
+| `finite-number` | `num` and `finite` | `number` |
+| `boolean` | `bool_` | |
+| `bigint` | `bigint` (`isinstance(v, _JsBigInt)`) | |
+| `array` | `list` | |
+| `map` | `map` (`type(v) is _JsMap`) | |
+| `object` | `dict_` (a plain object) | |
+| `match` | `match_` (`None` or a match array) | overlaps `null` |
+| `null` | `is_null` | |
+| `undefined` | `is_undef` | |
+| `defined` | `no_null` and `no_undef` | |
+| `any` | (nothing) | |
+
+Any two types are disjoint except along these implications (and `match` overlaps `null`). `own`, `tuple`, `elem`, `nn`
+and `top` are NOT guard facts: they are shape and ownership facts the fast paths use, and those paths
+stay code. A value whose fact is still optimistic (`top`, a fixed-point round that has not proven it)
+never satisfies a type guard, so the less specific row is taken, exactly as the lowering's `optimistic`
+branch does today (`lower.rs` method dispatch: `receiver.top || args.iter().any(|a| a.top)`).
+
+Guards are evaluated after the arguments' facts are known; a guard never changes the order in which the
+receiver and the arguments are evaluated (left to right, as in JS).
+
+**Not allowed, ever:**
+
+- an expression of any kind (no `version("x") >= ...`, no `typeof`, no comparison, no `and`/`or`/`not`
+  beyond the implicit conjunction, no code strings);
+- a reference to another row (no "unless row X applies"): precedence is the loader's job (section 4.3);
+- a version predicate in a core row (core rows are versioned with crabpot itself; community rows are keyed
+  by an npm semver range on the FILE, never inside `when`);
+- anything about the host: a file path, a variable's name, an environment variable, the platform, the
+  Python or Node version.
+
+**Why.** Research lesson 3: Nuitka's package configuration is keyed and versioned like this, and even
+there an expression language crept into the "data" (`when:` is a Python expression, some rows embed code
+strings). Lesson 2: almost no catalogue verifies behaviour; a fixed vocabulary is what makes proofs
+possible: the generator (5.2) can enumerate hard values for each guard type, and two guards' overlap is
+decidable, so an ambiguity is a load error (section 4.3) and never a surprise at a call site.
+
+---
+
+## 4. Layers and precedence
+
+### 4.1 The three layers
+
+| Layer | Where | Versioned by | Proof | In 0.2.0 |
+|---|---|---|---|---|
+| **core** | `dictionary/**/*.toml` in the crabpot repository, embedded in the binary with `include_str!` (a list in `src/dictionary.rs`; a test checks every file under `dictionary/` is listed) | crabpot's own version; the binary embeds the sha256 of the files | `dictionary/proofs/<id>.jsonl` + Node's recorded answers `<id>.node.jsonl` (not embedded) | yes |
+| **community** | a separate repository (`crabpot-dictionary`), pinned by commit SHA, `npm/<package>/<semver-range>.toml` + proofs | the package's npm version: a file applies to an import of `<package>` whose resolved `package.json` version satisfies its range; two files matching one version are a load error | that repository's CI runs `crabpot dict verify` against the npm tarball at the lowest and the highest published version in the range | NO: contract only, built after 0.2.0 |
+| **host** | the project's `--config` TOML: `[[meaning]]` rows (this schema; `proof` relative to the config file) and the existing `[[adapter]]` rows, which gain `proof` and `node` | the project | `crabpot dict verify --config FILE` (section 5.4) | yes (DX4) |
+
+Rows are meanings; adapters are the seam for code crabpot does not compile (`docs/compiler/adapters.md`).
+They meet at two points:
+
+1. An `[[adapter]]` row for an import of a module crabpot does not compile (`node:fs`'s `existsSync`)
+   keeps today's contract: a `why`, "the consumer owns adapter correctness". It may now carry
+   `proof = "file.jsonl"` (and `node`); with one, `dict verify` runs it and a failing proof is a load
+   error. Without one it loads as before; it is not a dictionary row.
+2. An `[[adapter]]` row for a GLOBAL (no `module`) that a core or community row also means
+   (`process.env`, `Date`, `Buffer.from`, ...) IS a dictionary row of the host layer: it needs
+   `override = true` and a passing proof, like any host row replacing a core one. MEASURED consequence:
+   bantamkit's host file at 7a760ea6 has 320 adapter rows, 12 of them globals (`TextDecoder`, `Date`,
+   `process.env`, `Buffer.from`, `Buffer.concat`, `Buffer.alloc`, `process.env.all`, `process.pid`,
+   `Buffer.byteLength`, `performance.now`, `process.cwd`, `Buffer.allocUnsafe`;
+   `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
+   DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
+   `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
+   c99a814 (none of the 12 is a core row today).
+
+### 4.2 Community layer contract (after 0.2.0)
+
+`js` uses `npm:<package>/<export>` or `npm:<package>/<export>.<member>`; the file's path carries the
+semver range; rows follow this schema and the load rule; the default for a pure-JS package stays
+"compile it" (whole-program closure), and a community row is meant for a package that cannot be compiled
+(native code). Mapping an npm package to some Python library swaps one library's semantics for another's,
+so it carries the same proof burden as any row. Nothing of this layer is built in 0.2.0.
+
+### 4.3 Precedence and conflicts
+
+Order: **host > community > core.** The loader builds the effective dictionary once per compile and
+refuses (exit 2, nothing written) on any of these, naming both rows:
+
+1. **Same `id` twice in one layer**: `crabpot: dictionary: <file>: row <id> is declared twice (<file a>, <file b>)`.
+2. **Replacing a lower layer's row** (same `id` in a higher layer) without `override = true` and a `proof`:
+   `crabpot: dictionary: <file>: row <id> replaces the <layer> row <id> without override = true and a proof`.
+3. **Shadowing across layers**: a higher-layer row with another `id`, the same `js`, and a guard that
+   overlaps a lower-layer row's, without `override = true`, or with a guard less specific than the row it
+   shadows: `crabpot: dictionary: <file>: row <id> overlaps the <layer> row <id2> (both apply to <js> <guard>): set override = true with a more specific guard, or narrow it`.
+4. **Ambiguity within a layer**: two rows with the same `js` whose guards overlap and neither is more
+   specific: `crabpot: dictionary: <file>: rows <id> and <id2> both apply to <js> <guard> (make one guard more specific)`.
+5. Schema errors (unknown key, wrong type, a `py` that is not a helper or loanword name the runtime
+   defines, `emit = "value"` without literal guards, `emit = "binop"` without proven operand types, an
+   `override` in core, a `npm:`/`node:` row in 0.2.0): `crabpot: dictionary: <file>: row <id>: <what>`.
+6. The load rule (section 6).
+
+**Specificity.** Guard A is more specific than B when every constraint of B is implied by A's (section 3's
+implications; a literal implies its kind's type; `statement` implies `call`; an `arity` range inside
+another; a missing key is the weakest constraint) and A has at least one constraint B lacks. Two guards
+overlap unless some key makes them disjoint (disjoint types, disjoint arity ranges, two different literal
+values, different positions). Both questions are decidable on the fixed vocabulary.
+
+**Selection at a site.** Among the rows for the site's `js` whose guard holds, the most specific is
+taken (rules 3 and 4 guarantee there is exactly one); with none, the site is refused as today (section 7.3).
+
+### 4.4 K2's facade rows (Q6 = yes)
+
+K2's uncommitted work adds `[[facade]]` host rows (61 compiler lines in `adapters.rs` / `host.rs` /
+`lower.rs`, bantamkit `.shiftwork/briefs-job105/PLAN.md` section 3). Under Q6 a K2a unit commits K2's work
+as it is and exports the compiler hunk to `.shiftwork/briefs-job105/`; this spec reads nothing from that
+worktree. The facade rows join the **host layer** as a third host-row kind beside `[[meaning]]` and
+`[[adapter]]`, under the same rules: unique `id`, a `why`, precedence host > community > core, and, where
+a facade row means what a core or community row means, `override = true` with a proof. **The exact syntax
+and semantics of `[[facade]]` are fixed by DX4 from K2a's patch**; DX4 adds them to this section.
+
+---
+
+## 5. Proof and `crabpot dict verify`
+
+### 5.1 The proof file
+
+`proofs/<id>.jsonl`: one JSON object per line, one case each. Hand-written cases come first; the generator
+(5.2) adds the hard values at verify time (they are not written into the file).
+
+| Key | Meaning |
+|---|---|
+| `id` | the case's name, unique in the file |
+| `receiver` | method rows: the receiver value |
+| `args` | the argument values (JSON, with the typed encoding below) |
+| `program` | instead of `receiver`/`args`: a short TypeScript body that sets `result` (for context rows: a literal guard, a position, an operator in a test) |
+| `expect` | optional: `"refused"` = the Python side must stop loudly (crabpot's `... is outside the subset` TypeError) where Node answers; any other outcome fails the case |
+| `property` | for nondeterministic rows only, instead of comparing values (5.3) |
+| `note` | free text (where the case comes from) |
+
+Values that JSON cannot say are written in the **typed encoding** of the corpus harness
+(`scripts/corpus/`, job CG2): `{"$": "-0"}`, `{"$": "NaN"}`, `{"$": "Infinity"}`, `{"$": "-Infinity"}`,
+`{"$": "undefined"}`, `{"$": "bigint", "v": "123"}`, `{"$": "units", "v": [55296]}` (a string by UTF-16
+code units, for lone surrogates), `{"$": "hole"}` (an array hole). If CG2's encoding lacks one of these,
+DX3 adds it THERE, never a second encoding.
+
+Node's answers are recorded beside the proof as `proofs/<id>.node.jsonl` (first line
+`{"node": "26.13.0", "flags": [...]}`, then one canonical answer per case, hand-written and generated),
+regenerated only by `crabpot dict verify --record-node` and reviewed as a diff.
+
+Example (`proofs/math.round.jsonl`, abridged):
+
+```json
+{"id": "half-neg", "args": [-0.5], "note": "research V1: Node -0"}
+{"id": "half-pos", "args": [2.5], "note": "research V1: Node 3, Python round() 2"}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "string-arg", "args": ["2.5"], "note": "ToNumber"}
+{"id": "huge", "args": [1e21]}
+```
+
+### 5.2 The generator's hard values
+
+For every verified row the generator adds cases from the declared types (the `when.receiver` /
+`when.args` types; for an unguarded argument, `any`; for a method row's receiver, each type in
+`protos`, else `any`). One argument varies at a time over its hard values, the others held at an ordinary
+value of their type (the first entry below); the order is fixed (no randomness); at most 64 generated
+cases per row (ESTIMATE: enough for every list below with one varying argument).
+
+| Declared type | Hard values (always included) |
+|---|---|
+| `number` (and `float`, `finite-number` minus the non-finite ones, `int`/`index` minus the non-integers and out-of-range ones) | `1`, `0`, `-0`, `0.5`, `-0.5`, `2.5`, `-1`, `NaN`, `Infinity`, `-Infinity`, `2^53-1`, `2^53+1` (written `9007199254740993`, which JS reads as 2^53), `-(2^53-1)`, `1e21`, `5e-324` |
+| `string` | `'abc'`, `''`, `'😄'` (astral: two units), `'\ud800'` (lone lead surrogate), `'\udc00'` (lone trail), `' \t\n\u00a0\ufeff'` (JS whitespace), `'ß'` |
+| `boolean` | `true`, `false` |
+| `array` | `[1, 2, 3]`, `[]`, `[undefined]`, `[1, <hole>, 3]` |
+| `object` | `{a: 1}`, `{}` |
+| `bigint` | `1n`, `0n`, `-1n`, `2n**64n` |
+| `any` | one of each above (the first two of each), `undefined`, `null`, `[]`, `{}` |
+
+### 5.3 How one row is verified
+
+For each case (hand-written, then generated):
+
+1. **Program.** One tiny TypeScript module per case (cases of one row are batched as functions of ONE
+   module, each called in its own `try`, so a row costs one Node and two Python processes): the row's
+   `js` applied to the case's receiver and arguments (or the case's `program`), at the position the guard
+   names, the answer or the caught error printed through the canonicaliser.
+2. **Node.** Node 26.13.0 runs the TypeScript directly (type stripping, `process.features.typescript` is
+   `"strip"` on 26.13.0, MEASURED) with the row's `node_flags`. Another Node version is exit 2.
+3. **Python.** `crabpot` compiles the same module; the interpreter of `CRABPOT_PYTHON` (the gate's 3.12.13;
+   the corpus gate also runs 3.15.2) runs it twice, `PYTHONHASHSEED=0` and `PYTHONHASHSEED=4242`. The two
+   outputs must be equal, or the case fails (`seed-dependent`).
+4. **Canonical typed compare**, with the SAME canonicaliser as the corpus harness (`scripts/corpus/`,
+   job CG2): `-0` vs `0`, `NaN`, `±Infinity`, `undefined` vs `null`, int vs float printing, lone
+   surrogates, holes, and exceptions as class + message all count. DX3 embeds the canonicaliser's two
+   driver files in the binary (`include_str!`) so an installed `crabpot` verifies host rows without a
+   checkout; a test checks the embedded copies equal `scripts/corpus/`'s.
+5. **Verdict per case:** `match` (equal); `refused` (Python stopped with crabpot's `outside the subset`
+   TypeError: loud, so allowed for generated cases and for cases marked `"expect": "refused"`);
+   `mismatch` (anything else, including a Python answer where Node throws or the reverse).
+
+**A row passes** when it has no `mismatch` and no `seed-dependent` case, every hand-written case without
+`expect` is a `match`, and it has at least 5 hand-written cases with at least one per type in `protos`.
+
+**Nondeterministic rows** (`Math.random`, `Date.now`, `crypto.getRandomValues`) compare properties, not
+values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over
+`repeat` runs (default 100): `{"type": "number"}` (the canonical type tag), `{"range": [0, 1]}`
+(`lo <= v < hi`), `{"integer": true}`, `{"length": n}`, `{"units-in": "<alphabet>"}`,
+`{"near-wall-clock-ms": 1000}` (within that many ms of the run's clock), `{"distinct": true}`. Both sides
+must satisfy every listed property; Node's values are not recorded.
+
+### 5.4 The command
+
+```
+crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
+                    [--node PATH] [--python PATH] [--jobs N] [--json FILE]
+```
+
+- Default: every core row (from a crabpot checkout: `dictionary/` below the current directory or
+  `--dictionary DIR`; the checkout's files must hash to what the binary embeds, else exit 2) and, with
+  `--config`, every host row and every `[[adapter]]` row with a `proof`. `[[names]]` lists are verified
+  too (5.6).
+- `--node` / `CRABPOT_NODE` (default `node`), `--python` / `CRABPOT_PYTHON` (default `python3`).
+- Output: one line per row, `ok <id> <n> cases (<m> match, <r> refused)` or
+  `FAIL <id> <case>: <reason>` followed by `  node:   <canonical>` / `  python: <canonical>`; a last
+  line `dict verify: <k> rows, <f> failed`. `--json` writes the same as data.
+- **Exit codes:** `0` every selected row passes; `1` at least one row fails (a mismatch, a seed-dependent
+  case, a hand case not matching, too few cases, a missing proof file); `2` usage, configuration, schema,
+  I/O, a Node that is not 26.13.0, a Python that cannot run, or a checkout that does not match the binary.
+- `--record-node` rewrites `<id>.node.jsonl` from a live Node run (never in CI; a diff to review).
+- **Host stamps.** For each passing host row `dict verify --config` writes `<proof>.verified`: the sha256
+  of the row's canonical TOML, of the proof file, of crabpot's version and runtime sha256, and the
+  verdict. A compile loads a host row only if its stamp matches (section 6), so a compile never runs Node.
+
+### 5.5 Where it runs
+
+- **`cargo test`** (`tests/dictionary.rs`, DX2 + DX3): load the core dictionary (schema, ids, specificity,
+  every `py` defined by the runtime, every `[[names]]` list as the lowering expects); for every verified
+  core row, compile its cases and run the Python half under both seeds against the recorded
+  `<id>.node.jsonl` (no Node needed, the repository's convention: `tests/fixtures/dr/*.node.jsonl`); a
+  row whose recorded header is not `26.13.0` fails.
+- **Corpus gate** (`scripts/corpus/gate.py`, run by `npm run check` / `scripts/local-ci.cjs full`, the
+  driver's local-green merge gate, and the CI `corpus` job of QUESTIONS-P1 Q2): `crabpot dict verify`
+  with live Node 26.13.0, both halves, so a stale recording fails; it adds a gate row "dictionary: k rows,
+  0 failed".
+
+### 5.6 `[[names]]` lists
+
+`dict verify` checks each `builtin-methods` list against Node 26.13.0
+(`Object.getOwnPropertyNames(<proto>.prototype)` filtered to functions, Buffer's against
+`Buffer.prototype` own names) and the `object-prototype` list against `Object.prototype`'s own names plus
+`__proto__`, and checks `object-prototype` equals the runtime's `_JS_OBJECT_PROTO_NAMES`. A difference is
+reported (exit 1). Adding a name to `builtin-methods` only adds refusals of method reads; removing one
+needs a reason in the row file.
+
+---
+
+## 6. Load rule
+
+A `[[meaning]]` row loads only if it is
+
+- `status = "verified"` with a passing proof at the pinned Node (26.13.0): for core rows, guaranteed by
+  `cargo test` and the corpus gate before a merge (the binary embeds only rows that passed); for host
+  rows, a matching `.verified` stamp (5.4); or
+- `status = "refuse"` with a `why`.
+
+Nothing else loads: a host row without a matching stamp stops the compile (exit 2:
+`crabpot: dictionary: <file>: row <id> has no passing proof for this crabpot (run crabpot dict verify --config <file>)`).
+
+**`--allow-unproven`: there is no such flag in 0.2.0** (QUESTIONS-P1 Q3's recommendation, adopted by the
+owner on 2026-12-20). This is the owner's decision; revisiting it for host rows after 0.2.0 is theirs too.
+
+Transition: DX2 moves the tables into data before DX3 writes their proofs. DX2 and DX3 land as ONE pull
+request (one branch); the load rule is a condition of that PR's merge, not of each intermediate commit.
+
+---
+
+## 7. Migration plan for DX2 and DX3
+
+### 7.1 The inventory (MEASURED at c99a814)
+
+`J105-DX1-scripts/inventory.py <crabpot checkout> c99a8147e17fee333caefd65fcc60e32331e9062` (reads
+`git show <commit>:src/lower.rs`, writes nothing) recounts the tables:
+
+| Table | Lines | Count |
+|---|---|---|
+| `METHODS` | 414-492 | 57 rows |
+| `JS_METHOD_NAMES` | 502-527 | 112 names (112 distinct) |
+| `OBJECT_PROTO_NAMES` | 558-571 | 12 names |
+| `STATIC_CALLS` | 690-787 | 30 rows |
+| `GLOBAL_CALLS` | 790-797 | 5 rows |
+
+Total: **92 rows** and **112 + 12 names**, equal to J105-P2's count. Found while recounting: `subarray`
+is the one `METHODS` name not in `JS_METHOD_NAMES` (the lowering checks both lists, so nothing is wrong
+today; DX2 keeps the two lookups separate to stay byte-identical); `__proto__` is the one
+`OBJECT_PROTO_NAMES` entry not in `JS_METHOD_NAMES`; `is_mapped_global` (`lower.rs` 802-830) holds a sixth
+list, 28 literal global names (A.6); DX2 may move it as `[[names]] kind = "reserved-globals"` or leave it
+in code.
+
+Target files (rows per file, MEASURED by the script): `dictionary/ecma/string.toml` 25,
+`array.toml` 23, `object.toml` 11, `math.toml` 7, `number.toml` 7, `collection.toml` 6 (Map/Set),
+`global.toml` 5, `json.toml` 2, `regexp.toml` 2, `date.toml` 2, `buffer.toml` 2; total 92. A method row
+goes to the file of the first prototype that lists its name in `JS_METHOD_NAMES` (String before Array:
+`.slice`, `.includes`, `.indexOf`, `.at` are shared; one name-keyed row serves both). The `[[names]]`
+lists go to the file of their prototype (`function.toml` for `apply`/`bind`/`call`). The full per-row
+table is Appendix A.
+
+### 7.2 What DX2 moves and what stays code
+
+Moves: the five tables (rows and names) with their arity, return and callback facts; `Array.from`'s
+callback index; optionally `JSON.stringify`'s 2-3 argument form (as `json.stringify.with`, 2.5) and the
+`is_mapped_global` list. Every reader of the tables (`lower.rs` 579, 803-804, 2386-2387, 2524, 9330,
+10862, 11159, 11200, 12184, 13779-13780, 15075) reads the loaded dictionary instead.
+
+Stays code in DX2 (each is a guarded meaning in principle, but its guard is outside the fixed vocabulary
+or it rewrites more than one call): `fast_method`; the sort comparator forms (`_js_sort_by_f64`,
+`_js_sort_keyed`, `_js_sort_num`, `_js_sort_lex`, `_js_sort_unique`, `_js_sorted_keys`); `every_test`; the
+inline comprehensions of `every/some/map/filter`; `Math.max/min` spreads; `BigInt` of a proven number;
+`parseInt` of a hash chain (an adapter); `getTime`/`toISOString` of any receiver; `matchAll`'s
+`Ret::Any` outside a for-of; a `Math` function named as a callback (`xs.map(Math.abs)`, which reads the
+row's helper and arity); `Atomics.wait`; `globalThis.structuredClone`. Where such code tests a JS name,
+DX2 may key it by row id; it does not change what it emits.
+
+### 7.3 Refusal strings
+
+MEASURED (debug build of c99a814, probes in `J105-DX1-scripts/probes/`), the diagnostics the tables
+produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `grep -rn` MEASURED):
+
+| Template | Example (probe) |
+|---|---|
+| `builtin method .<name>` | `unsupported builtin method .substring: s.substring(1)` |
+| `argument count for .<name>` | `unsupported argument count for .split: s.split(",", 2)` |
+| `builtin call <Ns>.<name>` | `unsupported builtin call Math.ceil: Math.ceil(x)` |
+| `argument count for <Ns>.<name>` | `unsupported argument count for Math.round: Math.round()` |
+| `argument count for <name>()` | `unsupported argument count for parseInt(): parseInt()` |
+| `global <name>` | `unsupported global parseFloat: parseFloat`, `unsupported global eval: eval` |
+
+`new Function("...")` is refused as `new Function` and `Function("return this")()` as
+`call of a computed callee` today (MEASURED); VR's rows replace both. A `refuse` row prints
+`unsupported <why>`; the templates above remain the answer when NO row exists. Builtin-specific sentences
+that live in code (`argument count for structuredClone()`, `Atomics.wait other than a sleep on a fresh
+buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`) stay code in
+DX2; a later unit may turn one into a `refuse` row only with the same bytes.
+
+### 7.4 The byte-identical proof (DX2)
+
+DX2 changes where the data lives, not one byte of output. Run each item with the base binary (DX2's base
+SHA) and the DX2 binary, same flags, fresh scratch, and compare (`diff -r` of the output trees and of the
+diagnostics; sha256 manifests in the report):
+
+1. every test: `cargo test --locked --all-features` green with no test file changed except new ones;
+2. the B3 closure: `scripts/adlc-b3-closure.py` output equal to `docs/adlc/b3-closure-outputs.json`;
+3. the DR suites: the `tests/dr_*.rs` tests (in 1) and the DR-R16 replay (`docs/adlc/dr-r16.md`, 72/72 and
+   the three output hashes equal);
+4. bantamkit's 69 outputs: `.shiftwork/briefs-job105/J105-P-scripts/gen.sh <binary> <outdir>` from a
+   detached bantamkit worktree at 7a760ea6, both binaries, `diff -r`;
+5. ex-workflow's closure: `.shiftwork/briefs-job105/J105-P2-scripts/exwf_closure.sh` at 96f2ac0, both
+   binaries: the same outputs and the same 40 refusal lines;
+6. the corpus: CG's `scripts/corpus/run.py` outputs and refusal table equal (3005 lines at c99a814).
+
+Any difference stops DX2 on that row.
+
+### 7.5 When a migrated row's proof fails (DX3)
+
+The research's V1-V10 show how often the naive word differs; some migrated rows will meet a hard value
+where the helper answers differently from Node (ESTIMATE: a handful). For each failing row DX3 either
+**fixes the helper** (a change in `python/crabpot/runtime.py` toward Node's answer, listed in CHANGELOG,
+with the case that proves it; the B3 closure, bantamkit and ex-workflow trial reruns then show which
+outputs moved and each must be explained) or **narrows the row** (a guard, or a smaller `arity`, plus a
+`refuse` row for the rest, so the input is refused loudly). It never keeps a failing row silently and
+never edits a proof's expected answer by hand. Every failure and its fix are listed in DX3's report for
+the owner.
+
+---
+
+## 8. Runtime size
+
+Each row names a helper; the helpers are runtime code and count against the runtime limits, the rows do
+not (the TOML is embedded in the Rust binary, a few tens of KB, ESTIMATE). Owner ruling Q1 (2026-12-20):
+the runtime splits into a core module plus lazily imported submodules (HP3): core RUNTIME <= 455,000 B and
+shipped <= 309,000 B (MEASURED today 452,216 / 306,984), each submodule <= 150,000 B, total <= 650,000 B,
+import time +5 ms at most. Checked on every PR by `cargo test` (today `tests/dr_budget.rs`'s
+`runtime_size` / `shipped_size`; per-module tests after HP3) and so by the driver's local-green gate. In
+addition `tests/dictionary.rs` checks that every `py` a row names is defined in the runtime (core or a
+submodule), and every rows PR states its byte delta per module in its description. Rows never name a
+module: which submodule holds a helper is the runtime's own index (HP3).
+
+---
+
+## 9. Unit cut (sizes are ESTIMATES; one unit = one subagent session)
+
+| Unit | What | Files it touches | Size |
+|---|---|---|---|
+| **DX2** loader + migration | `src/dictionary.rs` (serde schema of section 2, guard vocabulary, specificity and ambiguity checks, core layer only, `include_str!` list); the 92 rows and the name lists in `dictionary/ecma/*.toml`; every table reader in `lower.rs` switched to the dictionary; the byte-identical proof (7.4) | new `src/dictionary.rs` (~600 lines), `src/lib.rs`, `src/lower.rs` (-420 table lines, ~+150), new `dictionary/ecma/*.toml` (11 files, ~1,100 lines), new `tests/dictionary.rs` (load half), `docs/compiler/{dictionary,architecture}.md` | 1 unit |
+| **DX3** verify + generator + proofs | `crabpot dict verify` (section 5), the generator, the canonicaliser embedded from CG2, `proofs/<id>.jsonl` + `.node.jsonl` for the 92 migrated rows and the name lists, helper fixes or narrowed/`refuse` rows (7.5), the Python half in `cargo test`, the gate row in `scripts/corpus/gate.py` | new `src/dictverify.rs` (~700), `src/cli.rs` (+80), `tests/dictionary.rs` (+200), `dictionary/proofs/**` (~184 files), `python/crabpot/runtime.py` (fixes only), `scripts/corpus/gate.py`, `docs/compiler/{dictionary,cli}.md` | 1 unit (a second if more than ~10 helpers need fixes) |
+| **DX4** host layer | `[[meaning]]` rows in `--config`; `proof` / `node` on `[[adapter]]`; stamps; precedence, `override` and the load errors of 4.3; `[[facade]]` rows from K2a's patch (Q6) | `src/host.rs` (+200), `src/adapters.rs` (+30), `src/dictionary.rs` (+150, layers), `src/lower.rs` (facade hunk), `tests/host.rs` (+200), `docs/compiler/adapters.md`, this file's section 4.4 | 1 unit |
+| DXR | independent review (incl. adversarial rows: ambiguous guards, a host override without proof, a stale stamp, a `binop` without types) | none (report) | 1 unit |
+| DXX | fixes from DXR | as DXR finds | 1 unit |
+
+DX2 and DX3 share one branch and one pull request (section 6); DX4 is its own pull request after it. Every
+DX unit runs job105 COMMON 5's crabpot gates (fmt, clippy `-D warnings`, `cargo test --locked
+--all-features` with CRABPOT_PYTHON 3.12.13) and, once CG's gate has merged, `scripts/corpus/gate.py`.
+
+---
+
+## Appendix A. The 92 rows and the name lists (MEASURED at c99a814)
+
+Generated by `J105-DX1-scripts/inventory.py`; DX2 regenerates it at its base and diffs.
+
+### A.1 `METHODS` -> `[[meaning]]` rows, `js = ".<name>"`
+
+| # | id | JS name | helper | arity | returns (Ret) | callback | target file |
+|---|---|---|---|---|---|---|---|
+| 1 | `method.has` | `.has` | `_js_m_has` | [1, 1] | boolean (Bool) | - | `ecma/collection.toml` |
+| 2 | `method.get` | `.get` | `_js_m_get` | [1, 1] | any (Any) | - | `ecma/collection.toml` |
+| 3 | `method.set` | `.set` | `_js_m_set` | [2, 2] | any (Any) | - | `ecma/collection.toml` |
+| 4 | `method.add` | `.add` | `_js_m_add` | [1, 1] | any (Any) | - | `ecma/collection.toml` |
+| 5 | `method.includes` | `.includes` | `_js_m_includes` | [1, 1] | boolean (Bool) | - | `ecma/string.toml` |
+| 6 | `method.startsWith` | `.startsWith` | `_js_m_startsWith` | [1, 2] | boolean (Bool) | - | `ecma/string.toml` |
+| 7 | `method.split` | `.split` | `_js_m_split` | [1, 1] | array (List) | - | `ecma/string.toml` |
+| 8 | `method.test` | `.test` | `_js_m_test` | [1, 1] | boolean (Bool) | - | `ecma/regexp.toml` |
+| 9 | `method.every` | `.every` | `_js_m_every` | [1, 1] | boolean (Bool) | 0 | `ecma/array.toml` |
+| 10 | `method.some` | `.some` | `_js_m_some` | [1, 1] | boolean (Bool) | 0 | `ecma/array.toml` |
+| 11 | `method.find` | `.find` | `_js_m_find` | [1, 1] | any (Any) | 0 | `ecma/array.toml` |
+| 12 | `method.map` | `.map` | `_js_m_map` | [1, 1] | array (List) | 0 | `ecma/array.toml` |
+| 13 | `method.push` | `.push` | `_js_m_push` | [1, inf] | any (Any) | - | `ecma/array.toml` |
+| 14 | `method.slice` | `.slice` | `_js_m_slice` | [0, 2] | any (Any) | - | `ecma/string.toml` |
+| 15 | `method.join` | `.join` | `_js_m_join` | [0, 1] | string (Str) | - | `ecma/array.toml` |
+| 16 | `method.sort` | `.sort` | `_js_m_sort` | [0, 1] | array (List) | 0 | `ecma/array.toml` |
+| 17 | `method.entries` | `.entries` | `_js_m_entries` | [0, 0] | array (List) | - | `ecma/array.toml` |
+| 18 | `method.codePointAt` | `.codePointAt` | `_js_m_codePointAt` | [0, 1] | any (Any) | - | `ecma/string.toml` |
+| 19 | `method.indexOf` | `.indexOf` | `_js_m_indexOf` | [1, 2] | number (Num) | - | `ecma/string.toml` |
+| 20 | `method.lastIndexOf` | `.lastIndexOf` | `_js_m_lastIndexOf` | [1, 2] | number (Num) | - | `ecma/string.toml` |
+| 21 | `method.padStart` | `.padStart` | `_js_m_padStart` | [1, 2] | string (Str) | - | `ecma/string.toml` |
+| 22 | `method.padEnd` | `.padEnd` | `_js_m_padEnd` | [1, 2] | string (Str) | - | `ecma/string.toml` |
+| 23 | `method.repeat` | `.repeat` | `_js_m_repeat` | [1, 1] | string (Str) | - | `ecma/string.toml` |
+| 24 | `method.toLowerCase` | `.toLowerCase` | `_js_m_toLowerCase` | [0, 0] | string (Str) | - | `ecma/string.toml` |
+| 25 | `method.toUpperCase` | `.toUpperCase` | `_js_m_toUpperCase` | [0, 0] | string (Str) | - | `ecma/string.toml` |
+| 26 | `method.replace` | `.replace` | `_js_m_replace` | [2, 2] | string (Str) | - | `ecma/string.toml` |
+| 27 | `method.exec` | `.exec` | `_js_m_exec` | [1, 1] | match (Match) | - | `ecma/regexp.toml` |
+| 28 | `method.reverse` | `.reverse` | `_js_m_reverse` | [0, 0] | array (List) | - | `ecma/array.toml` |
+| 29 | `method.pop` | `.pop` | `_js_m_pop` | [0, 0] | any (Any) | - | `ecma/array.toml` |
+| 30 | `method.filter` | `.filter` | `_js_m_filter` | [1, 1] | array (List) | 0 | `ecma/array.toml` |
+| 31 | `method.toString` | `.toString` | `_js_m_toString` | [0, 1] | string (Str) | - | `ecma/object.toml` |
+| 32 | `method.splice` | `.splice` | `_js_m_splice` | [1, inf] | array (List) | - | `ecma/array.toml` |
+| 33 | `method.reduce` | `.reduce` | `_js_m_reduce` | [1, 2] | any (Any) | 0 | `ecma/array.toml` |
+| 34 | `method.endsWith` | `.endsWith` | `_js_m_endsWith` | [1, 2] | boolean (Bool) | - | `ecma/string.toml` |
+| 35 | `method.trim` | `.trim` | `_js_m_trim` | [0, 0] | string (Str) | - | `ecma/string.toml` |
+| 36 | `method.values` | `.values` | `_js_m_values` | [0, 0] | array (List) | - | `ecma/array.toml` |
+| 37 | `method.subarray` | `.subarray` | `_js_m_subarray` | [0, 2] | any (Any) | - | `ecma/buffer.toml` |
+| 38 | `method.toFixed` | `.toFixed` | `_js_m_toFixed` | [0, 1] | string (Str) | - | `ecma/number.toml` |
+| 39 | `method.match` | `.match` | `_js_m_match` | [1, 1] | any (Any) | - | `ecma/string.toml` |
+| 40 | `method.charCodeAt` | `.charCodeAt` | `_js_m_charCodeAt` | [0, 1] | number (Num) | - | `ecma/string.toml` |
+| 41 | `method.forEach` | `.forEach` | `_js_m_forEach` | [1, 1] | any (Any) | 0 | `ecma/array.toml` |
+| 42 | `method.keys` | `.keys` | `_js_m_keys` | [0, 0] | array (List) | - | `ecma/array.toml` |
+| 43 | `method.copyWithin` | `.copyWithin` | `_js_m_copyWithin` | [2, 3] | array (List) | - | `ecma/array.toml` |
+| 44 | `method.delete` | `.delete` | `_js_m_delete` | [1, 1] | boolean (Bool) | - | `ecma/collection.toml` |
+| 45 | `method.equals` | `.equals` | `_js_m_equals` | [1, 1] | boolean (Bool) | - | `ecma/buffer.toml` |
+| 46 | `method.flatMap` | `.flatMap` | `_js_m_flatMap` | [1, 1] | array (List) | 0 | `ecma/array.toml` |
+| 47 | `method.normalize` | `.normalize` | `_js_m_normalize` | [0, 1] | string (Str) | - | `ecma/string.toml` |
+| 48 | `method.unshift` | `.unshift` | `_js_m_unshift` | [0, inf] | number (Num) | - | `ecma/array.toml` |
+| 49 | `method.clear` | `.clear` | `_js_m_clear` | [0, 0] | any (Any) | - | `ecma/collection.toml` |
+| 50 | `method.matchAll` | `.matchAll` | `_js_m_matchAll` | [1, 1] | array (List) | - | `ecma/string.toml` |
+| 51 | `method.replaceAll` | `.replaceAll` | `_js_m_replaceAll` | [2, 2] | string (Str) | - | `ecma/string.toml` |
+| 52 | `method.toExponential` | `.toExponential` | `_js_m_toExponential` | [0, 0] | string (Str) | - | `ecma/number.toml` |
+| 53 | `method.at` | `.at` | `_js_m_at` | [0, 1] | any (Any) | - | `ecma/string.toml` |
+| 54 | `method.findIndex` | `.findIndex` | `_js_m_findIndex` | [1, 1] | number (Num) | 0 | `ecma/array.toml` |
+| 55 | `method.flat` | `.flat` | `_js_m_flat` | [0, 1] | array (List) | - | `ecma/array.toml` |
+| 56 | `method.localeCompare` | `.localeCompare` | `_js_m_localeCompare` | [1, 1] | number (Num) | - | `ecma/string.toml` |
+| 57 | `method.search` | `.search` | `_js_m_search` | [1, 1] | number (Num) | - | `ecma/string.toml` |
+
+### A.2 `STATIC_CALLS` -> `[[meaning]]` rows
+
+| # | id | JS name | helper | arity | returns (Ret) | callback | target file |
+|---|---|---|---|---|---|---|---|
+| 1 | `array.isArray` | `Array.isArray` | `_js_is_array` | [1, 1] | boolean (Bool) | - | `ecma/array.toml` |
+| 2 | `number.isInteger` | `Number.isInteger` | `_js_number_is_integer` | [1, 1] | boolean (Bool) | - | `ecma/number.toml` |
+| 3 | `json.stringify` | `JSON.stringify` | `_js_json_stringify` | [1, 1] | any (Any) | - | `ecma/json.toml` |
+| 4 | `number.isNaN` | `Number.isNaN` | `_js_number_is_nan` | [1, 1] | boolean (Bool) | - | `ecma/number.toml` |
+| 5 | `math.floor` | `Math.floor` | `_js_floor` | [1, 1] | number (Num) | - | `ecma/math.toml` |
+| 6 | `math.abs` | `Math.abs` | `_js_abs` | [1, 1] | number (Num) | - | `ecma/math.toml` |
+| 7 | `math.max` | `Math.max` | `_js_max` | [0, inf] | number (Num) | - | `ecma/math.toml` |
+| 8 | `math.min` | `Math.min` | `_js_min` | [0, inf] | number (Num) | - | `ecma/math.toml` |
+| 9 | `object.keys` | `Object.keys` | `_js_object_keys` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 10 | `object.entries` | `Object.entries` | `_js_object_entries` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 11 | `object.values` | `Object.values` | `_js_object_values` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 12 | `object.freeze` | `Object.freeze` | `_js_freeze` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 13 | `object.isFrozen` | `Object.isFrozen` | `_js_is_frozen` | [1, 1] | boolean (Bool) | - | `ecma/object.toml` |
+| 14 | `object.getPrototypeOf` | `Object.getPrototypeOf` | `_js_get_prototype_of` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 15 | `string.fromCodePoint` | `String.fromCodePoint` | `_js_from_code_point` | [0, inf] | string (Str) | - | `ecma/string.toml` |
+| 16 | `json.parse` | `JSON.parse` | `_js_json_parse` | [1, 1] | any (Any) | - | `ecma/json.toml` |
+| 17 | `number.isFinite` | `Number.isFinite` | `_js_number_is_finite` | [1, 1] | boolean (Bool) | - | `ecma/number.toml` |
+| 18 | `math.trunc` | `Math.trunc` | `_js_trunc` | [1, 1] | number (Num) | - | `ecma/math.toml` |
+| 19 | `math.round` | `Math.round` | `_js_round` | [1, 1] | number (Num) | - | `ecma/math.toml` |
+| 20 | `date.parse` | `Date.parse` | `_js_date_parse` | [1, 1] | number (Num) | - | `ecma/date.toml` |
+| 21 | `object.hasOwn` | `Object.hasOwn` | `_js_object_has_own` | [2, 2] | boolean (Bool) | - | `ecma/object.toml` |
+| 22 | `object.fromEntries` | `Object.fromEntries` | `_js_object_from_entries` | [1, 1] | any (Any) | - | `ecma/object.toml` |
+| 23 | `date.now` | `Date.now` | `_js_now` | [0, 0] | number (Num) | - | `ecma/date.toml` |
+| 24 | `object.assign` | `Object.assign` | `_js_object_assign` | [1, inf] | any (Any) | - | `ecma/object.toml` |
+| 25 | `string.fromCharCode` | `String.fromCharCode` | `_js_from_char_code` | [0, inf] | string (Str) | - | `ecma/string.toml` |
+| 26 | `number.isSafeInteger` | `Number.isSafeInteger` | `_js_number_is_safe_integer` | [1, 1] | boolean (Bool) | - | `ecma/number.toml` |
+| 27 | `object.is` | `Object.is` | `_js_object_is` | [2, 2] | boolean (Bool) | - | `ecma/object.toml` |
+| 28 | `array.from` | `Array.from` | `_js_array_from` | [1, 2] | any (Any) | 1 (code today, `lower.rs` static_call) | `ecma/array.toml` |
+| 29 | `number.parseInt` | `Number.parseInt` | `_js_parse_int` | [1, 2] | number (Num) | - | `ecma/number.toml` |
+| 30 | `math.fround` | `Math.fround` | `_js_fround` | [1, 1] | number (Num) | - | `ecma/math.toml` |
+
+`date.now` is nondeterministic: its DX3 proof is a property proof (`type`, `integer`,
+`near-wall-clock-ms`), not values.
+
+### A.3 `GLOBAL_CALLS` -> `[[meaning]]` rows
+
+| # | id | JS name | helper | arity | returns (Ret) | callback | target file |
+|---|---|---|---|---|---|---|---|
+| 1 | `global.BigInt` | `BigInt` | `_js_bigint` | [1, 1] | any (Any) | - | `ecma/global.toml` |
+| 2 | `global.Number` | `Number` | `_js_number` | [0, 1] | number (Num) | - | `ecma/global.toml` |
+| 3 | `global.String` | `String` | `_js_str` | [1, 1] | string (Str) | - | `ecma/global.toml` |
+| 4 | `global.parseInt` | `parseInt` | `_js_parse_int` | [1, 2] | number (Num) | - | `ecma/global.toml` |
+| 5 | `global.structuredClone` | `structuredClone` | `_js_structured_clone` | [1, 1] | any (Any) | - | `ecma/global.toml` |
+
+### A.4 `JS_METHOD_NAMES` -> `[[names]] kind = "builtin-methods"`, by prototype
+
+| prototype (target file) | count | names |
+|---|---|---|
+| String (`ecma/string.toml`) | 48 | `anchor`, `at`, `big`, `blink`, `bold`, `charAt`, `charCodeAt`, `codePointAt`, `concat`, `endsWith`, `fixed`, `fontcolor`, `fontsize`, `includes`, `indexOf`, `isWellFormed`, `italics`, `lastIndexOf`, `link`, `localeCompare`, `match`, `matchAll`, `normalize`, `padEnd`, `padStart`, `repeat`, `replace`, `replaceAll`, `search`, `slice`, `small`, `split`, `startsWith`, `strike`, `sub`, `substr`, `substring`, `sup`, `toLocaleLowerCase`, `toLocaleUpperCase`, `toLowerCase`, `toUpperCase`, `toWellFormed`, `trim`, `trimEnd`, `trimLeft`, `trimRight`, `trimStart` |
+| Array (`ecma/array.toml`) | 30 | `copyWithin`, `entries`, `every`, `fill`, `filter`, `find`, `findIndex`, `findLast`, `findLastIndex`, `flat`, `flatMap`, `forEach`, `join`, `keys`, `map`, `pop`, `push`, `reduce`, `reduceRight`, `reverse`, `shift`, `some`, `sort`, `splice`, `toReversed`, `toSorted`, `toSpliced`, `unshift`, `values`, `with` |
+| Map/Set (`ecma/collection.toml`) | 13 | `add`, `clear`, `delete`, `difference`, `get`, `has`, `intersection`, `isDisjointFrom`, `isSubsetOf`, `isSupersetOf`, `set`, `symmetricDifference`, `union` |
+| RegExp (`ecma/regexp.toml`) | 3 | `compile`, `exec`, `test` |
+| Number (`ecma/number.toml`) | 3 | `toExponential`, `toFixed`, `toPrecision` |
+| Function (`ecma/function.toml`) | 3 | `apply`, `bind`, `call` |
+| Object (`ecma/object.toml`) | 11 | `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`, `__lookupSetter__`, `constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `toLocaleString`, `toString`, `valueOf` |
+| Buffer (`ecma/buffer.toml`) | 1 | `equals` |
+| **total** | **112** | |
+
+### A.5 `OBJECT_PROTO_NAMES` -> `[[names]] kind = "object-prototype"` (`ecma/object.toml`)
+
+12 names: `__proto__`, `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`, `__lookupSetter__`,
+`constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `toLocaleString`, `toString`,
+`valueOf`.
+
+### A.6 `is_mapped_global`'s literal names (not one of the five tables)
+
+28 names: `globalThis`, `undefined`, `NaN`, `Infinity`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Date`,
+`Error`, `TypeError`, `RangeError`, `SyntaxError`, `Promise`, `RegExp`, `Symbol`, `Boolean`, `isNaN`,
+`isFinite`, `parseFloat`, `Atomics`, `Float64Array`, `Buffer`, `console`, `process`, `setTimeout`,
+`clearTimeout`, `queueMicrotask`. (`is_mapped_global` also answers true for every `GLOBAL_CALLS` name and
+every `STATIC_CALLS` namespace; after DX2 those come from the rows.)

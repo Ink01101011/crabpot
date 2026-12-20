@@ -1,0 +1,540 @@
+"""G6: bantamkit's `runtime-ts/src` at the pinned SHA, compiled by the crabpot under test, then checked.
+
+Stages the member (members/bantamkit.toml, manifest verified), runs its five regenerate commands, and requires:
+  1. 0 refusals and all 69 outputs;
+  2. every generated module imports (ONE fresh interpreter, the gate Python, only the generated modules: bantamkit's
+     hand-written modules are not staged);
+  3. each output file classified against the `_generated/` bantamkit commits at the pin: `identical`, or `changed`
+     with every changed LINE explained by a class of `tests/corpus/members/bantamkit-allow.toml` (an unexplained line, a
+     class over its file count, a sidecar without a module fail).
+
+    python3 -I scripts/corpus/member_bantamkit.py --crabpot BIN --work DIR (--repo bantamkit=CLONE | --from-github)
+        [--python PY] [--allow FILE] [--out result.json]
+    python3 -I scripts/corpus/member_bantamkit.py --selftest        # red proof of the per-line rule, no compiler
+
+Exit 0 when the gate row is green, 1 when it is red (refusals, import failure, unexplained change), 2 on a setup error.
+Under the pre-CP compiler the member refuses (46 refusals); the result then says `refused` and exits 1, which the
+baseline records. Python 3.11+, stdlib only.
+"""
+
+import argparse
+import collections
+import difflib
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))  # no-op under -I; the sibling is loaded by path below
+import importlib.util  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("corpus_member_lib", HERE / "member_lib.py")
+lib = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(lib)
+
+ROOT = lib.ROOT
+ALLOW = ROOT / "tests" / "corpus" / "members" / "bantamkit-allow.toml"
+REFERENCE = "bantamkit/runtime-py/src/bantamkit/_generated"
+RUNTIME_IMPORT = "from ._ts2py_runtime import ("
+SIDECAR = ".crabpot-src.json"
+
+
+class Setup(Exception):
+    pass
+
+
+def split_import_block(text):
+    """([(line number, line)] without the runtime import block, the block's lines). Numbers are 1-based, from the file."""
+    body, block, inside = [], [], False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith(RUNTIME_IMPORT):
+            inside = True
+            block.append(line)
+            continue
+        if inside:
+            block.append(line)
+            if line.startswith(")"):
+                inside = False
+            continue
+        body.append((number, line))
+    return body, block
+
+
+KINDS = ("unwrap", "binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
+PLACEHOLDER = "\u00a7"
+
+
+def load_allow(path):
+    """-> (allow, rules). A rule is a dict with `class`, `kind` and the compiled parts of its kind (see the toml header)."""
+    allow = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    names = {c["name"] for c in allow["class"]}
+    rules = []
+    for rule in allow["rule"]:
+        if rule["class"] not in names:
+            raise Setup(f"{path}: rule names unknown class {rule['class']}")
+        kind = rule.get("kind")
+        if kind not in KINDS:
+            raise Setup(f"{path}: rule kind {kind!r} is not one of {', '.join(KINDS)}")
+        item = {"class": rule["class"], "kind": kind}
+        if kind == "unwrap":
+            item["names"] = list(rule["names"])
+        elif kind == "binop":
+            item["fn"], item["op"] = rule["fn"], rule["op"]
+        elif kind == "regex-method":
+            item["const"], item["method"] = rule["const"], rule["method"]
+        elif kind == "pair":
+            item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
+        elif kind not in ("regex-test", "dispatch-replace", "twin-names"):
+            item["rx"] = re.compile(rule["pattern"])
+        if kind == "relocate":
+            item["indent"] = rule.get("indent", True)
+        if kind == "rewrite":
+            item["repl"] = rule.get("repl", PLACEHOLDER)
+        if kind == "line":
+            if rule.get("side") not in ("added", "removed", "either"):
+                raise Setup(f"{path}: a `line` rule needs side = added, removed or either")
+            item["side"] = rule["side"]
+        rules.append(item)
+    rules.sort(key=lambda r: r["kind"] != "pair")  # a `pair` names a whole raw line: it runs before any rewrite
+    return allow, rules
+
+
+def _call_span(text, start):
+    """(end of the call that opens at text[start] == '(', the top-level argument spans) or None when it does not close."""
+    depth, quote, args, arg_start, i = 0, None, [], start + 1, start
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append((arg_start, i))
+                return i + 1, args
+        elif c == "," and depth == 1:
+            args.append((arg_start, i))
+            arg_start = i + 1
+        i += 1
+    return None
+
+
+def unwrap(text, names):
+    """`name(first, ...)` -> `first`, for each call of one of the named wrappers (innermost first, to a fixed point)."""
+    rx = re.compile(r"(?<![\w.])(?:" + "|".join(re.escape(n) for n in names) + r")\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span:
+                end, args = span
+                a, b = args[0]
+                text = text[: m.start()] + text[a:b].strip() + text[end:]
+                break
+        else:
+            return text
+
+
+def binop(text, fn, op):
+    """`fn(a, b)` -> `a op b` for each two-argument call of `fn` (innermost first, to a fixed point)."""
+    rx = re.compile(r"(?<![\w.])" + re.escape(fn) + r"\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span and len(span[1]) == 2:
+                end, args = span
+                (a1, a2), (b1, b2) = args
+                text = text[: m.start()] + f"{text[a1:a2].strip()} {op} {text[b1:b2].strip()}" + text[end:]
+                break
+        else:
+            return text
+
+
+def regex_test(text):
+    """`R.search(ARG) is not None` (ARG a `_js_code_units(..)` or an ascii-guarded ternary) and `_js_m_test(R, ARG)` -> `§test(R, ARG)`."""
+    rx = re.compile(r"(?<![\w.])([\w\u00a7]+(?:\([^()]*\))?)\.search\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span and len(span[1]) == 1 and text[span[0] : span[0] + 12] == " is not None":
+                end, args = span
+                arg = text[args[0][0] : args[0][1]].strip()
+                guard = re.fullmatch(r"\((\w+) if \1\.isascii\(\) else _js_code_units\(\1\)\)", arg)
+                if guard:
+                    arg = guard.group(1)
+                elif arg.startswith("_js_code_units(") and arg.endswith(")"):
+                    arg = arg[len("_js_code_units(") : -1]
+                text = text[: m.start()] + f"{PLACEHOLDER}test({m.group(1)}, {arg})" + text[end + 12 :]
+                break
+        else:
+            break
+    return _m_test(text)
+
+
+def _m_test(text):
+    rx = re.compile(r"(?<![\w.])_js_m_test\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span and len(span[1]) == 2:
+                end, args = span
+                (a1, a2), (b1, b2) = args
+                text = text[: m.start()] + f"{PLACEHOLDER}test({text[a1:a2].strip()}, {text[b1:b2].strip()})" + text[end:]
+                break
+        else:
+            return text
+
+
+def dispatch_replace(text):
+    """`_js_dispatch(S, "replace", _js_m_replace, R, ...)` -> `_js_re_replace(S, R, ...)` (the call a string replace lowers to)."""
+    rx = re.compile(r"(?<![\w.])_js_dispatch\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span and len(span[1]) >= 4:
+                end, args = span
+                parts = [text[a:b].strip() for a, b in args]
+                if parts[1] == '"replace"' and parts[2] == "_js_m_replace":
+                    text = text[: m.start()] + "_js_re_replace(" + ", ".join([parts[0], *parts[3:]]) + ")" + text[end:]
+                    break
+        else:
+            return text
+
+
+def regex_method(text, const, method):
+    """`_js_re_replace(X, CONST, "")` -> `X.<marker>` and `X.<method>` -> `X.<marker>` (a trim written as a regex replace)."""
+    marker = f"{PLACEHOLDER}{const}"
+    text = text.replace(f".{method}", marker)
+    rx = re.compile(r"(?<![\w.])_js_re_replace\(")
+    while True:
+        for m in reversed(list(rx.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if span and len(span[1]) == 3:
+                end, args = span
+                parts = [text[a:b].strip() for a, b in args]
+                if parts[1] == const and parts[2] == '""':
+                    text = text[: m.start()] + parts[0] + marker + text[end:]
+                    break
+        else:
+            return text
+
+
+def normalise(line, rules, bases=None):
+    """(the line with the changes of the rules applied, the classes that fired). Equal results = the rules explain the pair."""
+    used = set()
+    for _ in range(4):
+        before = line
+        for rule in rules:
+            if rule["kind"] == "unwrap":
+                after = unwrap(line, rule["names"])
+            elif rule["kind"] == "dispatch-replace":
+                after = dispatch_replace(line)
+            elif rule["kind"] == "regex-method":
+                after = regex_method(line, rule["const"], rule["method"])
+            elif rule["kind"] == "regex-test":
+                after = regex_test(line)
+            elif rule["kind"] == "binop":
+                after = binop(line, rule["fn"], rule["op"])
+            elif rule["kind"] == "twin-names":
+                after = re.sub(r"(?<![\w])_?(\w+?)__typed\b", r"\1", line)
+                if bases:
+                    after = re.sub(r"(?<![\w])_?(" + "|".join(sorted(map(re.escape, bases))) + r")\b", r"\1", after)
+            elif rule["kind"] == "pair":
+                after = f"{PLACEHOLDER}pair:{rule['removed'][:40]}" if line.strip() in (rule["removed"], rule["added"]) else line
+            elif rule["kind"] == "rewrite":
+                after = rule["rx"].sub(rule["repl"], line)
+            else:
+                continue
+            if after != line:
+                used.add(rule["class"])
+                line = after
+        if line == before:
+            break
+    return line[: len(line) - len(line.lstrip())] + " ".join(line.split()), used
+
+
+def classify_file(ref_text, out_text, rules):
+    """-> ({class: hunks}, [unexplained lines as (side, line number, text)], import_block_differs).
+
+    Per changed LINE, never per hunk. In each difflib hunk both sides are normalised by the `unwrap` and `rewrite` rules (the
+    tokens a class names go to a placeholder or are unwrapped on both sides) and the normalised lines are paired: a line is
+    explained when it pairs with a line of the other side. An unpaired line is explained only when a `line` rule of its side
+    matches it, or (`relocate` context in the hunk) when its normalised text is a line of the other side elsewhere in the file
+    (a typed twin is a copy of a body). Anything else is unexplained and carries its file line number.
+    """
+    base, base_block = split_import_block(ref_text)
+    new, new_block = split_import_block(out_text)
+    base_text, new_text = [line for _, line in base], [line for _, line in new]
+    norm = {}
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+
+    def n(line):
+        if line not in norm:
+            norm[line] = normalise(line, rules, bases)
+        return norm[line]
+
+    other = {
+        True: {
+            "removed": collections.Counter(n(line)[0] for line in new_text if line.strip()),
+            "added": collections.Counter(n(line)[0] for line in base_text if line.strip()),
+        },
+        False: {
+            "removed": collections.Counter(n(line)[0].lstrip() for line in new_text if line.strip()),
+            "added": collections.Counter(n(line)[0].lstrip() for line in base_text if line.strip()),
+        },
+    }
+    counts = collections.Counter()
+    leftover = {"removed": [], "added": []}
+    changed = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base_text, new_text, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        removed = [(no, line) for no, line in base[i1:i2] if line.strip()]
+        added = [(no, line) for no, line in new[j1:j2] if line.strip()]
+        if not removed and not added:
+            continue
+        changed += [line for _, line in removed + added]
+        classes = set()
+        normal_removed, normal_added = [n(line)[0] for _, line in removed], [n(line)[0] for _, line in added]
+        for tag, k1, k2, l1, l2 in difflib.SequenceMatcher(None, normal_removed, normal_added, autojunk=False).get_opcodes():
+            if tag == "equal":
+                for (_, a), (_, b) in zip(removed[k1:k2], added[l1:l2]):
+                    classes |= n(a)[1] | n(b)[1]
+                continue
+            for side, items in (("removed", removed[k1:k2]), ("added", added[l1:l2])):
+                for number, line in items:
+                    rule = next((r for r in rules if r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line)), None)
+                    if rule:
+                        classes.add(rule["class"])
+                    else:
+                        leftover[side].append((number, line))
+        for name in classes:
+            counts[name] += 1
+    # a file with a `relocate` context (typed twins, block-scoped closures) may move a line, or copy a body: a leftover line is
+    # explained when its normalised text is a leftover of the other side (moved) or a line of the other side's file (copied)
+    unexplained = []
+    contexts = [
+        r for r in rules
+        if r["kind"] == "relocate"
+        and any(r["rx"].search(line) for line in changed)
+    ]
+    for r in contexts:
+        key = (lambda s: s) if r["indent"] else (lambda s: s.lstrip())
+        gone = collections.Counter(key(n(line)[0]) for _, line in leftover["removed"])
+        came = collections.Counter(key(n(line)[0]) for _, line in leftover["added"])
+        for side, mine, theirs, whole in (
+            ("removed", gone, came, other[r["indent"]]["removed"]),
+            ("added", came, gone, other[r["indent"]]["added"]),
+        ):
+            keep = []
+            for number, line in leftover[side]:
+                text = key(n(line)[0])
+                if theirs[text] > 0:
+                    theirs[text] -= 1
+                    counts[r["class"]] += 1
+                elif whole[text] > 0:
+                    whole[text] -= 1
+                    counts[r["class"]] += 1
+                else:
+                    keep.append((number, line))
+            leftover[side] = keep
+    for side in ("removed", "added"):
+        unexplained += [(side, number, line) for number, line in leftover[side]]
+    return dict(counts), unexplained, base_block != new_block
+
+
+def classify(out, reference, allow, rules):
+    classes = {c["name"]: c for c in allow["class"]}
+    whole = {f: c["name"] for c in allow["class"] for f in c.get("whole_files", [])}
+    block_class = next((c["name"] for c in allow["class"] if c.get("import_block")), None)
+    suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
+    files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
+    problems = []
+    outputs = sorted(p for p in Path(out).iterdir() if p.is_file())
+    py_stems = {p.stem for p in outputs if p.suffix == ".py"}
+    for path in outputs:
+        name = path.name
+        matched_suffix = next((s for s in suffix_class if name.endswith(s)), None)
+        if matched_suffix:
+            module = name[: -len(matched_suffix)]
+            cls = suffix_class[matched_suffix]
+            files[name] = {"status": "new", "classes": {cls: 1}}
+            per_class[cls]["files"] += 1
+            per_class[cls]["hunks"] += 1
+            if module not in py_stems:
+                problems.append(f"{name}: sidecar without a generated module")
+            continue
+        if path.suffix != ".py":
+            files[name] = {"status": "unexplained", "classes": {}}
+            problems.append(f"{name}: output of a kind no class explains")
+            continue
+        ref = Path(reference) / name
+        if not ref.is_file():
+            files[name] = {"status": "unexplained", "classes": {}}
+            problems.append(f"{name}: no committed counterpart")
+            continue
+        ref_text, out_text = ref.read_text(encoding="utf-8"), path.read_text(encoding="utf-8")
+        if ref_text == out_text:
+            files[name] = {"status": "identical", "classes": {}}
+            continue
+        if name in whole:
+            files[name] = {"status": "changed", "classes": {whole[name]: 1}}
+            per_class[whole[name]]["files"] += 1
+            per_class[whole[name]]["hunks"] += 1
+            continue
+        counts, unexplained, block = classify_file(ref_text, out_text, rules)
+        if block and block_class:
+            counts[block_class] = counts.get(block_class, 0) + 1
+        entry = {"status": "changed", "classes": counts}
+        if unexplained:
+            entry["status"] = "unexplained"
+            entry["unexplained"] = [{"side": s, "line": no, "text": text[:200]} for s, no, text in unexplained[:10]]
+            entry["unexplained_lines"] = len(unexplained)
+            where = ", ".join(f"{name}:{no}({'-' if s == 'removed' else '+'})" for s, no, _ in unexplained[:5])
+            problems.append(f"{name}: {len(unexplained)} changed line(s) no class explains, at {where}")
+        if not counts and not unexplained:
+            # the texts differ but no hunk survives (blank lines only): still a byte difference with no class
+            entry["status"] = "unexplained"
+            entry["unexplained_lines"] = 1
+            problems.append(f"{name}: differs only in whitespace")
+        files[name] = entry
+        for cls, hunks in counts.items():
+            per_class[cls]["files"] += 1
+            per_class[cls]["hunks"] += hunks
+    for cls, spec in classes.items():
+        if per_class[cls]["files"] > spec["files"]:
+            problems.append(f"class {cls}: {per_class[cls]['files']} files, the allow-list allows {spec['files']}")
+    committed = sorted(p.name for p in Path(reference).glob("*.py") if p.name != "__init__.py")
+    missing = [n for n in committed if n not in files]
+    for name in missing:
+        problems.append(f"{name}: committed, but not produced")
+    summary = collections.Counter(f["status"] for f in files.values() if not f_is_sidecar(f))
+    return {
+        "identical": summary["identical"], "changed": summary["changed"],
+        "unexplained": summary["unexplained"], "missing": missing,
+        "unexplained_lines": sum(f.get("unexplained_lines", 0) for f in files.values()),
+        "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
+        "classes": {k: dict(v) for k, v in sorted(per_class.items())},
+        "files": files, "problems": problems,
+    }
+
+
+SELFTEST_REF = """def f(items, d):
+    x = [*items]
+    if d != 0:
+        return len(x)
+    if len(x) == 3:
+        return d
+    return None
+"""
+SELFTEST_ALLOWED = SELFTEST_REF.replace("[*items]", '[*_js_spread_list(items, "items", False)]').replace("return len(x)", "return _js_len(x)")
+
+
+def selftest(allow, rules):
+    """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
+    are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
+    problems = []
+    counts, unexplained, _ = classify_file(SELFTEST_REF, SELFTEST_ALLOWED, rules)
+    if unexplained or not counts:
+        problems.append(f"allowed wrapper changes not explained: {counts} {unexplained}")
+    for flipped, label in (
+        (SELFTEST_ALLOWED.replace("d != 0", "d == 0"), "flipped comparison"),
+        (SELFTEST_ALLOWED.replace("return d\n", "return not d\n"), "negated return"),
+        (SELFTEST_ALLOWED.replace("== 3", "== 4"), "changed constant"),
+    ):
+        counts, unexplained, _ = classify_file(SELFTEST_REF, flipped, rules)
+        if not unexplained:
+            problems.append(f"{label} next to an allowed change is hidden")
+    return problems
+
+
+def f_is_sidecar(entry):
+    return "sidecar" in entry["classes"] and entry["status"] == "new"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--crabpot")
+    parser.add_argument("--work", help="fresh work directory (must not exist)")
+    parser.add_argument("--repo", action="append", metavar="NAME=CLONE")
+    parser.add_argument("--from-github", action="store_true")
+    parser.add_argument("--python", help="interpreter for the import check (default CRABPOT_PYTHON)")
+    parser.add_argument("--allow", default=str(ALLOW))
+    parser.add_argument("--selftest", action="store_true", help="red proof of the per-line rule on a tiny module; no compiler needed")
+    parser.add_argument("--out", help="result JSON path")
+    args = parser.parse_args(argv)
+    if args.selftest:
+        allow, rules = load_allow(args.allow)
+        problems = selftest(allow, rules)
+        for problem in problems:
+            print(f"SELFTEST FAIL {problem}")
+        print("G6 selftest", "FAIL" if problems else "OK")
+        return 1 if problems else 0
+    if not args.crabpot or not args.work:
+        parser.error("--crabpot and --work are required")
+    crabpot, work = Path(args.crabpot).resolve(), Path(args.work).resolve()
+    try:
+        if not crabpot.is_file():
+            raise Setup(f"no compiler at {crabpot}")
+        if work.exists():
+            raise Setup(f"{work} exists; the member gate needs a fresh work directory")
+        work.mkdir(parents=True)
+        run = lib.load_sibling("run")
+        stage = run.load_stage()
+        spec = stage.load_member("bantamkit")
+        pin = spec["repo"][0]["sha"]
+        allow, rules = load_allow(args.allow)
+        if allow["pin"] != pin:
+            raise Setup(f"allow-list pins {allow['pin']}, the member pins {pin}: re-pin both in one PR")
+        try:
+            row = run.run_member(stage, spec, crabpot, work, stage.parse_clones(args.repo), args.from_github)
+        except run.Setup as error:
+            raise Setup(str(error)) from error
+        out = work / "members" / "bantamkit" / "out"
+        reference = work / "members" / "bantamkit" / "stage" / REFERENCE
+        python = lib.interpreter(args.python)
+        result = {
+            "member": "bantamkit", "gate": "G6", "pin": pin, "compiler_exit": row["exit"],
+            "commands": row["commands"], "refusal_lines": len(row["refusals"]), "refusals": row["refusals"][:20],
+            "other_stderr": row["other_stderr"][:20], "outputs": len(row["outputs"]), "expected_outputs": spec["outputs"],
+        }
+        complete = row["exit"] == 0 and not row["refusals"] and len(row["outputs"]) == spec["outputs"]
+        result["state"] = "compiles" if complete else "refused"
+        if complete:
+            modules = sorted(p.stem for p in out.glob("*.py"))
+            result["imports"] = lib.import_all(out, "_generated", modules, python, work)
+            result["imports"]["modules"] = len(modules)
+            result["classification"] = classify(out, reference, allow, rules)
+        result["ok"] = bool(
+            complete and not result["imports"]["failed"] and not result["classification"]["problems"])
+    except Setup as error:
+        print(f"member_bantamkit.py: {error}", file=sys.stderr)
+        return 2
+    text = json.dumps(result, indent=1, ensure_ascii=False) + "\n"
+    (Path(args.out) if args.out else work / "g6.json").write_text(text, encoding="utf-8")
+    if result["state"] == "refused":
+        print(f"G6 bantamkit: REFUSED, exit {result['compiler_exit']}, {result['refusal_lines']} refusal line(s), "
+              f"{result['outputs']}/{result['expected_outputs']} outputs")
+        return 1
+    c, i = result["classification"], result["imports"]
+    print(f"G6 bantamkit: 0 refusals, {result['outputs']} outputs; imports {i['imported']}/{i['modules']} under "
+          f"Python {i['python']}; identical {c['identical']}, changed {c['changed']}, unexplained {c['unexplained']}; "
+          + ", ".join(f"{k} {v['files']}" for k, v in c["classes"].items()))
+    for problem in c["problems"][:20]:
+        print(f"  PROBLEM {problem}")
+    for failure in i["failed"][:20]:
+        print(f"  IMPORT FAILED {failure['module']}: {failure['error']} ({failure['where']})")
+    print("G6", "OK" if result["ok"] else "FAIL")
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

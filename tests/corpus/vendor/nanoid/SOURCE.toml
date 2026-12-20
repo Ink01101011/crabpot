@@ -1,0 +1,36 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "nanoid"
+slug = "nanoid"
+order = 4
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 7421
+
+[[source]]
+dir = "."
+package = "nanoid"
+version = "6.0.2"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/ai/nanoid.git"
+commit = "194748e3074ecf4252bde95afabf28141b83aade"
+dependencies = []
+
+[[file]]
+path = "index.js"
+compile_as = "index.js"
+bytes = 6202
+sha256 = "eff47c0efe0a0f951736190494c52c457edaaab34347a7be71c4f093586f6e3f"
+
+[[file]]
+path = "non-secure/index.js"
+compile_as = "non-secure/index.js"
+bytes = 860
+sha256 = "645784dc67acd8e6f77ed987f7b1406b7667b882595c18f0fdbde95caca74d1a"
+
+[[file]]
+path = "url-alphabet/index.js"
+compile_as = "url-alphabet/index.js"
+bytes = 359
+sha256 = "2f0e7a15e909680e7c3d2b99d07c5e2737ff352d890c01b7671bdb2342069f3b"

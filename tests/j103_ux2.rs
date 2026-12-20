@@ -206,7 +206,7 @@ export function main(): string {
       out.push(radix(-n, r));
     }
   }
-  for (const r of [1, 37, 0, 2.9, NaN]) out.push(radix(1.5, r));
+  for (const bad of [1, 37, 0, 2.9, NaN]) out.push(radix(1.5, bad));
   return out.join(',');
 }
 "#;
@@ -913,14 +913,12 @@ fn j103_ux2_c_has_own_and_regex_test_inline_answer_as_node() {
         js.contains("\"\u{1F600}\" => false,true,true,false,false"),
         "{js}"
     );
-    // The lowering: the inline form for a name with a literal key, and for a
-    // regex test of a proven `str` that is a name.
+    // The lowering: the inline form for a name with a literal key (a regex test is a method call
+    // on a RegExp object since DR-T12F1).
     let code = crabpot::compile(&module, "src/c.ts", &options()).unwrap();
     for inline in [
         "(\"a\" in x if type(x) is dict else _js_object_has_own(x, \"a\"))",
         "(\"__proto__\" in x if type(x) is dict else _js_object_has_own(x, \"__proto__\"))",
-        "_ONE.search((s if s.isascii() else _js_code_units(s))) is not None",
-        "_HIGH.search((s if s.isascii() else _js_code_units(s))) is not None",
     ] {
         assert!(code.contains(inline), "{inline}\n{code}");
     }
@@ -929,18 +927,12 @@ fn j103_ux2_c_has_own_and_regex_test_inline_answer_as_node() {
         5,
         "{code}"
     );
-    assert_eq!(
-        code.matches(".isascii() else _js_code_units(").count(),
-        4,
-        "{code}"
-    );
     // The twins: a receiver that is a call or an element read, a key that is not a literal and a
     // regex test of an expression keep the helper call.
     for general in [
         "_js_object_has_own(_pick(x), \"a\")",
         "_js_object_has_own(_js_list_at(pair, 0), \"a\")",
         "_js_object_has_own(x, k)",
-        "_ONE.search(_js_code_units(",
     ] {
         assert!(code.contains(general), "{general}\n{code}");
     }

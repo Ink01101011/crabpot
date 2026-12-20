@@ -1,0 +1,41 @@
+{"_options": {"package": "qs-old-cjs"}}
+{"id": "parse-simple", "module": "index.js", "call": "parse", "args": ["a=c"], "src": "qs/README.md:27", "doc_json": {"a": "c"}}
+{"id": "parse-uri-encoded-brackets", "module": "index.js", "call": "parse", "args": ["a%5Bb%5D=c"], "src": "qs/README.md:71", "doc_json": {"a": {"b": "c"}}}
+{"id": "parse-nested-objects", "module": "index.js", "call": "parse", "args": ["foo[bar][baz]=foobarbaz"], "src": "qs/README.md:79", "doc_json": {"foo": {"bar": {"baz": "foobarbaz"}}}}
+{"id": "parse-depth-limit-default", "module": "index.js", "call": "parse", "args": ["a[b][c][d][e][f][g][h][i]=j"], "src": "qs/README.md:126", "doc_json": {"a": {"b": {"c": {"d": {"e": {"f": {"[g][h][i]": "j"}}}}}}}}
+{"id": "parse-depth-1", "module": "index.js", "call": "parse", "args": ["a[b][c][d][e][f][g][h][i]=j", {"depth": 1}], "src": "qs/README.md:133", "doc_json": {"a": {"b": {"[c][d][e][f][g][h][i]": "j"}}}}
+{"id": "parse-depth-0", "module": "index.js", "call": "parse", "args": ["a[b][c]=d", {"depth": 0}], "src": "qs/README.md:142", "doc_json": {"a[b][c]": "d"}}
+{"id": "parse-depth-false", "module": "index.js", "call": "parse", "args": ["a%5Bb%5D=c", {"depth": false}], "src": "qs/README.md:143", "doc_json": {"a[b]": "c"}}
+{"id": "parse-ignore-query-prefix", "module": "index.js", "call": "parse", "args": ["?a=b&c=d", {"ignoreQueryPrefix": true}], "src": "qs/README.md:192", "doc_json": {"a": "b", "c": "d"}}
+{"id": "parse-delimiter", "module": "index.js", "call": "parse", "args": ["a=b;c=d", {"delimiter": ";"}], "src": "qs/README.md:199", "doc_json": {"a": "b", "c": "d"}}
+{"id": "parse-allow-dots", "module": "index.js", "call": "parse", "args": ["a.b=c", {"allowDots": true}], "src": "qs/README.md:213", "doc_json": {"a": {"b": "c"}}}
+{"id": "parse-array-brackets", "module": "index.js", "call": "parse", "args": ["a[]=b&a[]=c"], "src": "qs/README.md:321", "doc_json": {"a": ["b", "c"]}}
+{"id": "parse-array-indexes", "module": "index.js", "call": "parse", "args": ["a[1]=c&a[0]=b"], "src": "qs/README.md:328", "doc_json": {"a": ["b", "c"]}}
+{"id": "parse-array-compacts-sparse", "module": "index.js", "call": "parse", "args": ["a[1]=b&a[15]=c"], "src": "qs/README.md:342", "doc_json": {"a": ["b", "c"]}}
+{"id": "parse-array-allow-sparse", "module": "index.js", "call": "parse", "args": ["a[1]=2&a[3]=5", {"allowSparse": true}], "src": "qs/README.md:349", "doc": "{\"a\":[<hole>,\"2\",<hole>,\"5\"]}"}
+{"id": "parse-array-empty-string", "module": "index.js", "call": "parse", "args": ["a[]=&a[]=b"], "src": "qs/README.md:356", "doc_json": {"a": ["", "b"]}}
+{"id": "parse-array-indexed-empty-string", "module": "index.js", "call": "parse", "args": ["a[0]=b&a[1]=&a[2]=c"], "src": "qs/README.md:359", "doc_json": {"a": ["b", "", "c"]}}
+{"id": "parse-leading-zero-index-is-key", "module": "index.js", "call": "parse", "args": ["a[01]=b"], "src": "qs/README.md:336", "doc_json": {"a": {"01": "b"}}}
+{"id": "parse-empty-keys-dropped", "module": "index.js", "call": "parse", "args": ["=1&=2"], "src": "qs/README.md:240", "doc_json": {}}
+{"id": "parse-empty-keys-allowed", "module": "index.js", "call": "parse", "args": ["=1&=2", {"allowEmptyKeys": true}], "src": "qs/README.md:241", "doc_json": {"": ["1", "2"]}}
+{"id": "parse-duplicates-combine", "module": "index.js", "call": "parse", "args": ["foo=bar&foo=baz"], "src": "qs/README.md:247", "doc_json": {"foo": ["bar", "baz"]}}
+{"id": "parse-duplicates-first", "module": "index.js", "call": "parse", "args": ["foo=bar&foo=baz", {"duplicates": "first"}], "src": "qs/README.md:249", "doc_json": {"foo": "bar"}}
+{"id": "parse-duplicates-last", "module": "index.js", "call": "parse", "args": ["foo=bar&foo=baz", {"duplicates": "last"}], "src": "qs/README.md:250", "doc_json": {"foo": "baz"}}
+{"id": "parse-object-then-scalar-merge", "module": "index.js", "call": "parse", "args": ["a[b]=c&a=d"], "src": "qs/README.md:424", "doc_json": {"a": [{"b": "c"}, "d"]}}
+{"id": "parse-primitive-values-stay-strings", "module": "index.js", "call": "parse", "args": ["a=15&b=true&c=null"], "src": "qs/README.md:471", "doc_json": {"a": "15", "b": "true", "c": "null"}}
+{"id": "stringify-simple", "module": "index.js", "call": "stringify", "args": [{"a": "b"}], "src": "qs/README.md:487", "doc": "\"a=b\""}
+{"id": "stringify-nested-encodes-brackets", "module": "index.js", "call": "stringify", "args": [{"a": {"b": "c"}}], "src": "qs/README.md:488", "doc": "\"a%5Bb%5D=c\""}
+{"id": "stringify-encode-false", "module": "index.js", "call": "stringify", "args": [{"a": {"b": "c"}}, {"encode": false}], "src": "qs/README.md:494", "doc": "\"a[b]=c\""}
+{"id": "stringify-encode-values-only", "module": "index.js", "call": "stringify", "args": [{"a": "b", "c": ["d", "e=f"], "f": [["g"], ["h"]]}, {"encodeValuesOnly": true}], "src": "qs/README.md:500", "doc": "\"a=b&c[0]=d&c[1]=e%3Df&f[0][0]=g&f[1][0]=h\""}
+{"id": "stringify-empty-string-keeps-equals", "module": "index.js", "call": "stringify", "args": [{"a": ""}], "src": "qs/README.md:681", "doc": "\"a=\""}
+{"id": "stringify-empty-array-is-nothing", "module": "index.js", "call": "stringify", "args": [{"a": []}], "src": "qs/README.md:687", "doc": "\"\""}
+{"id": "stringify-empty-object-is-nothing", "module": "index.js", "call": "stringify", "args": [{"a": {}}], "src": "qs/README.md:688", "doc": "\"\""}
+{"id": "stringify-nested-empty-array", "module": "index.js", "call": "stringify", "args": [{"a": {"b": []}}], "src": "qs/README.md:690", "doc": "\"\""}
+{"id": "stringify-null-and-undefined", "module": "index.js", "call": "stringify", "args": [{"a": null, "b": {"$": "undefined"}}], "src": "qs/README.md:697", "doc": "\"a=\""}
+{"id": "stringify-add-query-prefix", "module": "index.js", "call": "stringify", "args": [{"a": "b", "c": "d"}, {"addQueryPrefix": true}], "src": "qs/README.md:703", "doc": "\"?a=b&c=d\""}
+{"id": "stringify-no-prefix-when-empty", "module": "index.js", "call": "stringify", "args": [{}, {"addQueryPrefix": true}], "src": "qs/README.md:709", "doc": "\"\""}
+{"id": "stringify-delimiter", "module": "index.js", "call": "stringify", "args": [{"a": "b", "c": "d"}, {"delimiter": ";"}], "src": "qs/README.md:715", "doc": "\"a=b;c=d\""}
+{"id": "parse-delimiter-regexp", "src": "qs/README.md:206", "program": "import qs from \"./index.js\";\n\nexport function main(): unknown {\n  return qs.parse('a=b;c=d,e=f', { delimiter: /[;,]/ });\n}\n", "doc": "{\"a\":\"b\",\"c\":\"d\",\"e\":\"f\"}"}
+{"id": "stringify-sort-option", "src": "qs/README.md:735", "program": "import qs from \"./index.js\";\n\nexport function main(): unknown {\n  return qs.stringify({ a: 'c', z: 'y', b: 'f' }, { sort: (a: string, b: string) => a.localeCompare(b) });\n}\n", "doc": "\"a=c&b=f&z=y\""}
+{"id": "stringify-serialize-date", "src": "qs/README.md:724", "program": "import qs from \"./index.js\";\n\nexport function main(): unknown {\n  return qs.stringify({ a: new Date(7) }, { serializeDate: (d: Date) => d.getTime() });\n}\n", "doc": "\"a=7\""}
+{"id": "stringify-date-default", "src": "qs/README.md:721", "program": "import qs from \"./index.js\";\n\nexport function main(): unknown {\n  return qs.stringify({ a: new Date(7) });\n}\n", "doc": "\"a=1970-01-01T00%3A00%3A00.007Z\""}

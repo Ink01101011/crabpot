@@ -48,6 +48,15 @@ fn the_package_names_no_host_and_reaches_nothing_outside_itself() {
         files(&root.join(dir), &mut all);
     }
     all.retain(|p| !p.starts_with(root.join("tests/distribution")));
+    // J105-CG1: the measurement corpus (third-party npm sources vendored byte for byte, and the pins of the
+    // projects measured as members) is not part of the package: Cargo.toml excludes it from the crate, and
+    // this exemption holds only while it does.
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    assert!(
+        manifest.contains(r#"exclude = ["tests/corpus/**""#),
+        "tests/corpus is exempt from this scan only while Cargo.toml excludes it from the package"
+    );
+    all.retain(|p| !p.starts_with(root.join("tests/corpus")));
     all.extend([root.join("Cargo.toml"), root.join("Cargo.lock")]);
     assert!(
         all.iter().any(|p| p.ends_with("src/lower.rs")),

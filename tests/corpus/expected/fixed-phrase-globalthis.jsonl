@@ -1,0 +1,3 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "function-return-this-is-the-global-object", "tz": "UTC", "node": "\"<globalThis>\""}
+{"id": "function-return-this-typeof", "tz": "UTC", "node": "\"object\""}

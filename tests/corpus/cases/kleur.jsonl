@@ -1,0 +1,44 @@
+{"_options": {"package": "kleur"}}
+{"id": "code-reset", "module": "colors.mjs", "call": "reset", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[0m~foobar~\\u001b[0m\""}
+{"id": "code-bold", "module": "colors.mjs", "call": "bold", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[1m~foobar~\\u001b[22m\""}
+{"id": "code-dim", "module": "colors.mjs", "call": "dim", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[2m~foobar~\\u001b[22m\""}
+{"id": "code-italic", "module": "colors.mjs", "call": "italic", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[3m~foobar~\\u001b[23m\""}
+{"id": "code-underline", "module": "colors.mjs", "call": "underline", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[4m~foobar~\\u001b[24m\""}
+{"id": "code-inverse", "module": "colors.mjs", "call": "inverse", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[7m~foobar~\\u001b[27m\""}
+{"id": "code-hidden", "module": "colors.mjs", "call": "hidden", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[8m~foobar~\\u001b[28m\""}
+{"id": "code-strikethrough", "module": "colors.mjs", "call": "strikethrough", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[9m~foobar~\\u001b[29m\""}
+{"id": "code-black", "module": "colors.mjs", "call": "black", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[30m~foobar~\\u001b[39m\""}
+{"id": "code-red", "module": "colors.mjs", "call": "red", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[31m~foobar~\\u001b[39m\""}
+{"id": "code-green", "module": "colors.mjs", "call": "green", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[32m~foobar~\\u001b[39m\""}
+{"id": "code-yellow", "module": "colors.mjs", "call": "yellow", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[33m~foobar~\\u001b[39m\""}
+{"id": "code-blue", "module": "colors.mjs", "call": "blue", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[34m~foobar~\\u001b[39m\""}
+{"id": "code-magenta", "module": "colors.mjs", "call": "magenta", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[35m~foobar~\\u001b[39m\""}
+{"id": "code-cyan", "module": "colors.mjs", "call": "cyan", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[36m~foobar~\\u001b[39m\""}
+{"id": "code-white", "module": "colors.mjs", "call": "white", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[37m~foobar~\\u001b[39m\""}
+{"id": "code-gray", "module": "colors.mjs", "call": "gray", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[90m~foobar~\\u001b[39m\""}
+{"id": "code-grey", "module": "colors.mjs", "call": "grey", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[90m~foobar~\\u001b[39m\""}
+{"id": "code-bgBlack", "module": "colors.mjs", "call": "bgBlack", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[40m~foobar~\\u001b[49m\""}
+{"id": "code-bgRed", "module": "colors.mjs", "call": "bgRed", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[41m~foobar~\\u001b[49m\""}
+{"id": "code-bgGreen", "module": "colors.mjs", "call": "bgGreen", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[42m~foobar~\\u001b[49m\""}
+{"id": "code-bgYellow", "module": "colors.mjs", "call": "bgYellow", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[43m~foobar~\\u001b[49m\""}
+{"id": "code-bgBlue", "module": "colors.mjs", "call": "bgBlue", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[44m~foobar~\\u001b[49m\""}
+{"id": "code-bgMagenta", "module": "colors.mjs", "call": "bgMagenta", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[45m~foobar~\\u001b[49m\""}
+{"id": "code-bgCyan", "module": "colors.mjs", "call": "bgCyan", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[46m~foobar~\\u001b[49m\""}
+{"id": "code-bgWhite", "module": "colors.mjs", "call": "bgWhite", "args": ["~foobar~"], "src": "kleur/test/colors.js:16", "doc": "\"\\u001b[47m~foobar~\\u001b[49m\""}
+{"id": "integer-negative", "module": "colors.mjs", "call": "blue", "args": [-1], "src": "kleur/test/colors.js:62", "doc": "\"\\u001b[34m-1\\u001b[39m\""}
+{"id": "integer-zero", "module": "colors.mjs", "call": "blue", "args": [0], "src": "kleur/test/colors.js:74", "doc": "\"\\u001b[34m0\\u001b[39m\""}
+{"id": "boolean-true", "module": "colors.mjs", "call": "red", "args": [true], "src": "kleur/test/colors.js:100", "doc": "\"\\u001b[31mtrue\\u001b[39m\""}
+{"id": "boolean-false", "module": "colors.mjs", "call": "red", "args": [false], "src": "kleur/test/colors.js:99", "doc": "\"\\u001b[31mfalse\\u001b[39m\""}
+{"id": "null-comes-back-null", "module": "colors.mjs", "call": "red", "args": [null], "src": "kleur/test/colors.js:94", "doc": "null"}
+{"id": "no-argument-returns-undefined", "module": "colors.mjs", "call": "red", "args": [], "src": "kleur/test/colors.js:93", "doc": "undefined"}
+{"id": "float-argument", "module": "colors.mjs", "call": "green", "args": [0.5], "src": "kleur/colors.mjs:20 (`'' + txt`)", "doc": "\"\\u001b[32m0.5\\u001b[39m\""}
+{"id": "enabled-flag-by-default", "module": "colors.mjs", "call": "$", "args": [], "src": "kleur/test/colors.js:9", "doc": "{\"enabled\":true}"}
+{"id": "wrap-red-bold", "src": "kleur/test/colors.js:28", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return red(bold('~foo~'));\n}\n", "doc": "\"\\u001b[31m\\u001b[1m~foo~\\u001b[22m\\u001b[39m\""}
+{"id": "wrap-four-deep", "src": "kleur/test/colors.js:33", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return bold(yellow(bgRed(italic('~foo~'))));\n}\n", "doc": "\"\\u001b[1m\\u001b[33m\\u001b[41m\\u001b[3m~foo~\\u001b[23m\\u001b[49m\\u001b[39m\\u001b[22m\""}
+{"id": "nested-same-close-code-reopens-outer", "src": "kleur/test/colors.js:43", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return red(`foo ${yellow('bar')} baz`);\n}\n", "doc": "\"\\u001b[31mfoo \\u001b[33mbar\\u001b[39m\\u001b[31m baz\\u001b[39m\""}
+{"id": "nested-dim-inside-bold", "src": "kleur/test/colors.js:48", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return bold(`foo ${red(dim('bar'))} baz`);\n}\n", "doc": "\"\\u001b[1mfoo \\u001b[31m\\u001b[2mbar\\u001b[22m\\u001b[1m\\u001b[39m baz\\u001b[22m\""}
+{"id": "integer-zero-chain", "src": "kleur/test/colors.js:80", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return red(italic(0));\n}\n", "doc": "\"\\u001b[31m\\u001b[3m0\\u001b[23m\\u001b[39m\""}
+{"id": "toggle-support", "src": "kleur/test/colors.js:113", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  $.enabled = false;\n  const off = red('foo');\n  $.enabled = true;\n  return [off, red('foo')];\n}\n", "doc": "[\"foo\",\"\\u001b[31mfoo\\u001b[39m\"]"}
+{"id": "chain-red-bold", "src": "kleur/test/index.js:26", "program": "import kleur from \"./index.mjs\";\n\nexport function main(): unknown {\n  return kleur.red().bold('val');\n}\n", "doc": "\"\\u001b[31m\\u001b[1mval\\u001b[39m\\u001b[22m\""}
+{"id": "chain-three", "src": "kleur/test/index.js:28", "program": "import kleur from \"./index.mjs\";\n\nexport function main(): unknown {\n  return kleur.green().bold().underline('val');\n}\n", "doc": "\"\\u001b[32m\\u001b[1m\\u001b[4mval\\u001b[39m\\u001b[22m\\u001b[24m\""}
+{"id": "chain-disabled-leaves-text", "src": "kleur/test/index.js:108", "program": "import kleur from \"./index.mjs\";\n\nexport function main(): unknown {\n  kleur.enabled = false;\n  const out = [kleur.red('foo'), kleur.red().italic().bold('foobar')];\n  kleur.enabled = true;\n  return out;\n}\n", "doc": "[\"foo\",\"foobar\"]"}

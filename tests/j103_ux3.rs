@@ -754,12 +754,8 @@ fn left_running_answers_as_node_or_refuses_truly_compiled() {
 // A repeated group whose iteration can match the empty string: JS gives such an iteration up
 // (RepeatMatcher's empty check) and tries the group's next way to match; Python's `re` keeps it
 // and stops (`'abcd'.replace(/(a*|b)+/, '<>')`: Node `<>cd`, Python `<>bcd`). And JS clears the
-// captures inside a repeated group at each iteration; `re` keeps them. Both shapes are refused at
-// compile time, in a literal and in a `new RegExp` template alike.
-
-const RE_EMPTY: &str = "regex group under a quantifier that can match the empty string before something longer (JS gives up an iteration that matched nothing and tries the group's next alternative; Python's re keeps it and stops)";
-const RE_EMPTY_CAPTURE: &str = "regex capture group in a repeat that can match the empty string (JS gives up an iteration that matched nothing, so the group keeps what it captured before; Python's re records the empty match)";
-const RE_CAPTURE: &str = "regex capture group inside a repeated group (JS clears it at each iteration; Python's re keeps what an earlier iteration captured)";
+// captures inside a repeated group at each iteration; `re` keeps them. Both shapes were refused at
+// compile time; since DR8.5 (#48) they take the run-time engine and answer as Node.
 
 /// The shapes that stay accepted: the two engines agree on them (checked on Node below).
 const RE_ACCEPTED: [&str; 12] = [
@@ -780,65 +776,39 @@ const RE_ACCEPTED: [&str; 12] = [
 
 const RE_SUBJECTS: &str = "['', 'a', 'aa', 'b', 'ab', 'aab', 'abc', 'xa', 'x', ',a', 'ab.cd', 'a.b.c', ' # x\\n\\n y', '\\n', 'abcd', 'bc']";
 
+/// DR8.5 / DR1 (#48): the shapes J103-UX3 refused (an empty iteration under a quantifier, a capture in a repeat)
+/// answer as Node, as literals and as `new RegExp` templates (the J86 translation refuses them, so
+/// a template takes the run-time pattern). Node's answers are pinned in
+/// `fixtures/dr/x3_empty_iterations.node.txt`.
 #[test]
-fn regex_empty_iterations_and_repeated_captures_are_refused() {
-    let refused = |pattern: &str, why: &str| {
-        let source = format!(
-            "export function f(s: string): string {{\n  return s.replace(/{pattern}/, '<>');\n}}\n"
-        );
-        let lines = crabpot::compile_modules(&[("src/t.ts", &source)], &cross_options(""))
-            .map(|_| ())
-            .unwrap_err();
-        assert_eq!(
-            lines,
-            [format!("src/t.ts:2:20: unsupported {why}: /{pattern}/")],
-            "{pattern}"
-        );
-    };
-    for pattern in [
-        "(a*|b)+",
-        "(a*)?",
-        "(a*)+",
-        "(a|b*)*c",
-        "((?:a*|b))+",
-        "(a?){0,2}",
-        "(a*?)+",
-    ] {
-        refused(pattern, RE_EMPTY_CAPTURE);
-    }
-    for pattern in [
-        "(?:a*|b)+",
-        "(?:a*|b)*",
-        "(?:a*|b){2,3}",
-        r"(?:\s*|,)+",
-        "(?:^|,)*x",
-        "(?:a??)*",
-        "(?:(?:a*|b))*",
-        "(?:(?=a)|b)+",
-    ] {
-        refused(pattern, RE_EMPTY);
-    }
-    for pattern in [
-        "(?:(a)|b)+",
-        "(?:x(a)?)+",
-        "((a)|b)*",
-        "((a)b){2}",
-        "(?:(a)b){1,}",
-    ] {
-        refused(pattern, RE_CAPTURE);
-    }
-    // `new RegExp` takes a template checked by the same grammar; a `${n}` count is exact.
-    let template = |pattern: &str| {
-        let source = format!(
-            "export function f(s: string, n: number): boolean {{\n  return new RegExp(`{pattern}`).test(s);\n}}\n"
-        );
-        crabpot::compile_modules(&[("src/t.ts", &source)], &cross_options("")).map(|_| ())
-    };
-    template("(?:a*|b){${n}}").unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let lines = template("(?:(a)|b){${n}}").unwrap_err();
-    assert!(lines[0].contains(RE_CAPTURE), "{lines:?}");
-    let lines = template("(?:a*|b)+x{${n}}").unwrap_err();
-    assert!(lines[0].contains(RE_EMPTY), "{lines:?}");
+fn regex_empty_iterations_and_repeated_captures_answer_as_node() {
+    let source = include_str!("fixtures/dr/x3_empty_iterations.ts");
+    let node = include_str!("fixtures/dr/x3_empty_iterations.node.txt");
+    let dir = scratch("j103-ux3-m5-dr");
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    let options = cross_options("");
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        options.host.shipped(crabpot::RUNTIME),
+    )
+    .unwrap();
+    let modules = crabpot::compile_modules(&[("src/main.ts", source)], &options)
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    std::fs::write(package.join("main.py"), &modules[0].code).unwrap();
+    let py = stdout(
+        Command::new(python())
+            .arg("-c")
+            .arg("import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import main as m\nprint(m.probe())\n")
+            .arg(&dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap(),
+        "python",
+    );
+    assert_eq!(py, node);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
