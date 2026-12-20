@@ -13571,9 +13571,8 @@ impl<'s> Lowerer<'s> {
         if !c.decorators.is_empty() {
             self.refuse(c.span, "decorator");
         }
-        if c.r#abstract {
-            self.refuse(c.span, "abstract class");
-        }
+        // J105-MA3: an `abstract` class is an ordinary class at run time (TypeScript alone
+        // forbids `new` of it); its abstract members are type-only and emit nothing.
         // J87-3: `extends` an Error class visible here (an adapter `ErrorClass` such as a host's
         // `AppError`, or one declared above) as well as `Error` itself.
         let error_base: Option<String> = match &c.heritage {
@@ -13629,6 +13628,10 @@ impl<'s> Lowerer<'s> {
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
         for element in &c.body.body {
             match element {
+                ClassElement::PropertyDefinition(p)
+                    if p.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition => {}
+                ClassElement::MethodDefinition(m)
+                    if m.r#type == MethodDefinitionType::TSAbstractMethodDefinition => {}
                 ClassElement::PropertyDefinition(p) => {
                     if p.r#static || p.computed || p.declare || !p.decorators.is_empty() {
                         self.refuse(p.span, "static, computed or declared class field");

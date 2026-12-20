@@ -26,3 +26,19 @@ fn a_value_read_of_an_ambient_name_stays_refused() {
         Err(lines) => assert!(lines.iter().any(|l| l.contains("ghost")), "{lines:?}"),
     }
 }
+
+const ABSTRACT: &str = include_str!("fixtures/ma3/t34_abstract_class.ts");
+const ABSTRACT_NODE: &str = include_str!("fixtures/ma3/t34_abstract_class.node.txt");
+
+/// An abstract class (one with only a constructor, one with abstract members and a static method,
+/// an abstract Error class a concrete one extends) answers as Node.
+#[test]
+fn t34_an_abstract_class_is_an_ordinary_class() {
+    let got = b3_support::run("t34", &[("src/t34.ts", ABSTRACT)], "t34");
+    assert_eq!(got, ABSTRACT_NODE);
+    let modules = crabpot::compile_modules(&[("src/t34.ts", ABSTRACT)], &b3_support::options())
+        .unwrap();
+    let code = &modules[0].code;
+    assert!(!code.contains("def area"), "{code}");
+    assert!(!code.contains("\"kind\""), "{code}");
+}
