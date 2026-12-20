@@ -18,35 +18,35 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 336927,
-  "shipped": 215945,
-  "submodule_max": 123533,
-  "total": 483001
+  "runtime": 337084,
+  "shipped": 216102,
+  "submodule_max": 131126,
+  "total": 490751
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 2279,
+   "refusal_lines": 1909,
    "classes": {
-    "C01": 228,
+    "C01": 22,
     "C02": 13,
     "C04": 111,
-    "C05": 200,
-    "C06": 259,
+    "C05": 205,
+    "C06": 261,
     "C06b": 6,
-    "C07": 373,
-    "C08": 187,
-    "C09": 38,
+    "C07": 367,
+    "C08": 185,
+    "C09": 24,
     "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 137,
-    "C12c": 219,
-    "C13": 318
+    "C12c": 225,
+    "C13": 163
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 2279,
+   "refusal_lines": 2154,
    "classes": {
     "C01": 228,
     "C02": 13,
@@ -56,13 +56,13 @@
     "C06b": 6,
     "C07": 373,
     "C08": 187,
-    "C09": 38,
+    "C09": 35,
     "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 137,
     "C12c": 219,
-    "C13": 318
+    "C13": 196
    },
    "c14": 0
   }
@@ -85,8 +85,8 @@
    "files": 48,
    "loc": 2917,
    "compiles": false,
-   "as_is_refusal_lines": 510,
-   "rename_refusal_lines": 510,
+   "as_is_refusal_lines": 215,
+   "rename_refusal_lines": 429,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
@@ -169,8 +169,8 @@
    "files": 6,
    "loc": 2471,
    "compiles": false,
-   "as_is_refusal_lines": 112,
-   "rename_refusal_lines": 112,
+   "as_is_refusal_lines": 47,
+   "rename_refusal_lines": 68,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 21,
@@ -229,7 +229,7 @@
    "files": 1,
    "loc": 497,
    "compiles": false,
-   "as_is_refusal_lines": 44,
+   "as_is_refusal_lines": 42,
    "rename_refusal_lines": 44,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -241,7 +241,7 @@
    "files": 5,
    "loc": 2013,
    "compiles": false,
-   "as_is_refusal_lines": 98,
+   "as_is_refusal_lines": 90,
    "rename_refusal_lines": 98,
    "as_is_c14": 0,
    "rename_c14": 0,
