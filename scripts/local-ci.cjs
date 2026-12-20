@@ -23,6 +23,19 @@ if(!compiler || !fs.existsSync('Cargo.lock')) throw Error('Root compiler manifes
  run('cargo',['test','--locked','--all-features']);
  }
 }
+if(mode!=='quick'){
+ // The corpus gate (J105-CG3, docs/corpus/README.md): the per-PR rows G1-G7b against tests/corpus/baseline.json.
+ // Members need clones: CRABPOT_CORPUS_REPOS=bantamkit=PATH,ex-workflow=PATH,ex-flow=PATH,exsorted=PATH (a member without
+ // a clone is skipped with a warning here; the CI job requires them). CRABPOT_PYTHON is the gate Python (3.12.13);
+ // CRABPOT_B3_PYTHON (default python3.15 on PATH) runs scripts/adlc-b3-closure.py, which insists on 3.15.
+ run('cargo',['build','--locked','--bin','crabpot']);
+ const corpusTmp=fs.mkdtempSync(path.join(os.tmpdir(),'crabpot-corpus-'));
+ try{
+ const gateArgs=['-I','scripts/corpus/gate.py','--crabpot',path.resolve('target','debug',process.platform==='win32'?'crabpot.exe':'crabpot'),'--work',path.join(corpusTmp,'work'),'--members','auto'];
+ if(process.env.CRABPOT_PYTHON) gateArgs.push('--python',process.env.CRABPOT_PYTHON);
+ run(python,gateArgs);
+ } finally {fs.rmSync(corpusTmp,{recursive:true,force:true});}
+}
 run(process.execPath,['--test','tests/distribution/provenance.test.cjs']);
 run(process.execPath,['--test','tests/distribution/release-gate.test.cjs']);
 if(mode==='quick') process.exit(0);
