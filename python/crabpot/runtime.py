@@ -2243,8 +2243,9 @@ def _js_lower_fix():
         # J89-7b: a class of ranges (one of many single astral code points is slower to search than
         # `str.translate`), so a string without one never pays for `translate`.
         found = "".join(chr(lo) if lo == hi else chr(lo) + "-" + chr(hi) for lo, hi in ranges)
-        _JS_LOWER.append(fix)
-        _JS_LOWER.append(_js_re.compile("[" + found + "]").search if fix else None)
+        # J105-PY2X: one atomic publish (a slice assignment), never two appends: threads racing this first
+        # load must not leave a half-built or doubled table behind.
+        _JS_LOWER[:] = (fix, _js_re.compile("[" + found + "]").search if fix else None)
     return _JS_LOWER
 
 
@@ -2253,8 +2254,8 @@ def _js_sigma_class(ch):
     Case_Ignorable), 0 neither (`_unidata` tables 5 and 6, whatever this CPython's Unicode is)."""
     if not _JS_SIGMA:
         table = _js_module_getattr("_js_unidata_table")
-        _JS_SIGMA.append(table(5))
-        _JS_SIGMA.append(table(6))
+        cased_ignorable, cased = table(5), table(6)
+        _JS_SIGMA[:] = (cased_ignorable, cased)  # one atomic publish (J105-PY2X)
     c = ord(ch)
     if _js_bisect.bisect_right(_JS_SIGMA[0], c) % 2:
         return 1
@@ -4691,10 +4692,8 @@ def _js_nfc_tables():
             for cp, kind in _js_module_getattr("_js_unidata_table")(7).items():
                 if _js_unicodedata.combining(chr(cp)) != kind:
                     classes[cp] = kind
-        _JS_NFC.append(classes)
-        _JS_NFC.append(
-            frozenset(set(classes) | set(_JS_NFC_SPLIT) | {pair[0] for pair in _JS_NFC_PAIRS})
-        )
+        touched = frozenset(set(classes) | set(_JS_NFC_SPLIT) | {pair[0] for pair in _JS_NFC_PAIRS})
+        _JS_NFC[:] = (classes, touched)  # one atomic publish (J105-PY2X)
     return _JS_NFC
 
 
