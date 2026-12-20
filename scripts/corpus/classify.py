@@ -2,8 +2,12 @@
 
 The rules are the generality research's (crabpot-generality-research.md section 3, `tools/classify.py`), unchanged
 in meaning: the first matching CLASSES pattern wins, then the built-in name rules (C12a/b/c, C13), else C14 "other".
+`--rules research` keeps the research's rules byte for byte (the 3005-line research table and its pin in
+tests/corpus_classify.rs); the default, `--rules gate`, is the research's rules with the one change below, used by the gate.
+Gate change (J105-CH1): C08's `.call/.bind/.apply` pattern is anchored with `$`, but crabpot prints
+`builtin method .call: <expr>`, so those lines fell to C12c; the gate rule also matches `builtin method .call: ...`.
 
-    python3 -I scripts/corpus/classify.py RESULT.json            # a scripts/corpus/run.py result (packages)
+    python3 -I scripts/corpus/classify.py RESULT.json [--rules research|gate]   # a scripts/corpus/run.py result (packages)
     python3 -I scripts/corpus/classify.py RESULT.json --members  # the members instead (ex-workflow, bantamkit)
     python3 -I scripts/corpus/classify.py RAW_DIR                # the research's raw layout (summary.json + <slug>.txt)
     python3 -I scripts/corpus/classify.py --constructs FILE      # class totals of a "<count> <construct>" list
@@ -32,7 +36,7 @@ C12C = "C12c vocabulary: other built-ins and Node globals (Date, Math, parseFloa
 C13 = "C13 cascade: name bound by a refused import/require/var (not an independent gap)"
 C14 = "C14 other"
 C00 = "C00 syntax error"
-CLASSES = [
+CLASSES_RESEARCH = [
     ("C01 CommonJS (require / module.exports)", r"^(global (require|module|exports)|top-level statement: (module\.)?exports)"),
     ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
      r"^(export default|namespace import|export \* as|renamed export|import of default|re-export of default|module-level use of .*import cycle|module name:|import of \w+ from node)"),
@@ -52,6 +56,11 @@ CLASSES = [
      r"^(for-in|labelled|switch case that falls|break that does not end|for-of over an existing|try$)"),
     ("C11 async beyond erasure (Promise values, .then, async arrows)", r"^(async |promise method|Promise|Promise-callable)"),
 ]
+C08_RESEARCH = r"builtin method \.(call|bind|apply)$"
+C08_GATE = r"builtin method \.(call|bind|apply)(:|$)"
+CLASSES = [(name, rx.replace(C08_RESEARCH, C08_GATE) if name.startswith("C08 ") else rx) for name, rx in CLASSES_RESEARCH]
+assert CLASSES != CLASSES_RESEARCH
+RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}
 LINE = re.compile(r"^\S+:\d+:\d+: (unsupported (.*)|syntax error: (.*))$")
 
 
@@ -72,29 +81,29 @@ def builtin_class(construct):
     return None
 
 
-def classify(construct):
-    """The class of one refusal construct (the text after `unsupported `)."""
-    for name, rx in CLASSES:
+def classify(construct, rules="gate"):
+    """The class of one refusal construct (the text after `unsupported `) under the `gate` or `research` rules."""
+    for name, rx in RULESETS[rules]:
         if re.search(rx, construct):
             return name
     return builtin_class(construct) or C14
 
 
-def classify_line(line):
+def classify_line(line, rules="gate"):
     """(class, construct) of a diagnostic line, or None when the line is not a refusal or syntax error."""
     m = LINE.match(line.rstrip("\n"))
     if not m:
         return None
     if m.group(3) is not None:
         return C00, m.group(3)
-    return classify(m.group(2)), m.group(2)
+    return classify(m.group(2), rules), m.group(2)
 
 
-def count(lines):
+def count(lines, rules="gate"):
     cnt = collections.Counter()
     other = collections.Counter()
     for line in lines:
-        got = classify_line(line)
+        got = classify_line(line, rules)
         if not got:
             continue
         cls, construct = got
@@ -117,7 +126,7 @@ def load_rows(source, members=False):
     return [(r["name"], r["files"], r["loc"], r["refusals"]) for r in result["members" if members else "packages"]]
 
 
-def table(rows):
+def table(rows, rules="gate"):
     """The research's table text (markdown table, per-class package counts, the C14 list)."""
     out = []
     per = collections.OrderedDict()
@@ -125,7 +134,7 @@ def table(rows):
     other = collections.Counter()
     info = {}
     for name, files, loc, lines in rows:
-        cnt, oth = count(lines)
+        cnt, oth = count(lines, rules)
         per[name] = cnt
         info[name] = (files, loc)
         totals.update(cnt)
@@ -147,13 +156,13 @@ def table(rows):
     return "\n".join(out) + "\n"
 
 
-def constructs_totals(path):
+def constructs_totals(path, rules="gate"):
     totals = collections.Counter()
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             m = re.match(r"^\s*(\d+) (.*)$", line.rstrip("\n"))
             if m:
-                totals[classify(m.group(2)).split()[0]] += int(m.group(1))
+                totals[classify(m.group(2), rules).split()[0]] += int(m.group(1))
     return totals
 
 
@@ -163,18 +172,20 @@ def main(argv=None):
     parser.add_argument("--members", action="store_true", help="classify the result's members, not its packages")
     parser.add_argument("--constructs", help='a "<count> <construct>" file: print its class totals as JSON')
     parser.add_argument("--line", action="append", help="classify one construct and print its class")
+    parser.add_argument("--rules", choices=sorted(RULESETS), default="gate",
+                        help="gate (default): the gate's rules; research: the research's rules byte for byte")
     args = parser.parse_args(argv)
     if args.line:
         for construct in args.line:
-            print(classify(construct))
+            print(classify(construct, args.rules))
         return 0
     if args.constructs:
-        totals = constructs_totals(args.constructs)
+        totals = constructs_totals(args.constructs, args.rules)
         print(json.dumps(dict(sorted(totals.items())), sort_keys=False))
         return 0
     if not args.source:
         parser.error("give a result JSON, a raw directory or --constructs")
-    sys.stdout.write(table(load_rows(args.source, args.members)))
+    sys.stdout.write(table(load_rows(args.source, args.members), args.rules))
     return 0
 
 
