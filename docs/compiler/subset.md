@@ -2149,6 +2149,8 @@ on any C14 line.
 | `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
 | `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
+| `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
+| `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 
 ## Supported behaviour that was once a limit (history)
 

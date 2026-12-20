@@ -91,6 +91,15 @@ NAMED = [
      r"^name collision under Python's NFKC ",
      "two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither "
      "may be respelled: exported names, which another module imports by their spelling, and class names"),
+    # J105-MSX (MSR m1): refusals job MS1 adds, named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^var that redeclares a module-level name",
+     "a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in "
+     "an ES module"),
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^var of a name a parameter or a block declaration binds",
+     "a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per "
+     "function, the two bindings would be one"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}
