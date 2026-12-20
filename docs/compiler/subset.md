@@ -1684,17 +1684,32 @@ pins it. The fast path and the engine are tested against each other on the same 
 
 **Memoization (DR19, #48).** Node's backtracking is exponential on a pattern such as `(a*)*b`, `(a+)+b` or `(a|aa)+$`.
 The engine records each state that has already failed and fails at once when it reaches that state again (after Davis
-et al., IEEE S&P 2021, and Ruby 3.2's Onigmo cache). Scope: a pattern with no backreference and no lookaround. It
-starts late: a run memoizes only after it has popped more than `4 * (n + 1) + 64` entries for a subject of `n` units, so
-a pattern that does not backtrack much pays nothing. **Answers are unchanged**: the same match, captures, `lastIndex`,
-`SyntaxError` and refusals as without it, except that a match which hit the backtrack ceiling (*Budgets and limits*)
-before may now answer. Measured (DR-T19, `dr-bench`): against Node, `(a*)*b` 0.002x, `(a+)+b` 0.003x and `(a|aa)+$`
-0.017x of Node's time on the same subject; linear in the subject, `(a*)*b` 0.365 s at 50,000 units and 0.728 s at
-100,000 (`(a+)+b` 0.459 / 0.922, `(a|aa)+$` 0.498 / 0.996; ratios 1.99–2.01 for a doubled subject); peak memory 21–44 MB;
-the non-catastrophic cases move by at most 1.12x (`X3` 1.043x, `(?:a|b)*c` 1.102x). A pattern outside the scope keeps
-V8-like exponential cost: a backreference or a lookaround (`(a*)*\1b`), and a pattern the fast path takes: flags within
-`g`, `i`, `u` that pass its rows run on Python's `re`, which does not memoize (`(a|a)*b` with no flags is exponential there, as in Node,
-unless a literal prefilter answers first). Nothing caps the time of such a pattern; it answers, it does not refuse.
+et al., IEEE S&P 2021, and Ruby 3.2's Onigmo cache). **It applies only to a pattern that runs on the engine**, and
+only if the pattern has no backreference and no lookaround. It starts late: a run memoizes only after it has popped
+more than `4 * (n + 1) + 64` entries for a subject of `n` units, so a pattern that does not backtrack much pays
+nothing. **Answers are unchanged**: the same match, captures, `lastIndex`, `SyntaxError` and refusals as without it,
+except that a match which hit the backtrack ceiling (*Budgets and limits*) before may now answer.
+
+*Which patterns run on the engine (DR6).* A pattern takes the Python `re` fast path when its flags are within `g`, `i`
+and `u` (`i` only on an all-ASCII pattern, and `u` only under the FP-U row, not with `i`) and the fast translator
+accepts it. Any other flag (`d`, `m`, `s`, `y`, `v`), a non-ASCII pattern under `i`, or a pattern the translator
+refuses sends it to the engine. The fast path does not memoize, so a pattern on it keeps Python `re`'s cost. For a
+nested quantifier that cost is exponential, as in Node. Probe at this commit, subject `"a"*n + "c"`, `new RegExp(src,
+flags).test(subject)`: `/(a+)+b/` with no flags is on the fast path, 0.19 s at 22 a's and 0.74 s at 24 (it
+quadruples every two units); `/(a|a)*b/` with no flags 0.35 s at 22 and 1.41 s at 24; `/(a|aa)+$/` with no flags 0.0045 s
+at 22 and 0.031 s at 26 (exponential, with a smaller base). The same three patterns with flag `s` run on the engine
+and answer in under a millisecond at each size. `/(a*)*b/` with no flags is already on the engine (the fast translator
+refuses a quantified group that can match empty), so it is memoized without a flag.
+
+Measured (DR-T19, `dr-bench`; the benchmark forces the engine, by flag `s` or `engine_re`, so these figures are for
+engine runs): against Node, `(a*)*b` 0.002x, `(a+)+b` 0.003x and `(a|aa)+$` 0.017x of Node's time on the same subject;
+linear in the subject, `(a*)*b` 0.365 s at 50,000 units and 0.728 s at 100,000 (`(a+)+b` 0.459 / 0.922, `(a|aa)+$`
+0.498 / 0.996; ratios 1.99–2.01 for a doubled subject); peak memory 21–44 MB; the non-catastrophic cases move by at
+most 1.12x (`X3` 1.043x, `(?:a|b)*c` 1.102x). A pattern outside the scope keeps V8-like exponential cost: a
+backreference or a lookaround (`(a*)*\1b`), and a pattern the fast path takes (the three above with no flag that sends
+them to the engine; `(a|a)*b` stays exponential unless a literal prefilter answers first). Nothing caps the time of such
+a pattern; it answers, it does not refuse. A user who needs the linear bound on such a pattern can add a flag that does
+not change the match (for example `s` on a pattern with no `.`), at the cost of the engine's constant factor.
 
 ### Flags, syntax and errors
 
@@ -1849,12 +1864,12 @@ unless a literal prefilter answers first). Nothing caps the time of such a patte
   `crabpot: a RegExp that backtracks this deep is outside the subset`. Node throws a catchable `RangeError` there at a
   depth that is not one fixed number, so no exact limit can be stated, and lifting the refusal would be a guess.
   Memoization does not change this verdict (`tests/dr_budget.rs::counts_node_cannot_run_are_refused`).
-- There is no time limit. A catastrophic pattern in the scope of *Memoization* above runs in linear time. One outside
+- There is no time limit. A catastrophic pattern in the scope of *Memoization* above (it runs on the engine) runs in linear time. One outside
   it (a backreference, a lookaround, or a pattern the fast path takes) keeps V8-like exponential cost, is not capped, and
   answers, it does not refuse (before DR19 these patterns ran 25–45 times slower than Node).
 - `crabpot::RUNTIME` is at most 455,000 bytes (measured 452,216 after DR-T22); the shipped form is at most 309,000
-  bytes (measured 306,984). DR-T22 raised them from 450,000 / 305,000 by the owner's ruling (DR19 and DR20 needed about
-  2,200 B and 2,350 B shipped).
+  bytes (measured 306,984). DR-T22 raised them from 450,000 / 305,000 by the owner's ruling: `RUNTIME` went 2,216 B past
+  the old 450,000 limit, and DR20's reader alone is about 2,350 B shipped (spec DR16).
 
 ### Verification
 
