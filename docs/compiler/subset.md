@@ -760,7 +760,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     cycle sees the partial object, as in Node).
   - **Module-level `const { a, b: c } = x`** (`x` a name; no rest, default, computed or nested
     pattern): `x` read once, V8's TypeError on `null` / `undefined`, each property read as `x.a`.
-  - **An ES import of a CommonJS module**: `import X from` is its `module.exports`.
+  - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
+    module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
+    `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
   - Refused (C01 sentences): a module without a `'use strict'` directive (`global module (a CommonJS
     module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)`);
     a module that binds `require`, `module` or `exports` itself; a require of a module in an import

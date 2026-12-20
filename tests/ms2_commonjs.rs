@@ -529,3 +529,12 @@ fn x19_a_fullwidth_spelling_of_a_builtin_is_refused() {
 fn x20_a_package_json_with_a_byte_order_mark_is_read() {
     answers_as_node("x20_package_json_bom");
 }
+
+/// J105-MSX (MSR probe r01, matched only by the sorted import order before B1): a CommonJS
+/// module that a require loads and that then replaces its `module.exports`; an ES import of it,
+/// later, reads `module.exports` as the module's body left it (Node's ES wrapper of it), not the
+/// replacement a `require` now returns.
+#[test]
+fn x21_an_es_import_of_commonjs_reads_exports_as_its_body_left_them() {
+    answers_as_node("x21_esm_import_after_require_reset");
+}

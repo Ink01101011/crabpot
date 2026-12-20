@@ -622,6 +622,10 @@ fn returned(ret: Ret, code: String) -> Py {
 
 /// J105-MS2 (C01): the Python name of a CommonJS module's `module.exports` binding (`cjs.rs`).
 pub const MODULE_EXPORTS_PY: &str = "_js_module_exports";
+/// J105-MSX: what an ES import of a CommonJS module (the dynamic form) reads as `default`: its
+/// `module.exports` as it was when the module's body ended, as Node's ES wrapper of it holds it
+/// (a later `module.exports = ...` changes what a `require` returns, not the import).
+pub const ESM_DEFAULT_PY: &str = "_js_esm_default";
 
 /// What one compiled module exports, as another compiled module imports it (J86).
 #[derive(Clone, Default)]
@@ -3221,6 +3225,8 @@ impl<'s> Lowerer<'s> {
             let me = self.globals["module$exports"].clone();
             let ex = self.globals["exports"].clone();
             items.insert(0, vec![format!("{me} = {{}}"), format!("{ex} = {me}")]);
+            items.push(vec![format!("{ESM_DEFAULT_PY} = {me}")]);
+            self.exports.push(ESM_DEFAULT_PY.to_string());
         }
         // J105-MS1: every module `var` is `undefined` from the module's start (JS hoists it).
         if !self.module_vars.is_empty() {
@@ -13987,7 +13993,14 @@ impl<'s> Lowerer<'s> {
             resolved.as_ref().is_some_and(|path| *path != origin) || origin_name != imported;
         let declared = origin_module.declared(&origin_name).to_string();
         let declared = declared.as_str();
-        let Some((py, is_class)) = module.names.get(imported).cloned() else {
+        let Some((py, is_class)) = module.names.get(imported).cloned().map(|(py, class)| {
+            // J105-MSX: an ES import reads the module's `module.exports` as its body left it.
+            if module.cjs && inplace.is_none() && py == MODULE_EXPORTS_PY {
+                (ESM_DEFAULT_PY.to_string(), class)
+            } else {
+                (py, class)
+            }
+        }) else {
             // J105-MA1: Node reads `undefined` for a member the namespace does not hold; the
             // subset refuses it.
             let construct = match alias {
