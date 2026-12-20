@@ -262,28 +262,33 @@ fn rise(original: &str) -> String {
     format!("{}{}{}", &original[..at], n - 100, &original[end..])
 }
 
-/// J105-MA1: a C14 rise that a removed refusal unmasked (the `.js` files Finding 0 hid) is a
-/// violation unless `--unmasked` excuses it, as for any other unmasked refusal line
-/// (`gate.compare`, no compiler needed).
+/// J105-MA3: after job MA, C14 is 0 and stays 0. A C14 line is a violation even with `--unmasked` (J105-MA1's
+/// temporary exception is gone), per package and in total, and even when the baseline already holds it; an
+/// unmasked rise of other refusal lines is still excused (`gate.compare`, no compiler needed).
 #[test]
-fn a_c14_rise_is_excused_only_by_unmasked() {
+fn a_c14_line_fails_even_with_unmasked() {
     let script = r#"
 import sys
 sys.path.insert(0, sys.argv[1])
 import gate
 pkg = lambda lines, c14: {"compiles": False, "as_is_refusal_lines": lines, "rename_refusal_lines": 5,
-                          "as_is_c14": c14, "rename_c14": 2}
-base = {"packages": {"p": pkg(1, 0)}, "corpus": {"as_is": {"refusal_lines": 1, "c14": 0},
-                                                  "rename": {"refusal_lines": 5, "c14": 2}}}
-now = {"packages": {"p": pkg(5, 2)}, "corpus": {"as_is": {"refusal_lines": 5, "c14": 2},
-                                                 "rename": {"refusal_lines": 5, "c14": 2}},
-       "sizes": {key: 0 for key in gate.LIMITS}}
-bad, _ = gate.compare(base, now, None)
-assert "package p: C14 'other' lines rose (as-is) 0 -> 2" in bad, bad
-assert "C14 'other' lines rose (as_is): 0 -> 2" in bad, bad
-bad, good = gate.compare(base, now, "Finding 0 hid them")
+                          "as_is_c14": c14, "rename_c14": 0}
+corpus = lambda lines, c14: {"as_is": {"refusal_lines": lines, "c14": c14}, "rename": {"refusal_lines": 5, "c14": 0}}
+sizes = {key: 0 for key in gate.LIMITS}
+base = {"packages": {"p": pkg(1, 0)}, "corpus": corpus(1, 0)}
+now = {"packages": {"p": pkg(5, 2)}, "corpus": corpus(5, 2), "sizes": sizes}
+for reason in (None, "a removed refusal unmasked them"):
+    bad, _ = gate.compare(base, now, reason)
+    assert "package p: C14 'other' lines rose (as-is) 0 -> 2" in bad, bad
+    assert "C14 'other' lines rose (as_is): 0 -> 2" in bad, bad
+    assert any(line.startswith("C14 'other' lines (as_is): 2; G3 is 0") for line in bad), bad
+held = {"packages": {"p": pkg(5, 2)}, "corpus": corpus(5, 2)}
+bad, _ = gate.compare(held, now, None)
+assert bad == ["C14 'other' lines (as_is): 2; G3 is 0 after job MA (name the class in classify.py's NAMED)"], bad
+clean = {"packages": {"p": pkg(5, 0)}, "corpus": corpus(5, 0), "sizes": sizes}
+bad, good = gate.compare(base, clean, "a removed refusal unmasked them")
 assert bad == [], bad
-assert any("C14 'other' lines rose (as-is) 0 -> 2: unmasked" in g for g in good), good
+assert any("refusal lines (as-is) rose 1 -> 5: unmasked" in g for g in good), good
 print("OK")
 "#;
     let out = Command::new(python())
