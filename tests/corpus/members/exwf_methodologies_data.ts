@@ -1611,4 +1611,269 @@ export const INVESTIGATION_SCENARIOS = [
   ]),
 ];
 
-export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS, ...WATERFALL_SCENARIOS, ...WATERFALL_CEREMONY_SCENARIOS, ...INVESTIGATION_SCENARIOS];
+// ---------------------------------------------------------------------------------------------------- experimentation
+// src/methodologies/experimentation/index.test.ts at 96f2ac0. The test's `call(state, name, input, by)` is the driver's
+// `expCall` (same defaults taken from the state); `frozen()`, `running()`, `submitted()`, `ready()` and `submitA()` are the
+// step lists below. `init` takes the driver's clock; the ceremonies get the test's own (2026-10-28).
+const EXP = "src/methodologies/experimentation/index.test.ts";
+const EX_NOW = "2026-10-28T00:00:00Z"; // :36
+const exSha = (n: number) => String(n).repeat(40); // :8
+const EX_CFG = { // :9-17
+  objective: "latency", direction: "minimize", tieBreak: "candidate-id", concurrencyCap: 2, maxCandidates: 3,
+  candidateBudget: { turns: 5 }, totalBudget: { turns: 12 },
+};
+const EX_ZERO = { tokens: 0, turns: 0, wallclockMs: 0 }; // :535
+const exCall = (name: string, input: object = {}, by = "coordinator") => ({ op: "expCall", name, input, by });
+const exBad = (name: string, input: object = {}, by = "coordinator", more: object = {}) => ({ ...exCall(name, input, by), expectError: true, ...more });
+const exSpent = (turns: number, tokens = 0, wallclockMs = 0) => ({ tokens, turns, wallclockMs });
+const exFrozen = [ // :38-50
+  { op: "add", item: { id: "a", title: "a", acceptance: ["benchmark"] }, by: "coordinator" },
+  { op: "add", item: { id: "b", title: "b", acceptance: ["benchmark"] }, by: "coordinator" },
+  exCall("freeze", {
+    baseSha: exSha(1), harness: "harness-v1",
+    candidates: [{ id: "a", item: "a", author: "builder" }, { id: "b", item: "b", author: "builder" }],
+  }),
+];
+const exRunning = [ // :51-58
+  ...exFrozen,
+  exCall("provision", { candidate: "a", workspace: "workspace-a" }), exCall("start", { candidate: "a" }, "builder"),
+  exCall("provision", { candidate: "b", workspace: "workspace-b" }), exCall("start", { candidate: "b" }, "builder"),
+];
+const exSubmit = (candidate: string, n: number, spent: object, by = "builder") =>
+  exCall("submit", { candidate, sha: exSha(n), score: n, spent }, by);
+const exValidate = (candidate: string, n: number, extra: object = {}, by = "validator") =>
+  exCall("validate", { candidate, sha: exSha(n), harness: "harness-v1", passed: true, reproducible: true, evidence: "test-log", ...extra }, by);
+const exSubmitted = [ // :59-86
+  ...exRunning,
+  exSubmit("a", 2, exSpent(1)), exValidate("a", 2),
+  exSubmit("b", 3, exSpent(1)), exValidate("b", 3),
+];
+const exReady = (patch: object = {}) => [ // :554-560
+  ...exFrozen,
+  { op: "set", path: "config", value: { ...EX_CFG, ...patch } },
+  exCall("provision", { candidate: "a", workspace: "w-a" }), exCall("provision", { candidate: "b", workspace: "w-b" }),
+];
+const exSubmitA = (turns = 1) => [...exRunning, exSubmit("a", 2, exSpent(turns))]; // :561-568
+const EX_HANDOFF = { // :536-543
+  item: "a", role: "builder", produced: [{ kind: "candidate-sha", ref: exSha(2) }], notes: "redo", do_not: [], open_questions: [],
+};
+const EX_ACCOUNTING = { // :544-553
+  item: "a", role: "builder", model: "test", tokensIn: 2, tokensOut: 2, durationMs: 3,
+  startedAt: "2026-10-28T00:00:00Z", endedAt: "2026-10-28T00:00:01Z",
+};
+const exScenario = (id: string, src: string, steps: unknown[], config: object = EX_CFG) => ({
+  id: "experimentation." + id, src: EXP + ":" + src, methodology: "experimentation", config, steps,
+});
+const exIntegrate = (selectedSha: number, targetSha: number, integrationSha: number, extra: object = {}) =>
+  exCall("integrate", { selectedSha: exSha(selectedSha), targetSha: exSha(targetSha), integrationSha: exSha(integrationSha), ...extra }, "integrator");
+const exValidateIntegration = (sha: number, targetSha: number, extra: object = {}) => ({
+  ...exCall("validate-integration", { sha: exSha(sha), targetSha: exSha(targetSha), harness: "harness-v1", passed: true, evidence: "fresh", ...extra }, "validator"),
+});
+
+export const EXPERIMENTATION_SCENARIOS = [
+  exScenario("parallel-candidates-validate-and-the-winner-integrates", "87-115", [
+    ...exSubmitted,
+    { op: "mark", name: "initial" },
+    exCall("compare"),
+    { op: "get", path: "experimentation.selected", expect: "a" },
+    { op: "unchanged", name: "initial", expect: true },
+    exIntegrate(2, 4, 5),
+    { ...exValidateIntegration(2, 4), expectError: true }, // validates the selected SHA, not the integration SHA
+    exValidateIntegration(5, 4),
+    { op: "get", path: "experimentation.status", expect: "integrated" },
+    { op: "report", field: "cleanup", expect: ["workspace-a", "workspace-b"] },
+  ]),
+  exScenario("failed-and-timed-out-candidates-produce-no-winner", "116-123", [
+    ...exRunning,
+    exCall("terminate", { candidate: "a", status: "failed", reason: "crash" }),
+    exCall("terminate", { candidate: "b", status: "timed-out", reason: "deadline" }),
+    exCall("compare"),
+    { op: "get", path: "experimentation.status", expect: "stopped" },
+    { op: "get", path: "experimentation.selected", expect: null }, // the test asserts undefined
+  ]),
+  exScenario("rejects-stale-sha-author-validation-early-compare-and-repeats", "124-170", [
+    ...exRunning,
+    exBad("compare"),
+    exSubmit("a", 2, exSpent(1)),
+    exBad("submit", { candidate: "a", sha: exSha(2), score: 1, spent: exSpent(1) }, "builder"),
+    exBad("validate", { candidate: "a", sha: exSha(3), harness: "harness-v1", passed: true, reproducible: true, evidence: "log" }, "validator"),
+    exBad("validate", { candidate: "a", sha: exSha(2), harness: "harness-v1", passed: true, reproducible: true, evidence: "log" }, "builder"),
+  ]),
+  exScenario("rejects-workspace-reuse", "171-172", [
+    ...exFrozen,
+    exCall("provision", { candidate: "a", workspace: "same" }),
+    exBad("provision", { candidate: "b", workspace: "same" }),
+  ]),
+  exScenario("rejects-invalid-config-and-an-over-budget-candidate-cannot-win", "174-205", [
+    { op: "validateConfig", config: { ...EX_CFG, concurrencyCap: 0 }, expectError: true },
+    { op: "validateConfig", config: { ...EX_CFG, maxCandidates: Infinity }, expectError: true },
+    { op: "validateConfig", config: { ...EX_CFG, candidateBudget: {} }, expectError: true },
+    { op: "validateConfig", config: { ...EX_CFG, totalBudget: { turns: NaN } }, expectError: true },
+    ...exFrozen,
+    ...exRunning.slice(exFrozen.length),
+    exSubmit("a", 2, exSpent(6)),
+    { op: "get", path: "experimentation.candidates.a.status", expect: "timed-out" },
+    exBad("validate", { candidate: "a", sha: exSha(2), harness: "harness-v1", passed: true, reproducible: true, evidence: "log" }, "validator"),
+  ]),
+  exScenario("rejects-an-integration-sha-that-is-not-the-selected-one", "206-216", [
+    ...exSubmitted,
+    exCall("compare"),
+    exBad("integrate", { selectedSha: exSha(3), targetSha: exSha(4), integrationSha: exSha(5) }, "integrator"),
+  ]),
+  exScenario("rejects-validation-with-the-wrong-harness", "217-238", [
+    ...exRunning,
+    exSubmit("a", 2, exSpent(1)),
+    exBad("validate", { candidate: "a", sha: exSha(2), harness: "wrong", passed: true, reproducible: true, evidence: "log" }, "validator"),
+  ]),
+  exScenario("start-enforces-dependencies", "241-245", [
+    ...exFrozen,
+    exCall("provision", { candidate: "a", workspace: "wa" }),
+    { op: "set", path: "items.a.dependsOn", value: ["b"] },
+    exBad("start", { candidate: "a" }, "builder"),
+  ]),
+  exScenario("terminal-outcomes-release-item-wip", "246-255", [
+    ...exRunning,
+    exCall("terminate", { candidate: "a", status: "failed", reason: "crash", spent: { tokens: 4, turns: 2, wallclockMs: 1 }, log: "crash-log" }),
+    { op: "get", path: "items.a.status", expect: "dropped" },
+    { op: "metrics", field: "spent.turns", expect: 2 },
+  ]),
+  exScenario("control-costs-target-drift-and-owned-cleanup", "257-313", [
+    ...exSubmitted,
+    exCall("compare"),
+    exIntegrate(2, 4, 5, { spent: exSpent(2) }),
+    exIntegrate(2, 6, 7, { spent: exSpent(1) }),
+    { ...exValidateIntegration(5, 4, { evidence: "old", spent: exSpent(1) }), expectError: true }, // the earlier integration is stale
+    exValidateIntegration(7, 6, { spent: exSpent(1) }),
+    { op: "metrics", field: "spent.turns", expect: 6 },
+    exBad("cleanup", { workspaces: ["unowned"] }),
+    exCall("cleanup", { workspaces: ["workspace-a"] }),
+    { op: "report", field: "cleanup", expect: ["workspace-b"] },
+  ]),
+  exScenario("next-dispatches-isolated-candidates-and-complete-accounts-once", "315-370", [
+    ...exFrozen,
+    exCall("provision", { candidate: "a", workspace: "wa" }),
+    exCall("provision", { candidate: "b", workspace: "wb" }),
+    { op: "nextIds", options: { now: EX_NOW }, count: true, expect: 2 },
+    { op: "nextIds", options: { now: EX_NOW }, count: true, expect: 0 },
+    {
+      op: "complete", now: EX_NOW, expectError: true, // not submitted yet
+      handoff: { item: "a", role: "builder", produced: [{ kind: "candidate-sha", ref: exSha(2) }, { kind: "benchmark-result", ref: "benchmark-log" }], notes: "done", do_not: [], open_questions: [] },
+      accounting: { item: "a", role: "builder", model: "test-model", tokensIn: 2, tokensOut: 2, durationMs: 1, startedAt: "2026-10-28T00:00:00Z", endedAt: "2026-10-28T00:00:01Z" },
+    },
+    exSubmit("a", 2, { tokens: 4, turns: 1, wallclockMs: 1 }),
+    {
+      op: "complete", now: EX_NOW,
+      handoff: { item: "a", role: "builder", produced: [{ kind: "candidate-sha", ref: exSha(2) }, { kind: "benchmark-result", ref: "benchmark-log" }], notes: "done", do_not: [], open_questions: [] },
+      accounting: { item: "a", role: "builder", model: "test-model", tokensIn: 2, tokensOut: 2, durationMs: 1, startedAt: "2026-10-28T00:00:00Z", endedAt: "2026-10-28T00:00:01Z" },
+    },
+    { op: "get", path: "items.a.stage", expect: "validation" },
+    { op: "metrics", field: "spent.tokens", expect: 4 },
+    exValidate("a", 2, { evidence: "independent-log" }),
+    { op: "get", path: "items.a.status", expect: "done" },
+  ]),
+  exScenario("concurrency-limit-and-budget-exhaustion-stop-new-candidates", "371-395", [
+    ...exFrozen,
+    { op: "set", path: "config", value: { ...EX_CFG, concurrencyCap: 1, totalBudget: { turns: 1 } } },
+    exCall("provision", { candidate: "a", workspace: "w-a" }),
+    exCall("provision", { candidate: "b", workspace: "w-b" }),
+    exCall("start", { candidate: "a" }, "builder"),
+    exBad("start", { candidate: "b" }, "builder"),
+    exSubmit("a", 2, exSpent(1)),
+    exBad("start", { candidate: "b" }, "builder"),
+    { op: "candidates", expect: [] },
+    exCall("terminate", { candidate: "a", status: "cancelled", reason: "budget reached", spent: exSpent(1), log: "final" }),
+    exCall("stop", { reason: "budget reached" }),
+    { op: "get", path: "items.b.status", expect: "dropped" },
+    { op: "get", path: "items.a.status", expect: "dropped" },
+  ]),
+  exScenario("nonreproducible-candidate-cannot-win-and-failed-integration-stops", "396-437", [
+    ...exRunning,
+    exSubmit("a", 2, exSpent(1)),
+    exValidate("a", 2, { evidence: "log", reproducible: false }),
+    exSubmit("b", 3, exSpent(1)),
+    exValidate("b", 3, { evidence: "log", reproducible: true }),
+    exCall("compare"),
+    { op: "get", path: "experimentation.selected", expect: "b" },
+    exIntegrate(3, 4, 5),
+    exValidateIntegration(5, 4, { passed: false, evidence: "failure" }),
+    { op: "get", path: "experimentation.status", expect: "stopped" },
+  ]),
+  exScenario("host-provenance-matches-the-frozen-workspace-and-harness", "439-475", [
+    ...exFrozen,
+    { op: "ceremony", name: "provision", input: { by: "coordinator", now: EX_NOW, candidate: "a", workspace: "wa", baseSha: exSha(9), isolated: true }, expectError: true },
+    exCall("provision", { candidate: "a", workspace: "wa" }),
+    exCall("start", { candidate: "a" }, "builder"),
+    exBad("submit", { candidate: "a", sha: exSha(2), score: 1, spent: exSpent(1), harness: "changed" }, "builder"),
+    { op: "ceremony", name: "submit", input: { by: "builder", now: EX_NOW, candidate: "a", sha: exSha(2), score: 1, spent: exSpent(1) }, expectError: true },
+  ]),
+  exScenario("rejects-malformed-ceremony-inputs-without-changing-state", "476-482", [
+    ...exFrozen,
+    { op: "mark", name: "frozen" },
+    { op: "ceremony", name: "provision", input: null, expectError: true },
+    { op: "ceremony", name: "provision", input: [], expectError: true },
+    { op: "ceremony", name: "provision", input: { by: 4 }, expectError: true },
+    { op: "ceremony", name: "provision", input: { by: "coordinator", now: "yesterday" }, expectError: true },
+    { op: "stateIsMark", name: "frozen", expect: true },
+  ]),
+  exScenario("a-submitted-candidate-can-time-out-during-validation", "512-529", [
+    ...exRunning,
+    exSubmit("a", 2, exSpent(1)),
+    exCall("terminate", { candidate: "a", status: "timed-out", reason: "validator timeout", spent: { tokens: 2, turns: 2, wallclockMs: 100 }, log: "validator-timeout" }),
+    { op: "get", path: "experimentation.candidates.a.status", expect: "timed-out" },
+    { op: "get", path: "items.a.status", expect: "dropped" },
+  ]),
+  exScenario("E1-terminal-usage-never-decreases-and-keeps-the-submission-log", "569-581", [
+    ...exSubmitA(4),
+    exCall("terminate", { candidate: "a", status: "timed-out", reason: "review timeout", spent: EX_ZERO, log: "terminal-log" }),
+    { op: "metrics", field: "spent.turns", expect: 4 },
+    { op: "get", path: "experimentation.candidates.a.log", expect: "benchmark-log" },
+    { op: "get", path: "experimentation.candidates.a.terminalLog", expect: "terminal-log" },
+  ]),
+  exScenario("E2-unsupported-completion-verdicts-leave-the-attempt-unchanged", "582-588", [
+    ...exSubmitA(),
+    { op: "mark", name: "submitted" },
+    ...["rework", "blocked", "escalate"].map((verdict) => ({
+      op: "complete", now: EX_NOW, handoff: { ...EX_HANDOFF, verdict }, accounting: EX_ACCOUNTING, expectError: true, expectMatch: "terminate",
+    })),
+    { op: "stateIsMark", name: "submitted", expect: true },
+  ]),
+  exScenario("E3-dispatch-reserves-turns-and-exposes-the-remaining-budget", "589-597", [
+    ...exReady({ totalBudget: { turns: 1 } }),
+    { op: "nextIds", options: { now: EX_NOW }, brief: "budgetRemaining", expect: { turns: 1 } },
+    { op: "nextIds", options: { now: EX_NOW }, count: true, expect: 0 },
+  ]),
+  exScenario("E3-manual-start-respects-the-turn-budget", "589-597", [
+    ...exReady({ totalBudget: { turns: 1 } }),
+    exCall("start", { candidate: "a" }, "builder"),
+    exBad("start", { candidate: "b" }, "builder", { expectMatch: "budget" }),
+  ]),
+  exScenario("E3-ceremony-costs-sync-the-iteration-budget", "598-621", [
+    ...exSubmitA(),
+    { op: "complete", now: EX_NOW, handoff: EX_HANDOFF, accounting: EX_ACCOUNTING },
+    { op: "get", path: "iterations.-1.spent", expect: { tokens: 4, turns: 1, wallclockMs: 3 } },
+    exValidate("a", 2, { evidence: "log", spent: { ...EX_ZERO, turns: 2 } }),
+    { op: "get", path: "iterations.-1.spent.turns", expect: 3 },
+  ]),
+  exScenario("E4-dependency-graph-is-kept-until-the-planner-picks-runnable-work", "622-632", [
+    ...exReady({ concurrencyCap: 1 }),
+    { op: "edit", id: "a", patch: { dependsOn: ["b"] }, by: "coordinator" },
+    { op: "candidates", expect: ["a", "b"] },
+    { op: "nextIds", options: { now: EX_NOW }, expect: ["b"] },
+  ]),
+  exScenario("E5-frozen-author-must-agree-with-the-item-assignment", "633-644", [
+    { op: "add", item: { id: "a", title: "a", role: "validator", acceptance: ["ok"] }, by: "coordinator" },
+    exBad("freeze", { baseSha: exSha(1), harness: "h", candidates: [{ id: "a", item: "a", author: "builder" }] }, "coordinator", { expectMatch: "author" }),
+  ]),
+  exScenario("E5-reassigned-item-is-not-dispatched", "645-650", [
+    ...exReady(),
+    { op: "edit", id: "a", patch: { role: "validator" }, by: "coordinator" },
+    { op: "nextIds", options: { now: EX_NOW }, expectExcludes: "a" },
+  ]),
+  exScenario("E5-retired-delivery-role-dispatches-nothing", "651-655", [
+    ...exReady(),
+    { op: "set", path: "roles.builder.capabilities", value: [] },
+    { op: "nextIds", options: { now: EX_NOW }, count: true, expect: 0 },
+  ]),
+];
+
+export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS, ...WATERFALL_SCENARIOS, ...WATERFALL_CEREMONY_SCENARIOS, ...INVESTIGATION_SCENARIOS, ...EXPERIMENTATION_SCENARIOS];

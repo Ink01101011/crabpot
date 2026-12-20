@@ -174,7 +174,12 @@ importing (refusals are counted per class). G7b runs `scripts/adlc-b3-closure.py
 `init`, `addItem`, `next`, `complete`, ceremonies and rules, for scrum, kanban, waterfall, investigation and
 experimentation, and prints one JSON line per scenario. Every scenario is taken from ex-workflow's own tests at 96f2ac0
 and cites the test file and line; `expect` / `expectCode` are what that test asserts, so Node's answer is checked against
-the test (`ok: false` is a data defect, reported as a doc-mismatch), and the whole output is checked against
+the test (`ok: false` is a data defect, reported as a doc-mismatch; the other assertions a step can carry are `expectMatch`,
+`expectRule`, `expectMessage`, `expectError`, `expectIncludes`, `expectExcludes` and `expectDistinct`). The driver's operations
+mirror the helpers the tests build on (kanban's fairness `Board`: `replenish`, `round`; investigation's `harness`: `invCall`,
+`invRun`, `invFinish`; experimentation's `call`: `expCall`), plus read-only probes (`get`, `report`, `metrics`, `rule`,
+`candidates`, `eventsOf`) and state marks (`mark`, `unchanged`, `stateIsMark`). Each methodology has at least 20 scenarios
+(the gate reports a shortfall). The whole output is checked against
 `tests/corpus/expected/exwf_methodologies.jsonl` (`member_exworkflow.py --update-expected` rewrites it; review the diff). The
 TypeScript runs on Node through `scripts/corpus/node_hooks.mjs` (strip-only types, as B3 does). On the Python side the closure
 is compiled together with the driver and `members/exwf_methodologies.py` prints `main()` under two hash seeds; it must equal
@@ -197,7 +202,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
 | G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 69/69; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
-| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/25/0 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
+| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/25/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|
