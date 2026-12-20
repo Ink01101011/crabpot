@@ -964,3 +964,38 @@ fn a_case_that_does_not_select_the_row_fails_verify() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// J105-GEX (J105-GER i1): a host row overriding a core method row with another `py` is what runs
+/// (at 6442ef1 the lowering wrote the core helper `_js_m_padStart(s, 5)` whatever the row said).
+#[test]
+fn a_host_method_override_is_written_with_its_own_helper() {
+    let dir = scratch("override-py");
+    std::fs::create_dir_all(dir.join("proofs")).unwrap();
+    std::fs::write(
+        dir.join("crabpot.toml"),
+        "[[meaning]]\nid       = \"method.padStart\"\njs       = \".padStart\"\npy       = \"_js_str\"\narity    = [1, 2]\nreturns  = \"string\"\nnode     = \"26.13.0\"\nproof    = \"proofs/method.padStart.jsonl\"\nstatus   = \"verified\"\noverride = true\nwhy      = \"test row: its py differs from the core row's\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("proofs/method.padStart.jsonl"),
+        "{\"id\": \"a\", \"receiver\": \"x\", \"args\": [1]}\n",
+    )
+    .unwrap();
+    stamp_all(&dir);
+    let host = Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap());
+    let out = crabpot::compile_modules(
+        &[(
+            "src/app.ts",
+            "export function f(s: string): string {\n  return s.padStart(5);\n}\n",
+        )],
+        &options(host),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"))
+    .remove(0);
+    assert!(
+        out.code.lines().any(|l| l == "    return _js_str(s, 5)"),
+        "{}",
+        out.code
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

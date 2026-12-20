@@ -223,7 +223,9 @@ impl Lowerer<'_> {
             }
             return match chosen {
                 None => Pick::None,
-                Some(row) if row.status == Status::Verified && !row.guarded => {
+                Some(row)
+                    if row.status == Status::Verified && !row.guarded && base_writes(call, row) =>
+                {
                     // J105-GEX (GER M2): the lowering's own code writes the site, but the row
                     // translated it: its `warn` is printed too (spec 2.1, every translated site).
                     if let Some(warn) = &row.warn {
@@ -488,6 +490,16 @@ fn syntactic_args(args: &[Argument<'_>]) -> Vec<ArgSite> {
 
 fn has_spread(args: &[Argument<'_>]) -> bool {
     args.iter().any(|a| matches!(a, Argument::SpreadElement(_)))
+}
+
+/// J105-GEX (GER i1): the lowering's own code for the phrase writes what `row` means. Its method
+/// code writes `_js_m_<name>` whatever the row says, so a method row with another `py` (a host
+/// override, a host-only method) is written by `write`, with its own helper.
+fn base_writes(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
+    match call.phrase {
+        Phrase::Method(m, _) => row.helper().strip_prefix("_js_m_") == Some(m),
+        Phrase::Static(..) | Phrase::Global(_) => true,
+    }
 }
 
 /// J105-GEX (GER M1): a compiled class also declares the method name and the row's receiver guard

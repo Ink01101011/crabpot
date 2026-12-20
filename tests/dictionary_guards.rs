@@ -288,3 +288,14 @@ fn a_dispatched_site_keeps_an_arity_a_class_method_accepts() {
         ],
     );
 }
+
+/// J105-GEX (J105-GER i1): a method row whose `py` is not `_js_m_<name>` is written with its own
+/// helper (at 6442ef1 the lowering wrote `_js_m_frobnicate(s)`, a NameError at run time).
+#[test]
+fn a_method_row_is_written_with_its_own_helper() {
+    let c = compile(FROB).unwrap();
+    has(
+        &c,
+        &["    return _js_cat(_js_cat(_js_str(s), _js_str(1)), _js_str(2))"],
+    );
+}

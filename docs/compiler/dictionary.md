@@ -725,6 +725,11 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   `builtin call Ns.m`, `global g`, `new G`). The rows of such a phrase must agree on `callback`,
   else the site is refused. A spread argument is refused there (`spread argument`), as the
   lowering's own global and builtin calls refuse it.
+- **J105-GEX (J105-GER i1): a method row's own helper runs.** The lowering's own method code
+  writes `_js_m_<name>` whatever the row says, so an unguarded method row whose `py` is another
+  helper (a host override of a core row, a host-only method) is not handed back (`Pick::Base`):
+  `rows.rs` writes it with its `py`. Every core method row's `py` is `_js_m_<name>`, so core sites
+  keep their bytes.
 - **Writing a row.** `emit = "call"`: `py(receiver, args...)`, with the row's `arity` checked
   (`argument count for .m` / `Ns.m` / `g()` / `new G`, the texts of 7.3). `emit = "value"`: the
   loanword itself (a pure read; a method's receiver is still evaluated first,
