@@ -1,0 +1,7 @@
+# Fixture of src/dictionary.rs: a community-layer row in 0.2.0
+
+[[meaning]]
+id      = "ms.default"
+js      = "npm:ms/default"
+status  = "refuse"
+why     = "not in 0.2.0"

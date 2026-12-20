@@ -1,0 +1,14 @@
+# Fixture of src/dictionary.rs: a literal value not of its kind
+
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = 1 }] }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS_FN"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase"

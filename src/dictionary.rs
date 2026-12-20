@@ -1,0 +1,1218 @@
+//! The meaning dictionary (`docs/compiler/dictionary.md`, v1): what a JS phrase means and how Python
+//! says it, as data. The core layer is every `dictionary/**/*.toml` file of this repository, embedded
+//! in the binary (`CORE_FILES`); a file holds `[[meaning]]` rows and `[[names]]` lists.
+//!
+//! This module reads the rows (the serde schema of the spec's section 2), checks them (the FIXED guard
+//! vocabulary of section 3, the specificity and ambiguity rules of section 4.3, the schema errors of
+//! 4.3 rule 5) and indexes them for the lowering. It never chooses a meaning from types: the lowering
+//! (`lower.rs`) does, through the lookups below. Every load error is one line,
+//! `crabpot: dictionary: <file>: ...`, and stops the compile (exit 2, `cli.rs`).
+//!
+//! The lookups the lowering reads (`method`, `static_call`, `global_call`) answer the row WITHOUT a
+//! guard (`when`) for the phrase: the migrated rows of the five former `lower.rs` tables are all
+//! unguarded, and a guarded row (VR, OP) is consulted only once the lowering evaluates its guard.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::LazyLock;
+
+use serde::Deserialize;
+
+/// The Node version every core proof runs on (spec 2.1 `node`, 5.3).
+pub const NODE: &str = "26.13.0";
+
+/// The only flag a row's proof may run Node with (spec 2.1 `node_flags`).
+const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
+
+/// The operators an `emit = "binop"` row may write (spec 2.3).
+const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
+
+/// The prototypes a `builtin-methods` list may name (spec 2.6).
+const PROTOS: &[&str] = &[
+    "String", "Array", "Map/Set", "RegExp", "Number", "Function", "Object", "Buffer",
+];
+
+/// The core layer: every file under `dictionary/`, by its path below `dictionary/`, embedded.
+/// `tests/dictionary.rs` checks that every `*.toml` file there is listed.
+pub const CORE_FILES: &[(&str, &str)] = &[];
+
+/// What the compiler may assume of a row's answer (spec 2.1 `returns`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Returns {
+    Boolean,
+    String,
+    Number,
+    Array,
+    Match,
+    Any,
+    Function,
+}
+
+/// A row's status (spec 2.1, section 6): nothing else exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Verified,
+    Refuse,
+}
+
+/// How a site is written (spec 2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Emit {
+    Call,
+    Value,
+    Binop,
+}
+
+/// Where the phrase stands (spec 3 `position`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Position {
+    Call,
+    Statement,
+    Value,
+    New,
+}
+
+/// A guard's type name (spec 3), each the set of values its `types.rs` fact holds of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Type {
+    String,
+    Number,
+    Float,
+    Int,
+    Index,
+    FiniteNumber,
+    Boolean,
+    Bigint,
+    Array,
+    Map,
+    Object,
+    Match,
+    Null,
+    Undefined,
+    Defined,
+    Any,
+}
+
+// The value classes the type names are sets of (spec 3, corrected in J105-DX2: implication is set
+// inclusion, overlap is a common value).
+const V_STR: u16 = 1;
+const V_INDEX: u16 = 1 << 1; // an int in 0..2^52
+const V_INT: u16 = 1 << 2; // any other int within +-2^53
+const V_FINITE_FLOAT: u16 = 1 << 3;
+const V_NONFINITE: u16 = 1 << 4; // NaN, +-Infinity (floats)
+const V_BOOL: u16 = 1 << 5;
+const V_BIGINT: u16 = 1 << 6;
+const V_ARRAY: u16 = 1 << 7;
+const V_MAP: u16 = 1 << 8;
+const V_OBJECT: u16 = 1 << 9;
+const V_MATCH: u16 = 1 << 10; // a match array (not `None`)
+const V_NULL: u16 = 1 << 11;
+const V_UNDEF: u16 = 1 << 12;
+// Bit 13: anything no type names (a function, a class instance, ...), only in `defined` and `any`.
+const V_ALL: u16 = (1 << 14) - 1;
+
+impl Type {
+    fn values(self) -> u16 {
+        match self {
+            Type::String => V_STR,
+            Type::Number => V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE,
+            Type::Float => V_FINITE_FLOAT | V_NONFINITE,
+            Type::Int => V_INDEX | V_INT,
+            Type::Index => V_INDEX,
+            Type::FiniteNumber => V_INDEX | V_INT | V_FINITE_FLOAT,
+            Type::Boolean => V_BOOL,
+            Type::Bigint => V_BIGINT,
+            Type::Array => V_ARRAY,
+            Type::Map => V_MAP,
+            Type::Object => V_OBJECT,
+            Type::Match => V_MATCH | V_NULL,
+            Type::Null => V_NULL,
+            Type::Undefined => V_UNDEF,
+            Type::Defined => V_ALL & !(V_NULL | V_UNDEF),
+            Type::Any => V_ALL,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Type::String => "string",
+            Type::Number => "number",
+            Type::Float => "float",
+            Type::Int => "int",
+            Type::Index => "index",
+            Type::FiniteNumber => "finite-number",
+            Type::Boolean => "boolean",
+            Type::Bigint => "bigint",
+            Type::Array => "array",
+            Type::Map => "map",
+            Type::Object => "object",
+            Type::Match => "match",
+            Type::Null => "null",
+            Type::Undefined => "undefined",
+            Type::Defined => "defined",
+            Type::Any => "any",
+        }
+    }
+}
+
+/// A literal guard's kind (spec 3 `literal`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LitKind {
+    String,
+    Number,
+    Boolean,
+    Null,
+}
+
+impl LitKind {
+    fn values(self) -> u16 {
+        match self {
+            LitKind::String => Type::String.values(),
+            LitKind::Number => Type::Number.values(),
+            LitKind::Boolean => Type::Boolean.values(),
+            LitKind::Null => Type::Null.values(),
+        }
+    }
+}
+
+/// A literal's value: strings by code unit, numbers as doubles (`-0` is not `0`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LitValue {
+    Str(String),
+    /// The double's bits.
+    Num(u64),
+    Bool(bool),
+}
+
+// ---- the file schema (spec 2.1, 2.6, 3): unknown keys are load errors -------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLiteral {
+    arg: i64,
+    kind: LitKind,
+    value: Option<toml::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWhen {
+    receiver: Option<Type>,
+    args: Option<Vec<Type>>,
+    arity: Option<Vec<toml::Value>>,
+    literal: Option<Vec<RawLiteral>>,
+    position: Option<Position>,
+    spread: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMeaning {
+    id: String,
+    js: String,
+    when: Option<RawWhen>,
+    py: Option<String>,
+    emit: Option<Emit>,
+    arity: Option<Vec<toml::Value>>,
+    returns: Option<Returns>,
+    callback: Option<i64>,
+    protos: Option<Vec<String>>,
+    node: Option<String>,
+    node_flags: Option<Vec<String>>,
+    proof: Option<String>,
+    status: Status,
+    why: String,
+    warn: Option<String>,
+    #[serde(rename = "override")]
+    override_: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NamesKind {
+    BuiltinMethods,
+    ObjectPrototype,
+    ReservedGlobals,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNames {
+    kind: NamesKind,
+    proto: Option<String>,
+    names: Vec<String>,
+    node: String,
+}
+
+// ---- the checked rows -------------------------------------------------------------------------
+
+/// What a row's `js` names (spec 2.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Js {
+    /// `.name`: a method of any receiver.
+    Method(String),
+    /// `Ns.name`: a member of a builtin namespace global.
+    Static(String, String),
+    /// `name`: a global.
+    Global(String),
+    /// `op:<operator>`.
+    Op(String),
+}
+
+/// One argument's guard: its value classes and its literal (kind, value).
+type ArgGuard = (u16, Option<(LitKind, Option<LitValue>)>);
+
+/// A guard, normalized (spec 3): a missing key is the weakest constraint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guard {
+    /// The receiver's value classes (`V_ALL` = unconstrained).
+    receiver: u16,
+    /// Per argument: its value classes (from `args` and a literal's kind) and its literal.
+    args: BTreeMap<usize, ArgGuard>,
+    /// `arity`, `max` `usize::MAX` for `"inf"`.
+    arity: (usize, usize),
+    /// `None` on `op:` rows, else `call` by default.
+    position: Option<Position>,
+    /// `spread = false`.
+    no_spread: bool,
+    /// The guard as written, for messages.
+    shown: String,
+}
+
+/// One checked `[[meaning]]` row.
+#[derive(Clone, Debug)]
+pub struct Meaning {
+    pub id: String,
+    pub js: Js,
+    /// The `js` text as written.
+    pub js_text: String,
+    pub guarded: bool,
+    pub guard: Guard,
+    pub py: Option<String>,
+    pub emit: Emit,
+    /// `[min, max]`, `max` `usize::MAX` for `"inf"`; `None` on `op:` rows.
+    pub arity: Option<(usize, usize)>,
+    pub returns: Option<Returns>,
+    pub callback: Option<usize>,
+    pub protos: Vec<String>,
+    pub node: Option<String>,
+    pub node_flags: Vec<String>,
+    pub proof: Option<String>,
+    pub status: Status,
+    pub why: String,
+    pub warn: Option<String>,
+    /// The file the row was read from (below `dictionary/` for core rows).
+    pub file: String,
+}
+
+impl Meaning {
+    /// `min`, `max` of a method, static or global row (every such row has an `arity`).
+    pub fn min_max(&self) -> (usize, usize) {
+        self.arity.unwrap_or((0, usize::MAX))
+    }
+
+    /// The helper a `call` row names.
+    pub fn helper(&self) -> &str {
+        self.py.as_deref().unwrap_or("")
+    }
+}
+
+/// One checked `[[names]]` list.
+#[derive(Clone, Debug)]
+pub struct Names {
+    pub kind: NamesKind,
+    pub proto: Option<String>,
+    pub names: Vec<String>,
+    pub node: String,
+    pub file: String,
+}
+
+/// The effective dictionary (core layer only in this unit; DX4 adds the host layer).
+#[derive(Default, Debug)]
+pub struct Dictionary {
+    pub meanings: Vec<Meaning>,
+    pub names: Vec<Names>,
+    methods: HashMap<String, usize>,
+    statics: HashMap<(String, String), usize>,
+    globals: HashMap<String, usize>,
+    namespaces: HashSet<String>,
+    global_names: HashSet<String>,
+    builtin_methods: HashSet<String>,
+    object_proto: HashSet<String>,
+    reserved_globals: HashSet<String>,
+}
+
+impl Dictionary {
+    /// The unguarded verified row of `.name` (the former `METHODS` entry).
+    pub fn method(&self, name: &str) -> Option<&Meaning> {
+        self.methods.get(name).map(|&i| &self.meanings[i])
+    }
+
+    /// The unguarded verified row of `Ns.name` (the former `STATIC_CALLS` entry).
+    pub fn static_call(&self, namespace: &str, name: &str) -> Option<&Meaning> {
+        self.statics
+            .get(&(namespace.to_string(), name.to_string()))
+            .map(|&i| &self.meanings[i])
+    }
+
+    /// The unguarded verified row of the global `name` (the former `GLOBAL_CALLS` entry).
+    pub fn global_call(&self, name: &str) -> Option<&Meaning> {
+        self.globals.get(name).map(|&i| &self.meanings[i])
+    }
+
+    /// `name` is the namespace of some `Ns.name` row.
+    pub fn is_namespace(&self, name: &str) -> bool {
+        self.namespaces.contains(name)
+    }
+
+    /// `name` is the `js` of some global row.
+    pub fn is_global_row(&self, name: &str) -> bool {
+        self.global_names.contains(name)
+    }
+
+    /// `name` is in a `builtin-methods` list (the former `JS_METHOD_NAMES`).
+    pub fn is_builtin_method_name(&self, name: &str) -> bool {
+        self.builtin_methods.contains(name)
+    }
+
+    /// `name` is in the `object-prototype` list (the former `OBJECT_PROTO_NAMES`).
+    pub fn is_object_proto_name(&self, name: &str) -> bool {
+        self.object_proto.contains(name)
+    }
+
+    /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
+    pub fn is_reserved_global(&self, name: &str) -> bool {
+        self.reserved_globals.contains(name)
+    }
+}
+
+static CORE: LazyLock<Result<Dictionary, String>> =
+    LazyLock::new(|| load(CORE_FILES, crate::RUNTIME));
+
+/// Whether the embedded core dictionary loads (the CLI checks this before compiling: exit 2).
+pub fn check_core() -> Result<(), String> {
+    CORE.as_ref().map(|_| ()).map_err(Clone::clone)
+}
+
+/// The core dictionary. `cargo test` (`tests/dictionary.rs`) proves it loads; a binary whose embedded
+/// files do not load stops in `cli.rs` before any lowering asks.
+pub fn core() -> &'static Dictionary {
+    match CORE.as_ref() {
+        Ok(dictionary) => dictionary,
+        Err(err) => panic!("{err}"),
+    }
+}
+
+/// The names `runtime` defines at module level: `def`, `async def`, `class`, an assignment.
+fn runtime_names(runtime: &str) -> HashSet<&str> {
+    let mut out = HashSet::new();
+    for line in runtime.lines() {
+        let rest = line
+            .strip_prefix("async def ")
+            .or_else(|| line.strip_prefix("def "))
+            .or_else(|| line.strip_prefix("class "))
+            .unwrap_or(line);
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let tail = rest[end..].trim_start();
+        let defines = rest.len() != line.len()
+            || tail.starts_with('=') && !tail.starts_with("==")
+            || tail.starts_with(':');
+        if defines {
+            out.insert(name);
+        }
+    }
+    out
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_' || c == '$')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+}
+
+fn valid_id(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+}
+
+/// `_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+` or `_JS_[A-Z0-9_]+` (spec 2.1 `py`).
+fn helper_name(s: &str) -> bool {
+    if let Some(rest) = s.strip_prefix("_js_m_") {
+        return !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    }
+    if let Some(rest) = s.strip_prefix("_js_") {
+        return !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    }
+    if let Some(rest) = s.strip_prefix("_JS_") {
+        return !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    }
+    false
+}
+
+fn parse_js(js: &str) -> Result<Js, String> {
+    if js.starts_with("npm:") || js.starts_with("node:") {
+        return Err(format!(
+            "js {js:?}: npm: and node: rows belong to the community layer, which 0.2.0 does not load"
+        ));
+    }
+    if let Some(op) = js.strip_prefix("op:") {
+        if op.is_empty() || op.chars().any(char::is_whitespace) {
+            return Err(format!("js {js:?}: an op: row names one operator"));
+        }
+        return Ok(Js::Op(op.to_string()));
+    }
+    if let Some(name) = js.strip_prefix('.') {
+        if is_ident(name) {
+            return Ok(Js::Method(name.to_string()));
+        }
+    } else if let Some((ns, name)) = js.split_once('.') {
+        if is_ident(ns) && is_ident(name) {
+            return Ok(Js::Static(ns.to_string(), name.to_string()));
+        }
+    } else if is_ident(js) {
+        return Ok(Js::Global(js.to_string()));
+    }
+    Err(format!(
+        "js {js:?} is none of .name, Ns.name, name, op:<operator>"
+    ))
+}
+
+fn parse_arity(what: &str, raw: &[toml::Value]) -> Result<(usize, usize), String> {
+    let bound = |v: &toml::Value, inf_ok: bool| -> Option<usize> {
+        match v {
+            toml::Value::Integer(n) if *n >= 0 => usize::try_from(*n).ok(),
+            toml::Value::String(s) if inf_ok && s == "inf" => Some(usize::MAX),
+            _ => None,
+        }
+    };
+    let pair = match raw {
+        [lo, hi] => bound(lo, false).zip(bound(hi, true)),
+        _ => None,
+    };
+    match pair {
+        Some((lo, hi)) if lo <= hi => Ok((lo, hi)),
+        _ => Err(format!(
+            "{what} must be [min, max], min an integer, max an integer or \"inf\", min <= max"
+        )),
+    }
+}
+
+fn shown_arity((lo, hi): (usize, usize)) -> String {
+    if hi == usize::MAX {
+        format!("[{lo}, \"inf\"]")
+    } else {
+        format!("[{lo}, {hi}]")
+    }
+}
+
+fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
+    let op = matches!(js, Js::Op(_));
+    let mut guard = Guard {
+        receiver: V_ALL,
+        args: BTreeMap::new(),
+        arity: (0, usize::MAX),
+        position: (!op).then_some(Position::Call),
+        no_spread: false,
+        shown: "when = {}".to_string(),
+    };
+    let Some(raw) = raw else {
+        return Ok(guard);
+    };
+    let mut shown = Vec::new();
+    if let Some(t) = raw.receiver {
+        if !matches!(js, Js::Method(_)) {
+            return Err("when.receiver is for method rows (js = \".name\") only".to_string());
+        }
+        guard.receiver = t.values();
+        shown.push(format!("receiver = {:?}", t.name()));
+    }
+    if let Some(args) = &raw.args {
+        for (i, t) in args.iter().enumerate() {
+            guard.args.entry(i).or_insert((V_ALL, None)).0 &= t.values();
+        }
+        let names: Vec<String> = args.iter().map(|t| format!("{:?}", t.name())).collect();
+        shown.push(format!("args = [{}]", names.join(", ")));
+    }
+    if let Some(arity) = &raw.arity {
+        guard.arity = parse_arity("when.arity", arity)?;
+        shown.push(format!("arity = {}", shown_arity(guard.arity)));
+    }
+    if let Some(literals) = &raw.literal {
+        let mut parts = Vec::new();
+        for lit in literals {
+            let arg = usize::try_from(lit.arg)
+                .map_err(|_| "when.literal arg must be a non-negative integer".to_string())?;
+            let value = match (&lit.value, lit.kind) {
+                (None, _) => None,
+                (Some(toml::Value::String(s)), LitKind::String) => Some(LitValue::Str(s.clone())),
+                (Some(toml::Value::Integer(n)), LitKind::Number) => {
+                    Some(LitValue::Num((*n as f64).to_bits()))
+                }
+                (Some(toml::Value::Float(f)), LitKind::Number) => Some(LitValue::Num(f.to_bits())),
+                (Some(toml::Value::Boolean(b)), LitKind::Boolean) => Some(LitValue::Bool(*b)),
+                _ => {
+                    return Err(format!(
+                        "when.literal for argument {arg}: the value is not a literal of its kind"
+                    ));
+                }
+            };
+            let slot = guard.args.entry(arg).or_insert((V_ALL, None));
+            if slot.1.is_some() {
+                return Err(format!("when.literal names argument {arg} twice"));
+            }
+            slot.0 &= lit.kind.values();
+            slot.1 = Some((lit.kind, value));
+            let kind = format!("{:?}", lit.kind).to_lowercase();
+            parts.push(format!("{{ arg = {arg}, kind = {kind:?} }}"));
+        }
+        shown.push(format!("literal = [{}]", parts.join(", ")));
+    }
+    if let Some(position) = raw.position {
+        if op {
+            return Err("when.position is not allowed on op: rows".to_string());
+        }
+        guard.position = Some(position);
+        shown.push(format!(
+            "position = {:?}",
+            format!("{position:?}").to_lowercase()
+        ));
+    }
+    if let Some(spread) = raw.spread {
+        if spread {
+            return Err("when.spread may only be false".to_string());
+        }
+        guard.no_spread = true;
+        shown.push("spread = false".to_string());
+    }
+    guard.shown = format!("when = {{ {} }}", shown.join(", "));
+    Ok(guard)
+}
+
+impl Guard {
+    /// Every site this guard holds at, `other` holds at too (spec 4.3 specificity, the inclusion half).
+    fn implies(&self, other: &Guard) -> bool {
+        if self.receiver & !other.receiver != 0 {
+            return false;
+        }
+        for (i, (theirs, their_lit)) in &other.args {
+            let (mine, my_lit) = self.args.get(i).cloned().unwrap_or((V_ALL, None));
+            if mine & !theirs != 0 {
+                return false;
+            }
+            if let Some((kind, value)) = their_lit {
+                match my_lit {
+                    Some((k, v)) if k == *kind && (value.is_none() || v == *value) => {}
+                    _ => return false,
+                }
+            }
+        }
+        let (lo, hi) = self.arity;
+        if lo < other.arity.0 || hi > other.arity.1 {
+            return false;
+        }
+        let position = match (self.position, other.position) {
+            (a, b) if a == b => true,
+            (Some(Position::Statement), Some(Position::Call)) => true,
+            _ => false,
+        };
+        position && (self.no_spread || !other.no_spread)
+    }
+
+    /// Some site satisfies both guards (spec 4.3 overlap).
+    fn overlaps(&self, other: &Guard) -> bool {
+        if self.receiver & other.receiver == 0 {
+            return false;
+        }
+        for (i, (mine, my_lit)) in &self.args {
+            let Some((theirs, their_lit)) = other.args.get(i) else {
+                continue;
+            };
+            if mine & theirs == 0 {
+                return false;
+            }
+            if let (Some((k1, Some(v1))), Some((k2, Some(v2)))) = (my_lit, their_lit)
+                && (k1 != k2 || v1 != v2)
+            {
+                return false;
+            }
+        }
+        if self.arity.0.max(other.arity.0) > self.arity.1.min(other.arity.1) {
+            return false;
+        }
+        match (self.position, other.position) {
+            (a, b) if a == b => true,
+            (Some(Position::Statement), Some(Position::Call))
+            | (Some(Position::Call), Some(Position::Statement)) => true,
+            _ => false,
+        }
+    }
+
+    /// Strictly more specific than `other` (spec 4.3).
+    fn more_specific(&self, other: &Guard) -> bool {
+        self.implies(other) && !other.implies(self)
+    }
+}
+
+fn check_meaning(raw: RawMeaning, file: &str, defined: &HashSet<&str>) -> Result<Meaning, String> {
+    let row = |what: String| format!("row {}: {what}", raw.id);
+    if !valid_id(&raw.id) {
+        return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
+    }
+    let js = parse_js(&raw.js).map_err(row)?;
+    let guard = parse_guard(raw.when.as_ref(), &js).map_err(row)?;
+    let op = matches!(js, Js::Op(_));
+    let arity = match (&raw.arity, op) {
+        (Some(_), true) => return Err(row("arity is not allowed on op: rows".to_string())),
+        (None, true) => None,
+        (Some(a), false) => Some(parse_arity("arity", a).map_err(row)?),
+        (None, false) => {
+            return Err(row(
+                "arity is required (method, static and global rows)".to_string()
+            ));
+        }
+    };
+    let emit = raw.emit.unwrap_or(Emit::Call);
+    let verified = raw.status == Status::Verified;
+    if raw.override_.is_some() {
+        return Err(row("override is not allowed in a core row".to_string()));
+    }
+    if raw.why.trim().is_empty() || raw.why.contains('\n') {
+        return Err(row("why must be one non-empty line".to_string()));
+    }
+    match &raw.py {
+        None if verified => {
+            return Err(row("py is required unless status = \"refuse\"".to_string()));
+        }
+        None => {}
+        Some(py) if emit == Emit::Binop => {
+            if !BINOPS.contains(&py.as_str()) {
+                return Err(row(format!(
+                    "py {py:?} is not one of the binop operators {}",
+                    BINOPS.join(" ")
+                )));
+            }
+        }
+        Some(py) => {
+            if !helper_name(py) {
+                return Err(row(format!(
+                    "py {py:?} is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"
+                )));
+            }
+            if !defined.contains(py.as_str()) {
+                return Err(row(format!("py {py:?} is not defined by the runtime")));
+            }
+        }
+    }
+    match emit {
+        Emit::Binop => {
+            let proven = |i: usize| {
+                guard
+                    .args
+                    .get(&i)
+                    .is_some_and(|(values, _)| *values != V_ALL)
+            };
+            if !op || !proven(0) || !proven(1) {
+                return Err(row(
+                    "emit = \"binop\" needs an op: row with when.args proving both operand types"
+                        .to_string(),
+                ));
+            }
+        }
+        Emit::Value => {
+            let (_, row_max) = arity.unwrap_or((0, 0));
+            let max = row_max.min(guard.arity.1);
+            let all_literal = max != usize::MAX
+                && (0..max).all(|i| guard.args.get(&i).is_some_and(|(_, lit)| lit.is_some()));
+            if !all_literal {
+                return Err(row(
+                    "emit = \"value\" needs every argument guarded as a literal (when.literal)"
+                        .to_string(),
+                ));
+            }
+        }
+        Emit::Call => {}
+    }
+    if verified && raw.returns.is_none() {
+        return Err(row(
+            "returns is required when status = \"verified\"".to_string()
+        ));
+    }
+    match raw.node.as_deref() {
+        Some(NODE) => {}
+        Some(other) => {
+            return Err(row(format!(
+                "node {other:?}: a core row's proof runs on {NODE:?}"
+            )));
+        }
+        None if verified => {
+            return Err(row(
+                "node is required when status = \"verified\"".to_string()
+            ));
+        }
+        None => {}
+    }
+    if verified && raw.proof.is_none() {
+        return Err(row(
+            "proof is required when status = \"verified\"".to_string()
+        ));
+    }
+    let node_flags = raw.node_flags.unwrap_or_default();
+    if let Some(flag) = node_flags.iter().find(|f| *f != CODEGEN_FLAG) {
+        return Err(row(format!(
+            "node_flags {flag:?}: only {CODEGEN_FLAG:?} is allowed"
+        )));
+    }
+    let callback = match raw.callback {
+        None => None,
+        Some(n) => Some(
+            usize::try_from(n)
+                .map_err(|_| row("callback must be a non-negative integer".to_string()))?,
+        ),
+    };
+    Ok(Meaning {
+        id: raw.id,
+        js,
+        js_text: raw.js,
+        guarded: raw.when.is_some(),
+        guard,
+        py: raw.py,
+        emit,
+        arity,
+        returns: raw.returns,
+        callback,
+        protos: raw.protos.unwrap_or_default(),
+        node: raw.node,
+        node_flags,
+        proof: raw.proof,
+        status: raw.status,
+        why: raw.why,
+        warn: raw.warn,
+        file: file.to_string(),
+    })
+}
+
+fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
+    match (raw.kind, &raw.proto) {
+        (NamesKind::BuiltinMethods, None) => {
+            return Err("names: a builtin-methods list needs proto".to_string());
+        }
+        (NamesKind::BuiltinMethods, Some(p)) if !PROTOS.contains(&p.as_str()) => {
+            return Err(format!(
+                "names: proto {p:?} is not one of {}",
+                PROTOS.join(", ")
+            ));
+        }
+        (NamesKind::ObjectPrototype | NamesKind::ReservedGlobals, Some(_)) => {
+            return Err("names: proto is for builtin-methods lists only".to_string());
+        }
+        _ => {}
+    }
+    if raw.node != NODE {
+        return Err(format!(
+            "names: node {:?}: a core list is checked against {NODE:?}",
+            raw.node
+        ));
+    }
+    if let Some(name) = raw.names.iter().find(|n| n.is_empty()) {
+        return Err(format!("names: {name:?} is not a name"));
+    }
+    Ok(Names {
+        kind: raw.kind,
+        proto: raw.proto,
+        names: raw.names,
+        node: raw.node,
+        file: file.to_string(),
+    })
+}
+
+/// A TOML error as one line (a load error is one line of stderr).
+fn one_line(e: &toml::de::Error) -> String {
+    e.to_string()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Read one file's rows and lists, in file order.
+fn read_file(
+    file: &str,
+    text: &str,
+    defined: &HashSet<&str>,
+) -> Result<(Vec<Meaning>, Vec<Names>), String> {
+    let table: toml::Table = toml::from_str(text).map_err(|e| one_line(&e))?;
+    let mut meanings = Vec::new();
+    let mut names = Vec::new();
+    for (key, value) in table {
+        let toml::Value::Array(items) = value else {
+            return Err(format!("{key} must be an array of tables ([[{key}]])"));
+        };
+        match key.as_str() {
+            "meaning" => {
+                for item in items {
+                    let id = item
+                        .get("id")
+                        .and_then(toml::Value::as_str)
+                        .unwrap_or("<no id>")
+                        .to_string();
+                    let raw: RawMeaning = item
+                        .try_into()
+                        .map_err(|e: toml::de::Error| format!("row {id}: {}", one_line(&e)))?;
+                    meanings.push(check_meaning(raw, file, defined)?);
+                }
+            }
+            "names" => {
+                for item in items {
+                    let raw: RawNames = item
+                        .try_into()
+                        .map_err(|e: toml::de::Error| format!("names: {}", one_line(&e)))?;
+                    names.push(check_names(raw, file)?);
+                }
+            }
+            other => {
+                return Err(format!(
+                    "unknown key {other} (a file holds [[meaning]] rows and [[names]] lists)"
+                ));
+            }
+        }
+    }
+    Ok((meanings, names))
+}
+
+/// Load the core layer from `files` (path below `dictionary/`, text), checking every `py` against
+/// the names `runtime` defines. The first error is returned, as the compile stops on it.
+pub fn load(files: &[(&str, &str)], runtime: &str) -> Result<Dictionary, String> {
+    let defined = runtime_names(runtime);
+    let mut dictionary = Dictionary::default();
+    for (file, text) in files {
+        let (meanings, names) = read_file(file, text, &defined)
+            .map_err(|e| format!("crabpot: dictionary: {file}: {e}"))?;
+        dictionary.meanings.extend(meanings);
+        dictionary.names.extend(names);
+    }
+    // Rule 1: one id once in the layer.
+    let mut seen: HashMap<&str, &str> = HashMap::new();
+    for row in &dictionary.meanings {
+        if let Some(first) = seen.insert(&row.id, &row.file) {
+            return Err(format!(
+                "crabpot: dictionary: {}: row {} is declared twice ({first}, {})",
+                row.file, row.id, row.file
+            ));
+        }
+    }
+    // Rule 4: two rows of one phrase whose guards overlap, neither more specific.
+    let mut by_js: BTreeMap<&str, Vec<&Meaning>> = BTreeMap::new();
+    for row in &dictionary.meanings {
+        by_js.entry(&row.js_text).or_default().push(row);
+    }
+    for rows in by_js.values() {
+        for (i, a) in rows.iter().enumerate() {
+            for b in &rows[i + 1..] {
+                if a.guard.overlaps(&b.guard)
+                    && !a.guard.more_specific(&b.guard)
+                    && !b.guard.more_specific(&a.guard)
+                {
+                    return Err(format!(
+                        "crabpot: dictionary: {}: rows {} and {} both apply to {} {} (make one guard more specific)",
+                        b.file, a.id, b.id, a.js_text, a.guard.shown
+                    ));
+                }
+            }
+        }
+    }
+    dictionary.index();
+    Ok(dictionary)
+}
+
+impl Dictionary {
+    fn index(&mut self) {
+        for (i, row) in self.meanings.iter().enumerate() {
+            match &row.js {
+                Js::Static(ns, _) => {
+                    self.namespaces.insert(ns.clone());
+                }
+                Js::Global(name) => {
+                    self.global_names.insert(name.clone());
+                }
+                _ => {}
+            }
+            if row.guarded || row.status != Status::Verified {
+                continue;
+            }
+            match &row.js {
+                Js::Method(name) => {
+                    self.methods.insert(name.clone(), i);
+                }
+                Js::Static(ns, name) => {
+                    self.statics.insert((ns.clone(), name.clone()), i);
+                }
+                Js::Global(name) => {
+                    self.globals.insert(name.clone(), i);
+                }
+                Js::Op(_) => {}
+            }
+        }
+        for list in &self.names {
+            let set = match list.kind {
+                NamesKind::BuiltinMethods => &mut self.builtin_methods,
+                NamesKind::ObjectPrototype => &mut self.object_proto,
+                NamesKind::ReservedGlobals => &mut self.reserved_globals,
+            };
+            set.extend(list.names.iter().cloned());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A runtime that defines the helpers the fixtures name.
+    const RUNTIME: &str = "def _js_round(value):\n    pass\n\nasync def _js_m_split(r, s):\n    pass\n\n_JS_GLOBAL_THIS_FN: _Final = 1\n_js_code_generation_disallowed = 2\n";
+
+    fn load_one(name: &str, text: &str) -> Result<Dictionary, String> {
+        load(&[(name, text)], RUNTIME)
+    }
+
+    fn err(name: &str, text: &str) -> String {
+        load_one(name, text).expect_err("the fixture must not load")
+    }
+
+    #[test]
+    fn good_rows_load() {
+        let d = load_one(
+            "good.toml",
+            include_str!("../tests/fixtures/dictionary/good.toml"),
+        )
+        .unwrap();
+        assert_eq!(d.meanings.len(), 6);
+        let round = d.static_call("Math", "round").unwrap();
+        assert_eq!((round.helper(), round.min_max()), ("_js_round", (1, 1)));
+        assert_eq!(d.method("split").unwrap().returns, Some(Returns::Array));
+        // The guarded Function rows are loaded but not the unguarded lookup's answer.
+        assert!(d.global_call("Function").is_none());
+        assert!(d.is_global_row("Function"));
+        assert!(d.is_namespace("Math"));
+        assert!(d.is_object_proto_name("__proto__"));
+        assert!(d.is_builtin_method_name("split"));
+    }
+
+    #[test]
+    fn runtime_names_reads_defs_and_assignments() {
+        let names = runtime_names(RUNTIME);
+        for n in [
+            "_js_round",
+            "_js_m_split",
+            "_JS_GLOBAL_THIS_FN",
+            "_js_code_generation_disallowed",
+        ] {
+            assert!(names.contains(n), "{n}");
+        }
+        assert!(!names.contains("pass"));
+    }
+
+    macro_rules! bad {
+        ($test:ident, $file:literal, $expected:literal) => {
+            #[test]
+            fn $test() {
+                let text = include_str!(concat!("../tests/fixtures/dictionary/bad/", $file));
+                assert_eq!(err($file, text), $expected);
+            }
+        };
+    }
+
+    bad!(
+        unknown_key,
+        "unknown-key.toml",
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`"
+    );
+    bad!(
+        unknown_guard_key,
+        "guard-expression.toml",
+        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread` in `when`"
+    );
+    bad!(
+        unknown_type,
+        "unknown-type.toml",
+        "crabpot: dictionary: unknown-type.toml: row math.round: unknown variant `integer`, expected one of `string`, `number`, `float`, `int`, `index`, `finite-number`, `boolean`, `bigint`, `array`, `map`, `object`, `match`, `null`, `undefined`, `defined`, `any` in `when.args`"
+    );
+    bad!(
+        wrong_type,
+        "wrong-type.toml",
+        "crabpot: dictionary: wrong-type.toml: row math.round: invalid type: integer `1`, expected a string in `py`"
+    );
+    bad!(
+        missing_status,
+        "missing-status.toml",
+        "crabpot: dictionary: missing-status.toml: row math.round: missing field `status`"
+    );
+    bad!(
+        bad_id,
+        "bad-id.toml",
+        "crabpot: dictionary: bad-id.toml: row _math: id must match [A-Za-z0-9][A-Za-z0-9_.:-]*"
+    );
+    bad!(
+        bad_js,
+        "bad-js.toml",
+        "crabpot: dictionary: bad-js.toml: row math.round: js \"Math.round()\" is none of .name, Ns.name, name, op:<operator>"
+    );
+    bad!(
+        npm_row,
+        "npm-row.toml",
+        "crabpot: dictionary: npm-row.toml: row ms.default: js \"npm:ms/default\": npm: and node: rows belong to the community layer, which 0.2.0 does not load"
+    );
+    bad!(
+        duplicate_id,
+        "duplicate-id.toml",
+        "crabpot: dictionary: duplicate-id.toml: row math.round is declared twice (duplicate-id.toml, duplicate-id.toml)"
+    );
+    bad!(
+        ambiguous,
+        "ambiguous.toml",
+        "crabpot: dictionary: ambiguous.toml: rows global.Function.a and global.Function.b both apply to Function when = { position = \"call\" } (make one guard more specific)"
+    );
+    bad!(
+        ambiguous_unguarded,
+        "ambiguous-unguarded.toml",
+        "crabpot: dictionary: ambiguous-unguarded.toml: rows math.round and math.round.again both apply to Math.round when = {} (make one guard more specific)"
+    );
+    bad!(
+        ambiguous_number_types,
+        "ambiguous-number-types.toml",
+        "crabpot: dictionary: ambiguous-number-types.toml: rows math.round.float and math.round.finite both apply to Math.round when = { args = [\"float\"] } (make one guard more specific)"
+    );
+    bad!(
+        py_undefined,
+        "py-undefined.toml",
+        "crabpot: dictionary: py-undefined.toml: row math.round: py \"_js_round_half_up\" is not defined by the runtime"
+    );
+    bad!(
+        py_builtin,
+        "py-builtin.toml",
+        "crabpot: dictionary: py-builtin.toml: row math.round: py \"round\" is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"
+    );
+    bad!(
+        py_missing,
+        "py-missing.toml",
+        "crabpot: dictionary: py-missing.toml: row math.round: py is required unless status = \"refuse\""
+    );
+    bad!(
+        value_without_literals,
+        "value-without-literals.toml",
+        "crabpot: dictionary: value-without-literals.toml: row global.Function.return-this: emit = \"value\" needs every argument guarded as a literal (when.literal)"
+    );
+    bad!(
+        binop_without_types,
+        "binop-without-types.toml",
+        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types"
+    );
+    bad!(
+        override_in_core,
+        "override-in-core.toml",
+        "crabpot: dictionary: override-in-core.toml: row math.round: override is not allowed in a core row"
+    );
+    bad!(
+        returns_missing,
+        "returns-missing.toml",
+        "crabpot: dictionary: returns-missing.toml: row math.round: returns is required when status = \"verified\""
+    );
+    bad!(
+        node_other,
+        "node-other.toml",
+        "crabpot: dictionary: node-other.toml: row math.round: node \"24.0.0\": a core row's proof runs on \"26.13.0\""
+    );
+    bad!(
+        proof_missing,
+        "proof-missing.toml",
+        "crabpot: dictionary: proof-missing.toml: row math.round: proof is required when status = \"verified\""
+    );
+    bad!(
+        node_flag_other,
+        "node-flag-other.toml",
+        "crabpot: dictionary: node-flag-other.toml: row global.eval.call: node_flags \"--expose-gc\": only \"--disallow-code-generation-from-strings\" is allowed"
+    );
+    bad!(
+        arity_on_op,
+        "arity-on-op.toml",
+        "crabpot: dictionary: arity-on-op.toml: row op.loose-eq.same-string: arity is not allowed on op: rows"
+    );
+    bad!(
+        arity_missing,
+        "arity-missing.toml",
+        "crabpot: dictionary: arity-missing.toml: row math.round: arity is required (method, static and global rows)"
+    );
+    bad!(
+        arity_bad,
+        "arity-bad.toml",
+        "crabpot: dictionary: arity-bad.toml: row math.round: arity must be [min, max], min an integer, max an integer or \"inf\", min <= max"
+    );
+    bad!(
+        receiver_not_method,
+        "receiver-not-method.toml",
+        "crabpot: dictionary: receiver-not-method.toml: row math.round: when.receiver is for method rows (js = \".name\") only"
+    );
+    bad!(
+        position_on_op,
+        "position-on-op.toml",
+        "crabpot: dictionary: position-on-op.toml: row op.loose-eq.same-string: when.position is not allowed on op: rows"
+    );
+    bad!(
+        spread_true,
+        "spread-true.toml",
+        "crabpot: dictionary: spread-true.toml: row math.round: when.spread may only be false"
+    );
+    bad!(
+        why_two_lines,
+        "why-two-lines.toml",
+        "crabpot: dictionary: why-two-lines.toml: row math.round: why must be one non-empty line"
+    );
+    bad!(
+        unknown_table,
+        "unknown-table.toml",
+        "crabpot: dictionary: unknown-table.toml: unknown key adapter (a file holds [[meaning]] rows and [[names]] lists)"
+    );
+    bad!(
+        names_unknown_kind,
+        "names-unknown-kind.toml",
+        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals` in `kind`"
+    );
+    bad!(
+        names_no_proto,
+        "names-no-proto.toml",
+        "crabpot: dictionary: names-no-proto.toml: names: a builtin-methods list needs proto"
+    );
+    bad!(
+        names_bad_proto,
+        "names-bad-proto.toml",
+        "crabpot: dictionary: names-bad-proto.toml: names: proto \"Symbol\" is not one of String, Array, Map/Set, RegExp, Number, Function, Object, Buffer"
+    );
+    bad!(
+        names_node_other,
+        "names-node-other.toml",
+        "crabpot: dictionary: names-node-other.toml: names: node \"24.0.0\": a core list is checked against \"26.13.0\""
+    );
+    bad!(
+        literal_wrong_kind,
+        "literal-wrong-kind.toml",
+        "crabpot: dictionary: literal-wrong-kind.toml: row global.Function.return-this: when.literal for argument 0: the value is not a literal of its kind"
+    );
+}

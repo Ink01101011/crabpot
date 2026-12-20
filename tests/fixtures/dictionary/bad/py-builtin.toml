@@ -1,0 +1,12 @@
+# Fixture of src/dictionary.rs: a Python builtin as py
+
+[[meaning]]
+id      = "math.round"
+js      = "Math.round"
+py      = "round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up"

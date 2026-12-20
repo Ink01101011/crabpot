@@ -1,0 +1,6 @@
+# Fixture of src/dictionary.rs: a builtin-methods list without proto
+
+[[names]]
+kind  = "builtin-methods"
+node  = "26.13.0"
+names = ["split"]

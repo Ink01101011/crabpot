@@ -1,0 +1,6 @@
+# Fixture of src/dictionary.rs: a names list on another Node
+
+[[names]]
+kind  = "object-prototype"
+node  = "24.0.0"
+names = ["toString"]

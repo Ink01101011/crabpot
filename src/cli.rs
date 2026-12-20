@@ -97,6 +97,11 @@ pub fn run(args: Vec<String>) -> ExitCode {
         i += 1;
     }
 
+    // J105-DX2: the embedded core dictionary (`dictionary/`) loads before anything is compiled.
+    if let Err(err) = crate::dictionary::check_core() {
+        eprintln!("{err}");
+        return ExitCode::from(2);
+    }
     if let Some(path) = &config {
         match crate::Host::load(Path::new(path)) {
             Ok(host) => options.host = std::sync::Arc::new(host),

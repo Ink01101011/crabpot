@@ -1,0 +1,14 @@
+# Fixture of src/dictionary.rs: a Node flag outside the allowed one
+
+[[meaning]]
+id         = "global.eval.call"
+js         = "eval"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--expose-gc"]
+proof      = "proofs/global.eval.call.jsonl"
+status     = "verified"
+why        = "throws EvalError"

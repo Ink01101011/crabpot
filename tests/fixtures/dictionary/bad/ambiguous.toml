@@ -1,0 +1,17 @@
+# Fixture of src/dictionary.rs: two rows of one phrase, the same guard
+
+[[meaning]]
+id      = "global.Function.a"
+js      = "Function"
+when    = { position = "call" }
+status  = "refuse"
+arity   = [0, "inf"]
+why     = "a"
+
+[[meaning]]
+id      = "global.Function.b"
+js      = "Function"
+when    = { position = "call" }
+status  = "refuse"
+arity   = [0, "inf"]
+why     = "b"

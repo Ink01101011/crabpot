@@ -5,6 +5,7 @@
 
 pub mod adapters;
 pub mod cli;
+pub mod dictionary;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;

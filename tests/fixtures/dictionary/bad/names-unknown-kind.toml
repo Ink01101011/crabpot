@@ -1,0 +1,6 @@
+# Fixture of src/dictionary.rs: a names kind outside the fixed list
+
+[[names]]
+kind  = "globals"
+node  = "26.13.0"
+names = ["x"]

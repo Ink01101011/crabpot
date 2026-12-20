@@ -1,0 +1,11 @@
+# Fixture of src/dictionary.rs: a verified row without proof
+
+[[meaning]]
+id      = "math.round"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+status  = "verified"
+why     = "round half up"

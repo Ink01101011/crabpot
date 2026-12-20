@@ -1,0 +1,4 @@
+# Fixture of src/dictionary.rs: a table that is neither meaning nor names
+
+[[adapter]]
+name = "existsSync"

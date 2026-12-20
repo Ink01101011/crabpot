@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: a receiver guard on a static row
+
+[[meaning]]
+id      = "math.round"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up"
+when    = { receiver = "string" }

@@ -1,0 +1,25 @@
+# Fixture of src/dictionary.rs: float and finite-number overlap (a finite float), neither more specific
+
+[[meaning]]
+id      = "math.round.float"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up"
+when    = { args = ["float"] }
+
+[[meaning]]
+id      = "math.round.finite"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up"
+when    = { args = ["finite-number"] }
