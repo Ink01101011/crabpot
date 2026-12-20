@@ -17,8 +17,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, Meaning, NODE, NamesKind, Status, V_ARRAY, V_BIGINT, V_BOOL,
-    V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR, V_UNDEF,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ARRAY,
+    V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR,
+    V_UNDEF,
 };
 
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
@@ -413,6 +414,9 @@ struct Case {
     repeat: usize,
     /// For the "one per type in `protos`" rule: the receiver's value class.
     receiver_class: Option<u16>,
+    /// J105-GE1: `"guard": false`, a hand case where the row's guard does not hold (the less
+    /// specific row, or the old refusal, answers it). A guarded row needs one.
+    guard_off: bool,
 }
 
 fn num_of(v: &Json) -> Result<f64, String> {
@@ -488,9 +492,33 @@ fn proto_class(proto: &str) -> Option<u16> {
     })
 }
 
-/// The call expression of a row on a receiver and arguments (position `call`).
+/// The expression of a row on a receiver and arguments, at the position its guard names (J105-GE1:
+/// `new` builds `new G(...)`, `value` reads the phrase without calling it; `call` and `statement`
+/// call it, a statement's case being written as one by `case_body`).
 fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<String, String> {
     let list = args.join(", ");
+    match row.guard.position() {
+        Some(Position::Value) => {
+            if !args.is_empty() {
+                return Err("a position = \"value\" row's case has no `args`".to_string());
+            }
+            return match &row.js {
+                Js::Method(m) => {
+                    let recv = receiver.ok_or("a method row's case needs a `receiver`")?;
+                    Ok(format!("({recv}).{m}"))
+                }
+                Js::Static(ns, m) => Ok(format!("{ns}.{m}")),
+                Js::Global(g) => Ok(g.clone()),
+                Js::Op(_) => Err("an `op:` row has no position".to_string()),
+            };
+        }
+        Some(Position::New) => match &row.js {
+            Js::Static(ns, m) => return Ok(format!("new {ns}.{m}({list})")),
+            Js::Global(g) => return Ok(format!("new {g}({list})")),
+            _ => {}
+        },
+        _ => {}
+    }
     match &row.js {
         Js::Method(m) => {
             let recv = receiver.ok_or("a method row's case needs a `receiver`")?;
@@ -499,6 +527,43 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
         Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
         Js::Global(g) => Ok(format!("{g}({list})")),
         Js::Op(_) => Err("an `op:` row is not verified by this command yet (job OP)".to_string()),
+    }
+}
+
+/// J105-GE1: a case's body: a `statement` row's call stands as a statement (its answer is
+/// discarded, so the case compares what it does: a throw, or `undefined`).
+fn case_body(row: &Meaning, expr: String) -> Body {
+    if row.guard.position() == Some(Position::Statement) {
+        Body::Program(format!("{expr};"))
+    } else {
+        Body::Expr(expr)
+    }
+}
+
+/// J105-GE1: the TypeScript text of a literal guard's argument: its value, or (a kind without a
+/// value) the first hard value of the kind, itself a literal.
+fn literal_text(kind: LitKind, value: Option<&LitValue>) -> String {
+    match value {
+        Some(LitValue::Str(s)) => json_str(s),
+        Some(LitValue::Num(bits)) => {
+            let f = f64::from_bits(*bits);
+            if f == 0.0 && f.is_sign_negative() {
+                "-0".to_string()
+            } else if f.is_nan() {
+                "NaN".to_string()
+            } else if f.is_infinite() {
+                if f > 0.0 { "Infinity" } else { "-Infinity" }.to_string()
+            } else {
+                format!("{f}")
+            }
+        }
+        Some(LitValue::Bool(b)) => b.to_string(),
+        None => match kind {
+            LitKind::String => "\"abc\"".to_string(),
+            LitKind::Number => "1".to_string(),
+            LitKind::Boolean => "true".to_string(),
+            LitKind::Null => "null".to_string(),
+        },
     }
 }
 
@@ -518,7 +583,14 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
         for (k, _) in fields {
             if !matches!(
                 k.as_str(),
-                "id" | "receiver" | "args" | "program" | "expect" | "property" | "repeat" | "note"
+                "id" | "receiver"
+                    | "args"
+                    | "program"
+                    | "expect"
+                    | "property"
+                    | "repeat"
+                    | "note"
+                    | "guard"
             ) {
                 return Err(at(format!("unknown key `{k}`")));
             }
@@ -538,6 +610,16 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
         let props = match obj.get("property") {
             Some(p) => parse_props(p).map_err(&at)?,
             None => Vec::new(),
+        };
+        let guard_off = match obj.get("guard") {
+            None => false,
+            Some(Json::Bool(false)) => true,
+            Some(_) => {
+                return Err(at(
+                    "`guard` is `false` (a case where the row's guard does not hold) or absent"
+                        .to_string(),
+                ));
+            }
         };
         let repeat = match obj.get("repeat") {
             Some(n) => num_of(n).map_err(&at)? as usize,
@@ -571,7 +653,10 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             };
             let class = obj.get("receiver").map(class_of);
             (
-                Body::Expr(call_expr(row, receiver.as_deref(), &args).map_err(&at)?),
+                case_body(
+                    row,
+                    call_expr(row, receiver.as_deref(), &args).map_err(&at)?,
+                ),
                 class,
             )
         };
@@ -583,6 +668,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             props,
             repeat,
             receiver_class,
+            guard_off,
         });
     }
     Ok(cases)
@@ -687,11 +773,12 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
             out.push(Case {
                 id: label,
                 hand: false,
-                body: Body::Expr(expr),
+                body: case_body(row, expr),
                 expect_refused: false,
                 props: Vec::new(),
                 repeat: DEFAULT_REPEAT,
                 receiver_class: None,
+                guard_off: false,
             });
         }
     };
@@ -713,8 +800,13 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         .first()
         .cloned()
         .unwrap_or_else(|| "undefined".to_string());
+    // J105-GE1 (5.4a): a literal-guarded argument is held at its literal, never varied (the
+    // generator adds no cases for `literal`); the typed arguments still vary.
     let ordinary: Vec<String> = (0..positions)
-        .map(|i| first(row.guard.arg_values(i)))
+        .map(|i| match row.guard.literal(i) {
+            Some((kind, value)) => literal_text(*kind, value.as_ref()),
+            None => first(row.guard.arg_values(i)),
+        })
         .collect();
     for (k, value) in receiver_values.iter().enumerate() {
         let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
@@ -725,6 +817,9 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         );
     }
     for p in 0..positions {
+        if row.guard.literal(p).is_some() {
+            continue;
+        }
         for (k, value) in hard_values(row.guard.arg_values(p)).iter().enumerate() {
             let mut args: Vec<String> = ordinary.iter().take(p).cloned().collect();
             args.push(value.clone());
@@ -1403,6 +1498,15 @@ pub fn verify_row_with(
                 "{} hand-written cases, at least {MIN_HAND} are needed",
                 hands.len()
             ),
+        );
+    }
+    // J105-GE1: a guarded row's proof shows the site where its guard does not hold too.
+    if row.guarded && !hands.iter().any(|c| c.guard_off) {
+        fail(
+            &mut outcome,
+            "-",
+            "a guarded row needs a hand-written case where its guard does not hold (\"guard\": false)"
+                .to_string(),
         );
     }
     for proto in &row.protos {

@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "abc", "canon": "\"abc\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "astral", "canon": "\"\\ud83d\\ude04\""}
+{"id": "lone", "canon": "\"\\ud800\""}
+{"id": "proven", "canon": "\"xy\""}
+{"id": "off-number", "canon": "\"5\""}
+{"id": "off-array", "canon": "\"1,2\""}
+{"id": "gen.recv.0", "canon": "\"abc\""}
+{"id": "gen.recv.1", "canon": "\"\""}
+{"id": "gen.recv.2", "canon": "\"\\ud83d\\ude04\""}
+{"id": "gen.recv.3", "canon": "\"\\ud800\""}
+{"id": "gen.recv.4", "canon": "\"\\udc00\""}
+{"id": "gen.recv.5", "canon": "\" \\t\\n\\u00a0\\ufeff\""}
+{"id": "gen.recv.6", "canon": "\"\\u00df\""}

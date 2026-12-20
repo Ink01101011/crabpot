@@ -1,0 +1,64 @@
+# J105-GE1: a host file of guarded and refuse rows (docs/compiler/dictionary.md sections 3, 4.3, 5.4d):
+# each verified row narrows a core row with a more specific guard (override = true, its own proof,
+# recorded from Node v26.13.0); the refuse rows refuse their sites. The stamps (`<proof>.verified`)
+# are not kept in the repository: `tests/host.rs` writes them.
+
+# A literal guard with emit = "value" and a warn.
+[[meaning]]
+id       = "h.number.infinity"
+js       = "Number"
+when     = { literal = [{ arg = 0, kind = "string", value = "Infinity" }] }
+emit     = "value"
+py       = "_JS_INFINITY"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/h.number.infinity.jsonl"
+status   = "verified"
+override = true
+warn     = "Number(\"Infinity\") is written as the constant"
+why      = "Number of the string literal 'Infinity' is +Infinity"
+
+# An argument type guard.
+[[meaning]]
+id       = "h.number.int"
+js       = "Number"
+when     = { args = ["int"] }
+py       = "_js_identity"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/h.number.int.jsonl"
+status   = "verified"
+override = true
+why      = "Number of a proven safe int is that int (a float is not: crabpot answers an integral double as an int, J105-GE1 probe)"
+
+# A receiver type guard.
+[[meaning]]
+id       = "h.toString.string"
+js       = ".toString"
+when     = { receiver = "string" }
+py       = "_js_str"
+arity    = [0, 0]
+returns  = "string"
+node     = "26.13.0"
+proof    = "proofs/h.toString.string.jsonl"
+status   = "verified"
+override = true
+why      = "a proven string's toString() is the string itself"
+
+# Refuse rows: a method no core row means, and a global read as a value.
+[[meaning]]
+id     = "h.frob"
+js     = ".frob"
+arity  = [0, "inf"]
+status = "refuse"
+why    = "builtin method .frob (refused by the host file)"
+
+[[meaning]]
+id     = "h.eval.value"
+js     = "eval"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "global eval read as a value (only a direct call is translated)"

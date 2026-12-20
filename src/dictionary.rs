@@ -783,6 +783,16 @@ impl Guard {
         self.typed
     }
 
+    /// J105-GE1: the `position` the guard names (`call` when it names none; `None` on `op:` rows).
+    pub fn position(&self) -> Option<Position> {
+        self.position
+    }
+
+    /// J105-GE1: the literal (kind, value) argument `i` is guarded to be, if any.
+    pub fn literal(&self, i: usize) -> Option<&(LitKind, Option<LitValue>)> {
+        self.args.get(&i).and_then(|a| a.1.as_ref())
+    }
+
     /// J105-GE1 (spec 3): the guard holds at `site`. A type key holds only when the site's proven
     /// value classes lie inside the guard's (an optimistic or unknown value is `V_ALL`, so it never
     /// satisfies a type key); an argument the site does not pass is `undefined`; past a spread
@@ -1392,23 +1402,17 @@ pub fn host_layer(
             }
         }
     }
-    // J105-DXX (DXR M2): the lowering selects only unguarded verified method, static and global
-    // rows (`Dictionary::index`); any other host row would load and be ignored without a word.
+    // J105-DXX (DXR M2): an `op:` host row would load and be ignored without a word (the lowering
+    // consults operator rows only once job OP lands), so it is refused at load. J105-GE1: guarded
+    // and `status = "refuse"` host rows are selected at their sites (`Dictionary::select`) and load.
     for r in &rows {
         let m = &r.meaning;
-        let what = if m.status != Status::Verified {
-            "a status = \"refuse\" row"
-        } else if m.guarded {
-            "a guarded row"
-        } else if matches!(m.js, Js::Op(_)) {
-            "an op: row"
-        } else {
-            continue;
-        };
-        return Err(err(format!(
-            "row {}: {what} of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)",
-            m.id
-        )));
+        if matches!(m.js, Js::Op(_)) {
+            return Err(err(format!(
+                "row {}: an op: row of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)",
+                m.id
+            )));
+        }
     }
     // Section 6: the load rule.
     if stamps {
