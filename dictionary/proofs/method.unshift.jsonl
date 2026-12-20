@@ -1,0 +1,6 @@
+{"id": "one", "program": "const a = [2, 3]; const n = a.unshift(1); result = [n, a];"}
+{"id": "many", "program": "const a = [3]; const n = a.unshift(1, 2); result = [n, a];", "note": "the order of the arguments is kept"}
+{"id": "none", "program": "const a = [1]; const n = a.unshift(); result = [n, a];"}
+{"id": "empty", "program": "const a: number[] = []; const n = a.unshift('x'); result = [n, a];"}
+{"id": "array-element", "program": "const a = [1]; a.unshift([0]); result = a;"}
+{"id": "undefined", "program": "const a = [1]; a.unshift(undefined); result = a;"}

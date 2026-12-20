@@ -1,0 +1,42 @@
+{"node": "26.13.0", "flags": []}
+{"id": "default-is-string-order", "canon": "[1,10,100,9]"}
+{"id": "numeric", "canon": "[1,9,10,100]"}
+{"id": "strings", "canon": "[\"C\",\"a\",\"b\"]"}
+{"id": "undefined-last", "canon": "[1,3,undefined]"}
+{"id": "stable", "canon": "[[0,\"x\"],[1,\"b\"],[1,\"a\"]]"}
+{"id": "empty", "canon": "[]"}
+{"id": "same-array", "canon": "[true,[1,2]]"}
+{"id": "surrogates", "canon": "[\"a\",\"\\ud83d\\ude04\",\"\\uffff\"]"}
+{"id": "descending", "canon": "[3,2,1]"}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.sort is not a function\")"}
+{"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".sort is not a function\")"}
+{"id": "gen.recv.3", "canon": "throw(\"TypeError\",\"\\\"\\\".sort is not a function\")"}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.sort is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.sort is not a function\")"}
+{"id": "gen.recv.6", "canon": "[1,2,3]"}
+{"id": "gen.recv.7", "canon": "[]"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.sort is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.sort is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).sort is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).sort is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).sort is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).sort is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'sort')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'sort')\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.sort is not a function\")"}

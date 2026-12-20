@@ -1,0 +1,6 @@
+{"id": "some", "program": "result = [1, 2, 3, 4].filter((x: number) => x % 2 === 0);"}
+{"id": "none", "program": "result = [1, 2].filter((x: number) => x > 5);"}
+{"id": "empty", "program": "result = ([] as number[]).filter((x: number) => true);"}
+{"id": "index-arg", "program": "result = ['a', 'b', 'c'].filter((x: string, i: number) => i !== 1);"}
+{"id": "new-array", "program": "const a = [1, 2]; const b = a.filter((x: number) => true); result = [a === b, b];"}
+{"id": "truthy", "program": "result = [0, 1, '', 'a', null].filter((x: number | string | null) => x);"}

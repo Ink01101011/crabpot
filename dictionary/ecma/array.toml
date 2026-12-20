@@ -12,7 +12,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.every.jsonl"
 status  = "verified"
-why     = "_js_m_every as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.every with an inline arrow: every element passes, one failure stops the walk early, an empty array is true, the callback sees (element, index, array), a truthy non-boolean result counts."
 
 [[meaning]]
 id      = "method.some"
@@ -24,7 +24,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.some.jsonl"
 status  = "verified"
-why     = "_js_m_some as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.some with an inline arrow: one hit stops the walk early, an empty array is false, the callback sees (element, index, array), a truthy non-boolean result counts."
 
 [[meaning]]
 id      = "method.find"
@@ -36,7 +36,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.find.jsonl"
 status  = "verified"
-why     = "_js_m_find as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.find with an inline arrow: the first hit or undefined, falsy elements are found, the callback sees the index."
 
 [[meaning]]
 id      = "method.map"
@@ -48,7 +48,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.map.jsonl"
 status  = "verified"
-why     = "_js_m_map as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.map with an inline arrow: a new array of the results, undefined results kept, the callback sees (element, index, array); a callback named instead of written inline is refused at compile time."
 
 [[meaning]]
 id      = "method.push"
@@ -59,7 +59,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.push.jsonl"
 status  = "verified"
-why     = "_js_m_push as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.push: appends in order and answers the new length, mutates the receiver in place, any element value including arrays and undefined."
 
 [[meaning]]
 id      = "method.join"
@@ -70,7 +70,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.join.jsonl"
 status  = "verified"
-why     = "_js_m_join as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.join: default ',' (an undefined separator too), null and undefined elements are empty, nested arrays join with ',', numbers print as JS prints them."
 
 [[meaning]]
 id      = "method.sort"
@@ -82,7 +82,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.sort.jsonl"
 status  = "verified"
-why     = "_js_m_sort as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.sort: the default order is by string (10 before 9), undefined sorts last, a comparator is honoured, the sort is stable and in place, strings compare by code unit."
 
 [[meaning]]
 id      = "method.entries"
@@ -90,10 +90,11 @@ js      = ".entries"
 py      = "_js_m_entries"
 arity   = [0, 0]
 returns = "array"
+protos  = ["Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.entries.jsonl"
 status  = "verified"
-why     = "_js_m_entries as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "entries() of a Map or a Set answers a live iterator; of an array a fresh list of [index, element] pairs, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
 
 [[meaning]]
 id      = "method.reverse"
@@ -104,7 +105,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.reverse.jsonl"
 status  = "verified"
-why     = "_js_m_reverse as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.reverse: reverses in place and answers the same array, an empty array stays empty, elements of any kind."
 
 [[meaning]]
 id      = "method.pop"
@@ -115,7 +116,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.pop.jsonl"
 status  = "verified"
-why     = "_js_m_pop as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.pop: removes and answers the last element (undefined on an empty array), mutates the receiver in place."
 
 [[meaning]]
 id      = "method.filter"
@@ -127,7 +128,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.filter.jsonl"
 status  = "verified"
-why     = "_js_m_filter as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.filter with an inline arrow: a new array of the passing elements in order, truthy non-boolean results count, the callback sees the index."
 
 [[meaning]]
 id      = "method.splice"
@@ -138,7 +139,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.splice.jsonl"
 status  = "verified"
-why     = "_js_m_splice as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.splice: removes, inserts and replaces in place and answers the removed elements; negative and NaN starts, a start past the end and a negative count are clamped as in Node."
 
 [[meaning]]
 id      = "method.reduce"
@@ -150,7 +151,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.reduce.jsonl"
 status  = "verified"
-why     = "_js_m_reduce as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.reduce with an inline arrow: with and without an initial value (an explicit undefined counts), an empty array with no initial value throws a TypeError, a one-element array never calls the callback."
 
 [[meaning]]
 id      = "method.values"
@@ -158,10 +159,11 @@ js      = ".values"
 py      = "_js_m_values"
 arity   = [0, 0]
 returns = "array"
+protos  = ["Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.values.jsonl"
 status  = "verified"
-why     = "_js_m_values as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "values() of a Map or a Set answers a live iterator; of an array a fresh list of the elements, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
 
 [[meaning]]
 id      = "method.forEach"
@@ -173,7 +175,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.forEach.jsonl"
 status  = "verified"
-why     = "_js_m_forEach as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.forEach with an inline arrow: runs in order and answers undefined, an empty array never calls it, the callback sees (element, index, array)."
 
 [[meaning]]
 id      = "method.keys"
@@ -181,10 +183,11 @@ js      = ".keys"
 py      = "_js_m_keys"
 arity   = [0, 0]
 returns = "array"
+protos  = ["Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.keys.jsonl"
 status  = "verified"
-why     = "_js_m_keys as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "keys() of a Map or a Set answers a live iterator; of an array a fresh list of indexes, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
 
 [[meaning]]
 id      = "method.copyWithin"
@@ -195,7 +198,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.copyWithin.jsonl"
 status  = "verified"
-why     = "_js_m_copyWithin as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.copyWithin: copies inside the array in place (overlapping ranges, negative and NaN indexes) and answers the same array."
 
 [[meaning]]
 id      = "method.flatMap"
@@ -207,7 +210,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.flatMap.jsonl"
 status  = "verified"
-why     = "_js_m_flatMap as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.flatMap with an inline arrow: results are flattened one level only, scalars are kept, empty results vanish."
 
 [[meaning]]
 id      = "method.unshift"
@@ -218,7 +221,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.unshift.jsonl"
 status  = "verified"
-why     = "_js_m_unshift as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.unshift: prepends the arguments in their own order and answers the new length, no arguments change nothing."
 
 [[meaning]]
 id      = "method.findIndex"
@@ -230,7 +233,7 @@ callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.findIndex.jsonl"
 status  = "verified"
-why     = "_js_m_findIndex as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.findIndex with an inline arrow: the first hit's index or -1, an empty array is -1, the callback sees the index."
 
 [[meaning]]
 id      = "method.flat"
@@ -241,7 +244,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.flat.jsonl"
 status  = "verified"
-why     = "_js_m_flat as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.prototype.flat: depth 1 by default, an explicit depth, 0, Infinity and a negative depth, empty inner arrays vanish."
 
 [[meaning]]
 id      = "array.isArray"
@@ -252,7 +255,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/array.isArray.jsonl"
 status  = "verified"
-why     = "_js_is_array as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.isArray: true for arrays, false for objects, strings, numbers, null, undefined and a Map; a typed array is refused at compile time."
 
 [[meaning]]
 id      = "array.from"
@@ -264,7 +267,7 @@ callback = 1
 node    = "26.13.0"
 proof   = "proofs/array.from.jsonl"
 status  = "verified"
-why     = "_js_array_from as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Array.from over an array, a string (by code point), a Set, a Map and {length}, with and without a mapping arrow (which sees the index); an array-like object with integer-like keys is refused at compile time."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

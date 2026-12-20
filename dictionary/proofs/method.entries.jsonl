@@ -1,0 +1,9 @@
+{"id": "map-receiver", "receiver": {"$": "map", "v": [[1, "a"], [2, "b"]]}, "args": [], "note": "a Map walks live: an iterator"}
+{"id": "set-receiver", "receiver": {"$": "set", "v": [5, 6]}, "args": [], "note": "a Set walks live: an iterator"}
+{"id": "array", "program": "result = [...['a', 'b'].entries()];"}
+{"id": "empty", "program": "result = [...([] as number[]).entries()];"}
+{"id": "for-of", "program": "const out: string[] = []; for (const [i, x] of ['a', 'b'].entries()) { out.push(i + x); } result = out;"}
+{"id": "array-from", "program": "result = Array.from([7, 8].entries());"}
+{"id": "map-entries", "program": "result = [...new Map([[1, 'a']]).entries()];"}
+{"id": "set-entries", "program": "result = [...new Set([5]).entries()];", "note": "a Set's entries are [v, v]"}
+{"id": "undefined-element", "program": "result = [...[undefined].entries()];"}

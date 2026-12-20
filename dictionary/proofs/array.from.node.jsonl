@@ -1,0 +1,44 @@
+{"node": "26.13.0", "flags": []}
+{"id": "array", "canon": "[1,2,3]"}
+{"id": "string", "canon": "[\"a\",\"b\",\"c\"]"}
+{"id": "astral-string", "canon": "[\"\\ud83d\\ude04\",\"a\"]"}
+{"id": "array-like", "canon": "[\"a\",\"b\"]"}
+{"id": "number", "canon": "[]"}
+{"id": "set", "canon": "[1,2]"}
+{"id": "map", "canon": "[[\"a\",1]]"}
+{"id": "map-fn", "canon": "[2,4,6]"}
+{"id": "map-fn-index", "canon": "[\"a0\",\"b1\"]"}
+{"id": "length-only", "canon": "[0,1,4]"}
+{"id": "null", "canon": "throw(\"TypeError\",\"object null is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.0", "canon": "[]"}
+{"id": "gen.arg0.1", "canon": "[]"}
+{"id": "gen.arg0.2", "canon": "[\"a\",\"b\",\"c\"]"}
+{"id": "gen.arg0.3", "canon": "[]"}
+{"id": "gen.arg0.4", "canon": "[]"}
+{"id": "gen.arg0.5", "canon": "[]"}
+{"id": "gen.arg0.6", "canon": "[1,2,3]"}
+{"id": "gen.arg0.7", "canon": "[]"}
+{"id": "gen.arg0.8", "canon": "[]"}
+{"id": "gen.arg0.9", "canon": "[]"}
+{"id": "gen.arg0.10", "canon": "[]"}
+{"id": "gen.arg0.11", "canon": "[]"}
+{"id": "gen.arg0.12", "canon": "[[1,2]]"}
+{"id": "gen.arg0.13", "canon": "[]"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"undefined is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"object null is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"number 1 is not a function\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"number 0 is not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"string \\\"abc\\\" is not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"string \\\"\\\" is not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"boolean true is not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"boolean false is not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"bigint is not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"bigint is not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.14", "canon": "[]"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"object null is not a function\")"}

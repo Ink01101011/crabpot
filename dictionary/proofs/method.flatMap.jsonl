@@ -1,0 +1,6 @@
+{"id": "pairs", "program": "result = [1, 2].flatMap((x: number) => [x, x * 10]);"}
+{"id": "scalar-results", "program": "result = [1, 2].flatMap((x: number) => x);"}
+{"id": "empty-results", "program": "result = [1, 2].flatMap((x: number) => []);"}
+{"id": "one-level-only", "program": "result = [1].flatMap((x: number) => [[x]]);"}
+{"id": "empty", "program": "result = ([] as number[]).flatMap((x: number) => [x]);"}
+{"id": "index-arg", "program": "result = ['a', 'b'].flatMap((x: string, i: number) => [x, i]);"}

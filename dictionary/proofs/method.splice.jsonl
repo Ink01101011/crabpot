@@ -1,0 +1,8 @@
+{"id": "remove", "program": "const a = [1, 2, 3, 4]; const r = a.splice(1, 2); result = [r, a];"}
+{"id": "insert", "program": "const a = [1, 4]; const r = a.splice(1, 0, 2, 3); result = [r, a];"}
+{"id": "replace", "program": "const a = [1, 2, 3]; const r = a.splice(1, 1, 'x'); result = [r, a];"}
+{"id": "negative-start", "program": "const a = [1, 2, 3]; const r = a.splice(-1); result = [r, a];", "note": "no delete count: to the end"}
+{"id": "start-past-end", "program": "const a = [1, 2]; const r = a.splice(5, 1, 9); result = [r, a];"}
+{"id": "nan-start", "program": "const a = [1, 2]; const r = a.splice(NaN, 1); result = [r, a];"}
+{"id": "negative-count", "program": "const a = [1, 2]; const r = a.splice(0, -1); result = [r, a];"}
+{"id": "start-only", "program": "const a = [1, 2, 3]; const r = a.splice(1); result = [r, a];"}

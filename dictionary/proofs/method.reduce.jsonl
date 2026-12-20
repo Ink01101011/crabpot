@@ -1,0 +1,8 @@
+{"id": "sum", "program": "result = [1, 2, 3].reduce((a: number, b: number) => a + b);"}
+{"id": "with-initial", "program": "result = [1, 2, 3].reduce((a: number, b: number) => a + b, 10);"}
+{"id": "empty-with-initial", "program": "result = ([] as number[]).reduce((a: number, b: number) => a + b, 7);"}
+{"id": "empty-no-initial", "program": "try { result = ([] as number[]).reduce((a: number, b: number) => a + b); } catch (e) { result = (e as Error).message; }"}
+{"id": "single-no-initial", "program": "result = [5].reduce((a: number, b: number) => a + 100);", "note": "the callback is not called"}
+{"id": "index-arg", "program": "result = ['a', 'b', 'c'].reduce((a: string, b: string, i: number) => a + b + i);"}
+{"id": "to-object", "program": "result = ['a', 'b'].reduce((acc: {[k: string]: number}, k: string, i: number) => { acc[k] = i; return acc; }, {});"}
+{"id": "initial-undefined", "program": "result = [1].reduce((a: number | undefined, b: number) => b, undefined);", "note": "an explicit undefined initial value counts"}

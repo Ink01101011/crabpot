@@ -1,0 +1,7 @@
+{"id": "one", "receiver": [1, 2], "args": [3]}
+{"id": "many", "receiver": [1], "args": [2, 3, 4]}
+{"id": "onto-empty", "receiver": [], "args": ["a"]}
+{"id": "array-element", "receiver": [1], "args": [[2]]}
+{"id": "undefined-element", "receiver": [1], "args": [{"$": "undefined"}]}
+{"id": "mutates", "program": "const a = [1, 2]; const n = a.push(3, 4); result = [n, a];"}
+{"id": "same-array", "program": "const a: number[] = []; a.push(1); a.push(2); result = a;"}

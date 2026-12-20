@@ -1,0 +1,8 @@
+{"id": "default-depth", "program": "result = [1, [2, [3]]].flat();"}
+{"id": "depth-2", "program": "result = [1, [2, [3]]].flat(2);"}
+{"id": "depth-0", "program": "result = [1, [2]].flat(0);"}
+{"id": "infinity", "program": "result = [1, [2, [3, [4]]]].flat(Infinity);"}
+{"id": "empty", "program": "result = ([] as number[]).flat();"}
+{"id": "empty-inner", "program": "result = [[], [1], []].flat();"}
+{"id": "negative-depth", "program": "result = [[1]].flat(-1);"}
+{"id": "undefined-element", "program": "result = [[undefined], null].flat();"}

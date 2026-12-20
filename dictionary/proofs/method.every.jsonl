@@ -1,0 +1,7 @@
+{"id": "all", "program": "result = [1, 2, 3].every((x: number) => x > 0);"}
+{"id": "one-fails", "program": "result = [1, -2, 3].every((x: number) => x > 0);"}
+{"id": "empty", "program": "result = ([] as number[]).every((x: number) => false);", "note": "vacuous truth"}
+{"id": "index-arg", "program": "result = [5, 5, 5].every((x: number, i: number) => i < 3);"}
+{"id": "array-arg", "program": "result = [1, 2].every((x: number, i: number, a: number[]) => a.length === 2);"}
+{"id": "stops-early", "program": "let n = 0; [1, 2, 3].every((x: number) => { n++; return x < 2; }); result = n;"}
+{"id": "truthy-result", "program": "result = [1, 2].every((x: number) => x);"}

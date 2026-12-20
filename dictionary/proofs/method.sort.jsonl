@@ -1,0 +1,9 @@
+{"id": "default-is-string-order", "program": "result = [10, 9, 1, 100].sort();"}
+{"id": "numeric", "program": "result = [10, 9, 1, 100].sort((a: number, b: number) => a - b);"}
+{"id": "strings", "program": "result = ['b', 'a', 'C'].sort();"}
+{"id": "undefined-last", "program": "result = [3, undefined, 1].sort();", "note": "undefined sorts to the end"}
+{"id": "stable", "program": "result = [[1, 'b'], [0, 'x'], [1, 'a']].sort((p: (number | string)[], q: (number | string)[]) => (p[0] as number) - (q[0] as number));"}
+{"id": "empty", "program": "result = ([] as number[]).sort();"}
+{"id": "same-array", "program": "const a = [2, 1]; const b = a.sort(); result = [a === b, a];"}
+{"id": "surrogates", "program": "result = ['\\ud83d\\ude04', '\\uffff', 'a'].sort();", "note": "by code unit"}
+{"id": "descending", "program": "result = [1, 3, 2].sort((a: number, b: number) => b - a);"}
