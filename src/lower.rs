@@ -14845,11 +14845,25 @@ pub fn resolve_module(
     packages: &[Package],
     known: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
+    // J105-MA1 (Finding 0): a specifier that names a compiled JavaScript module as it is
+    // (`./x.js`, `./x.mjs`) is that module, as Node resolves it; only otherwise is `./x.js` the
+    // TypeScript convention's `x.ts`.
+    if let Some(exact) = join_specifier(importer, spec, packages)
+        && (exact.ends_with(".js") || exact.ends_with(".mjs"))
+        && known(&exact)
+    {
+        return Some(exact);
+    }
     let joined = resolve_specifier(importer, spec, packages)?;
     if known(&joined) || spec.starts_with("node:") || joined.ends_with(".ts") {
         return Some(joined);
     }
-    [format!("{joined}.ts"), format!("{joined}/index.ts")]
+    let mut candidates = vec![format!("{joined}.ts"), format!("{joined}/index.ts")];
+    // J105-MA1: a bare package name with no `index.ts` is its `index.js`, Node's default `main`.
+    if !spec.starts_with('.') && !spec.contains('/') {
+        candidates.push(format!("{joined}/index.js"));
+    }
+    candidates
         .into_iter()
         .find(|candidate| known(candidate))
         .or(Some(joined))
@@ -14872,6 +14886,19 @@ fn module_ref(ctx: &ModuleCtx, target: &ModuleExports) -> String {
 }
 
 pub fn resolve_specifier(importer: &str, spec: &str, packages: &[Package]) -> Option<String> {
+    let joined = join_specifier(importer, spec, packages)?;
+    if spec.starts_with("node:") || !(spec.starts_with("./") || spec.starts_with("../")) {
+        return Some(joined);
+    }
+    Some(match joined.strip_suffix(".js") {
+        Some(stem) => format!("{stem}.ts"),
+        None => joined,
+    })
+}
+
+/// J105-MA1: the path `spec` names from `importer`, as written (no extension rewritten): a Node
+/// builtin as itself, a bare specifier through the mapped packages, a relative one joined.
+fn join_specifier(importer: &str, spec: &str, packages: &[Package]) -> Option<String> {
     // J87-3: a Node builtin (`node:fs`) is its own key in the adapter table.
     if spec.starts_with("node:") {
         return Some(spec.to_string());
@@ -14890,11 +14917,7 @@ pub fn resolve_specifier(importer: &str, spec: &str, packages: &[Package]) -> Op
             other => parts.push(other),
         }
     }
-    let joined = parts.join("/");
-    Some(match joined.strip_suffix(".js") {
-        Some(stem) => format!("{stem}.ts"),
-        None => joined,
-    })
+    Some(parts.join("/"))
 }
 
 /// What one module exports (source name -> (Python name, is a class)) and the method names its

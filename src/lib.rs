@@ -308,6 +308,20 @@ impl Layout {
     }
 }
 
+/// J105-MA1: the refusal of a `.cjs` module source (a C01 sentence: CommonJS, job MS).
+const CJS_FILE: &str = "global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)";
+
+/// J105-MA1 (Finding 0): how a module source is parsed: a `.js` or `.mjs` file as a JavaScript
+/// module (so TypeScript-only syntax in it is a syntax error, as Node gives), anything else as
+/// TypeScript.
+pub fn source_type(display_path: &str) -> SourceType {
+    if display_path.ends_with(".js") || display_path.ends_with(".mjs") {
+        SourceType::mjs()
+    } else {
+        SourceType::ts()
+    }
+}
+
 /// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
 /// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
 /// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
@@ -340,9 +354,20 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
     } else {
         display_path.strip_prefix(&format!("{root}/"))
     };
-    let Some(below) = below.and_then(|b| b.strip_suffix(".ts")) else {
+    // J105-MA1 (Finding 0): a JavaScript module (`.js`, `.mjs`) is a module source as a `.ts`
+    // one is. A `.cjs` file is CommonJS, which the subset does not compile yet (job MS).
+    if below.is_some_and(|b| b.ends_with(".cjs")) {
         return Err(format!(
-            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file below the package root {root}"
+            "{display_path}:1:1: unsupported {CJS_FILE}: {display_path}"
+        ));
+    }
+    let Some(below) = below.and_then(|b| {
+        b.strip_suffix(".ts")
+            .or_else(|| b.strip_suffix(".mjs"))
+            .or_else(|| b.strip_suffix(".js"))
+    }) else {
+        return Err(format!(
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js or .mjs file below the package root {root}"
         ));
     };
     let mut dotted = Vec::new();
@@ -660,7 +685,7 @@ pub fn compile_modules(
         // compile-time syntax error.
         // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
         // that one deeply nested literal does not switch the check off for the others.
-        let parsed = Parser::new(allocator, source, SourceType::ts())
+        let parsed = Parser::new(allocator, source, source_type(display_path))
             .with_options(ParseOptions {
                 parse_regular_expression: false,
                 ..ParseOptions::default()
