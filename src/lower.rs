@@ -12563,6 +12563,16 @@ impl<'s> Lowerer<'s> {
             return;
         };
         let resolved = self.resolve_compiled(spec);
+        // J105-DX4 (K2a patch `lower.rs` hunk 1): an import from a host facade (`[[facade]]`) is an
+        // import from the module it stands for, namespace or named.
+        let facade = resolved
+            .as_deref()
+            .and_then(|path| self.ctx.adapters.facade(path))
+            .map(str::to_string);
+        let (spec, resolved) = match &facade {
+            Some(of) => (of.as_str(), Some(of.clone())),
+            None => (spec, resolved),
+        };
         for specifier in specifiers {
             // J88-2: `import * as fs from 'node:fs'`: `fs.name(...)` is that module's adapter row.
             if let ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) = specifier
@@ -14601,6 +14611,11 @@ pub fn class_keys(
             else {
                 continue;
             };
+            // J105-DX4 (K2a patch `lower.rs` hunk 2): a facade's class is the class of the module
+            // it stands for.
+            let target = adapters
+                .facade(&target)
+                .map_or(target.clone(), str::to_string);
             for specifier in specifiers {
                 // ADLC B3 (#27): a default import is the class the module declares under its name.
                 let (imported, local) = match specifier {

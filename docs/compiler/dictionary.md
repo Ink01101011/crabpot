@@ -456,6 +456,34 @@ worktree. The facade rows join the **host layer** as a third host-row kind besid
 a facade row means what a core or community row means, `override = true` with a proof. **The exact syntax
 and semantics of `[[facade]]` are fixed by DX4 from K2a's patch**; DX4 adds them to this section.
 
+**Fixed by J105-DX4** from K2a's patch (bantamkit `.shiftwork/briefs-job105/J105-K2a-facade.patch`,
+ported in `src/host.rs` `FileFacade`, `src/adapters.rs` `AdapterTable::facade`, `src/lower.rs`
+`import` and `class_keys`; `tests/host.rs`):
+
+```toml
+[[facade]]
+module = "src/pathfacade.ts"   # a module of the host's own, not compiled: the end of its resolved path
+of     = "node:path"           # the module whose [[adapter]] rows it stands for
+why    = "every export of pathfacade.ts is the node:path function of the same name"
+```
+
+- Keys: exactly `module`, `of`, `why`, all required (an unknown key is a load error).
+- Meaning: an import from a module whose resolved path ends with `module` (at a path component,
+  `host::path_ends`), named or `import * as`, is an import from `of`: its names are `of`'s
+  adapter rows, and a class imported through it is `of`'s class. A facade row writes no code of its
+  own, so what a module importing the facade compiles to is exactly what it compiles to importing
+  `of`.
+- Load errors (label `facade <module> of <of>`): `<label>: no why; every row says why it is
+  faithful`; `<label>: declared twice` (one `module` twice: a facade's identity is its `module`,
+  it has no `id`); `<label>: no adapter row of <of>` (the same file has no `[[adapter]]` row whose
+  `module` is `of`).
+- Under the host-layer rules: a facade is not a `[[meaning]]` row and adds no behaviour (no Python
+  of its own), so it needs no proof and no stamp; the rows it re-points to keep their own contract
+  (an `[[adapter]]` row, with or without a proof, 4.1). It can never mean what a core row means: a
+  core row has no module (`node:` / `npm:` rows are load errors in 0.2.0), so `of` names a module
+  with adapter rows or the facade is refused; `override` is therefore not one of its keys. The
+  "unique `id`" of the sentence above is, for a facade, its unique `module`.
+
 ---
 
 ## 5. Proof and `crabpot dict verify`

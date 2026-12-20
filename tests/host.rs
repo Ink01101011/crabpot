@@ -528,3 +528,74 @@ fn dict_verify_config_writes_the_stamps() {
     assert!(!crabpot::dictionary::stamp_path(&dir, "proofs/Math.sign.jsonl").exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// ---- J105-DX4: `[[facade]]` rows (spec 4.4; ported from the K2a patch) ----
+
+const FACADE_ROWS: &str = "adapter_source = \"adapters.py\"\n[[adapter]]\nmodule = \"node:path\"\nname = \"extname\"\npy_name = \"ext_name\"\nkind = \"function\"\nwhy = \"w\"\n";
+const FACADE: &str = "[[facade]]\nmodule = \"src/pathfacade.ts\"\nof = \"node:path\"\nwhy = \"every export of pathfacade.ts is the node:path function of the same name\"\n";
+const FACADE_APP: &str = "import { extname } from './pathfacade.js';\nimport * as p from './pathfacade.js';\nexport const a = extname('x.ts');\nexport const b = p.extname('y.md');\n";
+
+#[test]
+fn an_import_from_a_facade_is_an_import_from_the_module_it_stands_for() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let with = crabpot::Host::parse(&format!("{FACADE_ROWS}{FACADE}"), &base).unwrap();
+    assert_eq!(
+        with.adapters.facades,
+        [("src/pathfacade.ts".to_string(), "node:path".to_string())]
+    );
+    let py = crabpot::compile(FACADE_APP, "src/app.ts", &options(Arc::new(with))).unwrap();
+    assert!(py.contains("a: _JsAny = ext_name(\"x.ts\")"), "{py}");
+    assert!(py.contains("b: _JsAny = ext_name(\"y.md\")"), "{py}");
+    // Without the row, the facade is a module neither compiled nor adapted: refused, as before.
+    let without = crabpot::Host::parse(FACADE_ROWS, &base).unwrap();
+    let lines =
+        crabpot::compile(FACADE_APP, "src/app.ts", &options(Arc::new(without))).unwrap_err();
+    assert_eq!(
+        lines,
+        [
+            "src/app.ts:1:10: unsupported import of extname from ./pathfacade.js: no compiled module and no declared adapter: extname",
+            "src/app.ts:2:8: unsupported namespace import: * as p",
+            "src/app.ts:4:18: unsupported builtin call p.extname: p.extname('y.md')",
+        ]
+    );
+}
+
+#[test]
+fn a_facade_row_is_refused_with_its_reason() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let cases = [
+        (
+            FACADE.replace(
+                "every export of pathfacade.ts is the node:path function of the same name",
+                " ",
+            ),
+            "facade src/pathfacade.ts of node:path: no why; every row says why it is faithful",
+        ),
+        (
+            format!("{FACADE}{FACADE}"),
+            "facade src/pathfacade.ts of node:path: declared twice",
+        ),
+        (
+            FACADE.replace("of = \"node:path\"", "of = \"node:url\""),
+            "facade src/pathfacade.ts of node:url: no adapter row of node:url",
+        ),
+        // A facade cannot stand for a core row's meaning (spec 4.4): a core row has no module, so
+        // a facade "of" a builtin namespace has no adapter row to stand for ...
+        (
+            FACADE.replace("of = \"node:path\"", "of = \"Math\""),
+            "facade src/pathfacade.ts of Math: no adapter row of Math",
+        ),
+    ];
+    for (facade, want) in cases {
+        let text = format!("{FACADE_ROWS}{facade}");
+        assert_eq!(
+            crabpot::Host::parse(&text, &base).unwrap_err(),
+            want,
+            "{text}"
+        );
+    }
+    // ... and a facade row has no `override` (nor `id`): its keys are module, of and why.
+    let err = crabpot::Host::parse(&format!("{FACADE_ROWS}{FACADE}override = true\n"), &base)
+        .unwrap_err();
+    assert!(err.contains("unknown field `override`"), "{err}");
+}

@@ -209,6 +209,17 @@ struct FileHost {
     /// J105-DX4: host `[[meaning]]` rows, read by `dictionary::host_layer` (spec 2.1).
     #[serde(default)]
     meaning: Vec<toml::Value>,
+    /// J105-DX4 (K2a patch `host.rs` hunk 2): `[[facade]]` rows (spec 4.4).
+    #[serde(default)]
+    facade: Vec<FileFacade>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileFacade {
+    module: String,
+    of: String,
+    why: String,
 }
 
 #[derive(Deserialize)]
@@ -484,6 +495,28 @@ impl Host {
                 promise,
                 why: a.why,
             });
+        }
+        // J105-DX4 (K2a patch `host.rs` hunk 3, spec 4.4): a facade names one module, says why,
+        // and stands for a module with adapter rows in this file.
+        for f in file.facade {
+            let label = format!("facade {} of {}", f.module, f.of);
+            if f.why.trim().is_empty() {
+                return Err(format!(
+                    "{label}: no why; every row says why it is faithful"
+                ));
+            }
+            if host.adapters.facades.iter().any(|(m, _)| *m == f.module) {
+                return Err(format!("{label}: declared twice"));
+            }
+            if !host
+                .adapters
+                .rows
+                .iter()
+                .any(|a| a.module.as_deref() == Some(f.of.as_str()))
+            {
+                return Err(format!("{label}: no adapter row of {}", f.of));
+            }
+            host.adapters.facades.push((f.module, f.of));
         }
         if !host.adapters.rows.is_empty() && host.adapter_source.is_none() {
             return Err("adapter rows need an adapter_source".to_string());
