@@ -238,3 +238,59 @@ fn p30_a_for_init_that_assigns() {
 fn p31_an_object_method_assigns_a_module_let() {
     answers_as_node("p31_method_writes_let");
 }
+
+/// Row 5: an imported `let` its module's function reassigns reads the current value (`m.x`).
+#[test]
+fn p11_an_imported_let_is_a_live_binding() {
+    answers_as_node("p11_live_import");
+}
+
+/// Row 5: through a re-export chain (`export { x } from`, `export *`): the current value; the
+/// re-exporting module binds no copy (its `__getattr__` reads the module object).
+#[test]
+fn p13_a_re_exported_let_is_live() {
+    answers_as_node("p13_live_reexport");
+}
+
+/// Row 5: through `export { x as y }` in its own module.
+#[test]
+fn p14_a_renamed_export_of_a_let_is_live() {
+    answers_as_node("p14_live_rename");
+}
+
+/// Row 5: through a namespace object's members (`c.count`).
+#[test]
+fn p32_a_namespace_member_is_live() {
+    answers_as_node("p32_live_ns_member");
+}
+
+/// Row 5: of a module in an import cycle, read in functions only.
+#[test]
+fn p33_a_live_binding_in_a_cycle_read_in_functions() {
+    answers_as_node("p33_live_cycle");
+}
+
+/// Row 5: an indirect export (`import { x }; export { x }`) of a live binding.
+#[test]
+fn p35_an_indirect_export_of_a_let_is_live() {
+    answers_as_node("p35_live_export_list");
+}
+
+/// Row 5: what stays refused: a namespace object read as a value (it would copy the binding); a
+/// module-time read in an import cycle; a write to an import (Node: `TypeError: Assignment to
+/// constant variable.`; refused, never a silent write).
+#[test]
+fn p12_p15_p34_live_bindings_that_stay_refused() {
+    refused(
+        "p12_live_ns",
+        "namespace import read as a value, of a module whose let count is assigned",
+    );
+    refused(
+        "p34_live_cycle_module_time",
+        "module-level use of _jsm_a, imported in an import cycle",
+    );
+    refused(
+        "p15_import_write",
+        "assignment to a module-level name: count",
+    );
+}

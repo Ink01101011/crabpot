@@ -676,6 +676,10 @@ pub struct ModuleExports {
     /// J105-MA1 (C02): a renamed export of a name the module declares (`export { a as b }`):
     /// exported name -> declared name. `names[b]` is `a`'s entry; every other fact stays under `a`.
     pub aliases: BTreeMap<String, String>,
+    /// J105-MS1: the module-level `let`s/`var`s (declared names) a function or statement of the
+    /// module assigns, as the previous whole-compile pass found (`lib.rs`): an importer reads
+    /// each through the module object at every read (a live binding).
+    pub live: HashSet<String>,
 }
 
 impl ModuleExports {
@@ -1059,6 +1063,12 @@ pub struct Lowerer<'s> {
     entries_aliases: HashSet<String>,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
     module_lets: HashSet<String>,
+    /// J105-MS1: names this module re-exports that are live bindings of another module:
+    /// (exported Python name, the module object's alias, the attribute), served by the module's
+    /// `__getattr__` (it binds no copy).
+    live_exports: Vec<(String, String, String)>,
+    /// J105-MS1: the imported names read through their module object (`live_binding`).
+    live_reads: HashSet<String>,
     /// J105-MS1: how many module-level statements are lowered so far (`_js_top<n>`).
     top_statements: usize,
     /// J105-MS1: the `var`s of the function `collect_block` is reading (taken by `push_scope`),
@@ -1599,6 +1609,8 @@ impl<'s> Lowerer<'s> {
             module_vars: Vec::new(),
             cur_item: 0,
             top_statements: 0,
+            live_exports: Vec::new(),
+            live_reads: HashSet::new(),
             in_top_statement: false,
             collected_vars: Vec::new(),
             collect_var_names: HashSet::new(),
@@ -1862,6 +1874,39 @@ impl<'s> Lowerer<'s> {
         self.alias_count += 1;
         self.local_alias.insert(name.to_string(), alias.clone());
         alias
+    }
+
+    /// J105-MS1: the live binding `name` of the compiled module `path` (through any chain of
+    /// re-exports) is, if it is one: (the module object's alias, imported here, and the
+    /// attribute that holds the binding).
+    fn live_binding(&mut self, path: &str, name: &str) -> Option<(String, String)> {
+        let (origin, exported) = origin_of(&self.ctx.modules, path, name);
+        let m = self.ctx.modules.get(&origin)?.clone();
+        if !m.live.contains(m.declared(&exported)) {
+            return None;
+        }
+        let (attr, _) = m.names.get(&exported)?.clone();
+        let target = module_ref(&self.ctx, &m);
+        let (package, leaf) = target
+            .rsplit_once('.')
+            .expect("a relative module reference");
+        let package = if package.chars().all(|c| c == '.') {
+            format!("{package}.")
+        } else {
+            package.to_string()
+        };
+        let alias = format!("_jsm_{leaf}");
+        let cyclic = self.ctx.cyclic_imports.contains(&origin);
+        let into = if cyclic {
+            self.cyclic_py.insert(alias.clone());
+            &mut self.late_imports
+        } else {
+            &mut self.imports
+        };
+        into.entry(package)
+            .or_default()
+            .insert(format!("{leaf} as {alias}"));
+        Some((alias, attr))
     }
 
     /// J105-MA3: `name` of the compiled module `path`, imported or re-exported here: when it is a
@@ -3020,6 +3065,28 @@ impl<'s> Lowerer<'s> {
                 items.push(out);
                 fn_items.push(is_function_declaration(stmt));
             }
+        }
+        // J105-MS1: the live bindings this module re-exports, read from their module objects.
+        if !self.live_exports.is_empty() {
+            let mut live = std::mem::take(&mut self.live_exports);
+            live.sort();
+            live.dedup();
+            let pairs: Vec<String> = live
+                .iter()
+                .map(|(py, alias, attr)| format!("{}: ({alias}, {})", py_str(py), py_str(attr)))
+                .collect();
+            items.push(vec![
+                format!("_JS_LIVE = {{{}}}", pairs.join(", ")),
+                String::new(),
+                String::new(),
+                "def __getattr__(name):".to_string(),
+                "    if name in _JS_LIVE:".to_string(),
+                "        module, attr = _JS_LIVE[name]".to_string(),
+                "        return getattr(module, attr)".to_string(),
+                "    raise AttributeError(f\"module {__name__!r} has no attribute {name!r}\")"
+                    .to_string(),
+            ]);
+            fn_items.push(false);
         }
         let tdz = self.tdz_names(&items, &fn_items);
         let mut items = hoist_function_items(items, &fn_items);
@@ -13566,6 +13633,23 @@ impl<'s> Lowerer<'s> {
             }
             (None, None) => renamed_py(declared, local, py, is_class),
         };
+        // J105-MS1 (C03): a `let`/`var` its module assigns is read through the module object at
+        // each read (`m.x`, the binding's current value), as an ES import is a live binding.
+        if kept.is_none()
+            && let Some(path) = &resolved
+            && let Some((alias, attr)) = self.live_binding(path, imported)
+        {
+            // No Python name is bound here (each read names the module object), so nothing is
+            // claimed but the alias (`_jsm_`: no source name is spelled so).
+            let read = format!("{alias}.{attr}");
+            self.globals.insert(local.to_string(), read);
+            self.import_sources
+                .insert(local.to_string(), (path.clone(), imported.to_string()));
+            self.imported_from
+                .insert(local.to_string(), (origin.clone(), declared.to_string()));
+            self.live_reads.insert(local.to_string());
+            return;
+        }
         let binding = resolved
             .as_deref()
             .and_then(|path| self.binding_of(Some(path), imported));
@@ -13685,6 +13769,15 @@ impl<'s> Lowerer<'s> {
                     Some(&alias),
                 );
             }
+            if self.live_reads.contains(&local) {
+                self.refuse(
+                    span,
+                    format!(
+                        "namespace import read as a value, of a module whose let {name} is assigned (the object would copy it)"
+                    ),
+                );
+                return;
+            }
             if let Some(py) = self.globals.get(&local) {
                 entries.push(format!("{}: {py}", py_str(name)));
             }
@@ -13775,6 +13868,20 @@ impl<'s> Lowerer<'s> {
                 };
                 if module.kept.contains_key(local) {
                     self.refuse(specifier.span, KEPT_RE_EXPORT_REFUSAL);
+                    continue;
+                }
+                // J105-MS1: a live binding re-exported under its own name is served by this
+                // module's `__getattr__` from its module object (no copy is bound here).
+                if let Some(path) = resolved.as_ref()
+                    && local == exported
+                    && let Some((alias, attr)) = self.live_binding(path, local)
+                {
+                    self.live_exports.push((py.clone(), alias, attr));
+                    let binding = self.binding_of(resolved.as_deref(), local);
+                    self.claim_binding(exported, &py, binding, specifier.span);
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
                     continue;
                 }
                 if let Some(path) = resolved.as_ref() {
@@ -13920,6 +14027,16 @@ impl<'s> Lowerer<'s> {
             let Some((py, _)) = module.names.get(&name).cloned() else {
                 continue;
             };
+            // J105-MS1: a live binding is served by `__getattr__` (`re_export`).
+            if let Some((alias, attr)) = self.live_binding(&path, &name) {
+                self.live_exports.push((py.clone(), alias, attr));
+                let binding = self.binding_of(Some(&path), &name);
+                self.claim_binding(&name, &py, binding, e.span);
+                if !self.exports.contains(&py) {
+                    self.exports.push(py);
+                }
+                continue;
+            }
             self.note_let(&path, &name, e.span);
             let into = if self.ctx.cyclic_imports.contains(&path) {
                 self.cyclic_py.insert(py.clone());
@@ -13983,6 +14100,16 @@ impl<'s> Lowerer<'s> {
                 && let Some(module) = self.ctx.modules.get(&path).cloned()
                 && let Some((py, _)) = module.names.get(&imported).cloned()
             {
+                // J105-MS1: a live binding is served by `__getattr__` (no copy bound here).
+                if self.live_reads.contains(local.as_str())
+                    && let Some((alias, attr)) = self.live_binding(&path, &imported)
+                {
+                    self.live_exports.push((py.clone(), alias, attr));
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
+                    continue;
+                }
                 if self.globals.get(local.as_str()) != Some(&py) {
                     let owner = format!("{local} (re-exported as {exported})");
                     self.claim(&owner, &py, specifier.span);
