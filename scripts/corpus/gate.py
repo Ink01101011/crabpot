@@ -509,6 +509,7 @@ def main(argv=None):
     parser.add_argument("--rows", default=",".join(ALL_ROWS))
     parser.add_argument("--update", action="store_true")
     parser.add_argument("--unmasked", metavar="REASON", help="with --update only: excuses a refusal-line rise and records the reason")
+    parser.add_argument("--selftest", action="store_true", help="the member rows' red proofs that need no compiler (G6 per-line rule, hash seeds)")
     parser.add_argument("--table", action="store_true")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
@@ -518,6 +519,14 @@ def main(argv=None):
     if args.unmasked and not args.update:
         print("gate.py: --unmasked is allowed only together with --update (the reason is recorded in the baseline)", file=sys.stderr)
         return 2
+    if args.selftest:
+        code = 0
+        for script, flag in (("member_bantamkit.py", "--selftest"), ("member_exworkflow.py", "--selftest-seeds")):
+            done = sub(script, [flag, "--python", args.python] if script == "member_exworkflow.py" else [flag])
+            sys.stdout.write(done.stdout)
+            sys.stderr.write(done.stderr)
+            code = code or done.returncode
+        return code
     try:
         base_path = Path(args.baseline)
         if args.table:

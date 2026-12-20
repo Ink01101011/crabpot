@@ -74,40 +74,21 @@ fn published_table_is_the_baselines() {
     assert!(out.status.success(), "{}", text(&out));
 }
 
-/// Red proof of J105-CGR B1: the G6 allow-list explains each changed LINE. A flipped comparison, a negated return or a changed
-/// constant next to an allowed wrapper change is unexplained (460294b explained the whole hunk and passed all three).
+/// Red proofs of J105-CGR B1 and M2 that need no compiler (`gate.py --selftest`): the member rows' G6 allow-list explains each
+/// changed LINE, not each hunk (a flipped comparison, a negated return or a changed constant next to an allowed wrapper change
+/// is unexplained; 460294b explained the whole hunk and passed all three), and the Python they start honours PYTHONHASHSEED
+/// (`-I` implies `-E` and ignored it, so "seeds 0 and 4242" were two random seeds).
 #[test]
-fn g6_allow_list_explains_each_line_not_each_hunk() {
-    let out = Command::new(python())
-        .arg("-I")
-        .arg(root().join("scripts/corpus/member_bantamkit.py"))
-        .arg("--selftest")
-        .current_dir(root())
-        .output()
-        .expect("CRABPOT_PYTHON must name a working Python interpreter");
-    assert!(out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("G6 selftest OK"), "{}", text(&out));
-}
-
-/// Red proof of J105-CGR M2: the Python the member rows start honours PYTHONHASHSEED (`-I` implies `-E` and ignored it, so
-/// "seeds 0 and 4242" were two random seeds). A script whose output depends on the seed answers once per seed, and differently.
-#[test]
-fn python_hash_seeds_take_effect_in_the_member_rows() {
-    let out = Command::new(python())
-        .arg("-I")
-        .arg(root().join("scripts/corpus/member_exworkflow.py"))
-        .arg("--selftest-seeds")
-        .arg("--python")
-        .arg(python())
-        .current_dir(root())
-        .output()
-        .expect("CRABPOT_PYTHON must name a working Python interpreter");
-    assert!(out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("G7 seed selftest OK"), "{}", text(&out));
+fn member_rows_explain_each_line_and_honour_the_hash_seed() {
+    let out = gate(&["--selftest", "--python", &python()]);
+    let log = text(&out);
+    assert!(out.status.success(), "{log}");
+    assert!(log.contains("G6 selftest OK"), "{log}");
+    assert!(log.contains("G7 seed selftest OK"), "{log}");
 }
 
 /// Red proof of J105-CGR M4: the documented `run.py` command (docs/corpus/README.md) runs to completion in its default mode. The
-/// members glob once matched `bantamkit-allow.toml` (an allow-list, not a manifest) and the run died with a traceback.
+/// members glob once matched the G6 allow-list (not a manifest) and the run died with a traceback.
 #[test]
 fn run_py_default_mode_completes_and_skips_members_without_clones() {
     let dir = scratch("run");
