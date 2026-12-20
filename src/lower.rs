@@ -11124,7 +11124,13 @@ impl<'s> Lowerer<'s> {
                 // looped over or handed to `Array.from`; what is not modelled (`.length`, `[i]`,
                 // the iterator helpers) is a loud run-time refusal. Only a call that is iterated
                 // at once keeps the list fact of its elements.
-                let ret = if method == "matchAll" && !class_method && !generator_ok {
+                // J105-DXX (DXR B1): `keys()`, `values()` and `entries()` answer a live iterator
+                // (`_JsLiveIter`) for an array too; their rows say `array` for the call iterated
+                // at once, which keeps its list fact, as `matchAll`'s does.
+                let ret = if matches!(method, "matchAll" | "keys" | "values" | "entries")
+                    && !class_method
+                    && !generator_ok
+                {
                     Ret::Any
                 } else {
                     ret
