@@ -57,6 +57,14 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
   first use. A submodule must therefore sit in the same package as the core under the fixed name, and be
   compiled with it.
 
+**Measured** (J105-HP3, CPython 3.12.13, against 9c36d0e; scripts and outputs in the bantamkit checkout's
+`.shiftwork/briefs-job105/J105-HP3-scripts/`). Sizes: core 334,763 B source / 214,875 B shipped (was 452,515 /
+307,082), `_regex` 123,706 / 97,240. Import, best of 7 in fresh interpreters: the core alone 7.78 ms (was 7.98), a
+module without a regex 7.58 ms (8.45), a module with one 8.62 ms (8.17: the engine's file is a second import).
+Per call, interpreted, the same code as before: `_js_regexp_match` 154 ns (161), `_js_m_test` 261 ns (264),
+`_js_m_replace` of a regex 708 ns (715). bantamkit in process, embedded, best of 7 rounds: repomap 441.4 ms (442.1)
+interpreted and 255.5 ms (255.2) compiled with mypyc, dream 13.12 ms (13.12) compiled; answers equal.
+
 **Adding a submodule** takes its file (head: the import line and `__all__`) and an index entry: the
 `_JS_SUBMODULES` line of the core (name and name prefixes) and the `RUNTIME_SUBMODULES` line of `src/lib.rs`.
 `tests/runtime_split.rs` checks that the two agree, that `__all__` is exactly the file's names, that every name
