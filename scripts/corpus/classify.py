@@ -3,9 +3,13 @@
 The rules are the generality research's (crabpot-generality-research.md section 3, `tools/classify.py`), unchanged
 in meaning: the first matching CLASSES pattern wins, then the built-in name rules (C12a/b/c, C13), else C14 "other".
 `--rules research` keeps the research's rules byte for byte (the 3005-line research table and its pin in
-tests/corpus_classify.rs); the default, `--rules gate`, is the research's rules with the one change below, used by the gate.
+tests/corpus_classify.rs); the default, `--rules gate`, is the research's rules with the C08 change below, plus NAMED
+below, used by the gate.
 Gate change (J105-CH1): C08's `.call/.bind/.apply` pattern is anchored with `$`, but crabpot prints
 `builtin method .call: <expr>`, so those lines fell to C12c; the gate rule also matches `builtin method .call: ...`.
+NAMED (J105-MA3): each refusal the research left in C14 "other" that 0.2.0 still refuses, given the named class it
+belongs to and a one-line reason (the same class and reason are in docs/compiler/subset.md, "C14 lines given a class").
+After job MA, C14 is 0 and stays 0 (gate.py).
 
     python3 -I scripts/corpus/classify.py RESULT.json [--rules research|gate]   # a scripts/corpus/run.py result (packages)
     python3 -I scripts/corpus/classify.py RESULT.json --members  # the members instead (ex-workflow, bantamkit)
@@ -58,8 +62,32 @@ CLASSES_RESEARCH = [
 ]
 C08_RESEARCH = r"builtin method \.(call|bind|apply)$"
 C08_GATE = r"builtin method \.(call|bind|apply)(:|$)"
-CLASSES = [(name, rx.replace(C08_RESEARCH, C08_GATE) if name.startswith("C08 ") else rx) for name, rx in CLASSES_RESEARCH]
-assert CLASSES != CLASSES_RESEARCH
+CLASSES_C08 = [(name, rx.replace(C08_RESEARCH, C08_GATE) if name.startswith("C08 ") else rx) for name, rx in CLASSES_RESEARCH]
+assert CLASSES_C08 != CLASSES_RESEARCH
+C06B = ("C06b prototype model (new of a computed callee that is not a compiled class, new x.constructor, "
+        "extends <expr>, F.prototype, expandos)")
+# J105-MA3: (class, pattern, reason). Each pattern matches only refusals the research rules leave in C14.
+NAMED = [
+    ("C03 var and module-level mutable state", r"^(C-style for loop|try): ",
+     "a C-style for loop or a try statement at module level is module-level code writing module state (job MS); "
+     "inside a function both compile"),
+    (C06B, r"^new \(",
+     "new of a computed callee (`new (A || B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`): the class is a value "
+     "chosen at run time, not a compiled class; the prototype model is after 0.2.0"),
+    (C06B, r"^class: class extends ",
+     "a class expression that extends an expression (`class extends params.Parent {}`): extends <expr> is the "
+     "prototype model, after 0.2.0"),
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^catch binding that shadows a binding",
+     "a catch binding that shadows a binding of its function: one Python local per name per function "
+     "(DeclSite::resolve, J105-CPR F5), kept refused"),
+    ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
+     r"^default that is not the last, separate switch case",
+     "a switch `default` that is not the last case, or shares its case body: switch fall-through order (job CF)"),
+    ("C04 private #fields, TS declare namespace, other class syntax", r"^generator method",
+     "a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a)"),
+]
+CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}
 LINE = re.compile(r"^\S+:\d+:\d+: (unsupported (.*)|syntax error: (.*))$")
 

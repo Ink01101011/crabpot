@@ -804,7 +804,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   support or a generated body calls (`len` -> `len_`, `type` -> `type_`): since J87 a function
   body itself spells `type(x) is str` in its guarded entry, so a parameter named `type` made the
   guard call the string.
-- Two different source names that fold to one Python name are refused (`name collision`).
+- Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
+  spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
+  locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name
+  no export names (`function v4` and `function _v4`), get a spelling of their own,
+  `_jsa<n>_<name>` (`n` counts them in claim order; fixture `ma3/t37`). Two exported names that
+  fold stay refused (`name collision`): another module imports each by its spelling.
 - Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
 
 ## Output
@@ -2061,6 +2066,25 @@ Error; a method on a receiver of the wrong type (`crabpot: .<method>() on <type>
 subset`); a computed key that names a method of the receiver's JS type (`xs[k]` with `k` equal
 to `'push'`, a class method on an instance: `crabpot: reading the method '<k>' as a value is outside
 the subset`).
+
+### C14 lines given a class (J105-MA3)
+
+Every refusal the generality research left in C14 "other" either compiles now (J105-MA1..MA3: an
+ambient `declare const`, an `abstract` class, an integer-like key in an object literal, a member
+named `_x`, names whose Python spellings fold, an exported `let` its module never assigns) or is
+refused under a named class, with its reason. `scripts/corpus/classify.py` (`NAMED`, the gate's
+default rules) holds the same classes and reasons; after job MA no line is C14, and the gate fails
+on any C14 line.
+
+| Refusal | Class | Reason |
+|---|---|---|
+| `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile |
+| `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class; the prototype model is after 0.2.0 |
+| `class: class extends <expr> {}` | C06b | a class expression that extends an expression: `extends <expr>` is the prototype model, after 0.2.0 |
+| `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5): kept refused |
+| `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF) |
+| `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
+| `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS) |
 
 ## Supported behaviour that was once a limit (history)
 

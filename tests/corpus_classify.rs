@@ -3,13 +3,15 @@
 //! (default `python3`, 3.11 or later for `tomllib`).
 //!
 //! - The research rules (`--rules research`) are the ones pinned below, byte for byte; the gate's default rules differ
-//!   from them in one place (C08 also matches `builtin method .call: <expr>`), pinned by its own test.
+//!   from them in one place (C08 also matches `builtin method .call: <expr>`), pinned by its own test, and add the
+//!   named classes of J105-MA3 (`NAMED`: each refusal the research left in C14 that 0.2.0 still refuses), pinned by
+//!   their own test.
 //! - The research's raw refusal lines (`tests/corpus/fixtures/research-raw`, crabpot c99a814 with the `.js` -> `.ts`
 //!   measuring device) classify to the research table byte for byte (`classified.txt`: 3005 lines, per-class totals).
 //! - `constructs.txt` (the research's 315 normalized construct strings) classifies to its pinned class totals. Its
 //!   strings replace names with `X` / `Class` (for example `builtin method X`), so these totals are NOT the table's:
 //!   the table is pinned on the raw lines above; this row pins the rules on the normalized vocabulary.
-//! - Every construct of the research's C14 "other" list stays C14.
+//! - Every construct of the research's C14 "other" list stays C14 under the research rules.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -165,4 +167,55 @@ print(packages, files)
     let vendor = root().join("tests/corpus/vendor");
     let out = python(&["-c", check, vendor.to_str().unwrap()]);
     assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "16 426");
+}
+
+/// J105-MA3: under the gate's rules, each research C14 construct that 0.2.0 still refuses has a named class
+/// (`NAMED`), and the ones it compiles now (their refusal is gone from the compiler) stay C14 if they ever came back.
+#[test]
+fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
+    let s = script("classify.py");
+    let cases = [
+        (
+            "C-style for loop: for (let i = 0; i < 256; ++i) { ...",
+            "C03",
+        ),
+        ("try: try { ...", "C03"),
+        ("new (Map || ListCache): new (Map || ListCache)", "C06b"),
+        (
+            "new (_params?.Err ?? _Err): new (_params?.Err ?? _Err)(x)",
+            "C06b",
+        ),
+        (
+            "new (coll.constructor as typeof M): new (coll.constructor as typeof M)(s)",
+            "C06b",
+        ),
+        ("class: class extends params.Parent {}", "C06b"),
+        ("catch binding that shadows a binding: _", "C09"),
+        (
+            "default that is not the last, separate switch case: default: ...",
+            "C10",
+        ),
+        ("generator method: * drain() { ...", "C04"),
+        (
+            "C-style for loop init other than a let declaration: i = 0",
+            "C03",
+        ),
+        ("name collision (v4 and _v4 both lower to _v4): _v4", "C14"),
+        ("class member named _meta: _meta!: Meta;", "C14"),
+    ];
+    let classify = |rules: &str| -> Vec<String> {
+        let mut args: Vec<&str> = vec![&s, "--rules", rules];
+        for (c, _) in &cases {
+            args.extend(["--line", c]);
+        }
+        let out = String::from_utf8(python(&args).stdout).unwrap();
+        out.lines()
+            .map(|l| l.split_whitespace().next().unwrap().to_string())
+            .collect()
+    };
+    let expected: Vec<&str> = cases.iter().map(|(_, class)| *class).collect();
+    assert_eq!(classify("gate"), expected);
+    let research = classify("research");
+    assert_eq!(research[..9], ["C14"; 9]);
+    assert_eq!(research[9], "C03");
 }
