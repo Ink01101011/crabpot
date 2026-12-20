@@ -9,7 +9,7 @@ readme = "README.md"
 license = "MIT"
 # The frozen test corpus (vendored third-party npm sources, THIRD_PARTY_NOTICES.md "Test corpus") is never
 # distributed in the crate.
-exclude = ["tests/corpus/**", "tests/corpus_classify.rs", "tests/corpus_harness.rs", "tests/corpus_gate.rs"]
+exclude = ["tests/corpus/**", "tests/corpus_classify.rs", "tests/corpus_harness.rs", "tests/corpus_gate.rs", "scripts/corpus/**", "docs/corpus/**"]
 
 [[bin]]
 name = "crabpot"

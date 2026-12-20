@@ -171,7 +171,12 @@ every changed LINE (not hunk: a flipped comparison next to an allowed change mus
 `b3-lowering`. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
 are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
 when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
-UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
+UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. Order counts too: a moved
+line must keep its place between the same aligned lines, every `def` block of the output (typed twin, generic dispatcher,
+hoisted `_js_fnN`) is aligned with the reference block of the same name with no relocate, a `line` rule never explains a move,
+and the rules that add a line say where it sits (a frozen-write guard right before its write, regex definitions in numeric
+order). The one limit: lines of a function the compiler adds have no reference block, so they are counted
+(`order_unchecked_lines` in `baseline.json`) and may not grow. `member_bantamkit.py
 --selftest` is the red proof (cargo test `g6_allow_list_explains_each_line_not_each_hunk`). A new kind of change adds a rule
 or class by name, with its count and reason, in the PR that causes it. Under the compiler before job
 CP the member refuses (46 refusal lines, 3 of 69 outputs); the row then says `refused` and the baseline records it.
@@ -220,7 +225,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
 | G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 70/70; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
-| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/25/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
+| G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|
@@ -250,13 +255,13 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C05 | 44 | 216 |
 | C06 | 62 | 253 |
 | C07 | 90 | 288 |
-| C08 | 68 | 98 |
+| C08 | 85 | 165 |
 | C09 | 40 | 54 |
 | C10 | 30 | 46 |
 | C11 | 48 | 49 |
 | C12a | 35 | 47 |
 | C12b | 100 | 107 |
-| C12c | 156 | 238 |
+| C12c | 139 | 171 |
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 

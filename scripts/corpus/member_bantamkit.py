@@ -18,6 +18,7 @@ baseline records. Python 3.11+, stdlib only.
 """
 
 import argparse
+import bisect
 import collections
 import difflib
 import json
@@ -97,6 +98,13 @@ def load_allow(path):
             if rule.get("side") not in ("added", "removed", "either"):
                 raise Setup(f"{path}: a `line` rule needs side = added, removed or either")
             item["side"] = rule["side"]
+            # position of a pure addition (J105-CHX): `next` = a template for the line that must follow it, `{1}` standing for its
+            # first group (an emitted guard sits right before the write it guards); `ascending` = its first group, an integer,
+            # grows from one such line to the next in file order (the numbered regex definitions)
+            item["next"] = rule.get("next")
+            item["ascending"] = bool(rule.get("ascending", False))
+            if (item["next"] or item["ascending"]) and not item["rx"].groups:
+                raise Setup(f"{path}: a `line` rule with `next` or `ascending` needs a group in its pattern")
         rules.append(item)
     rules.sort(key=lambda r: r["kind"] != "pair")  # a `pair` names a whole raw line: it runs before any rewrite
     return allow, rules
@@ -261,6 +269,146 @@ def normalise(line, rules, bases=None):
     return line[: len(line) - len(line.lstrip())] + " ".join(line.split()), used
 
 
+TWIN_OR_FN = re.compile(r"^(\s*)(?:async )?def (\w*__typed|_js_fn\d+)\b")
+
+
+def exempt_lines(text):
+    """1-based numbers of the lines inside a `__typed` twin body or a `def _js_fnN` block (a copied or hoisted body: its place
+    in the file is the compiler's choice, so the order check leaves it alone)."""
+    lines = text.splitlines()
+    inside, i = set(), 0
+    while i < len(lines):
+        m = TWIN_OR_FN.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        indent, j = len(m.group(1)), i + 1
+        while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+            j += 1
+        inside.update(range(i + 1, j + 1))
+        i = j
+    return inside
+
+
+HOISTED = re.compile(r"_js_fn\d+$")
+DEF_LINE = re.compile(r"^(\s*)(?:async )?(?:def|class) (\w+)")
+
+
+def def_blocks(text):
+    """[(path, first line, last line, indent, lines, twin)] of every `def` / `class` block of a module. `path` is the chain of enclosing
+    names with a `__typed` suffix dropped (a twin, the generic dispatcher and the reference function share one path); `lines`
+    are the (1-based file line number, text) of the block's own lines after its header, nested blocks left out; `twin` is true for
+    a `def _f__typed` block, which the compiler may name `_f__typed` for a generic `f`."""
+    lines = text.splitlines()
+    heads = []  # (index, indent, name)
+    for i, line in enumerate(lines):
+        m = DEF_LINE.match(line)
+        if m:
+            heads.append((i, len(m.group(1)), m.group(2)))
+    ends = {}
+    for i, indent, name in heads:
+        j = i + 1
+        while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+            j += 1
+        ends[i] = j
+    blocks, stack = [], []
+    for i, indent, name in heads:
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        stack.append((indent, re.sub(r"__typed$", "", name)))
+        names = [s for _, s in stack]
+        hoisted = [x for x, s in enumerate(names) if HOISTED.match(s)]
+        blocks.append((tuple(names[hoisted[-1]:] if hoisted else names), i, ends[i], indent, name.endswith("__typed")))
+    result = []
+    for path, i, j, indent, twin in blocks:
+        inner = set()
+        for p2, a, b, ind2, _ in blocks:
+            if a > i and b <= j and ind2 > indent:
+                inner.update(range(a + 1, b))
+                if HOISTED.match(p2[-1]):
+                    inner.add(a)  # a hoisted closure's header: where the compiler puts it is its choice
+        body = [(k + 1, lines[k]) for k in range(i + 1, j) if k not in inner and lines[k].strip()]
+        result.append((path, i + 1, j, indent, body, twin))
+    return result
+
+
+def anchor_leftovers(out_text, rules):
+    """[(\"added\", line number, line)] of the output lines a `line` rule explains whose POSITION is wrong: no diff can place a pure
+    addition, so the rule says where it sits (see `load_allow`)."""
+    lines = out_text.splitlines()
+    wrong = []
+    for rule in rules:
+        if rule["kind"] != "line" or not (rule["next"] or rule["ascending"]) or rule["side"] == "removed":
+            continue
+        last = None
+        for i, line in enumerate(lines):
+            m = rule["rx"].search(line)
+            if not m:
+                continue
+            if rule["next"]:
+                following = next((l for l in lines[i + 1:] if l.strip()), "")
+                if not re.search(rule["next"].replace("{1}", re.escape(m.group(1))), following):
+                    wrong.append(("added", i + 1, line))
+            if rule["ascending"]:
+                number = int(m.group(1))
+                if last is not None and number <= last:
+                    wrong.append(("added", i + 1, line))
+                last = number
+    return wrong
+
+
+def zone_leftovers(ref_text, out_text, rules, n):
+    """The order check of every body (J105-CHX): each `def` block of the output (a typed twin, the generic dispatcher, a hoisted
+    `_js_fnN`, an ordinary function) is paired with the reference block of the same path and its own lines are aligned
+    with the same monotone pairing as a file (normalised lines, no relocate). Returns ([unexplained (side, no, line)],
+    [lines of the output in blocks with no counterpart])."""
+    ref_by_path = {}
+    for path, first, last, indent, body, twin in def_blocks(ref_text):
+        ref_by_path.setdefault(path, []).append((indent, body))
+    seen = {}
+    leftovers, unpaired = [], []
+    for path, first, last, indent, body, twin in def_blocks(out_text):
+        if twin and path not in ref_by_path and path[-1].startswith("_"):
+            path = path[:-1] + (path[-1][1:],)  # twin-names: `_f__typed` is the twin of a generic `f`
+        if path not in ref_by_path:
+            unpaired += [no for no, _ in body]
+            continue
+        k = seen.get(path, 0)
+        seen[path] = k + 1
+        r_indent, r_body = ref_by_path[path][min(k, len(ref_by_path[path]) - 1)]
+        rel = lambda text, ind: text[min(ind, len(text) - len(text.lstrip())):]
+        a = [n(rel(line, r_indent))[0] for _, line in r_body]
+        b = [n(rel(line, indent))[0] for _, line in body]
+        rest = {"removed": [], "added": []}  # (line number, line, normalised) of every line the monotone pairing leaves over
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+            if op == "equal":
+                continue
+            removed, added = r_body[i1:i2], body[j1:j2]
+            for tag, k1, k2, l1, l2 in difflib.SequenceMatcher(None, a[i1:i2], b[j1:j2], autojunk=False).get_opcodes():
+                if tag == "equal":
+                    continue
+                for side, items, norm in (("removed", removed[k1:k2], a[i1:i2][k1:k2]), ("added", added[l1:l2], b[j1:j2][l1:l2])):
+                    rest[side] += [(number, line, text) for (number, line), text in zip(items, norm)]
+        # a `line` rule explains a PURE addition or deletion: a leftover whose normalised text is also a leftover of the other
+        # side was moved inside the body (its place changed), and a move is never explained by a rule
+        moved = {side: collections.Counter(text for _, _, text in rest[side]) for side in rest}
+        for side, other in (("removed", "added"), ("added", "removed")):
+            for number, line, text in rest[side]:
+                if moved[other][text] > 0:
+                    moved[other][text] -= 1
+                elif any(r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line) for r in rules):
+                    continue
+                leftovers.append((side, number, line))
+    return leftovers, unpaired
+
+
+def unchecked_lines(ref_text, out_text, rules):
+    """How many lines of the output sit in a `def` block that has no counterpart in the reference (a function the compiler adds, as
+    a new typed twin): their order has nothing to be checked against, so the count is recorded and may not grow."""
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+    return len(zone_leftovers(ref_text, out_text, rules, lambda line: normalise(line, rules, bases))[1])
+
+
 def classify_file(ref_text, out_text, rules):
     """-> ({class: hunks}, [unexplained lines as (side, line number, text)], import_block_differs).
 
@@ -269,6 +417,15 @@ def classify_file(ref_text, out_text, rules):
     explained when it pairs with a line of the other side. An unpaired line is explained only when a `line` rule of its side
     matches it, or (`relocate` context in the hunk) when its normalised text is a line of the other side elsewhere in the file
     (a typed twin is a copy of a body). Anything else is unexplained and carries its file line number.
+
+    Order (J105-CH1): a line explained only because it MOVED (its normalised text is a leftover of the other side) must still
+    sit between the same aligned lines on both sides: the number of aligned (equal or paired) lines before it must be the same
+    in the reference and in the output. Otherwise two adjacent statements could be exchanged unseen. Lines inside a `__typed`
+    twin body or a `def _js_fnN` block (and aligned lines inside them) are left out of that file-level check and ordered by the
+    body check instead (J105-CHX, `zone_leftovers`): every `def` block of the output (twin, generic dispatcher, hoisted closure,
+    ordinary function) is aligned with the reference block of the same name with the same monotone pairing and no relocate, so a
+    reordering inside any body leaves lines over; a `line` rule explains only a PURE addition or deletion, never a move. The
+    position of a pure addition is the rule's own claim (`anchor_leftovers`: `next`, `ascending`).
     """
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
@@ -294,8 +451,10 @@ def classify_file(ref_text, out_text, rules):
     counts = collections.Counter()
     leftover = {"removed": [], "added": []}
     changed = []
+    anchors = []  # (reference line number, output line number) of every aligned non-blank pair
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base_text, new_text, autojunk=False).get_opcodes():
         if op == "equal":
+            anchors += [(a[0], b[0]) for a, b in zip(base[i1:i2], new[j1:j2]) if a[1].strip()]
             continue
         removed = [(no, line) for no, line in base[i1:i2] if line.strip()]
         added = [(no, line) for no, line in new[j1:j2] if line.strip()]
@@ -306,8 +465,9 @@ def classify_file(ref_text, out_text, rules):
         normal_removed, normal_added = [n(line)[0] for _, line in removed], [n(line)[0] for _, line in added]
         for tag, k1, k2, l1, l2 in difflib.SequenceMatcher(None, normal_removed, normal_added, autojunk=False).get_opcodes():
             if tag == "equal":
-                for (_, a), (_, b) in zip(removed[k1:k2], added[l1:l2]):
+                for (no_a, a), (no_b, b) in zip(removed[k1:k2], added[l1:l2]):
                     classes |= n(a)[1] | n(b)[1]
+                    anchors.append((no_a, no_b))
                 continue
             for side, items in (("removed", removed[k1:k2]), ("added", added[l1:l2])):
                 for number, line in items:
@@ -326,6 +486,7 @@ def classify_file(ref_text, out_text, rules):
         if r["kind"] == "relocate"
         and any(r["rx"].search(line) for line in changed)
     ]
+    moved = []  # (side, line number, line, class) explained only because the other side has the same normalised leftover
     for r in contexts:
         key = (lambda s: s) if r["indent"] else (lambda s: s.lstrip())
         gone = collections.Counter(key(n(line)[0]) for _, line in leftover["removed"])
@@ -340,14 +501,41 @@ def classify_file(ref_text, out_text, rules):
                 if theirs[text] > 0:
                     theirs[text] -= 1
                     counts[r["class"]] += 1
+                    moved.append((side, number, line, r["class"], text))
                 elif whole[text] > 0:
                     whole[text] -= 1
                     counts[r["class"]] += 1
                 else:
                     keep.append((number, line))
             leftover[side] = keep
+    if moved:
+        skip_ref, skip_out = exempt_lines(ref_text), exempt_lines(out_text)
+        kept = [(a, b) for a, b in anchors if a not in skip_ref and b not in skip_out]
+        before = {"removed": sorted(a for a, _ in kept), "added": sorted(b for _, b in kept)}
+        skipped = {"removed": skip_ref, "added": skip_out}
+        place = {}  # (class, text) -> {side: Counter of aligned lines before each moved line}
+        for side, number, line, cls, text in moved:
+            if number in skipped[side]:
+                continue
+            at = bisect.bisect_left(before[side], number)
+            place.setdefault((cls, text), {"removed": collections.Counter(), "added": collections.Counter()})[side][at] += 1
+        for side, number, line, cls, text in moved:
+            if number in skipped[side]:
+                continue
+            other_side = "added" if side == "removed" else "removed"
+            at = bisect.bisect_left(before[side], number)
+            same = place[(cls, text)]
+            if same[other_side][at] > 0:
+                continue
+            counts[cls] -= 1
+            if counts[cls] <= 0:
+                del counts[cls]
+            leftover[side].append((number, line))
     for side in ("removed", "added"):
-        unexplained += [(side, number, line) for number, line in leftover[side]]
+        unexplained += [(side, number, line) for number, line in sorted(leftover[side])]
+    seen = {(side, number) for side, number, _ in unexplained}
+    unexplained += [item for item in zone_leftovers(ref_text, out_text, rules, n)[0] + anchor_leftovers(out_text, rules)
+                    if item[:2] not in seen]
     return dict(counts), unexplained, base_block != new_block
 
 
@@ -361,6 +549,7 @@ def classify(out, reference, allow, rules):
     suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
     files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
     problems = []
+    unchecked = 0
     outputs = sorted(p for p in Path(out).iterdir() if p.is_file())
     py_stems = {p.stem for p in outputs if p.suffix == ".py"}
     for path in outputs:
@@ -399,6 +588,7 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["hunks"] += 1
             continue
         counts, unexplained, block = classify_file(ref_text, out_text, rules)
+        unchecked += unchecked_lines(ref_text, out_text, rules)
         if block and block_class:
             counts[block_class] = counts.get(block_class, 0) + 1
         entry = {"status": "changed", "classes": counts}
@@ -429,6 +619,7 @@ def classify(out, reference, allow, rules):
         "identical": summary["identical"], "changed": summary["changed"],
         "unexplained": summary["unexplained"], "new": summary["new"], "missing": missing,
         "unexplained_lines": sum(f.get("unexplained_lines", 0) for f in files.values()),
+        "order_unchecked_lines": unchecked,
         "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
         "classes": {k: dict(v) for k, v in sorted(per_class.items())},
         "files": files, "problems": problems,
@@ -446,6 +637,97 @@ SELFTEST_REF = """def f(items, d):
 SELFTEST_ALLOWED = SELFTEST_REF.replace("[*items]", '[*_js_spread_list(items, "items", False)]').replace("return len(x)", "return _js_len(x)")
 
 
+SWAP_REF = """def f(a):
+    x = a + 1
+    y = a + 2
+    z = a + 3
+    return x + y + z
+
+
+def g(a):
+    return a
+"""
+# a typed twin is added (the file gets its `relocate` context); the twin copies g's body
+SWAP_OUT = SWAP_REF.replace("def g(a):\n    return a\n", "def g(a):\n    return a\n\n\ndef g__typed(a):\n    return a\n")
+
+
+# J105-CHX: the order check reaches inside a typed twin, the generic dispatcher, a hoisted `_js_fnN` and the position of an added line
+TWIN_REF = """def f(a):
+    x = a + 1
+    y = a + 2
+    return x + y
+"""
+TWIN_OUT = """def f__typed(a):
+    x = a + 1
+    y = a + 2
+    return x + y
+
+
+def f(a):
+    if type(a) is int:
+        return f__typed(a)
+    x = a + 1
+    y = a + 2
+    return x + y
+"""
+FN_REF = """def g(items):
+    def _js_fn1(v=None):
+        a = v + 1
+        b = v + 2
+        return a + b
+    return _js_fn1(items)
+"""
+FN_OUT = """def _js_fn1(v=None):
+    a = v + 1
+    b = v + 2
+    return a + b
+
+
+def g(items):
+    return _js_fn1(items)
+"""
+GUARD_REF = """def h(out, a):
+    out.append(a)
+    return out
+"""
+GUARD_OUT = """def h(out, a):
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.append(a)
+    return out
+"""
+REP_LINES = '_JS_REP_0: _Final = _js_regexp_program_literal("a", "")\n_JS_REP_1: _Final = _js_regexp_program_literal("b", "")\n'
+
+
+def selftest_zones(rules):
+    problems = []
+    for ref, out, label in (
+        (TWIN_REF, TWIN_OUT, "typed-twin body copy"),
+        (FN_REF, FN_OUT, "hoisted `_js_fnN` block"),
+        (GUARD_REF, GUARD_OUT, "guard before the write it guards"),
+        ("x = 1\n", REP_LINES + "x = 1\n", "regex definitions in order"),
+    ):
+        counts, unexplained, _ = classify_file(ref, out, rules)
+        if unexplained or not counts:
+            problems.append(f"{label} not explained: {counts} {unexplained}")
+    for ref, out, label in (
+        (TWIN_REF, TWIN_OUT.replace("    x = a + 1\n    y = a + 2\n    return x + y\n\n\ndef f(a)", "    y = a + 2\n    x = a + 1\n    return x + y\n\n\ndef f(a)"),
+         "two statements exchanged inside a typed-twin body"),
+        (TWIN_REF, TWIN_OUT.replace("        return f__typed(a)\n    x = a + 1\n    y = a + 2\n", "        return f__typed(a)\n    y = a + 2\n    x = a + 1\n"),
+         "two statements exchanged inside the generic dispatcher body"),
+        (FN_REF, FN_OUT.replace("    a = v + 1\n    b = v + 2\n", "    b = v + 2\n    a = v + 1\n"),
+         "two statements exchanged inside a `_js_fnN` body"),
+        (GUARD_REF, GUARD_OUT.replace("    _JS_FROZEN and _js_frozen_write(out, len(out))\n    out.append(a)\n", "    out.append(a)\n    _JS_FROZEN and _js_frozen_write(out, len(out))\n"),
+         "an added guard line moved after the write it guards"),
+        ("x = 1\n", REP_LINES.replace("REP_0", "REP_9") + "x = 1\n", "regex definitions out of order"),
+    ):
+        counts, unexplained, _ = classify_file(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden")
+        elif not all(isinstance(no, int) for _, no, _ in unexplained):
+            problems.append(f"{label}: unexplained lines carry no line number")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -461,7 +743,20 @@ def selftest(allow, rules):
         counts, unexplained, _ = classify_file(SELFTEST_REF, flipped, rules)
         if not unexplained:
             problems.append(f"{label} next to an allowed change is hidden")
-    return problems
+    # order (J105-CH1): in a typed-twin file the same statements in another order are not "explained by relocate"
+    counts, unexplained, _ = classify_file(SWAP_REF, SWAP_OUT, rules)
+    if unexplained or not counts:
+        problems.append(f"typed-twin copy not explained: {counts} {unexplained}")
+    for swapped, label in (
+        (SWAP_OUT.replace("    x = a + 1\n    y = a + 2\n", "    y = a + 2\n    x = a + 1\n"), "two adjacent statements exchanged"),
+        (SWAP_OUT.replace("    y = a + 2\n    z = a + 3\n", "    z = a + 3\n    y = a + 2\n"), "two later statements exchanged"),
+    ):
+        counts, unexplained, _ = classify_file(SWAP_REF, swapped, rules)
+        if not unexplained:
+            problems.append(f"{label} in a typed-twin file is hidden")
+        elif not all(isinstance(no, int) for _, no, _ in unexplained):
+            problems.append(f"{label}: unexplained lines carry no line number")
+    return problems + selftest_zones(rules)
 
 
 def f_is_sidecar(entry):

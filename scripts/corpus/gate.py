@@ -301,6 +301,7 @@ def snapshot(m):
             s["g6"] = {"state": g["state"], "refusal_lines": g["refusal_lines"], "outputs": g["outputs"],
                        "imports": {"modules": g.get("imports", {}).get("modules"), "failed": len(g.get("imports", {}).get("failed", []))} if "imports" in g else None,
                        "identical": c.get("identical"), "changed": c.get("changed"), "unexplained": c.get("unexplained"),
+                       "order_unchecked_lines": c.get("order_unchecked_lines"),
                        "identical_files": c.get("identical_files"), "classes": {k: v["files"] for k, v in c.get("classes", {}).items()} if c else None,
                        "ok": g["ok"]}
     if "g7" in m:
@@ -409,6 +410,9 @@ def compare(base, now, unmasked):
                 bad.append(f"G6 is red: imports failed {g6['imports']['failed']}, unexplained files {g6['unexplained']}")
             if b6.get("identical_files") and not set(b6["identical_files"]) <= set(g6.get("identical_files") or []):
                 bad.append(f"G6: files identical in the baseline changed: {sorted(set(b6['identical_files']) - set(g6['identical_files']))[:5]}")
+            if b6.get("order_unchecked_lines") is not None and (g6.get("order_unchecked_lines") or 0) > b6["order_unchecked_lines"]:
+                bad.append(f"G6: output lines in functions with no reference counterpart (order unchecked) rose "
+                           f"{b6.get('order_unchecked_lines')} -> {g6['order_unchecked_lines']}")
             if b6["state"] != "compiles":
                 good.append("G6: bantamkit now compiles with 0 refusals")
     g7, b7 = now.get("g7"), base.get("g7")
@@ -566,8 +570,8 @@ def main(argv=None):
         return 2
     if args.selftest:
         code = 0
-        for script, flag in (("member_bantamkit.py", "--selftest"), ("member_exworkflow.py", "--selftest-seeds")):
-            done = sub(script, [flag, "--python", args.python] if script == "member_exworkflow.py" else [flag])
+        for script, flag in (("member_bantamkit.py", "--selftest"), ("member_exworkflow.py", "--selftest-seeds"), ("hook_selftest.py", "")):
+            done = sub(script, [flag, "--python", args.python] if script == "member_exworkflow.py" else [flag] if flag else [])
             sys.stdout.write(done.stdout)
             sys.stderr.write(done.stderr)
             code = code or done.returncode

@@ -2,6 +2,8 @@
 //! frozen corpus (`tests/corpus/vendor`) to its recorded sha256 lists. Runs the scripts under `CRABPOT_PYTHON`
 //! (default `python3`, 3.11 or later for `tomllib`).
 //!
+//! - The research rules (`--rules research`) are the ones pinned below, byte for byte; the gate's default rules differ
+//!   from them in one place (C08 also matches `builtin method .call: <expr>`), pinned by its own test.
 //! - The research's raw refusal lines (`tests/corpus/fixtures/research-raw`, crabpot c99a814 with the `.js` -> `.ts`
 //!   measuring device) classify to the research table byte for byte (`classified.txt`: 3005 lines, per-class totals).
 //! - `constructs.txt` (the research's 315 normalized construct strings) classifies to its pinned class totals. Its
@@ -50,7 +52,12 @@ fn text(path: &Path) -> String {
 #[test]
 fn research_raw_lines_classify_to_the_research_table_byte_for_byte() {
     let raw = fixture("research-raw");
-    let out = python(&[&script("classify.py"), raw.to_str().unwrap()]);
+    let out = python(&[
+        &script("classify.py"),
+        "--rules",
+        "research",
+        raw.to_str().unwrap(),
+    ]);
     let table = String::from_utf8(out.stdout).unwrap();
     assert_eq!(table, text(&fixture("classified.txt")));
     assert!(table.contains("| **total** | | | 3005 | 199 | 190 | 480 | 97 | 216 | 253 | 288 | 98 | 100 | 46 | 49 | 47 | 107 | 238 | 572 | 25 |"));
@@ -60,6 +67,8 @@ fn research_raw_lines_classify_to_the_research_table_byte_for_byte() {
 fn constructs_list_classifies_to_its_pinned_totals() {
     let out = python(&[
         &script("classify.py"),
+        "--rules",
+        "research",
         "--constructs",
         fixture("constructs.txt").to_str().unwrap(),
     ]);
@@ -91,7 +100,7 @@ fn every_research_c14_construct_stays_c14() {
         .collect();
     assert_eq!(constructs.len(), 25);
     let s = script("classify.py");
-    let mut args: Vec<&str> = vec![&s];
+    let mut args: Vec<&str> = vec![&s, "--rules", "research"];
     for c in &constructs {
         args.push("--line");
         args.push(c);
@@ -102,6 +111,38 @@ fn every_research_c14_construct_stays_c14() {
     for (construct, class) in constructs.iter().zip(classes) {
         assert_eq!(class, "C14 other", "{construct}");
     }
+}
+
+#[test]
+fn call_bind_apply_with_an_expression_is_c08_by_default_and_c12c_under_the_research_rules() {
+    // crabpot prints `unsupported builtin method .call: <expr>`; the research's `$`-anchored rule never matched it.
+    let s = script("classify.py");
+    let constructs = [
+        "builtin method .call: f.call(o, 1)",
+        "builtin method .bind: f.bind(o)",
+        "builtin method .apply: f.apply(o, a)",
+        "builtin method .call",
+        "builtin method .callee: x.callee(1)",
+    ];
+    let classify = |rules: Option<&str>| -> Vec<String> {
+        let mut args: Vec<&str> = vec![&s];
+        if let Some(r) = rules {
+            args.extend(["--rules", r]);
+        }
+        for c in &constructs {
+            args.extend(["--line", c]);
+        }
+        let out = String::from_utf8(python(&args).stdout).unwrap();
+        out.lines()
+            .map(|l| l.split_whitespace().next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(classify(None), ["C08", "C08", "C08", "C08", "C12c"]);
+    assert_eq!(classify(Some("gate")), classify(None));
+    assert_eq!(
+        classify(Some("research")),
+        ["C12c", "C12c", "C12c", "C08", "C12c"]
+    );
 }
 
 #[test]
