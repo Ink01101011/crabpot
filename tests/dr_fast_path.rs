@@ -166,3 +166,26 @@ print(json.dumps([rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb"), rt._js_m_tes
     );
     assert_eq!(lines[1], node, "/b/y from lastIndex 1 on \"abb\"");
 }
+
+/// J105-RXX (m2 of J105-RXR): `s.match(re)` with `g` answers by `findall` only when the compiled fast
+/// pattern itself has no group (`findall` answers a group's text, or tuples, as soon as it has one),
+/// not when the JS pattern has no capture. A program is built by hand whose fast pattern holds a
+/// helper group the JS pattern lacks: `"xabab".match(/ab/g)` is Node 26.13.0's `["ab","ab"]`
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 2).
+#[test]
+fn match_g_by_findall_needs_a_fast_pattern_without_groups() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .nth(1)
+        .unwrap();
+    let code = r#"
+import json, re
+flags = rt._js_regexp_flags("g")
+tree = rt._js_regexp_parse("ab", flags)
+assert tree.ncaps == 0
+r = rt._JsRegExp(rt._JsRegExpProgram("ab", flags, tree, re.compile("(a)b", re.ASCII), None))
+print(json.dumps(rt._js_m_match("xabab", r), separators=(",", ":")))
+"#;
+    let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    assert_eq!(out.trim_end(), node);
+}

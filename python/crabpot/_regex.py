@@ -563,9 +563,10 @@ def _js_regexp_matches(r, text):
     units = _js_code_units(text)
     program = r.program
     if program.engine is None:
-        if program.ncaps == 0 and "u" not in program.flags:
+        if program.fast.groups == 0 and "u" not in program.flags:
             # J105-RX1: `findall` is `finditer`'s texts; with no empty one among them every search
-            # started where the last match ended, as the step loop's would.
+            # started where the last match ended, as the step loop's would. It answers whole matches
+            # only for a compiled pattern without a group (J105-RXX: its own count, not `ncaps`).
             found = program.fast.findall(units)
             if "" not in found:
                 r.last_index = 0
