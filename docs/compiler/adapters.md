@@ -17,3 +17,24 @@ python3 -c 'from generated.app import make; print(make(20))'
 ```
 
 Expected output: `41`. The consumer owns adapter correctness. See `src/host.rs` for every configuration key and `tests/host.rs` for executable examples including refusal of an undeclared global. CrabPot verifies declarations, not external behavioral equivalence.
+
+## Host subclasses of the runtime's `Map` and `Set` (J105-HP1, CPR F2)
+
+An adapter may subclass the runtime's `_JsMap` or `_JsSet` (both are `allow_interpreted_subclasses` for mypyc) to back a
+JavaScript `Map` or `Set` with its own storage, and then skip the base `__init__`. The slots a subclass must know:
+
+| class | slots | the subclass must set | crabpot sets itself |
+|---|---|---|---|
+| `_JsMap` | `_entries`, `_keys`, `_watch` | `_entries` (a `dict` from each key's `_js_key` tag to its value) and `_keys` (`None`, or a `dict` from tag to the key itself) | `_watch` |
+| `_JsSet` | `_items`, `_watch` | `_items` (a `dict` from each item's `_js_key` tag to the item) | `_watch` |
+
+`_watch` is the list of the "gone" sets of the live walks now running over the collection (`_js_live_walk`, which
+`for ... of`, spread and `forEach` use): `delete` and `clear` tell each of them what they removed. It is `None` when no
+walk runs. Every read of it tolerates a missing slot (`getattr(x, "_watch", None)`), so a subclass that skips
+`__init__` needs no `_watch` line; the first walk sets it and the last one clears it. Do not read or write `_watch`
+from adapter code, and a subclass must not give it another meaning. `tests/runtime_watch.rs` holds the case with
+Node's answers.
+
+Known limit (not changed here): `_js_collection_for_each` tests `type(receiver) is _JsMap`, so a subclass of `_JsMap` is
+walked as a Set (`forEach` passes the key as the value). Use `for ... of` on such a table, or report it as a crabpot
+item.

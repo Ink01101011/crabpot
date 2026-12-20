@@ -1094,7 +1094,8 @@ class _JsMap:
         if self._keys is not None:
             self._keys.pop(tag, None)
         found = self._entries.pop(tag, _JS_ABSENT) is not _JS_ABSENT
-        if found and self._watch is not None:
+        # J105-HP1: `_watch` is read with a default: a host subclass that skips `__init__` has not set it.
+        if found and getattr(self, "_watch", None) is not None:
             for gone in self._watch:
                 gone.add(tag)
         return found
@@ -1146,7 +1147,7 @@ class _JsSet:
         tag = _js_key(item)
         if tag in self._items:
             del self._items[tag]
-            if self._watch is not None:
+            if getattr(self, "_watch", None) is not None:
                 for gone in self._watch:
                     gone.add(tag)
             return True
@@ -8015,7 +8016,8 @@ def _js_live_walk(receiver):
     queue = list(table)
     visited = set()
     gone = set()
-    if receiver._watch is None:
+    # J105-HP1: a subclass that skipped `__init__` has no `_watch` yet: that reads as `None`.
+    if getattr(receiver, "_watch", None) is None:
         receiver._watch = [gone]
     else:
         receiver._watch.append(gone)
@@ -8047,7 +8049,7 @@ def _js_live_walk(receiver):
             if is_map:
                 keys = receiver._keys
     finally:
-        left = [other for other in receiver._watch if other is not gone]
+        left = [other for other in (receiver._watch or ()) if other is not gone]
         receiver._watch = left or None
 
 
@@ -8359,14 +8361,14 @@ def _js_m_unshift(receiver, *items):
 def _js_m_clear(receiver):
     """`m.clear()` on a Map or a Set: every entry removed (in place, so a loop over it ends)."""
     if isinstance(receiver, _JsMap):
-        if receiver._watch is not None:
+        if getattr(receiver, "_watch", None) is not None:
             for gone in receiver._watch:
                 gone.update(receiver._entries)
         receiver._entries.clear()
         receiver._keys = None
         return _JS_UNDEFINED
     if isinstance(receiver, _JsSet):
-        if receiver._watch is not None:
+        if getattr(receiver, "_watch", None) is not None:
             for gone in receiver._watch:
                 gone.update(receiver._items)
         receiver._items.clear()

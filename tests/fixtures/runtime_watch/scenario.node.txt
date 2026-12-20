@@ -1,0 +1,5 @@
+map delete during walk ["a1","c3"]
+map clear during walk ["a"]
+set delete during walk ["x","z"]
+set clear during walk ["x"]
+set delete outside a walk [true,false,["y"]]
