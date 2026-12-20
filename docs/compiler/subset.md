@@ -738,6 +738,10 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `package.json`, syntax detection: a file that parses as a CommonJS script is CommonJS, one that
     parses only as a module is an ES module. A `package.json` that is not JSON is refused:
     `global module (the nearest package.json, <path>, is not JSON: <why>; Node refuses to load the module)`.
+    A `.ts` file is always compiled as an ES module, as tsc compiles it, whatever the `"type"` (J105-MSX,
+    MSR i2): under `"type": "commonjs"` Node v26.13.0 running the `.ts` file itself by type stripping
+    loads it as CommonJS and an ES import of its names fails (`does not provide an export named`,
+    MSR probe r19), where tsc's CommonJS output, which exports the names, gives what the compile gives.
   - **`const|let|var X = require('<literal>')`** (one declarator, on one line) of a compiled CommonJS
     module of the call (resolved as Node's CommonJS does, against the files on disk: the file,
     `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
