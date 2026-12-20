@@ -92,6 +92,9 @@ fn the_wheel_carries_crabpots_version_and_the_runtime_sha256() {
             crabpot::runtime_submodule(text, ".")
         );
     }
+    // J105-HP3 (F-HP2-1): the package is typed (PEP 561), so a mypyc build that imports it keeps
+    // the runtime base classes of the classes it compiles.
+    assert_eq!(wheel_file(&dir, "crabpot_runtime/py.typed"), "");
     // The metadata names the distribution `crabpot-runtime` at crabpot's version.
     let script = "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nsys.stdout.write(z.read('crabpot_runtime-%s.dist-info/METADATA' % sys.argv[2]).decode())\n";
     let wheel = dir.join(format!(

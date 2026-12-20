@@ -7,7 +7,8 @@ J105-HP1 (crabpot #4). The runtime support module that compiled code imports is 
 | PyPI name | `crabpot-runtime` (the owner reserves and publishes it; nothing here publishes) |
 | import name | `crabpot_runtime` |
 | version | crabpot's own, read from `Cargo.toml` (`tests/runtime_package.rs` asserts it) |
-| contents | `crabpot_runtime/__init__.py`: `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256` (the sha256 of the source above them, which is `crabpot::RUNTIME`) |
+| contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each runtime submodule (J105-HP3), `crabpot_runtime/_regex.py`: `python/crabpot/_regex.py` with its import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561, J105-HP3) |
+| `RUNTIME_SHA256` | the sha256 of the core's source followed by each submodule's source in index order (`crabpot::runtime_sha256`; with no submodule it was the core's alone, J105-HP1) |
 | kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.10` (the module imports on 3.10.20, 3.12.13 and 3.15.2) |
 
 ## Build (offline, standard library only)
@@ -30,13 +31,13 @@ wheel built from the tree (`tests/runtime_package.rs`).
 
 ## Recorded artifacts
 
-Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed `python/crabpot/runtime.py`
+Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the runtime (`python/crabpot/runtime.py` or a submodule)
 (this table is that command's output, not edited by hand):
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 120896 | `c03691facff454a0fb2b73e9716f1f37dec17e3134f95cfeac3caaa26fcd1e63` |
-| `crabpot_runtime-0.1.0.tar.gz` | 122416 | `a9139398f9c789bf90d1429da8e044308295b15051ab2cf098c5030c45c8ae4d` |
+| `crabpot_runtime-0.1.0-py3-none-any.whl` | 123098 | `4b6b207916c2a3b425e78bccbb18f070d29e52058d7012316b90427ffd52e697` |
+| `crabpot_runtime-0.1.0.tar.gz` | 124599 | `72235c7cca9e4bfaf5d5113b19fda13eebd1549f5f616da8963859c72cda53dd` |
 
 ## Package mode
 
@@ -94,6 +95,13 @@ that version, or the pure wheel must be the only one.
 If mypy cannot see the package in the build environment (it is not installed there and `ignore_missing_imports` is
 on), the base is `Any` and mypyc drops it: the compiled `Finding(_JsObject)` has the MRO `(Finding, object)`, and the
 runtime's `isinstance(obj, _JS_OBJECT_CLASS)` is false (`TypeError: ... reading 'kind' of a Finding ... outside the
-subset`). Put the package where mypy finds it (`MYPYPATH=<unpacked wheel dir>`, or install it in the build venv
-together with a `py.typed` marker, which this package does not ship yet) before compiling. Measured in
-`J105-HP2-report.md`.
+subset`). Measured in `J105-HP2-report.md` (F-HP2-1). Since J105-HP3 the wheel ships `py.typed`: install the
+wheel in the build environment (for bantamkit, the venv of a `pip wheel --no-build-isolation` build, or the build
+requirements of an isolated one) and mypy reads its types, with no `MYPYPATH`; `J105-HP3-report.md` has the build
+that fails at 9c36d0e (no `py.typed`) and answers as the embedded build after. A package-mode consumer compiled with
+mypyc compiles `crabpot_runtime` in its own group or not at all; compiling it, compile `__init__.py` and every
+submodule (`_regex.py`) together.
+
+**Phase 2 keeps two rules from J105-HP2.** The pin lists the sha256 of every wheel file of the version in the
+wheelhouse (above), and the wheel is built with `SOURCE_DATE_EPOCH` fixed to the release commit's committer time, so
+the pinned hash can be rebuilt.

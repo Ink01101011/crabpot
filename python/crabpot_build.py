@@ -9,7 +9,7 @@ reads:
     RUNTIME_SHA256 = "<sha256 of the core and its submodules' sources, as crabpot computes it>"
 
 and each submodule of the core's index (J105-HP3), `crabpot_runtime/<name>.py`, importing the core as
-`from . import (`.
+`from . import (`, and `py.typed` (PEP 561), so mypy and mypyc read the package's own types.
 
 The build is reproducible: the entries are sorted, their timestamps come from `SOURCE_DATE_EPOCH`
 (1980-01-01 when it is unset), their modes are fixed, and the compression level is fixed.
@@ -142,6 +142,9 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     files = {
         f"{MODULE}/__init__.py": text,
         **submodule_files(),
+        # J105-HP3 (F-HP2-1): PEP 561. Without it mypy reads `crabpot_runtime` as `Any` in a build that
+        # imports it, and mypyc then drops the runtime base classes of compiled classes.
+        f"{MODULE}/py.typed": b"",
         f"{dist}/METADATA": _metadata(ver),
         f"{dist}/WHEEL": b"Wheel-Version: 1.0\nGenerator: crabpot_build\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
     }
