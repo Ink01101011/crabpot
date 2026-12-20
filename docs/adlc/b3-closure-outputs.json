@@ -1,8 +1,8 @@
 {
-  "recorded_at": "9d8853c",
+  "recorded_at": "e22900a",
   "note": "sha256 of each file the B3 closure compile emits (scripts/adlc-b3-closure.py compile): 68 .py (67 modules + _crabpot_runtime.py) and 51 *.crabpot-src.json sidecars (DR20). The compiler sha is host-specific; these output hashes are not.",
   "files": {
-    "_crabpot_runtime.py": "a82de9ce78cea0a4884b3ba589d13c0e2adcd0fc94930fad467c03c1b0eb8e45",
+    "_crabpot_runtime.py": "83a50575db1125a2c29ea2eae04aeec382eefedd463114c9d394f403b218b4df",
     "common/__init__.py": "4569f924976570ae7c35d675867579ff254549dbc05c7637be93ab763d979deb",
     "common/compare_runs.crabpot-src.json": "2c8df860da0525e91f4740d5e22350f3ee2843e1e50fd7316ba9e4c2d3877788",
     "common/compare_runs.py": "6ed87c8fbaa5ba9b1e220e2cb239372d9840f031a2f50dfdefad1c3ef637ff10",
