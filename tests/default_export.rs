@@ -120,12 +120,12 @@ fn export_star_does_not_carry_default() {
     );
 }
 
+/// J105-MA1: `export default <expression>`, of a `let` and of a named function or class compile
+/// (tests/modules_esm.rs); an anonymous function or class stays refused.
 #[test]
 fn other_default_exports_are_refused() {
     for source in [
-        "export default 1 + 2;\n",
-        "let n = 1;\nexport default n;\n",
-        "export default function f(): number { return 1; }\n",
+        "export default function (): number { return 1; }\n",
         "export default class {}\n",
     ] {
         let lines = refused(&[("src/t.ts", source)]);

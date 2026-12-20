@@ -1,7 +1,7 @@
 {"id": "array", "args": [[1, 2, 3]]}
 {"id": "string", "args": ["abc"]}
 {"id": "astral-string", "args": ["😄a"], "note": "by code point: two elements"}
-{"id": "array-like", "args": [{"length": 2, "0": "a", "1": "b"}], "expect": "refused", "note": "an integer-like key in an object literal is refused at compile time"}
+{"id": "array-like", "args": [{"length": 2, "0": "a", "1": "b"}], "note": "J105-MA3: an integer-like key in an object literal compiles; its keys read back in Node's order"}
 {"id": "number", "args": [5], "note": "no length: an empty array"}
 {"id": "set", "program": "result = Array.from(new Set([1, 1, 2]));"}
 {"id": "map", "program": "result = Array.from(new Map([['a', 1]]));"}

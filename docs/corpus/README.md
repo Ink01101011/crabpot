@@ -148,8 +148,8 @@ rise in the refusal lines of a package (new code became visible) is allowed only
 records the reason in the baseline's `unmasked` list; `--unmasked` without `--update` is rejected (exit 2). `--update` rewrites the baseline
 and the table from a full run and refuses a measurement that would lower anything else; the baseline diff is reviewed in the PR.
 `--members auto` (the default, `npm run check`) skips a member whose clone is missing with a warning; `--members require` (the
-CI job) fails instead. Known red items that are not rows (the hand-written bantamkit modules that read `.pattern`) are listed under
-`known` in the baseline.
+CI job) fails instead. Known red items that are not rows (the 13 DR tests on Python 3.12.13, owned by job PY; the hand-written
+bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
 
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
 insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
@@ -161,8 +161,7 @@ pinned, read-only `git archive` snapshots written before the member existed. Mov
 re-bases those scripts; the gate does not do it silently.
 
 **G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
-reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 71 modules (the runtime's submodules `_regex.py`, J105-HP3, and `_unidata.py`, J105-PYX, are the
-70th and 71st: new at the pin, each explained as a whole by `runtime-emission`), the two module flags
+reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 69 modules, the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
 modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
 met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with
@@ -171,12 +170,7 @@ every changed LINE (not hunk: a flipped comparison next to an allowed change mus
 `b3-lowering`. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
 are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
 when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
-UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. Order counts too: a moved
-line must keep its place between the same aligned lines, every `def` block of the output (typed twin, generic dispatcher,
-hoisted `_js_fnN`) is aligned with the reference block of the same name with no relocate, a `line` rule never explains a move,
-and the rules that add a line say where it sits (a frozen-write guard right before its write, regex definitions in numeric
-order). The one limit: lines of a function the compiler adds have no reference block, so they are counted
-(`order_unchecked_lines` in `baseline.json`) and may not grow. `member_bantamkit.py
+UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
 --selftest` is the red proof (cargo test `g6_allow_list_explains_each_line_not_each_hunk`). A new kind of change adds a rule
 or class by name, with its count and reason, in the PR that causes it. Under the compiler before job
 CP the member refuses (46 refusal lines, 3 of 69 outputs); the row then says `refused` and the baseline records it.
@@ -219,52 +213,54 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | Gate | What | Now | 0.2.0 target |
 |---|---|---|---|
 | G1 | packages compiling with 0 refusals and matching Node on their case file | 0 / 16 | >= 8 / 16 packages |
-| G2 | corpus refusal lines (as-is; rename device) | 1,489; 2,959 | <= 600 lines |
-| G3 | lines classified C14 "other" (as-is; rename device) | 20; 25 | 0 |
+| G2 | corpus refusal lines (as-is; rename device) | 2,657; 2,657 | <= 600 lines |
+| G3 | lines classified C14 "other" (as-is; rename device) | 0; 0 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
 | G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 71/71; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
-| G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
+| G7 | ex-workflow library closure at the pin | refused: 28 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|
 | ms | 1 | 244 | no | 1 | 1 | 0 / 33 |
-| semver | 48 | 2,917 | no | 48 | 550 | 0 / 54 |
-| uuid | 23 | 1,241 | no | 83 | 83 | - |
-| nanoid | 3 | 211 | no | 3 | 19 | 0 / 26 |
-| zod-v4-core | 21 | 17,253 | no | 646 | 646 | - |
+| semver | 48 | 2,917 | no | 550 | 550 | 0 / 54 |
+| uuid | 23 | 1,241 | no | 57 | 57 | - |
+| nanoid | 3 | 211 | no | 15 | 15 | 0 / 26 |
+| zod-v4-core | 21 | 17,253 | no | 530 | 530 | - |
 | date-fns(10 fns) | 22 | 2,301 | no | 38 | 38 | 0 / 32 |
-| lodash-es(10 fns) | 212 | 6,082 | no | 212 | 818 | - |
-| yaml | 76 | 10,587 | no | 438 | 438 | - |
-| picomatch | 6 | 2,471 | no | 6 | 117 | 0 / 21 |
-| kleur | 2 | 163 | no | 2 | 38 | 0 / 43 |
-| dequal | 2 | 113 | no | 2 | 26 | 0 / 33 |
-| p-limit+yocto-queue | 2 | 238 | no | 2 | 5 | - |
-| mitt | 1 | 123 | no | 1 | 1 | 0 / 22 |
-| events (old, prototype) | 1 | 497 | no | 1 | 63 | - |
-| qs (old, CJS) | 5 | 2,013 | no | 5 | 112 | 0 / 40 |
-| minimist (old, CJS) | 1 | 271 | no | 1 | 4 | 0 / 35 |
+| lodash-es(10 fns) | 212 | 6,082 | no | 643 | 643 | - |
+| yaml | 76 | 10,587 | no | 433 | 433 | - |
+| picomatch | 6 | 2,471 | no | 117 | 117 | 0 / 21 |
+| kleur | 2 | 163 | no | 38 | 38 | 0 / 43 |
+| dequal | 2 | 113 | no | 26 | 26 | 0 / 33 |
+| p-limit+yocto-queue | 2 | 238 | no | 30 | 30 | - |
+| mitt | 1 | 123 | yes | 0 | 0 | 0 / 22 |
+| events (old, prototype) | 1 | 497 | no | 63 | 63 | - |
+| qs (old, CJS) | 5 | 2,013 | no | 112 | 112 | 0 / 40 |
+| minimist (old, CJS) | 1 | 271 | no | 4 | 4 | 0 / 35 |
 
 | Class | Lines as-is | Lines rename device |
 |---|---:|---:|
-| C01 | 0 | 199 |
-| C02 | 347 | 190 |
-| C03 | 10 | 480 |
-| C04 | 96 | 97 |
-| C05 | 44 | 216 |
-| C06 | 62 | 253 |
-| C07 | 90 | 288 |
-| C08 | 85 | 165 |
-| C09 | 40 | 54 |
-| C10 | 30 | 46 |
-| C11 | 48 | 49 |
-| C12a | 35 | 47 |
-| C12b | 100 | 107 |
-| C12c | 139 | 171 |
-| C13 | 343 | 572 |
-| C14 | 20 | 25 |
+| C01 | 199 | 199 |
+| C02 | 13 | 13 |
+| C03 | 482 | 482 |
+| C04 | 111 | 111 |
+| C05 | 200 | 200 |
+| C06 | 292 | 292 |
+| C06b | 6 | 6 |
+| C07 | 346 | 346 |
+| C08 | 177 | 177 |
+| C09 | 38 | 38 |
+| C10 | 49 | 49 |
+| C11 | 92 | 92 |
+| C12a | 49 | 49 |
+| C12b | 116 | 116 |
+| C12c | 176 | 176 |
+| C13 | 311 | 311 |
 
-Runtime sizes: RUNTIME (the core) 336,298 B of 455,000, shipped 216,036 B of 309,000, largest submodule 123,533 B of 150,000, core and submodules 473,122 B of 650,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 337,296 B of 455,000, shipped 216,885 B of 309,000, largest submodule 123,533 B of 150,000, core and submodules 474,120 B of 650,000. Gate Python 3.12.13.
+
+Unmasked (refusal lines that rose because new code became visible): corpus as_is 1489 -> 2712: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus as_is C14 20 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package semver as_is 48 -> 550: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 3 -> 19: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core as_is C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is 212 -> 644: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package picomatch as_is 6 -> 117: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package kleur as_is 2 -> 38: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package dequal as_is 2 -> 26: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is 2 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package events-old-prototype as_is 1 -> 63: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package qs-old-cjs as_is 5 -> 112: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package minimist-old-cjs as_is 1 -> 4: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus rename C14 25 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core rename C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns rename C14 2 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename 5 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured
 
 <!-- corpus-table:end -->

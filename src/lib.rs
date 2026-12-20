@@ -7,13 +7,14 @@ pub mod adapters;
 pub mod cli;
 pub mod dictionary;
 pub mod dictverify;
+pub mod esm;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
 pub mod types;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
@@ -308,6 +309,20 @@ impl Layout {
     }
 }
 
+/// J105-MA1: the refusal of a `.cjs` module source (a C01 sentence: CommonJS, job MS).
+const CJS_FILE: &str = "global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)";
+
+/// J105-MA1 (Finding 0): how a module source is parsed: a `.js` or `.mjs` file as a JavaScript
+/// module (so TypeScript-only syntax in it is a syntax error, as Node gives), anything else as
+/// TypeScript.
+pub fn source_type(display_path: &str) -> SourceType {
+    if display_path.ends_with(".js") || display_path.ends_with(".mjs") {
+        SourceType::mjs()
+    } else {
+        SourceType::ts()
+    }
+}
+
 /// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
 /// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
 /// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
@@ -340,9 +355,20 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
     } else {
         display_path.strip_prefix(&format!("{root}/"))
     };
-    let Some(below) = below.and_then(|b| b.strip_suffix(".ts")) else {
+    // J105-MA1 (Finding 0): a JavaScript module (`.js`, `.mjs`) is a module source as a `.ts`
+    // one is. A `.cjs` file is CommonJS, which the subset does not compile yet (job MS).
+    if below.is_some_and(|b| b.ends_with(".cjs")) {
         return Err(format!(
-            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file below the package root {root}"
+            "{display_path}:1:1: unsupported {CJS_FILE}: {display_path}"
+        ));
+    }
+    let Some(below) = below.and_then(|b| {
+        b.strip_suffix(".ts")
+            .or_else(|| b.strip_suffix(".mjs"))
+            .or_else(|| b.strip_suffix(".js"))
+    }) else {
+        return Err(format!(
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js or .mjs file below the package root {root}"
         ));
     };
     let mut dotted = Vec::new();
@@ -655,12 +681,13 @@ pub fn compile_modules(
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut errors = Vec::new();
     let mut programs = Vec::new();
+    let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
         // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
         // compile-time syntax error.
         // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
         // that one deeply nested literal does not switch the check off for the others.
-        let parsed = Parser::new(allocator, source, SourceType::ts())
+        let parsed = Parser::new(allocator, source, source_type(display_path))
             .with_options(ParseOptions {
                 parse_regular_expression: false,
                 ..ParseOptions::default()
@@ -688,6 +715,7 @@ pub fn compile_modules(
         }
         found.sort_by_key(|(offset, _)| *offset);
         if parsed.fatal_error || !found.is_empty() {
+            programs.push(parsed.program);
             let before = errors.len();
             for (offset, message) in &found {
                 let (line, col) = line_col(source, *offset);
@@ -700,8 +728,38 @@ pub fn compile_modules(
                     "{display_path}:1:1: syntax error: the parser gave up"
                 ));
             }
+            continue;
         }
-        programs.push(parsed.program);
+        // J105-MA1 (C02): the ESM forms compiled by a same-length rewrite (`esm.rs`), parsed
+        // again; the source itself stays what diagnostics and function texts are read from.
+        let desugar = esm::desugar(
+            display_path,
+            source,
+            &parsed.program,
+            &parsed.tokens,
+            &options.packages,
+            &|m| sources.iter().any(|(p, _)| *p == m),
+        );
+        let program = match &desugar.text {
+            Some(text) => {
+                let text = allocator.alloc_str(text);
+                let again = Parser::new(allocator, text, source_type(display_path))
+                    .with_options(ParseOptions {
+                        parse_regular_expression: false,
+                        ..ParseOptions::default()
+                    })
+                    .parse();
+                if again.fatal_error || !again.diagnostics.is_empty() {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported ESM form the compiler could not rewrite: {display_path}"
+                    ));
+                }
+                again.program
+            }
+            None => parsed.program,
+        };
+        desugared.insert(display_path.to_string(), desugar);
+        programs.push(program);
     }
     // J103-CX (review F2): an adapter row's `promise` is held to its TypeScript export.
     check_promise_rows(&options.host, &mut errors);
@@ -810,7 +868,37 @@ pub fn compile_modules(
             },
         };
         stems.push(stem.clone());
-        let (names, methods, private) = lower::scan_module(program);
+        // J105-MA1 (C02): the `const` `export default <expression>` makes is `_jsd_<module>`.
+        if let Some(d) = desugared.get_mut(*display_path)
+            && d.default_is_fresh()
+        {
+            let at = if stem.is_empty() {
+                "init".to_string()
+            } else {
+                stem.replace('.', "_")
+            };
+            d.default_py = Some(format!("_jsd_{at}"));
+        }
+        let rewritten = desugared.get(*display_path).cloned().unwrap_or_default();
+        let default_name = rewritten
+            .default_name
+            .clone()
+            .or_else(|| lower::default_export_name(program));
+        let (mut names, methods, private) = lower::scan_module(
+            program,
+            default_name.as_deref(),
+            rewritten.default_name.is_some(),
+            rewritten.default_py.as_deref(),
+        );
+        // J105-MA1 (C02): `export * as ns` exports the namespace object `ns`.
+        for ns in desugared
+            .get(*display_path)
+            .map(|d| &d.ns_exported)
+            .into_iter()
+            .flatten()
+        {
+            names.insert(ns.clone(), (pyfmt::py_name(ns, true, false), false));
+        }
         // J103-UM5: the exported functions kept async, each under its private Python name.
         let kept_exports: HashMap<String, String> = async_rows
             .get(*display_path)
@@ -831,8 +919,7 @@ pub fn compile_modules(
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
         // ADLC B3 (#27): `export default <name>` exports `default` when `name` is declared here.
-        let default_of =
-            lower::default_export_name(program).filter(|_| names.contains_key("default"));
+        let default_of = default_name.filter(|_| names.contains_key("default"));
         ctx.modules.insert(
             display_path.to_string(),
             lower::ModuleExports {
@@ -842,6 +929,7 @@ pub fn compile_modules(
                 re_exports: Default::default(),
                 re_names: Default::default(),
                 names,
+                lets: lower::module_lets(program),
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
                 rets: HashMap::new(),
@@ -851,6 +939,7 @@ pub fn compile_modules(
                 class_keys: Default::default(),
                 fn_decls: HashMap::new(),
                 default_of,
+                aliases: lower::export_aliases(program),
             },
         );
     }
@@ -1085,6 +1174,7 @@ pub fn compile_modules(
             let mut module_ctx = lower::ModuleCtx {
                 path: display_path.to_string(),
                 cyclic_imports,
+                esm: desugared.get(*display_path).cloned().unwrap_or_default(),
                 ..ctx.clone()
             };
             // ADLC B3 (#27): imports start from this module's package in the package layout.
@@ -1147,6 +1237,30 @@ pub fn compile_modules(
         }
         for (path, m) in ctx.modules.iter_mut() {
             m.rets = proved.remove(path).unwrap_or_default();
+        }
+    }
+
+    // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
+    // import copies it once, which is its live value only when its module assigns it nowhere
+    // after its declaration. Every assignment to it is a module function's `global` write
+    // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
+    // `let` its module writes is refused here, where it stands.
+    let let_writes: HashMap<String, BTreeSet<String>> = sources
+        .iter()
+        .zip(&settled)
+        .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
+        .collect();
+    for (lowerer, _, _) in settled.iter_mut() {
+        let imports = std::mem::take(&mut lowerer.let_imports);
+        for (origin, name, span) in imports {
+            if let_writes.get(&origin).is_some_and(|w| w.contains(&name)) {
+                lowerer.refusals.push(lower::Refusal {
+                    span,
+                    construct: format!(
+                        "module-level let {name} imported from {origin}, which that module assigns (an import would copy the live binding once)"
+                    ),
+                });
+            }
         }
     }
 

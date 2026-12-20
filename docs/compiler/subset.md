@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, namespace and side-effect imports, `export default` of anything but a declared name | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS (`.cjs`, `require`, `module.exports`; job MS) | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -136,12 +136,19 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 |---|---|---|
 | `function f(...) {...}` | `def _f(...):` | non-exported names get a leading `_` |
 | `export function f(...)` | `def f(...):`, listed in `__all__` | export set = `__all__` (sorted) |
-| `export { a, b }` (J86) | `a`, `b` added to `__all__` | a module-level or imported name, exported as itself (renaming refused) |
+| `export { a, b }` (J86) | `a`, `b` added to `__all__` | a module-level or imported name, exported as itself |
+| `export { a as b }`, `export { a as default }` (J105-MA1, C02) | `a`'s binding exported under `b` (a module importing `b` imports `a`'s Python name, `as` its own) | Node answer: the value of `a` (fixture `modules_esm/renamed`) |
+| `export { x }` of an imported `x` (J105-MA1, C02: an indirect export) | the module binds the Python name `x`'s module exports it under; a module importing `x` from here imports that name | Node answer: the same function or value as `x`'s module (fixture `modules_esm/reexport_import`) |
+| `import { b as c } from './m.js'` | `from .m import <b's Python name> as c` | Node answer: `b`'s value (fixture `modules_esm/renamed`) |
+| `export default function f` / `export default class C` (J105-MA1, C02) | the declaration, `f` / `C` spelled as an exported name, exported as `default` | Node answer: a default import calls / constructs it (fixture `modules_esm/default_forms`); an anonymous function or class stays refused |
+| `export default <expression>` (J105-MA1, C02; also `export default x` of a `let`, `var` or import) | `_jsd_<module> = <expression>`, evaluated once where the statement stands, exported as `default` | Node answer: the value the expression had then (fixture `modules_esm/default_forms`) |
+| `import * as ns from './m.js'` (J105-MA1, C02), `m` compiled in the same call | `ns.x` is `m`'s `x`, imported as `from .m import x as _jsn_ns__x` (every fact of `x` kept: a call, `new`, a constant); `ns` read as a value is `_JsModuleNs({...})`, every value name `m` exports in code-unit order, built where the import stands | Node answer: the member's value; for the object, its keys in code-unit order, `JSON.stringify`, `in`, `typeof`, and Node's TypeError for a write or `delete` (fixture `modules_esm/namespace`). A member `m` does not export (Node: `undefined`) and a namespace of a module in an import cycle read as a value are refused |
+| `export * as ns from './m.js'` (J105-MA1, C02) | `import * as ns` of `m` and `ns` exported | Node answer: the namespace object (fixture `modules_esm/export_star_as`) |
 | `import { a } from './m.js'` (J86) | `from .m import a` when `m.ts` is compiled in the same run; `from ._crabpot_adapters import a` when `adapters.rs` declares it; else refused, naming the import | Modules below |
 | `class C { ... }` / `class E extends Error {}` (J86) | `class C(_JsObject)` / `class E(_JsError)` | Classes below |
 | `const f = (...) => ...` (module level) | `def _f(...):` (`return <expr>` for an expression body) | same as a function |
 | `const X = <expr>` (module level) | `X = <expr>` | evaluated once, in source order |
-| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts; a closure may read it but not assign it, it needs an initializer, and another compiled module may not import it (`from .m import X` would copy the binding once: refused as a name the module does not export) |
+| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts; a closure may read it but not assign it, and it needs an initializer. J105-MA3: another compiled module may import or re-export it (`from .m import X`, a copy of the binding) when its module assigns it nowhere after its declaration, the copy then being the live value (fixture `ma3/t38`); an import or re-export of one that a function of its module assigns is refused after the compile, as C03 module state (`module-level let X imported from m, which that module assigns`) |
 | `interface`, `type` alias, `import type`, `export type` | erased | type-only |
 
 ### Statements (inside a function)
@@ -154,7 +161,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `const { a = d, b: c = d } = e` (ADLC B3, #27) | `a = _js_get(e, "a")` / `if a is _JS_UNDEFINED: a = d` | the default evaluated, property by property in order, only when the property reads `undefined` (not `null`); a default that names its own binding (`{ a = a }`, a ReferenceError in JS), a default in an array pattern and a nested pattern stay refused |
 | `const f = (...) => ...` inside a function (J86) | a nested `def f(..., *_js_extra)`, with `nonlocal` for every enclosing local it assigns | the closure shares the enclosing bindings, as the arrow does; extra arguments are evaluated then ignored; inside a loop it follows R2.9 (JS binds per iteration) |
 | `x = e` (statement) | `x = e` | `x` must be a local (a module-level binding is a const or an import) |
-| a name declared in two blocks of one function (`if (c) { const v = 1; ... } else { let v = 2; v++; }`, `for (const i of xs)` then `for (let i = 0; ...)`, a block `const v` then the function's own `let v`; J105-CP1) | one Python local | a write is checked against the declaration it reaches in JS (the innermost block that holds it): only a write to a `const` is refused, its `let` twin is assigned as usual; the right side of `&&` / `\|\|` / `??` (a thunk its helper calls at once) reads the binding as a plain read does; a closure over a block's `const`, made after its declaration in its block, binds it as a keyword-only default (`v=v`), its own copy, which is what the `const` holds whenever JS calls it. A closure over such a `let`, one that assigns the name, one made before the `const`'s declaration ends and one over a `const` declared directly in a `switch` case stay refused (`closure over a block-scoped binding whose name is declared again in this function`) |
+| a name declared in two blocks of one function (`if (c) { const v = 1; ... } else { let v = 2; v++; }`, `for (const i of xs)` then `for (let i = 0; ...)`, a block `const v` then the function's own `let v`; J105-CP1) | one Python local | a write is checked against the declaration it reaches in JS (the innermost block that holds it): only a write to a `const` is refused, its `let` twin is assigned as usual; the right side of `&&` / `\|\|` / `??` (a thunk its helper calls at once) reads the binding as a plain read does; a closure over a block's `const`, made after its declaration in its block, binds it as a keyword-only default (`v=v`), its own copy, which is what the `const` holds whenever JS calls it. J105-MA2: when the name is also declared `let` and a closure one shared local cannot answer reads it (a later type-fact round, `Assume::twins`), each `{ ... }` block declaration of it outside the function's loops is its own Python local (`_jsb<n>_<name>`); other twins keep the shared local and their output. So a closure over a block `let`, over the function's own `let` beside a block `const`, or one that assigns its block's binding reads its own binding. A closure made before the declaration it reads ends, and one over a `const` or `let` declared directly in a `switch` case (or a `for` head) that shares the local, stay refused (`closure over a block-scoped binding whose name is declared again in this function`). J105-MAX: the first holds whatever the other declaration is (a block twin with its own local, a loop body's, a `for` head's), since the closure may run in the TDZ, where Node throws and Python would read the loop twin's value |
 | `a = b = e` (J86) | `a = b = e` | one value, every target bound to it |
 | `x += e`, `x -= e`, `x *= e` (J86; `x` a local or `this.x`) | `x = <x + e>` as the binary operator lowers | `x` read before `e` is evaluated |
 | `o.k += e`, `o[k] -= e` (J88-2; `o` a local, `k` a local or a literal) | `_js_put(o, "k", <_js_get(o, "k") + e>)` | the property read before `e` is evaluated, then written back; anything else as the object (`o.a.k += 1`) is refused, since it would be evaluated twice |
@@ -181,6 +188,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `for (const x of xs)` | `for x in xs:` | iterates a list, a `Map` (as `[key, value]` pairs), a `Set`, a string |
 | `for (const [i, x] of xs.entries())` | `for i, x in _js_m_entries(xs):` | pairs are exact, so a plain unpack |
 | `for (const [a, b] of xs)` (other iterables) | `for _js_itemN in xs:` + `a = _js_get(_js_itemN, 0)` ... | a short element reads `undefined`, not an unpack error; J89-4a: a hole (`[, b]`) binds nothing |
+| `for (const { a, b: c = d, ...r } of xs)` (J105-MA2) | `for _js_itemN in xs:` + the object pattern a parameter's is (`a = _js_get(_js_itemN, "a")` ...) | an item that is `undefined` / `null` throws V8's TypeError (`Cannot destructure property 'a' of '.for' as it is undefined.`; after a default on the first property, a property read's); defaults only for `undefined`; nested patterns stay refused |
 | `function* g(...) { ... yield v; ... }` (module level, J89-4a) | a Python generator function: `yield v` as a statement, `return;` as `return`; a body with no `yield` ends `yield` (still a generator) | lazy, as a JS generator: the body runs as the consumer pulls. Its call is allowed only as a for-of's iterable or an array spread's argument (in its own module and in any module of the call that imports it), so the object is never held: a JS `break` closes the generator, a Python `break` leaves it open, and no compiled code can iterate it again. A `yield` inside a `try` (JS closes at the `break`, Python at collection, with a GeneratorExit at the `yield`), a `yield` whose value is read, `yield*`, `return v`, a generator method or arrow, and a typed body are refused |
 | `break` / `continue` (unlabelled) | `break` / `continue` | |
 | `return e` / `return` | `return e` / `return _JS_UNDEFINED` | a bare return yields `undefined`; J86: a body that can run off its end gets a final `return _JS_UNDEFINED` (Python would return `None`, which is `null`) |
@@ -630,13 +638,20 @@ seeded inputs, malformed ones included.
 | `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
-decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `abstract`, `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
+decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
 class declared above extending one), in a class that extends `Error` a constructor whose first
 statement is not `super(...)`, a second or nested `super(...)`, `this` in `super`'s arguments and a
 `return` of a value (J103-U4: a constructor that opens with `super(...)` is accepted; any `super`
-elsewhere and any `new.target` but `new.target.name` in a constructor stay refused), a member whose name is a Python keyword or starts with `_` (the
-runtime's own attributes do), and on an Error subclass a member named `args`, `with_traceback` or
+elsewhere and any `new.target` but `new.target.name` in a constructor stay refused), a member whose name is a Python keyword, starts with `_js` in any case (the
+runtime's own attributes do) or with `__` (Python mangles `self.__x` in a class body), and on an Error subclass a member named `args`, `with_traceback` or
 `add_note` (Python's exceptions carry those).
+
+J105-MA3: an `abstract` class compiles as an ordinary class (TypeScript alone forbids `new` of
+it); its abstract methods and properties are type-only and emit nothing (fixture
+`ma3/t34_abstract_class`). A member named `_x` (any other `_` prefix) is its own Python attribute:
+the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance attribute to JS
+reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
+`ma3/t36_underscore_members`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
@@ -705,6 +720,24 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `export interface`, or named by a local `export { T }`), imported without `type`
   (`import { CompareFn } from './types'`), is erased as `import type` is; used as a value it is an
   unknown global, refused. A type the module declares but does not export is refused as before.
+- J105-MA1 (research Finding 0): in the package layout (`--package-root`, `--package`) a `.js` or `.mjs`
+  file is a module source as a `.ts` one is, parsed as a JavaScript module (TypeScript-only syntax in
+  it is a syntax error, as in Node). A specifier that names a compiled JavaScript module as written
+  (`./x.js`, `./x.mjs`) is that module, as Node resolves it; otherwise `./x.js` keeps the TypeScript
+  convention (`x.ts`). A bare package name with no `index.ts` is its `index.js` (Node's default
+  `main`). An untyped JavaScript binding has no type facts (as `any`). A `.cjs` file is refused with
+  `global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)`
+  (class C01, job MS), as are `require` and `module.exports` in a `.js` file.
+- J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
+  `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
+  the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source
+  texts still read the source itself. J105-MAX: a namespace whose name any binding of the module
+  also binds (a parameter of a function, arrow, method or constructor, a catch parameter, a `for`
+  head, a destructured name, a declaration; found by a walk of the module's syntax tree) is not
+  rewritten: `ns.x` reads the namespace object, so a parameter that shadows `ns` is read as the
+  parameter (fixtures `modules_esm/ns_shadow_*`). A namespace import is a module-level name, so a
+  block, loop or destructured local of its name is refused as a `local binding that shadows a
+  module-level name`, as for a named import.
 - J90-2: two (or more) modules of one run may import each other (an import cycle: `hotindex.ts`
   and `memory/store.ts`). An import whose module imports this one back, directly or not (value
   imports only), is written at the END of the Python module (`from .m import a  # noqa: E402`), on
@@ -777,8 +810,13 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   support or a generated body calls (`len` -> `len_`, `type` -> `type_`): since J87 a function
   body itself spells `type(x) is str` in its guarded entry, so a parameter named `type` made the
   guard call the string.
-- Two different source names that fold to one Python name are refused (`name collision`).
-- Identifiers starting `_js`, `_Js` or `_JS` are reserved for the runtime support and refused.
+- Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
+  spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
+  locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name
+  no export names (`function v4` and `function _v4`), get a spelling of their own,
+  `_jsa<n>_<name>` (`n` counts them in claim order; fixture `ma3/t37`). Two exported names that
+  fold stay refused (`name collision`): another module imports each by its spelling.
+- Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
 
 ## Output
 
@@ -1624,8 +1662,9 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.23, re-exports (ADLC B3, #27; `b3_reexport_default`).** `export { a }`, `export { a as b }`, `export { default as X }`, `export { default }`, `export { x as default }` from a compiled module of the call re-export
   the target's binding; `import { X } from './index'` and `import D from './index'` resolve through it (chains and cycles included); a re-exported class keeps its identity (`instanceof`,
   `new`, static calls, `extends`). An explicit re-export beats `export *`; `export *` skips `default`; a name two `export *` provide from different bindings is exported by neither.
-  Still refused: a re-export of a name the target does not export (a `let` binding included), an exported name the module already exports, two re-exports lowering to one Python name,
-  `export * as ns`, an import attribute, a source that is no compiled module. No run-time refusal.
+  Still refused: a re-export of a name the target does not export, a re-export of a module-level `let` that its module assigns (J105-MA3: one its module never assigns
+  after its declaration is re-exported, see the `let` row above), an exported name the module already exports, two re-exports lowering to one Python name, an import attribute,
+  a source that is no compiled module. `export * as ns` compiles since J105-MA1 (see the `export * as ns` row above). No run-time refusal.
 - **R2.24, a method whose comments name `this` / `super` / `arguments` / `new.target` (ADLC B3, #27; `b3_method_comment`).** The R2.7 check ignores comments, so such a comment does not refuse the method. It still reads
   string and template text, so a method whose string literal spells one of those words stays refused (conservative).
 
@@ -1950,7 +1989,8 @@ the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
 `from .m import a as b`, `b` in Python spelling, a class keeping its own), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
-shadows a module-level name, and any global identifier other than `undefined`, `Infinity`,
+shadows a module-level name (J105-MAX: a namespace import's name included), a block declaration of `x` lowered outside its block (J105-MA2: a fail-safe that no
+compiled program is known to reach; a block twin with its own Python local is lowered only with that local in force, so two bindings never share one local), and any global identifier other than `undefined`, `Infinity`,
 `NaN` and the builtins in the tables above.
 
 **A method read as a value (J86-R finding 3).** A member whose target is callable may only be
@@ -2034,6 +2074,25 @@ Error; a method on a receiver of the wrong type (`crabpot: .<method>() on <type>
 subset`); a computed key that names a method of the receiver's JS type (`xs[k]` with `k` equal
 to `'push'`, a class method on an instance: `crabpot: reading the method '<k>' as a value is outside
 the subset`).
+
+### C14 lines given a class (J105-MA3)
+
+Every refusal the generality research left in C14 "other" either compiles now (J105-MA1..MA3: an
+ambient `declare const`, an `abstract` class, an integer-like key in an object literal, a member
+named `_x`, names whose Python spellings fold, an exported `let` its module never assigns) or is
+refused under a named class, with its reason. `scripts/corpus/classify.py` (`NAMED`, the gate's
+default rules) holds the same classes and reasons; after job MA no line is C14, and the gate fails
+on any C14 line.
+
+| Refusal | Class | Reason |
+|---|---|---|
+| `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile |
+| `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class; the prototype model is after 0.2.0 |
+| `class: class extends <expr> {}` | C06b | a class expression that extends an expression: `extends <expr>` is the prototype model, after 0.2.0 |
+| `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5): kept refused |
+| `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF) |
+| `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
+| `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS) |
 
 ## Supported behaviour that was once a limit (history)
 

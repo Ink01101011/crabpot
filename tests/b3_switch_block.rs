@@ -57,13 +57,15 @@ fn a_declaration_without_braces_that_another_clause_names_is_refused() {
     );
 }
 
+const CASE_LOOP: &str = include_str!("fixtures/b3/t15l_case_blocks_loop.ts");
+const CASE_LOOP_NODE: &str = include_str!("fixtures/b3/t15l_case_blocks_loop.node.txt");
+
+/// J105-MA2 (CPR F1): it was refused while the loop's declarations were folded by name (the
+/// second `const l` ended after the first closure); each closure now reads its own declaration.
 #[test]
-fn a_closure_over_a_name_two_case_blocks_declare_stays_refused_in_a_loop() {
-    stays_refused(
-        "loopclos",
-        "const fs: Array<() => string> = [];\nfor (const x of [1, 2]) { switch (x) { case 1: { const l = 'a'; fs.push(() => l); break; } default: { const l = 'b'; fs.push(() => l); } } }",
-        "function defined inside a loop",
-    );
+fn a_closure_over_a_name_two_case_blocks_declare_answers_in_a_loop() {
+    let got = b3_support::run("t15l", &[("src/t15l.ts", CASE_LOOP)], "t15l");
+    assert_eq!(got, CASE_LOOP_NODE);
 }
 
 #[test]
@@ -84,17 +86,16 @@ fn captured(name: &str, body: &str) {
     b3_support::refused(&[(&format!("src/{name}.ts"), &src)], REDECLARED);
 }
 
+const AGAIN: &str = include_str!("fixtures/b3/t15r_block_binding_again.ts");
+const AGAIN_NODE: &str = include_str!("fixtures/b3/t15r_block_binding_again.node.txt");
+
+/// J105-MA2: a closure over a case block's, an `if` block's or a bare block's `let` whose name the
+/// function declares again later was refused (Python's one function-wide `y` would read "later");
+/// each block declaration is now its own Python local, so the closure keeps its own block's `y`.
 #[test]
-fn a_closure_over_a_case_block_binding_declared_again_later_is_refused() {
-    // Node: "a" (the closure keeps its own block's `y`); Python's one function-wide `y` is "later".
-    captured(
-        "c1",
-        "  switch (o.length) { case 0: { let y = 'a'; f = () => y; break; } case 1: { o.push('t'); break; } }\n  let y = 'later';\n  o.push(y);",
-    );
-    captured(
-        "c5",
-        "  switch (o.length) { case 0: { let y = 'a'; f = () => y; break; } case 1: { o.push('t'); break; } }\n  for (let y = 0; y < 1; y++) { o.push('loop' + y); }",
-    );
+fn a_closure_over_a_block_binding_declared_again_later_answers_as_node() {
+    let got = b3_support::run("t15r", &[("src/t15r.ts", AGAIN)], "t15r");
+    assert_eq!(got, AGAIN_NODE);
 }
 
 #[test]
@@ -102,18 +103,6 @@ fn a_closure_over_a_brace_less_case_binding_declared_again_later_is_refused() {
     captured(
         "g3",
         "  switch (o.length) { case 0: let y = 'a'; f = () => y; break; case 1: o.push('t'); break; }\n  const y = 'later';\n  o.push(y);",
-    );
-}
-
-#[test]
-fn a_closure_over_a_plain_block_binding_declared_again_later_is_refused() {
-    captured(
-        "d1",
-        "  if (o.length === 0) { let y = 'a'; f = () => y; }\n  let y = 'later';\n  o.push(y);",
-    );
-    captured(
-        "d2",
-        "  { let y = 'a'; f = () => y; }\n  let y = 'later';\n  o.push(y);",
     );
 }
 

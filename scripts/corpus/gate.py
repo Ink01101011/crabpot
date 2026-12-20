@@ -14,7 +14,9 @@ The gate FAILS (exit 1) when, against the baseline:
   - a package or member that compiled stops compiling, or a member's import or classification check goes red;
   - a differential case that matched stops matching, or ANY silent mismatch exists (always, baseline or not);
   - the eval row differs from Node once it matched;
-  - C14 "other" lines rise (after job MA the baseline holds 0, so any C14 line fails);
+  - C14 "other" lines rise: after job MA (J105-MA3) the baseline holds 0, so any C14 line fails, and `--unmasked`
+    never excuses one (J105-MA1's temporary exception is gone): a refusal the research rules leave in C14 needs a
+    named class in classify.py's NAMED, or the compiler must stop making it;
   - the refusal lines of ANY package (as-is or rename device), or their total, rise: allowed only with
     `--update --unmasked "<reason>"`, which records the reason in the baseline (`--unmasked` alone is rejected, exit 2);
   - the C14 lines of any package rise; a package or case file of the baseline is missing; a case file loses cases or matches;
@@ -382,6 +384,9 @@ def compare(base, now, unmasked):
             continue
         if n["c14"] > b["c14"]:
             bad.append(f"C14 'other' lines rose ({mode}): {b['c14']} -> {n['c14']}")
+        # J105-MA3: G3 is 0 after job MA, whatever the baseline says.
+        if n["c14"]:
+            bad.append(f"C14 'other' lines ({mode}): {n['c14']}; G3 is 0 after job MA (name the class in classify.py's NAMED)")
         if n["refusal_lines"] > b["refusal_lines"]:
             if unmasked:
                 good.append(f"refusal lines ({mode}) rose {b['refusal_lines']} -> {n['refusal_lines']}: unmasked, \"{unmasked}\"")
@@ -421,6 +426,8 @@ def compare(base, now, unmasked):
             good.append(f"G7 refusal lines fell {b7['refusal_lines']} -> {g7['refusal_lines']}")
         if g7["c14"] > b7["c14"]:
             bad.append(f"G7: C14 lines rose {b7['c14']} -> {g7['c14']}")
+        elif g7["c14"]:
+            bad.append(f"G7: C14 lines {g7['c14']}; G3 is 0 after job MA")
         if g7.get("imports") and g7["imports"]["failed"]:
             bad.append(f"G7: {g7['imports']['failed']} module(s) fail to import")
         for part in ("b3", "r16"):

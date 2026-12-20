@@ -60,15 +60,14 @@ fn a_write_to_the_const_twin_stays_refused() {
     }
 }
 
-/// What a keyword default cannot bind stays refused: a closure over a block `let`, one that
-/// assigns the binding, one made before the `const`'s declaration ends, and one over a `const`
-/// declared directly in a `switch` case (a jump may enter the case past it).
+/// What a keyword default cannot bind stays refused: a closure made before the `const`'s
+/// declaration ends (it might run in the TDZ), and one over a `const` declared directly in a
+/// `switch` case (a jump may enter the case past it). J105-MA2: a closure over a block `let`,
+/// one that assigns the binding and one over the function's own `let` beside a block `const`
+/// now read the block declaration's own Python local (`tests/scopes_ma2.rs`, t30).
 #[test]
 fn closures_a_default_cannot_bind_stay_refused() {
     let cases = [
-        "if (n > 0) { let y = 1; fs.push(() => y); }\n  let y = 2; y += 1;",
-        "if (n > 0) { const z = 1; fs.push(() => z); }\n  let z = 2; fs.push(() => z);",
-        "if (n > 0) { let y = 1; const f = (): void => { y = 2; }; f(); }\n  { const y = 0; fs.push(() => y); }",
         "if (n > 0) { const g = (): number => x; const x = 1; fs.push(g); }\n  let x = 2; x++;",
         "switch (n) { case 0: const x = 1; fs.push(() => x); break; default: }\n  { let x = 3; x++; }",
     ];
