@@ -148,8 +148,8 @@ rise in the refusal lines of a package (new code became visible) is allowed only
 records the reason in the baseline's `unmasked` list; `--unmasked` without `--update` is rejected (exit 2). `--update` rewrites the baseline
 and the table from a full run and refuses a measurement that would lower anything else; the baseline diff is reviewed in the PR.
 `--members auto` (the default, `npm run check`) skips a member whose clone is missing with a warning; `--members require` (the
-CI job) fails instead. Known red items that are not rows (the 13 DR tests on Python 3.12.13, owned by job PY; the hand-written
-bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
+CI job) fails instead. Known red items that are not rows (the hand-written bantamkit modules that read `.pattern`) are listed under
+`known` in the baseline.
 
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
 insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).

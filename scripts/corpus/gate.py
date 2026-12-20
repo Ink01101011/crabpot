@@ -56,13 +56,6 @@ TARGETS = {
     "G7b": "B3 61/61, R16 72/72, methodologies all match",
 }
 KNOWN = {
-    "cargo_test_python_3_12_13": {
-        "owner": "job PY", "count": 13,
-        "tests": ["answers_as_node", "fold_modifiers", "fold_nonu", "fold_u", "full_range", "fuzz_agrees_with_node",
-                  "memo_never_changes_answers", "not_yet_refuses", "ops_as_node_engine", "ops_as_node_planned",
-                  "research_rows", "tier_agreement_answers_as_node", "unicode_version_guard"],
-        "note": "13 DR tests fail on Python 3.12.13 at base c99a814 and pass on 3.15.2 (J105-CG1 report); the gate Python stays 3.12.13 (RULINGS-P1 item 3). Not a gate row.",
-    },
     "bantamkit_host_side": {
         "owner": "bantamkit job PB",
         "items": ["bantamkit/memory/store.py:83 reads `_NOT_ONE_LINE.pattern`", "bantamkit/touch/refs.py:34-35 read `REF_RE.pattern` and `URL_RE.pattern`"],
