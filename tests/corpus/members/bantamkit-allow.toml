@@ -12,6 +12,12 @@
 # a file with a `relocate` context, because the same normalised line is a leftover of the other side (moved) or a line of the
 # other side's file (a typed twin copies a body). Every other changed line is UNEXPLAINED and fails the gate with file:line.
 #
+# Order (J105-CH1, J105-CHX). A moved line must sit between the same aligned lines on both sides, and every `def` block of the
+# output (typed twin, generic dispatcher, hoisted `_js_fnN`, ordinary function) is aligned with the reference block of the same
+# name, monotone and without relocate, so two exchanged statements inside any body fail with file:line. The one place with no
+# reference to align against is a function the compiler adds (a new typed twin or helper): its lines are counted as
+# `order_unchecked_lines` in the baseline and may not grow.
+#
 # `files` is the most changed files that may carry the class (measured at the pin, counting the files where a rule of the class
 # explained a changed line). A class used by more files than that fails: a new kind of change cannot hide under an old class;
 # raise the count in the PR that causes it and say why in `reason`. A class is added by name, with its count, in that PR.
@@ -25,7 +31,11 @@
 #   regex-method const, method      `x.<method>` (a trim) and `_js_re_replace(x, <const>, "")` become one form.
 #   twin-names                      `_f__typed` and `f` become `f` (a typed twin is named like its base, with or without `_`).
 #   pair        removed, added      one exact raw line on each side that no general rule reaches (one use each; run first).
-#   line        pattern, side       a pure addition or deletion (`side` = added, removed or either), explained as it stands.
+#   line        pattern, side       a pure addition or deletion (`side` = added, removed or either), explained as it stands:
+#                                   never when the same normalised line is also a leftover of the other side (a move).
+#                                   Optional, for an added line: `next` = a regex for the line that must follow it, `{1}` being
+#                                   the first group of `pattern` (an emitted guard sits right before the write it guards);
+#                                   `ascending` = the first group, an integer, grows along the file (numbered definitions).
 #   relocate    pattern, indent     the file may move or copy lines (context: a changed line matches `pattern`); with
 #                                   indent = false the match ignores leading indentation (block-scoped closures).
 pin = "7a760ea689482f8617cdd3a682abbf2ce8a418be"
@@ -71,7 +81,8 @@ pattern = '^_JS_RE_\d+: _Final = '
 class = "regex-engine"
 kind = "line"
 side = "added"
-pattern = '^_JS_REP_\d+: _Final = _js_regexp_program_literal\('
+pattern = '^_JS_REP_(\d+): _Final = _js_regexp_program_literal\('
+ascending = true
 
 [[rule]]
 class = "regex-engine"
@@ -88,7 +99,8 @@ repl = '§RE\1'
 class = "b3-lowering"
 kind = "line"
 side = "added"
-pattern = '^\s*_JS_FROZEN and _js_frozen_write\('
+pattern = '^\s*_JS_FROZEN and _js_frozen_write\(([^,]+),'
+next = '^\s*(?:del\s+)?{1}\b'
 
 [[rule]]
 class = "b3-lowering"
