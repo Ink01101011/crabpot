@@ -470,6 +470,15 @@ impl Host {
                             a.name, row.id
                         ));
                     }
+                    // J105-DXX (DXR M1): a call of a bare global name never reaches a global
+                    // adapter (only `Obj.method` adapters win over a core row), so the core helper
+                    // would run where the host's proven adapter is meant: refused until it does.
+                    if !a.name.contains('.') {
+                        return Err(format!(
+                            "crabpot: dictionary: {file_text}: adapter {} (a global) overrides the core row {}, but this crabpot calls a bare global's core helper, not its adapter: not selected by this crabpot yet",
+                            a.name, row.id
+                        ));
+                    }
                 } else if overrides {
                     return Err(format!(
                         "{label}: override = true is for a global adapter that a core row also means"

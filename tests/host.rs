@@ -510,6 +510,21 @@ fn host_rows_agree_with_their_recordings() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// J105-DXX (DXR M1): a global function adapter with `override = true` over a core row of a bare
+/// global (`parseInt`) is refused at load: a bare global's call runs the core helper, never the
+/// adapter, so its proof would prove code that does not run (the fixture's adapter is wrong on
+/// purpose, +1000, and passed `dict verify` before).
+#[test]
+fn an_override_adapter_of_a_bare_global_is_refused_at_load() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_override_global");
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let err = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap_err();
+    assert_eq!(
+        err,
+        "crabpot: dictionary: crabpot.toml: adapter parseInt (a global) overrides the core row global.parseInt, but this crabpot calls a bare global's core helper, not its adapter: not selected by this crabpot yet"
+    );
+}
+
 /// Spec 5.4: `dict verify --config` against a live Node writes each passing row's stamp, which a
 /// compile then accepts. Skipped, loudly, where `node` is not Node v26.13.0 (the corpus gate runs it).
 #[test]

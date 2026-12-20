@@ -654,7 +654,11 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   runs (`dictionary::active`); without host rows it reads the core layer, as before. Rules 1 to 5 of
   4.3 hold with the texts of 4.3; two more texts: `row <id>: override = true needs its own proof`
   (an override of no core id, without a proof) and, for 4.1 point 2,
-  `adapter <name> (a global) means the core row <id> without override = true and a proof`.
+  `adapter <name> (a global) means the core row <id> without override = true and a proof`. J105-DXX
+  (DXR M1): such an adapter of a bare global (`parseInt`, no dot) is refused even with both, because
+  a bare global's call runs its core helper and never a global adapter (an `Obj.method` adapter does
+  win over the core row): `adapter <name> (a global) overrides the core row <id>, but this crabpot
+  calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
   id instead). The lowering still answers only unguarded rows (DX2 leftover 6), so a guarded host
