@@ -31,7 +31,7 @@ pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE
 /// The hash seeds Python runs under (spec 5.3 step 3).
 const SEEDS: [u32; 2] = [0, 4242];
 /// At most this many generated cases per row (spec 5.2).
-const MAX_GENERATED: usize = 64;
+const MAX_CASES: usize = 64;
 /// How many calls a property case makes (spec 5.3).
 const DEFAULT_REPEAT: usize = 100;
 /// At least this many hand-written cases per verified row (spec 5.3).
@@ -668,7 +668,7 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
     let mut out: Vec<Case> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut push = |label: String, expr: String, out: &mut Vec<Case>| {
-        if out.len() < MAX_GENERATED && !seen.contains(&expr) {
+        if out.len() < MAX_CASES && !seen.contains(&expr) {
             seen.push(expr.clone());
             out.push(Case {
                 id: label,
@@ -1777,7 +1777,7 @@ mod tests {
         let b = generate(row).unwrap();
         let ids = |v: &[Case]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&a), ids(&b));
-        assert!(!a.is_empty() && a.len() <= MAX_GENERATED);
+        assert!(!a.is_empty() && a.len() <= MAX_CASES);
         // an unguarded argument is `any`: the first two of each family, undefined, null
         let texts: Vec<String> = a
             .iter()
