@@ -1657,7 +1657,7 @@ A pattern and its flags go to one decider, `_js_regexp_program(source, flags)`, 
 import) and a dynamic pattern alike: it parses and validates the pattern as Node does, decides between the fast path
 and the engine, and compiles. The fast path is `re` over UTF-16 code units compiled with `re.ASCII`. The engine is
 a port of the ECMA-262 §22.2.2 backtracking semantics in pure-stdlib Python, run as a VM with an explicit backtrack
-stack (no recursion per subject character). `_js_regexp_path(r)` answers `"fast"` or `"engine"` for tests. The choice
+stack (no recursion per subject character). Tests tell the path by `r.program.fast` / `r.program.engine` (whichever is not `None`). The choice
 never changes an answer; the fast path is chosen only when one of these rows holds (spec DR6):
 
 > **FP-0 (B3 subset).** Flags ⊆ {`g`, `i`}. `i` only when `ascii_pattern(source)` holds. The runtime fast translator

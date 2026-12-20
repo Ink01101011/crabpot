@@ -102,6 +102,11 @@ The controller's ruling is **engine plus a proven fast path**.
 | a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | run-time refusal at the comparison | the fold data comes from Python's Unicode tables |
 | `$` substitutions or a function replacement in `replace`; `replaceAll` of a regex; `split` with a limit; `search` if the subset refuses it for literals | unchanged | unchanged | existing subset rules. Not widened here |
 | `lastIndex` written with a value that is not a number | n/a | run-time refusal at the write | ToLength of an object needs valueOf |
+| a non-sticky `u` pattern ending in `$` with a class that can match an astral character, no unbounded repeat, on a subject with a surrogate | n/a | run-time refusal `crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset` | V8 starts such a search too late; listed in `subset.md` (DR18) |
+| `\k<name>` of a duplicated name written inside one of the groups it names | n/a | run-time refusal `crabpot: a RegExp backreference to a name from inside one of its groups is outside the subset` | listed in `subset.md` (DR18) |
+| a pattern character beyond the code units that the matcher cannot take | n/a | run-time refusal `crabpot: a RegExp pattern character beyond the code units is outside the subset` | listed in `subset.md` (DR18) |
+| any other construct the matcher does not take | n/a | run-time refusal `crabpot: this RegExp syntax is outside the subset` | catch-all; listed in `subset.md` (DR18) |
+| lookarounds nested too deeply for the matcher | n/a | run-time refusal `crabpot: a RegExp with lookarounds nested this deeply is outside the subset` | recursion bound; listed in `subset.md` (DR18) |
 | *(DR19)* catastrophic backtracking without backreferences or lookaround | n/a (speed only) | answered, memoized (DR19) | Node is exponential there; crabpot is linear on the engine (a pattern on the fast path keeps Python `re`'s cost, DR6 routing). Answers unchanged. *Amended by DR-T17.* |
 | *(DR20)* a function or class turned into a string whose source text the sidecar does not identify (a nested function or lambda under mypyc, a qualname collision, a stale or missing sidecar, TypeScript syntax outside the strip corpus, a class with a static `toString`/`valueOf`) | n/a | run-time refusal `crabpot: String() of a function whose source text is not known is outside the subset` | the text cannot be told soundly. Everything else answers as Node (DR20) |
 | *(DR20, unchanged)* a method read as a value, `.bind`, a built-in function as a value | compile-time refusal (unchanged) | n/a | not in the subset. A bound function would print `function () { [native code] }` once `.bind` is added |
@@ -225,7 +230,7 @@ The engine implements ECMA-262 2025 §22.2.2 for every covered construct. These 
 8. Named groups: `groups` is an object with every group name in source order, and `undefined` for a group that did
    not participate. With duplicate names, the name takes the participating group's value.
 Proof: `tests/dr_engine.rs`, one test per point (`code_units`, `classes_and_anchors`, `repeat_matcher`,
-`backreferences`, `lookaround`, `modifiers`, `canonicalize`, `named_groups`), each over a pinned case file
+`backreferences`, `lookaround`, `modifiers`, `fold_nonu`, `fold_u`, `fold_modifiers`, `named_groups`; DR5.7 canonicalisation is the three `fold_*` tests), each over a pinned case file
 `tests/fixtures/dr/engine_*.json`. A case is `[pattern, flags, subject, lastIndex]`, and its expected value is
 Node's `exec` result serialised by `tests/fixtures/dr/pin.mjs`. Plus `tests/dr_fold_check.rs`: the full-range fold
 check (DR5.7) reads a pinned table from `tests/fixtures/dr/pin_fold.mjs`.
@@ -252,7 +257,7 @@ states its proof and a test that pins it.
   see a surrogate unit (non-`u`) where `u` sees an astral code point. No atom or word test matches either, so the
   answers agree. `u`'s stricter syntax is checked by the parser before translation. So `u` changes nothing but the
   syntax. X1–X4 all satisfy FP-U.
-- Introspection: `_js_regexp_path(r)` answers `"fast"` or `"engine"` for tests.
+- Introspection: tests read `r.program.fast` (not `None` on the fast path) and `r.program.engine` (not `None` on the engine). The runtime has no `_js_regexp_path` function.
 Proof: `tests/dr_fast_path.rs` (`fp_rows`) asserts the chosen path for a listed corpus (X1–X4 → fast, and each
 excluded condition → engine). DR10 proves the fast path and the engine agree.
 
