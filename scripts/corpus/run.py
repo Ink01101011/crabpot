@@ -190,8 +190,12 @@ def main(argv=None):
             summary = {r["name"]: {k: r[k] for k in ("slug", "files", "loc", "exit", "diag_lines")} for r in result["packages"]}
             (raw_dir / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         if not args.no_members and not args.package:
-            for path in sorted(MEMBERS.glob("*.toml")):
-                spec = stage_mod.load_member(path)
+            # member manifests only: `*-allow.toml` is a gate's allow-list (bantamkit-allow.toml), not a member
+            for path in sorted(p for p in MEMBERS.glob("*.toml") if not p.name.endswith("-allow.toml")):
+                try:
+                    spec = stage_mod.load_member(path)
+                except stage_mod.StageError as error:
+                    raise Setup(str(error)) from error
                 if not args.from_github and any(r["name"] not in clones for r in spec["repo"]):
                     result["skipped_members"].append(spec["name"])
                     print(f"{spec['name']:28} skipped (pass --repo for {', '.join(r['name'] for r in spec['repo'])})")

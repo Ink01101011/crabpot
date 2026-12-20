@@ -106,6 +106,27 @@ fn python_hash_seeds_take_effect_in_the_member_rows() {
     assert!(text(&out).contains("G7 seed selftest OK"), "{}", text(&out));
 }
 
+/// Red proof of J105-CGR M4: the documented `run.py` command (docs/corpus/README.md) runs to completion in its default mode. The
+/// members glob once matched `bantamkit-allow.toml` (an allow-list, not a manifest) and the run died with a traceback.
+#[test]
+fn run_py_default_mode_completes_and_skips_members_without_clones() {
+    let dir = scratch("run");
+    let out = Command::new(python())
+        .arg("-I")
+        .arg(root().join("scripts/corpus/run.py"))
+        .args(["--crabpot", env!("CARGO_BIN_EXE_crabpot"), "--work"])
+        .arg(dir.join("w"))
+        .current_dir(root())
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    let log = text(&out);
+    assert!(out.status.success(), "{log}");
+    assert!(!log.contains("Traceback"), "{log}");
+    assert!(log.contains("skipped (pass --repo for"), "{log}");
+    assert!(!log.contains("allow"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn compiler_rows_hold_the_baseline() {
     let dir = scratch("green");
