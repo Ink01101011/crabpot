@@ -11,7 +11,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
 use crate::dictionary::{self, Returns};
-use crate::pyfmt::{is_py_keyword, py_name, py_number, py_str, py_str_utf16};
+use crate::pyfmt::{is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16};
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
@@ -1850,7 +1850,7 @@ impl<'s> Lowerer<'s> {
     /// module (the owners are the module's), so its declaration and every reference agree.
     fn claim_local(&mut self, name: &str, span: Span) -> String {
         let py = self.local_py(name);
-        let py = match self.owners.get(&py) {
+        let py = match self.owners.get(&py_key(&py)) {
             Some(owner) if owner != name && !self.renames.iter().any(|(js, _)| js == name) => {
                 self.fresh_alias(name, &py)
             }
@@ -2736,15 +2736,25 @@ impl<'s> Lowerer<'s> {
 
     /// Record that `src` is spelled `py`, refusing a fold of two names. J105-MA2 (C09): a name
     /// with the reserved `_js` prefix is spelled `_jsv...` (`py_name`), so it is claimed as any.
+    ///
+    /// J105-NK1: `owners` is keyed by the name Python reads (`py_key`, NFKC), not the spelling:
+    /// `ﬁx` and `fix` are one Python variable.
     fn claim(&mut self, src: &str, py: &str, span: Span) {
-        match self.owners.get(py) {
+        let key = py_key(py);
+        match self.owners.get(&key) {
             Some(owner) if owner != src => {
-                let construct = format!("name collision ({owner} and {src} both lower to {py})");
+                let construct = if key == py && owner.is_ascii() && src.is_ascii() {
+                    format!("name collision ({owner} and {src} both lower to {py})")
+                } else {
+                    format!(
+                        "name collision under Python's NFKC ({owner} and {src} both lower to {key})"
+                    )
+                };
                 self.refuse(span, construct);
             }
             Some(_) => {}
             None => {
-                self.owners.insert(py.to_string(), src.to_string());
+                self.owners.insert(key, src.to_string());
             }
         }
     }
@@ -2999,7 +3009,10 @@ impl<'s> Lowerer<'s> {
         // reference reads it from `globals`. An exported one stays refused: another module
         // imports it by its spelling.
         if !(exported || default || self.listed.contains(name))
-            && self.owners.get(&py).is_some_and(|owner| owner != name)
+            && self
+                .owners
+                .get(&py_key(&py))
+                .is_some_and(|owner| owner != name)
         {
             py = self.fresh_alias(name, &py);
             self.local_alias.remove(name);
@@ -3210,17 +3223,17 @@ impl<'s> Lowerer<'s> {
         for name in names {
             let sig = self.sigs.get_mut(&name).expect("recorded signature");
             let owner = format!("{name} (its typed body)");
-            if self.owners.contains_key(&sig.typed_py) {
+            if self.owners.contains_key(&py_key(&sig.typed_py)) {
                 let base = format!("_js_typed_body_{}_impl", sig.py);
                 let mut candidate = base.clone();
                 let mut suffix = 0;
-                while self.owners.contains_key(&candidate) {
+                while self.owners.contains_key(&py_key(&candidate)) {
                     suffix += 1;
                     candidate = format!("{base}_{suffix}");
                 }
                 sig.typed_py = candidate;
             }
-            self.owners.insert(sig.typed_py.clone(), owner);
+            self.owners.insert(py_key(&sig.typed_py), owner);
         }
     }
 
