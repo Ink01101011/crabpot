@@ -829,3 +829,138 @@ fn a_guarded_row_without_a_guard_off_case_fails() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// ---- J105-GEX (J105-GER B1): dict verify proves each case selected the row under test ----
+
+/// A scratch copy of `tests/fixtures/host_guards_wrong/` (no stamps).
+fn wrong_copy(name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_guards_wrong");
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    to
+}
+
+/// Verify every row of the host file in `dir` against its recording.
+fn verify_recorded(dir: &Path) -> Vec<(String, crabpot::dictverify::Outcome)> {
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    crabpot::dictverify::host_checks(&host, "crabpot.toml")
+        .unwrap()
+        .iter()
+        .map(|(row, setup, name, _)| {
+            let outcome = crabpot::dictverify::verify_row_with(
+                row,
+                dir,
+                &tools,
+                crabpot::dictverify::NodeSource::Recorded,
+                setup,
+            )
+            .unwrap();
+            (name.clone(), outcome)
+        })
+        .collect()
+}
+
+/// A guarded row that is wrong where its guard holds fails `dict verify`: the generated float is
+/// one the compiler proves (so the guarded helper runs on `-0.5`), a kind-only literal varies over
+/// the kind's hard values. Neither gets a stamp, so the host file does not load (J105-GER B1: at
+/// 6442ef1 both passed, were stamped, and the program below answered three values unlike Node).
+#[test]
+fn a_guarded_row_wrong_where_its_guard_holds_fails_verify() {
+    let dir = wrong_copy("wrong");
+    let outcomes = verify_recorded(&dir);
+    let get = |id: &str| &outcomes.iter().find(|o| o.0 == id).unwrap().1;
+    let float = get("v.number.float");
+    assert!(
+        float.failures.iter().any(|f| f.reason == "mismatch"
+            && f.node.as_deref() == Some("-0.5")
+            && f.python.as_deref() == Some("0.5")),
+        "{:?}",
+        float.failures
+    );
+    let litstr = get("v.number.litstr");
+    assert!(
+        litstr.failures.iter().any(|f| f.reason == "mismatch"
+            && f.node.as_deref() == Some("NaN")
+            && f.python.as_deref() == Some("12")),
+        "{:?}",
+        litstr.failures
+    );
+    // `dict verify --config` stamps a row only when it passes: here none, so the load stops.
+    for (name, outcome) in &outcomes {
+        if outcome.ok() {
+            let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+            let host = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+            let (row, _, _, canonical) = crabpot::dictverify::host_checks(&host, "crabpot.toml")
+                .unwrap()
+                .into_iter()
+                .find(|c| &c.2 == name)
+                .unwrap();
+            let proof = row.proof.unwrap();
+            let bytes = std::fs::read(dir.join(&proof)).unwrap();
+            std::fs::write(
+                crabpot::dictionary::stamp_path(&dir, &proof),
+                crabpot::dictionary::stamp_text(name, &canonical, &bytes),
+            )
+            .unwrap();
+        }
+    }
+    let config = dir.join("crabpot.toml");
+    let err = match crabpot::Host::load(&config) {
+        Ok(host) => {
+            let program = "export function main(): string {\n  const z = 0 - 2.5;\n  return [Number(z), Number(\"12px\"), Number(\"\")].map((v) => String(v)).join(\",\");\n}\n";
+            let out = crabpot::compile(program, "src/t.ts", &options(Arc::new(host)));
+            panic!("a wrong guarded row loaded; it compiles to {out:?}");
+        }
+        Err(e) => e,
+    };
+    assert!(err.contains("has no passing proof"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Every case must have selected the row under test (a literal `-1.5` is not a proven float, so the
+/// core row answered it), and a `"guard": false` case must not have (J105-GER B1, m2).
+#[test]
+fn a_case_that_does_not_select_the_row_fails_verify() {
+    let dir = wrong_copy("select");
+    let proof = dir.join("proofs/v.number.float.jsonl");
+    let mut text = std::fs::read_to_string(&proof).unwrap();
+    text.push_str("{\"id\": \"neg-literal\", \"args\": [-1.5]}\n");
+    text.push_str("{\"id\": \"lie\", \"args\": [2.5], \"guard\": false}\n");
+    std::fs::write(&proof, text).unwrap();
+    let outcomes = verify_recorded(&dir);
+    let float = &outcomes.iter().find(|o| o.0 == "v.number.float").unwrap().1;
+    let reason = |case: &str| -> Vec<&str> {
+        float
+            .failures
+            .iter()
+            .filter(|f| f.case == case)
+            .map(|f| f.reason.as_str())
+            .collect()
+    };
+    // (The two new cases have no recording either: that is reported too.)
+    assert!(
+        reason("neg-literal").contains(&"the row's guard does not hold here: the compiler did not select it (row global.Number answered); write the case so the compiler proves what the guard reads"),
+        "{:?}",
+        float.failures
+    );
+    assert!(
+        reason("lie").contains(
+            &"the case says \"guard\": false, but the compiler selected the row here (its guard holds)"
+        ),
+        "{:?}",
+        float.failures
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

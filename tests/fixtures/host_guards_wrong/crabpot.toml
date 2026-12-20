@@ -1,0 +1,32 @@
+# J105-GEX (J105-GER B1): two guarded host rows that are WRONG where their guard holds. `dict verify`
+# must fail both (`tests/host.rs`): the generated cases write a float the compiler proves and vary a
+# kind-only literal, and every case must have selected the row under test. The recordings are Node
+# v26.13.0's (`crabpot dict verify --config crabpot.toml --record-node`); no stamp is kept.
+
+# A kind-only string literal guard written as parseInt: wrong on "12px", "", " ".
+[[meaning]]
+id       = "v.number.litstr"
+js       = "Number"
+when     = { literal = [{ arg = 0, kind = "string" }] }
+py       = "_js_parse_int"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/v.number.litstr.jsonl"
+status   = "verified"
+override = true
+why      = "test row: deliberately wrong"
+
+# A float guard written as abs: wrong on every negative float.
+[[meaning]]
+id       = "v.number.float"
+js       = "Number"
+when     = { args = ["float"] }
+py       = "_js_abs"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/v.number.float.jsonl"
+status   = "verified"
+override = true
+why      = "test row: deliberately wrong"

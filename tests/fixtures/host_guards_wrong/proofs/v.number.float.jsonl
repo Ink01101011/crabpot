@@ -1,0 +1,6 @@
+{"id": "a", "args": [1.5]}
+{"id": "b", "args": [2.25]}
+{"id": "c", "args": [0.5]}
+{"id": "d", "args": [10.75]}
+{"id": "e", "args": [3.125]}
+{"id": "off", "args": ["7"], "guard": false}

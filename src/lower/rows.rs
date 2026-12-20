@@ -35,6 +35,9 @@ pub(super) struct RowState {
     /// Each translated site of a row with a `warn` (spec 2.1): where, and the text. A site visited
     /// twice (a function with a typed body is lowered twice) is printed once (`lib.rs`).
     pub(super) warnings: Vec<(Span, String)>,
+    /// J105-GEX (GER B1): each site where a row was chosen (`Base`, a refusal or a written row), and
+    /// the row's id. `dict verify` reads it to prove a case selected the row under test.
+    pub(super) selected: Vec<(Span, String)>,
 }
 
 /// The answer of `Lowerer::pick`.
@@ -214,7 +217,11 @@ impl Lowerer<'_> {
                 args: syntactic_args(call.args),
                 spread: has_spread(call.args),
             };
-            return match d.select(&js, &site) {
+            let chosen = d.select(&js, &site);
+            if let Some(row) = chosen {
+                self.rows.selected.push((call.span, row.id.clone()));
+            }
+            return match chosen {
                 None => Pick::None,
                 Some(row) if row.status == Status::Verified && !row.guarded => Pick::Base(row),
                 Some(row) if row.status == Status::Refuse => {
@@ -262,7 +269,11 @@ impl Lowerer<'_> {
                 literal: lit,
             });
         }
-        match d.select(&js, &site) {
+        let chosen = d.select(&js, &site);
+        if let Some(row) = chosen {
+            self.rows.selected.push((call.span, row.id.clone()));
+        }
+        match chosen {
             None => {
                 let construct = call.phrase.unmatched(call.position);
                 Pick::Done(self.refuse(call.span, construct))
@@ -417,6 +428,21 @@ impl Lowerer<'_> {
             Pick::Done(py) => Some(py),
             Pick::Base(_) | Pick::None => None,
         }
+    }
+
+    /// J105-GEX (GER B1): the sites where a row was chosen, with the row's id, each once, in source
+    /// order.
+    pub fn selected_rows(&self) -> Vec<(Span, String)> {
+        let mut seen = HashSet::new();
+        let mut out: Vec<(Span, String)> = self
+            .rows
+            .selected
+            .iter()
+            .filter(|(span, id)| seen.insert((span.start, span.end, id.clone())))
+            .cloned()
+            .collect();
+        out.sort_by_key(|(span, _)| (span.start, span.end));
+        out
     }
 
     /// J105-GE1: the warnings of the translated sites (spec 2.1 `warn`), each site once, in source

@@ -17,9 +17,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ARRAY,
-    V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR,
-    V_UNDEF,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ALL,
+    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
+    V_OBJECT, V_STR, V_UNDEF,
 };
 
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
@@ -750,6 +750,49 @@ fn hard_values(classes: u16) -> Vec<String> {
         .collect()
 }
 
+/// J105-GEX (GER B1): the hard values of a kind-only literal guard, each itself a literal of the
+/// kind (spec 3 `literal`), so that the guard holds at every one. Strings add the ones a number
+/// parse reads differently (`" 12 "`, `"12px"`, `"0x1F"`, `"Infinity"`, `"-0"`).
+fn literal_values(kind: LitKind) -> Vec<String> {
+    let mut out: Vec<String> = match kind {
+        LitKind::String => STRINGS.iter().map(|t| t.to_string()).collect(),
+        LitKind::Number => NUMBERS
+            .iter()
+            .map(|(t, _)| t.to_string())
+            .filter(|t| {
+                t.trim_start_matches('-')
+                    .parse::<f64>()
+                    .is_ok_and(f64::is_finite)
+            })
+            .collect(),
+        LitKind::Boolean => BOOLEANS.iter().map(|t| t.to_string()).collect(),
+        LitKind::Null => vec!["null".to_string()],
+    };
+    if kind == LitKind::String {
+        for t in ["\" 12 \"", "\"12px\"", "\"0x1F\"", "\"Infinity\"", "\"-0\""] {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
+/// J105-GEX (GER B1): a hard value written where a type key reads it, in a form the compiler proves
+/// to be of its class: a literal `-0.5`, `-0`, `NaN` or `Infinity` is a number but not a proven
+/// float, `0 - 0.5` and `0.5 * NaN` are (the value is the same). The selection check of
+/// `verify_row_with` still fails a case whose value the compiler does not prove.
+fn proven_form(text: &str) -> String {
+    match text {
+        "-0" => "(0.5 * -0)".to_string(),
+        "NaN" | "Infinity" | "-Infinity" => format!("(0.5 * {text})"),
+        _ => match text.strip_prefix('-') {
+            Some(abs) if abs.contains(['.', 'e']) && abs.parse::<f64>().is_ok() => {
+                format!("(0 - {abs})")
+            }
+            _ => text.to_string(),
+        },
+    }
+}
+
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
 /// values, the others stay at the first value of their type. No randomness; at most 64.
 fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
@@ -759,8 +802,18 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
     let (min, max) = row.min_max();
     // The positions that vary: all of them up to the row's maximum (at most 3).
     let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
+    // J105-GEX (GER B1): where a type key reads a value, it is written in a form the compiler
+    // proves (a row without one keeps its cases as they were).
+    let typed_values = |classes: u16| -> Vec<String> {
+        let values = hard_values(classes);
+        if classes == V_ALL {
+            values
+        } else {
+            values.iter().map(|t| proven_form(t)).collect()
+        }
+    };
     let first = |classes: u16| {
-        hard_values(classes)
+        typed_values(classes)
             .into_iter()
             .next()
             .unwrap_or_else(|| "undefined".to_string())
@@ -784,15 +837,16 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
     };
     // A method's receiver: each type in `protos` the generator knows, else `any`.
     let receiver_values: Vec<String> = if let Js::Method(_) = row.js {
-        let classes = if row.protos.is_empty() {
-            row.guard.receiver_values()
+        if row.protos.is_empty() {
+            typed_values(row.guard.receiver_values())
         } else {
-            row.protos
-                .iter()
-                .filter_map(|p| proto_class(p))
-                .fold(0, |a, b| a | b)
-        };
-        hard_values(classes)
+            hard_values(
+                row.protos
+                    .iter()
+                    .filter_map(|p| proto_class(p))
+                    .fold(0, |a, b| a | b),
+            )
+        }
     } else {
         Vec::new()
     };
@@ -800,8 +854,8 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         .first()
         .cloned()
         .unwrap_or_else(|| "undefined".to_string());
-    // J105-GE1 (5.4a): a literal-guarded argument is held at its literal, never varied (the
-    // generator adds no cases for `literal`); the typed arguments still vary.
+    // J105-GE1 (5.4a): a literal-guarded argument with a value is held at its literal; J105-GEX
+    // (GER B1): a kind-only one varies over the kind's hard values, each written as a literal.
     let ordinary: Vec<String> = (0..positions)
         .map(|i| match row.guard.literal(i) {
             Some((kind, value)) => literal_text(*kind, value.as_ref()),
@@ -817,10 +871,12 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         );
     }
     for p in 0..positions {
-        if row.guard.literal(p).is_some() {
-            continue;
-        }
-        for (k, value) in hard_values(row.guard.arg_values(p)).iter().enumerate() {
+        let values = match row.guard.literal(p) {
+            Some((_, Some(_))) => continue,
+            Some((kind, None)) => literal_values(*kind),
+            None => typed_values(row.guard.arg_values(p)),
+        };
+        for (k, value) in values.iter().enumerate() {
             let mut args: Vec<String> = ordinary.iter().take(p).cloned().collect();
             args.push(value.clone());
             while args.len() < min {
@@ -1293,6 +1349,9 @@ pub struct Setup {
     pub adapters_py: String,
     pub header: String,
     pub generated: bool,
+    /// J105-GEX (GER B1): the row is one the lowering selects (a core or host `[[meaning]]` row),
+    /// so each case must prove it selected it; an `[[adapter]]` row is not a dictionary row.
+    pub selects: bool,
 }
 
 impl Setup {
@@ -1302,6 +1361,7 @@ impl Setup {
             adapters_py: PROOF_ADAPTER_PY.to_string(),
             header: String::new(),
             generated: true,
+            selects: true,
         }
     }
 
@@ -1313,10 +1373,14 @@ impl Setup {
     }
 }
 
-fn compile_cases(
-    cases: &[Case],
-    setup: &Setup,
-) -> Result<(Vec<crate::Compiled>, BTreeMap<usize, String>), String> {
+/// J105-GEX (GER B1): with the line span of each case in the module that compiled.
+type CompiledCases = (
+    Vec<crate::Compiled>,
+    BTreeMap<usize, String>,
+    Vec<(usize, usize)>,
+);
+
+fn compile_cases(cases: &[Case], setup: &Setup) -> Result<CompiledCases, String> {
     let mut blank = vec![false; cases.len()];
     let mut refused: BTreeMap<usize, String> = BTreeMap::new();
     let options = crate::Options {
@@ -1328,7 +1392,7 @@ fn compile_cases(
     loop {
         let (text, spans) = program_text(cases, &blank, &setup.header);
         match crate::compile_modules(&[("pkg/cases.ts", &text)], &options) {
-            Ok(modules) => return Ok((modules, refused)),
+            Ok(modules) => return Ok((modules, refused, spans)),
             Err(lines) => {
                 let mut progress = false;
                 for l in &lines {
@@ -1607,15 +1671,58 @@ pub fn verify_row_with(
         };
 
         // Python's answers.
-        let (modules, compile_refused) = compile_cases(&cases, setup)?;
+        let (modules, compile_refused, spans) = compile_cases(&cases, setup)?;
         let py = run_python(tools, &work, &modules, cases.len(), setup)?;
         let wall = now_ms();
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");
+            let refused_at_compile = compile_refused.get(&n);
+            // J105-GEX (GER B1): the rows the compiler chose at the case's sites. A case that
+            // compiled must have selected the row under test (a `"guard": false` case must not):
+            // else what ran was another row, and its answer proves nothing of this one.
+            if setup.selects && refused_at_compile.is_none() {
+                let (from, to) = spans[n];
+                let chosen: Vec<&str> = modules
+                    .iter()
+                    .flat_map(|m| &m.selected_rows)
+                    .filter(|(line, _, _)| from <= *line && *line <= to)
+                    .map(|(_, _, id)| id.as_str())
+                    .collect();
+                let here = chosen.contains(&row.id.as_str());
+                let others = || {
+                    let mut o: Vec<&str> = chosen.clone();
+                    o.retain(|id| *id != row.id);
+                    o.dedup();
+                    if o.is_empty() {
+                        "no row".to_string()
+                    } else {
+                        format!("row {}", o.join(", "))
+                    }
+                };
+                if c.guard_off && here {
+                    fail(
+                        &mut outcome,
+                        &c.id,
+                        "the case says \"guard\": false, but the compiler selected the row here (its guard holds)"
+                            .to_string(),
+                    );
+                    continue;
+                }
+                if !c.guard_off && !here {
+                    fail(
+                        &mut outcome,
+                        &c.id,
+                        format!(
+                            "the row's guard does not hold here: the compiler did not select it ({} answered); write the case so the compiler proves what the guard reads",
+                            others()
+                        ),
+                    );
+                    continue;
+                }
+            }
             let Some(node_text) = node.get(&key) else {
                 continue; // already reported (stale recording)
             };
-            let refused_at_compile = compile_refused.get(&n);
             let (p0, p1) = (py[0].get(&key), py[1].get(&key));
             let python_text: String = match (refused_at_compile, p0) {
                 (Some(m), _) => format!("<refused at compile time: {m}>"),
@@ -2012,6 +2119,7 @@ pub fn host_checks(host: &crate::Host, shown: &str) -> Result<Vec<HostCheck>, St
                 .unwrap_or_default(),
             header,
             generated: false,
+            selects: false,
         };
         let row = dictionary::adapter_meaning(&a.label, &local, &a.proof, shown)
             .map_err(|e| format!("crabpot: dict verify: {}: {e}", a.label))?;

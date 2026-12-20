@@ -1,0 +1,6 @@
+{"id": "a", "args": ["abc"]}
+{"id": "b", "args": ["xyz"]}
+{"id": "c", "args": ["q"]}
+{"id": "d", "args": ["hello"]}
+{"id": "e", "args": ["NaNx"]}
+{"id": "off", "program": "const s = \"1\" + \"2\";\nresult = Number(s);", "guard": false}

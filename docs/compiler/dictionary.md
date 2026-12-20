@@ -749,6 +749,18 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   proof key `"guard": false` marks a hand case where the row's guard does not hold (the less
   specific row or the old refusal answers it): a guarded row without one fails (`a guarded row
   needs a hand-written case where its guard does not hold ("guard": false)`).
+- **J105-GEX (J105-GER B1): each case proves it selected the row.** The lowering records each site
+  where it chose a row (`Compiled::selected_rows`: line, column, row id). A case of a core or host
+  `[[meaning]]` row that compiled fails unless the row under test was chosen at one of its sites
+  (`the row's guard does not hold here: the compiler did not select it (<row> answered) ...`), and
+  a `"guard": false` case fails if it was (`the case says "guard": false, but the compiler selected
+  the row here ...`). An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
+  generator writes a value a type key reads in a form the compiler proves (`0 - 0.5`, `0.5 * -0`,
+  `0.5 * NaN`, for a literal `-0.5` or `NaN` is not a proven float), and varies a kind-only
+  `literal` guard over the kind's hard values written as literals (strings add `" 12 "`, `"12px"`,
+  `"0x1F"`, `"Infinity"`, `"-0"`); a literal with a value is still held. A row without a type key
+  or a literal guard (every core row) keeps its generated cases. Fixture:
+  `tests/fixtures/host_guards_wrong/` (two rows wrong where their guard holds; both fail).
 - **Fixtures.** `tests/fixtures/dictionary/guards.toml` (the 2.5 eval-class rows and test rows,
   loaded over the core layer, `tests/dictionary_guards.rs`, compiled text and diagnostics) and
   `tests/fixtures/host_guards/` (host rows with Node v26.13.0 recordings, `tests/host.rs`).
