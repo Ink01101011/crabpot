@@ -128,3 +128,32 @@ fn an_unknown_row_is_exit_2_before_any_work() {
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// J105-DX3b, spec 5.6: the `[[names]]` lists against a live Node. Skipped, loudly, where `node` is not
+/// v26.13.0 (the corpus gate runs it on the pinned Node).
+#[test]
+fn the_names_lists_agree_with_node() {
+    let node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
+    let version = Command::new(&node).arg("--version").output();
+    let Ok(version) = version else {
+        eprintln!("skipped: no `{node}` to run");
+        return;
+    };
+    if String::from_utf8_lossy(&version.stdout).trim() != "v26.13.0" {
+        eprintln!("skipped: {node} is not Node v26.13.0");
+        return;
+    }
+    let out = crabpot(
+        &["--names", "--row", "math.floor", "--node", &node],
+        &root(),
+    );
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(0), "{text}\n{}", stderr(&out));
+    assert!(
+        text.contains("dict verify: 10 names lists, 0 failed"),
+        "{text}"
+    );
+    for list in ["names:builtin-methods:String", "names:object-prototype"] {
+        assert!(text.contains(&format!("ok {list} ")), "{list}: {text}");
+    }
+}

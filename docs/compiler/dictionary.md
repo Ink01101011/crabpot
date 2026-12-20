@@ -590,11 +590,32 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Python's text**: `float:<repr>` for an integral float within 2^53 (crabpot answers an int there), `<unknown:Type>` for a
   shape the canonicaliser does not know. J105-DX3a taught `py_driver.py` the BigInt (`12n`), Map and Set (as `node_driver.mjs`
   prints them).
-- **Selection**: with no `--row`, every verified core row, so a row without a proof file fails (exit 1). The corpus gate names
-  the rows that have a proof file (`dictionary/proofs/<id>.jsonl`) until job DX3b has written them all. `[[names]]` lists and
-  `--config` host rows are not verified by this command yet (DX3b, DX4).
-- **Not built**: guards other than types (`literal`, `position`, `arity`) are not generated; the hand-written `program` form is
-  parsed and run but no core row uses it yet.
+- **Selection**: with no `--row`, every verified core row and every `[[names]]` list; `--names` adds the lists to a run of
+  chosen rows. A row without a proof file fails (exit 1). `--config` host rows are not verified by this command yet (DX4).
+- **Not built**: guards other than types (`literal`, `position`, `arity`) are not generated; the hand-written `program` form
+  is how callbacks, Map and Set receivers, Buffers and every other value JSON cannot say are written.
+
+### 5.4b What J105-DX3b added and chose
+
+- **All 92 rows have a proof file.** A hand case that the compiler or the helper refuses where Node answers carries
+  `"expect": "refused"` (the row's honest boundary: a non-ASCII `toUpperCase`, a non-NFC `normalize`, an undefined `split`
+  separator, a JSON.parse error message, ...); every row still has at least five hand cases that match.
+- **Typed values** `{"$": "map", "v": [[k, v], ...]}` and `{"$": "set", "v": [...]}` write a Map or Set receiver (a
+  method row's `protos` can list them and a hand case can then name one).
+- **`protos`** says which receivers the generator varies: `["Number"]` for `.toFixed` and `.toExponential`, `["Map", "Set"]`
+  for `.entries`, `.keys` and `.values` (an array receiver answers a fresh list, which a direct print shows differently from
+  Node's Array Iterator; the array receiver is proven through spread, `for-of` and `Array.from`).
+- **A nondeterministic row** (a hand case with `property`) has no generated cases and no two-seed comparison of the clock.
+- **Buffer rows.** A Buffer exists in a program only through an adapter and the compiler declares none, so a proof compile
+  declares one row, `Buffer.from` (`src/dictverify.rs`, `proof_host`), whose Python builds a `bytearray`. It supplies receivers
+  only; the answer under proof is the row's helper on those bytes, against Node's own Buffer.
+- **`[[names]]` lists** (5.6): each `builtin-methods` name must be an own function of its prototype in Node 26.13.0 (the
+  functions Node has that no list holds are counted, not failed: a list holds the names the lowering refuses to read as
+  values); `object-prototype` must equal `Object.prototype`'s own names plus `__proto__` and the runtime's
+  `_JS_OBJECT_PROTO_NAMES`; `reserved-globals` names must be properties of `globalThis`.
+- **The harness** (`scripts/corpus/py_driver.py`) prints a Map or Set iterator as `Iterator{}`, a prototype stand-in as
+  Node prints that prototype, a dict in OrdinaryOwnPropertyKeys order, and an error whose message the subset refuses as a
+  refusal.
 
 ### 5.5 Where it runs
 

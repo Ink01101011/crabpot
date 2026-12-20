@@ -234,7 +234,7 @@ fn proof_exists(row: &crabpot::dictionary::Meaning) -> bool {
     row.proof.as_ref().is_some_and(|p| root().join(p).is_file())
 }
 
-/// Every verified core row that has a proof file: its cases (hand-written and generated) are compiled and the
+/// Every verified core row: its cases (hand-written and generated) are compiled and the
 /// Python half runs under both hash seeds against `<id>.node.jsonl`; no Node is needed. A recording whose header
 /// is not Node 26.13.0 fails (`read_recording`).
 #[test]
@@ -261,14 +261,13 @@ fn proven_rows_agree_with_their_recordings() {
     );
 }
 
-/// The load rule's proof half (spec 6) as far as it is built: the rows of `ecma/global.toml` and `ecma/math.toml`
-/// (J105-DX3a) each have a proof file with at least 5 hand-written cases and a recording; the other files are
-/// J105-DX3b's, which removes this allowance.
+/// The load rule's proof half (spec 6): every verified core row (J105-DX3b: all 92 of Appendix A) has a proof file
+/// with at least 5 hand-written cases, a recording made on Node 26.13.0, and a written `why`.
 #[test]
-fn global_and_math_rows_are_proven() {
+fn every_verified_row_is_proven() {
     let mut seen = 0;
     for row in &dictionary::core().meanings {
-        if !matches!(row.file.as_str(), "ecma/global.toml" | "ecma/math.toml") {
+        if row.status != Status::Verified {
             continue;
         }
         seen += 1;
@@ -287,10 +286,10 @@ fn global_and_math_rows_are_proven() {
             row.id
         );
         assert!(
-            !row.why.contains("DX3 states"),
+            !row.why.contains("DX3 states") && row.why.len() > 40,
             "{}: the why is written",
             row.id
         );
     }
-    assert_eq!(seen, 12);
+    assert_eq!(seen, 92);
 }

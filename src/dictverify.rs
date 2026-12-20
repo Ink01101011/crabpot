@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, Meaning, NODE, NamesKind, Status, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT,
-    V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR, V_UNDEF,
+    self, CORE_FILES, Js, Meaning, NODE, NamesKind, Status, V_ARRAY, V_BIGINT, V_BOOL,
+    V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
@@ -1244,7 +1244,8 @@ fn run_python(
         host.shipped(crate::RUNTIME),
     )
     .map_err(|e| e.to_string())?;
-    std::fs::write(pkg.join("_crabpot_adapters.py"), PROOF_ADAPTER_PY).map_err(|e| e.to_string())?;
+    std::fs::write(pkg.join("_crabpot_adapters.py"), PROOF_ADAPTER_PY)
+        .map_err(|e| e.to_string())?;
     for m in modules {
         let target = pkg.join(&m.file);
         if let Some(dir) = target.parent() {
@@ -1727,7 +1728,8 @@ pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
             if want != have {
                 outcome.failures.push(Failure {
                     case: "_JS_OBJECT_PROTO_NAMES".to_string(),
-                    reason: "the list differs from the runtime's _JS_OBJECT_PROTO_NAMES".to_string(),
+                    reason: "the list differs from the runtime's _JS_OBJECT_PROTO_NAMES"
+                        .to_string(),
                     node: Some(want.join(",")),
                     python: Some(have.join(",")),
                 });

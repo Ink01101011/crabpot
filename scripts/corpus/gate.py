@@ -7,8 +7,8 @@
 
 Rows (the per-PR rows of PLAN-P1 1b): `corpus` (run.py as-is and with the rename device: G2, G3 and the compile flag of
 every package), `diff` (diff.py: G1, G4 and, through the eval-class case file, G5), `g6` (member_bantamkit.py), `g7`
-(member_exworkflow.py: G7 and G7b), `dict` (J105-DX3a: `crabpot dict verify` with live Node 26.13.0 over every core row that has a
-proof file; it prints `dictionary: k rows, f failed`). G6b (`bantamkit_trial.sh`) is a milestone row and never runs here.
+(member_exworkflow.py: G7 and G7b), `dict` (J105-DX3a, J105-DX3b: `crabpot dict verify` with live Node 26.13.0 over every core row and every
+`[[names]]` list; it prints `dictionary: k rows, f failed`). G6b (`bantamkit_trial.sh`) is a milestone row and never runs here.
 
 The gate FAILS (exit 1) when, against the baseline:
   - a package or member that compiled stops compiling, or a member's import or classification check goes red;
@@ -186,25 +186,21 @@ def row_g7(args, work, clones, seconds):
 
 
 def row_dict(args, work, seconds):
-    """J105-DX3a: `crabpot dict verify` with live Node 26.13.0 over every core row that has a proof file (docs/compiler/dictionary.md 5.5).
+    """`crabpot dict verify` with live Node 26.13.0 over every verified core row and every `[[names]]` list (docs/compiler/dictionary.md 5.5).
 
-    A stale recording fails here, which is why this row never reads recordings only. The rows are named by their proof files
-    (`dictionary/proofs/<id>.jsonl`, not `.node.jsonl`); once every verified row has one the command needs no `--row`."""
-    proofs = sorted(p.name[: -len(".jsonl")] for p in (ROOT / "dictionary" / "proofs").glob("*.jsonl") if not p.name.endswith(".node.jsonl"))
-    out = {"rows": 0, "failed": 0, "lines": []}
-    if not proofs:
-        return out
+    J105-DX3b: every row has a proof file now, so the command needs no `--row`; a row without one, a stale recording, a
+    mismatch or a names list that disagrees with Node fails the gate."""
+    out = {"rows": 0, "failed": 0, "names": 0, "lines": []}
     report = work / "dict-verify.json"
     cmd = [args.crabpot, "dict", "verify", "--dictionary", str(ROOT / "dictionary"), "--node", args.node, "--python", args.python, "--json", str(report)]
-    for row in proofs:
-        cmd += ["--row", row]
     start = time.monotonic()
     done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     seconds["dict"] = round(time.monotonic() - start, 2)
     if done.returncode == 2 or not report.is_file():
         raise Setup(f"crabpot dict verify could not run (exit {done.returncode}): {(done.stderr or done.stdout).strip()[-400:]}")
     data = json.loads(report.read_text(encoding="utf-8"))
-    out["rows"], out["failed"] = data["total"], data["failed"]
+    out["rows"], out["failed"] = data["total"], data["failed"] + data["names_failed"]
+    out["names"] = data["names"]
     out["lines"] = [line for line in done.stdout.splitlines() if not line.startswith("ok ")]
     return out
 
