@@ -6,3 +6,15 @@
 {"id": "array-from", "program": "result = Array.from([7, 8].values());"}
 {"id": "map-values", "program": "result = [...new Map([['k', 1]]).values()];"}
 {"id": "set-values", "program": "result = [...new Set([5, 6]).values()];"}
+{"id": "array-receiver", "receiver": [10, 20], "args": [], "note": "J105-DXX: an array's values() is a live Array Iterator too"}
+{"id": "next", "program": "const it = [10, 20].values(); const n = it.next(); result = [n.value, n.done];"}
+{"id": "break-resume", "program": "const it = [1, 2, 3, 4].values(); let s = ''; for (const x of it) { s += x; if (x === 2) break; } for (const x of it) { s += 'r' + x; } result = s;"}
+{"id": "after-end", "program": "const a = [1]; const it = a.values(); [...it]; a.push(2); result = [...it].length;"}
+{"id": "pop-during", "program": "const a = [1, 2, 3, 4]; let s = ''; for (const x of a.values()) { s += x; a.pop(); } result = s;"}
+{"id": "spread-twice", "program": "const k = [1, 2, 3].values(); result = [...k, ...k];"}
+{"id": "set-of", "program": "result = new Set([1, 2, 2].values()).size;"}
+{"id": "template", "program": "result = `${[10, 20].values()}`;", "expect": "refused"}
+{"id": "json", "program": "result = JSON.stringify([10, 20].values());", "expect": "refused"}
+{"id": "index-0", "program": "const v: any = [1, 2].values(); result = v[0];", "expect": "refused"}
+{"id": "slice-on", "program": "const v: any = [1, 2].values(); result = v.slice(0, 1);", "expect": "refused"}
+{"id": "to-array", "program": "result = [1, 2].values().toArray();", "expect": "refused"}

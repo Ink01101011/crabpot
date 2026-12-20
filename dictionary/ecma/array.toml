@@ -89,12 +89,12 @@ id      = "method.entries"
 js      = ".entries"
 py      = "_js_m_entries"
 arity   = [0, 0]
-returns = "array"
-protos  = ["Map", "Set"]
+returns = "any"
+protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.entries.jsonl"
 status  = "verified"
-why     = "entries() of a Map or a Set answers a live iterator; of an array a fresh list of [index, element] pairs, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
+why     = "entries() answers a live iterator of [index, element] (an array's, J105-DXX) or [key, value] (a Map's, a Set's [v, v]): walked once, the length read at each step; spread, for-of, Array.from, new Map and .next() as Node, String, JSON, .length, [i] and the iterator helpers refused loudly."
 
 [[meaning]]
 id      = "method.reverse"
@@ -158,12 +158,12 @@ id      = "method.values"
 js      = ".values"
 py      = "_js_m_values"
 arity   = [0, 0]
-returns = "array"
-protos  = ["Map", "Set"]
+returns = "any"
+protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.values.jsonl"
 status  = "verified"
-why     = "values() of a Map or a Set answers a live iterator; of an array a fresh list of the elements, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
+why     = "values() answers a live iterator of an array's elements (J105-DXX), a Map's values or a Set's items: walked once, the length read at each step; spread, for-of, Array.from, new Set and .next() as Node, String, JSON, .length, [i] and the iterator helpers refused loudly."
 
 [[meaning]]
 id      = "method.forEach"
@@ -182,12 +182,12 @@ id      = "method.keys"
 js      = ".keys"
 py      = "_js_m_keys"
 arity   = [0, 0]
-returns = "array"
-protos  = ["Map", "Set"]
+returns = "any"
+protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.keys.jsonl"
 status  = "verified"
-why     = "keys() of a Map or a Set answers a live iterator; of an array a fresh list of indexes, proven through spread, for-of and Array.from. A direct print of an array's list differs from Node's Array Iterator (listed in the DX3b report)."
+why     = "keys() answers a live iterator of an array's indexes (J105-DXX, holes included), a Map's keys or a Set's items: walked once, the length read at each step; spread, for-of, Array.from and .next() as Node, String, JSON, .length, [i] and the iterator helpers refused loudly."
 
 [[meaning]]
 id      = "method.copyWithin"

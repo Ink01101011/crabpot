@@ -662,8 +662,11 @@ def _js_get(obj, key):
         raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
     if isinstance(obj, _JsRegExp):
         return _js_regexp_get(obj, key)
-    if isinstance(obj, _JsLiveIter) and key == "next":
-        return obj._js_next
+    if isinstance(obj, _JsLiveIter):
+        if key == "next":
+            return obj._js_next
+        what = ".length" if key == "length" else "[i]" if type(key) is int else repr(key)
+        raise TypeError(f"crabpot: {what} of an iterator is outside the subset")
     if isinstance(obj, _JS_BYTES):
         # J88-2: a Buffer (`bytes`, `bytearray` or a `memoryview` sharing one): `length` and an
         # index in range are the byte; anything else is outside the subset.
@@ -1779,7 +1782,7 @@ def _js_m_join(receiver, separator=_JS_UNDEFINED):
 
 def _js_m_entries(receiver):
     if isinstance(receiver, list):
-        return [[index, item] for index, item in enumerate(receiver)]
+        return _JsLiveIter(_js_array_walk(receiver, 2))
     if isinstance(receiver, _JsMap):
         return _JsLiveIter(iter(receiver))
     if isinstance(receiver, _JsSet):
@@ -3877,7 +3880,7 @@ def _js_destructure_param(value, count, after_object):
 _JS_GENERATOR_TYPE: type = _js_types.GeneratorType
 
 
-_JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of a Map or Set iterator is outside the subset"
+_JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of an iterator is outside the subset"
 
 
 class _JsLiveIter:
@@ -3898,7 +3901,7 @@ class _JsLiveIter:
         return next(self._walk)
 
     def __len__(self):
-        raise TypeError("crabpot: .length of a Map or Set iterator is outside the subset")
+        raise TypeError("crabpot: .length of an iterator is outside the subset")
 
     def __getitem__(self, index):
         raise TypeError(_JS_ITER_INDEX_REFUSAL)
@@ -4757,30 +4760,38 @@ def _js_m_trim(receiver):
 
 
 def _js_m_values(receiver):
-    """`m.values()` spread at once (`[...m.values()]`, `for (const v of m.values())`): a Map's
-    values, a Set's items or an array's elements, in order. A Map's or a Set's are walked live as
-    the loop runs (ADLC B3 (#27), X6); an array's are a fresh list."""
+    """`m.values()`: a Map's values, a Set's items or an array's elements, in order, each walked
+    live as the loop runs (ADLC B3 (#27), X6; an array's: `_js_array_walk`)."""
     if isinstance(receiver, _JsMap):
         return _JsLiveIter((value for _, value in _js_live_walk(receiver)))
     if isinstance(receiver, _JsSet):
         return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
-        return list(receiver)
+        return _JsLiveIter(_js_array_walk(receiver, 1))
     raise _js_outside("values", receiver)
 
 
 def _js_m_keys(receiver):
-    """`m.keys()` iterated or spread at once (J89-4a): a Map's keys, a Set's items or an array's
-    indexes, in order: a Map's or a Set's walked live (ADLC B3 (#27), X6), an array's indexes a
-    fresh list."""
+    """`m.keys()` (J89-4a): a Map's keys, a Set's items or an array's indexes, in order, each
+    walked live (ADLC B3 (#27), X6; an array's: `_js_array_walk`)."""
     if isinstance(receiver, _JsMap):
         return _JsLiveIter((key for key, _ in _js_live_walk(receiver)))
     if isinstance(receiver, _JsSet):
         return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
-        _js_no_holes(".lastIndexOf()", receiver)
-        return list(range(len(receiver)))
+        return _JsLiveIter(_js_array_walk(receiver, 0))
     raise _js_outside("keys", receiver)
+
+
+def _js_array_walk(receiver, kind):
+    """J105-DXX: the walk of V8's Array Iterator, `.keys()` (kind 0), `.values()` (1) or
+    `.entries()` (2): the length is read at each step (an element pushed meanwhile is visited) and
+    the walk, once ended, stays ended."""
+    index = 0
+    while index < len(receiver):
+        item = receiver[index]
+        yield index if kind == 0 else item if kind == 1 else [index, item]
+        index += 1
 
 
 def _js_live_walk(receiver):

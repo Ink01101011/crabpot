@@ -84,12 +84,12 @@ fn length_and_index_of_an_iterator_are_labelled_refusals() {
         (
             "len",
             "String((it as any).length)",
-            ".length of a Map or Set iterator",
+            ".length of an iterator",
         ),
         (
             "idx",
             "String((it as any)[0])",
-            "[i] of a Map or Set iterator",
+            "[i] of an iterator",
         ),
     ] {
         let source = format!(

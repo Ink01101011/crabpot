@@ -7,5 +7,21 @@
 {"id": "array-from", "canon": "[7,8]"}
 {"id": "map-values", "canon": "[1]"}
 {"id": "set-values", "canon": "[5,6]"}
+{"id": "array-receiver", "canon": "Iterator{}"}
+{"id": "next", "canon": "[10,false]"}
+{"id": "break-resume", "canon": "\"12r3r4\""}
+{"id": "after-end", "canon": "0"}
+{"id": "pop-during", "canon": "\"12\""}
+{"id": "spread-twice", "canon": "[1,2,3]"}
+{"id": "set-of", "canon": "2"}
+{"id": "template", "canon": "\"[object Array Iterator]\""}
+{"id": "json", "canon": "\"{}\""}
+{"id": "index-0", "canon": "undefined"}
+{"id": "slice-on", "canon": "throw(\"TypeError\",\"v.slice is not a function\")"}
+{"id": "to-array", "canon": "[1,2]"}
 {"id": "gen.recv.0", "canon": "Iterator{}"}
 {"id": "gen.recv.1", "canon": "Iterator{}"}
+{"id": "gen.recv.2", "canon": "Iterator{}"}
+{"id": "gen.recv.3", "canon": "Iterator{}"}
+{"id": "gen.recv.4", "canon": "Iterator{}"}
+{"id": "gen.recv.5", "canon": "Iterator{}"}
