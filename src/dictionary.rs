@@ -8,9 +8,11 @@
 //! (`lower.rs`) does, through the lookups below. Every load error is one line,
 //! `crabpot: dictionary: <file>: ...`, and stops the compile (exit 2, `cli.rs`).
 //!
-//! The lookups the lowering reads (`method`, `static_call`, `global_call`) answer the row WITHOUT a
-//! guard (`when`) for the phrase: the migrated rows of the five former `lower.rs` tables are all
-//! unguarded, and a guarded row (VR, OP) is consulted only once the lowering evaluates its guard.
+//! The lookups `method`, `static_call` and `global_call` answer the row WITHOUT a guard (`when`) for
+//! the phrase (the migrated rows of the five former `lower.rs` tables are all unguarded). J105-GE1:
+//! `select` is the guard evaluator of spec 3 and 4.3: given what the lowering proved at a call site
+//! (`Site`), it answers the most specific row whose guard holds there, guarded, unguarded or
+//! `status = "refuse"`; the lowering's dictionary call sites go through it (`lower/rows.rs`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -331,6 +333,9 @@ pub struct Guard {
     position: Option<Position>,
     /// `spread = false`.
     no_spread: bool,
+    /// J105-GE1: the guard has a `receiver` or `args` key, so it reads type facts the lowering knows
+    /// only once the receiver and the arguments are lowered.
+    typed: bool,
     /// The guard as written, for messages.
     shown: String,
 }
@@ -398,9 +403,45 @@ pub struct Dictionary {
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
     reserved_globals: HashSet<String>,
+    /// J105-GE1: every row of a phrase (its `js` text), guarded or not, verified or `refuse`.
+    by_js: HashMap<String, Vec<usize>>,
 }
 
 impl Dictionary {
+    /// J105-GE1 (spec 4.3, "Selection at a site"): among the rows of `js` whose guard holds at
+    /// `site`, the most specific; `None` when no row holds (the site is then refused, or lowered,
+    /// as before). Rules 3 and 4 make the rows that hold at one site a chain, so one is more
+    /// specific than every other; were it not so, `None` (the caller's refusal is loud).
+    pub fn select(&self, js: &str, site: &Site) -> Option<&Meaning> {
+        let holding: Vec<&Meaning> = self
+            .rows_of(js)
+            .filter(|row| !matches!(row.js, Js::Op(_)) && row.guard.holds(site))
+            .collect();
+        holding
+            .iter()
+            .find(|row| {
+                holding
+                    .iter()
+                    .all(|o| std::ptr::eq(**row, *o) || row.guard.more_specific(&o.guard))
+            })
+            .copied()
+    }
+
+    /// J105-GE1: every row of the phrase `js` (`.name`, `Ns.name`, `name`), in load order.
+    pub fn rows_of(&self, js: &str) -> impl Iterator<Item = &Meaning> {
+        self.by_js
+            .get(js)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.meanings[i])
+    }
+
+    /// J105-GE1: some row of `js` reads type facts (`receiver`, `args`), so the site's receiver and
+    /// arguments are lowered before a row is chosen.
+    pub fn typed(&self, js: &str) -> bool {
+        self.rows_of(js).any(|row| row.guard.typed())
+    }
+
     /// The unguarded verified row of `.name` (the former `METHODS` entry).
     pub fn method(&self, name: &str) -> Option<&Meaning> {
         self.methods.get(name).map(|&i| &self.meanings[i])
@@ -586,12 +627,14 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         arity: (0, usize::MAX),
         position: (!op).then_some(Position::Call),
         no_spread: false,
+        typed: false,
         shown: "when = {}".to_string(),
     };
     let Some(raw) = raw else {
         return Ok(guard);
     };
     let mut shown = Vec::new();
+    guard.typed = raw.receiver.is_some() || raw.args.is_some();
     if let Some(t) = raw.receiver {
         if !matches!(js, Js::Method(_)) {
             return Err("when.receiver is for method rows (js = \".name\") only".to_string());
@@ -734,6 +777,77 @@ impl Guard {
     fn more_specific(&self, other: &Guard) -> bool {
         self.implies(other) && !other.implies(self)
     }
+
+    /// J105-GE1: the guard reads type facts (`receiver`, `args`).
+    pub fn typed(&self) -> bool {
+        self.typed
+    }
+
+    /// J105-GE1 (spec 3): the guard holds at `site`. A type key holds only when the site's proven
+    /// value classes lie inside the guard's (an optimistic or unknown value is `V_ALL`, so it never
+    /// satisfies a type key); an argument the site does not pass is `undefined`; past a spread
+    /// nothing is known, and a spread site satisfies neither `spread = false` nor an `arity` key.
+    pub fn holds(&self, site: &Site) -> bool {
+        let position = match (self.position, site.position) {
+            (None, _) => true,
+            (Some(Position::Call), Position::Call | Position::Statement) => true,
+            (Some(want), got) => want == got,
+        };
+        if !position || site.receiver & !self.receiver != 0 {
+            return false;
+        }
+        if site.spread && (self.no_spread || self.arity != (0, usize::MAX)) {
+            return false;
+        }
+        let n = site.args.len();
+        if !site.spread && (n < self.arity.0 || n > self.arity.1) {
+            return false;
+        }
+        let unknown = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let absent = ArgSite {
+            values: V_UNDEF,
+            literal: None,
+        };
+        self.args.iter().all(|(i, (values, lit))| {
+            let arg = match site.args.get(*i) {
+                Some(a) => a,
+                None if site.spread => &unknown,
+                None => &absent,
+            };
+            if arg.values & !values != 0 {
+                return false;
+            }
+            match (lit, &arg.literal) {
+                (None, _) => true,
+                (Some((kind, value)), Some((k, v))) => kind == k && (value.is_none() || value == v),
+                (Some(_), None) => false,
+            }
+        })
+    }
+}
+
+/// J105-GE1: what the lowering knows of one argument at a site (spec 3): the value classes (`V_*`)
+/// its proven fact allows (`V_ALL` when nothing is proven, or the fact is still optimistic), and,
+/// when it is written as a literal (after parentheses and TS casts), its kind and value (`None`: a
+/// string literal holding a lone surrogate, which no TOML literal can equal).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArgSite {
+    pub values: u16,
+    pub literal: Option<(LitKind, Option<LitValue>)>,
+}
+
+/// J105-GE1: a call site as the guard evaluator sees it (spec 3). `args` holds the arguments before
+/// the first spread when `spread` is set (the count is then unknown).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Site {
+    pub position: Position,
+    /// The receiver's proven value classes (method rows); `V_ALL` for any other row.
+    pub receiver: u16,
+    pub args: Vec<ArgSite>,
+    pub spread: bool,
 }
 
 /// The layer a row is read in (spec 4.1): `override` is a host row's key only.
@@ -1034,6 +1148,7 @@ pub fn load(files: &[(&str, &str)], runtime: &str) -> Result<Dictionary, String>
 impl Dictionary {
     fn index(&mut self) {
         for (i, row) in self.meanings.iter().enumerate() {
+            self.by_js.entry(row.js_text.clone()).or_default().push(i);
             match &row.js {
                 Js::Static(ns, _) => {
                     self.namespaces.insert(ns.clone());
@@ -1431,6 +1546,229 @@ mod tests {
             assert!(names.contains(n), "{n}");
         }
         assert!(!names.contains("pass"));
+    }
+
+    // ---- J105-GE1: the guard evaluator (`Guard::holds`, `Dictionary::select`) -----------------
+
+    /// A row of `js` with the guard `when` (TOML inline table, empty = unguarded), helper `_js_round`.
+    fn grow(id: &str, js: &str, when: &str) -> String {
+        let when = if when.is_empty() {
+            String::new()
+        } else {
+            format!("when = {{ {when} }}\n")
+        };
+        format!(
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = [0, \"inf\"]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        )
+    }
+
+    fn rows(list: &[(&str, &str, &str)]) -> Dictionary {
+        let text: String = list.iter().map(|(i, j, w)| grow(i, j, w)).collect();
+        load_one("t.toml", &text).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn arg(values: u16) -> ArgSite {
+        ArgSite {
+            values,
+            literal: None,
+        }
+    }
+
+    fn lit(kind: LitKind, value: Option<LitValue>) -> ArgSite {
+        ArgSite {
+            values: kind.values(),
+            literal: Some((kind, value)),
+        }
+    }
+
+    fn site(position: Position, receiver: u16, args: Vec<ArgSite>) -> Site {
+        Site {
+            position,
+            receiver,
+            args,
+            spread: false,
+        }
+    }
+
+    fn picked(d: &Dictionary, js: &str, s: &Site) -> Option<String> {
+        d.select(js, s).map(|m| m.id.clone())
+    }
+
+    #[test]
+    fn select_reads_each_guard_key() {
+        // receiver
+        let d = rows(&[("m", ".f", ""), ("m.str", ".f", "receiver = \"string\"")]);
+        let call = |r| site(Position::Call, r, vec![]);
+        assert_eq!(picked(&d, ".f", &call(V_STR)).as_deref(), Some("m.str"));
+        assert_eq!(
+            picked(&d, ".f", &call(V_STR | V_NULL)).as_deref(),
+            Some("m")
+        );
+        // args (an `int` fact is inside `number`; a missing argument is `undefined`)
+        let d = rows(&[("g", "G", ""), ("g.num", "G", "args = [\"number\"]")]);
+        let one = |v| site(Position::Call, V_ALL, vec![arg(v)]);
+        assert_eq!(picked(&d, "G", &one(V_INDEX)).as_deref(), Some("g.num"));
+        assert_eq!(picked(&d, "G", &one(V_ALL)).as_deref(), Some("g"));
+        let d = rows(&[("g", "G", ""), ("g.u", "G", "args = [\"undefined\"]")]);
+        assert_eq!(
+            picked(&d, "G", &site(Position::Call, V_ALL, vec![])).as_deref(),
+            Some("g.u")
+        );
+        // arity
+        let d = rows(&[("g", "G", ""), ("g.two", "G", "arity = [2, 2]")]);
+        let n = |k: usize| site(Position::Call, V_ALL, vec![arg(V_ALL); k]);
+        assert_eq!(picked(&d, "G", &n(2)).as_deref(), Some("g.two"));
+        assert_eq!(picked(&d, "G", &n(3)).as_deref(), Some("g"));
+        // literal: kind, value; -0 is not 0
+        let d = rows(&[
+            ("g", "G", ""),
+            ("g.s", "G", "literal = [{ arg = 0, kind = \"string\" }]"),
+            (
+                "g.x",
+                "G",
+                "literal = [{ arg = 0, kind = \"string\", value = \"x\" }]",
+            ),
+            (
+                "g.z",
+                "G",
+                "literal = [{ arg = 0, kind = \"number\", value = 0 }]",
+            ),
+            (
+                "g.nz",
+                "G",
+                "literal = [{ arg = 0, kind = \"number\", value = -0.0 }]",
+            ),
+        ]);
+        let with = |a| site(Position::Call, V_ALL, vec![a]);
+        let s = |t: &str| lit(LitKind::String, Some(LitValue::Str(t.to_string())));
+        let num = |f: f64| lit(LitKind::Number, Some(LitValue::Num(f.to_bits())));
+        assert_eq!(picked(&d, "G", &with(s("x"))).as_deref(), Some("g.x"));
+        assert_eq!(picked(&d, "G", &with(s("y"))).as_deref(), Some("g.s"));
+        assert_eq!(
+            picked(&d, "G", &with(lit(LitKind::String, None))).as_deref(),
+            Some("g.s")
+        );
+        assert_eq!(picked(&d, "G", &with(arg(V_STR))).as_deref(), Some("g"));
+        assert_eq!(picked(&d, "G", &with(num(0.0))).as_deref(), Some("g.z"));
+        assert_eq!(picked(&d, "G", &with(num(-0.0))).as_deref(), Some("g.nz"));
+        assert_eq!(picked(&d, "G", &with(num(1.0))).as_deref(), Some("g"));
+        // position: `statement` is a `call`; `value` and `new` are neither
+        let d = rows(&[
+            ("g", "G", ""),
+            ("g.st", "G", "position = \"statement\""),
+            ("g.v", "G", "position = \"value\""),
+            ("g.n", "G", "position = \"new\""),
+        ]);
+        let at = |p| site(p, V_ALL, vec![]);
+        assert_eq!(picked(&d, "G", &at(Position::Call)).as_deref(), Some("g"));
+        assert_eq!(
+            picked(&d, "G", &at(Position::Statement)).as_deref(),
+            Some("g.st")
+        );
+        assert_eq!(
+            picked(&d, "G", &at(Position::Value)).as_deref(),
+            Some("g.v")
+        );
+        assert_eq!(picked(&d, "G", &at(Position::New)).as_deref(), Some("g.n"));
+        let d = rows(&[("g", "G", "")]);
+        assert_eq!(picked(&d, "G", &at(Position::Value)), None);
+        assert_eq!(picked(&d, "G", &at(Position::New)), None);
+        assert_eq!(
+            picked(&d, "G", &at(Position::Statement)).as_deref(),
+            Some("g")
+        );
+        // spread = false; a spread site knows no count and nothing past the spread
+        let d = rows(&[
+            ("g", "G", ""),
+            ("g.ns", "G", "spread = false"),
+            ("g.a1", "G", "arity = [1, 1], spread = false"),
+        ]);
+        let spread = Site {
+            spread: true,
+            ..site(Position::Call, V_ALL, vec![])
+        };
+        assert_eq!(picked(&d, "G", &spread).as_deref(), Some("g"));
+        assert_eq!(picked(&d, "G", &n(0)).as_deref(), Some("g.ns"));
+        assert_eq!(picked(&d, "G", &n(1)).as_deref(), Some("g.a1"));
+        let d = rows(&[("g", "G", ""), ("g.num", "G", "args = [\"number\"]")]);
+        let spread_first = Site {
+            spread: true,
+            ..site(Position::Call, V_ALL, vec![])
+        };
+        assert_eq!(picked(&d, "G", &spread_first).as_deref(), Some("g"));
+    }
+
+    #[test]
+    fn select_takes_the_most_specific_row() {
+        // A chain: any < number < int < index, each implied by the next.
+        let d = rows(&[
+            ("g", "G", ""),
+            ("g.num", "G", "args = [\"number\"]"),
+            ("g.int", "G", "args = [\"int\"]"),
+            ("g.idx", "G", "args = [\"index\"]"),
+        ]);
+        let one = |v| site(Position::Call, V_ALL, vec![arg(v)]);
+        assert_eq!(picked(&d, "G", &one(V_INDEX)).as_deref(), Some("g.idx"));
+        assert_eq!(picked(&d, "G", &one(V_INT)).as_deref(), Some("g.int"));
+        assert_eq!(
+            picked(&d, "G", &one(V_INDEX | V_INT)).as_deref(),
+            Some("g.int")
+        );
+        assert_eq!(
+            picked(&d, "G", &one(V_FINITE_FLOAT)).as_deref(),
+            Some("g.num")
+        );
+        // A literal implies its kind's type; `statement` implies `call`; a narrower arity wins.
+        let d = rows(&[
+            ("g.str", "G", "args = [\"string\"]"),
+            ("g.lit", "G", "literal = [{ arg = 0, kind = \"string\" }]"),
+        ]);
+        let s = lit(LitKind::String, None);
+        assert_eq!(
+            picked(&d, "G", &site(Position::Call, V_ALL, vec![s])).as_deref(),
+            Some("g.lit")
+        );
+        let d = rows(&[
+            ("g.call", "G", "position = \"call\", arity = [0, 2]"),
+            ("g.st", "G", "position = \"statement\", arity = [0, 2]"),
+            ("g.one", "G", "position = \"statement\", arity = [1, 1]"),
+        ]);
+        let st = |k: usize| site(Position::Statement, V_ALL, vec![arg(V_ALL); k]);
+        assert_eq!(picked(&d, "G", &st(0)).as_deref(), Some("g.st"));
+        assert_eq!(picked(&d, "G", &st(1)).as_deref(), Some("g.one"));
+        assert_eq!(
+            picked(&d, "G", &site(Position::Call, V_ALL, vec![arg(V_ALL)])).as_deref(),
+            Some("g.call")
+        );
+        // A refuse row is selected like any other.
+        let text = format!(
+            "{}[[meaning]]\nid = \"g.r\"\njs = \"G\"\nwhen = {{ position = \"value\" }}\narity = [0, 0]\nstatus = \"refuse\"\nwhy = \"G read as a value\"\n",
+            grow("g", "G", "")
+        );
+        let d = load_one("t.toml", &text).unwrap();
+        let row = d
+            .select("G", &site(Position::Value, V_ALL, vec![]))
+            .unwrap();
+        assert_eq!((row.id.as_str(), row.status), ("g.r", Status::Refuse));
+    }
+
+    #[test]
+    fn optimistic_facts_select_the_unguarded_row() {
+        // The lowering passes `V_ALL` for a value whose fact is optimistic (`top`), so no type
+        // key holds and the less specific row is taken, as the method dispatch's `optimistic`
+        // branch does.
+        let d = rows(&[
+            ("m", ".f", ""),
+            ("m.str", ".f", "receiver = \"string\", args = [\"string\"]"),
+        ]);
+        let s = site(Position::Call, V_ALL, vec![arg(V_ALL)]);
+        assert_eq!(picked(&d, ".f", &s).as_deref(), Some("m"));
+        let s = site(Position::Call, V_STR, vec![arg(V_ALL)]);
+        assert_eq!(picked(&d, ".f", &s).as_deref(), Some("m"));
+        let s = site(Position::Call, V_STR, vec![arg(V_STR)]);
+        assert_eq!(picked(&d, ".f", &s).as_deref(), Some("m.str"));
+        assert!(d.typed(".f"));
+        assert!(!rows(&[("m", ".f", "")]).typed(".f"));
     }
 
     macro_rules! bad {
