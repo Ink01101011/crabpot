@@ -2676,13 +2676,16 @@ impl<'s> Lowerer<'s> {
         self.allocate_typed_names();
 
         let mut items: Vec<Vec<String>> = Vec::new();
+        let mut fn_items: Vec<bool> = Vec::new();
         for stmt in &program.body {
             let mut out = Vec::new();
             self.top_level(stmt, &mut out);
             if !out.is_empty() {
                 items.push(out);
+                fn_items.push(is_function_declaration(stmt));
             }
         }
+        let items = hoist_function_items(items, &fn_items);
         // J105-MA1 (C02): the declaration or expression `export default` exports, under the
         // name `esm::desugar` gave it.
         if let Some(name) = self.ctx.esm.default_name.clone()
@@ -16459,6 +16462,84 @@ fn units_name(name: &str) -> String {
 }
 
 /// J90-2: `name` appears in `code` as a whole Python identifier (as `lib.rs`'s `uses`).
+/// J105-MA2 (#52): a module statement that declares a function (`function f`, `export function f`).
+fn is_function_declaration(stmt: &Statement<'_>) -> bool {
+    let decl = match stmt {
+        Statement::ExportDeclaration(e) => Some(&e.declaration),
+        _ => stmt.as_declaration(),
+    };
+    matches!(decl, Some(Declaration::FunctionDeclaration(_)))
+}
+
+/// J105-MA2 (#52): the module-level names an item's lines bind (`def f(`, `async def f(`, `f = `,
+/// `f: T = `, all at column 0).
+fn item_binds(lines: &[String]) -> Vec<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut names = Vec::new();
+    for line in lines {
+        let rest = line
+            .strip_prefix("async def ")
+            .or_else(|| line.strip_prefix("def "));
+        let name: String = match rest {
+            Some(rest) => rest.chars().take_while(|&c| ident(c)).collect(),
+            None => {
+                let name: String = line.chars().take_while(|&c| ident(c)).collect();
+                let tail = &line[name.len()..];
+                if tail.starts_with(" = ") || tail.starts_with(": ") {
+                    name
+                } else {
+                    String::new()
+                }
+            }
+        };
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// J105-MA2 (#52): JS binds every function declaration of a module before any statement runs, so
+/// a statement may read a function declared below it. A Python `def` binds where it stands, so
+/// the item of a function that an earlier non-function item names moves up, just before the first
+/// such item (its `def` evaluates nothing of the module: defaults are `_JS_UNDEFINED`). Every other
+/// item keeps its place, so a module that reads no function early is emitted as before.
+fn hoist_function_items(items: Vec<Vec<String>>, fn_items: &[bool]) -> Vec<Vec<String>> {
+    let mut target: Vec<Option<usize>> = vec![None; items.len()];
+    for (j, item) in items.iter().enumerate() {
+        if !fn_items[j] {
+            continue;
+        }
+        let names = item_binds(item);
+        target[j] = (0..j).find(|&i| {
+            !fn_items[i]
+                && names
+                    .iter()
+                    .any(|n| items[i].iter().any(|l| uses_ident(l, n)))
+        });
+    }
+    if target.iter().all(Option::is_none) {
+        return items;
+    }
+    let mut slots: Vec<Vec<Vec<String>>> = vec![Vec::new(); items.len()];
+    let mut stay: Vec<Option<Vec<String>>> = Vec::with_capacity(items.len());
+    for (j, item) in items.into_iter().enumerate() {
+        match target[j] {
+            Some(i) => {
+                slots[i].push(item);
+                stay.push(None);
+            }
+            None => stay.push(Some(item)),
+        }
+    }
+    let mut out = Vec::new();
+    for (slot, item) in slots.into_iter().zip(stay) {
+        out.extend(slot);
+        out.extend(item);
+    }
+    out
+}
+
 fn uses_ident(code: &str, name: &str) -> bool {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     code.match_indices(name).any(|(at, _)| {
