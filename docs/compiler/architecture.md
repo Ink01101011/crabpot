@@ -10,6 +10,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 | `src/pyfmt.rs` | emitted Python formatting |
 | `src/host.rs`, `src/adapters.rs` | optional generic host contract |
 | `python/crabpot/runtime.py` | standard-library Python helpers embedded by default |
+| `python/pyproject.toml`, `python/crabpot_build.py` | the same helpers as the `crabpot-runtime` package (import `crabpot_runtime`); `--runtime-module crabpot_runtime` makes each generated module check at import that the installed version and `RUNTIME_SHA256` are the compiler's (`docs/release/runtime-package.md`) |
 | `tests/` | refusal, semantics, generic adapter and distribution tests |
 | `packages/`, `scripts/` | distribution assembly and validation, not compiler dependencies |
 
