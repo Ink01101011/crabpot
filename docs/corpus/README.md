@@ -223,7 +223,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G3 | lines classified C14 "other" (as-is; rename device) | 20; 25 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 70/70; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 71/71; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
@@ -265,6 +265,6 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 
-Runtime sizes: RUNTIME (the core) 336,206 B of 455,000, shipped 215,944 B of 309,000, largest submodule 123,706 B of 150,000, core and submodules 459,912 B of 650,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 336,298 B of 455,000, shipped 216,036 B of 309,000, largest submodule 123,533 B of 150,000, core and submodules 473,122 B of 650,000. Gate Python 3.12.13.
 
 <!-- corpus-table:end -->

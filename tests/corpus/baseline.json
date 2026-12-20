@@ -18,10 +18,10 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 336206,
-  "shipped": 215944,
-  "submodule_max": 123706,
-  "total": 459912
+  "runtime": 336298,
+  "shipped": 216036,
+  "submodule_max": 123533,
+  "total": 473122
  },
  "corpus": {
   "as_is": {
@@ -375,9 +375,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 70,
+  "outputs": 71,
   "imports": {
-   "modules": 70,
+   "modules": 71,
    "failed": 0
   },
   "identical": 7,
@@ -396,7 +396,7 @@
   "classes": {
    "b3-lowering": 58,
    "regex-engine": 53,
-   "runtime-emission": 63,
+   "runtime-emission": 64,
    "sidecar": 65,
    "typed-twin": 41
   },
