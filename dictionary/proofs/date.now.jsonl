@@ -1,0 +1,5 @@
+{"id": "type", "args": [], "property": {"type": "number"}, "note": "a number"}
+{"id": "integer", "args": [], "property": {"integer": true}, "note": "whole milliseconds"}
+{"id": "near-clock", "args": [], "property": {"near-wall-clock-ms": 1000}, "note": "within a second of the run's clock"}
+{"id": "range", "args": [], "property": {"range": [1600000000000.0, 100000000000000.0]}, "note": "between 2020 and the year 5138"}
+{"id": "all", "args": [], "property": [{"type": "number"}, {"integer": true}, {"near-wall-clock-ms": 1000}], "repeat": 50, "note": "all three at once, 50 calls"}
