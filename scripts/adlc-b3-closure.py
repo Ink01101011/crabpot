@@ -67,6 +67,7 @@ LOOSE_EQUALITY = "export function zz(a: unknown): boolean { return a == 1; }\n"
 REFUSAL_LINE = re.compile(r"^\S+:\d+:\d+: unsupported ")
 ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
+SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 
 
@@ -199,8 +200,12 @@ def check_emitted_set(out, outputs, files, extras=()):
         "emitted set: the pinned barrel skips are not all manifest inputs",
     )
     seen = {}
+    sidecars = []
     for name in outputs:
         if name == RUNTIME_NAME:
+            continue
+        if name.endswith(SIDECAR_SUFFIX):
+            sidecars.append(name)
             continue
         require(name.endswith(".py"), f"emitted set: unexpected extra file {name}")
         head = (Path(out) / name).read_text(encoding="utf-8").split("\n", 2)
@@ -212,6 +217,17 @@ def check_emitted_set(out, outputs, files, extras=()):
         sha = SOURCE_SHA.match(head[1])
         require(source in expected, f"emitted set: {name} is generated from {source}, which is not a manifest input")
         require(sha and sha.group(1) == expected[source], f"emitted set: {name} was generated from other bytes than the manifest's {source}")
+    # DR20.6: a function source sidecar is accepted only beside a module of the set, naming that module's own source hash.
+    for name in sidecars:
+        module = name[: -len(SIDECAR_SUFFIX)] + ".py"
+        require(module in outputs and module in seen.values(), f"emitted set: sidecar {name} has no emitted module {module} beside it")
+        head = (Path(out) / module).read_text(encoding="utf-8").split("\n", 2)
+        sha = SOURCE_SHA.match(head[1])
+        try:
+            recorded = json.loads((Path(out) / name).read_text(encoding="utf-8")).get("source_sha256")
+        except (ValueError, AttributeError):
+            recorded = None
+        require(sha and recorded == sha.group(1), f"emitted set: sidecar {name} does not carry the source_sha256 of {module}")
     missing = sorted(set(expected) - set(seen) - skipped)
     extra = sorted(set(seen) & skipped)
     require(not missing, f"emitted set: {len(missing)} expected modules were not written, e.g. {missing[:3]}")
@@ -280,7 +296,7 @@ def do_compile(args, checkouts, scratch):
     report = compile_closure(args.compiler, staged, files, Path(scratch) / "out")
     imports = import_check(Path(scratch) / "out", scratch, args.python)
     report["imports"] = imports
-    require(imports["modules"] == len(report["outputs"]) - 1, "imports covered a different module set than the emitted set")
+    require(imports["modules"] == sum(1 for n in report["outputs"] if n.endswith(".py")) - 1, "imports covered a different module set than the emitted set")
     require(imports["import_failures"] == 0, f"{imports['import_failures']} import failures: {imports['failures'][:5]}")
     return report
 

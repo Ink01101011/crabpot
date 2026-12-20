@@ -192,6 +192,27 @@ pub fn run(args: Vec<String>) -> ExitCode {
                     eprintln!("crabpot: cannot write {}: {err}", target.display());
                     return ExitCode::from(2);
                 }
+                // ADLC DR (#48, DR20.3): the function source sidecar beside the module. A module
+                // without entries writes none, and removes a stale one left at that path.
+                let sidecar = match &output {
+                    Some(path) => PathBuf::from(crate::fnsrc::sidecar_file(path)),
+                    None => target.with_file_name(
+                        Path::new(&module.sidecar_file)
+                            .file_name()
+                            .unwrap_or_default(),
+                    ),
+                };
+                let done = match &module.sidecar {
+                    Some(json) => std::fs::write(&sidecar, json),
+                    None => match std::fs::remove_file(&sidecar) {
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                        other => other,
+                    },
+                };
+                if let Err(err) = done {
+                    eprintln!("crabpot: cannot update {}: {err}", sidecar.display());
+                    return ExitCode::from(2);
+                }
             }
             ExitCode::SUCCESS
         }

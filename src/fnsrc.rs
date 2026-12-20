@@ -265,6 +265,9 @@ fn scan(code: &str) -> Vec<Token> {
                     } else if rest.starts_with("'''") {
                         triple = Some("'''");
                         at += 3;
+                    } else if rest.starts_with(['"', '\'']) {
+                        // An ordinary one-line string: a triple quote inside it opens nothing.
+                        at += single_line_string(rest);
                     } else {
                         at += rest.chars().next().map_or(1, char::len_utf8);
                     }
@@ -281,6 +284,22 @@ fn scan(code: &str) -> Vec<Token> {
         }
     }
     tokens
+}
+
+/// The byte length of the one-line string literal that starts `rest` (at its opening quote): up
+/// to and including the closing quote, a backslash escaping the next character, or to the end of
+/// the line when it is not closed there.
+fn single_line_string(rest: &str) -> usize {
+    let mut chars = rest.char_indices();
+    let (_, quote) = chars.next().unwrap_or((0, '"'));
+    while let Some((at, c)) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if c == quote {
+            return at + 1;
+        }
+    }
+    rest.len()
 }
 
 fn qualname(stack: &[(usize, bool, String)], name: &str) -> String {

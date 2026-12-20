@@ -352,3 +352,182 @@ fn sidecar_names_and_absence() {
             .contains(&format!("# source-sha256: {digest}\n"))
     );
 }
+
+/// A `'''` or `"""` inside an ordinary one-line Python string literal opens no triple-quoted
+/// string in the scan (DR-T20R minor 2): the entries after it survive and Python's code objects
+/// confirm them by qualname and `co_firstlineno`.
+#[test]
+fn quotes_in_strings_keep_entries() {
+    let source = r#"const a = 'x""" y';
+const b = "p''' q";
+const c = 'it\'s """ ok';
+const d = "a # b";
+
+function g(n: number): number {
+  return n + 1;
+}
+
+export function probe(): string {
+  const h = (n: number): number => n * 2;
+  return JSON.stringify([a, b, c, d, String(g), String(h)]);
+}
+"#;
+    let module = compile_one("quotes", source);
+    // the emitted text really holds a single-quote triple inside a double-quoted string
+    assert!(module.code.contains("\"p''' q\""), "the probe is moot");
+    let sidecar = module.sidecar.expect("g, probe and h have entries");
+    for qualname in ["_g", "probe", "probe.<locals>.h"] {
+        assert!(
+            sidecar.contains(&format!("\"qualname\": \"{qualname}\"")),
+            "{qualname} lost: {sidecar}"
+        );
+    }
+    let dir = scratch("quotes");
+    std::fs::write(dir.join("quotes.py"), &module.code).unwrap();
+    std::fs::write(dir.join("quotes.json"), &sidecar).unwrap();
+    let got = run_python(&["-c", WALK], &dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(got, "3\n");
+}
+
+fn sha_hex(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn crabpot(args: &[&Path], flags: &[&str], dir: &Path) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_crabpot"));
+    command.current_dir(dir);
+    command.args(args);
+    command.args(flags);
+    let out = command.output().unwrap();
+    assert!(
+        out.status.success(),
+        "crabpot failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn side_names(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.to_str().unwrap().ends_with(".crabpot-src.json") {
+                found.push(
+                    path.strip_prefix(dir)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .to_string(),
+                );
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn has_sha(sidecar: &Path, source: &str) {
+    let text = std::fs::read_to_string(sidecar).unwrap();
+    assert!(
+        text.contains(&format!("\"source_sha256\": \"{}\"", sha_hex(source))),
+        "{}: {text}",
+        sidecar.display()
+    );
+}
+
+const WITH_FN: &str = "export function f(a: number): number { return a + 1; }\n";
+const WITHOUT_FN: &str = "export const answer: number = 42;\n";
+
+/// E20.3, the file half: `-o`, `--out-dir` with two modules and `--runtime-module`, and a package
+/// with an `index.ts` and a subdirectory each write the sidecar beside the module, named after its
+/// stem, with the module's `source_sha256`. A module without entries writes none, and a stale one
+/// at its path is removed. `--emit-runtime` and `--emit-adapters` write none.
+#[test]
+fn layouts() {
+    // -o
+    let dir = scratch("lay-o");
+    let input = dir.join("one.ts");
+    std::fs::write(&input, WITH_FN).unwrap();
+    let out = dir.join("gen");
+    std::fs::create_dir_all(&out).unwrap();
+    let py = out.join("out.py");
+    crabpot(&[&input, Path::new("-o"), &py], &[], &dir);
+    assert_eq!(side_names(&dir), ["gen/out.crabpot-src.json"]);
+    has_sha(&out.join("out.crabpot-src.json"), WITH_FN);
+    // a second run after the functions are gone removes the old sidecar
+    std::fs::write(&input, WITHOUT_FN).unwrap();
+    crabpot(&[&input, Path::new("-o"), &py], &[], &dir);
+    assert!(side_names(&dir).is_empty(), "{:?}", side_names(&dir));
+    assert!(py.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // --out-dir with two modules, and --runtime-module
+    let dir = scratch("lay-dir");
+    let (a, b) = (dir.join("a.ts"), dir.join("b.ts"));
+    std::fs::write(&a, WITH_FN).unwrap();
+    std::fs::write(&b, WITHOUT_FN).unwrap();
+    let out = dir.join("out");
+    let flags = [
+        "--out-dir",
+        out.to_str().unwrap(),
+        "--runtime-module",
+        "._r",
+    ];
+    crabpot(&[&a, &b], &flags, &dir);
+    assert_eq!(side_names(&out), ["a.crabpot-src.json"]);
+    has_sha(&out.join("a.crabpot-src.json"), WITH_FN);
+    assert!(out.join("b.py").is_file() && out.join("a.py").is_file());
+    // b gains a function and a loses its own: b's sidecar appears, a's is removed
+    std::fs::write(&a, WITHOUT_FN).unwrap();
+    std::fs::write(&b, WITH_FN).unwrap();
+    crabpot(&[&a, &b], &flags, &dir);
+    assert_eq!(side_names(&out), ["b.crabpot-src.json"]);
+    has_sha(&out.join("b.crabpot-src.json"), WITH_FN);
+    // --emit-runtime writes no sidecar
+    let runtime = dir.join("rt").join("_crabpot_runtime.py");
+    std::fs::create_dir_all(runtime.parent().unwrap()).unwrap();
+    crabpot(&[Path::new("--emit-runtime"), &runtime], &[], &dir);
+    assert!(side_names(&dir.join("rt")).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // a package: index.ts is `__init__`, a subdirectory's module keeps its name
+    let dir = scratch("lay-pkg");
+    let root = dir.join("pkg");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    let index_source = "export function top(a: number): number { return a + 2; }\n";
+    let sub_source = "export function deep(a: number): number { return a + 3; }\n";
+    std::fs::write(root.join("index.ts"), index_source).unwrap();
+    std::fs::write(root.join("sub").join("m.ts"), sub_source).unwrap();
+    std::fs::write(root.join("sub").join("n.ts"), WITHOUT_FN).unwrap();
+    let out = dir.join("out");
+    let flags = [
+        "--out-dir",
+        out.to_str().unwrap(),
+        "--runtime-module",
+        "._r",
+        "--package-root",
+        root.to_str().unwrap(),
+    ];
+    let inputs = [
+        root.join("index.ts"),
+        root.join("sub").join("m.ts"),
+        root.join("sub").join("n.ts"),
+    ];
+    let refs: Vec<&Path> = inputs.iter().map(PathBuf::as_path).collect();
+    crabpot(&refs, &flags, &dir);
+    assert_eq!(
+        side_names(&out),
+        ["__init__.crabpot-src.json", "sub/m.crabpot-src.json"]
+    );
+    has_sha(&out.join("__init__.crabpot-src.json"), index_source);
+    has_sha(&out.join("sub").join("m.crabpot-src.json"), sub_source);
+    assert!(out.join("__init__.py").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}

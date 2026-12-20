@@ -45,6 +45,18 @@ pub fn try_run_entry(
             &module.code,
         )
         .unwrap();
+        // ADLC DR (#48, DR20.3): the function source sidecar, beside its module.
+        if let Some(sidecar) = &module.sidecar {
+            std::fs::write(
+                package.join(
+                    std::path::Path::new(&module.sidecar_file)
+                        .file_name()
+                        .unwrap(),
+                ),
+                sidecar,
+            )
+            .unwrap();
+        }
     }
     let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
         .current_dir(&dir)
