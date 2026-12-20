@@ -1,0 +1,7 @@
+{"id": "abc", "receiver": "abc"}
+{"id": "empty", "receiver": ""}
+{"id": "astral", "receiver": "\ud83d\ude04"}
+{"id": "lone", "receiver": {"$": "units", "v": [55296]}}
+{"id": "proven", "program": "const s = \"x\" + \"y\";\nresult = s.toString();"}
+{"id": "off-number", "receiver": 5, "guard": false, "note": "a number receiver: the core row"}
+{"id": "off-array", "receiver": [1, 2], "guard": false}

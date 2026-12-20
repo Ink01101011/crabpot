@@ -490,24 +490,30 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             "{text}"
         );
     }
-    // J105-DXX (DXR M2): a refuse row and a guarded row would load and be ignored by the lowering
-    // (it selects only unguarded verified rows): each is refused at load, loudly.
-    let unselected = |id: &str, what: &str| {
-        e(&format!(
-            "row {id}: {what} of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)"
-        ))
-    };
-    assert_eq!(
-        crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap_err(),
-        unselected("h.frob", "a status = \"refuse\" row")
-    );
+    // J105-DXX (DXR M2) and J105-GE1: an `op:` row would load and be ignored by the lowering (job
+    // OP consults operator rows), so it is refused at load, loudly; a refuse row and a guarded row
+    // are selected at their sites now (`Dictionary::select`) and load.
     assert_eq!(
         crabpot::Host::parse(
-            &row("h.sign", "Math.sign", "when = { arity = [1, 1] }\n"),
+            "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\", \"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
-        unselected("h.sign", "a guarded row")
+        e("row h.eq: an op: row of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)")
+    );
+    let host = crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap();
+    assert_eq!(host.dictionary.unwrap().rows.len(), 1);
+    // A guarded verified row loads past rules 1 to 4; the load rule (its stamp) is what stops it.
+    let err = crabpot::Host::parse(
+        &row("h.sign", "Math.sign", "when = { arity = [1, 1] }\n"),
+        &base,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        e(
+            "row h.sign has no passing proof for this crabpot (run crabpot dict verify --config --config)"
+        )
     );
     // An unproven adapter loads as before.
     crabpot::Host::parse(&adapter("Math.sign", ""), &base).unwrap();
@@ -681,4 +687,368 @@ fn a_facade_row_is_refused_with_its_reason() {
     let err = crabpot::Host::parse(&format!("{FACADE_ROWS}{FACADE}override = true\n"), &base)
         .unwrap_err();
     assert!(err.contains("unknown field `override`"), "{err}");
+}
+
+// ---- J105-GE1: guarded and refuse rows of the host layer (docs/compiler/dictionary.md 3, 4.3, 5.4d) ----
+
+/// A scratch copy of `tests/fixtures/host_guards/` with every verified row stamped.
+fn guards_copy(name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_guards");
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    stamp_all(&to);
+    to
+}
+
+const GUARDED_APP: &str = "export function a(): unknown {\n  return [Number(\"Infinity\"), Number(\"5\"), Number(5), Number(1.5)];\n}\nexport function b(s: string): string {\n  return s.toString();\n}\n";
+
+/// The host's guarded rows are selected where their guard holds, the core rows elsewhere; a refuse
+/// row refuses its site; the CLI prints a row's `warn` on stderr and exits 0.
+#[test]
+fn host_guarded_and_refuse_rows_are_selected_at_their_sites() {
+    let dir = guards_copy("guards");
+    let config = dir.join("crabpot.toml");
+    let host = Arc::new(crabpot::Host::load(&config).unwrap_or_else(|e| panic!("{e}")));
+    let out = crabpot::compile_modules(&[("src/app.ts", GUARDED_APP)], &options(host.clone()))
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .remove(0);
+    for line in [
+        "    return [_JS_INFINITY, _js_number(\"5\"), _js_identity(5), _js_number(1.5)]",
+        "    return _js_str(s)",
+        "    return _js_m_toString(s)",
+    ] {
+        assert!(out.code.lines().any(|l| l == line), "{line}\n{}", out.code);
+    }
+    assert_eq!(
+        out.warnings,
+        ["src/app.ts:2:11: warning: Number(\"Infinity\") is written as the constant"]
+    );
+    let refused = "export function c(x: { frob(): number }): unknown {\n  return x.frob();\n}\nexport function d(): unknown {\n  const e = eval;\n  return e;\n}\n";
+    match crabpot::compile(refused, "src/r.ts", &options(host)) {
+        Ok(_) => panic!("the refuse rows must refuse"),
+        Err(lines) => assert_eq!(
+            lines,
+            [
+                "src/r.ts:2:10: unsupported builtin method .frob (refused by the host file): x.frob()",
+                "src/r.ts:5:13: unsupported global eval read as a value (only a direct call is translated): eval",
+            ]
+        ),
+    }
+    // The CLI: the warning on stderr, the module written, exit 0.
+    std::fs::write(dir.join("app.ts"), GUARDED_APP).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .current_dir(&dir)
+        .args(["--config", "crabpot.toml", "app.ts", "-o", "app.py"])
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(run.stderr).unwrap(),
+        "app.ts:2:11: warning: Number(\"Infinity\") is written as the constant\n"
+    );
+    assert!(
+        std::fs::read_to_string(dir.join("app.py"))
+            .unwrap()
+            .contains("_JS_INFINITY, _js_number(\"5\")")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Spec 5.5 for the guarded host rows: the Python half of each proof (hand cases at their guard and
+/// where it does not hold, generated cases with literal arguments held) against Node's recording.
+#[test]
+fn host_guarded_rows_agree_with_their_recordings() {
+    let dir = guards_copy("guards-recorded");
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    let checks = crabpot::dictverify::host_checks(&host, "crabpot.toml").unwrap();
+    let names: Vec<&str> = checks.iter().map(|c| c.2.as_str()).collect();
+    assert_eq!(
+        names,
+        ["h.number.infinity", "h.number.int", "h.toString.string"]
+    );
+    for (row, setup, name, _) in &checks {
+        let outcome = crabpot::dictverify::verify_row_with(
+            row,
+            &dir,
+            &tools,
+            crabpot::dictverify::NodeSource::Recorded,
+            setup,
+        )
+        .unwrap();
+        assert!(outcome.ok(), "{name}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 7, "{name}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-GE1: a guarded row's proof must show a case where its guard does not hold.
+#[test]
+fn a_guarded_row_without_a_guard_off_case_fails() {
+    let dir = guards_copy("guards-off");
+    let proof = dir.join("proofs/h.toString.string.jsonl");
+    let kept: String = std::fs::read_to_string(&proof)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.contains("\"guard\": false"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&proof, kept).unwrap();
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    let checks = crabpot::dictverify::host_checks(&host, "crabpot.toml").unwrap();
+    let (row, setup, _, _) = checks.iter().find(|c| c.2 == "h.toString.string").unwrap();
+    let outcome = crabpot::dictverify::verify_row_with(
+        row,
+        &dir,
+        &tools,
+        crabpot::dictverify::NodeSource::Recorded,
+        setup,
+    )
+    .unwrap();
+    assert!(
+        outcome.failures.iter().any(|f| f.reason
+            == "a guarded row needs a hand-written case where its guard does not hold (\"guard\": false)"),
+        "{:?}",
+        outcome.failures
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- J105-GEX (J105-GER B1): dict verify proves each case selected the row under test ----
+
+/// A scratch copy of `tests/fixtures/host_guards_wrong/` (no stamps).
+fn wrong_copy(name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_guards_wrong");
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    to
+}
+
+/// Verify every row of the host file in `dir` against its recording.
+fn verify_recorded(dir: &Path) -> Vec<(String, crabpot::dictverify::Outcome)> {
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    crabpot::dictverify::host_checks(&host, "crabpot.toml")
+        .unwrap()
+        .iter()
+        .map(|(row, setup, name, _)| {
+            let outcome = crabpot::dictverify::verify_row_with(
+                row,
+                dir,
+                &tools,
+                crabpot::dictverify::NodeSource::Recorded,
+                setup,
+            )
+            .unwrap();
+            (name.clone(), outcome)
+        })
+        .collect()
+}
+
+/// A guarded row that is wrong where its guard holds fails `dict verify`: the generated float is
+/// one the compiler proves (so the guarded helper runs on `-0.5`), a kind-only literal varies over
+/// the kind's hard values. Neither gets a stamp, so the host file does not load (J105-GER B1: at
+/// 6442ef1 both passed, were stamped, and the program below answered three values unlike Node).
+#[test]
+fn a_guarded_row_wrong_where_its_guard_holds_fails_verify() {
+    let dir = wrong_copy("wrong");
+    let outcomes = verify_recorded(&dir);
+    let get = |id: &str| &outcomes.iter().find(|o| o.0 == id).unwrap().1;
+    let float = get("v.number.float");
+    assert!(
+        float.failures.iter().any(|f| f.reason == "mismatch"
+            && f.node.as_deref() == Some("-0.5")
+            && f.python.as_deref() == Some("0.5")),
+        "{:?}",
+        float.failures
+    );
+    let litstr = get("v.number.litstr");
+    assert!(
+        litstr.failures.iter().any(|f| f.reason == "mismatch"
+            && f.node.as_deref() == Some("NaN")
+            && f.python.as_deref() == Some("12")),
+        "{:?}",
+        litstr.failures
+    );
+    // `dict verify --config` stamps a row only when it passes: here none, so the load stops.
+    for (name, outcome) in &outcomes {
+        if outcome.ok() {
+            let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+            let host = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+            let (row, _, _, canonical) = crabpot::dictverify::host_checks(&host, "crabpot.toml")
+                .unwrap()
+                .into_iter()
+                .find(|c| &c.2 == name)
+                .unwrap();
+            let proof = row.proof.unwrap();
+            let bytes = std::fs::read(dir.join(&proof)).unwrap();
+            std::fs::write(
+                crabpot::dictionary::stamp_path(&dir, &proof),
+                crabpot::dictionary::stamp_text(name, &canonical, &bytes),
+            )
+            .unwrap();
+        }
+    }
+    let config = dir.join("crabpot.toml");
+    let err = match crabpot::Host::load(&config) {
+        Ok(host) => {
+            let program = "export function main(): string {\n  const z = 0 - 2.5;\n  return [Number(z), Number(\"12px\"), Number(\"\")].map((v) => String(v)).join(\",\");\n}\n";
+            let out = crabpot::compile(program, "src/t.ts", &options(Arc::new(host)));
+            panic!("a wrong guarded row loaded; it compiles to {out:?}");
+        }
+        Err(e) => e,
+    };
+    assert!(err.contains("has no passing proof"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Every case must have selected the row under test (a literal `-1.5` is not a proven float, so the
+/// core row answered it), and a `"guard": false` case must not have (J105-GER B1, m2).
+#[test]
+fn a_case_that_does_not_select_the_row_fails_verify() {
+    let dir = wrong_copy("select");
+    let proof = dir.join("proofs/v.number.float.jsonl");
+    let mut text = std::fs::read_to_string(&proof).unwrap();
+    text.push_str("{\"id\": \"neg-literal\", \"args\": [-1.5]}\n");
+    text.push_str("{\"id\": \"lie\", \"args\": [2.5], \"guard\": false}\n");
+    std::fs::write(&proof, text).unwrap();
+    let outcomes = verify_recorded(&dir);
+    let float = &outcomes.iter().find(|o| o.0 == "v.number.float").unwrap().1;
+    let reason = |case: &str| -> Vec<&str> {
+        float
+            .failures
+            .iter()
+            .filter(|f| f.case == case)
+            .map(|f| f.reason.as_str())
+            .collect()
+    };
+    // (The two new cases have no recording either: that is reported too.)
+    assert!(
+        reason("neg-literal").contains(&"the row's guard does not hold here: the compiler did not select it (row global.Number answered); write the case so the compiler proves what the guard reads"),
+        "{:?}",
+        float.failures
+    );
+    assert!(
+        reason("lie").contains(
+            &"the case says \"guard\": false, but the compiler selected the row here (its guard holds)"
+        ),
+        "{:?}",
+        float.failures
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-GEX (J105-GER i1): a host row overriding a core method row with another `py` is what runs
+/// (at 6442ef1 the lowering wrote the core helper `_js_m_padStart(s, 5)` whatever the row said).
+#[test]
+fn a_host_method_override_is_written_with_its_own_helper() {
+    let dir = scratch("override-py");
+    std::fs::create_dir_all(dir.join("proofs")).unwrap();
+    std::fs::write(
+        dir.join("crabpot.toml"),
+        "[[meaning]]\nid       = \"method.padStart\"\njs       = \".padStart\"\npy       = \"_js_str\"\narity    = [1, 2]\nreturns  = \"string\"\nnode     = \"26.13.0\"\nproof    = \"proofs/method.padStart.jsonl\"\nstatus   = \"verified\"\noverride = true\nwhy      = \"test row: its py differs from the core row's\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("proofs/method.padStart.jsonl"),
+        "{\"id\": \"a\", \"receiver\": \"x\", \"args\": [1]}\n",
+    )
+    .unwrap();
+    stamp_all(&dir);
+    let host = Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap());
+    let out = crabpot::compile_modules(
+        &[(
+            "src/app.ts",
+            "export function f(s: string): string {\n  return s.padStart(5);\n}\n",
+        )],
+        &options(host),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"))
+    .remove(0);
+    assert!(
+        out.code.lines().any(|l| l == "    return _js_str(s, 5)"),
+        "{}",
+        out.code
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A scratch copy of `tests/fixtures/<name>/` with every verified row stamped.
+fn stamped_copy(fixture: &str, name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    stamp_all(&to);
+    to
+}
+
+/// J105-GEX (J105-GER m3): the `new`, `statement` and method `emit = "value"` write forms run
+/// against Node v26.13.0's recorded answers, each case at its row (the selection check), and the
+/// compiled text is each form.
+#[test]
+fn the_new_statement_and_method_value_forms_agree_with_node() {
+    let dir = stamped_copy("host_forms", "forms");
+    let outcomes = verify_recorded(&dir);
+    let names: Vec<&str> = outcomes.iter().map(|o| o.0.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "f.object.new.array",
+            "f.parseInt.statement",
+            "f.charCodeAt.minus-one"
+        ]
+    );
+    for (name, outcome) in &outcomes {
+        assert!(outcome.ok(), "{name}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 8, "{name}: {outcome:?}");
+    }
+    let host = Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap());
+    let src = "export function a(): unknown {\n  const x = [1, 2];\n  return new Object(x);\n}\nexport function b(s: string): void {\n  parseInt(s);\n}\nexport function c(s: string): unknown {\n  return s.charCodeAt(-1);\n}\n";
+    let out = crabpot::compile_modules(&[("src/app.ts", src)], &options(host))
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .remove(0);
+    for line in [
+        "    return _js_identity(x)",
+        "    _js_parse_int(s)",
+        "    return (s, _JS_NAN)[1]",
+    ] {
+        assert!(out.code.lines().any(|l| l == line), "{line}\n{}", out.code);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "abc", "canon": "NaN"}
+{"id": "empty", "canon": "NaN"}
+{"id": "astral", "canon": "NaN"}
+{"id": "lone", "canon": "NaN"}
+{"id": "proven", "canon": "[NaN,\"xy\"]"}
+{"id": "off-zero", "canon": "97"}
+{"id": "off-number", "canon": "throw(\"TypeError\",\"5.charCodeAt is not a function\")"}
+{"id": "gen.recv.0", "canon": "NaN"}
+{"id": "gen.recv.1", "canon": "NaN"}
+{"id": "gen.recv.2", "canon": "NaN"}
+{"id": "gen.recv.3", "canon": "NaN"}
+{"id": "gen.recv.4", "canon": "NaN"}
+{"id": "gen.recv.5", "canon": "NaN"}
+{"id": "gen.recv.6", "canon": "NaN"}

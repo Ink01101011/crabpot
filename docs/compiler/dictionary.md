@@ -5,6 +5,7 @@ Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105
 into `dictionary/ecma/*.toml`; the rest is not implemented yet (J105-DX3a added `crabpot dict verify`, `src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5, for the rows that have a proof). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
 (`experimental/adlc`). J105-DX4 built the host layer (section 5.4c, and 4.4 for `[[facade]]`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
+J105-GE1 built the guard evaluator, the selection at every dictionary site, positions, `status = "refuse"`, `emit = "value"`, `returns = "function"` and `warn` (section 5.4d). Scripts named
 `J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit
 `.shiftwork/briefs-job105/J105-DX1-scripts/`); so are the `J105-P-scripts` / `J105-P2-scripts` of section 7.4.
 
@@ -661,11 +662,13 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
-  id instead). The lowering still answers only unguarded verified rows (DX2 leftover 6). J105-DXX
-  (DXR M2): so that no host row is ignored without a word, a guarded host row, a `status =
-  "refuse"` host row and an `op:` host row are refused at load, after rules 1 to 4 (`row <id>: a
-  guarded row of the host layer is not selected by this crabpot yet; ...`), until the guard
-  evaluator and host refusals land.
+  id instead). J105-DXX (DXR M2) refused guarded, `status = "refuse"` and `op:` host rows at load
+  while the lowering answered only unguarded verified rows. J105-GE1 lifted that for guarded and
+  refuse rows: they are selected at their sites (section 5.4d) and load (a verified one with its
+  stamp, section 6). An `op:` host row is still refused at load, after rules 1 to 4, with the same
+  text (`row <id>: an op: row of the host layer is not selected by this crabpot yet; ...`), until
+  job OP consults operator rows. A refuse host row needs no proof; one that narrows a core row
+  needs `override = true`, and so a `proof` (rule 2's text).
 - **Stamps** (`<proof>.verified`, one JSON line): `{"row", "row_sha256", "proof_sha256", "crabpot",
   "core_sha256", "runtime_sha256", "verdict": "pass"}` (`core_sha256`, the embedded core
   dictionary's, J105-DXX, DXR m2; `runtime_sha256` is `crabpot::runtime_sha256()`, the core and
@@ -689,6 +692,93 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **`dict verify --config FILE`**: host rows only (plus core rows with `--core`); a passing row's
   stamp is written, a failing row's removed. Recordings `<proof stem>.node.jsonl` sit beside the
   proofs as for core rows; `tests/host.rs` runs the Python half against them without Node.
+
+### 5.4d What J105-GE1 built (the guard evaluator, sections 2.3, 3, 4.3, 5.4a)
+
+- **Selection** (`src/dictionary.rs`): `Dictionary::select(js, &Site)` answers, among the rows of the
+  phrase whose guard holds at the site (`Guard::holds`), the one more specific than every other
+  (4.3); none holds: `None`. A `Site` carries the position, the receiver's and each argument's
+  value classes (`V_*`, the sets of section 3) and each argument's literal (kind, value), and
+  whether an argument is a spread. A type key holds only when the site's value classes lie inside
+  the guard's: an optimistic fact (`top`) or an unproven value is every class, so it never
+  satisfies one, and the less specific row is taken (section 3, last paragraph). An argument the
+  site does not pass is `undefined`; after a spread nothing is known, and a spread site satisfies
+  neither `spread = false` nor an `arity` key. A literal is one after parentheses and TS casts
+  (`('x' as string)` is the literal `'x'`); `-0` is the unary minus of a numeric literal, and its
+  bits are not `0`'s; a string literal holding a lone surrogate has kind `string` and no value.
+- **The sites** (`src/lower/rows.rs`, `Lowerer::pick`; `src/lower.rs` only at the dictionary call
+  sites): a method call, an `Ns.name(...)` call and a global's call, each at `call` or, as a whole
+  expression statement, `statement`; `new <name>(...)` of an unshadowed global where the lowering
+  built nothing (it refused `new <name>` before); an unshadowed global the lowering would refuse
+  (`global <name>`) or an `Ns.name`, `Ns` an unshadowed global, read as a value. A binding, a
+  parameter, an import, a class or a namespace import of the name never reaches a global row
+  (`is_host_global`, and the global call's `is_local`, as before).
+- **Two ways to choose.** When no row of the phrase has a `receiver` or `args` key (every core row
+  today), the row is chosen from the source alone before anything is lowered; the unguarded
+  verified row hands the site back to the lowering's own code for it, fast paths included, so a
+  program compiles to the same bytes as before (MEASURED: DX2's `proof.sh`, 0 program-text
+  differences). When some row has one, the receiver and the arguments are lowered once, left to
+  right, the row is chosen on their facts and written by `rows.rs` (the unguarded row too: its
+  helper in the general form, `_js_dispatch` when a class also declares the method name, without
+  the lowering's fast paths); if no row holds there the site is refused as `<phrase> (no
+  dictionary row's guard holds here)`, worded as the phrase's own refusal (`builtin method .m`,
+  `builtin call Ns.m`, `global g`, `new G`). The rows of such a phrase must agree on `callback`,
+  else the site is refused. A spread argument is refused there (`spread argument`), as the
+  lowering's own global and builtin calls refuse it.
+- **J105-GEX (J105-GER i1): a method row's own helper runs.** The lowering's own method code
+  writes `_js_m_<name>` whatever the row says, so an unguarded method row whose `py` is another
+  helper (a host override of a core row, a host-only method) is not handed back (`Pick::Base`):
+  `rows.rs` writes it with its `py`. Every core method row's `py` is `_js_m_<name>`, so core sites
+  keep their bytes.
+- **Writing a row.** `emit = "call"`: `py(receiver, args...)`, with the row's `arity` checked
+  (`argument count for .m` / `Ns.m` / `g()` / `new G`, the texts of 7.3). `emit = "value"`: the
+  loanword itself (a pure read; a method's receiver is still evaluated first,
+  `(receiver, py)[1]`). An optimistic operand makes the answer optimistic (`with_fact(None)`), as
+  the method dispatch's `optimistic` branch does. Where no row holds, today's refusal text stays.
+  J105-GEX (J105-GER M1): where a compiled class also declares the method name, a row whose
+  `receiver` guard admits a class instance (no `receiver` key, `defined`, `any`, `object`) is
+  written through `_js_dispatch`, guarded or not, so the class's own method wins; a row whose
+  receiver guard lies within the primitive, array, map, match, null and undefined classes calls its
+  helper directly.
+  J105-GEX (J105-GER m1): a dispatched site's argument count is not checked against the row's
+  `arity` (the class's own method may take others), as the lowering's own dispatch does.
+- **`status = "refuse"`** prints `unsupported <why>` at the site through `Lowerer::refuse`. Its
+  class in the corpus table is its text's (`tests/corpus_classify.rs`,
+  `dictionary_refusals_classify_by_their_text`): the 2.5 example text of `global.eval.value`
+  ("eval read as a value ...") classifies C14, which the gate does not allow, so a core refuse row
+  needs a `why` a named class matches.
+- **`returns = "function"`**: the answer is a defined value (never `null` or `undefined`) and
+  nothing more. A later call of a binding holding it is that binding's call (`g(...)`, JS's
+  arguments positionally); a call where it stands (`Function('return this')()`) stays refused as
+  `call of a computed callee`.
+- **`warn`**: `Compiled::warnings` holds `<path>:<line>:<col>: warning: <warn>` per translated site,
+  from the round that settled, each site once (a typed body lowered twice, several fixed-point
+  rounds); the CLI prints them on stderr and the exit status does not change. A compile that is
+  refused prints its refusals only. J105-GEX (J105-GER M2): an unguarded verified row the lowering's
+  own code writes (`Pick::Base`) warns at its sites too.
+- **`dict verify`** (5.4a): a case is built at the row's position (`new G(...)`, the phrase read
+  as a value, a statement whose answer is discarded); a literal-guarded argument is held at its
+  literal (no generated cases for `literal` or `position`), the typed arguments still vary. A
+  proof key `"guard": false` marks a hand case where the row's guard does not hold (the less
+  specific row or the old refusal answers it): a guarded row without one fails (`a guarded row
+  needs a hand-written case where its guard does not hold ("guard": false)`).
+- **J105-GEX (J105-GER B1): each case proves it selected the row.** The lowering records each site
+  where it chose a row (`Compiled::selected_rows`: line, column, row id). A case of a core or host
+  `[[meaning]]` row that compiled fails unless the row under test was chosen at one of its sites
+  (`the row's guard does not hold here: the compiler did not select it (<row> answered) ...`), and
+  a `"guard": false` case fails if it was (`the case says "guard": false, but the compiler selected
+  the row here ...`). An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
+  generator writes a value a type key reads in a form the compiler proves (`0 - 0.5`, `0.5 * -0`,
+  `0.5 * NaN`, for a literal `-0.5` or `NaN` is not a proven float), and varies a kind-only
+  `literal` guard over the kind's hard values written as literals (strings add `" 12 "`, `"12px"`,
+  `"0x1F"`, `"Infinity"`, `"-0"`); a literal with a value is still held. A row without a type key
+  or a literal guard (every core row) keeps its generated cases. Fixture:
+  `tests/fixtures/host_guards_wrong/` (two rows wrong where their guard holds; both fail).
+- **Fixtures.** `tests/fixtures/dictionary/guards.toml` (the 2.5 eval-class rows and test rows,
+  loaded over the core layer, `tests/dictionary_guards.rs`, compiled text and diagnostics) and
+  `tests/fixtures/host_guards/` (host rows with Node v26.13.0 recordings, `tests/host.rs`).
+  J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
+  `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
 
 ### 5.5 Where it runs
 
@@ -720,7 +810,8 @@ A `[[meaning]]` row loads only if it is
 - `status = "verified"` with a passing proof at the pinned Node (26.13.0): for core rows, guaranteed by
   `cargo test` and the corpus gate before a merge (the binary embeds only rows that passed); for host
   rows, a matching `.verified` stamp (5.4); or
-- `status = "refuse"` with a `why`.
+- `status = "refuse"` with a `why` (J105-GE1: in the host layer too; it is selected at its sites and
+  prints `unsupported <why>`, section 5.4d).
 
 Nothing else loads: a host row without a matching stamp stops the compile (exit 2:
 `crabpot: dictionary: <file>: row <id> has no passing proof for this crabpot (run crabpot dict verify --config <file>)`).

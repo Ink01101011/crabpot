@@ -219,3 +219,36 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[..9], ["C14"; 9]);
     assert_eq!(research[9], "C03");
 }
+
+/// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
+/// class is whatever its `why` text classifies to; the refusals the guard evaluator words itself name the phrase as the
+/// lowering's own refusals do. Pinned so that a row author sees the class a text gets: the spec's example text for
+/// `global.eval.value` ("eval read as a value ...") is C14, which the gate does not allow (C14 is 0 and stays 0), and
+/// "global eval ..." is C13 (`eval` is not in the classifier's built-in list), so a core refuse row needs a `why` that
+/// lands in a named class.
+#[test]
+fn dictionary_refusals_classify_by_their_text() {
+    let s = script("classify.py");
+    let constructs = [
+        "builtin method .frob (a test row refuses it): x.frob()",
+        "global eval read as a value (only a direct call is translated): eval",
+        "eval read as a value (only a direct call is translated): eval",
+        "builtin method .frob (no dictionary row's guard holds here): x.frob()",
+        "builtin call Math.max (no dictionary row's guard holds here): Math.max(1)",
+        "global Function (no dictionary row's guard holds here): Function(1)",
+        "new Function (no dictionary row's guard holds here): new Function()",
+    ];
+    let mut args: Vec<&str> = vec![&s];
+    for c in &constructs {
+        args.extend(["--line", c]);
+    }
+    let out = String::from_utf8(python(&args).stdout).unwrap();
+    let classes: Vec<&str> = out
+        .lines()
+        .map(|l| l.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(
+        classes,
+        ["C12c", "C13", "C14", "C12c", "C12c", "C12b", "C12b"]
+    );
+}

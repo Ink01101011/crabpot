@@ -1,0 +1,6 @@
+{"id": "seven", "args": ["7"]}
+{"id": "radix", "args": ["ff", 16]}
+{"id": "junk", "args": ["x"]}
+{"id": "empty", "args": [""]}
+{"id": "in-program", "program": "let n = 0;\nparseInt(\"12\");\nn = n + 1;\nresult = n;"}
+{"id": "off-call", "program": "result = parseInt(\"12px\");", "guard": false, "note": "a call: the core row"}

@@ -1,0 +1,9 @@
+{"id": "int", "args": [5]}
+{"id": "zero", "args": [0]}
+{"id": "negative", "args": [-1]}
+{"id": "max-safe", "args": [9007199254740991]}
+{"id": "sum", "program": "const a = 2;\nconst b = 3;\nresult = Number(a + b);"}
+{"id": "off-float", "args": [1.5], "guard": false, "note": "a float: the core row"}
+{"id": "off-neg-zero", "args": [{"$": "-0"}], "guard": false}
+{"id": "off-beyond", "args": [9007199254740993], "guard": false, "note": "J105-GE1 probe: under args = [\"number\"] with _js_identity this answered a float where crabpot answers an int"}
+{"id": "off-string", "args": ["12"], "guard": false, "note": "a string: the core row converts it"}

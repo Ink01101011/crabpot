@@ -280,6 +280,14 @@ pub struct Compiled {
     /// The sidecar's file, relative to the output directory, beside `file`:
     /// `<stem>.crabpot-src.json`.
     pub sidecar_file: String,
+    /// J105-GE1: one `<path>:<line>:<col>: warning: <warn>` line per site a dictionary row with a
+    /// `warn` translated (docs/compiler/dictionary.md 2.1), in source order, each site once. The
+    /// CLI prints them on stderr; they do not change the exit status.
+    pub warnings: Vec<String>,
+    /// J105-GEX (GER B1): each site where a dictionary row was chosen, as `(line, column, row id)`
+    /// (1-based), in source order, each once. `dict verify` proves with it that a case selected the
+    /// row under test (docs/compiler/dictionary.md 5.4d).
+    pub selected_rows: Vec<(usize, usize, String)>,
 }
 
 /// ADLC B3 (#27): where a module lands in the package layout.
@@ -1297,6 +1305,22 @@ pub fn compile_modules(
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         let sidecar = fnsrc::sidecar(source, program, &lowerer.fn_sources, &code, &hex);
+        let warnings = lowerer
+            .warnings()
+            .iter()
+            .map(|(span, text)| {
+                let (line, col) = line_col(source, span.start);
+                format!("{display_path}:{line}:{col}: warning: {text}")
+            })
+            .collect();
+        let selected_rows = lowerer
+            .selected_rows()
+            .into_iter()
+            .map(|(span, id)| {
+                let (line, col) = line_col(source, span.start);
+                (line, col, id)
+            })
+            .collect();
         out.push(Compiled {
             path: display_path.to_string(),
             sidecar_file: fnsrc::sidecar_file(&file),
@@ -1304,6 +1328,8 @@ pub fn compile_modules(
             py_module: stem,
             code,
             sidecar,
+            warnings,
+            selected_rows,
         });
     }
     if !errors.is_empty() {

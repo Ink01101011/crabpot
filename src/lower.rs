@@ -14,6 +14,9 @@ use crate::dictionary::{self, Returns};
 use crate::pyfmt::{is_py_keyword, py_name, py_number, py_str, py_str_utf16};
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
+// J105-GE1: the dictionary call sites (choosing and writing a row).
+mod rows;
+
 /// One refusal: where, and what construct.
 pub struct Refusal {
     pub span: Span,
@@ -1087,6 +1090,8 @@ pub struct Lowerer<'s> {
     implemented: HashSet<String>,
     /// J87: the call being lowered is a whole expression statement.
     statement_call: bool,
+    /// J105-GE1: what the dictionary call sites keep (`rows.rs`).
+    rows: rows::RowState,
     /// J89-4a: a spread argument must be an array PROVEN a list (`a.splice(i, n, ...xs)`).
     spread_list: bool,
     /// ADLC B3 (#27), R2.14: the next `args_py` lowers `...xs` into a call of a compiled function,
@@ -1583,6 +1588,7 @@ impl<'s> Lowerer<'s> {
             py_binding: HashMap::new(),
             implemented: HashSet::new(),
             statement_call: false,
+            rows: rows::RowState::default(),
             spread_list: false,
             spread_call: false,
             in_generator: false,
@@ -7986,6 +7992,10 @@ impl<'s> Lowerer<'s> {
         if matches!(m.property.name.as_str(), "length" | "size") {
             self.seal_next(&m.object, Seal::Use);
         }
+        // J105-GE1: a `position = "value"` row of `Ns.name` (`rows.rs`).
+        if let Some(py) = self.pick_static_value(m) {
+            return py;
+        }
         self.str_spread = None;
         let object = self.member_object(&m.object);
         // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
@@ -8339,6 +8349,10 @@ impl<'s> Lowerer<'s> {
                 }
                 if name == "Promise" && !self.is_local(name) {
                     return self.refuse(id.span, PROMISE_REFUSAL);
+                }
+                // J105-GE1: a `position = "value"` row of the global (`rows.rs`).
+                if let Some(py) = self.pick_global_value(name, id.span) {
+                    return py;
                 }
                 self.resolve(name, id.span)
             }
@@ -10993,6 +11007,9 @@ impl<'s> Lowerer<'s> {
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
+        if as_statement {
+            self.rows.statements.insert(c.span.start);
+        }
         if c.optional {
             return self.optional_call(c);
         }
@@ -11121,8 +11138,20 @@ impl<'s> Lowerer<'s> {
                         format!("hash_hex_int({}, {}, {digits})", py_str(alg), value.code),
                     ));
                 }
+                // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
+                let call = rows::RowCall {
+                    phrase: rows::Phrase::Global(name),
+                    position: self.call_position(c.span),
+                    receiver: None,
+                    args: &c.arguments,
+                    span: c.span,
+                };
                 if !self.is_local(name)
-                    && let Some(row) = dictionary::active().global_call(name)
+                    && let Some(row) = match self.pick(&call) {
+                        rows::Pick::Done(py) => return py,
+                        rows::Pick::Base(row) => Some(row),
+                        rows::Pick::None => None,
+                    }
                 {
                     let (helper, (min, max), ret) =
                         (row.helper(), row.min_max(), ret_of(row.returns));
@@ -11421,9 +11450,21 @@ impl<'s> Lowerer<'s> {
                     };
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
-                let builtin = dictionary::active().method(method);
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
+                // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
+                let call = rows::RowCall {
+                    phrase: rows::Phrase::Method(method, class_method),
+                    position: self.call_position(c.span),
+                    receiver: Some(&m.object),
+                    args: &c.arguments,
+                    span: c.span,
+                };
+                let builtin = match self.pick(&call) {
+                    rows::Pick::Done(py) => return py,
+                    rows::Pick::Base(row) => Some(row),
+                    rows::Pick::None => None,
+                };
                 // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
                 // `if (a instanceof Date) { a.getTime() ... }`): a Date value, which the subset
                 // never holds (`_js_is_date`), so `_js_date_method` refuses it at run time.
@@ -12453,7 +12494,20 @@ impl<'s> Lowerer<'s> {
             };
             return Py::atom(format!("_js_json_stringify_with({})", args.join(", ")));
         }
-        let Some(row) = dictionary::active().static_call(object, method) else {
+        // J105-GE1: the phrase's rows (`rows.rs`); its unguarded row is written below.
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Static(object, method),
+            position: self.call_position(c.span),
+            receiver: None,
+            args: &c.arguments,
+            span: c.span,
+        };
+        let picked = match self.pick(&call) {
+            rows::Pick::Done(py) => return py,
+            rows::Pick::Base(row) => Some(row),
+            rows::Pick::None => None,
+        };
+        let Some(row) = picked else {
             let construct = format!("builtin call {object}.{method}");
             return self.refuse(c.span, construct);
         };
@@ -12691,6 +12745,13 @@ impl<'s> Lowerer<'s> {
             }
         };
         let Some(class) = class else {
+            // J105-GE1: a `position = "new"` row of the global (`rows.rs`).
+            if !shadowed
+                && self.is_host_global(name)
+                && let Some(py) = self.pick_new(name, n)
+            {
+                return py;
+            }
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
         };
