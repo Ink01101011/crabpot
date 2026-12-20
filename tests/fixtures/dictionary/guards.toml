@@ -1,0 +1,139 @@
+# J105-GE1: fixture rows of the guard evaluator (tests/dictionary_guards.rs). Loaded OVER the core
+# layer as one layer (a test runtime adds the loanwords and helpers the core runtime lacks); never a
+# core row. The eval-class and Function rows are the spec's own examples (section 2.5).
+
+[[meaning]]
+id         = "global.Function.new"
+js         = "Function"
+when       = { position = "new" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.new.jsonl"
+status     = "verified"
+warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id         = "global.Function.call"
+js         = "Function"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.call.jsonl"
+status     = "verified"
+warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = "return this" }] }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS_FN"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase Function('return this') is a function answering the global object"
+
+[[meaning]]
+id         = "global.eval.call"
+js         = "eval"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.eval.call.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id     = "global.eval.value"
+js     = "eval"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "global eval read as a value (only a direct call is translated)"
+
+# A receiver type guard over a core method row.
+[[meaning]]
+id      = "t.trim.string"
+js      = ".trim"
+when    = { receiver = "string" }
+py      = "_js_str_trim"
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.trim.string.jsonl"
+status  = "verified"
+why     = "test row: a proven string's trim"
+
+# An argument type guard and a literal guard (-0 is not 0) over a core global row.
+[[meaning]]
+id      = "t.number.number"
+js      = "Number"
+when    = { args = ["number"] }
+py      = "_js_number_of_number"
+arity   = [0, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/t.number.number.jsonl"
+status  = "verified"
+why     = "test row: Number of a proven number"
+
+[[meaning]]
+id      = "t.number.neg-zero"
+js      = "Number"
+when    = { literal = [{ arg = 0, kind = "number", value = -0.0 }] }
+py      = "_js_number_of_neg_zero"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/t.number.neg-zero.jsonl"
+status  = "verified"
+why     = "test row: Number(-0)"
+
+# A statement position over a core global row.
+[[meaning]]
+id      = "t.parseInt.statement"
+js      = "parseInt"
+when    = { position = "statement" }
+py      = "_js_parse_int_discarded"
+arity   = [1, 2]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/t.parseInt.statement.jsonl"
+status  = "verified"
+why     = "test row: parseInt whose answer is discarded"
+
+# Ns.name read as a value.
+[[meaning]]
+id      = "t.math.abs.value"
+js      = "Math.abs"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_MATH_ABS"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/t.math.abs.value.jsonl"
+status  = "verified"
+why     = "test row: Math.abs as a function value"
+
+# A refuse row of a method no core row means.
+[[meaning]]
+id     = "t.frob"
+js     = ".frob"
+status = "refuse"
+arity  = [0, "inf"]
+why    = "builtin method .frob (a test row refuses it)"
