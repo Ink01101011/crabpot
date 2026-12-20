@@ -568,6 +568,34 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   of the row's canonical TOML, of the proof file, of crabpot's version and runtime sha256, and the
   verdict. A compile loads a host row only if its stamp matches (section 6), so a compile never runs Node.
 
+### 5.4a What J105-DX3a built, and where it chose (section 5.1 to 5.4)
+
+`src/dictverify.rs`. Everything here follows 5.1 to 5.4; where the text left a choice, this is it.
+
+- **Recording lines** (`<id>.node.jsonl`): `{"node": "26.13.0", "flags": [...]}`, then `{"id": <case id>, "canon": <canonical text>}`
+  per case, hand-written first, then the generated ones (`gen.recv.<k>`, `gen.arg<p>.<k>`, `gen.min-arity`); a property case is
+  `{"id": ..., "property": true}` (Node's values are not recorded). `cargo test` reads these; `dict verify` (live) also compares
+  Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
+  flags differ from the row's.
+- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100)
+  and `note`; any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+  (write `{"$": "units", ...}`).
+- **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
+  two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
+  helper with the ordinary values before it and none after (padded to the row's minimum arity), so `parseInt(x)` and
+  `parseInt(1, x)` are both exercised; one more case calls it with the fewest arguments it accepts. A method row's receiver
+  varies over its `protos` (String, Number, Boolean, BigInt, Array, Object, Map and Set are known), else its guard's classes.
+- **A case the compiler refuses** (the whole module is compiled once; each offence names a line) is taken out and counted
+  `refused`; Node still runs it. A generated case may be refused; a hand-written case needs `"expect": "refused"`.
+- **Python's text**: `float:<repr>` for an integral float within 2^53 (crabpot answers an int there), `<unknown:Type>` for a
+  shape the canonicaliser does not know. J105-DX3a taught `py_driver.py` the BigInt (`12n`), Map and Set (as `node_driver.mjs`
+  prints them).
+- **Selection**: with no `--row`, every verified core row, so a row without a proof file fails (exit 1). The corpus gate names
+  the rows that have a proof file (`dictionary/proofs/<id>.jsonl`) until job DX3b has written them all. `[[names]]` lists and
+  `--config` host rows are not verified by this command yet (DX3b, DX4).
+- **Not built**: guards other than types (`literal`, `position`, `arity`) are not generated; the hand-written `program` form is
+  parsed and run but no core row uses it yet.
+
 ### 5.5 Where it runs
 
 - **`cargo test`** (`tests/dictionary.rs`, DX2 + DX3): load the core dictionary (schema, ids, specificity,
