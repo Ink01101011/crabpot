@@ -607,7 +607,8 @@ pub fn rewrite(
             && let Some(init) = &v.declarations[0].init
             && let Some((spec, raw)) = require_call(init, source)
         {
-            let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main) else {
+            let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main)
+            else {
                 continue;
             };
             if !cjs_target(&target) {
@@ -673,7 +674,8 @@ pub fn rewrite(
                 continue;
             }
             for (span, spec) in found {
-                let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main) else {
+                let Some(target) = resolve_require(path, &spec, packages, known, exists, has_main)
+                else {
                     continue;
                 };
                 if !cjs_target(&target) {
