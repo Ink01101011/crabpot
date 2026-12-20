@@ -1682,6 +1682,20 @@ never changes an answer; the fast path is chosen only when one of these rows hol
 Every other pattern runs on the engine. A row may widen only by a spec change that states its proof and a test that
 pins it. The fast path and the engine are tested against each other on the same inputs.
 
+**Memoization (DR19, #48).** Node's backtracking is exponential on a pattern such as `(a*)*b`, `(a+)+b` or `(a|aa)+$`.
+The engine records each state that has already failed and fails at once when it reaches that state again (after Davis
+et al., IEEE S&P 2021, and Ruby 3.2's Onigmo cache). Scope: a pattern with no backreference and no lookaround. It
+starts late: a run memoizes only after it has popped more than `4 * (n + 1) + 64` entries for a subject of `n` units, so
+a pattern that does not backtrack much pays nothing. **Answers are unchanged**: the same match, captures, `lastIndex`,
+`SyntaxError` and refusals as without it, except that a match which hit the backtrack ceiling (*Budgets and limits*)
+before may now answer. Measured (DR-T19, `dr-bench`): against Node, `(a*)*b` 0.002x, `(a+)+b` 0.003x and `(a|aa)+$`
+0.017x of Node's time on the same subject; linear in the subject, `(a*)*b` 0.365 s at 50,000 units and 0.728 s at
+100,000 (`(a+)+b` 0.459 / 0.922, `(a|aa)+$` 0.498 / 0.996; ratios 1.99–2.01 for a doubled subject); peak memory 21–44 MB;
+the non-catastrophic cases move by at most 1.12x (`X3` 1.043x, `(?:a|b)*c` 1.102x). A pattern outside the scope keeps
+V8-like exponential cost: a backreference or a lookaround (`(a*)*\1b`), and a pattern the fast path takes: flags within
+`g`, `i`, `u` that pass its rows run on Python's `re`, which does not memoize (`(a|a)*b` with no flags is exponential there, as in Node,
+unless a literal prefilter answers first). Nothing caps the time of such a pattern; it answers, it does not refuse.
+
 ### Flags, syntax and errors
 
 - **Flags** `d g i m s u y` in any combination but `u` with `v`. A flag string is validated as ECMAScript does (every
@@ -1736,7 +1750,9 @@ pins it. The fast path and the engine are tested against each other on the same 
   190,080 grid cases with a nested modifier group disagreed, and the earlier "8.3M clean" claim is withdrawn. The
   evidence is empirical: no other disagreement was found (docs/adlc/dr-test262.md has the counts). The test
   `v8_tiers_still_disagree_on_those_patterns` fails on purpose once V8 fixes this, which says the refusal may be
-  lifted. Groups that change only `m` or `s` are unaffected.
+  lifted. Groups that change only `m` or `s` are unaffected. The run-time text is `crabpot: a RegExp modifier group that
+  changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the
+  subset` (DR21.2: it, and the sentinel test, stay until the pinned Node carries a V8 fix).
 
 ### Objects, `lastIndex`, properties and methods
 
@@ -1775,7 +1791,52 @@ pins it. The fast path and the engine are tested against each other on the same 
   match of the plain search may split a surrogate pair, as V8's does. `split` never changes `lastIndex`. A limit (a
   second argument) is refused at compile time.
 - **`+`.** `number + boolean`, `+ null` and `+ undefined` answer as Node (ToNumber); a function operand (`1 + f`) is
-  still refused at run time. A plain object or an instance is converted by ToPrimitive on both operands.
+  converted to its source text as *Function to string* below says (`"1function f() ..."`). A plain object or an instance is converted by ToPrimitive on both operands.
+
+### Function to string (ADLC DR, #48, DR20)
+
+| Construct | Emitted | Meaning |
+|---|---|---|
+| `String(f)`, `` `${f}` ``, `'' + f`, `1 + f`, `[f].join()` and `f.toString()` of a function declaration, a function-valued `const`, a nested arrow or a class | `_js_str`, `_js_to_primitive`, `_js_m_toString` (all through `_js_function_source`); the emitted `.py` is byte-identical to the one without this feature | the TypeScript source text of the function, as Node 26.13 answers it: the slice from `function` (or `class`, or the arrow's parameters; `export` is not part of it) with every type-only range (annotations, generics, `as`, `satisfies`, `!`, `implements`, `private`, `readonly`) blanked to whitespace of the same UTF-8 length, comments, spacing and line terminators kept. `f.toString(99)` answers the text, as Node does. It answers only when the sidecar identifies the function; otherwise it refuses |
+
+- **The sidecar.** The compiler writes `<stem>.crabpot-src.json` beside each module that has at least one entry, where
+  `<stem>` is the module file's name up to its first `.`: `-o out.py` writes `out.crabpot-src.json`; `--out-dir` writes
+  it beside each `.py`; the package layout writes `__init__.crabpot-src.json` for a package's `index.ts` (and
+  `sub/m.crabpot-src.json` beside `sub/m.py`); `--runtime-module` writes it the same way. `--emit-runtime` and `--emit-adapters`
+  write none, and a module with no entry writes none (a stale `crabpot` sidecar at that path is removed; a file that
+  is not a crabpot sidecar is left alone; a foreign file at the path of a module that has entries is overwritten).
+  It is UTF-8 JSON: `{"crabpot_function_sources": 1, "source_sha256": "<the module's header sha>", "functions": [{"qualname", "line", "text"}]}`.
+- **It must ship beside the `.py`.** The first conversion of a function reads `sys.modules[M].__file__`, finds the sidecar
+  and the `.py` of the same stem beside it, and checks the sidecar's `source_sha256` against the `# source-sha256:` line
+  in the first 2,000 bytes of the `.py`. A missing sidecar, a missing `.py`, a missing header or a different sha makes
+  every function of that module refuse. **A mypyc build must still ship the `.py` and the sidecar** beside the `.so`:
+  with only the `.so`, every function refuses (loud, never a wrong text).
+- **What identifies a function.** The entry for `(__module__, __qualname__)` whose `line` equals `co_firstlineno` (or a
+  class's `__firstlineno__`). The compiler writes an entry only when the qualname occurs exactly once in the emitted
+  module, and none for a function that contains TypeScript outside the pinned strip corpus (a type alias in the body, a
+  decorator, a parameter property, a `this` parameter).
+- **Trust.** It rests on the `.py` header's `source_sha256`. A `.py` edited by hand that keeps the header (and the line
+  numbers) is outside the contract: it still answers the TypeScript text of the sidecar. The text itself is not checked.
+- **The table is cached for the process,** per module name, with a failed load cached as absent. Reloading a module
+  (`importlib.reload`) or loading another file under the same name does not read the sidecar again; a function that kept
+  its qualname and line but changed text would answer the old text. Restart the process after rebuilding.
+- **Compile-time refusals, so not stripped forms.** `export default function f() {}` (`unsupported export default of
+  anything but a class, function or const this module declares`), `declare` (`unsupported function overload signature`
+  for `declare function`) and `abstract` (`unsupported abstract class`) never reach the runtime. An async function, or
+  an async arrow, used as a value is refused too (`unsupported async function used as a value (it may only be called, as
+  the operand of await)`; `unsupported async arrow function (declare an async function instead)`), so no async text is
+  ever converted. A declared function exported with `export default name;` is converted.
+- **Object-literal method shorthand** (`{ m() {} }`) gets no entry: Node's text starts at the key, which the compiler's
+  span does not include. `String(o.m)` compiles and refuses at run time.
+- **Run-time refusals** (uncatchable, `_js_catch` re-raises them): `crabpot: String() of a function whose source text is
+  not known is outside the subset`. It is raised for: a nested function or lambda in a mypyc build (no `__qualname__`);
+  a wrapper or runtime helper; a missing, stale or edited sidecar or `.py` (including a hand edit that moves a line); a
+  qualname seen twice; a function whose TypeScript is outside the corpus; a bound method; a class with a static
+  `toString` or `valueOf` (JS would call it, which is a separate feature); an object whose module has no sidecar.
+- A method read as a value (`o.m`, `C.s`), `.bind` and built-in function values (`Number`, `parseInt`, `Math.max`)
+  stay refused at compile time.
+- **Cost.** The first conversion from a module with a 1 MB sidecar took 3–4 ms (limit 50 ms); later ones are a dict
+  lookup (under 0.004 ms). Importing the runtime or a module opens no file.
 
 ### Budgets and limits
 
@@ -1784,10 +1845,16 @@ pins it. The fast path and the engine are tested against each other on the same 
   where Node throws a `RangeError`. A quantifier whose body can only match empty (`(?:){4294967295}`, `(){2147483648}`,
   assertions) answers at once, as Node does. A quantifier over a single-character atom pushes one entry, so
   `/^a*$/s` on 1,000,000 `a` answers. Nothing recurses with the subject's length.
-- There is no time limit. A catastrophic pattern runs 25–45 times slower than in Node (`(a*)*b` on 20 `a` 3.2 s, Node
-  0.13 s; `(a|aa)+$` 45 times) and is not capped; it answers, it does not refuse.
-- `crabpot::RUNTIME` is at most 450,000 bytes (measured 442,404); the shipped form is at most 305,000 bytes
-  (measured 300,307).
+- **Huge counts (DR21.1).** `(|a){99999999999}`, `(a?){4294967295}` and `(?:a|){4294967295}b` keep the refusal
+  `crabpot: a RegExp that backtracks this deep is outside the subset`. Node throws a catchable `RangeError` there at a
+  depth that is not one fixed number, so no exact limit can be stated, and lifting the refusal would be a guess.
+  Memoization does not change this verdict (`tests/dr_budget.rs::counts_node_cannot_run_are_refused`).
+- There is no time limit. A catastrophic pattern in the scope of *Memoization* above runs in linear time. One outside
+  it (a backreference, a lookaround, or a pattern the fast path takes) keeps V8-like exponential cost, is not capped, and
+  answers, it does not refuse (before DR19 these patterns ran 25–45 times slower than Node).
+- `crabpot::RUNTIME` is at most 455,000 bytes (measured 452,216 after DR-T22); the shipped form is at most 309,000
+  bytes (measured 306,984). DR-T22 raised them from 450,000 / 305,000 by the owner's ruling (DR19 and DR20 needed about
+  2,200 B and 2,350 B shipped).
 
 ### Verification
 
@@ -1838,6 +1905,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | `s.match(x)` with an `x` that is not a regex | `crabpot: .match() of anything but a regex is outside the subset` |
 | `s.matchAll(x)` with an unsupported `x` | `crabpot: .matchAll() of this kind of argument is outside the subset` |
 | a J86 template substitution that is not an integer in 0..65535 | `crabpot: a RegExp repeat count that is not an integer in 0..65535 is outside the subset` |
+| `String(f)` and the other conversions of *Function to string* when the sidecar does not identify the function | `crabpot: String() of a function whose source text is not known is outside the subset` |
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 

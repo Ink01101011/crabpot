@@ -624,6 +624,9 @@ Evidence:
   holding 2-, 3- and 4-byte UTF-8 characters, plus `async`, arrows with and without parentheses, and
   `export`/`export default`. The sidecar text equals Node's `String(f)` for each, compared from the JSON without the
   runtime.
+  *Amended by DR-T23:* `export default function`, `declare` (functions and fields), `abstract` classes and async
+  functions or arrows used as values are compile-time refusals (DR-T20, DR-T22 reports), so the pinned probe cannot
+  hold them and the sidecar never meets them; `export default name;` of a declared function is covered.
 - **E20.2** `tests/dr_fn_source.rs::conversions_as_node`: a pinned probe `tests/fixtures/dr/s02_convert.ts` runs
   every DR20.1 conversion on each reachable kind (declared, `const` arrow, nested arrow in two `if` branches, class,
   a function imported from a second module). It answers equal to Node.
