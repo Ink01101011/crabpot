@@ -205,3 +205,80 @@ fn whole_loop_shortcuts_skip_the_per_match_step() {
         assert!(line.starts_with("PASS "), "{line}");
     }
 }
+
+/// J105-RXX (p2 of J105-RXR): a capture inside a negative lookahead is undefined after it (22.2.2.4,
+/// the lookahead's captures are dropped). CPython before 3.11 keeps what the failed lookahead's body
+/// captured (`/(?!(a)b)a/.exec("ac")` was `["a","a"]` on 3.10.20), so such a pattern runs on the
+/// engine, never on the fast path. Run on `CRABPOT_PYTHON` and on the floor Python (as
+/// tests/dr_core_race.rs finds it); the answers are Node 26.13.0's
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 3).
+#[test]
+fn a_capture_in_a_negative_lookahead_is_undefined_on_every_python() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .nth(2)
+        .unwrap();
+    let code = r#"
+import json
+U = "<U>"
+def show(v):
+    if v is rt._JS_UNDEFINED:
+        return U
+    if isinstance(v, list):
+        return [show(x) for x in v]
+    return v
+def arr(m):
+    return None if m is None else [show(list(m)), m.index]
+def ex(p, s):
+    return arr(rt._js_m_exec(rt._js_regexp_new(p, ""), s))
+for p in ["(?!(a)b)a", "x(?!(y))", "(?!(?=(a))ab)a", "(?!(a)(b)c)ab", "(a)(?!(b)c)"]:
+    assert rt._js_regexp_program(p, "").fast is None, p
+for p in ["(?!ab)a", "(?=(a))a", "(?!(?:a)b)a"]:
+    assert rt._js_regexp_program(p, "").fast is not None, p
+print(json.dumps([
+    ex("(?!(a)b)a", "ac"),
+    ex("(?!(a)b)a", "ab"),
+    ex("x(?!(y))", "xz"),
+    ex("(?!(?=(a))ab)a", "ac"),
+    ex("(?!(a)(b)c)ab", "abd"),
+    ex("(a)(?!(b)c)", "abd"),
+    show(rt._js_m_match("ac ab", rt._js_regexp_new("(?!(a)b)a", "g"))),
+    rt._js_m_replace("ac", rt._js_regexp_new("(?!(a)b)a", ""), "[$1]"),
+], ensure_ascii=False, separators=(",", ":")))
+"#;
+    let dir = std::env::temp_dir().join(format!("crabpot-rxx-p2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    let program = format!(
+        "import sys; sys.path.insert(0, {:?}); import _crabpot_runtime as rt\n{code}",
+        dir.to_str().unwrap()
+    );
+    let mut pythons = vec![std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())];
+    match std::env::var("CRABPOT_FLOOR_PYTHON") {
+        Ok(floor) if !floor.is_empty() => pythons.push(floor),
+        _ if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => {
+            eprintln!(
+                "*** SKIPPED the floor leg: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+            )
+        }
+        _ => pythons.push("python3.10".into()),
+    }
+    for python in &pythons {
+        let out = std::process::Command::new(python)
+            .args(["-I", "-c", &program])
+            .output()
+            .unwrap_or_else(|error| panic!("{python} runs: {error}"));
+        assert!(
+            out.status.success(),
+            "{python}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim_end(),
+            node,
+            "{python}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

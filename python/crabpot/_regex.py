@@ -2205,12 +2205,30 @@ def _js_re_fast_atoms(node):
     return -1
 
 
+def _js_re_negated_capture(node, negated):
+    """Whether `node` holds a capture group inside a negative lookaround (`negated`: it is inside one)."""
+    if isinstance(node, _JsReGroup):
+        if negated and node.index is not None:
+            return True
+        return _js_re_negated_capture(node.body, negated)
+    if isinstance(node, _JsReLook):
+        return _js_re_negated_capture(node.body, negated or node.negate)
+    if isinstance(node, _JsReDisj):
+        return any(_js_re_negated_capture(alt, negated) for alt in node.alts)
+    if isinstance(node, _JsReAlt):
+        return any(_js_re_negated_capture(term, negated) for term in node.terms)
+    if isinstance(node, (_JsReQuant, _JsReMods)):
+        return _js_re_negated_capture(node.body, negated)
+    return False
+
+
 def _js_regexp_fast_plan(source, flags, ast):
     """DR6: the `re` text (for `re.ASCII`) that answers a pattern, or `None` where the engine must.
     FP-0: flags within `g` and `i`, `i` only on an all-ASCII pattern, and the fast translator
     accepts the pattern. FP-U: flags `u` or `gu`, the translator accepts the pattern, and `ast`
     (the `u`-mode tree) has no atom that may match a surrogate or an astral code point and a
-    least width of at least 1."""
+    least width of at least 1. Neither takes a capture inside a negative lookahead (J105-RXX: CPython
+    before 3.11 keeps what the failed body captured; JS answers it undefined)."""
     unicode = "u" in flags
     for ch in flags:
         if ch != "g" and ch != "i" and ch != "u":
@@ -2227,6 +2245,8 @@ def _js_regexp_fast_plan(source, flags, ast):
         return None
     text = _js_regex_fast(source)
     if text is None:
+        return None
+    if ast is not None and _js_re_negated_capture(ast.body, False):
         return None
     if unicode and _js_re_fast_atoms(ast.body) < 1:
         return None
