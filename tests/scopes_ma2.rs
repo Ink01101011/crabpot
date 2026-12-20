@@ -65,3 +65,44 @@ fn t28_the_default_def_is_emitted_where_it_is_bound() {
     );
     assert!(code.contains("        cb = _js_fn0\n"), "{code}");
 }
+
+const LOOP_TWINS: &str = include_str!("fixtures/b3/t29_loop_twins.ts");
+const LOOP_TWINS_NODE: &str = include_str!("fixtures/b3/t29_loop_twins.node.txt");
+
+/// CPR F1: a closure in a loop over one block's binding, whose twin in a sibling block (bare
+/// blocks, if/else, try/catch) the loop assigns, reads its own declaration, as Node reads it.
+#[test]
+fn t29_a_loop_closure_reads_its_own_declaration() {
+    let got = b3_support::run("t29", &[("src/t29.ts", LOOP_TWINS)], "t29");
+    assert_eq!(got, LOOP_TWINS_NODE);
+}
+
+fn loop_wrap(body: &str) -> String {
+    format!(
+        "export function probe(): string {{\n  const fs: Array<() => number> = [];\n  for (let k = 0; k < 2; k++) {{\n  {body}\n  }}\n  return String(fs.length);\n}}\n"
+    )
+}
+
+/// CPR F1: what one declaration cannot answer stays refused: a closure over the `let` the loop
+/// assigns after it (beside a `const` twin), and one made before its own declaration ends.
+#[test]
+fn loop_closures_one_declaration_cannot_answer_stay_refused() {
+    let cases = [
+        (
+            "{ let v = k; fs.push(() => v); v += 1; }\n  { const v = 2; fs.push(() => v); }",
+            "it reads `v`, a `let` the loop assigns after declaring it",
+        ),
+        (
+            "{ const g = (): number => q; const q = k; fs.push(g); }\n  { let q = 1; q++; }",
+            "it reads `q` before its declaration is complete",
+        ),
+        (
+            "{ const v = k; fs.push(() => v); }\n  { let v = 0; fs.push(() => { v = 3; return v; }); }",
+            "it assigns `v`, declared in the loop",
+        ),
+    ];
+    for (i, (body, expected)) in cases.iter().enumerate() {
+        let name = format!("src/l{i}.ts");
+        b3_support::refused(&[(&name, &loop_wrap(body))], expected);
+    }
+}

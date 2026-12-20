@@ -1380,15 +1380,34 @@ struct LoopDecl {
     end: u32,
     /// Declared in a C-style `for` head, which JS copies from one iteration to the next.
     head: bool,
+    /// J105-MA2 (CPR F1): the source range of the block (or `for` / `switch` / `catch`) the
+    /// declaration is scoped to, and how deep that block is in the loop statement.
+    start: u32,
+    scope_end: u32,
+    depth: usize,
+}
+
+impl LoopDecl {
+    /// J105-MA2 (CPR F1): the declaration of a loop a reference at `at` reaches, as
+    /// `DeclSite::resolve` finds it: the innermost whose block holds it (`shadowed binding` is
+    /// refused, so at most one per depth holds `at`).
+    fn resolve(decls: &[LoopDecl], at: u32) -> Option<&LoopDecl> {
+        decls
+            .iter()
+            .filter(|d| d.start <= at && at < d.scope_end)
+            .max_by_key(|d| d.depth)
+    }
 }
 
 /// ADLC B3 (#27), R2.9: a loop being lowered: what it declares per iteration, the names assigned
 /// in it, and the loop-scoped names functions defined in it read (checked once the loop is done,
 /// when every assignment has been seen).
+/// J105-MA2 (CPR F1): `assigned` and `captures` name the declaration (its `end`, unique per
+/// declaration of a name) a write or a read reaches, not only the name.
 struct LoopFrame {
-    decls: HashMap<String, LoopDecl>,
-    assigned: HashSet<String>,
-    captures: Vec<(String, Span)>,
+    decls: HashMap<String, Vec<LoopDecl>>,
+    assigned: HashSet<(String, u32)>,
+    captures: Vec<(String, u32, Span)>,
 }
 
 /// ADLC B3 (#27), J105-CP1: one declaration of a name in a function: the source range of the
@@ -4335,8 +4354,12 @@ impl<'s> Lowerer<'s> {
         self.stmt_inner(s, indent, out);
         if is_loop {
             let frame = self.loops.pop().expect("pushed above");
-            for (name, span) in &frame.captures {
-                if frame.decls[name].is_const || !frame.assigned.contains(name) {
+            for (name, end, span) in &frame.captures {
+                let konst = frame.decls[name]
+                    .iter()
+                    .find(|d| d.end == *end)
+                    .is_some_and(|d| d.is_const);
+                if konst || !frame.assigned.contains(&(name.clone(), *end)) {
                     continue;
                 }
                 let why = format!("it reads `{name}`, a `let` the loop assigns after declaring it");
@@ -14282,10 +14305,16 @@ impl<'s> Lowerer<'s> {
         }
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
+            // J105-MA2 (CPR F1): the declaration the function's reads reach (they all reach the
+            // same one: the function starts inside every block that holds it).
             let Some(decl) = self
                 .loops
                 .iter()
-                .find_map(|l| l.decls.get(name.as_str()))
+                .find_map(|l| {
+                    l.decls
+                        .get(name.as_str())
+                        .and_then(|d| LoopDecl::resolve(d, span.start))
+                })
                 .cloned()
             else {
                 continue;
@@ -14300,8 +14329,11 @@ impl<'s> Lowerer<'s> {
                 self.refuse_loop_def(span, &why);
             }
             for l in &mut self.loops {
-                if l.decls.contains_key(name.as_str()) {
-                    l.captures.push((name.clone(), span));
+                if l.decls
+                    .get(name.as_str())
+                    .is_some_and(|d| d.iter().any(|d| d.end == decl.end))
+                {
+                    l.captures.push((name.clone(), decl.end, span));
                 }
             }
             let py = py_name(name, false, false);
@@ -14343,8 +14375,15 @@ impl<'s> Lowerer<'s> {
                 frame.assigns.insert(name.to_string());
             }
         }
+        // J105-MA2 (CPR F1): the loop declaration the write reaches, if it reaches one.
         for frame in &mut self.loops {
-            frame.assigned.insert(name.to_string());
+            if let Some(decl) = frame
+                .decls
+                .get(name)
+                .and_then(|d| LoopDecl::resolve(d, span.start))
+            {
+                frame.assigned.insert((name.to_string(), decl.end));
+            }
         }
         // J87: an assignment rebinds the name, so its UTF-16 view may not be hoisted; a compound
         // assignment reads the target first, so it carries the binding's facts.
@@ -17496,16 +17535,25 @@ fn is_array_index(key: &str) -> bool {
 
 /// ADLC B3 (#27), R2.9: every name `let` / `const` (or a `catch` parameter) declares inside the
 /// loop statement `s`, nested blocks and loops included, function bodies not (they are their own).
-fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
-    fn pattern(p: &BindingPattern<'_>, decl: &LoopDecl, out: &mut HashMap<String, LoopDecl>) {
+/// J105-MA2 (CPR F1): one entry per declaration, with the block it is scoped to, so a read or a
+/// write is checked against the declaration it reaches in JS (`LoopDecl::resolve`).
+fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, Vec<LoopDecl>>) {
+    let span = s.span();
+    loop_decls_in(s, (span.start, span.end), 0, out);
+}
+
+fn loop_decls_in(
+    s: &Statement<'_>,
+    scope: (u32, u32),
+    depth: usize,
+    out: &mut HashMap<String, Vec<LoopDecl>>,
+) {
+    fn pattern(p: &BindingPattern<'_>, decl: &LoopDecl, out: &mut HashMap<String, Vec<LoopDecl>>) {
         match p {
             BindingPattern::BindingIdentifier(id) => {
-                let entry = out
-                    .entry(id.name.to_string())
-                    .or_insert_with(|| decl.clone());
-                entry.is_const &= decl.is_const;
-                entry.end = entry.end.max(decl.end);
-                entry.head |= decl.head;
+                out.entry(id.name.to_string())
+                    .or_default()
+                    .push(decl.clone());
             }
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
@@ -17526,46 +17574,54 @@ fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
             BindingPattern::AssignmentPattern(a) => pattern(&a.left, decl, out),
         }
     }
-    fn declaration(v: &VariableDeclaration<'_>, head: bool, out: &mut HashMap<String, LoopDecl>) {
+    let declaration = |v: &VariableDeclaration<'_>,
+                       head: bool,
+                       scope: (u32, u32),
+                       depth: usize,
+                       out: &mut HashMap<String, Vec<LoopDecl>>| {
         let decl = LoopDecl {
             is_const: v.kind == VariableDeclarationKind::Const,
             end: v.span.end,
             head,
+            start: scope.0,
+            scope_end: scope.1,
+            depth,
         };
         for d in &v.declarations {
             pattern(&d.id, &decl, out);
         }
-    }
+    };
+    let span_of = |span: Span| (span.start, span.end);
     match s {
-        Statement::VariableDeclaration(v) => declaration(v, false, out),
+        Statement::VariableDeclaration(v) => declaration(v, false, scope, depth, out),
         Statement::BlockStatement(b) => {
             for s in &b.body {
-                loop_decls(s, out);
+                loop_decls_in(s, span_of(b.span), depth + 1, out);
             }
         }
         Statement::IfStatement(i) => {
-            loop_decls(&i.consequent, out);
+            loop_decls_in(&i.consequent, scope, depth, out);
             if let Some(alt) = &i.alternate {
-                loop_decls(alt, out);
+                loop_decls_in(alt, scope, depth, out);
             }
         }
-        Statement::WhileStatement(w) => loop_decls(&w.body, out),
-        Statement::DoWhileStatement(w) => loop_decls(&w.body, out),
+        Statement::WhileStatement(w) => loop_decls_in(&w.body, scope, depth, out),
+        Statement::DoWhileStatement(w) => loop_decls_in(&w.body, scope, depth, out),
         Statement::ForStatement(f) => {
             if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
-                declaration(v, true, out);
+                declaration(v, true, span_of(f.span), depth + 1, out);
             }
-            loop_decls(&f.body, out);
+            loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
         }
         Statement::ForOfStatement(f) => {
             if let ForStatementLeft::VariableDeclaration(v) = &f.left {
-                declaration(v, false, out);
+                declaration(v, false, span_of(f.span), depth + 1, out);
             }
-            loop_decls(&f.body, out);
+            loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
         }
         Statement::TryStatement(t) => {
             for s in &t.block.body {
-                loop_decls(s, out);
+                loop_decls_in(s, span_of(t.block.span), depth + 1, out);
             }
             if let Some(handler) = &t.handler {
                 if let Some(param) = &handler.param {
@@ -17573,27 +17629,30 @@ fn loop_decls(s: &Statement<'_>, out: &mut HashMap<String, LoopDecl>) {
                         is_const: false,
                         end: handler.body.span.start,
                         head: false,
+                        start: handler.span.start,
+                        scope_end: handler.span.end,
+                        depth: depth + 1,
                     };
                     pattern(&param.pattern, &decl, out);
                 }
                 for s in &handler.body.body {
-                    loop_decls(s, out);
+                    loop_decls_in(s, span_of(handler.body.span), depth + 2, out);
                 }
             }
             if let Some(finalizer) = &t.finalizer {
                 for s in &finalizer.body {
-                    loop_decls(s, out);
+                    loop_decls_in(s, span_of(finalizer.span), depth + 1, out);
                 }
             }
         }
         Statement::SwitchStatement(sw) => {
             for case in &sw.cases {
                 for s in &case.consequent {
-                    loop_decls(s, out);
+                    loop_decls_in(s, span_of(sw.span), depth + 1, out);
                 }
             }
         }
-        Statement::LabeledStatement(l) => loop_decls(&l.body, out),
+        Statement::LabeledStatement(l) => loop_decls_in(&l.body, scope, depth, out),
         _ => {}
     }
 }

@@ -57,13 +57,15 @@ fn a_declaration_without_braces_that_another_clause_names_is_refused() {
     );
 }
 
+const CASE_LOOP: &str = include_str!("fixtures/b3/t15l_case_blocks_loop.ts");
+const CASE_LOOP_NODE: &str = include_str!("fixtures/b3/t15l_case_blocks_loop.node.txt");
+
+/// J105-MA2 (CPR F1): it was refused while the loop's declarations were folded by name (the
+/// second `const l` ended after the first closure); each closure now reads its own declaration.
 #[test]
-fn a_closure_over_a_name_two_case_blocks_declare_stays_refused_in_a_loop() {
-    stays_refused(
-        "loopclos",
-        "const fs: Array<() => string> = [];\nfor (const x of [1, 2]) { switch (x) { case 1: { const l = 'a'; fs.push(() => l); break; } default: { const l = 'b'; fs.push(() => l); } } }",
-        "function defined inside a loop",
-    );
+fn a_closure_over_a_name_two_case_blocks_declare_answers_in_a_loop() {
+    let got = b3_support::run("t15l", &[("src/t15l.ts", CASE_LOOP)], "t15l");
+    assert_eq!(got, CASE_LOOP_NODE);
 }
 
 #[test]
