@@ -260,6 +260,6 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 
-Runtime sizes: RUNTIME 452,216 B of 455,000, shipped 306,984 B of 309,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 452,216 B of 455,000, shipped 306,984 B of 309,000. Gate Python 3.12.13.
 
 <!-- corpus-table:end -->

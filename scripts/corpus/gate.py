@@ -459,7 +459,11 @@ def table(base):
     for c in classes:
         out.append(f"| {c} | {base['corpus']['as_is']['classes'].get(c, 0)} | {base['corpus']['rename']['classes'].get(c, 0)} |")
     out.append("")
-    out.append(f"Runtime sizes: RUNTIME {fmt(base['sizes']['runtime'])} B of {fmt(LIMITS['runtime'])}, shipped {fmt(base['sizes']['shipped'])} B of {fmt(LIMITS['shipped'])}. "
+    # J105-HPX (F-HPR-3): the core and, since J105-HP3, its largest submodule and the whole runtime.
+    subs = "".join(f", {label} {fmt(base['sizes'][key])} B of {fmt(LIMITS[key])}"
+                   for key, label in (("submodule_max", "largest submodule"), ("total", "core and submodules"))
+                   if key in base["sizes"])
+    out.append(f"Runtime sizes: RUNTIME (the core) {fmt(base['sizes']['runtime'])} B of {fmt(LIMITS['runtime'])}, shipped {fmt(base['sizes']['shipped'])} B of {fmt(LIMITS['shipped'])}{subs}. "
                f"Gate Python {base['gate_python']}.")
     if base.get("unmasked"):
         out.append("")
