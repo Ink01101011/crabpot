@@ -14,7 +14,9 @@ The gate FAILS (exit 1) when, against the baseline:
   - a package or member that compiled stops compiling, or a member's import or classification check goes red;
   - a differential case that matched stops matching, or ANY silent mismatch exists (always, baseline or not);
   - the eval row differs from Node once it matched;
-  - C14 "other" lines rise (after job MA the baseline holds 0, so any C14 line fails);
+  - C14 "other" lines rise (after job MA the baseline holds 0, so any C14 line fails). Until then (J105-MA1) a C14 rise
+    that a removed refusal unmasked (the `.js` files Finding 0 hid, code behind a C02 form that now compiles) is allowed
+    with `--update --unmasked "<reason>"` like any other unmasked refusal line, and recorded per package; job MA3 ends it;
   - the refusal lines of ANY package (as-is or rename device), or their total, rise: allowed only with
     `--update --unmasked "<reason>"`, which records the reason in the baseline (`--unmasked` alone is rejected, exit 2);
   - the C14 lines of any package rise; a package or case file of the baseline is missing; a case file loses cases or matches;
@@ -351,7 +353,10 @@ def compare(base, now, unmasked):
             for mode, key in (("as-is", "as_is_c14"), ("rename", "rename_c14")):
                 was, now_n = b.get(key), p.get(key)
                 if was is not None and now_n is not None and now_n > was:
-                    bad.append(f"package {slug}: C14 'other' lines rose ({mode}) {was} -> {now_n}")
+                    if unmasked:
+                        good.append(f"package {slug}: C14 'other' lines rose ({mode}) {was} -> {now_n}: unmasked, \"{unmasked}\"")
+                    else:
+                        bad.append(f"package {slug}: C14 'other' lines rose ({mode}) {was} -> {now_n}")
     d, bd = now.get("differential"), base.get("differential")
     if d:
         if d["silent_mismatches"]:
@@ -381,7 +386,10 @@ def compare(base, now, unmasked):
         if not n or not b:
             continue
         if n["c14"] > b["c14"]:
-            bad.append(f"C14 'other' lines rose ({mode}): {b['c14']} -> {n['c14']}")
+            if unmasked:
+                good.append(f"C14 'other' lines rose ({mode}): {b['c14']} -> {n['c14']}: unmasked, \"{unmasked}\"")
+            else:
+                bad.append(f"C14 'other' lines rose ({mode}): {b['c14']} -> {n['c14']}")
         if n["refusal_lines"] > b["refusal_lines"]:
             if unmasked:
                 good.append(f"refusal lines ({mode}) rose {b['refusal_lines']} -> {n['refusal_lines']}: unmasked, \"{unmasked}\"")
@@ -631,10 +639,16 @@ def main(argv=None):
                 a, b = snap["corpus"][mode]["refusal_lines"], base["corpus"][mode]["refusal_lines"]
                 if a > b:
                     merged["unmasked"].append({"row": f"corpus {mode}", "from": b, "to": a, "reason": args.unmasked})
+                c, d = snap["corpus"][mode]["c14"], base["corpus"][mode]["c14"]
+                if c > d:
+                    merged["unmasked"].append({"row": f"corpus {mode} C14", "from": d, "to": c, "reason": args.unmasked})
                 for slug, p in snap["packages"].items():
                     was = base.get("packages", {}).get(slug, {}).get(f"{mode}_refusal_lines")
                     if was is not None and p[f"{mode}_refusal_lines"] > was:
                         merged["unmasked"].append({"row": f"package {slug} {mode}", "from": was, "to": p[f"{mode}_refusal_lines"], "reason": args.unmasked})
+                    was = base.get("packages", {}).get(slug, {}).get(f"{mode}_c14")
+                    if was is not None and p[f"{mode}_c14"] > was:
+                        merged["unmasked"].append({"row": f"package {slug} {mode} C14", "from": was, "to": p[f"{mode}_c14"], "reason": args.unmasked})
             if snap["g7"]["refusal_lines"] > base["g7"]["refusal_lines"]:
                 merged["unmasked"].append({"row": "G7", "from": base["g7"]["refusal_lines"], "to": snap["g7"]["refusal_lines"], "reason": args.unmasked})
         base_path.write_text(json.dumps(merged, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

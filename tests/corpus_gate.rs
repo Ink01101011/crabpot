@@ -261,3 +261,38 @@ fn rise(original: &str) -> String {
     let n: i64 = original[at..end].parse().unwrap();
     format!("{}{}{}", &original[..at], n - 100, &original[end..])
 }
+
+/// J105-MA1: a C14 rise that a removed refusal unmasked (the `.js` files Finding 0 hid) is a
+/// violation unless `--unmasked` excuses it, as for any other unmasked refusal line
+/// (`gate.compare`, no compiler needed).
+#[test]
+fn a_c14_rise_is_excused_only_by_unmasked() {
+    let script = r#"
+import sys
+sys.path.insert(0, sys.argv[1])
+import gate
+pkg = lambda lines, c14: {"compiles": False, "as_is_refusal_lines": lines, "rename_refusal_lines": 5,
+                          "as_is_c14": c14, "rename_c14": 2}
+base = {"packages": {"p": pkg(1, 0)}, "corpus": {"as_is": {"refusal_lines": 1, "c14": 0},
+                                                  "rename": {"refusal_lines": 5, "c14": 2}}}
+now = {"packages": {"p": pkg(5, 2)}, "corpus": {"as_is": {"refusal_lines": 5, "c14": 2},
+                                                 "rename": {"refusal_lines": 5, "c14": 2}},
+       "sizes": {key: 0 for key in gate.LIMITS}}
+bad, _ = gate.compare(base, now, None)
+assert "package p: C14 'other' lines rose (as-is) 0 -> 2" in bad, bad
+assert "C14 'other' lines rose (as_is): 0 -> 2" in bad, bad
+bad, good = gate.compare(base, now, "Finding 0 hid them")
+assert bad == [], bad
+assert any("C14 'other' lines rose (as-is) 0 -> 2: unmasked" in g for g in good), good
+print("OK")
+"#;
+    let out = Command::new(python())
+        .arg("-I")
+        .arg("-c")
+        .arg(script)
+        .arg(root().join("scripts/corpus"))
+        .output()
+        .unwrap();
+    let log = text(&out);
+    assert!(out.status.success() && log.contains("OK"), "{log}");
+}
