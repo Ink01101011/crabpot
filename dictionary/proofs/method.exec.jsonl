@@ -1,0 +1,7 @@
+{"id": "groups", "program": "const m = /(\\d+)-(\\d+)/.exec('x10-20y'); result = m === null ? null : [m[0], m[1], m[2], m.index];"}
+{"id": "miss", "program": "result = /x/.exec('abc');"}
+{"id": "global-loop", "program": "const r = /a/g; const out: (number | null)[] = []; for (let i = 0; i < 3; i++) { const m = r.exec('aa'); out.push(m === null ? null : m.index); } result = out;"}
+{"id": "optional-group", "program": "const m = /(a)?b/.exec('b'); result = m === null ? null : [m[0], m[1]];"}
+{"id": "empty-match", "program": "const m = /x*/.exec('abc'); result = m === null ? null : [m[0], m.index];"}
+{"id": "lastindex-reset", "program": "const r = /a/g; r.exec('aa'); r.exec('aa'); r.exec('aa'); result = r.lastIndex;"}
+{"id": "named-group", "program": "const m = /(?<y>\\d{4})/.exec('in 2024'); result = m === null || m.groups === undefined ? null : m.groups.y;"}

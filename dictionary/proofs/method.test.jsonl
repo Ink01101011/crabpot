@@ -1,0 +1,9 @@
+{"id": "hit", "program": "result = /b/.test('abc');"}
+{"id": "miss", "program": "result = /x/.test('abc');"}
+{"id": "anchors", "program": "result = [/^$/.test(''), /^a$/.test('ab')];"}
+{"id": "ignore-case", "program": "result = /ABC/i.test('xabcx');"}
+{"id": "global-lastindex", "program": "const r = /a/g; result = [r.test('aa'), r.lastIndex, r.test('aa'), r.lastIndex, r.test('aa'), r.lastIndex];"}
+{"id": "sticky", "program": "const r = /b/y; result = [r.test('ab'), r.lastIndex];"}
+{"id": "unicode-astral", "program": "result = /^.$/u.test('😄');"}
+{"id": "no-unicode-astral", "program": "result = /^.$/.test('😄');", "note": "two code units without u"}
+{"id": "non-string-arg", "program": "result = /1/.test(1 as unknown as string);", "note": "ToString of the argument"}
