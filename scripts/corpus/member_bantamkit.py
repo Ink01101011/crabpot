@@ -18,6 +18,7 @@ baseline records. Python 3.11+, stdlib only.
 """
 
 import argparse
+import bisect
 import collections
 import difflib
 import json
@@ -261,6 +262,27 @@ def normalise(line, rules, bases=None):
     return line[: len(line) - len(line.lstrip())] + " ".join(line.split()), used
 
 
+TWIN_OR_FN = re.compile(r"^(\s*)(?:async )?def (\w*__typed|_js_fn\d+)\b")
+
+
+def exempt_lines(text):
+    """1-based numbers of the lines inside a `__typed` twin body or a `def _js_fnN` block (a copied or hoisted body: its place
+    in the file is the compiler's choice, so the order check leaves it alone)."""
+    lines = text.splitlines()
+    inside, i = set(), 0
+    while i < len(lines):
+        m = TWIN_OR_FN.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        indent, j = len(m.group(1)), i + 1
+        while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+            j += 1
+        inside.update(range(i + 1, j + 1))
+        i = j
+    return inside
+
+
 def classify_file(ref_text, out_text, rules):
     """-> ({class: hunks}, [unexplained lines as (side, line number, text)], import_block_differs).
 
@@ -269,6 +291,11 @@ def classify_file(ref_text, out_text, rules):
     explained when it pairs with a line of the other side. An unpaired line is explained only when a `line` rule of its side
     matches it, or (`relocate` context in the hunk) when its normalised text is a line of the other side elsewhere in the file
     (a typed twin is a copy of a body). Anything else is unexplained and carries its file line number.
+
+    Order (J105-CH1): a line explained only because it MOVED (its normalised text is a leftover of the other side) must still
+    sit between the same aligned lines on both sides: the number of aligned (equal or paired) lines before it must be the same
+    in the reference and in the output. Otherwise two adjacent statements could be exchanged unseen. Lines inside a `__typed`
+    twin body or a `def _js_fnN` block (and aligned lines inside them) are left out of this check.
     """
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
@@ -294,8 +321,10 @@ def classify_file(ref_text, out_text, rules):
     counts = collections.Counter()
     leftover = {"removed": [], "added": []}
     changed = []
+    anchors = []  # (reference line number, output line number) of every aligned non-blank pair
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base_text, new_text, autojunk=False).get_opcodes():
         if op == "equal":
+            anchors += [(a[0], b[0]) for a, b in zip(base[i1:i2], new[j1:j2]) if a[1].strip()]
             continue
         removed = [(no, line) for no, line in base[i1:i2] if line.strip()]
         added = [(no, line) for no, line in new[j1:j2] if line.strip()]
@@ -306,8 +335,9 @@ def classify_file(ref_text, out_text, rules):
         normal_removed, normal_added = [n(line)[0] for _, line in removed], [n(line)[0] for _, line in added]
         for tag, k1, k2, l1, l2 in difflib.SequenceMatcher(None, normal_removed, normal_added, autojunk=False).get_opcodes():
             if tag == "equal":
-                for (_, a), (_, b) in zip(removed[k1:k2], added[l1:l2]):
+                for (no_a, a), (no_b, b) in zip(removed[k1:k2], added[l1:l2]):
                     classes |= n(a)[1] | n(b)[1]
+                    anchors.append((no_a, no_b))
                 continue
             for side, items in (("removed", removed[k1:k2]), ("added", added[l1:l2])):
                 for number, line in items:
@@ -326,6 +356,7 @@ def classify_file(ref_text, out_text, rules):
         if r["kind"] == "relocate"
         and any(r["rx"].search(line) for line in changed)
     ]
+    moved = []  # (side, line number, line, class) explained only because the other side has the same normalised leftover
     for r in contexts:
         key = (lambda s: s) if r["indent"] else (lambda s: s.lstrip())
         gone = collections.Counter(key(n(line)[0]) for _, line in leftover["removed"])
@@ -340,14 +371,38 @@ def classify_file(ref_text, out_text, rules):
                 if theirs[text] > 0:
                     theirs[text] -= 1
                     counts[r["class"]] += 1
+                    moved.append((side, number, line, r["class"], text))
                 elif whole[text] > 0:
                     whole[text] -= 1
                     counts[r["class"]] += 1
                 else:
                     keep.append((number, line))
             leftover[side] = keep
+    if moved:
+        skip_ref, skip_out = exempt_lines(ref_text), exempt_lines(out_text)
+        kept = [(a, b) for a, b in anchors if a not in skip_ref and b not in skip_out]
+        before = {"removed": sorted(a for a, _ in kept), "added": sorted(b for _, b in kept)}
+        skipped = {"removed": skip_ref, "added": skip_out}
+        place = {}  # (class, text) -> {side: Counter of aligned lines before each moved line}
+        for side, number, line, cls, text in moved:
+            if number in skipped[side]:
+                continue
+            at = bisect.bisect_left(before[side], number)
+            place.setdefault((cls, text), {"removed": collections.Counter(), "added": collections.Counter()})[side][at] += 1
+        for side, number, line, cls, text in moved:
+            if number in skipped[side]:
+                continue
+            other_side = "added" if side == "removed" else "removed"
+            at = bisect.bisect_left(before[side], number)
+            same = place[(cls, text)]
+            if same[other_side][at] > 0:
+                continue
+            counts[cls] -= 1
+            if counts[cls] <= 0:
+                del counts[cls]
+            leftover[side].append((number, line))
     for side in ("removed", "added"):
-        unexplained += [(side, number, line) for number, line in leftover[side]]
+        unexplained += [(side, number, line) for number, line in sorted(leftover[side])]
     return dict(counts), unexplained, base_block != new_block
 
 
@@ -446,6 +501,20 @@ SELFTEST_REF = """def f(items, d):
 SELFTEST_ALLOWED = SELFTEST_REF.replace("[*items]", '[*_js_spread_list(items, "items", False)]').replace("return len(x)", "return _js_len(x)")
 
 
+SWAP_REF = """def f(a):
+    x = a + 1
+    y = a + 2
+    z = a + 3
+    return x + y + z
+
+
+def g(a):
+    return a
+"""
+# a typed twin is added (the file gets its `relocate` context); the twin copies g's body
+SWAP_OUT = SWAP_REF.replace("def g(a):\n    return a\n", "def g(a):\n    return a\n\n\ndef g__typed(a):\n    return a\n")
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -461,6 +530,19 @@ def selftest(allow, rules):
         counts, unexplained, _ = classify_file(SELFTEST_REF, flipped, rules)
         if not unexplained:
             problems.append(f"{label} next to an allowed change is hidden")
+    # order (J105-CH1): in a typed-twin file the same statements in another order are not "explained by relocate"
+    counts, unexplained, _ = classify_file(SWAP_REF, SWAP_OUT, rules)
+    if unexplained or not counts:
+        problems.append(f"typed-twin copy not explained: {counts} {unexplained}")
+    for swapped, label in (
+        (SWAP_OUT.replace("    x = a + 1\n    y = a + 2\n", "    y = a + 2\n    x = a + 1\n"), "two adjacent statements exchanged"),
+        (SWAP_OUT.replace("    y = a + 2\n    z = a + 3\n", "    z = a + 3\n    y = a + 2\n"), "two later statements exchanged"),
+    ):
+        counts, unexplained, _ = classify_file(SWAP_REF, swapped, rules)
+        if not unexplained:
+            problems.append(f"{label} in a typed-twin file is hidden")
+        elif not all(isinstance(no, int) for _, no, _ in unexplained):
+            problems.append(f"{label}: unexplained lines carry no line number")
     return problems
 
 
