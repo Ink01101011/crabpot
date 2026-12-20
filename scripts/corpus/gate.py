@@ -14,8 +14,9 @@ The gate FAILS (exit 1) when, against the baseline:
   - a differential case that matched stops matching, or ANY silent mismatch exists (always, baseline or not);
   - the eval row differs from Node once it matched;
   - C14 "other" lines rise (after job MA the baseline holds 0, so any C14 line fails);
-  - the total refusal lines (as-is or rename device) rise: allowed only with `--update --unmasked "<reason>"`, which
-    records the reason in the baseline;
+  - the refusal lines of ANY package (as-is or rename device), or their total, rise: allowed only with
+    `--update --unmasked "<reason>"`, which records the reason in the baseline (`--unmasked` alone is rejected, exit 2);
+  - the C14 lines of any package rise; a package or case file of the baseline is missing; a case file loses cases or matches;
   - a G7b part that passed stops passing, or Node's methodology answers differ from their golden file;
   - the published table in docs/corpus/README.md is not the one the baseline gives.
 `--update` rewrites the baseline from this measurement (a PR that improves numbers; the diff is reviewed). It refuses a
@@ -112,7 +113,8 @@ def row_corpus(args, work, seconds):
             counts, _ = classify.count(package_lines)
             info = out["packages"][p["slug"]]
             info.update(files=p["files"], loc=p["loc"], complete=p["complete"])
-            info[mode] = {"exit": p["exit"], "refusal_lines": p["diag_lines"], "outputs": len(p["outputs"])}
+            info[mode] = {"exit": p["exit"], "refusal_lines": p["diag_lines"], "outputs": len(p["outputs"]),
+                          "c14": sum(number for name, number in counts.items() if name.split()[0] == "C14")}
         counts, other = classify.count(lines)
         by_class = collections.Counter()
         for name, number in counts.items():
@@ -230,6 +232,7 @@ def packages_view(m):
         entry = {"name": info["name"], "files": info["files"], "loc": info["loc"],
                  "compiles": a.get("exit") == 0 and a.get("refusal_lines") == 0,
                  "as_is_refusal_lines": a.get("refusal_lines"), "rename_refusal_lines": info.get("rename", {}).get("refusal_lines"),
+                 "as_is_c14": a.get("c14"), "rename_c14": info.get("rename", {}).get("c14"),
                  "cases_total": 0, "cases_matched": 0}
         for name, c in cases.items():
             if c["package"] == slug:
@@ -297,20 +300,46 @@ def snapshot(m):
 def compare(base, now, unmasked):
     """-> (violations, improvements). `now` and `base` are snapshots."""
     bad, good = [], []
-    # compile flags, cases
-    for slug, p in now.get("packages", {}).items():
-        b = base.get("packages", {}).get(slug)
-        if not b:
-            continue
-        if b["compiles"] and not p["compiles"]:
-            bad.append(f"package {slug} compiled in the baseline and does not now")
-        if p["compiles"] and not b["compiles"]:
-            good.append(f"package {slug} now compiles")
+    # per package: compile flag, refusal lines (both modes), C14. A package of the baseline missing now is a violation.
+    if "packages" in now:
+        for slug, b in base.get("packages", {}).items():
+            p = now["packages"].get(slug)
+            if p is None:
+                bad.append(f"package {slug} is in the baseline and is missing from this measurement")
+                continue
+            if b["compiles"] and not p["compiles"]:
+                bad.append(f"package {slug} compiled in the baseline and does not now")
+            if p["compiles"] and not b["compiles"]:
+                good.append(f"package {slug} now compiles")
+            for mode, key in (("as-is", "as_is_refusal_lines"), ("rename", "rename_refusal_lines")):
+                was, now_n = b.get(key), p.get(key)
+                if was is None or now_n is None or now_n == was:
+                    continue
+                if now_n > was:
+                    if unmasked:
+                        good.append(f"package {slug}: refusal lines ({mode}) rose {was} -> {now_n}: unmasked, \"{unmasked}\"")
+                    else:
+                        bad.append(f"package {slug}: refusal lines ({mode}) rose {was} -> {now_n}; allowed only with --update --unmasked \"<reason>\"")
+                else:
+                    good.append(f"package {slug}: refusal lines ({mode}) fell {was} -> {now_n}")
+            for mode, key in (("as-is", "as_is_c14"), ("rename", "rename_c14")):
+                was, now_n = b.get(key), p.get(key)
+                if was is not None and now_n is not None and now_n > was:
+                    bad.append(f"package {slug}: C14 'other' lines rose ({mode}) {was} -> {now_n}")
     d, bd = now.get("differential"), base.get("differential")
     if d:
         if d["silent_mismatches"]:
             bad.append(f"{d['silent_mismatches']} silent mismatch(es) / failing case verdict(s) in the differential run (G4 is 0, always)")
         if bd:
+            for name, bc in bd["cases"].items():
+                c = d["cases"].get(name)
+                if c is None:
+                    bad.append(f"case file {name} is in the baseline and is missing from this measurement")
+                    continue
+                if c["total"] < bc["total"]:
+                    bad.append(f"case file {name}: cases fell {bc['total']} -> {c['total']} (a case was removed)")
+                if c["matched"] < bc["matched"]:
+                    bad.append(f"case file {name}: matched cases fell {bc['matched']} -> {c['matched']}")
             lost = sorted(set(bd["matched_runs"]) - set(d["matched_runs"]))
             if lost:
                 bad.append(f"{len(lost)} differential case run(s) matched in the baseline and do not now: {lost[:5]}")
@@ -479,13 +508,16 @@ def main(argv=None):
     parser.add_argument("--b3-python", default=os.environ.get("CRABPOT_B3_PYTHON") or shutil.which("python3.15"))
     parser.add_argument("--rows", default=",".join(ALL_ROWS))
     parser.add_argument("--update", action="store_true")
-    parser.add_argument("--unmasked", metavar="REASON")
+    parser.add_argument("--unmasked", metavar="REASON", help="with --update only: excuses a refusal-line rise and records the reason")
     parser.add_argument("--table", action="store_true")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--baseline", default=str(BASELINE))
     parser.add_argument("--out")
     args = parser.parse_args(argv)
+    if args.unmasked and not args.update:
+        print("gate.py: --unmasked is allowed only together with --update (the reason is recorded in the baseline)", file=sys.stderr)
+        return 2
     try:
         base_path = Path(args.baseline)
         if args.table:
@@ -548,6 +580,10 @@ def main(argv=None):
                 a, b = snap["corpus"][mode]["refusal_lines"], base["corpus"][mode]["refusal_lines"]
                 if a > b:
                     merged["unmasked"].append({"row": f"corpus {mode}", "from": b, "to": a, "reason": args.unmasked})
+                for slug, p in snap["packages"].items():
+                    was = base.get("packages", {}).get(slug, {}).get(f"{mode}_refusal_lines")
+                    if was is not None and p[f"{mode}_refusal_lines"] > was:
+                        merged["unmasked"].append({"row": f"package {slug} {mode}", "from": was, "to": p[f"{mode}_refusal_lines"], "reason": args.unmasked})
             if snap["g7"]["refusal_lines"] > base["g7"]["refusal_lines"]:
                 merged["unmasked"].append({"row": "G7", "from": base["g7"]["refusal_lines"], "to": snap["g7"]["refusal_lines"], "reason": args.unmasked})
         base_path.write_text(json.dumps(merged, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

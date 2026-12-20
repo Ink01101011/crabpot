@@ -135,10 +135,13 @@ python3 -I scripts/corpus/gate.py --crabpot target/release/crabpot --work "$SCRA
 The baseline records, per package and member, whether it compiles, the cases matched out of total, the refusal lines per
 class (as-is and the rename device), the runtime sizes and the state of each member row. The gate FAILS when a package or
 member that compiled stops compiling; a case that matched stops matching; there is ANY silent mismatch (always, whatever the
-baseline says); C14 "other" lines rise (after job MA the baseline holds 0); the eval row differs once it matched; a G7b part
-that passed stops passing or Node's methodology answers differ from their golden file; or the published table below is not
-the one the baseline gives. A rise in the total refusal lines (new code became visible) is allowed only with
-`--update --unmasked "<reason>"`, which records the reason in the baseline's `unmasked` list. `--update` rewrites the baseline
+baseline says); the C14 "other" lines of ANY package rise (after job MA the baseline holds 0); a package or case file of the
+baseline is missing, or a case file loses cases or matches (a deleted case line fails); the eval row differs once it matched;
+a G7b part that passed stops passing or Node's methodology answers differ from their golden file; or the published table
+below is not the one the baseline gives. The comparison is per package (refusal lines as-is and with the rename device, C14,
+compile flag) and per case file, never only the corpus totals: a rise in one package does not hide behind a fall in another. A
+rise in the refusal lines of a package (new code became visible) is allowed only with `--update --unmasked "<reason>"`, which
+records the reason in the baseline's `unmasked` list; `--unmasked` without `--update` is rejected (exit 2). `--update` rewrites the baseline
 and the table from a full run and refuses a measurement that would lower anything else; the baseline diff is reviewed in the PR.
 `--members auto` (the default, `npm run check`) skips a member whose clone is missing with a warning; `--members require` (the
 CI job) fails instead. Known red items that are not rows (the 13 DR tests on Python 3.12.13, owned by job PY; the hand-written

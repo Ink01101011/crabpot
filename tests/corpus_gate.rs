@@ -4,7 +4,7 @@
 //! - The compiler rows (`corpus`, `diff`) agree with the baseline at this commit (members are CI's and `npm run check`'s: they
 //!   need clones of four other repositories).
 //! - Red proofs: a baseline that claims more than the compiler delivers (a package that compiles, a refusal count that fell)
-//!   makes the gate fail, and a rise in refusals passes only with `--unmasked`.
+//!   makes the gate fail; `--unmasked` without `--update` is rejected; the ratchet is per package and per case file.
 //!
 //! Runs `node` and `CRABPOT_PYTHON` (default `python3`, 3.11 or later), like the other compile-and-run tests.
 
@@ -106,7 +106,7 @@ fn compiler_rows_hold_the_baseline() {
 }
 
 #[test]
-fn a_baseline_that_claims_too_much_fails_and_an_unmasked_rise_passes() {
+fn a_baseline_that_claims_too_much_fails_and_unmasked_needs_update() {
     let dir = scratch("red");
     let original = std::fs::read_to_string(root().join("tests/corpus/baseline.json")).unwrap();
     // (1) the baseline says `ms` compiles; it does not
@@ -139,6 +139,7 @@ fn a_baseline_that_claims_too_much_fails_and_an_unmasked_rise_passes() {
         log.contains("allowed only with --update --unmasked"),
         "{log}"
     );
+    // `--unmasked` alone is rejected: the reason is only ever recorded by `--update`
     let out = rows(
         &dir,
         "w3",
@@ -147,8 +148,86 @@ fn a_baseline_that_claims_too_much_fails_and_an_unmasked_rise_passes() {
         &["--unmasked", "new code became visible"],
     );
     let log = text(&out);
-    assert!(out.status.success(), "{log}");
-    assert!(log.contains("unmasked"), "{log}");
+    assert_eq!(out.status.code(), Some(2), "{log}");
+    assert!(
+        log.contains("--unmasked is allowed only together with --update"),
+        "{log}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A copy of the baseline with `edit` (Python source over the loaded dict `b`) applied.
+fn mutated(dir: &Path, name: &str, edit: &str) -> PathBuf {
+    let path = dir.join(name);
+    let script = format!(
+        "import json,sys\nb=json.load(open(sys.argv[1]))\n{edit}\njson.dump(b,open(sys.argv[2],'w'),indent=1)\n"
+    );
+    let done = Command::new(python())
+        .arg("-c")
+        .arg(script)
+        .arg(root().join("tests/corpus/baseline.json"))
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{}", text(&done));
+    path
+}
+
+/// Red proofs of J105-CGR M1: the ratchet is per package and per case file, not only the corpus totals.
+#[test]
+fn the_ratchet_is_per_package_and_per_case_file() {
+    let dir = scratch("ratchet");
+    // (1) package A rises by 3 while package B falls by 3: the totals do not move (460294b: GATE OK)
+    let offset = mutated(
+        &dir,
+        "offset.json",
+        "ks=[k for k,v in b['packages'].items() if v['as_is_refusal_lines']>3]\n\
+         b['packages'][ks[0]]['as_is_refusal_lines']-=3\n\
+         b['packages'][ks[1]]['as_is_refusal_lines']+=3",
+    );
+    let out = rows(&dir, "w1", "corpus", &offset, &[]);
+    let log = text(&out);
+    assert!(!out.status.success(), "{log}");
+    assert!(
+        log.contains("refusal lines (as-is) rose") && log.contains("--update --unmasked"),
+        "{log}"
+    );
+    // (2) a case file of the baseline that is not measured any more
+    let ghost = mutated(
+        &dir,
+        "ghost.json",
+        "b['differential']['cases']['ghost.jsonl']={'package':'ms','total':4,'matched':0}",
+    );
+    let out = rows(&dir, "w2", "corpus,diff", &ghost, &[]);
+    let log = text(&out);
+    assert!(!out.status.success(), "{log}");
+    assert!(
+        log.contains("case file ghost.jsonl is in the baseline and is missing"),
+        "{log}"
+    );
+    // (3) a removed case line: the baseline has one more case than the file now holds
+    let more = mutated(
+        &dir,
+        "more.json",
+        "k=sorted(b['differential']['cases'])[0]\nb['differential']['cases'][k]['total']+=1",
+    );
+    let out = rows(&dir, "w3", "corpus,diff", &more, &[]);
+    let log = text(&out);
+    assert!(!out.status.success(), "{log}");
+    assert!(log.contains("(a case was removed)"), "{log}");
+    // (4) a package of the baseline that is not measured any more
+    let gone = mutated(
+        &dir,
+        "gone.json",
+        "b['packages']['ghost-pkg']=dict(b['packages']['ms'])",
+    );
+    let out = rows(&dir, "w4", "corpus", &gone, &[]);
+    let log = text(&out);
+    assert!(!out.status.success(), "{log}");
+    assert!(
+        log.contains("package ghost-pkg is in the baseline and is missing"),
+        "{log}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
