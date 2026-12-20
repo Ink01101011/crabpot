@@ -86,11 +86,7 @@ fn length_and_index_of_an_iterator_are_labelled_refusals() {
             "String((it as any).length)",
             ".length of an iterator",
         ),
-        (
-            "idx",
-            "String((it as any)[0])",
-            "[i] of an iterator",
-        ),
+        ("idx", "String((it as any)[0])", "[i] of an iterator"),
     ] {
         let source = format!(
             "export function probe(): string {{\n  const m = new Map<number, number>([[1, 2]]);\n  const it = m.values();\n  return {body};\n}}\n"
