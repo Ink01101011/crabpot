@@ -1479,11 +1479,14 @@ pub fn verify_row_with(
                                 if map.get(&c.id) != now {
                                     outcome.failures.push(Failure {
                                         case: c.id.clone(),
-                                        reason:
-                                            "stale recording: it differs from Node's answer now"
-                                                .to_string(),
+                                        // J105-DXX (DXR m4): the recorded answer is not
+                                        // Python's, so it is named in the reason.
+                                        reason: format!(
+                                            "stale recording: it differs from Node's answer now (recorded: {})",
+                                            map.get(&c.id).map_or("none", String::as_str)
+                                        ),
                                         node: now.cloned(),
-                                        python: map.get(&c.id).cloned(),
+                                        python: None,
                                     });
                                 }
                             }
