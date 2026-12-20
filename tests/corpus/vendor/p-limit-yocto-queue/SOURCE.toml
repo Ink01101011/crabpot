@@ -1,0 +1,41 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "p-limit+yocto-queue"
+slug = "p-limit-yocto-queue"
+order = 12
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 5455
+
+[[source]]
+dir = "p-limit"
+package = "p-limit"
+version = "7.3.3"
+license = "MIT"
+package_json = "package.json"
+license_files = ["license"]
+repository = "https://github.com/sindresorhus/p-limit.git"
+commit = "a8a6fbec4e0e866d6d779b10889bb4f5567e70eb"
+dependencies = ["yocto-queue"]
+
+[[source]]
+dir = "yocto-queue"
+package = "yocto-queue"
+version = "1.2.2"
+license = "MIT"
+package_json = "package.json"
+license_files = ["license"]
+repository = "https://github.com/sindresorhus/yocto-queue.git"
+commit = "72a8fa96a9d389765cdf2bb9c6daba8302fc375d"
+dependencies = []
+
+[[file]]
+path = "p-limit/index.js"
+compile_as = "p-limit/index.js"
+bytes = 3868
+sha256 = "edde12a4a4dbdbe8d27161cdd0853db0bab435d5dc6c15f9f4dedc27ee9bca60"
+
+[[file]]
+path = "yocto-queue/index.js"
+compile_as = "yocto-queue/index.js"
+bytes = 1587
+sha256 = "2eabf3096793c43934ef127fb50238dcba93074fb54f943fc62aeab616769dfc"

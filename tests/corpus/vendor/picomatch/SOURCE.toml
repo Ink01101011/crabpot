@@ -1,0 +1,54 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "picomatch"
+slug = "picomatch"
+order = 9
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 62882
+
+[[source]]
+dir = "."
+package = "picomatch"
+version = "4.0.7"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/micromatch/picomatch.git"
+commit = "9fab7bf61913ea334c4203ed321c426cfde44a42"
+dependencies = []
+
+[[file]]
+path = "index.js"
+compile_as = "index.js"
+bytes = 479
+sha256 = "02ae26406508e28f9ba0865be16cf77f0b33de6c4d4d49c212c4176df1d5625a"
+
+[[file]]
+path = "lib/constants.js"
+compile_as = "lib/constants.js"
+bytes = 4556
+sha256 = "cdcb0716c3c7137f34fbec4fe29613de0aaa0a7de01505601ef3a88a5ba05fb0"
+
+[[file]]
+path = "lib/parse.js"
+compile_as = "lib/parse.js"
+bytes = 35648
+sha256 = "4c92a8492700bacd183c21abe2fa63dfe3c27544a3641b3804da1f0815beaae1"
+
+[[file]]
+path = "lib/picomatch.js"
+compile_as = "lib/picomatch.js"
+bytes = 10722
+sha256 = "fdd249d7ffff853f3bb1c77eafc8baa1a437bea85a94c35877b83c6a40d9ca94"
+
+[[file]]
+path = "lib/scan.js"
+compile_as = "lib/scan.js"
+bytes = 9483
+sha256 = "6457a1764e5c2e543cc3a0c00ce12ebb3764097628868198370b64d4e642aaae"
+
+[[file]]
+path = "lib/utils.js"
+compile_as = "lib/utils.js"
+bytes = 1994
+sha256 = "f04604f70cd1a3f6ace80b84766468674ff38b4bb83818d2ef1d81fc6355f935"

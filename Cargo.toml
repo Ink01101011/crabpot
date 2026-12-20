@@ -7,6 +7,9 @@ description = "A standalone TypeScript-to-Python compiler for an explicit, teste
 repository = "https://github.com/Ink01101011/crabpot"
 readme = "README.md"
 license = "MIT"
+# The frozen test corpus (vendored third-party npm sources, THIRD_PARTY_NOTICES.md "Test corpus") is never
+# distributed in the crate.
+exclude = ["tests/corpus/**", "tests/corpus_classify.rs"]
 
 [[bin]]
 name = "crabpot"

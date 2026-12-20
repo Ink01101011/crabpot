@@ -1,0 +1,30 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "dequal"
+slug = "dequal"
+order = 11
+package_root = "src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 2694
+
+[[source]]
+dir = "."
+package = "dequal"
+version = "2.0.3"
+license = "MIT"
+package_json = "package.json"
+license_files = ["license"]
+repository = "https://github.com/lukeed/dequal.git"
+commit = "37c21f675c1f538f2d4b63ebf19a161411e7a5fd"
+dependencies = []
+
+[[file]]
+path = "src/index.js"
+compile_as = "index.js"
+bytes = 1910
+sha256 = "55841ec4ce25d76ccb43d18bfe3056f2ba0ce49afc58e3446055b1bd2c7376af"
+
+[[file]]
+path = "src/lite.js"
+compile_as = "lite.js"
+bytes = 784
+sha256 = "49ff561397669f6e0707d9eb8542a6fedad14e7930cad610538e596129dd41fe"

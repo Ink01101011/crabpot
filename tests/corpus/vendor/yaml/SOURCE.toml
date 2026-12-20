@@ -1,0 +1,474 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "yaml"
+slug = "yaml"
+order = 8
+package_root = "src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 318986
+
+[[source]]
+dir = "."
+package = "yaml"
+version = "3.0.0-2"
+license = "ISC"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/eemeli/yaml.git"
+commit = "528ef30d6ded4bd9f2c3521b670eb2b29d503c5c"
+dependencies = []
+
+[[file]]
+path = "src/compose/compose-collection.ts"
+compile_as = "compose/compose-collection.ts"
+bytes = 4208
+sha256 = "fd301e06a454b6796781ea843b3c69c3c39c7918f8d88f504c4f6a95c2ccdc51"
+
+[[file]]
+path = "src/compose/compose-doc.ts"
+compile_as = "compose/compose-doc.ts"
+bytes = 1897
+sha256 = "0621f3cc315d01259ffb061c2cadae8d708c8f9de895a6b8b9e17b181ed77bf5"
+
+[[file]]
+path = "src/compose/compose-node.ts"
+compile_as = "compose/compose-node.ts"
+bytes = 4755
+sha256 = "5e33bab2d48d4822fb0ef20754c76472321250008c8ee59bc172a22e29121614"
+
+[[file]]
+path = "src/compose/compose-scalar.ts"
+compile_as = "compose/compose-scalar.ts"
+bytes = 3882
+sha256 = "ad6ae794a3b2c579210bf80a0b7117baa99057ee8597ee4a982af5011ed3c134"
+
+[[file]]
+path = "src/compose/composer.ts"
+compile_as = "compose/composer.ts"
+bytes = 8763
+sha256 = "e75770377335ff65d8993b7d13d5bcd9ee2d972afb2e27f535c6b225f346f002"
+
+[[file]]
+path = "src/compose/resolve-block-map.ts"
+compile_as = "compose/resolve-block-map.ts"
+bytes = 5335
+sha256 = "4640bfc05b020d902ad5d081e5987cfbb12c90cefd804463b73c8d091fbac57f"
+
+[[file]]
+path = "src/compose/resolve-block-scalar.ts"
+compile_as = "compose/resolve-block-scalar.ts"
+bytes = 6880
+sha256 = "183e08479348878541dfdaffa833c9480ba87f35d0a0acb05bf3b7052b040f92"
+
+[[file]]
+path = "src/compose/resolve-block-seq.ts"
+compile_as = "compose/resolve-block-seq.ts"
+bytes = 1867
+sha256 = "f29110fa8a471fa6a29347217a39e777531f678200d9785b2313765e30c88fe9"
+
+[[file]]
+path = "src/compose/resolve-end.ts"
+compile_as = "compose/resolve-end.ts"
+bytes = 1189
+sha256 = "0e9c2bc1a010ae8455b291bc758f161f2d34b3701919b6cf56f15d4aaa1f90d9"
+
+[[file]]
+path = "src/compose/resolve-flow-collection.ts"
+compile_as = "compose/resolve-flow-collection.ts"
+bytes = 8179
+sha256 = "f208bfe95eb5e367de0a9916033cc5aa5d939552b7063b962bdd81d805eadf59"
+
+[[file]]
+path = "src/compose/resolve-flow-scalar.ts"
+compile_as = "compose/resolve-flow-scalar.ts"
+bytes = 7737
+sha256 = "68614d2b491f0c1ad01e044c6d76e9ca0a5fde0f20f9096fcbda0d4fe3d0d35f"
+
+[[file]]
+path = "src/compose/resolve-props.ts"
+compile_as = "compose/resolve-props.ts"
+bytes = 5668
+sha256 = "2400b4b7c89573a51cac52a01dd36387a0fe973da3a7b882db081540e4af2f49"
+
+[[file]]
+path = "src/compose/util-contains-newline.ts"
+compile_as = "compose/util-contains-newline.ts"
+bytes = 810
+sha256 = "df232a5f95726b4f8c1899218ecf601ab397f83df4f5a166a7f4f4dd919d6319"
+
+[[file]]
+path = "src/compose/util-empty-scalar-position.ts"
+compile_as = "compose/util-empty-scalar-position.ts"
+bytes = 749
+sha256 = "2472716c3bed91e9f46c6b7fcad753d97a780f7232510e0693d0be777a18a1df"
+
+[[file]]
+path = "src/compose/util-flow-indent-check.ts"
+compile_as = "compose/util-flow-indent-check.ts"
+bytes = 611
+sha256 = "e6e4de9c043ad5a1aa474c69b21b2f59ddc127f0acf9e1e80b117209dfbf852b"
+
+[[file]]
+path = "src/doc/Document.ts"
+compile_as = "doc/Document.ts"
+bytes = 13094
+sha256 = "bcd113118c0dc877b58940f20089d0851d9d1dc23a9d0b59123035018c1732b9"
+
+[[file]]
+path = "src/doc/NodeCreator.ts"
+compile_as = "doc/NodeCreator.ts"
+bytes = 5292
+sha256 = "9237f650df4f7a7952175194066614ec3620499d0634cc16aac0c7e962f57b8d"
+
+[[file]]
+path = "src/doc/anchors.ts"
+compile_as = "doc/anchors.ts"
+bytes = 989
+sha256 = "892f2279580ac2439e38fb2b9b24b41969aa14618a549539e75b2f0c26de16e8"
+
+[[file]]
+path = "src/doc/applyReviver.ts"
+compile_as = "doc/applyReviver.ts"
+bytes = 2248
+sha256 = "8e9d82b0315d9c6ffd0667825da1efec914ccd3f285b25a3b8451c2d33d2cd58"
+
+[[file]]
+path = "src/doc/directives.ts"
+compile_as = "doc/directives.ts"
+bytes = 5913
+sha256 = "6effeb115dfa0b275b128ce7209fa69644da6afc469a6b85312b4214e4793e25"
+
+[[file]]
+path = "src/errors.ts"
+compile_as = "errors.ts"
+bytes = 2878
+sha256 = "41711b68701d59ebe388cb94beb3fd0d38fb9485c8d581e960e6c1e3e484d3f2"
+
+[[file]]
+path = "src/index.ts"
+compile_as = "index.ts"
+bytes = 1769
+sha256 = "375506eb83eba988f774dd2cef23cca96be3d44ed04b58b7f63cc90803674f0f"
+
+[[file]]
+path = "src/log.ts"
+compile_as = "log.ts"
+bytes = 514
+sha256 = "b3f44b76fd6a7ceed76e6a87d68a7e12d5a9ba99e3937fe44e3fe698a1c54b79"
+
+[[file]]
+path = "src/nodes/Alias.ts"
+compile_as = "nodes/Alias.ts"
+bytes = 3592
+sha256 = "7d1263e1ee3a21abdbbe078b5d62d22b2b94cb8f9c8111d8d87ef229dcb2ac29"
+
+[[file]]
+path = "src/nodes/Pair.ts"
+compile_as = "nodes/Pair.ts"
+bytes = 1541
+sha256 = "8023270cf67d78a29d6fa2058e05244be66f157ff0c12b96c49e074d0a203984"
+
+[[file]]
+path = "src/nodes/Scalar.ts"
+compile_as = "nodes/Scalar.ts"
+bytes = 3110
+sha256 = "031fa27bb14a3f96430ea7bd86b56e6f352fcede9c05be24219730743260a3bc"
+
+[[file]]
+path = "src/nodes/YAMLMap.ts"
+compile_as = "nodes/YAMLMap.ts"
+bytes = 11341
+sha256 = "dad0b98ebfa60ef976d1ae81d349ddd8421381f8763bc60e94b2b62a4ec5aef3"
+
+[[file]]
+path = "src/nodes/YAMLSeq.ts"
+compile_as = "nodes/YAMLSeq.ts"
+bytes = 11219
+sha256 = "10dff3369d80d4307ad5b46c5e5cca8e3b7296477317ab1ec6d88c1d85fa962c"
+
+[[file]]
+path = "src/nodes/YAMLSet.ts"
+compile_as = "nodes/YAMLSet.ts"
+bytes = 8516
+sha256 = "98c14de67d564bbe34bd24da17bbe256c38167aac1ebcfa051a53f613410a171"
+
+[[file]]
+path = "src/nodes/addPairToJSMap.ts"
+compile_as = "nodes/addPairToJSMap.ts"
+bytes = 2125
+sha256 = "f22677e4a485cf80eb886b8ecc3941c26ffeea36a4a7d208dd06958cbc594199"
+
+[[file]]
+path = "src/nodes/identity.ts"
+compile_as = "nodes/identity.ts"
+bytes = 670
+sha256 = "40976a42e0632c15bd8e8e15affa796f39f53ed5585a157cca51790783d2100c"
+
+[[file]]
+path = "src/nodes/toJS.ts"
+compile_as = "nodes/toJS.ts"
+bytes = 3237
+sha256 = "15c089799863f568e4df4df8cb8be56c13981971a2e008e2a5c4eac9e914e6a8"
+
+[[file]]
+path = "src/nodes/types.ts"
+compile_as = "nodes/types.ts"
+bytes = 2680
+sha256 = "c872ba3bf66c3903d953e58811a09d82a775d4123234d5946dcbedbfe09695e3"
+
+[[file]]
+path = "src/nodes/util-clone-map-or-set.ts"
+compile_as = "nodes/util-clone-map-or-set.ts"
+bytes = 677
+sha256 = "152be24d285950336f1ac78bd475847a70703d9b307990052939134a18ccd125"
+
+[[file]]
+path = "src/options.ts"
+compile_as = "options.ts"
+bytes = 10476
+sha256 = "a7d8b66f1a53fad952f167fc8db024f0d6199bdddcfdf11220a30addd91cb7b6"
+
+[[file]]
+path = "src/parse/cst-scalar.ts"
+compile_as = "parse/cst-scalar.ts"
+bytes = 10149
+sha256 = "76f15b2b4c6be62171e5b4995c07ffc00be8f0ecd02ab7a95b0ad245d5fc9e30"
+
+[[file]]
+path = "src/parse/cst-stringify.ts"
+compile_as = "parse/cst-stringify.ts"
+bytes = 1538
+sha256 = "8307375dc102377a65e33a3828bc547366b40ec9718ba8c27da2061bd6b5893a"
+
+[[file]]
+path = "src/parse/cst-visit.ts"
+compile_as = "parse/cst-visit.ts"
+bytes = 4404
+sha256 = "e02f8462df4fdda93e46fe3cca1dee2bea6be9408ffaeabc994c695ee037540b"
+
+[[file]]
+path = "src/parse/cst.ts"
+compile_as = "parse/cst.ts"
+bytes = 5059
+sha256 = "a678594e2a407f190e8f2035dd19a422a807bb7015cd485201a8177439a54f43"
+
+[[file]]
+path = "src/parse/lexer.ts"
+compile_as = "parse/lexer.ts"
+bytes = 16496
+sha256 = "6e49bf24e73235192b8ef3a1bdcc86c17ce2bea0ab37bcbdb9480c4b6e2813a5"
+
+[[file]]
+path = "src/parse/line-counter.ts"
+compile_as = "parse/line-counter.ts"
+bytes = 1171
+sha256 = "92a263741d979b380866221832a0a56d760013555acafa89e9638b48a461dcd6"
+
+[[file]]
+path = "src/parse/parser.ts"
+compile_as = "parse/parser.ts"
+bytes = 28342
+sha256 = "9355c2a644ba79f3b2d552c925e6c89004c2ee1eee13b068ea7599348f466d70"
+
+[[file]]
+path = "src/public-api.ts"
+compile_as = "public-api.ts"
+bytes = 6550
+sha256 = "770a835ace46aeb0f983d9c84117a475af5173b0080f926c224d124235628d85"
+
+[[file]]
+path = "src/schema/Schema.ts"
+compile_as = "schema/Schema.ts"
+bytes = 1976
+sha256 = "de947c15701eb57280fd1cd5301d0b2ef8f09c2287c3f6d034da127a7bcacbd9"
+
+[[file]]
+path = "src/schema/common/map.ts"
+compile_as = "schema/common/map.ts"
+bytes = 903
+sha256 = "462b625e8e031e74a0c5d06bf477454ff4f522b78b139647f02a17c23557d9a5"
+
+[[file]]
+path = "src/schema/common/null.ts"
+compile_as = "schema/common/null.ts"
+bytes = 574
+sha256 = "4b41088b169f09b5698ca5d1b5b9faac506b7a75be6c65605cfa6e41a90a50f2"
+
+[[file]]
+path = "src/schema/common/seq.ts"
+compile_as = "schema/common/seq.ts"
+bytes = 780
+sha256 = "e93b3aa4f761b18c8f0ca5562d83272d5fc2c2eb86bbdfe2086eb8e61f95de81"
+
+[[file]]
+path = "src/schema/common/string.ts"
+compile_as = "schema/common/string.ts"
+bytes = 455
+sha256 = "21abab83e6e77be1adda58d127c392130b63a1bc3fa4d618036bc5e3c783153c"
+
+[[file]]
+path = "src/schema/core/bool.ts"
+compile_as = "schema/core/bool.ts"
+bytes = 710
+sha256 = "9e1df5439f5021e20cbaa9f43f93be6c7551299808d5ef3853790719f4fac842"
+
+[[file]]
+path = "src/schema/core/float.ts"
+compile_as = "schema/core/float.ts"
+bytes = 2105
+sha256 = "ce97601d3aaa1d867aaf8f546781d4757e8ac9e866b5dac63848e901c93062a9"
+
+[[file]]
+path = "src/schema/core/int.ts"
+compile_as = "schema/core/int.ts"
+bytes = 2630
+sha256 = "d9146b91a71e08591771c851f3c39b2f6aa1d8b0d21258829d384d35edee247e"
+
+[[file]]
+path = "src/schema/core/schema.ts"
+compile_as = "schema/core/schema.ts"
+bytes = 528
+sha256 = "33d611aadfb8c29d834d735523f64961c22005c023bcd1e04d3421650d956b2f"
+
+[[file]]
+path = "src/schema/json-schema.ts"
+compile_as = "schema/json-schema.ts"
+bytes = 2305
+sha256 = "0f4372d5494a344b9a131ced982ae9cd0c4e9b669cc5db7d0066b30e6e99feed"
+
+[[file]]
+path = "src/schema/json/schema.ts"
+compile_as = "schema/json/schema.ts"
+bytes = 1948
+sha256 = "af8cb4d922737ffc2affd943962e4a5f36e5a584d917eca43765110d43638709"
+
+[[file]]
+path = "src/schema/tags.ts"
+compile_as = "schema/tags.ts"
+bytes = 4121
+sha256 = "21cb3408f9fbc191843f82f97f61cb1c221b263f3de8951385ebcc2940dd9d0e"
+
+[[file]]
+path = "src/schema/types.ts"
+compile_as = "schema/types.ts"
+bytes = 3430
+sha256 = "c97758be6d140fead63911ecc6087c5227cd2611d7a0ea3800e03ca5035f4c85"
+
+[[file]]
+path = "src/schema/util-primitive-key.ts"
+compile_as = "schema/util-primitive-key.ts"
+bytes = 504
+sha256 = "8eb4f8d858d5923f0b4a193f301be80e35fab32dd40287582e7b5a60ccca0425"
+
+[[file]]
+path = "src/schema/yaml-1.1/binary.ts"
+compile_as = "schema/yaml-1.1/binary.ts"
+bytes = 2636
+sha256 = "3f94b5f12929db2588f66c43fd594c43720d3661f9ee9cb6c9a19d29742c3028"
+
+[[file]]
+path = "src/schema/yaml-1.1/bool.ts"
+compile_as = "schema/yaml-1.1/bool.ts"
+bytes = 920
+sha256 = "acbb2a72db57d0595878aa9c21dd6222c657e8ede59aa5dcc899dd1dfeba66f9"
+
+[[file]]
+path = "src/schema/yaml-1.1/float.ts"
+compile_as = "schema/yaml-1.1/float.ts"
+bytes = 1587
+sha256 = "654196a7b3c3dcf6e34ca4f47780bf9d3bee557e566bb3c9b0fad3532bafd826"
+
+[[file]]
+path = "src/schema/yaml-1.1/int.ts"
+compile_as = "schema/yaml-1.1/int.ts"
+bytes = 2460
+sha256 = "44e2bb1633885da325ab360fdd0cf1c693b877544e0a914189f913a072de0396"
+
+[[file]]
+path = "src/schema/yaml-1.1/merge.ts"
+compile_as = "schema/yaml-1.1/merge.ts"
+bytes = 3255
+sha256 = "02c6e25ce61909a0ec1a984b939f44162effb848ddb273531b638951da39471b"
+
+[[file]]
+path = "src/schema/yaml-1.1/omap.ts"
+compile_as = "schema/yaml-1.1/omap.ts"
+bytes = 3345
+sha256 = "4cbcccdeaca2f58f178640696452fa9e8591294d140cbf183079d25643ced258"
+
+[[file]]
+path = "src/schema/yaml-1.1/pairs.ts"
+compile_as = "schema/yaml-1.1/pairs.ts"
+bytes = 2643
+sha256 = "f49157960908490e483abf1c734b70e80d4e20d15aa8809b9f17e093ab6031b3"
+
+[[file]]
+path = "src/schema/yaml-1.1/schema.ts"
+compile_as = "schema/yaml-1.1/schema.ts"
+bytes = 882
+sha256 = "4000d10cf810bf443a6328a7c413658dca998c5442f3d5e3e0633f0dc4257e5a"
+
+[[file]]
+path = "src/schema/yaml-1.1/set.ts"
+compile_as = "schema/yaml-1.1/set.ts"
+bytes = 913
+sha256 = "dd93857f6af60ea53441119e2660a33ce00a2925d4eddba94f5215ee9f6ab10a"
+
+[[file]]
+path = "src/schema/yaml-1.1/timestamp.ts"
+compile_as = "schema/yaml-1.1/timestamp.ts"
+bytes = 3958
+sha256 = "acd0a79789386c23ba5cd034f2898cd4c85a53e1176a408df80ab65effc8d841"
+
+[[file]]
+path = "src/stringify/foldFlowLines.ts"
+compile_as = "stringify/foldFlowLines.ts"
+bytes = 4707
+sha256 = "08fc1933ff77fe61029e7e50c321e61f5675542d8c8d8c462f77859ebc05f66c"
+
+[[file]]
+path = "src/stringify/stringify.ts"
+compile_as = "stringify/stringify.ts"
+bytes = 5850
+sha256 = "daa9e37830575db16665d185b7c87881718015786820abe15c28328adc6327c3"
+
+[[file]]
+path = "src/stringify/stringifyComment.ts"
+compile_as = "stringify/stringifyComment.ts"
+bytes = 753
+sha256 = "8c6334bd3d9bdcfcd82ae428f2c113f8e69e2f7f576c36511fd7f509289eb087"
+
+[[file]]
+path = "src/stringify/stringifyDocument.ts"
+compile_as = "stringify/stringifyDocument.ts"
+bytes = 2513
+sha256 = "d5fe2930b58bd7830ad1b15a0c9da07ac21785e8efb336c092a835d51b2953b6"
+
+[[file]]
+path = "src/stringify/stringifyNumber.ts"
+compile_as = "stringify/stringifyNumber.ts"
+bytes = 968
+sha256 = "3193055295357ed814f630359d54533e139226e536a20b245352ab0852a78f3d"
+
+[[file]]
+path = "src/stringify/stringifyPair.ts"
+compile_as = "stringify/stringifyPair.ts"
+bytes = 4461
+sha256 = "ba7380ce40c2de46ce1a4c5cbe6c2a39db6d9edea4490862349fa9b2c1a4ff9f"
+
+[[file]]
+path = "src/stringify/stringifyString.ts"
+compile_as = "stringify/stringifyString.ts"
+bytes = 12192
+sha256 = "f0af9b6a9538ce5944eb484f9dbcc97e08fa9f4192230e5d17876498619857e8"
+
+[[file]]
+path = "src/util.ts"
+compile_as = "util.ts"
+bytes = 960
+sha256 = "d9d7f9ed88b9c872369bb4f191806d652fc33174c86db481bdf1cbbe79807b61"
+
+[[file]]
+path = "src/visit.ts"
+compile_as = "visit.ts"
+bytes = 12894
+sha256 = "bebdb1cb4841c8331b232cb2bfc9d5ba43423c8f445d1d17abdcd0a6de60641a"
