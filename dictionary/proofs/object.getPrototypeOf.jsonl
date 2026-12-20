@@ -1,0 +1,13 @@
+{"id": "object", "program": "result = Object.getPrototypeOf({}) === Object.prototype;"}
+{"id": "object-proto-is-null", "program": "result = Object.getPrototypeOf(Object.prototype);", "note": "the end of the chain"}
+{"id": "array-proto-chain", "program": "result = Object.getPrototypeOf([]) === Object.getPrototypeOf([1, 2]);"}
+{"id": "array-vs-object", "program": "result = Object.getPrototypeOf([]) === Object.getPrototypeOf({});"}
+{"id": "array", "args": [[1]]}
+{"id": "string", "args": ["s"]}
+{"id": "number", "args": [1]}
+{"id": "boolean", "args": [true]}
+{"id": "plain-object", "args": [{"a": 1}]}
+{"id": "null", "args": [null], "note": "TypeError"}
+{"id": "array-global", "program": "result = Object.getPrototypeOf([]) === Array.prototype;", "expect": "refused", "note": "Array.prototype is refused at compile time"}
+{"id": "null-proto", "program": "result = Object.getPrototypeOf(Object.create(null));", "expect": "refused", "note": "Object.create is refused at compile time"}
+{"id": "class-instance", "program": "class K { x = 1; } result = Object.getPrototypeOf(new K()) === K.prototype;", "expect": "refused", "note": "a class declared inside a case is refused at compile time"}

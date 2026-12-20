@@ -11,7 +11,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toString.jsonl"
 status  = "verified"
-why     = "_js_m_toString as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "toString on a number in a radix (2..36, fractions and negatives, a RangeError beyond), a string, a boolean, a BigInt, an array (joined with ','), a plain object ('[object Object]'); a literal NaN receiver is refused at compile time."
 
 [[meaning]]
 id      = "object.keys"
@@ -22,7 +22,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.keys.jsonl"
 status  = "verified"
-why     = "_js_object_keys as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.keys: own enumerable keys in order (array indexes ascending first), of an array its indexes, of a string its indexes, of a number none, null and undefined throw a TypeError; an integer-like literal key is refused at compile time."
 
 [[meaning]]
 id      = "object.entries"
@@ -33,7 +33,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.entries.jsonl"
 status  = "verified"
-why     = "_js_object_entries as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.entries: [key, value] pairs in key order, of an array its [index, element] pairs, of a string its characters, null and undefined throw a TypeError."
 
 [[meaning]]
 id      = "object.values"
@@ -44,7 +44,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.values.jsonl"
 status  = "verified"
-why     = "_js_object_values as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.values: own enumerable values in key order, undefined values kept, of an array its elements, of a string its characters, null and undefined throw a TypeError."
 
 [[meaning]]
 id      = "object.freeze"
@@ -55,7 +55,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.freeze.jsonl"
 status  = "verified"
-why     = "_js_freeze as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.freeze answers the same object (or the primitive), leaves it unchanged by later writes, is shallow; null and primitives pass through."
 
 [[meaning]]
 id      = "object.isFrozen"
@@ -66,7 +66,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/object.isFrozen.jsonl"
 status  = "verified"
-why     = "_js_is_frozen as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.isFrozen: false for a fresh object (also an empty extensible one) and array, true after Object.freeze, true for primitives, null and undefined."
 
 [[meaning]]
 id      = "object.getPrototypeOf"
@@ -77,7 +77,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.getPrototypeOf.jsonl"
 status  = "verified"
-why     = "_js_get_prototype_of as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.getPrototypeOf: Object.prototype for a plain object, null for Object.prototype itself, one shared stand-in per builtin kind (arrays share one, distinct from an object's), a TypeError for null; Array.prototype, Object.create and a local class are refused at compile time."
 
 [[meaning]]
 id      = "object.hasOwn"
@@ -88,7 +88,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/object.hasOwn.jsonl"
 status  = "verified"
-why     = "_js_object_has_own as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.hasOwn: own keys only (not toString or __proto__), array indexes and length, a string receiver's indexes, a number key through ToPropertyKey, undefined values still count, null throws a TypeError."
 
 [[meaning]]
 id      = "object.fromEntries"
@@ -99,7 +99,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.fromEntries.jsonl"
 status  = "verified"
-why     = "_js_object_from_entries as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.fromEntries over an array of pairs or a Map: a repeated key keeps its first position and last value, a number key is made a string, integer keys come first in ascending order, a short pair gives undefined, null and a non-entry throw."
 
 [[meaning]]
 id      = "object.assign"
@@ -110,7 +110,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.assign.jsonl"
 status  = "verified"
-why     = "_js_object_assign as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.assign over plain objects: later sources win, null and undefined sources are skipped, the target is returned itself; an array or string source or target, and a null target, are refused loudly."
 
 [[meaning]]
 id      = "object.is"
@@ -121,7 +121,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/object.is.jsonl"
 status  = "verified"
-why     = "_js_object_is as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Object.is: SameValue, so NaN equals NaN, +0 differs from -0, 1 differs from '1', null from undefined, two objects are equal only when they are the same one, BigInts by value."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

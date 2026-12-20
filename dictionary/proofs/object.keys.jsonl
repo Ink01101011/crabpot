@@ -1,0 +1,11 @@
+{"id": "plain", "args": [{"a": 1, "b": 2}]}
+{"id": "empty", "args": [{}]}
+{"id": "integer-keys-literal", "args": [{"b": 3, "2": 1, "1": 2}], "expect": "refused", "note": "an integer-like key in an object literal is refused at compile time"}
+{"id": "integer-keys-first", "program": "result = Object.keys(Object.fromEntries([['b', 3], ['2', 1], ['1', 2]]));", "note": "integer keys ascending, then the others"}
+{"id": "array", "args": [[5, 6]]}
+{"id": "string", "args": ["ab"]}
+{"id": "number", "args": [1]}
+{"id": "nested", "args": [{"a": {"b": 1}, "c": [1]}]}
+{"id": "null", "args": [null], "note": "TypeError"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "TypeError"}
+{"id": "undefined-value", "args": [{"a": {"$": "undefined"}}]}

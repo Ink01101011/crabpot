@@ -1,0 +1,30 @@
+{"node": "26.13.0", "flags": []}
+{"id": "object", "canon": "true"}
+{"id": "object-proto-is-null", "canon": "null"}
+{"id": "array-proto-chain", "canon": "true"}
+{"id": "array-vs-object", "canon": "false"}
+{"id": "array", "canon": "[]"}
+{"id": "string", "canon": "{}"}
+{"id": "number", "canon": "{}"}
+{"id": "boolean", "canon": "{}"}
+{"id": "plain-object", "canon": "NullProto{}"}
+{"id": "null", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "array-global", "canon": "true"}
+{"id": "null-proto", "canon": "null"}
+{"id": "class-instance", "canon": "true"}
+{"id": "gen.arg0.0", "canon": "{}"}
+{"id": "gen.arg0.1", "canon": "{}"}
+{"id": "gen.arg0.2", "canon": "{}"}
+{"id": "gen.arg0.3", "canon": "{}"}
+{"id": "gen.arg0.4", "canon": "{}"}
+{"id": "gen.arg0.5", "canon": "{}"}
+{"id": "gen.arg0.6", "canon": "[]"}
+{"id": "gen.arg0.7", "canon": "[]"}
+{"id": "gen.arg0.8", "canon": "NullProto{}"}
+{"id": "gen.arg0.9", "canon": "NullProto{}"}
+{"id": "gen.arg0.10", "canon": "{}"}
+{"id": "gen.arg0.11", "canon": "{}"}
+{"id": "gen.arg0.12", "canon": "{}"}
+{"id": "gen.arg0.13", "canon": "{}"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}

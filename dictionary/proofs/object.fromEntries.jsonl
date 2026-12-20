@@ -1,0 +1,9 @@
+{"id": "pairs", "args": [[["a", 1], ["b", 2]]]}
+{"id": "empty", "args": [[]]}
+{"id": "duplicate", "args": [[["a", 1], ["a", 2]]]}
+{"id": "number-key", "args": [[[1, 2]]]}
+{"id": "integer-key-order", "args": [[["b", 1], ["2", 2], ["1", 3]]]}
+{"id": "map", "program": "result = Object.fromEntries(new Map([['a', 1]]));"}
+{"id": "null", "args": [null], "note": "TypeError"}
+{"id": "not-an-entry", "args": [[1]], "note": "TypeError"}
+{"id": "short-entry", "args": [[["a"]]], "note": "the value is undefined"}

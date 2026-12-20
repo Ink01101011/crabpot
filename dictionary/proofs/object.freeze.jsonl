@@ -1,0 +1,8 @@
+{"id": "object", "args": [{"a": 1}]}
+{"id": "array", "args": [[1, 2]]}
+{"id": "number", "args": [1]}
+{"id": "string", "args": ["s"]}
+{"id": "null", "args": [null]}
+{"id": "same-object", "program": "const o = {a: 1}; const f = Object.freeze(o); result = [f === o, Object.isFrozen(o)];"}
+{"id": "write-ignored", "program": "const o: {a: number} = {a: 1}; Object.freeze(o); try { o.a = 2; } catch (e) { } result = o.a;"}
+{"id": "nested-not-frozen", "program": "const o = {a: {b: 1}}; Object.freeze(o); o.a.b = 2; result = o.a.b;"}

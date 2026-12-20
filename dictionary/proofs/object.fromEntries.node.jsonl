@@ -1,0 +1,26 @@
+{"node": "26.13.0", "flags": []}
+{"id": "pairs", "canon": "{\"a\":1,\"b\":2}"}
+{"id": "empty", "canon": "{}"}
+{"id": "duplicate", "canon": "{\"a\":2}"}
+{"id": "number-key", "canon": "{\"1\":2}"}
+{"id": "integer-key-order", "canon": "{\"1\":3,\"2\":2,\"b\":1}"}
+{"id": "map", "canon": "{\"a\":1}"}
+{"id": "null", "canon": "throw(\"TypeError\",\"undefined is not iterable\")"}
+{"id": "not-an-entry", "canon": "throw(\"TypeError\",\"Iterator value 1 is not an entry object\")"}
+{"id": "short-entry", "canon": "{\"a\":undefined}"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"number 0 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Iterator value a is not an entry object\")"}
+{"id": "gen.arg0.3", "canon": "{}"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"boolean true is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"boolean false is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Iterator value 1 is not an entry object\")"}
+{"id": "gen.arg0.7", "canon": "{}"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"object is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"object is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"bigint is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"bigint is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.12", "canon": "{\"1\":2}"}
+{"id": "gen.arg0.13", "canon": "{}"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"undefined is not iterable\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"undefined is not iterable\")"}

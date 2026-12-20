@@ -1,0 +1,8 @@
+{"id": "fresh", "program": "result = Object.isFrozen({a: 1});"}
+{"id": "empty", "program": "result = Object.isFrozen({});", "note": "an extensible empty object is not frozen"}
+{"id": "frozen", "program": "result = Object.isFrozen(Object.freeze({a: 1}));"}
+{"id": "number", "args": [1]}
+{"id": "string", "args": ["s"]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "array", "program": "result = [Object.isFrozen([1]), Object.isFrozen(Object.freeze([1]))];"}
