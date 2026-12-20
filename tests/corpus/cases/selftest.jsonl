@@ -1,0 +1,27 @@
+{"_options": {"package": "selftest", "tz": ["UTC"]}}
+{"id": "sum-basic", "module": "numbers.ts", "call": "sum", "args": [[1, 2, 3]], "src": "selftest/src/numbers.ts:3", "doc": "6"}
+{"id": "sum-empty", "module": "numbers.ts", "call": "sum", "args": [[]], "src": "selftest/src/numbers.ts:3", "doc": "0"}
+{"id": "sum-float", "module": "numbers.ts", "call": "sum", "args": [[0.1, 0.2]], "src": "selftest/src/numbers.ts:3", "doc": "0.30000000000000004"}
+{"id": "ratio-div-zero", "module": "numbers.ts", "call": "ratio", "args": [1, 0], "src": "selftest/src/numbers.ts:10", "doc": "Infinity"}
+{"id": "ratio-neg-div-zero", "module": "numbers.ts", "call": "ratio", "args": [-1, 0], "src": "selftest/src/numbers.ts:10", "doc": "-Infinity"}
+{"id": "ratio-zero-zero", "module": "numbers.ts", "call": "ratio", "args": [0, 0], "src": "selftest/src/numbers.ts:10", "doc": "NaN"}
+{"id": "negate-zero", "module": "numbers.ts", "call": "negate", "args": [0], "src": "selftest/src/numbers.ts:14", "doc": "-0"}
+{"id": "negate-nan", "module": "numbers.ts", "call": "negate", "args": [{"$": "num", "v": "NaN"}], "src": "selftest/src/numbers.ts:14", "doc": "NaN"}
+{"id": "clamp-above", "module": "numbers.ts", "call": "clamp", "args": [5, 1, 3], "src": "selftest/src/numbers.ts:18", "doc": "3"}
+{"id": "clamp-negative-zero", "module": "numbers.ts", "call": "clamp", "args": [{"$": "num", "v": "-0"}, -1, 1], "src": "selftest/src/numbers.ts:18", "doc": "-0"}
+{"id": "half-odd", "module": "numbers.ts", "call": "half", "args": [5], "src": "selftest/src/numbers.ts:22", "doc": "2.5"}
+{"id": "half-large", "module": "numbers.ts", "call": "half", "args": [3e+21], "src": "selftest/src/numbers.ts:22", "doc": "1.5e+21"}
+{"id": "checked-throws", "module": "numbers.ts", "call": "checked", "args": [true], "src": "selftest/src/numbers.ts:26", "doc": "throw(\"TypeError\",\"flag was set\")"}
+{"id": "checked-ok", "module": "numbers.ts", "call": "checked", "args": [false], "src": "selftest/src/numbers.ts:26", "doc": "\"ok\""}
+{"id": "nothing-is-undefined", "module": "numbers.ts", "call": "nothing", "args": [], "src": "selftest/src/numbers.ts:31", "doc": "undefined"}
+{"id": "empty-is-null", "module": "numbers.ts", "call": "empty", "args": [], "src": "selftest/src/numbers.ts:35", "doc": "null"}
+{"id": "shout-basic", "module": "text.ts", "call": "shout", "args": ["abc"], "src": "selftest/src/text.ts:1", "doc": "\"ABC!\""}
+{"id": "shout-empty", "module": "text.ts", "call": "shout", "args": [""], "src": "selftest/src/text.ts:1", "doc": "\"!\""}
+{"id": "words-gap", "module": "text.ts", "call": "words", "args": ["a b  c"], "src": "selftest/src/text.ts:5", "doc": "[\"a\",\"b\",\"\",\"c\"]"}
+{"id": "repeat-to", "module": "text.ts", "call": "repeatTo", "args": ["ab", 3], "src": "selftest/src/text.ts:9", "doc": "\"ababab\""}
+{"id": "echo-astral", "module": "text.ts", "call": "echo", "args": ["\ud83d\ude00"], "src": "selftest/src/text.ts:20", "doc": "\"\\ud83d\\ude00\""}
+{"id": "echo-lone-surrogate", "module": "text.ts", "call": "echo", "args": ["\ud800x"], "src": "selftest/src/text.ts:20", "doc": "\"\\ud800x\""}
+{"id": "first-unit-astral", "module": "text.ts", "call": "firstUnit", "args": ["\ud83d\ude00"], "src": "selftest/src/text.ts:16", "doc": "55357"}
+{"id": "describe-shape", "module": "text.ts", "call": "describe", "args": [3], "src": "selftest/src/text.ts:24", "doc": "{\"id\":3,\"tags\":[\"a\",\"b\"],\"ok\":true}"}
+{"id": "pair-sum-twice", "module": "pair.ts", "call": "sumTwice", "args": [[1, 2]], "src": "selftest/src/pair.ts:3", "doc": "6"}
+{"id": "program-mixed", "src": "selftest/src/numbers.ts:3", "doc": "[3,-0,undefined,null]", "program": "import { sum } from \"./numbers.ts\";\n\nexport function main(): unknown {\n  return [sum([1, 2]), -0, undefined, null];\n}\n"}

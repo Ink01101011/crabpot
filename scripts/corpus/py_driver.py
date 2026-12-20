@@ -1,0 +1,161 @@
+"""Python side of the corpus differential harness (scripts/corpus/diff.py).
+
+    python3 -I py_driver.py <plan.json>
+
+plan.json: {"parent": dir holding the compiled package, "package": its name, "cases": [{"key", "module", "call",
+"py_call", "args", "new", "program"}]}. For each case this prints `<key>\\t<canonical text>`, the same grammar as
+node_driver.mjs. Python builds are expected to differ from JS only where the compiled code is wrong, so the printer
+knows only the shapes JS can print and marks anything else `<unknown:Type>`, which never equals Node's text.
+"""
+
+import decimal
+import importlib
+import json
+import math
+import re
+import sys
+
+plan = json.load(open(sys.argv[1], encoding="utf-8"))
+sys.path.insert(0, plan["parent"])
+runtime = importlib.import_module(plan["package"] + "._crabpot_runtime")
+UNDEFINED = runtime._JS_UNDEFINED
+HOLEY = runtime._JS_HOLEY_CLASS
+
+
+def escape(s):
+    out = ['"']
+    data = s.encode("utf-16-le", "surrogatepass")
+    for i in range(0, len(data), 2):
+        c = data[i] | (data[i + 1] << 8)
+        if c == 0x22:
+            out.append('\\"')
+        elif c == 0x5C:
+            out.append("\\\\")
+        elif c == 0x0A:
+            out.append("\\n")
+        elif c == 0x0D:
+            out.append("\\r")
+        elif c == 0x09:
+            out.append("\\t")
+        elif c < 0x20 or c > 0x7E:
+            out.append("\\u%04x" % c)
+        else:
+            out.append(chr(c))
+    out.append('"')
+    return "".join(out)
+
+
+def num(x):
+    """`Number#toString` of a Python int or float (shortest round-trip digits, JS exponent rules)."""
+    if isinstance(x, int):
+        try:
+            x = float(x) if abs(x) > 2**53 else x
+        except OverflowError:
+            return "Infinity" if x > 0 else "-Infinity"
+        if isinstance(x, int):
+            return str(x)
+    if x != x:
+        return "NaN"
+    if x in (math.inf, -math.inf):
+        return "Infinity" if x > 0 else "-Infinity"
+    if x == 0:
+        return "-0" if math.copysign(1.0, x) < 0 else "0"
+    t = decimal.Decimal(repr(abs(x))).as_tuple()
+    digits = "".join(map(str, t.digits)).rstrip("0") or "0"
+    n = len(t.digits) + t.exponent
+    k = len(digits)
+    if k <= n <= 21:
+        body = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        body = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        body = "0." + "0" * (-n) + digits
+    else:
+        e = n - 1
+        body = digits[0] + ("." + digits[1:] if k > 1 else "") + "e" + ("+" if e >= 0 else "-") + str(abs(e))
+    return ("-" if x < 0 else "") + body
+
+
+def canon(v, seen=()):
+    if v is UNDEFINED:
+        return "undefined"
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return num(v)
+    if isinstance(v, str):
+        return escape(v)
+    if callable(v) and not isinstance(v, (BaseException, dict, list)) and not hasattr(v, "_js_name"):
+        return "<function>"
+    if id(v) in seen:
+        return "<cycle>"
+    seen = seen + (id(v),)
+    if isinstance(v, BaseException):
+        name = getattr(v, "name", type(v).__name__)
+        message = getattr(v, "message", str(v))
+        return f"Error({escape(str(name))},{escape(str(message))})"
+    if isinstance(v, (list, tuple)):
+        parts = []
+        holes = getattr(v, "_js_hole_at", None) if type(v) is HOLEY else None
+        for i, x in enumerate(v):
+            parts.append("<hole>" if holes is not None and i < len(holes) and holes[i] == 1 else canon(x, seen))
+        return "[" + ",".join(parts) + "]"
+    if isinstance(v, dict):
+        return "{" + ",".join(f"{escape(str(k))}:{canon(x, seen)}" for k, x in v.items() if x is not UNDEFINED) + "}" \
+            if type(v) is dict else f"<unknown:{type(v).__name__}>"
+    if hasattr(v, "_js_name"):
+        fields = {k: x for k, x in vars(v).items() if not k.startswith("_")}
+        return f"{v._js_name}{{" + ",".join(f"{escape(k)}:{canon(x, seen)}" for k, x in fields.items()) + "}"
+    return f"<unknown:{type(v).__name__}>"
+
+
+def decode(a):
+    if isinstance(a, list):
+        return [decode(x) for x in a]
+    if isinstance(a, dict):
+        if "$" in a:
+            tag = a["$"]
+            if tag == "undefined":
+                return UNDEFINED
+            if tag == "num":
+                return -0.0 if a["v"] == "-0" else float(a["v"])
+            raise RuntimeError("corpus harness: unsupported argument tag " + tag)
+        return {k: decode(x) for k, x in a.items()}
+    if isinstance(a, float) and a.is_integer() and abs(a) <= 2**53:
+        return int(a)
+    return a
+
+
+def snake(name):
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name))
+    return s.lower()
+
+
+def js_name(exc):
+    if hasattr(exc, "_js_name") and isinstance(exc, runtime._JsError):
+        return getattr(exc, "name", exc._js_name), getattr(exc, "message", "")
+    return type(exc).__name__, str(exc)
+
+
+for c in plan["cases"]:
+    try:
+        module = importlib.import_module(plan["package"] + "." + c["module"])
+        if c.get("program"):
+            value = module.main()
+        else:
+            path = c.get("py_call") or ".".join(snake(p) for p in c["call"].split("."))
+            target = module
+            for part in path.split("."):
+                target = getattr(target, part)
+            args = [decode(a) for a in c.get("args", [])]
+            value = target(*args) if callable(target) else target
+        text = canon(value)
+    except BaseException as exc:  # noqa: BLE001 - every outcome is data
+        if isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
+            text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"
+        else:
+            name, message = js_name(exc)
+            text = f"throw({escape(name)},{escape(message)})"
+    sys.stdout.write(c["key"] + "\t" + text + "\n")
