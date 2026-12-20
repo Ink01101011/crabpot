@@ -188,6 +188,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `for (const x of xs)` | `for x in xs:` | iterates a list, a `Map` (as `[key, value]` pairs), a `Set`, a string |
 | `for (const [i, x] of xs.entries())` | `for i, x in _js_m_entries(xs):` | pairs are exact, so a plain unpack |
 | `for (const [a, b] of xs)` (other iterables) | `for _js_itemN in xs:` + `a = _js_get(_js_itemN, 0)` ... | a short element reads `undefined`, not an unpack error; J89-4a: a hole (`[, b]`) binds nothing |
+| `for (const { a, b: c = d, ...r } of xs)` (J105-MA2) | `for _js_itemN in xs:` + the object pattern a parameter's is (`a = _js_get(_js_itemN, "a")` ...) | an item that is `undefined` / `null` throws V8's TypeError (`Cannot destructure property 'a' of '.for' as it is undefined.`; after a default on the first property, a property read's); defaults only for `undefined`; nested patterns stay refused |
 | `function* g(...) { ... yield v; ... }` (module level, J89-4a) | a Python generator function: `yield v` as a statement, `return;` as `return`; a body with no `yield` ends `yield` (still a generator) | lazy, as a JS generator: the body runs as the consumer pulls. Its call is allowed only as a for-of's iterable or an array spread's argument (in its own module and in any module of the call that imports it), so the object is never held: a JS `break` closes the generator, a Python `break` leaves it open, and no compiled code can iterate it again. A `yield` inside a `try` (JS closes at the `break`, Python at collection, with a GeneratorExit at the `yield`), a `yield` whose value is read, `yield*`, `return v`, a generator method or arrow, and a typed body are refused |
 | `break` / `continue` (unlabelled) | `break` / `continue` | |
 | `return e` / `return` | `return e` / `return _JS_UNDEFINED` | a bare return yields `undefined`; J86: a body that can run off its end gets a final `return _JS_UNDEFINED` (Python would return `None`, which is `null`) |
@@ -797,7 +798,7 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   body itself spells `type(x) is str` in its guarded entry, so a parameter named `type` made the
   guard call the string.
 - Two different source names that fold to one Python name are refused (`name collision`).
-- Identifiers starting `_js`, `_Js` or `_JS` are reserved for the runtime support and refused.
+- Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
 
 ## Output
 

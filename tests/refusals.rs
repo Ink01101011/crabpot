@@ -173,10 +173,8 @@ fn other_refusals() {
         "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
         "t.ts:2:3: unsupported update of anything but a local name or an element of a local: g().n++",
     );
-    assert_refused(
-        "export function f(): number {\n  const _js_x = 1;\n  return _js_x;\n}\n",
-        "t.ts:2:9: unsupported identifier with the reserved _js prefix: _js_x",
-    );
+    // J105-MA2 (C09): a source name with the reserved `_js` prefix is spelled `_jsv...` now
+    // (`tests/scopes_ma2.rs`), no longer refused.
 }
 
 #[test]

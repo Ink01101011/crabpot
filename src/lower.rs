@@ -39,6 +39,8 @@ const ATOM: u8 = 16;
 enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
     Param(&'a str, bool),
+    /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
+    ForOf(&'a str),
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -2602,12 +2604,9 @@ impl<'s> Lowerer<'s> {
         String::from_utf8(bytes).expect("a comment span ends on a character boundary")
     }
 
-    /// Record that `src` is spelled `py`, refusing a reserved prefix or a fold of two names.
+    /// Record that `src` is spelled `py`, refusing a fold of two names. J105-MA2 (C09): a name
+    /// with the reserved `_js` prefix is spelled `_jsv...` (`py_name`), so it is claimed as any.
     fn claim(&mut self, src: &str, py: &str, span: Span) {
-        if src.starts_with("_js") || src.starts_with("_Js") || src.starts_with("_JS") {
-            self.refuse(span, "identifier with the reserved _js prefix");
-            return;
-        }
         match self.owners.get(py) {
             Some(owner) if owner != src => {
                 let construct = format!("name collision ({owner} and {src} both lower to {py})");
@@ -7238,6 +7237,21 @@ impl<'s> Lowerer<'s> {
                         if wanted.len() == 1 { "," } else { "" }
                     ));
                 }
+            }
+            // J105-MA2 (C09): `for (const { a, b: c = d, ...r } of xs)`: each item in a
+            // temporary, unpacked at the top of the body as a parameter's object pattern is
+            // (`undefined` / `null` throws V8's TypeError worded with the value).
+            BindingPattern::ObjectPattern(o) => {
+                let item = format!("_js_item{}", self.tmp);
+                self.tmp += 1;
+                out.push(format!("{p}for {item} in {}:", right.code));
+                let saved_pre = std::mem::take(&mut self.pre);
+                let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
+                let start = out.len();
+                self.object_pattern_decl(o, PatternSource::ForOf(&item), o.span, indent + 1, out);
+                self.cur_indent = saved_indent;
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                out.splice(start..start, pre);
             }
             other => {
                 self.refuse(other.span(), "destructuring pattern");
@@ -14564,7 +14578,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
         };
         if a.rest.is_some() {
             self.refuse(a.span, "destructuring rest element");
@@ -14620,6 +14634,7 @@ impl<'s> Lowerer<'s> {
                 )
             }
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
+            (None, PatternSource::ForOf(_)) => unreachable!("a for-of item is an object pattern"),
         };
         out.push(format!("{}{line}", pad(indent)));
     }
@@ -14669,7 +14684,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
         };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
         let rest = match &o.rest {
@@ -14712,6 +14727,21 @@ impl<'s> Lowerer<'s> {
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
                     out.push(format!(
                         "{}_js_destructure_param_guard({temp}, {key})",
+                        pad(indent)
+                    ));
+                }
+                temp.to_string()
+            }
+            (None, PatternSource::ForOf(temp)) => {
+                // V8 words a for-of item that is `undefined` / `null` with `.for` as its source
+                // text; with a default on the first property, as a property read (`_js_get`).
+                let first = o.properties.first();
+                if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+                    let key = first
+                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .map_or_else(|| "None".to_string(), |k| py_str(&k));
+                    out.push(format!(
+                        "{}_js_destructure_guard({temp}, \".for\", {key})",
                         pad(indent)
                     ));
                 }

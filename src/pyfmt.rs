@@ -91,8 +91,15 @@ pub fn is_py_keyword(name: &str) -> bool {
 
 /// The Python name for a source binding. `module_level` adds the builtin guard; `private` adds the
 /// leading underscore a non-exported module-level name carries.
+///
+/// J105-MA2 (C09): a source name with the compiler's reserved `_js` prefix (any case) is spelled
+/// `_jsv<snake>` (`_jsFoo` -> `_jsv_js_foo`): every runtime and compiler name starts `_js_`,
+/// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_` or `_jsb`, and no other source name lowers to `_jsv`.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
     let mut out = snake_case(name);
+    if name.to_ascii_lowercase().starts_with("_js") {
+        out.insert_str(0, "_jsv");
+    }
     if private && !out.starts_with('_') {
         out.insert(0, '_');
     }
@@ -178,6 +185,8 @@ mod tests {
         assert_eq!(py_name("id", false, false), "id_");
         assert_eq!(py_name("type", false, false), "type_");
         assert_eq!(py_name("node", false, false), "node");
+        assert_eq!(py_name("_jsFoo", false, false), "_jsv_js_foo");
+        assert_eq!(py_name("_JS_MAX", true, true), "_jsv_JS_MAX");
     }
 
     #[test]

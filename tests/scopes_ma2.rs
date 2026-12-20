@@ -130,12 +130,37 @@ fn t30_block_locals_never_collide() {
     assert!(code.contains("_jsb1_x = "), "{code}");
     assert!(!code.contains("_jsb2_x"), "{code}");
     let src = "export function g(): number {\n  const _jsb0_x = 1;\n  return _jsb0_x;\n}\n";
-    match crabpot::compile_modules(&[("src/g.ts", src)], &b3_support::options()) {
-        Ok(modules) => assert!(
-            !modules[0].code.contains("_jsb0_x = 1"),
-            "{}",
-            modules[0].code
-        ),
-        Err(lines) => assert!(lines.iter().any(|l| l.contains("_js")), "{lines:?}"),
-    }
+    let modules = crabpot::compile_modules(&[("src/g.ts", src)], &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("    _jsv_jsb0_x = 1\n"), "{code}");
+    assert!(!code.contains("    _jsb0_x"), "{code}");
+}
+
+const FOR_OF_OBJECT: &str = include_str!("fixtures/b3/t31_for_of_object_pattern.ts");
+const FOR_OF_OBJECT_NODE: &str = include_str!("fixtures/b3/t31_for_of_object_pattern.node.txt");
+
+/// C09: a for-of over an object pattern (`for (const { id, patch } of items)`, renamed, defaulted
+/// and rest properties, a closure per item) answers as Node, and an item that is `undefined` or
+/// `null` throws V8's TypeError (worded `.for`, or as a property read after a default).
+#[test]
+fn t31_a_for_of_object_pattern_answers_as_node() {
+    let got = b3_support::run("t31", &[("src/t31.ts", FOR_OF_OBJECT)], "t31");
+    assert_eq!(got, FOR_OF_OBJECT_NODE);
+}
+
+const RESERVED: &str = include_str!("fixtures/b3/t32_reserved_prefix.ts");
+const RESERVED_NODE: &str = include_str!("fixtures/b3/t32_reserved_prefix.node.txt");
+
+/// C09: source names with the reserved `_js` prefix (a local named like a compiler temporary, a
+/// runtime helper's name, a module `const`, an exported function and its parameter) compile under
+/// `_jsv...` and answer as Node.
+#[test]
+fn t32_reserved_prefix_names_answer_as_node() {
+    let got = b3_support::run("t32", &[("src/t32.ts", RESERVED)], "t32");
+    assert_eq!(got, RESERVED_NODE);
+    let modules =
+        crabpot::compile_modules(&[("src/t32.ts", RESERVED)], &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("def _jsv_js_helper(_jsv_js_arg"), "{code}");
+    assert!(code.contains("def _jsv_js_fn0("), "{code}");
 }
