@@ -419,10 +419,18 @@ impl Host {
                 return Err(format!("{label}: promise = true needs kind function"));
             }
             // J105-DX4 (spec 4.1): `proof` and `node` go together; a proof calls the function.
-            let canonical = raw_adapters
-                .get(index)
-                .map(crate::dictionary::canonical_toml)
-                .unwrap_or_default();
+            // J105-DXX (DXR B2): with the sha256 of the adapter module's bytes, so a stamp names
+            // the Python its proof ran, and an edit of that module makes the stamp stale.
+            let canonical = format!(
+                "{} adapter_source_sha256={}",
+                raw_adapters
+                    .get(index)
+                    .map(crate::dictionary::canonical_toml)
+                    .unwrap_or_default(),
+                crate::dictionary::sha256_hex(
+                    host.adapter_source.as_deref().unwrap_or("").as_bytes()
+                )
+            );
             let overrides = a.override_.unwrap_or(false);
             match (&a.proof, a.node.as_deref()) {
                 (None, None) => {}

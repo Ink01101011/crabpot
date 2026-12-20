@@ -344,6 +344,43 @@ fn a_stale_stamp_stops_the_compile() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// J105-DXX (DXR B2): an adapter's stamp covers the adapter's Python, so the adapter module edited
+/// after `dict verify` stops the load and the compile (exit 2, the section 6 text): the edited code
+/// is not the code the proof ran.
+#[test]
+fn an_adapter_module_edited_after_its_proof_stops_the_compile() {
+    let dir = layer_copy("edited-adapter");
+    let config = dir.join("crabpot.toml");
+    stamp_all(&dir);
+    crabpot::Host::load(&config).unwrap();
+    let module = dir.join("adapters.py");
+    let source = std::fs::read_to_string(&module).unwrap();
+    std::fs::write(&module, source.replace("return -1", "return -7")).unwrap();
+    let text = format!(
+        "crabpot: dictionary: {}: adapter Math.sign (a global) has no passing proof for this crabpot (run crabpot dict verify --config {})",
+        config.display(),
+        config.display()
+    );
+    assert_eq!(crabpot::Host::load(&config).unwrap_err(), text);
+    let app = dir.join("app.ts");
+    std::fs::write(&app, "export const b = String(Math.sign(-3));\n").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg(&app)
+        .arg("-o")
+        .arg(dir.join("app.py"))
+        .arg("--config")
+        .arg(&config)
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&run.stderr).contains(&text),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn the_host_layer_refuses_what_section_4_3_refuses() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");

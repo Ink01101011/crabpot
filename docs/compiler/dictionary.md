@@ -666,7 +666,9 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   `toml` has no serializer, so this is the canonical form. A compile loads a verified host row, and
   an adapter row with a `proof`, only if the stamp file is exactly what `dict verify --config`
   writes now: an edit of the row or of the proof file, another crabpot version or another runtime
-  makes it stale (exit 2, the text of section 6; an adapter is named by its label).
+  makes it stale (exit 2, the text of section 6; an adapter is named by its label). An adapter
+  row's hashed text is its canonical TOML followed by ` adapter_source_sha256=<sha256 of the
+  adapter module's bytes>` (J105-DXX, DXR B2), so an edit of the adapter's Python makes it stale too.
 - **`[[adapter]]` with `proof`/`node`** (4.1 point 1): both or neither, `node = "26.13.0"`; only a
   `kind = "function"` adapter without `promise`, of a global or a `node:` module (Node runs the
   proof module itself, so a relative module cannot be imported there). Its proof has hand-written
