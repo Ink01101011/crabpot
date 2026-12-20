@@ -1061,6 +1061,13 @@ pub struct Lowerer<'s> {
     module_lets: HashSet<String>,
     /// J105-MS1: how many module-level statements are lowered so far (`_js_top<n>`).
     top_statements: usize,
+    /// J105-MS1: the `var`s of the function `collect_block` is reading (taken by `push_scope`),
+    /// and by name; true while it reads a module-level statement (its `var`s are module ones).
+    collected_vars: Vec<String>,
+    collect_var_names: HashSet<String>,
+    collect_module_stmt: bool,
+    /// J105-MS1: per scope in `scopes`, its `var`s not yet bound to `undefined` (`block`).
+    scope_vars: Vec<Vec<String>>,
     /// J105-MS1: lowering a module-level statement's body (`module_statement`).
     in_top_statement: bool,
     /// J105-MS1: the item `program` is lowering (its index among the module's items).
@@ -1593,6 +1600,10 @@ impl<'s> Lowerer<'s> {
             cur_item: 0,
             top_statements: 0,
             in_top_statement: false,
+            collected_vars: Vec::new(),
+            collect_var_names: HashSet::new(),
+            collect_module_stmt: false,
+            scope_vars: Vec::new(),
             module_decls: Vec::new(),
             global_writes: Vec::new(),
             let_writes: BTreeSet::new(),
@@ -1742,6 +1753,9 @@ impl<'s> Lowerer<'s> {
 
     fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
         self.scopes.push(locals);
+        self.scope_vars
+            .push(std::mem::take(&mut self.collected_vars));
+        self.collect_var_names.clear();
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
         self.scope_sites.push(
@@ -1978,6 +1992,7 @@ impl<'s> Lowerer<'s> {
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.scope_vars.pop();
         self.scope_twins.pop();
         self.twin_candidates.pop();
         self.scope_redecl.pop();
@@ -2973,6 +2988,26 @@ impl<'s> Lowerer<'s> {
             }
         }
 
+        // J105-MS1: a `var` in a module-level statement (`for (var i ...)`, a block's) is the
+        // module's, as one at the top is.
+        for stmt in &program.body {
+            if module_statement(stmt) {
+                let mut found = Vec::new();
+                statement_vars(stmt, &mut found);
+                for id in found {
+                    let name = id.name.to_string();
+                    if self.module_vars.contains(&name) {
+                        continue;
+                    }
+                    if lexical.contains(name.as_str()) {
+                        self.refuse(id.span, "var that redeclares a module-level name");
+                    }
+                    self.declare_global(&name, false, id.span);
+                    self.module_lets.insert(name.clone());
+                    self.module_vars.push(name);
+                }
+            }
+        }
         self.allocate_typed_names();
 
         let mut items: Vec<Vec<String>> = Vec::new();
@@ -3214,7 +3249,9 @@ impl<'s> Lowerer<'s> {
         let stmts = std::slice::from_ref(stmt);
         let mut locals = HashSet::new();
         let mut stack = vec![locals.clone()];
+        self.collect_module_stmt = true;
         self.collect_block(stmts, &mut stack, &mut locals);
+        self.collect_module_stmt = false;
         let saved_generator = std::mem::replace(&mut self.in_generator, false);
         let saved_yields = std::mem::replace(&mut self.yields, 0);
         let saved_try = std::mem::replace(&mut self.try_depth, 0);
@@ -4063,6 +4100,11 @@ impl<'s> Lowerer<'s> {
         all: &mut HashSet<String>,
     ) {
         match s {
+            Statement::VariableDeclaration(v) if v.kind == VariableDeclarationKind::Var => {
+                for d in &v.declarations {
+                    self.declare_var(&d.id, stack, all);
+                }
+            }
             Statement::VariableDeclaration(v) => {
                 self.collect_decl_end = v.span.end;
                 for d in &v.declarations {
@@ -4096,7 +4138,13 @@ impl<'s> Lowerer<'s> {
                 self.collect_ranges
                     .push((f.span.start, f.span.end, false, false));
                 stack.push(HashSet::new());
-                if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
+                if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init
+                    && v.kind == VariableDeclarationKind::Var
+                {
+                    for d in &v.declarations {
+                        self.declare_var(&d.id, stack, all);
+                    }
+                } else if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     self.collect_decl_end = v.span.end;
                     for d in &v.declarations {
                         self.declare_pattern(
@@ -4164,6 +4212,49 @@ impl<'s> Lowerer<'s> {
             }
             _ => {}
         }
+    }
+
+    /// J105-MS1: a `var` is one binding of the whole function (Python's own local scoping): a
+    /// local of the function's own level, declared once however often it is redeclared, bound to
+    /// `undefined` at the body's start (`block`). In a module-level statement it is the module's
+    /// `var` (`program` declared it). A `var` of a name a parameter or a block-scoped declaration
+    /// of the function also binds is refused (one Python local cannot be both).
+    fn declare_var(
+        &mut self,
+        pattern: &BindingPattern<'_>,
+        stack: &mut [HashSet<String>],
+        all: &mut HashSet<String>,
+    ) {
+        let BindingPattern::BindingIdentifier(id) = pattern else {
+            self.refuse(pattern.span(), "destructuring var declaration");
+            return;
+        };
+        let name = id.name.to_string();
+        if self.collect_module_stmt || self.collect_var_names.contains(&name) {
+            return;
+        }
+        if stack.iter().any(|block| block.contains(&name)) || self.decl_tally.contains_key(&name) {
+            self.refuse(
+                id.span,
+                "var of a name a parameter or a block declaration binds",
+            );
+            return;
+        }
+        if is_mapped_global(&name) {
+            self.refuse_block_shadow(&name, id.span);
+            return;
+        }
+        if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
+            self.refuse(id.span, "local binding that shadows a module-level name");
+            return;
+        }
+        self.claim_local(&name, id.span);
+        if let Some(level) = stack.get_mut(1) {
+            level.insert(name.clone());
+        }
+        all.insert(name.clone());
+        self.collect_var_names.insert(name.clone());
+        self.collected_vars.push(name);
     }
 
     /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
@@ -4589,6 +4680,13 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- statements
 
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
+        // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
+        let vars = self.scope_vars.last_mut().map(std::mem::take);
+        for name in vars.unwrap_or_default() {
+            let py = self.local_py(&name);
+            self.bind(&name, Fact::default());
+            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
         // drops a trailing `break` (`case_body`) keeps.
@@ -5905,9 +6003,18 @@ impl<'s> Lowerer<'s> {
                 self.fast_init_done = false;
             }
             Some(ForStatementInit::VariableDeclaration(v))
-                if v.kind == VariableDeclarationKind::Let =>
+                if matches!(
+                    v.kind,
+                    VariableDeclarationKind::Let | VariableDeclarationKind::Var
+                ) =>
             {
                 self.var_decl(v, indent, out);
+            }
+            // J105-MS1: an expression init (`for (i = n; ...)`) runs once before the loop, as
+            // the statement it is.
+            Some(other) if other.as_expression().is_some() => {
+                let init = other.as_expression().expect("checked");
+                self.expr_statement(init, indent, out);
             }
             Some(other) => {
                 self.refuse(
@@ -6932,11 +7039,34 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-MS1: `var x = v` is an assignment to the function's (or the module's) `var`, bound to
+    /// `undefined` before (`block`, `module_vars`); `var x;` emits nothing. It proves nothing of
+    /// the binding (a read before the assignment is `undefined`).
+    fn var_assign(&mut self, v: &VariableDeclaration<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        for d in &v.declarations {
+            let BindingPattern::BindingIdentifier(id) = &d.id else {
+                self.refuse(d.span, "destructuring var declaration");
+                continue;
+            };
+            let Some(init) = &d.init else { continue };
+            let mark = self.pre.len();
+            let value = self.expr(init);
+            out.extend(self.take_pre(mark, indent));
+            let target = self.local_target(id.name.as_str(), id.span);
+            if self.is_scoped(id.name.as_str()) {
+                self.bind(id.name.as_str(), Fact::default());
+            }
+            out.push(format!("{p}{} = {}", target.code, value.code));
+        }
+    }
+
     /// `const` / `let` declarations (a statement, or the init of a C-style `for`, J87-3).
     fn var_decl(&mut self, v: &VariableDeclaration<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
         if v.kind == VariableDeclarationKind::Var {
-            self.refuse(v.span, "var declaration");
+            self.var_assign(v, indent, out);
+            return;
         } else if !matches!(
             v.kind,
             VariableDeclarationKind::Let | VariableDeclarationKind::Const
@@ -14925,16 +15055,16 @@ impl<'s> Lowerer<'s> {
         let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
-            if self.module_lets.contains(name)
-                && let Some(writes) = self.global_writes.last_mut()
-            {
+            if self.module_lets.contains(name) {
                 if let Some(globals) = self.def_globals.last_mut() {
                     globals.insert(name.to_string());
                     self.let_writes.insert(name.to_string());
-                } else {
-                    writes.insert(name.to_string());
+                    return Py::atom(self.globals[name].clone());
                 }
-                return Py::atom(self.globals[name].clone());
+                if let Some(writes) = self.global_writes.last_mut() {
+                    writes.insert(name.to_string());
+                    return Py::atom(self.globals[name].clone());
+                }
             }
             return self.refuse(span, "assignment to a module-level name");
         };
@@ -18436,6 +18566,11 @@ fn loop_decls_in(
                        scope: (u32, u32),
                        depth: usize,
                        out: &mut HashMap<String, Vec<LoopDecl>>| {
+        // J105-MS1: a `var` is the function's one binding, shared by every iteration (as the
+        // Python local is): no per-iteration binding a closure must copy.
+        if v.kind == VariableDeclarationKind::Var {
+            return;
+        }
         let decl = LoopDecl {
             is_const: v.kind == VariableDeclarationKind::Const,
             end: v.span.end,
@@ -18510,6 +18645,55 @@ fn loop_decls_in(
             }
         }
         Statement::LabeledStatement(l) => loop_decls_in(&l.body, scope, depth, out),
+        _ => {}
+    }
+}
+
+/// J105-MS1: the names the `var` declarations of `s` bind outside any function in it (a C-style
+/// `for` head's, a block's, a branch's, a loop body's, a `try`'s, a `switch` case's).
+fn statement_vars<'b, 'a>(s: &'b Statement<'a>, out: &mut Vec<&'b BindingIdentifier<'a>>) {
+    let decl = |v: &'b VariableDeclaration<'a>, out: &mut Vec<&'b BindingIdentifier<'a>>| {
+        if v.kind == VariableDeclarationKind::Var {
+            for d in &v.declarations {
+                if let BindingPattern::BindingIdentifier(id) = &d.id {
+                    out.push(id);
+                }
+            }
+        }
+    };
+    match s {
+        Statement::VariableDeclaration(v) => decl(v, out),
+        Statement::BlockStatement(b) => b.body.iter().for_each(|s| statement_vars(s, out)),
+        Statement::IfStatement(i) => {
+            statement_vars(&i.consequent, out);
+            if let Some(alt) = &i.alternate {
+                statement_vars(alt, out);
+            }
+        }
+        Statement::WhileStatement(w) => statement_vars(&w.body, out),
+        Statement::DoWhileStatement(w) => statement_vars(&w.body, out),
+        Statement::ForStatement(f) => {
+            if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
+                decl(v, out);
+            }
+            statement_vars(&f.body, out);
+        }
+        Statement::ForOfStatement(f) => statement_vars(&f.body, out),
+        Statement::TryStatement(t) => {
+            t.block.body.iter().for_each(|s| statement_vars(s, out));
+            if let Some(h) = &t.handler {
+                h.body.body.iter().for_each(|s| statement_vars(s, out));
+            }
+            if let Some(fin) = &t.finalizer {
+                fin.body.iter().for_each(|s| statement_vars(s, out));
+            }
+        }
+        Statement::SwitchStatement(sw) => {
+            for case in &sw.cases {
+                case.consequent.iter().for_each(|s| statement_vars(s, out));
+            }
+        }
+        Statement::LabeledStatement(l) => statement_vars(&l.body, out),
         _ => {}
     }
 }

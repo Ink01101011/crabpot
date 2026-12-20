@@ -305,10 +305,14 @@ fn g1_refusals() {
         "export function f(n: number): number {\n  let s = 0;\n  for (let i = 0; i < n; i += 1) {\n    if (i === 2) continue x;\n    s += i;\n  }\n  return s;\n}\n",
         "t.ts:4:18: unsupported labelled continue: continue x;",
     );
-    assert_refused(
+    // J105-MS1 compiles an expression init (`for (i = 1; ...)`, fixture `ms1/p30`).
+    if let Err(lines) = crabpot::compile(
         "export function f(n: number): number {\n  let i = 0;\n  for (i = 1; i < n; i += 1) {}\n  return i;\n}\n",
-        "t.ts:3:8: unsupported C-style for loop init other than a let declaration: i = 1",
-    );
+        "t.ts",
+        &crabpot::Options::default(),
+    ) {
+        panic!("refused: {lines:?}");
+    }
     // ADLC B3 (#27), R2.14: `Math.max(...x)` iterates `x` as JS does (`_js_spread_args`); a spread
     // into a builtin of fixed arity is still refused.
     assert_refused(

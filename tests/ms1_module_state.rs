@@ -169,3 +169,72 @@ fn p26_a_commonjs_export_statement_keeps_its_refusal() {
         "top-level statement: module.exports.extra = 1;",
     );
 }
+
+/// Row 3: a `var` in an `if`/`else`, a `try`, a `catch` and a `switch` is the function's one
+/// binding, visible after them; a redeclaration is the same binding.
+#[test]
+fn p07_a_var_is_function_scoped() {
+    answers_as_node("p07_var_blocks");
+}
+
+/// Row 3: a `var` read before its assignment is `undefined` (also through `typeof`).
+#[test]
+fn p08_a_var_is_hoisted_in_its_function() {
+    answers_as_node("p08_var_hoist_fn");
+}
+
+/// Row 3: closures made in a loop over a `for (var ...)` head and a body `var` all see the final
+/// value (one binding, the opposite of a `let`).
+#[test]
+fn p20_closures_over_a_loop_var_share_it() {
+    answers_as_node("p20_loop_var_only");
+}
+
+/// Row 3: the same beside a `for (let ...)` closure keeps R2.9's refusal for the `let`.
+#[test]
+fn p06_a_let_head_beside_a_var_keeps_its_refusal() {
+    refused(
+        "p06_loop_var_closure",
+        "function defined inside a loop: it reads `j`, a binding of a `for (;;)` head",
+    );
+}
+
+/// Rows 3 and 4: a module-level `for (var ...)` binds a module `var` that closures, functions and
+/// later statements read.
+#[test]
+fn p19_a_module_level_for_var_is_a_module_binding() {
+    answers_as_node("p19_module_var_for");
+}
+
+/// Row 3: a `var` in a typed function written by a nested closure, a `var` in a `while` body read
+/// after the loop, a `var` in an arrow's block.
+#[test]
+fn p27_vars_in_closures_and_loops() {
+    answers_as_node("p27_var_closures");
+}
+
+/// Row 3: a `var` of a parameter's name, and a `var` beside a block `let` of the same name, stay
+/// refused (one Python local cannot be both bindings).
+#[test]
+fn p28_p29_a_var_that_shares_a_name_is_refused() {
+    refused(
+        "p28_var_param_refused",
+        "var of a name a parameter or a block declaration binds: a",
+    );
+    refused(
+        "p29_var_let_sibling_refused",
+        "var of a name a parameter or a block declaration binds: x",
+    );
+}
+
+/// Row 3: a C-style `for` whose init assigns an existing binding.
+#[test]
+fn p30_a_for_init_that_assigns() {
+    answers_as_node("p30_for_expr_init");
+}
+
+/// Row 2: object-literal methods at module level assign module `let`s (`global` in their `def`).
+#[test]
+fn p31_an_object_method_assigns_a_module_let() {
+    answers_as_node("p31_method_writes_let");
+}
