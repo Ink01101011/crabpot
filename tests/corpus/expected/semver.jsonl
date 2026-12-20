@@ -1,0 +1,55 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "readme-valid", "tz": "UTC", "node": "\"1.2.3\""}
+{"id": "readme-valid-junk", "tz": "UTC", "node": "null"}
+{"id": "readme-clean", "tz": "UTC", "node": "\"1.2.3\""}
+{"id": "readme-satisfies", "tz": "UTC", "node": "true"}
+{"id": "readme-gt", "tz": "UTC", "node": "false"}
+{"id": "readme-lt", "tz": "UTC", "node": "true"}
+{"id": "readme-inc-prerelease-id", "tz": "UTC", "node": "\"1.2.4-beta.0\""}
+{"id": "readme-inc-identifier-base-1", "tz": "UTC", "node": "\"1.2.4-beta.1\""}
+{"id": "readme-inc-identifier-base-false", "tz": "UTC", "node": "\"1.2.4-beta\""}
+{"id": "readme-clean-loose-foo", "tz": "UTC", "node": "\"2.1.5-foo\""}
+{"id": "readme-clean-foo-null", "tz": "UTC", "node": "null"}
+{"id": "readme-clean-padded", "tz": "UTC", "node": "\"2.1.5\""}
+{"id": "readme-clean-range-is-null", "tz": "UTC", "node": "null"}
+{"id": "readme-coerce-v2", "tz": "UTC", "node": "\"2.0.0\""}
+{"id": "readme-coerce-long", "tz": "UTC", "node": "\"42.6.7\""}
+{"id": "readme-min-version", "tz": "UTC", "node": "\"1.0.0\""}
+{"id": "inc-fixture-major-1", "tz": "UTC", "node": "\"2.0.0\""}
+{"id": "inc-fixture-minor-2", "tz": "UTC", "node": "\"1.3.0\""}
+{"id": "inc-fixture-patch-3", "tz": "UTC", "node": "\"1.2.4\""}
+{"id": "inc-fixture-patch-4", "tz": "UTC", "node": "\"1.2.3\""}
+{"id": "inc-fixture-prerelease-5", "tz": "UTC", "node": "\"1.2.5-0\""}
+{"id": "inc-fixture-prerelease-6", "tz": "UTC", "node": "\"1.2.3-alpha.2.beta\""}
+{"id": "inc-fixture-preminor-7", "tz": "UTC", "node": "\"1.3.0-0\""}
+{"id": "inc-fixture-premajor-8", "tz": "UTC", "node": "\"2.0.0-0\""}
+{"id": "inc-fixture-release-9", "tz": "UTC", "node": "\"1.0.0\""}
+{"id": "inc-unknown-release-is-null", "tz": "UTC", "node": "null"}
+{"id": "inc-junk-version-is-null", "tz": "UTC", "node": "null"}
+{"id": "inc-release-of-release-is-null", "tz": "UTC", "node": "null"}
+{"id": "inc-loose-tag", "tz": "UTC", "node": "\"2.0.0\""}
+{"id": "valid-range-1", "tz": "UTC", "node": "\">=1.0.0 <=2.0.0\""}
+{"id": "valid-range-2", "tz": "UTC", "node": "\">=1.0.0 <3.0.0-0\""}
+{"id": "valid-range-3", "tz": "UTC", "node": "\">=1.0.0 <2.1.0-0\""}
+{"id": "valid-range-4", "tz": "UTC", "node": "\">=1.0.0 <2.0.0-0\""}
+{"id": "valid-range-5", "tz": "UTC", "node": "\"*\""}
+{"id": "valid-range-6", "tz": "UTC", "node": "\">=1.0.0\""}
+{"id": "valid-range-7", "tz": "UTC", "node": "\"<2.0.0\""}
+{"id": "valid-range-8", "tz": "UTC", "node": "\"<2.0.0\""}
+{"id": "valid-range-9", "tz": "UTC", "node": "\"1.2.3\""}
+{"id": "valid-range-garbage-is-null", "tz": "UTC", "node": "null"}
+{"id": "valid-range-stray-build-is-null", "tz": "UTC", "node": "null"}
+{"id": "satisfies-hyphen-range", "tz": "UTC", "node": "true"}
+{"id": "satisfies-caret-with-build", "tz": "UTC", "node": "true"}
+{"id": "satisfies-star-empty", "tz": "UTC", "node": "true"}
+{"id": "satisfies-caret-excludes-prerelease", "tz": "UTC", "node": "false"}
+{"id": "satisfies-hyphen-upper-bound", "tz": "UTC", "node": "false"}
+{"id": "satisfies-lte-excludes-prerelease", "tz": "UTC", "node": "false"}
+{"id": "gt-prerelease-lower", "tz": "UTC", "node": "true"}
+{"id": "gt-numeric-minor", "tz": "UTC", "node": "true"}
+{"id": "gt-loose-v-prefix", "tz": "UTC", "node": "true"}
+{"id": "eq-loose-equal-forms", "tz": "UTC", "node": "true"}
+{"id": "diff-major", "tz": "UTC", "node": "\"major\""}
+{"id": "diff-premajor", "tz": "UTC", "node": "\"premajor\""}
+{"id": "diff-equal-is-null", "tz": "UTC", "node": "null"}
+{"id": "valid-junk-is-null", "tz": "UTC", "node": "null"}

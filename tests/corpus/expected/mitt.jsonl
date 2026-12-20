@@ -1,0 +1,23 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "default-export-is-function", "tz": "UTC", "node": "\"function\""}
+{"id": "on-registers-new-type", "tz": "UTC", "node": "[1,true]"}
+{"id": "on-any-type-string", "tz": "UTC", "node": "1"}
+{"id": "on-appends-in-order", "tz": "UTC", "node": "[2,true,true]"}
+{"id": "on-does-not-normalize-case", "tz": "UTC", "node": "[1,false,1,false,1]"}
+{"id": "on-symbol-type", "tz": "UTC", "node": "1"}
+{"id": "on-duplicate-listeners", "tz": "UTC", "node": "2"}
+{"id": "off-removes-handler", "tz": "UTC", "node": "0"}
+{"id": "off-does-not-normalize-case", "tz": "UTC", "node": "[0,false,0,false,1]"}
+{"id": "off-removes-only-first-match", "tz": "UTC", "node": "[1,0]"}
+{"id": "off-type-removes-all", "tz": "UTC", "node": "[[0,1],0]"}
+{"id": "emit-passes-event-and-nothing-else", "tz": "UTC", "node": "[{\"a\":\"b\"},undefined]"}
+{"id": "emit-does-not-ignore-case", "tz": "UTC", "node": "[[\"Foo\",\"Foo arg\"],[\"FOO\",\"FOO arg\"]]"}
+{"id": "emit-invokes-star-handlers", "tz": "UTC", "node": "[[\"foo\",{\"a\":\"a\"}],[\"bar\",{\"b\":\"b\"}]]"}
+{"id": "accepts-handler-map", "tz": "UTC", "node": "[1,1]"}
+{"id": "emit-typed-handlers-before-star", "tz": "UTC", "node": "[\"typed\",\"star\"]"}
+{"id": "on-star-via-on", "tz": "UTC", "node": "[[\"x\",1]]"}
+{"id": "off-star-removes-wildcard", "tz": "UTC", "node": "0"}
+{"id": "emit-without-event-gives-undefined", "tz": "UTC", "node": "[undefined]"}
+{"id": "all-is-a-map", "tz": "UTC", "node": "[true,0]"}
+{"id": "all-is-the-given-map", "tz": "UTC", "node": "true"}
+{"id": "emit-handler-receives-each-event", "tz": "UTC", "node": "[2,5,-0]"}

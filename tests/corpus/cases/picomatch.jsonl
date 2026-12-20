@@ -1,0 +1,22 @@
+{"_options": {"package": "picomatch"}}
+{"id": "readme-star-js-1", "module": "index.js", "call": "default.isMatch", "args": ["abcd", "*.js"], "src": "picomatch/README.md:100", "doc": "false"}
+{"id": "readme-star-js-2", "module": "index.js", "call": "default.isMatch", "args": ["a.js", "*.js"], "src": "picomatch/README.md:101", "doc": "true"}
+{"id": "readme-star-js-3", "module": "index.js", "call": "default.isMatch", "args": ["a.md", "*.js"], "src": "picomatch/README.md:102", "doc": "false"}
+{"id": "readme-star-js-4", "module": "index.js", "call": "default.isMatch", "args": ["a/b.js", "*.js"], "src": "picomatch/README.md:103", "doc": "false"}
+{"id": "readme-extglob-a", "module": "index.js", "call": "default.isMatch", "args": ["a.a", "*.!(*a)"], "src": "picomatch/README.md:127", "doc": "false"}
+{"id": "readme-extglob-b", "module": "index.js", "call": "default.isMatch", "args": ["a.b", "*.!(*a)"], "src": "picomatch/README.md:128", "doc": "true"}
+{"id": "readme-slash-star", "module": "index.js", "call": "default.isMatch", "args": ["a/b", "a/*"], "src": "picomatch/README.md:135", "doc": "true"}
+{"id": "readme-array-of-patterns", "module": "index.js", "call": "default.isMatch", "args": ["a.a", ["b.*", "*.a"]], "src": "picomatch/README.md:198", "doc": "true"}
+{"id": "readme-single-pattern-miss", "module": "index.js", "call": "default.isMatch", "args": ["a.a", "b.*"], "src": "picomatch/README.md:199", "doc": "false"}
+{"id": "readme-star-group-zero", "module": "index.js", "call": "default.isMatch", "args": ["a", "a*(z)"], "src": "picomatch/README.md:538", "doc": "true"}
+{"id": "readme-star-group-many", "module": "index.js", "call": "default.isMatch", "args": ["azzz", "a*(z)"], "src": "picomatch/README.md:540", "doc": "true"}
+{"id": "readme-plus-group-zero", "module": "index.js", "call": "default.isMatch", "args": ["a", "a+(z)"], "src": "picomatch/README.md:543", "doc": "false"}
+{"id": "readme-plus-group-one", "module": "index.js", "call": "default.isMatch", "args": ["az", "a+(z)"], "src": "picomatch/README.md:544", "doc": "true"}
+{"id": "readme-multiple-extglobs", "module": "index.js", "call": "default.isMatch", "args": ["foo.bar", "!(foo).!(bar)"], "src": "picomatch/README.md:548", "doc": "false"}
+{"id": "readme-nested-extglobs", "module": "index.js", "call": "default.isMatch", "args": ["foo.bar", "!(!(foo)).!(!(bar))"], "src": "picomatch/README.md:551", "doc": "true"}
+{"id": "readme-extglob-recursion-limit", "module": "index.js", "call": "default.isMatch", "args": ["aaa", "+(+(a))", {"maxExtglobRecursion": 1}], "src": "picomatch/README.md:558", "doc": "true"}
+{"id": "readme-match-base", "module": "index.js", "call": "default.matchBase", "args": ["foo/bar.js", "*.js"], "src": "picomatch/README.md:178", "doc": "true"}
+{"id": "readme-make-re-risky-extglob-literal", "module": "index.js", "call": "default.makeRe", "args": ["+(a|aa)"], "src": "picomatch/README.md:554", "doc": "RegExp(\"/^(?:\\\\+\\\\(a\\\\|aa\\\\))$/\")"}
+{"id": "readme-format-option", "src": "picomatch/README.md:447", "program": "import picomatch from \"./index.js\";\n\nexport function main(): unknown {\n  const format = (str: string) => str.replace(/^\\.\\//, '');\n  const isMatch = picomatch('foo/*.js', { format });\n  return isMatch('./foo/bar.js');\n}\n", "doc": "true"}
+{"id": "readme-expand-range-option", "src": "picomatch/README.md:417", "program": "import picomatch from \"./index.js\";\n\nexport function main(): unknown {\n  const regex = picomatch.makeRe('foo/{01..25}/bar', {\n    expandRange(a: string, b: string) {\n      return `(${a}|${b})`;\n    }\n  });\n  return [regex.test('foo/01/bar'), regex.test('foo/25/bar'), regex.test('foo/10/bar')];\n}\n", "doc": "[true,true,false]"}
+{"id": "readme-test-with-regex", "src": "picomatch/README.md:159", "program": "import picomatch from \"./index.js\";\n\nexport function main(): unknown {\n  const r = picomatch.test('foo/bar', /^(?:([^/]*?)\\/([^/]*?))$/);\n  return [r.isMatch, r.output];\n}\n", "doc": "[true,\"foo/bar\"]"}

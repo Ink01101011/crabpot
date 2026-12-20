@@ -1,0 +1,27 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "url-alphabet-is-the-64-symbol-string", "tz": "UTC", "node": "\"57X6y3wQZNzYjJB2L_10pxbackgroundhimselfUTF-8DEMOGRAPHICSVqvt4KW9\""}
+{"id": "url-alphabet-reexport", "tz": "UTC", "node": "\"57X6y3wQZNzYjJB2L_10pxbackgroundhimselfUTF-8DEMOGRAPHICSVqvt4KW9\""}
+{"id": "custom-alphabet-has-options", "tz": "UTC", "node": "\"aaaaa\""}
+{"id": "custom-alphabet-changes-size", "tz": "UTC", "node": "\"aaaaaaaaaa\""}
+{"id": "custom-alphabet-zero-size", "tz": "UTC", "node": "[\"\",\"\",\"\",\"\"]"}
+{"id": "custom-alphabet-over-256-symbols", "tz": "UTC", "node": "\"\""}
+{"id": "custom-alphabet-non-integer-size", "tz": "UTC", "node": "16"}
+{"id": "custom-alphabet-multi-byte", "tz": "UTC", "node": "[10,true]"}
+{"id": "custom-alphabet-default-size-zero", "tz": "UTC", "node": "[8,true]"}
+{"id": "custom-alphabet-array-alphabet", "tz": "UTC", "node": "[10,true]"}
+{"id": "nanoid-default-size-and-alphabet", "tz": "UTC", "node": "[21,\"string\",true]"}
+{"id": "nanoid-size-10", "tz": "UTC", "node": "10"}
+{"id": "nanoid-size-as-string", "tz": "UTC", "node": "10"}
+{"id": "nanoid-negative-size-throws", "tz": "UTC", "node": "throw(\"RangeError\",\"Wrong ID size\")"}
+{"id": "nanoid-too-big-throws", "tz": "UTC", "node": "throw(\"RangeError\",\"Wrong ID size\")"}
+{"id": "random-negative-throws", "tz": "UTC", "node": "throw(\"RangeError\",\"Wrong ID size\")"}
+{"id": "random-length", "tz": "UTC", "node": "[10,1000]"}
+{"id": "custom-random-generator-4", "tz": "UTC", "node": "\"cccc\""}
+{"id": "custom-random-generator-18", "tz": "UTC", "node": "\"acccccdcbacccccdcb\""}
+{"id": "custom-random-zero-size", "tz": "UTC", "node": "[\"\",\"\"]"}
+{"id": "custom-random-default-size-zero", "tz": "UTC", "node": "\"bbbbbbbb\""}
+{"id": "custom-random-power-of-two", "tz": "UTC", "node": "[\"dddc\",\"\",\"dddc\"]"}
+{"id": "non-secure-zero-size", "tz": "UTC", "node": "\"\""}
+{"id": "non-secure-custom-alphabet-options", "tz": "UTC", "node": "\"aaaaa\""}
+{"id": "non-secure-custom-alphabet-zero-size", "tz": "UTC", "node": "[\"\",\"\"]"}
+{"id": "non-secure-default-length", "tz": "UTC", "node": "21"}

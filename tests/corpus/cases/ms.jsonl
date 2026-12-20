@@ -1,0 +1,34 @@
+{"_options": {"package": "ms"}}
+{"id": "readme-parse-1", "module": "index.ts", "call": "ms", "args": ["2 days"], "src": "ms/README.md:14", "doc": "172800000"}
+{"id": "readme-parse-2", "module": "index.ts", "call": "ms", "args": ["1d"], "src": "ms/README.md:15", "doc": "86400000"}
+{"id": "readme-parse-3", "module": "index.ts", "call": "ms", "args": ["10h"], "src": "ms/README.md:16", "doc": "36000000"}
+{"id": "readme-parse-4", "module": "index.ts", "call": "ms", "args": ["2.5 hrs"], "src": "ms/README.md:17", "doc": "9000000"}
+{"id": "readme-parse-5", "module": "index.ts", "call": "ms", "args": ["2h"], "src": "ms/README.md:18", "doc": "7200000"}
+{"id": "readme-parse-6", "module": "index.ts", "call": "ms", "args": ["1y"], "src": "ms/README.md:21", "doc": "31557600000"}
+{"id": "readme-parse-7", "module": "index.ts", "call": "ms", "args": ["100"], "src": "ms/README.md:22", "doc": "100"}
+{"id": "readme-parse-8", "module": "index.ts", "call": "ms", "args": ["-3 days"], "src": "ms/README.md:23", "doc": "-259200000"}
+{"id": "readme-parse-9", "module": "index.ts", "call": "ms", "args": ["-200"], "src": "ms/README.md:25", "doc": "-200"}
+{"id": "readme-format-1m", "module": "index.ts", "call": "ms", "args": [60000], "src": "ms/README.md:31", "doc": "\"1m\""}
+{"id": "readme-format-2m", "module": "index.ts", "call": "ms", "args": [120000], "src": "ms/README.md:32", "doc": "\"2m\""}
+{"id": "readme-format-neg-3m", "module": "index.ts", "call": "ms", "args": [-180000], "src": "ms/README.md:33", "doc": "\"-3m\""}
+{"id": "readme-long-1-minute", "module": "index.ts", "call": "ms", "args": [60000, {"long": true}], "src": "ms/README.md:40", "doc": "\"1 minute\""}
+{"id": "readme-long-2-minutes", "module": "index.ts", "call": "ms", "args": [120000, {"long": true}], "src": "ms/README.md:41", "doc": "\"2 minutes\""}
+{"id": "readme-long-neg-3-minutes", "module": "index.ts", "call": "ms", "args": [-180000, {"long": true}], "src": "ms/README.md:42", "doc": "\"-3 minutes\""}
+{"id": "format-500-long", "module": "index.ts", "call": "format", "args": [500, {"long": true}], "src": "ms/src/format.test.ts:14", "doc": "\"500 ms\""}
+{"id": "format-1200-long", "module": "index.ts", "call": "format", "args": [1200, {"long": true}], "src": "ms/src/format.test.ts:21", "doc": "\"1 second\""}
+{"id": "format-neg-10-seconds-long", "module": "index.ts", "call": "format", "args": [-10000, {"long": true}], "src": "ms/src/format.test.ts:26", "doc": "\"-10 seconds\""}
+{"id": "parse-snowman-is-nan", "module": "index.ts", "call": "parse", "args": ["\u2603"], "src": "ms/src/parse.test.ts:52", "doc": "NaN"}
+{"id": "parse-10-dash-point5-is-nan", "module": "index.ts", "call": "parse", "args": ["10-.5"], "src": "ms/src/parse.test.ts:53", "doc": "NaN"}
+{"id": "parse-foo-is-nan", "module": "index.ts", "call": "parse", "args": ["foo"], "src": "ms/src/parse.test.ts:54", "doc": "NaN"}
+{"id": "parse-mixed-case-years", "module": "index.ts", "call": "parse", "args": ["53 YeArS"], "src": "ms/src/parse.test.ts:58", "doc": "1672552800000"}
+{"id": "parse-leading-point", "module": "index.ts", "call": "parse", "args": [".5ms"], "src": "ms/src/parse.test.ts:66", "doc": "0.5"}
+{"id": "parse-negative-leading-point", "module": "index.ts", "call": "parse", "args": ["-.5h"], "src": "ms/src/parse.test.ts:79", "doc": "-1800000"}
+{"id": "parse-multiple-spaces", "module": "index.ts", "call": "parse", "args": ["1   s"], "src": "ms/src/parse.test.ts:48", "doc": "1000"}
+{"id": "parse-month-long", "module": "index.ts", "call": "parse", "args": ["1 month"], "src": "ms/src/parse.test.ts:121", "doc": "2629800000"}
+{"id": "parse-empty-throws", "module": "index.ts", "call": "parse", "args": [""], "src": "ms/src/parse.test.ts:148", "doc_throws": true}
+{"id": "parse-long-string-throws", "module": "index.ts", "call": "parse", "args": ["\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2\u25b2"], "src": "ms/src/parse.test.ts:154", "doc_throws": true}
+{"id": "parse-undefined-throws", "module": "index.ts", "call": "parse", "args": [{"$": "undefined"}], "src": "ms/src/parse.test.ts:160", "doc_throws": true}
+{"id": "parse-nan-throws", "module": "index.ts", "call": "parse", "args": [{"$": "num", "v": "NaN"}], "src": "ms/src/parse.test.ts:188", "doc_throws": true}
+{"id": "parse-neg-infinity-throws", "module": "index.ts", "call": "parse", "args": [{"$": "num", "v": "-Infinity"}], "src": "ms/src/parse.test.ts:201", "doc_throws": true}
+{"id": "parse-strict-month", "module": "index.ts", "call": "parseStrict", "args": ["1mo"], "src": "ms/src/parse-strict.test.ts:40", "doc": "2629800000"}
+{"id": "parse-strict-snowman-is-nan", "module": "index.ts", "call": "parseStrict", "args": ["\u2603"], "src": "ms/src/parse-strict.test.ts:56", "doc": "NaN"}
