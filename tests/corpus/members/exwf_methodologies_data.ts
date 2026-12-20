@@ -1021,4 +1021,364 @@ export const KANBAN_CEREMONY_SCENARIOS = [
   ]),
 ];
 
-export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS];
+// ---------------------------------------------------------------------------------------------------- waterfall
+// src/methodologies/waterfall/rules.test.ts and ceremonies.test.ts at 96f2ac0. The tests' `base()` / `withRequirements()`
+// (init, then R1 and R2 in "requirements") are the first two steps of each scenario. A regex the test matches is passed
+// as `expectMatch` (a RegExp source, tried on the answer's `at`-th entry, or on the error message).
+const WF_RULES = "src/methodologies/waterfall/rules.test.ts";
+const WF_CER = "src/methodologies/waterfall/ceremonies.test.ts";
+const WF_PM = "project-manager"; // ceremonies.test.ts:18
+const WF_T1 = TK(60); // ceremonies.test.ts:14 (T1 is one hour after T0)
+const WF_T2 = TK(120);
+const wfAct = (type: string, by: string, payload: object) => ({ type: "ceremony." + type, by, payload: { by, ...payload } }); // rules.test.ts:24-28
+const wfBase = [
+  { op: "add", item: { id: "R1", title: "r1", phase: "requirements" }, by: "business-analyst", now: TK(0) },
+  { op: "add", item: { id: "R2", title: "r2", phase: "requirements" }, by: "business-analyst", now: TK(0) },
+];
+const wfRule = (id: string, action: object, more: object = {}) => ({ op: "rule", id, action, ...more });
+const wfStatus = (phase: string, status: string) => ({ op: "phaseStatus", phase, status });
+const wfAdd = (item: object) => ({ type: "item.add", by: "human", payload: { item } });
+const wfEdit = (id: string, patch: object) => ({ type: "item.edit", by: "human", payload: { id, patch } });
+const wfScenario = (id: string, src: string, steps: unknown[], config: object = {}) => ({
+  id: "waterfall." + id, src, methodology: "waterfall", config, steps,
+});
+// ceremonies.test.ts:30-34 finish(): in_progress, evidence of each kind, done
+const wfFinish = (id: string, by: string, kinds: string[]) => [
+  { op: "move", id, to: { status: "in_progress" }, by, now: WF_T1 },
+  ...kinds.map((k) => ({ op: "evidence", id, evidence: { kind: k, ref: id + "/" + k, by }, now: WF_T1 })),
+  { op: "move", id, to: { stage: "done", status: "done" }, by, now: WF_T1 },
+];
+const wfCeremony = (name: string, by: string, now: string, input: object = {}) => ({
+  op: "ceremony", name, input: { by, now, ...input },
+});
+const wfCeremonyBad = (name: string, by: string, now: string, input: object, code: string, match?: string) => ({
+  ...wfCeremony(name, by, now, input), expectCode: code, ...(match === undefined ? {} : { expectMatch: match }),
+});
+const wfCcb = (action: object = {}) => ({ type: "ceremony.changeControlBoard", ...action });
+const WF_CCB = (decision: string) => wfAct("changeControlBoard", WF_PM, { change: "CR-1", decision });
+const WF_CR1 = { id: "CR-1", title: "c", type: "change-request", affects: ["R1"] }; // rules.test.ts:162
+
+export const WATERFALL_SCENARIOS = [
+  wfScenario("rules.eight-in-spec-order", WF_RULES + ":43-57", [
+    {
+      op: "ruleIds",
+      expect: [
+        "phase-sequential", "gate-before-next-phase", "baseline-immutable", "change-needs-impact-analysis",
+        "requirement-traced", "deliverables-present", "approver-not-author", "trace-ids-valid",
+      ],
+    },
+  ]),
+  wfScenario("rules.phase-sequential", WF_RULES + ":59-98", [
+    ...wfBase,
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "requirements" }), { expect: [] }),
+    wfStatus("requirements", "open"),
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "requirements" }), { expectMatch: "already open" }),
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "design" }), { expectMatch: '"requirements" is still open' }),
+    wfStatus("requirements", "baselined"),
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "requirements" }), { expectMatch: "is baselined" }),
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "design" }), { expect: [] }),
+    wfRule("phase-sequential", wfAct("kickoff", WF_PM, { phase: "nope" }), { expect: [] }), // the ceremony rejects unknown phases itself
+    wfRule("phase-sequential", wfAdd({ id: "X", title: "x" }), { expectMatch: "belongs to no phase" }),
+    wfRule("phase-sequential", wfAdd({ id: "X", title: "x", phase: "nope" }), { expectMatch: 'unknown phase "nope"' }),
+    wfRule("phase-sequential", wfAdd({ id: "X", title: "x", phase: "design" }), { expect: [] }),
+    wfRule("phase-sequential", wfAdd({ id: "X", title: "x", parent: "R1" }), { expect: [] }),
+    wfRule("phase-sequential", wfAdd({ id: "CR-1", title: "c", type: "change-request" }), { expect: [] }),
+    wfRule("phase-sequential", wfAdd({ id: "Q", title: "q", type: "question" }), { expect: [] }),
+    wfRule("phase-sequential", wfEdit("R1", { phase: "design" }), { expectMatch: 'cannot move from phase "requirements" to "design"' }),
+    wfRule("phase-sequential", wfEdit("R1", { phase: "requirements" }), { expect: [] }),
+    wfRule("phase-sequential", wfEdit("R1", { title: "t" }), { expect: [] }),
+  ]),
+  wfScenario("rules.gate-before-next-phase", WF_RULES + ":100-116", [
+    ...wfBase,
+    wfRule("gate-before-next-phase", wfAct("kickoff", WF_PM, { phase: "implementation" }), { field: "rule", expect: ["gate-before-next-phase"] }),
+    wfRule("gate-before-next-phase", wfAct("kickoff", WF_PM, { phase: "implementation" }), { expectMatch: "requirements, design" }),
+    wfRule("gate-before-next-phase", wfAct("kickoff", WF_PM, { phase: "implementation" }), { field: "fix", expectMatch: 'starting with "requirements"' }),
+    wfStatus("requirements", "baselined"),
+    wfStatus("design", "baselined"),
+    wfRule("gate-before-next-phase", wfAct("kickoff", WF_PM, { phase: "implementation" }), { expect: [] }),
+    wfRule("gate-before-next-phase", wfAct("kickoff", WF_PM, { phase: "requirements" }), { expect: [] }),
+  ]),
+  wfScenario("rules.baseline-immutable", WF_RULES + ":118-155", [
+    ...wfBase,
+    wfRule("baseline-immutable", wfEdit("R1", { title: "x" }), { expect: [] }),
+    wfStatus("requirements", "baselined"),
+    { op: "set", path: "baselines", value: [{ phase: "requirements", version: 2, at: TK(0), approvedBy: ["human"], itemSnapshot: {} }] },
+    wfRule("baseline-immutable", wfEdit("R1", { title: "x" }), { field: "item", expect: ["R1"] }),
+    wfRule("baseline-immutable", wfEdit("R1", { title: "x" }), { expectMatch: 'frozen.*"requirements".*v1' }),
+    wfRule("baseline-immutable", wfEdit("R1", { title: "x" }), { field: "fix", expectMatch: "change-request" }),
+    wfRule("baseline-immutable", wfAdd({ id: "R9", title: "late", phase: "requirements" }), { expectMatch: 'cannot add "R9" to baselined phase "requirements"' }),
+    wfRule("baseline-immutable", wfAdd({ id: "Q", title: "q", type: "question", parent: "R1" }), { expect: [] }),
+    wfRule("baseline-immutable", wfAdd({ id: "D1", title: "d", phase: "design" }), { expect: [] }),
+  ]),
+  wfScenario("rules.change-needs-impact-analysis-at-the-board", WF_RULES + ":157-183", [
+    ...wfBase,
+    wfStatus("requirements", "baselined"),
+    { op: "add", item: WF_CR1, by: "developer", now: TK(0) },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expectMatch: "no impact analysis" }),
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { field: "fix", expectMatch: "impactAnalysis" }),
+    { op: "set", path: "items.CR-1.impactAnalysis", value: { summary: "", reopen: ["requirements"], weight: 1 } },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expectMatch: "summary" }),
+    { op: "set", path: "items.CR-1.impactAnalysis", value: { summary: "s", reopen: ["nope"], weight: 1 } },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expectMatch: 'unknown phase "nope"' }),
+    { op: "set", path: "items.CR-1.impactAnalysis", value: { summary: "s", reopen: ["design"], weight: 1 } },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expectMatch: '"design" was never baselined' }),
+    wfRule("change-needs-impact-analysis", WF_CCB("reject"), { expect: [] }),
+    { op: "set", path: "items.CR-1.impactAnalysis", value: { summary: "s", reopen: ["requirements"], weight: 1 } },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expect: [] }),
+  ]),
+  wfScenario("rules.change-needs-impact-analysis-lax-config", WF_RULES + ":184-196", [
+    { op: "add", item: { id: "CR-1", title: "c", type: "change-request" }, by: "developer", now: TK(0) },
+    wfRule("change-needs-impact-analysis", WF_CCB("approve"), { expect: [] }),
+  ], { changeControl: { requiresImpactAnalysis: false } }),
+  wfScenario("rules.requirement-traced-at-to-phase-gates", WF_RULES + ":199-222", [
+    ...wfBase,
+    { op: "add", item: { id: "D1", title: "d1", phase: "design", traces: ["R1"] }, by: "architect", now: TK(0) },
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "requirements" }), { expect: [] }),
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "design" }), { field: "item", expect: ["R2"] }),
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "design" }), { expectMatch: '"R2".*no trace into "design"' }),
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "design" }), { field: "fix", expectMatch: 'traces: \\["R2"\\]' }),
+    { op: "add", item: { id: "D2", title: "d2", phase: "design", traces: ["R2"] }, by: "architect", now: TK(0) },
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "design" }), { expect: [] }),
+    wfRule("requirement-traced", wfAct("gateReview", WF_PM, { phase: "verification" }), { field: "item", expect: ["R1", "R2"] }),
+  ]),
+  wfScenario("rules.deliverables-present", WF_RULES + ":224-255", [
+    ...wfBase,
+    wfStatus("requirements", "open"),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "requirements" }), { field: "rule", expect: ["deliverables-present", "deliverables-present"] }),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "requirements" }), { expectMatch: "2 item\\(s\\).*not done: R1, R2" }),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "requirements" }), { at: 1, expectMatch: 'no deliverable "srs"' }),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "requirements" }), { field: "fix", at: 1, expectMatch: '"kind": "srs"' }),
+    { op: "move", id: "R1", to: { stage: "done", status: "done" }, by: "human", now: TK(0) },
+    { op: "move", id: "R2", to: { status: "dropped" }, by: "human", now: TK(0) },
+    { op: "evidence", id: "R1", evidence: { kind: "srs", ref: "docs/srs.md", by: "business-analyst" }, now: TK(0) },
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "requirements" }), { expect: [] }),
+    wfStatus("requirements", "baselined"),
+    wfStatus("verification", "open"),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "verification", deliverables: [{ kind: "test-report", ref: "r" }] }), { expect: [] }),
+    wfRule("deliverables-present", wfAct("gateReview", WF_PM, { phase: "verification" }), { expect: ['phase "verification" has no deliverable "test-report"'] }),
+  ]),
+  wfScenario("rules.approver-not-author", WF_RULES + ":257-283", [
+    ...wfBase,
+    wfStatus("requirements", "open"),
+    { op: "move", id: "R1", to: { status: "in_progress" }, by: "business-analyst", now: TK(0) },
+    { op: "move", id: "R1", to: { stage: "done", status: "done" }, by: "business-analyst", now: TK(0) },
+    wfRule("approver-not-author", wfAct("gateReview", WF_PM, { phase: "requirements" }), { expect: [] }),
+    wfRule("approver-not-author", wfAct("gateReview", "human", { phase: "requirements" }), { expect: [] }),
+    wfRule("approver-not-author", wfAct("gateReview", "business-analyst", { phase: "requirements" }), { expectMatch: '"business-analyst" authored R1' }),
+    wfRule("approver-not-author", wfAct("gateReview", "business-analyst", { phase: "requirements" }), { field: "fix", expectMatch: "human, project-manager" }),
+    { op: "add", item: { id: "CR-1", title: "c", type: "change-request" }, by: WF_PM, now: TK(0) },
+    wfRule("approver-not-author", WF_CCB("approve"), { expectMatch: 'raised change "CR-1"' }),
+    wfRule("approver-not-author", wfAct("changeControlBoard", "human", { change: "CR-1", decision: "approve" }), { expect: [] }),
+  ]),
+  wfScenario("rules.trace-ids-valid-unknown-trace", WF_RULES + ":285-321", [
+    ...wfBase,
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["NOPE", "R1"] }), { field: "rule", expect: ["trace-ids-valid"] }),
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["NOPE", "R1"] }), { expect: ['item "D1" traces unknown item "NOPE"'] }),
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["NOPE", "R1"] }), { field: "item", expect: ["D1"] }),
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["NOPE", "R1"] }), { field: "fix", expect: ["traceable items: R1, R2"] }),
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["R1"] }), { expect: [] }),
+    { op: "add", item: { id: "D0", title: "d0", phase: "design" }, by: "architect", now: TK(0) },
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["D0"] }), { expect: [] }),
+    wfRule("trace-ids-valid", wfEdit("D0", { title: "x" }), { expect: [] }),
+    wfRule("trace-ids-valid", wfEdit("D0", { traces: ["ZZ"] }), { expectMatch: 'traces unknown item "ZZ"' }),
+    wfRule("trace-ids-valid", wfEdit("D0", { traces: ["ZZ"] }), { field: "fix", expectMatch: "traceable items: R1, R2, D0" }),
+    { op: "set", path: "items.R2.status", value: "dropped" },
+    wfRule("trace-ids-valid", wfEdit("D0", { traces: ["R2"] }), { expectMatch: 'unknown item "R2"' }),
+  ]),
+  wfScenario("rules.trace-ids-valid-no-items-yet", WF_RULES + ":312-320", [
+    wfRule("trace-ids-valid", wfAdd({ id: "D1", title: "d", phase: "design", traces: ["X"] }), { field: "fix", expect: ["traceable items: (none yet)"] }),
+  ]),
+  wfScenario("rules.trace-ids-valid-reopen-phases", WF_RULES + ":323-341", [
+    ...wfBase,
+    wfRule("trace-ids-valid", wfAdd({ id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "s", reopen: ["nophase", "design"], weight: 1 } }), { field: "rule", expect: ["trace-ids-valid"] }),
+    wfRule("trace-ids-valid", wfAdd({ id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "s", reopen: ["nophase", "design"], weight: 1 } }), { expectMatch: 'unknown phase "nophase"' }),
+    wfRule("trace-ids-valid", wfAdd({ id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "s", reopen: ["nophase", "design"], weight: 1 } }), { field: "fix", expectMatch: "^phases are: requirements, design" }),
+  ]),
+  wfScenario("rules.change-needs-impact-analysis-at-add-and-edit", WF_RULES + ":343-387", [
+    ...wfBase,
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "CR-1", title: "c", type: "change-request" }), { field: "rule", expect: ["change-needs-impact-analysis"] }),
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "CR-1", title: "c", type: "change-request" }), { expectMatch: "no impact analysis" }),
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "CR-1", title: "c", type: "change-request" }), { field: "fix", expectMatch: "summary, reopen, weight|summary: .*reopen: .*weight" }),
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "R3", title: "r" }), { expect: [] }),
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "s", reopen: ["requirements"], weight: 1 } }), { expect: [] }),
+    wfRule("change-needs-impact-analysis", wfAdd({ id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "", reopen: [], weight: 1 } }), { expectMatch: "summary is empty" }),
+    { op: "add", item: { id: "CR-2", title: "c", type: "change-request" }, by: "developer", now: TK(0) },
+    wfRule("change-needs-impact-analysis", wfEdit("CR-2", { title: "x" }), { expect: [] }),
+    wfRule("change-needs-impact-analysis", wfEdit("CR-2", { impactAnalysis: { summary: " ", reopen: [], weight: 1 } }), { expectMatch: "summary" }),
+    wfRule("change-needs-impact-analysis", wfEdit("CR-2", { impactAnalysis: undefined }), { expectMatch: "no impact analysis" }),
+    wfRule("change-needs-impact-analysis", wfEdit("CR-2", { impactAnalysis: { summary: "s", reopen: [], weight: 0 } }), { expect: [] }),
+  ]),
+  wfScenario("rules.approver-not-author-counts-every-author", WF_RULES + ":389-401", [
+    ...wfBase,
+    wfStatus("requirements", "open"),
+    { op: "move", id: "R1", to: { status: "in_progress" }, by: "business-analyst", now: TK(0) },
+    { op: "move", id: "R1", to: { status: "todo" }, by: "business-analyst", now: TK(0) },
+    { op: "move", id: "R1", to: { status: "in_progress" }, by: WF_PM, now: TK(0) },
+    { op: "move", id: "R1", to: { stage: "done", status: "done" }, by: WF_PM, now: TK(0) },
+    wfRule("approver-not-author", wfAct("gateReview", "business-analyst", { phase: "requirements" }), { expectMatch: '"business-analyst" authored R1' }),
+    wfRule("approver-not-author", wfAct("gateReview", "business-analyst", { phase: "requirements" }), { field: "fix", expectNoMatch: "project-manager" }),
+    wfRule("approver-not-author", wfAct("gateReview", "human", { phase: "requirements" }), { expect: [] }),
+  ]),
+  // ---- ceremonies.test.ts
+  wfScenario("ceremonies.kickoff-opens-the-phase-and-its-iteration", WF_CER + ":36-73", [
+    ...wfBase.map((s) => ({ ...s, now: TK(0) })),
+    wfCeremonyBad("kickoff", "developer", TK(0), { phase: "requirements" }, "missing-capability", "facilitate"),
+    wfCeremonyBad("kickoff", WF_PM, TK(0), {}, "invalid-input", "needs phase"),
+    wfCeremonyBad("kickoff", WF_PM, TK(0), { phase: "nope" }, "config-invalid", "unknown phase"),
+    wfCeremonyBad("kickoff", WF_PM, TK(0), { phase: "design" }, "rule-violation", "gate-before-next-phase"),
+    { ...wfCeremony("kickoff", WF_PM, WF_T1, { phase: "requirements" }), expect: [] },
+    { op: "get", path: "$phases.0.status", expect: "open" },
+    { op: "get", path: "iterations.0.id", expect: "requirements#1" },
+    { op: "get", path: "iterations.0.goal", expect: "Requirements" },
+    { op: "get", path: "iterations.0.committed", expect: ["R1", "R2"] },
+    { op: "get", path: "iterations.0.startedAt", expect: WF_T1 },
+    { op: "get", path: "iterations", count: true, expect: 1 },
+    { op: "get", path: "events.-1.payload", expect: { phase: "requirements", version: 1, items: ["R1", "R2"], budget: {} } },
+    wfCeremonyBad("kickoff", WF_PM, WF_T1, { phase: "requirements" }, "rule-violation", "already open"),
+    wfCeremonyBad("kickoff", WF_PM, WF_T1, { phase: "design" }, "rule-violation", "still open"),
+  ]),
+];
+
+// ceremonies.test.ts:75-149 up to the pending gate decision (shared by the approve and the reject scenario)
+const WF_GATE_PENDING = [
+  ...wfBase.map((s) => ({ ...s, now: TK(0) })),
+  wfCeremony("kickoff", WF_PM, TK(0), { phase: "requirements" }),
+  wfCeremonyBad("gateReview", "developer", WF_T1, { phase: "requirements" }, "gate-unmet", 'may not review gate "requirements-gate"'),
+  wfCeremonyBad("gateReview", WF_PM, WF_T1, { phase: "design" }, "invalid-transition", '"design" is pending'),
+  wfCeremonyBad("gateReview", WF_PM, WF_T1, { phase: "requirements" }, "rule-violation", "not done: R1, R2"),
+  ...wfFinish("R1", "business-analyst", ["srs"]),
+  ...wfFinish("R2", "business-analyst", []),
+  wfCeremonyBad("gateReview", "business-analyst", WF_T1, { phase: "requirements" }, "gate-unmet", "may not review"),
+  wfCeremonyBad("gateReview", WF_PM, WF_T1, { phase: "requirements", deliverables: [{ kind: "" }] }, "invalid-input", "deliverables"),
+  wfCeremony("gateReview", WF_PM, WF_T1, { phase: "requirements", deliverables: [{ kind: "glossary", ref: "docs/glossary.md" }] }),
+  { op: "get", path: "$phases.0.status", expect: "open" },
+  { op: "get", path: "$phases.0.produced", expect: [{ kind: "glossary", ref: "docs/glossary.md", by: WF_PM, at: WF_T1 }] },
+  { op: "get", path: "pending", pick: "id", expect: ["p1"] },
+  { op: "get", path: "pending.0.kind", expect: "gate" },
+  { op: "get", path: "pending.0.gate", expect: "requirements-gate" },
+  { op: "get", path: "pending.0.item", expect: null }, // the test expects undefined
+  { op: "get", path: "events.-3.type", expect: "phase.deliverable" },
+  { op: "get", path: "events.-2.type", expect: "pending.raised" },
+  { op: "get", path: "events.-1.type", expect: "phase.gate-pending" },
+  { op: "get", path: "events.-1.payload", expect: { phase: "requirements", gate: "requirements-gate", by: WF_PM, pending: "p1" } },
+  wfCeremonyBad("gateReview", WF_PM, WF_T1, { phase: "requirements" }, "no-op", "already awaiting a decision \\(p1\\)"),
+];
+const wfAfterPrefix = (more: unknown[]) => [...WF_GATE_PENDING, ...more];
+
+// ceremonies.test.ts:200-225 baselinedThrough(["requirements"]) with humanGates [] (R1 by developer, no traces)
+const WF_BASELINED_REQ = [
+  { op: "add", item: { id: "R1", title: "R1", phase: "requirements", traces: [] }, by: "developer", now: TK(0) },
+  wfCeremony("kickoff", WF_PM, TK(0), { phase: "requirements" }),
+  ...wfFinish("R1", "developer", ["srs"]),
+  wfCeremony("gateReview", WF_PM, WF_T1, { phase: "requirements" }),
+];
+
+export const WATERFALL_CEREMONY_SCENARIOS = [
+  wfScenario("ceremonies.gate-review-human-gate-approve", WF_CER + ":75-149", wfAfterPrefix([
+    { op: "decide", pending: "p1", decision: "approve", by: "human", note: "ok", now: WF_T2 },
+    { op: "get", path: "$phases.0.status", expect: "baselined" },
+    { op: "get", path: "baseline.approvedBy", expect: [WF_PM, "human"] },
+    { op: "get", path: "baseline.version", expect: 1 },
+    { op: "get", path: "baseline.itemSnapshot", keys: true, expect: ["R1", "R2"] }, // the test compares the key set
+    { op: "get", path: "iterations.0.outcome", expect: "completed" },
+    { op: "get", path: "events.-1.type", expect: "phase.baselined" },
+    wfCeremonyBad("gateReview", WF_PM, WF_T2, { phase: "requirements" }, "invalid-transition", '"requirements" is baselined, not open'),
+  ])),
+  wfScenario("ceremonies.gate-review-human-gate-reject", WF_CER + ":75-137", wfAfterPrefix([
+    { op: "decide", pending: "p1", decision: "reject", by: "human", note: "srs is thin", now: WF_T2 },
+    { op: "get", path: "$phases.0.status", expect: "open" },
+    { op: "get", path: "events.-1.payload", expect: { phase: "requirements", gate: "requirements-gate", note: "srs is thin" } },
+    { op: "get", path: "events.-1.type", expect: "phase.gate-failed" },
+  ])),
+  wfScenario("ceremonies.gate-review-untraced-requirement-refused", WF_CER + ":185-198", [
+    { op: "add", item: { id: "R1", title: "r1", phase: "requirements" }, by: "business-analyst", now: TK(0) },
+    wfCeremony("kickoff", WF_PM, TK(0), { phase: "requirements" }),
+    ...wfFinish("R1", "business-analyst", ["srs"]),
+    wfCeremony("gateReview", WF_PM, WF_T1, { phase: "requirements" }),
+    { op: "add", item: { id: "D1", title: "d1", phase: "design" }, by: "architect", now: WF_T1 },
+    wfCeremony("kickoff", WF_PM, WF_T1, { phase: "design" }),
+    ...wfFinish("D1", "architect", ["design-doc", "interface-spec"]),
+    wfCeremonyBad("gateReview", WF_PM, WF_T1, { phase: "design" }, "rule-violation", 'requirement-traced.*"R1".*no trace into "design"'),
+  ], { humanGates: [] }),
+  wfScenario("ceremonies.gate-review-no-human-gate-and-traceability", WF_CER + ":151-183", [
+    { op: "add", item: { id: "R1", title: "r1", phase: "requirements" }, by: "business-analyst", now: TK(0) },
+    wfCeremony("kickoff", WF_PM, TK(0), { phase: "requirements" }),
+    ...wfFinish("R1", "business-analyst", ["srs"]),
+    wfCeremony("gateReview", WF_PM, WF_T1, { phase: "requirements" }),
+    { op: "get", path: "$phases.0.status", expect: "baselined" },
+    { op: "get", path: "baseline.approvedBy", expect: [WF_PM] },
+    { op: "get", path: "pending", expect: [] },
+    { op: "add", item: { id: "D1", title: "d1", phase: "design", traces: ["R1"] }, by: "architect", now: WF_T1 },
+    wfCeremony("kickoff", WF_PM, WF_T1, { phase: "design" }),
+    ...wfFinish("D1", "architect", ["design-doc", "interface-spec"]),
+    wfCeremony("gateReview", WF_PM, WF_T1, { phase: "design" }),
+    { op: "eventsOf", type: "traceability.computed", field: "coverage", expect: [{ traced: 0, total: 1 }] }, // one event; verification is not linked yet
+    { op: "get", path: "$phases.1.produced", expect: null }, // the test expects undefined: no matrix before the last to-phase
+    { op: "add", item: { id: "I1", title: "i1", phase: "implementation" }, by: "developer", now: WF_T1 },
+    wfCeremony("kickoff", WF_PM, WF_T1, { phase: "implementation" }),
+    ...wfFinish("I1", "developer", ["code-baseline"]),
+    wfCeremony("gateReview", WF_PM, WF_T1, { phase: "implementation" }),
+    { op: "add", item: { id: "V1", title: "v1", phase: "verification", traces: ["R1"] }, by: "developer", now: WF_T1 },
+    wfCeremony("kickoff", WF_PM, WF_T1, { phase: "verification" }),
+    ...wfFinish("V1", "developer", ["test-report"]),
+    wfCeremony("gateReview", WF_PM, WF_T2, { phase: "verification" }),
+    { op: "get", path: "$phases.3.status", expect: "baselined" },
+    { op: "get", path: "$phases.3.produced", pick: "kind", expect: ["traceability-matrix"] },
+    { op: "get", path: "$phases.3.produced.0.ref", expectMatch: "^traceability\\.computed#\\d+$" },
+    { op: "eventsOf", type: "traceability.computed", count: true, expect: 2 },
+    { op: "get", path: "baselines", count: true, expect: 4 },
+  ], { humanGates: [] }),
+  wfScenario("ceremonies.change-control-board-validates", WF_CER + ":227-248", [
+    ...WF_BASELINED_REQ,
+    { op: "add", item: { id: "CR-1", title: "add sso", type: "change-request", affects: ["R1"] }, by: "developer", now: WF_T1 },
+    { op: "add", item: { id: "D9", title: "not a change", phase: "design" }, by: "developer", now: WF_T1 },
+    wfCeremonyBad("changeControlBoard", "developer", WF_T1, { change: "CR-1", decision: "approve" }, "missing-capability", "control-change"),
+    wfCeremonyBad("changeControlBoard", WF_PM, WF_T1, { change: undefined, decision: "approve" }, "invalid-input", "needs change"),
+    wfCeremonyBad("changeControlBoard", WF_PM, WF_T1, { change: "D9", decision: "approve" }, "invalid-input", "not a change-request"),
+    wfCeremonyBad("changeControlBoard", WF_PM, WF_T1, { change: "CR-1", decision: "maybe" }, "invalid-input", "decision"),
+    wfCeremonyBad("changeControlBoard", WF_PM, WF_T1, { change: "CR-1", decision: "approve" }, "rule-violation", "change-needs-impact-analysis"),
+  ], { humanGates: [] }),
+  wfScenario("ceremonies.change-control-board-without-a-human-approver", WF_CER + ":249-287", [
+    { op: "add", item: { id: "CR-1", title: "c", type: "change-request", impactAnalysis: { summary: "s", reopen: [], weight: 1 } }, by: "developer", now: TK(0) },
+    wfCeremony("changeControlBoard", WF_PM, WF_T1, { change: "CR-1", decision: "reject", note: "too costly" }),
+    { op: "get", path: "items.CR-1.status", expect: "dropped" },
+    {
+      op: "get",
+      path: "events.-1.payload",
+      expect: { change: "CR-1", decision: "reject", by: WF_PM, note: "too costly", reopened: [], suspended: null, weight: 0, affects: [] },
+    },
+    wfCeremonyBad("changeControlBoard", WF_PM, WF_T1, { change: "CR-1", decision: "approve" }, "invalid-transition", "already rejected"),
+  ], { humanGates: [], changeControl: { approvers: [{ capability: "control-change" }] } }),
+  wfScenario("ceremonies.only-a-human-decides-a-phase-gate", WF_CER + ":477-489", [
+    ...wfBase.map((s) => ({ ...s, now: TK(0) })),
+    wfCeremony("kickoff", WF_PM, TK(0), { phase: "requirements" }),
+    ...wfFinish("R1", "business-analyst", ["srs"]),
+    ...wfFinish("R2", "business-analyst", []),
+    wfCeremony("gateReview", WF_PM, WF_T1, { phase: "requirements" }),
+    { op: "decide", pending: "p1", decision: "approve", by: "developer", note: "ok", now: WF_T2, expectCode: "gate-unmet", expectMatch: 'may not decide phase gate "requirements-gate" \\(p1\\)' },
+    { op: "decide", pending: "p1", decision: "approve", by: WF_PM, note: "ok", now: WF_T2, expectCode: "gate-unmet", expectMatch: 'may not decide phase gate "requirements-gate" \\(p1\\)' },
+    { op: "get", path: "$phases.0.status", expect: "open" },
+    { op: "get", path: "pending", count: true, expect: 1 },
+  ]),
+  wfScenario("ceremonies.retrospective-lessons-carry-from-and-item", WF_CER + ":514-540", [
+    ...WF_BASELINED_REQ,
+    // run(lessons) = phaseRetrospective(s, ...).state.lessons, each from the same baselined state: the three accepted lessons
+    wfCeremonyBad("phaseRetrospective", WF_PM, WF_T1, { lessons: [{ text: "a", scope: "spec", item: "NOPE" }] }, "unknown-item", "NOPE"),
+    wfCeremonyBad("phaseRetrospective", WF_PM, WF_T1, { lessons: [{ text: "a", scope: "spec", from: "ghost" }] }, "invalid-input", "not a role"),
+    wfCeremonyBad("phaseRetrospective", WF_PM, WF_T1, { lessons: [{ text: "a", scope: "spec", item: 5 }] }, "invalid-input", "item id"),
+    wfCeremony("phaseRetrospective", WF_PM, WF_T1, {
+      lessons: [
+        { text: "a", scope: "spec", from: "qa", item: "R1" },
+        { text: "b", scope: "spec" },
+        { text: "c", scope: "spec", from: "human" },
+      ],
+    }),
+    { op: "get", path: "lessons.0.from", expect: "qa" },
+    { op: "get", path: "lessons.0.item", expect: "R1" },
+    { op: "get", path: "lessons.1.from", expect: WF_PM },
+    { op: "get", path: "lessons.1.item", expect: null }, // the test asserts the key is absent
+    { op: "get", path: "lessons.2.from", expect: "human" },
+  ], { humanGates: [] }),
+];
+
+export const SCENARIOS = [...SCRUM_SCENARIOS, ...KANBAN_SCENARIOS, ...KANBAN_FAIRNESS_SCENARIOS, ...KANBAN_CEREMONY_SCENARIOS, ...WATERFALL_SCENARIOS, ...WATERFALL_CEREMONY_SCENARIOS];

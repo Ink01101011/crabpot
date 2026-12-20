@@ -17,6 +17,9 @@ import { next, synthesizeBrief } from "./core/brief.ts";
 import { complete } from "./core/complete.ts";
 import { WorkflowError } from "./core/errors.ts";
 import { getItem } from "./core/items/record.ts";
+import { addEvidence } from "./core/items/evidence.ts";
+import { decide } from "./core/gates.ts";
+import { phasesOf, withPhases } from "./methodologies/waterfall/phases.ts";
 import { DEFAULT_COLUMNS } from "./methodologies/kanban/config.ts";
 import { scrum } from "./methodologies/scrum/index.ts";
 import { kanban, kanbanStages, validateKanbanConfig } from "./methodologies/kanban/index.ts";
@@ -85,9 +88,13 @@ function run(state: any, m: any, s: any): any[] {
   if (s.op === "get") {
     // the value at a dotted path of the state; a negative index counts from the end (the test's `lastEvent`)
     let at: any = state;
-    for (const k of s.path.split(".")) at = at[Number(k) < 0 ? at.length + Number(k) : k];
+    for (const k of s.path.split(".")) {
+      if (k === "$phases") at = phasesOf(state); // waterfall: state.phases, or the configured phases as pending
+      else at = at[Number(k) < 0 ? at.length + Number(k) : k];
+    }
     if (at !== undefined && s.pick !== undefined) at = at.map((x: any) => x[s.pick]); // the field of each element
     if (at !== undefined && s.keys === true) at = Object.keys(at);
+    if (at !== undefined && s.count === true) at = at.length;
     return [state, at === undefined ? null : at];
   }
   if (s.op === "replenish") {
@@ -125,6 +132,23 @@ function run(state: any, m: any, s: any): any[] {
   if (s.op === "nextDev") {
     const r = next(state, m, s.options);
     return [r.state, r.briefs.filter((b: any) => b.item.stage === "dev").map((b: any) => b.item.id)];
+  }
+  if (s.op === "eventsOf") {
+    // the events of one type (the test's `s.events.filter(e => e.type === ...)`): their count, or `field` of each payload
+    const found = state.events.filter((e: any) => e.type === s.type);
+    return [state, s.count === true ? found.length : found.map((e: any) => e.payload[s.field])];
+  }
+  if (s.op === "ruleIds") return [state, m.rules.map((r: any) => r.id)];
+  if (s.op === "rule") {
+    // one rule's check (rules.test.ts `rules[id].check`): the `field` (default message) of each violation
+    const rule = m.rules.find((r: any) => r.id === s.id);
+    return [state, rule.check(state, s.action).map((v: any) => v[s.field === undefined ? "message" : s.field])];
+  }
+  if (s.op === "evidence") return [addEvidence(state, s.id, s.evidence, now), "ok"];
+  if (s.op === "decide") return [decide(state, s.pending, s.decision, s.by, s.note, now, m), "ok"];
+  if (s.op === "phaseStatus") {
+    // rules.test.ts:15-23 setStatus: set one phase's status directly
+    return [withPhases(state, phasesOf(state).map((p: any) => (p.id === s.phase ? { ...p, status: s.status } : p))), "ok"];
   }
   if (s.op === "rules") return [state, violations(m.rules.flatMap((r: any) => r.check(state, s.action)))];
   if (s.op === "validate") return [state, violations(validateAction(state, m, s.action))];
@@ -174,18 +198,21 @@ function scenario(sc: any): unknown {
     } catch (e) {
       answer = { error: describe(e) };
     }
-    if (s.expectCode !== undefined) {
-      const err: any = (answer as any).error;
-      const ok = err !== undefined && err[1] === s.expectCode && (s.expectRule === undefined || err[3] === s.expectRule) &&
-        (s.expectMessage === undefined || String(err[2]).includes(s.expectMessage));
-      answers.push({ op: s.op, answer, ok });
-    } else if (s.expectIncludes !== undefined) {
-      answers.push({ op: s.op, answer, ok: Array.isArray(answer) && answer.includes(s.expectIncludes) });
-    } else if (s.expectExcludes !== undefined) {
-      answers.push({ op: s.op, answer, ok: Array.isArray(answer) && !answer.includes(s.expectExcludes) });
-    } else if (s.expect !== undefined) {
-      answers.push({ op: s.op, answer, ok: JSON.stringify(answer) === JSON.stringify(s.expect) });
-    } else answers.push({ op: s.op, answer });
+    // every `expect*` the step carries must hold (the test's own assertion for this step)
+    const err: any = answer !== null && typeof answer === "object" ? (answer as any).error : undefined;
+    const at: any = s.at === undefined ? 0 : s.at;
+    const target: string = err !== undefined ? String(err[2]) : Array.isArray(answer) ? String(answer[at]) : String(answer);
+    const checks: boolean[] = [];
+    if (s.expectCode !== undefined) checks.push(err !== undefined && err[1] === s.expectCode);
+    if (s.expectRule !== undefined) checks.push(err !== undefined && err[3] === s.expectRule);
+    if (s.expectMessage !== undefined) checks.push(err !== undefined && String(err[2]).includes(s.expectMessage));
+    if (s.expectMatch !== undefined) checks.push(new RegExp(s.expectMatch).test(target));
+    if (s.expectNoMatch !== undefined) checks.push(!new RegExp(s.expectNoMatch).test(target));
+    if (s.expectIncludes !== undefined) checks.push(Array.isArray(answer) && answer.includes(s.expectIncludes));
+    if (s.expectExcludes !== undefined) checks.push(Array.isArray(answer) && !answer.includes(s.expectExcludes));
+    if (s.expect !== undefined) checks.push(JSON.stringify(answer) === JSON.stringify(s.expect));
+    if (checks.length > 0) answers.push({ op: s.op, answer, ok: checks.every((c) => c) });
+    else answers.push({ op: s.op, answer });
   }
   return { steps: answers, state };
 }
