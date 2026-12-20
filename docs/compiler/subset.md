@@ -1692,7 +1692,7 @@ except that a match which hit the backtrack ceiling (*Budgets and limits*) befor
 
 *Which patterns run on the engine (DR6).* A pattern takes the Python `re` fast path when its flags are within `g`, `i`
 and `u` (`i` only on an all-ASCII pattern, and `u` only under the FP-U row, not with `i`) and the fast translator
-accepts it. Any other flag (`d`, `m`, `s`, `y`, `v`), a non-ASCII pattern under `i`, or a pattern the translator
+accepts it. Any other flag (`d`, `m`, `s`, `y`, `v`), a repeated flag, a non-ASCII pattern under `i`, or a pattern the translator
 refuses sends it to the engine. The fast path does not memoize, so a pattern on it keeps Python `re`'s cost. For a
 nested quantifier that cost is exponential, as in Node. Probe at this commit, subject `"a"*n + "c"`, `new RegExp(src,
 flags).test(subject)`: `/(a+)+b/` with no flags is on the fast path, 0.19 s at 22 a's and 0.74 s at 24 (it
@@ -1708,8 +1708,8 @@ linear in the subject, `(a*)*b` 0.365 s at 50,000 units and 0.728 s at 100,000 (
 most 1.12x (`X3` 1.043x, `(?:a|b)*c` 1.102x). A pattern outside the scope keeps V8-like exponential cost: a
 backreference or a lookaround (`(a*)*\1b`), and a pattern the fast path takes (the three above with no flag that sends
 them to the engine; `(a|a)*b` stays exponential unless a literal prefilter answers first). Nothing caps the time of such
-a pattern; it answers, it does not refuse. A user who needs the linear bound on such a pattern can add a flag that does
-not change the match (for example `s` on a pattern with no `.`), at the cost of the engine's constant factor.
+a pattern; it answers, it does not refuse. The same pattern with a flag that sends it to the engine, such as `s`, is
+memoized and runs in linear time; the answer does not change.
 
 ### Flags, syntax and errors
 
