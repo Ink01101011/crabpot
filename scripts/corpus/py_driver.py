@@ -46,20 +46,23 @@ def escape(s):
 
 
 def num(x):
-    """`Number#toString` of a Python int or float (shortest round-trip digits, JS exponent rules)."""
+    """`Number#toString` of a Python int or float (shortest round-trip digits, JS exponent rules).
+
+    JS has one number type, Python two, and a caller can see the difference (`str(1.0)`, `list[1.0]`). So the text tells them
+    apart: an int prints exactly (no rounding through float above 2**53: Node's `2**53+1` is `9007199254740992`, an exact
+    Python 9007199254740993 therefore MISMATCHES it), and an integral float within +-2**53 prints as `float:<repr>`
+    (`float:1.0`), which can never equal Node's `1` (crabpot returns an int there; a float is a leak). A float beyond 2**53 is
+    an integral double in JS too and prints as JS prints it (`1.5e+21`). -0, NaN and the infinities print as JS prints them."""
     if isinstance(x, int):
-        try:
-            x = float(x) if abs(x) > 2**53 else x
-        except OverflowError:
-            return "Infinity" if x > 0 else "-Infinity"
-        if isinstance(x, int):
-            return str(x)
+        return str(x)
     if x != x:
         return "NaN"
     if x in (math.inf, -math.inf):
         return "Infinity" if x > 0 else "-Infinity"
-    if x == 0:
-        return "-0" if math.copysign(1.0, x) < 0 else "0"
+    if x == 0 and math.copysign(1.0, x) < 0:
+        return "-0"
+    if x == math.floor(x) and abs(x) <= 2**53:
+        return "float:" + repr(x)
     t = decimal.Decimal(repr(abs(x))).as_tuple()
     digits = "".join(map(str, t.digits)).rstrip("0") or "0"
     n = len(t.digits) + t.exponent
@@ -103,7 +106,7 @@ def canon(v, seen=()):
             parts.append("<hole>" if holes is not None and i < len(holes) and holes[i] == 1 else canon(x, seen))
         return "[" + ",".join(parts) + "]"
     if isinstance(v, dict):
-        return "{" + ",".join(f"{escape(str(k))}:{canon(x, seen)}" for k, x in v.items() if x is not UNDEFINED) + "}" \
+        return "{" + ",".join(f"{escape(str(k))}:{canon(x, seen)}" for k, x in v.items()) + "}" \
             if type(v) is dict else f"<unknown:{type(v).__name__}>"
     if hasattr(v, "_js_name"):
         fields = {k: x for k, x in vars(v).items() if not k.startswith("_")}

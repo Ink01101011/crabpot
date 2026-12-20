@@ -104,8 +104,12 @@ and `doc_throws` make Node's answer prove the case against that documentation (`
 Infinity -Infinity -0 1.5 12n`; strings in double quotes with every UTF-16 unit outside 0x20-0x7e written `\uxxxx`
 (so lone surrogates and astral characters are exact); `[a,b,<hole>]`; `{"k":v}` in key order; `Name{"k":v}` for a class
 instance; `Map[[k,v]]`, `Set[v]`, `Date(iso)`, `RegExp("/x/g")`; `Error("Name","message")`; `<function>`;
-`throw("Name","message")` for an exception. Python numbers print as JavaScript's `Number#toString`, so `1` and `1.0`
-are the same answer. A shape the printer does not know prints `<unknown:Type>`, which never equals Node's text.
+`throw("Name","message")` for an exception. Python numbers print as JavaScript's `Number#toString`, except that the text
+tells the two Python number types apart (a caller sees `1.0` and `1` differently, and crabpot returns an int for an integral
+result): an `int` prints exactly (so a Python `2**53+1` is `9007199254740993` and does NOT equal Node's `9007199254740992`),
+and an integral `float` within 2^53 prints `float:1.0`, which never equals Node's `1`; `-0`, `NaN` and the infinities print as
+in JS. A key whose value is `undefined` is printed (`{"a":undefined}`), never dropped, on both sides. A shape the printer
+does not know prints `<unknown:Type>`, which never equals Node's text.
 Both sides run with the same `FORCE_COLOR`, `TERM` and locale and without `NO_COLOR`.
 
 **Verdicts.** `match`; `refused` (the package did not compile, Python was not run); `mismatch` (both ran and differ,

@@ -111,3 +111,117 @@ fn a_wrong_expected_value_is_a_mismatch_and_a_failure() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Red proof of J105-CGR M3 and minor 2: the canonical text tells a Python `float` from an `int` (JS has one number type, a
+/// Python caller sees both), prints a big `int` exactly, and keeps an `undefined`-valued key. Each of these used to print the
+/// same text as Node's, so a leak went unseen.
+#[test]
+fn canonical_text_tells_int_from_float_and_keeps_undefined_keys() {
+    let dir = scratch("canon");
+    let pkg = dir.join("parent").join("t");
+    std::fs::create_dir_all(&pkg).unwrap();
+    let emit = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(pkg.join("_crabpot_runtime.py"))
+        .output()
+        .unwrap();
+    assert!(emit.status.success());
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        pkg.join("m.py"),
+        "from ._crabpot_runtime import _JS_UNDEFINED\n\
+         def one(): return 1.0\n\
+         def int_one(): return 1\n\
+         def big(): return 2**53 + 1\n\
+         def zero(): return 0.0\n\
+         def extra(): return {'a': _JS_UNDEFINED}\n\
+         def same(): return {'a': _JS_UNDEFINED}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("m.mjs"),
+        "export const one = () => 1;\nexport const int_one = () => 1;\nexport const big = () => 2 ** 53 + 1;\n\
+         export const zero = () => 0;\nexport const extra = () => ({});\nexport const same = () => ({ a: undefined });\n",
+    )
+    .unwrap();
+    let keys = ["one", "int_one", "big", "zero", "extra", "same"];
+    let py_cases: Vec<String> = keys
+        .iter()
+        .map(|k| format!("{{\"key\":\"{k}\",\"module\":\"m\",\"call\":\"{k}\"}}"))
+        .collect();
+    let js_cases: Vec<String> = keys
+        .iter()
+        .map(|k| {
+            format!(
+                "{{\"key\":\"{k}\",\"file\":\"{}\",\"call\":\"{k}\"}}",
+                dir.join("m.mjs").display()
+            )
+        })
+        .collect();
+    std::fs::write(
+        dir.join("py.json"),
+        format!(
+            "{{\"parent\":\"{}\",\"package\":\"t\",\"cases\":[{}]}}",
+            dir.join("parent").display(),
+            py_cases.join(",")
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("js.json"),
+        format!("{{\"cases\":[{}]}}", js_cases.join(",")),
+    )
+    .unwrap();
+    let py = Command::new(python())
+        .args(["-P", "-B", "-s"])
+        .arg(root().join("scripts/corpus/py_driver.py"))
+        .arg(dir.join("py.json"))
+        .output()
+        .unwrap();
+    assert!(
+        py.status.success(),
+        "{}",
+        String::from_utf8_lossy(&py.stderr)
+    );
+    let js = Command::new("node")
+        .arg(root().join("scripts/corpus/node_driver.mjs"))
+        .arg(dir.join("js.json"))
+        .output()
+        .expect("node must be on PATH");
+    assert!(
+        js.status.success(),
+        "{}",
+        String::from_utf8_lossy(&js.stderr)
+    );
+    let lines = |o: &Output| -> std::collections::BTreeMap<String, String> {
+        String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|l| {
+                let (k, v) = l.split_once('\t').unwrap();
+                (k.to_string(), v.to_string())
+            })
+            .collect()
+    };
+    let (p, n) = (lines(&py), lines(&js));
+    assert_eq!(n["one"], "1");
+    assert_eq!(
+        p["one"], "float:1.0",
+        "Python 1.0 must not read as Node's 1"
+    );
+    assert_eq!(p["int_one"], n["int_one"], "an int is Node's integer");
+    assert_eq!(n["big"], "9007199254740992");
+    assert_eq!(
+        p["big"], "9007199254740993",
+        "a big int prints exactly, never through float"
+    );
+    assert_eq!(p["zero"], "float:0.0");
+    assert_ne!(
+        p["extra"], n["extra"],
+        "an extra undefined key is a mismatch"
+    );
+    assert_eq!(
+        p["same"], n["same"],
+        "{{a: undefined}} is kept on both sides"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
