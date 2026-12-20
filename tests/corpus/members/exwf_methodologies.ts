@@ -9,7 +9,7 @@
 //
 // Run on Node (strip-only TypeScript, scripts/corpus/node_hooks.mjs) and, once the closure compiles, as the compiled
 // Python module `ex_workflow.corpus_methodologies` (same text). An exception never escapes a scenario: a step that throws
-// prints {"error": [name, code, message]} as its answer and the state stays as it was.
+// prints {"error": [name, code, message, rule, fix, items]} as its answer and the state stays as it was.
 import { init, validateAction, changeConfig } from "./core/methodology.ts";
 import { addItem, editItem } from "./core/items/record.ts";
 import { moveItem } from "./core/items/move.ts";
@@ -51,7 +51,11 @@ function methodologyOf(name: string): any {
 }
 
 function describe(e: unknown): unknown[] {
-  if (e instanceof WorkflowError) return [e.name, e.code, e.message, (e as any).rule === undefined ? null : (e as any).rule];
+  if (e instanceof WorkflowError) {
+    // [name, code, message, rule, fix, items]: `rule` and `items` are absent on most errors and print as null (J105-CH1 added fix and items)
+    const x: any = e;
+    return [e.name, e.code, e.message, x.rule === undefined ? null : x.rule, x.fix, x.items === undefined ? null : x.items];
+  }
   if (e instanceof Error) return [e.name, null, e.message];
   return ["non-error", null, String(e)];
 }
