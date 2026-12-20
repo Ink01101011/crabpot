@@ -13,59 +13,56 @@
  },
  "limits": {
   "runtime": 455000,
-  "shipped": 309000,
-  "submodule_max": 150000,
-  "total": 650000
+  "shipped": 309000
  },
  "sizes": {
-  "runtime": 336298,
-  "shipped": 216036,
-  "submodule_max": 123533,
-  "total": 473122
+  "runtime": 453001,
+  "shipped": 307620
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1489,
-   "classes": {
-    "C02": 347,
-    "C03": 10,
-    "C04": 96,
-    "C05": 44,
-    "C06": 62,
-    "C07": 90,
-    "C08": 85,
-    "C09": 40,
-    "C10": 30,
-    "C11": 48,
-    "C12a": 35,
-    "C12b": 100,
-    "C12c": 139,
-    "C13": 343,
-    "C14": 20
-   },
-   "c14": 20
-  },
-  "rename": {
-   "refusal_lines": 2959,
+   "refusal_lines": 2712,
    "classes": {
     "C01": 199,
-    "C02": 190,
+    "C02": 13,
     "C03": 480,
-    "C04": 97,
+    "C04": 110,
     "C05": 216,
-    "C06": 253,
-    "C07": 288,
-    "C08": 165,
+    "C06": 292,
+    "C07": 346,
+    "C08": 109,
     "C09": 54,
-    "C10": 46,
-    "C11": 49,
-    "C12a": 47,
-    "C12b": 107,
-    "C12c": 171,
-    "C13": 572,
-    "C14": 25
+    "C10": 48,
+    "C11": 92,
+    "C12a": 49,
+    "C12b": 116,
+    "C12c": 244,
+    "C13": 316,
+    "C14": 28
    },
-   "c14": 25
+   "c14": 28
+  },
+  "rename": {
+   "refusal_lines": 2712,
+   "classes": {
+    "C01": 199,
+    "C02": 13,
+    "C03": 480,
+    "C04": 110,
+    "C05": 216,
+    "C06": 292,
+    "C07": 346,
+    "C08": 109,
+    "C09": 54,
+    "C10": 48,
+    "C11": 92,
+    "C12a": 49,
+    "C12b": 116,
+    "C12c": 244,
+    "C13": 316,
+    "C14": 28
+   },
+   "c14": 28
   }
  },
  "packages": {
@@ -86,7 +83,7 @@
    "files": 48,
    "loc": 2917,
    "compiles": false,
-   "as_is_refusal_lines": 48,
+   "as_is_refusal_lines": 550,
    "rename_refusal_lines": 550,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -98,8 +95,8 @@
    "files": 23,
    "loc": 1241,
    "compiles": false,
-   "as_is_refusal_lines": 83,
-   "rename_refusal_lines": 83,
+   "as_is_refusal_lines": 58,
+   "rename_refusal_lines": 58,
    "as_is_c14": 2,
    "rename_c14": 2,
    "cases_total": 0,
@@ -110,9 +107,9 @@
    "files": 3,
    "loc": 211,
    "compiles": false,
-   "as_is_refusal_lines": 3,
+   "as_is_refusal_lines": 19,
    "rename_refusal_lines": 19,
-   "as_is_c14": 0,
+   "as_is_c14": 3,
    "rename_c14": 3,
    "cases_total": 26,
    "cases_matched": 0
@@ -122,10 +119,10 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 646,
-   "rename_refusal_lines": 646,
-   "as_is_c14": 12,
-   "rename_c14": 12,
+   "as_is_refusal_lines": 575,
+   "rename_refusal_lines": 575,
+   "as_is_c14": 13,
+   "rename_c14": 13,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -146,10 +143,10 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 212,
-   "rename_refusal_lines": 818,
-   "as_is_c14": 0,
-   "rename_c14": 2,
+   "as_is_refusal_lines": 644,
+   "rename_refusal_lines": 644,
+   "as_is_c14": 3,
+   "rename_c14": 3,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -158,8 +155,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 438,
-   "rename_refusal_lines": 438,
+   "as_is_refusal_lines": 437,
+   "rename_refusal_lines": 437,
    "as_is_c14": 5,
    "rename_c14": 5,
    "cases_total": 0,
@@ -170,7 +167,7 @@
    "files": 6,
    "loc": 2471,
    "compiles": false,
-   "as_is_refusal_lines": 6,
+   "as_is_refusal_lines": 117,
    "rename_refusal_lines": 117,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -182,7 +179,7 @@
    "files": 2,
    "loc": 163,
    "compiles": false,
-   "as_is_refusal_lines": 2,
+   "as_is_refusal_lines": 38,
    "rename_refusal_lines": 38,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -194,7 +191,7 @@
    "files": 2,
    "loc": 113,
    "compiles": false,
-   "as_is_refusal_lines": 2,
+   "as_is_refusal_lines": 26,
    "rename_refusal_lines": 26,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -206,10 +203,10 @@
    "files": 2,
    "loc": 238,
    "compiles": false,
-   "as_is_refusal_lines": 2,
-   "rename_refusal_lines": 5,
-   "as_is_c14": 0,
-   "rename_c14": 0,
+   "as_is_refusal_lines": 30,
+   "rename_refusal_lines": 30,
+   "as_is_c14": 1,
+   "rename_c14": 1,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -217,9 +214,9 @@
    "name": "mitt",
    "files": 1,
    "loc": 123,
-   "compiles": false,
-   "as_is_refusal_lines": 1,
-   "rename_refusal_lines": 1,
+   "compiles": true,
+   "as_is_refusal_lines": 0,
+   "rename_refusal_lines": 0,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 22,
@@ -230,7 +227,7 @@
    "files": 1,
    "loc": 497,
    "compiles": false,
-   "as_is_refusal_lines": 1,
+   "as_is_refusal_lines": 63,
    "rename_refusal_lines": 63,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -242,7 +239,7 @@
    "files": 5,
    "loc": 2013,
    "compiles": false,
-   "as_is_refusal_lines": 5,
+   "as_is_refusal_lines": 112,
    "rename_refusal_lines": 112,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -254,7 +251,7 @@
    "files": 1,
    "loc": 271,
    "compiles": false,
-   "as_is_refusal_lines": 1,
+   "as_is_refusal_lines": 4,
    "rename_refusal_lines": 4,
    "as_is_c14": 0,
    "rename_c14": 0,
@@ -375,15 +372,14 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 71,
+  "outputs": 69,
   "imports": {
-   "modules": 71,
+   "modules": 69,
    "failed": 0
   },
   "identical": 7,
   "changed": 62,
   "unexplained": 0,
-  "order_unchecked_lines": 5,
   "identical_files": [
    "_ts2py_adapters.py",
    "charsets.py",
@@ -396,7 +392,7 @@
   "classes": {
    "b3-lowering": 58,
    "regex-engine": 53,
-   "runtime-emission": 64,
+   "runtime-emission": 62,
    "sidecar": 65,
    "typed-twin": 41
   },
@@ -406,19 +402,17 @@
   "state": "refused",
   "files": 169,
   "loc": 19539,
-  "refusal_lines": 33,
+  "refusal_lines": 29,
   "classes": {
    "C03": 1,
    "C06": 3,
    "C07": 12,
-   "C08": 8,
+   "C08": 5,
    "C09": 1,
    "C10": 2,
-   "C12c": 2,
-   "C13": 2,
-   "C14": 2
+   "C12c": 5
   },
-  "c14": 2,
+  "c14": 0,
   "imports": null
  },
  "g7b": {
@@ -434,19 +428,19 @@
   },
   "meth": {
    "state": "refused",
-   "node_sha256": "07fea17b96b981a791ce7f4164d7d2d7039f861ebc8e0593a6d1ad5f67f6a32f",
+   "node_sha256": "fba27431f61457044e9eca084ef4cd310c7bec98879dc241e7dcbefe74db217c",
    "scenarios": {
     "scrum": 23,
     "kanban": 26,
     "waterfall": 23,
-    "investigation": 26,
+    "investigation": 25,
     "experimentation": 25
    },
    "steps": {
     "scrum": 165,
     "kanban": 257,
     "waterfall": 309,
-    "investigation": 179,
+    "investigation": 175,
     "experimentation": 274
    },
    "golden": "equal",
@@ -455,11 +449,27 @@
    "min_scenarios": 20
   }
  },
- "dictionary": {
-  "rows": 92,
-  "failed": 0
- },
  "known": {
+  "cargo_test_python_3_12_13": {
+   "owner": "job PY",
+   "count": 13,
+   "tests": [
+    "answers_as_node",
+    "fold_modifiers",
+    "fold_nonu",
+    "fold_u",
+    "full_range",
+    "fuzz_agrees_with_node",
+    "memo_never_changes_answers",
+    "not_yet_refuses",
+    "ops_as_node_engine",
+    "ops_as_node_planned",
+    "research_rows",
+    "tier_agreement_answers_as_node",
+    "unicode_version_guard"
+   ],
+   "note": "13 DR tests fail on Python 3.12.13 at base c99a814 and pass on 3.15.2 (J105-CG1 report); the gate Python stays 3.12.13 (RULINGS-P1 item 3). Not a gate row."
+  },
   "bantamkit_host_side": {
    "owner": "bantamkit job PB",
    "items": [
@@ -469,5 +479,132 @@
    "note": "hand-written bantamkit modules that read `.pattern` of a generated regex (J105-CP2 row 2). G6 imports only the generated modules, so it does not meet them; the trial row G6b does."
   }
  },
- "unmasked": []
+ "unmasked": [
+  {
+   "row": "corpus as_is",
+   "from": 1489,
+   "to": 2712,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "corpus as_is C14",
+   "from": 20,
+   "to": 28,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package semver as_is",
+   "from": 48,
+   "to": 550,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package nanoid as_is",
+   "from": 3,
+   "to": 19,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package nanoid as_is C14",
+   "from": 0,
+   "to": 3,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package zod-v4-core as_is C14",
+   "from": 12,
+   "to": 13,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package lodash-es-10-fns as_is",
+   "from": 212,
+   "to": 644,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package lodash-es-10-fns as_is C14",
+   "from": 0,
+   "to": 3,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package picomatch as_is",
+   "from": 6,
+   "to": 117,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package kleur as_is",
+   "from": 2,
+   "to": 38,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package dequal as_is",
+   "from": 2,
+   "to": 26,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package p-limit-yocto-queue as_is",
+   "from": 2,
+   "to": 30,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package p-limit-yocto-queue as_is C14",
+   "from": 0,
+   "to": 1,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package events-old-prototype as_is",
+   "from": 1,
+   "to": 63,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package qs-old-cjs as_is",
+   "from": 5,
+   "to": 112,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package minimist-old-cjs as_is",
+   "from": 1,
+   "to": 4,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "corpus rename C14",
+   "from": 25,
+   "to": 28,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package zod-v4-core rename C14",
+   "from": 12,
+   "to": 13,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package lodash-es-10-fns rename C14",
+   "from": 2,
+   "to": 3,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package p-limit-yocto-queue rename",
+   "from": 5,
+   "to": 30,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  },
+  {
+   "row": "package p-limit-yocto-queue rename C14",
+   "from": 0,
+   "to": 1,
+   "reason": "MA1: .js accepted in package mode, the lines Finding 0 hid are now measured"
+  }
+ ]
 }
