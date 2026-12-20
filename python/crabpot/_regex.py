@@ -169,7 +169,8 @@ class _JsRegExpProgram:
     `source`, `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
     pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
     program (`_js_re_compile`) when `fast` is `None`; `quick` is `fast` when the flags have no `g`
-    (a search from 0 that leaves `lastIndex` alone, J105-RX1), else `None`."""
+    and no `y` (a search from 0 that leaves `lastIndex` alone, J105-RX1; a sticky search reads it,
+    J105-RXX), else `None`."""
 
     __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick")
 
@@ -181,7 +182,7 @@ class _JsRegExpProgram:
         self.names = ast.names
         self.fast = fast
         self.engine = engine
-        self.quick = fast if "g" not in flags else None
+        self.quick = fast if "g" not in flags and "y" not in flags else None
 
 
 _JS_REGEXP_PROGRAMS: dict = {}

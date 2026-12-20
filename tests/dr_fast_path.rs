@@ -129,3 +129,40 @@ print(matched)
     let matched: usize = out.trim().parse().unwrap();
     assert!(matched >= 8, "valid values must match, got {matched}");
 }
+
+/// J105-RXX (m1 of J105-RXR): `quick` (a search from 0 that leaves `lastIndex` alone) is set only
+/// without `g` AND without `y`. FP-0/FP-U admit no `y` today; this holds a widened plan to it. A
+/// program is built by hand with a fast pattern for every flag set that holds `y`, and `/b/y` with
+/// `lastIndex` 1 runs `test` three times on "abb": Node 26.13.0 answers `[true,true,false]`
+/// (`tests/fixtures/dr/rxx_guards.node.txt` line 1).
+#[test]
+fn quick_is_never_set_on_a_sticky_program() {
+    let node = include_str!("fixtures/dr/rxx_guards.node.txt")
+        .lines()
+        .next()
+        .unwrap();
+    let code = r#"
+import itertools, json, re
+tree = rt._js_regexp_parse("b", "y")
+held = []
+for k in range(1, 9):
+    for combo in itertools.combinations("dgimsuvy", k):
+        flags = "".join(combo)
+        if "y" in flags:
+            p = rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None)
+            if p.quick is not None:
+                held.append(flags)
+print(json.dumps(held))
+flags = rt._js_regexp_flags("y")
+r = rt._JsRegExp(rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None))
+r.last_index = 1
+print(json.dumps([rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb")], separators=(",", ":")))
+"#;
+    let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0], "[]",
+        "flag sets whose program keeps `quick` with `y`"
+    );
+    assert_eq!(lines[1], node, "/b/y from lastIndex 1 on \"abb\"");
+}
