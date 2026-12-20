@@ -566,8 +566,8 @@ def main(argv=None):
         return 2
     if args.selftest:
         code = 0
-        for script, flag in (("member_bantamkit.py", "--selftest"), ("member_exworkflow.py", "--selftest-seeds")):
-            done = sub(script, [flag, "--python", args.python] if script == "member_exworkflow.py" else [flag])
+        for script, flag in (("member_bantamkit.py", "--selftest"), ("member_exworkflow.py", "--selftest-seeds"), ("hook_selftest.py", "")):
+            done = sub(script, [flag, "--python", args.python] if script == "member_exworkflow.py" else [flag] if flag else [])
             sys.stdout.write(done.stdout)
             sys.stderr.write(done.stderr)
             code = code or done.returncode

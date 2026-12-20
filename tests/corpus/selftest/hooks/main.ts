@@ -1,0 +1,6 @@
+import * as types from "./types.ts";
+import * as barrel from "./barrel.ts";
+import { Shape, area } from "./types.ts";
+
+const shape: Shape = { sides: 3 };
+console.log(JSON.stringify({ types: Object.keys(types), barrel: Object.keys(barrel), area: area(shape) }));
