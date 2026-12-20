@@ -1988,7 +1988,8 @@ the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
 `from .m import a as b`, `b` in Python spelling, a class keeping its own), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
-shadows a module-level name, and any global identifier other than `undefined`, `Infinity`,
+shadows a module-level name (J105-MAX: a namespace import's name included), a block declaration of `x` lowered outside its block (J105-MA2: a fail-safe that no
+compiled program is known to reach; a block twin with its own Python local is lowered only with that local in force, so two bindings never share one local), and any global identifier other than `undefined`, `Infinity`,
 `NaN` and the builtins in the tables above.
 
 **A method read as a value (J86-R finding 3).** A member whose target is callable may only be
