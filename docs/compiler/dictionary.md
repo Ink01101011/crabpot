@@ -1,7 +1,8 @@
 # The meaning dictionary (v1 specification)
 
-Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). Nothing here is implemented
-yet. Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
+Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105-DX2 built the loader
+(`src/dictionary.rs`: sections 2, 3, the core layer of 4.1, 4.3 rules 1, 4 and 5) and moved the five tables
+into `dictionary/ecma/*.toml`; the rest is not implemented yet. Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
 (`experimental/adlc`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
 `J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit
