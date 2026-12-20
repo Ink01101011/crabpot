@@ -3338,8 +3338,9 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                     let name = py_name(id.name.as_str(), false, false);
-                    let value = self.expr(init);
+                    let (value, defs) = self.default_value(init, indent + 1);
                     out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
+                    out.extend(defs);
                     out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
                 }
                 pattern => {
@@ -3357,10 +3358,16 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                     if let Some(init) = &p.initializer {
-                        let value = self.expr(init);
+                        let (value, defs) = self.default_value(init, indent + 1);
                         out.push(format!("{}if {temp} is _JS_UNDEFINED:", pad(indent)));
+                        out.extend(defs);
                         out.push(format!("{}{temp} = {}", pad(indent + 1), value.code));
                     }
+                    // J105-MA2 (#51): an arrow a property default holds is a `def` before the
+                    // pattern's lines (no statement drains `pre` here).
+                    let saved_pre = std::mem::take(&mut self.pre);
+                    let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+                    let start = out.len();
                     match pattern {
                         BindingPattern::ObjectPattern(o) => {
                             self.object_pattern_decl(
@@ -3387,9 +3394,25 @@ impl<'s> Lowerer<'s> {
                         }
                         _ => {}
                     }
+                    self.cur_indent = saved_indent;
+                    let pre = std::mem::replace(&mut self.pre, saved_pre);
+                    out.splice(start..start, pre);
                 }
             }
         }
+    }
+
+    /// J105-MA2 (#51): a parameter default lowered at `indent` (inside its `if p is
+    /// _JS_UNDEFINED:`), with the `def`s it hoists (an arrow default is a nested `def` there, so it
+    /// is made only when the argument is missing and closes over the parameters before it). No
+    /// statement drains `pre` for a parameter, so the lines are returned to be emitted.
+    fn default_value(&mut self, init: &Expression<'_>, indent: usize) -> (Py, Vec<String>) {
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let value = self.expr(init);
+        self.cur_indent = saved_indent;
+        let defs = std::mem::replace(&mut self.pre, saved_pre);
+        (value, defs)
     }
 
     /// ADLC B3 (#27), R2.13: the span of a default of pattern parameter `at` that JS reads in

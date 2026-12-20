@@ -40,3 +40,28 @@ fn a_nested_function_declaration_stays_refused() {
     let src = "export function outer(): string {\n  const a = inner;\n  function inner(): string { return \"in\"; }\n  return a();\n}\n";
     b3_support::refused(&[("src/n.ts", src)], "nested function declaration");
 }
+
+const ARROW_DEFAULT: &str = include_str!("fixtures/b3/t28_arrow_default.ts");
+const ARROW_DEFAULT_NODE: &str = include_str!("fixtures/b3/t28_arrow_default.node.txt");
+
+/// #51: an arrow default (one that captures nothing, one that reads an earlier parameter, two
+/// defaults the second calling the first, a pattern property's default, a method's default, a
+/// fresh array per call) is made when the argument is missing, as Node makes it.
+#[test]
+fn t28_an_arrow_default_is_made_when_the_argument_is_missing() {
+    let got = b3_support::run("t28", &[("src/t28.ts", ARROW_DEFAULT)], "t28");
+    assert_eq!(got, ARROW_DEFAULT_NODE);
+}
+
+/// #51: the issue's function: the arrow is a nested `def` inside the `if cb is _JS_UNDEFINED:`.
+#[test]
+fn t28_the_default_def_is_emitted_where_it_is_bound() {
+    let src = "export function d(cb: (s: string) => string = (s) => s + \"?\"): string { return cb(\"x\"); }\n";
+    let modules = crabpot::compile_modules(&[("src/a.ts", src)], &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(
+        code.contains("    if cb is _JS_UNDEFINED:\n        def _js_fn0("),
+        "{code}"
+    );
+    assert!(code.contains("        cb = _js_fn0\n"), "{code}");
+}
