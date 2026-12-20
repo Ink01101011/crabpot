@@ -242,3 +242,16 @@ fn a_selected_row_keeps_the_evaluation_order() {
         &["    return [_js_m_trim(t()), _js_number(u()), n]"],
     );
 }
+
+/// J105-GEX (J105-GER M1): a guarded method row without a `receiver` key still dispatches on the
+/// receiver where a compiled class declares the name, so the class's own method wins (Node:
+/// `mine:5*|***ab`); at 6442ef1 it was `_js_m_padStart(x, 5, "*")`, refused at run time.
+#[test]
+fn a_guarded_method_row_dispatches_where_a_class_declares_the_name() {
+    let src = "class Pad {\n  padStart(n: number, s: string): string {\n    return \"mine:\" + n + s;\n  }\n}\nfunction go(x: Pad | string): string {\n  return x.padStart(5, \"*\");\n}\nexport function main(): string {\n  return go(new Pad()) + \"|\" + go(\"ab\");\n}\n";
+    let c = compile(src).unwrap();
+    has(
+        &c,
+        &["    return _js_dispatch(x, \"padStart\", _js_m_padStart, 5, \"*\")"],
+    );
+}

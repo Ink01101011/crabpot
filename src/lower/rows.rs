@@ -326,7 +326,7 @@ impl Lowerer<'_> {
             },
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
-                let dispatch = matches!(call.phrase, Phrase::Method(_, true)) && !row.guarded;
+                let dispatch = dispatches(call, row);
                 if let Some(r) = receiver {
                     all.push(r.code);
                 }
@@ -479,6 +479,28 @@ fn syntactic_args(args: &[Argument<'_>]) -> Vec<ArgSite> {
 
 fn has_spread(args: &[Argument<'_>]) -> bool {
     args.iter().any(|a| matches!(a, Argument::SpreadElement(_)))
+}
+
+/// J105-GEX (GER M1): a compiled class also declares the method name and the row's receiver guard
+/// admits a class instance (a plain object or the values no type names: `defined`, `any`, or no
+/// `receiver` key), so the receiver decides at run time (`_js_dispatch`), as the lowering's own
+/// dispatch does. A row whose receiver guard lies within the primitive, array, map, match, null and
+/// undefined classes never holds for a class instance.
+fn dispatches(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
+    let not_instance = V_STR
+        | V_INDEX
+        | V_INT
+        | V_FINITE_FLOAT
+        | V_NONFINITE
+        | V_BOOL
+        | V_BIGINT
+        | V_ARRAY
+        | V_MAP
+        | V_MATCH
+        | V_NULL
+        | V_UNDEF;
+    matches!(call.phrase, Phrase::Method(_, true))
+        && row.guard.receiver_values() & !not_instance != 0
 }
 
 /// The site has no receiver to evaluate (a value row's loanword is then a pure read).

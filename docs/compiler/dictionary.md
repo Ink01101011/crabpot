@@ -730,6 +730,11 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   loanword itself (a pure read; a method's receiver is still evaluated first,
   `(receiver, py)[1]`). An optimistic operand makes the answer optimistic (`with_fact(None)`), as
   the method dispatch's `optimistic` branch does. Where no row holds, today's refusal text stays.
+  J105-GEX (J105-GER M1): where a compiled class also declares the method name, a row whose
+  `receiver` guard admits a class instance (no `receiver` key, `defined`, `any`, `object`) is
+  written through `_js_dispatch`, guarded or not, so the class's own method wins; a row whose
+  receiver guard lies within the primitive, array, map, match, null and undefined classes calls its
+  helper directly.
 - **`status = "refuse"`** prints `unsupported <why>` at the site through `Lowerer::refuse`. Its
   class in the corpus table is its text's (`tests/corpus_classify.rs`,
   `dictionary_refusals_classify_by_their_text`): the 2.5 example text of `global.eval.value`

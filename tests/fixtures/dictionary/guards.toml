@@ -137,3 +137,17 @@ js     = ".frob"
 status = "refuse"
 arity  = [0, "inf"]
 why    = "builtin method .frob (a test row refuses it)"
+
+# J105-GEX (J105-GER M1): a literal guard on a method, no `receiver` key: a compiled class may also
+# declare the name, so the site still dispatches on the receiver.
+[[meaning]]
+id      = "t.padStart.lit5"
+js      = ".padStart"
+when    = { literal = [{ arg = 0, kind = "number", value = 5 }] }
+py      = "_js_m_padStart"
+arity   = [1, 2]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.padStart.lit5.jsonl"
+status  = "verified"
+why     = "test row: padStart with the literal 5"
