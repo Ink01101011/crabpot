@@ -201,8 +201,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             .unwrap_or_else(|| display_path(Path::new(input)));
         // J105-MS2 (C01): the nearest package.json above the input, which decides whether a
         // `.js` file is CommonJS (Node's package scope: the search ends at the first one found,
-        // and does not go above a `node_modules` directory).
-        if shown.ends_with(".js") {
+        // and does not go above a `node_modules` directory). J105-MSX2: also of a `.ts` file, which
+        // is refused under `"type": "commonjs"` (`cjs::module_kind`).
+        if shown.ends_with(".js") || shown.ends_with(".ts") {
             // Its directory spelled as the input's path is (`levels` up from the input's own),
             // or as `display_path` spells a directory above it.
             let scope = nearest_package_json(Path::new(input)).map(|(dir, levels, text)| {

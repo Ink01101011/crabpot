@@ -3,7 +3,8 @@
 //! module's TEXT that keeps every byte offset (as `esm.rs` does), plus what the lowering needs to
 //! keep CommonJS's timing:
 //!
-//! - **Which module is CommonJS** (`module_kind`): `.cjs` is, `.mjs` and `.ts` are not; a `.js`
+//! - **Which module is CommonJS** (`module_kind`): `.cjs` is, `.mjs` and `.ts` are not (a `.ts`
+//!   file under `"type": "commonjs"`, which Node runs as CommonJS, is refused); a `.js`
 //!   file is what the nearest `package.json` above it says (`"type": "commonjs"` / `"module"`),
 //!   and with no `"type"` (or no `package.json`) Node 26's syntax detection decides: a file that
 //!   parses as a CommonJS script is one, a file that parses only as a module (an `import` or
@@ -352,6 +353,22 @@ pub fn module_kind(
 ) -> Result<ModuleKind, String> {
     if path.ends_with(".cjs") {
         return Ok(ModuleKind::Cjs);
+    }
+    // J105-MSX2 (MSR i2, probe r19): Node v26.13.0 runs a `.ts` file under `"type": "commonjs"`
+    // (type stripping) as CommonJS, so an ES import of its names throws; the compile reads every
+    // `.ts` file as an ES module, as tsc does. The two disagree: refused, loudly.
+    if path.ends_with(".ts")
+        && let Some(scope) = scope
+        && matches!(package_type(&scope.text), Ok(Some(t)) if t == "commonjs")
+    {
+        let at = if scope.dir.is_empty() {
+            "package.json".to_string()
+        } else {
+            format!("{}/package.json", scope.dir)
+        };
+        return Err(format!(
+            "{path}:1:1: unsupported global module (a .ts file under \"type\": \"commonjs\" (the nearest package.json, {at}): Node runs it as CommonJS, the subset compiles a .ts file as an ES module): {path}"
+        ));
     }
     if !path.ends_with(".js") {
         return Ok(ModuleKind::Esm);

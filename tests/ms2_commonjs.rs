@@ -1,5 +1,5 @@
 //! J105-MS2: static CommonJS (class C01). Each case is a directory of `tests/fixtures/ms2/`: its
-//! `.js`, `.cjs`, `.mjs` files and `package.json` files are compiled together in the package
+//! `.js`, `.cjs`, `.mjs`, `.ts` files and `package.json` files are compiled together in the package
 //! layout (the directory is the package root; a `package.json` is its directory's package
 //! scope), and `main.probe()` is printed. `probe.node.txt` is what Node v26.13.0 printed for the
 //! same files (`record_node.mjs` in `J105-MS2-scripts/`: `import('<case>/main.mjs')`, then
@@ -34,7 +34,7 @@ fn sources(case: &str) -> Vec<(String, String)> {
             if path.is_dir() {
                 walk(&path, &shown, out);
             } else if name == "package.json"
-                || [".js", ".mjs", ".cjs"]
+                || [".js", ".mjs", ".cjs", ".ts"]
                     .iter()
                     .any(|ext| name.ends_with(ext))
             {
@@ -537,4 +537,59 @@ fn x20_a_package_json_with_a_byte_order_mark_is_read() {
 #[test]
 fn x21_an_es_import_of_commonjs_reads_exports_as_its_body_left_them() {
     answers_as_node("x21_esm_import_after_require_reset");
+}
+
+/// J105-MSX2 (MSR i2, probe r19): Node v26.13.0 runs a `.ts` file under `"type": "commonjs"` as
+/// CommonJS, so the ES import of its export throws; the compile read it as an ES module and
+/// printed `esm-ts` (silent). Refused now, as a C01 `global module` line.
+#[test]
+fn x22_a_ts_file_under_type_commonjs_is_refused() {
+    assert_eq!(
+        node("x22_ts_in_commonjs_scope"),
+        "THROW SyntaxError: The requested module './c.ts' does not provide an export named 'k'\n"
+    );
+    refused(
+        "x22_ts_in_commonjs_scope",
+        "x22_ts_in_commonjs_scope/c.ts:1:1: unsupported global module (a .ts file under \"type\": \"commonjs\" (the nearest package.json, x22_ts_in_commonjs_scope/package.json): Node runs it as CommonJS, the subset compiles a .ts file as an ES module): x22_ts_in_commonjs_scope/c.ts",
+    );
+}
+
+/// The same files under `"type": "module"`: Node runs the `.ts` file as an ES module and the
+/// compile answers as Node does (the refusal is only for `"commonjs"`).
+#[test]
+fn x23_a_ts_file_under_type_module_still_compiles() {
+    answers_as_node("x23_ts_in_module_scope");
+}
+
+/// The CLI reads the `.ts` file's nearest `package.json` from disk: the same refusal as the
+/// library's for MSR probe r19 (the CLI read it only for a `.js` file before).
+#[test]
+fn x24_the_cli_refuses_a_ts_file_under_type_commonjs() {
+    for (case, refused) in [
+        ("x22_ts_in_commonjs_scope", true),
+        ("x23_ts_in_module_scope", false),
+    ] {
+        let out_dir =
+            std::env::temp_dir().join(format!("crabpot-ms2-x24-{case}-{}", std::process::id()));
+        let out = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+            .current_dir(fixtures().join(case))
+            .args(["main.mjs", "c.ts", "--out-dir"])
+            .arg(&out_dir)
+            .args([
+                "--runtime-module",
+                "._crabpot_runtime",
+                "--package-root",
+                ".",
+            ])
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&out_dir);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(!out.status.success(), refused, "{case}: {err}");
+        assert_eq!(
+            err.contains("unsupported global module (a .ts file under \"type\": \"commonjs\""),
+            refused,
+            "{case}: {err}"
+        );
+    }
 }

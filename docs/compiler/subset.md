@@ -738,10 +738,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `package.json`, syntax detection: a file that parses as a CommonJS script is CommonJS, one that
     parses only as a module is an ES module. A `package.json` that is not JSON is refused:
     `global module (the nearest package.json, <path>, is not JSON: <why>; Node refuses to load the module)`.
-    A `.ts` file is always compiled as an ES module, as tsc compiles it, whatever the `"type"` (J105-MSX,
-    MSR i2): under `"type": "commonjs"` Node v26.13.0 running the `.ts` file itself by type stripping
-    loads it as CommonJS and an ES import of its names fails (`does not provide an export named`,
-    MSR probe r19), where tsc's CommonJS output, which exports the names, gives what the compile gives.
+    A `.ts` file is compiled as an ES module, as tsc compiles it. J105-MSX2 (MSR i2, probe r19): under
+    `"type": "commonjs"` Node v26.13.0 runs the `.ts` file itself (type stripping) as CommonJS, so an
+    ES import of its names throws (`does not provide an export named`), where the compile's ES module
+    would answer: refused (C01), `global module (a .ts file under "type": "commonjs" (the nearest
+    package.json, <path>): Node runs it as CommonJS, the subset compiles a .ts file as an ES module)`;
+    fixtures `ms2/x22` and, for the CLI, which now reads a `.ts` file's nearest `package.json` from disk
+    too, `x24`. Under `"type": "module"`, no `"type"` or no `package.json`, a `.ts` file
+    compiles as before (`ms2/x23`).
   - **`const|let|var X = require('<literal>')`** (one declarator, on one line) of a compiled CommonJS
     module of the call (resolved as Node's CommonJS does, against the files on disk: the file,
     `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
@@ -771,7 +775,8 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     exports object)`); a named or namespace import of a CommonJS module (`global module (an import of
     <x> from the CommonJS module <spec>: ...)`, `global module (a namespace import of the CommonJS
     module <spec>: ...)`) or one in an import cycle; a CommonJS module that does not parse as a
-    module (`global module (a CommonJS module the compiler cannot read as a module: ...)`).
+    module (`global module (a CommonJS module the compiler cannot read as a module: ...)`); a `.ts`
+    file under `"type": "commonjs"` (`global module (a .ts file under "type": "commonjs" ...)`, above).
     `require(expr)`, `require` read as a value, a require inside a function, inside another
     expression, of a module that is not compiled or of an ES module, `module.id` and other `module`
     members, `__filename`, `__dirname` and top-level `this` keep their `global require` /
