@@ -218,3 +218,45 @@ fn the_names_lists_are_what_the_lowering_expects() {
         assert!(d.is_namespace(ns), "{ns}");
     }
 }
+
+// ---- the proof half (J105-DX3a, spec 5.5): every proven row's cases, Python against the recording ----
+
+use crabpot::dictverify::{self, NodeSource, Tools};
+
+fn tools() -> Tools {
+    Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    }
+}
+
+fn proof_exists(row: &crabpot::dictionary::Meaning) -> bool {
+    row.proof.as_ref().is_some_and(|p| root().join(p).is_file())
+}
+
+/// Every verified core row that has a proof file: its cases (hand-written and generated) are compiled and the
+/// Python half runs under both hash seeds against `<id>.node.jsonl`; no Node is needed. A recording whose header
+/// is not Node 26.13.0 fails (`read_recording`).
+#[test]
+fn proven_rows_agree_with_their_recordings() {
+    let mut proven = 0;
+    let mut failures = Vec::new();
+    for row in &dictionary::core().meanings {
+        if row.status != Status::Verified || !proof_exists(row) {
+            continue;
+        }
+        proven += 1;
+        let outcome = dictverify::verify_row(row, &root(), &tools(), NodeSource::Recorded).unwrap();
+        for f in &outcome.failures {
+            failures.push(format!(
+                "{} {}: {}\n  node:   {:?}\n  python: {:?}",
+                row.id, f.case, f.reason, f.node, f.python
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{proven} rows:\n{}",
+        failures.join("\n")
+    );
+}
