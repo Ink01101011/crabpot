@@ -148,8 +148,8 @@ rise in the refusal lines of a package (new code became visible) is allowed only
 records the reason in the baseline's `unmasked` list; `--unmasked` without `--update` is rejected (exit 2). `--update` rewrites the baseline
 and the table from a full run and refuses a measurement that would lower anything else; the baseline diff is reviewed in the PR.
 `--members auto` (the default, `npm run check`) skips a member whose clone is missing with a warning; `--members require` (the
-CI job) fails instead. Known red items that are not rows (the 13 DR tests on Python 3.12.13, owned by job PY; the hand-written
-bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
+CI job) fails instead. Known red items that are not rows (the hand-written bantamkit modules that read `.pattern`) are listed under
+`known` in the baseline.
 
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
 insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
@@ -161,8 +161,8 @@ pinned, read-only `git archive` snapshots written before the member existed. Mov
 re-bases those scripts; the gate does not do it silently.
 
 **G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
-reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 70 modules (the runtime's `_regex.py`
-submodule, J105-HP3, is the 70th: new at the pin, explained as a whole by `runtime-emission`), the two module flags
+reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 71 modules (the runtime's submodules `_regex.py`, J105-HP3, and `_unidata.py`, J105-PYX, are the
+70th and 71st: new at the pin, each explained as a whole by `runtime-emission`), the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
 modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
 met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with
@@ -223,7 +223,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G3 | lines classified C14 "other" (as-is; rename device) | 20; 25 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 70/70; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 71/71; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
@@ -265,6 +265,6 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 
-Runtime sizes: RUNTIME (the core) 336,206 B of 455,000, shipped 215,944 B of 309,000, largest submodule 123,706 B of 150,000, core and submodules 459,912 B of 650,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 336,298 B of 455,000, shipped 216,036 B of 309,000, largest submodule 123,533 B of 150,000, core and submodules 473,122 B of 650,000. Gate Python 3.12.13.
 
 <!-- corpus-table:end -->

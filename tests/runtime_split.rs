@@ -161,7 +161,11 @@ for name, prefixes in index.items():
     print(name, len(names))
 "#;
     let out = py(&root, check);
-    assert!(out.starts_with("_regex "), "{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(
+        lines.len() == 2 && lines[0].starts_with("_regex ") && lines[1].starts_with("_unidata "),
+        "{out}"
+    );
 }
 
 #[test]
@@ -202,6 +206,34 @@ fn emitted_layout_loads_regex_only_when_a_module_needs_it() {
     assert_eq!(
         same,
         "True True\nmodule 'pkg._crabpot_runtime' has no attribute '_js_regexp_nothing'\nmodule 'pkg._crabpot_runtime' has no attribute '_js_nothing'\n"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn unidata_loads_at_the_first_non_ascii_fold_or_group_name() {
+    // J105-PYX: the Unicode 17.0 tables are the `_unidata` submodule, loaded by `_regex` when a table is first
+    // asked for. ASCII regexes (also with `i`, and an ASCII group name) never load it; a non-ASCII fold or
+    // group name does, in the emitted layout, inlined and with a top-level core, and answers as Node does.
+    let script = "import pkg._crabpot_runtime as c\n\
+         state = lambda: ('pkg._regex' in sys.modules, 'pkg._unidata' in sys.modules)\n\
+         print(c._js_m_replace('xAAb', c._js_regexp_new('a+b', 'gi'), '-'), c._js_m_replace('x', c._js_regexp_new('(?<n>x)', 'u'), '[$<n>]'), state())\n\
+         print(c._js_m_replace('xÉy', c._js_regexp_new('é', 'gi'), '-'), state())\n\
+         print(c._js_m_replace('x', c._js_regexp_new('(?<é>x)', 'u'), '[$<é>]'), state())\n";
+    let dir = scratch("unidata");
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(package.join("_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(package.join("_unidata.py").is_file());
+    assert_eq!(
+        py(&dir, script),
+        "x- [x] (True, False)\nx-y (True, True)\n[x] (True, True)\n"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }

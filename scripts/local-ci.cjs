@@ -20,7 +20,9 @@ if(!compiler || !fs.existsSync('Cargo.lock')) throw Error('Root compiler manifes
  run('cargo',['fmt','--all','--','--check']);
  if(mode!=='quick'){
  run('cargo',['clippy','--locked','--all-targets','--all-features','--','-D','warnings']);
- run('cargo',['test','--locked','--all-features']);
+ // tests/dr_unidata.rs checks the Unicode 17.0 tables against a Python 3.15 and FAILS without one (J105-PYX):
+ // CRABPOT_B3_PYTHON, default python3.15 on PATH.
+ run('cargo',['test','--locked','--all-features'],{env:{...process.env,CRABPOT_B3_PYTHON:process.env.CRABPOT_B3_PYTHON||'python3.15'}});
  }
 }
 if(mode!=='quick'){

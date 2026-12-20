@@ -8004,6 +8004,7 @@ class _JsForAwait:
 # the prefixes of the names it defines. A name the core lacks is looked up there, by its prefix.
 _JS_SUBMODULES: _Final = {
     "_regex": ("_js_regexp_", "_js_re_", "_JsRe", "_JS_RE_", "_js_regex_", "_JS_REGEXP_"),
+    "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
 }
 _JS_LOADED: dict = {}
 
@@ -8045,3 +8046,4 @@ def _js_module_getattr(name):
 globals()["__getattr__"] = _js_module_getattr
 if _JS_TYPE_CHECKING:
     from ._regex import *  # noqa: F403
+    from ._unidata import *  # noqa: F403

@@ -39,8 +39,10 @@ pub const RUNTIME_PACKAGE: &str = "crabpot_runtime";
 /// starts with its import from the core, `from .runtime import (`, and its `__all__`
 /// (docs/compiler/architecture.md, "The runtime's submodules"). Adding one takes its file, this entry
 /// and the core's index entry.
-pub const RUNTIME_SUBMODULES: &[(&str, &str)] =
-    &[("_regex", include_str!("../python/crabpot/_regex.py"))];
+pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
+    ("_regex", include_str!("../python/crabpot/_regex.py")),
+    ("_unidata", include_str!("../python/crabpot/_unidata.py")),
+];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
 pub const SUBMODULE_IMPORT: &str = "from .runtime import (";

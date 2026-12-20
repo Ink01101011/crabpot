@@ -22,7 +22,8 @@ The source tree is the development package for 0.1.0. Cargo publication is inten
 ## The runtime's submodules (J105-HP3, owner ruling Q1)
 
 The runtime is a **core** (`python/crabpot/runtime.py`, `crabpot::RUNTIME`) plus **submodules** the core imports
-the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_date`,
+the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_unidata`, J105-PYX: its Unicode 17.0 tables, which `_regex`
+loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them; `_date`,
 `_binary`, `_node` come with the jobs that add their code). A program that never needs a submodule never loads
 it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 650,000 B
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
@@ -50,13 +51,13 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
   by name at its first regex use (`crabpot: the top-level runtime x cannot load _regex.py beside it ...`;
   `tests/runtime_split.rs`, J105-HPX). A host that copies the runtime must copy every file `--emit-runtime` writes.
 - Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
-  `crabpot_runtime/_regex.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
+  `crabpot_runtime/_regex.py`, `crabpot_runtime/_unidata.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
   source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).
 - Inlined (no `--runtime-module`): the runtime is pasted into the module as one text, `crabpot::runtime_single()`:
   the core, then each submodule's body (its import line and `__all__` left out), then a line that marks it
   loaded. Tests that write the runtime as one file use the same text.
 - mypyc (the core and its submodules compiled in one group, as bantamkit's build compiles every file of
-  `_generated/`): the core names the submodules to mypy only, `if TYPE_CHECKING: from ._regex import *`, so the
+  `_generated/`): the core names the submodules to mypy only, `if TYPE_CHECKING: from ._regex import *` (and `._unidata`), so the
   types are exact, the core's calls into the engine are native calls, and nothing is imported at run time until
   first use. A submodule must therefore sit in the same package as the core under the fixed name, and be
   compiled with it.

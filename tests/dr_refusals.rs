@@ -57,28 +57,26 @@ fn try_catch_does_not_catch() {
 
 #[test]
 fn unicode_version_guard() {
-    // DR4: the fold depends on the Unicode tables of the running Python, so a non-ASCII `i` match
-    // refuses (uncatchable `crabpot:`) on any version but 17.0.0. ASCII text needs no table.
+    // DR4, J105-PY1: the case folds and a group name's categories are Unicode 17.0 tables (Node 26.13's,
+    // generated under Python 3.15.2), so a non-ASCII `i` match answers as Node whatever the running
+    // Python's Unicode version is; it used to refuse on any version but 17.0.0. The probes are the old
+    // guard's and characters whose answers Unicode 16.0 and 17.0 changed
+    // (`tests/fixtures/dr/unidata_probe.mjs`; Node v26.13.0's answers in `unidata_probe.node.txt`).
     let out = dr_support::rt(
         r#"
-print(rt._JS_RE_UNIDATA_PINNED)
-r = rt._js_regexp_new("\u00df", "iu")
-print(rt._js_regexp_exec(r, "\u1e9e")[0] == "\u1e9e")
-rt._JS_RE_CANON_U.clear()
-rt._JS_RE_UNIDATA[0] = "16.0.0"
-for p, f, s in [("\u00df", "iu", "\u1e9e"), ("\u00e9", "i", "\u00c9"), ("a", "iu", "\u017f"), ("[a-z]", "iu", "k")]:
-    try:
-        r = rt._js_regexp_new(p, f)
-        print("answers", p, rt._js_regexp_exec(r, s) is not None)
-    except TypeError as error:
-        print("refused", str(error).startswith("crabpot:"), "Unicode version" in str(error))
+def hexes(s):
+    return " ".join("%x" % ord(c) for c in s)
+for p, f, s in [("\u00df", "iu", "\u1e9e"), ("\u00e9", "i", "\u00c9"), ("a", "iu", "\u017f"), ("[a-z]", "iu", "k"),
+                ("\u019b", "i", "\ua7dc"), ("\ua7dc", "iu", "\u019b"), ("\U00010d50", "iu", "\U00010d70"),
+                ("\U00010d50", "i", "\U00010d70")]:
+    m = rt._js_regexp_exec(rt._js_regexp_new(p, f), s)
+    print("null" if m is None else hexes(m[0]))
+m = rt._js_regexp_exec(rt._js_regexp_new("(?<\u0c5c>x)", ""), "x")
+print(",".join(hexes(k) for k in rt._js_object_keys(m.groups)))
 "#,
     )
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
-    assert_eq!(
-        out,
-        "17.0.0\nTrue\nrefused True True\nrefused True True\nrefused True True\nanswers [a-z] True\n"
-    );
+    assert_eq!(out, include_str!("fixtures/dr/unidata_probe.node.txt"));
 }
 
 #[test]

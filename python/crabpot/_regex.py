@@ -13,17 +13,18 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _Final,
     _js_arraylib,
+    _js_bisect,
     _js_code_units,
     _js_from_units,
     _js_is_number,
     _js_math,
     _js_method_value,
+    _js_module_getattr,
     _js_num,
     _js_re,
     _js_replace_build,
     _js_replacement_plan,
     _js_str,
-    _js_unicodedata,
     _JsLiveIter,
     _JsMatchArray,
     _JsNullProto,
@@ -127,14 +128,13 @@ __all__ = [
     "_JsReSet",
     "_js_re_is_word",
     "_js_re_is_word_x",
-    "_JS_RE_UNIDATA",
-    "_JS_RE_UNIDATA_PINNED",
     "_JS_RE_FOLD_FIX",
     "_JS_RE_CANON_N",
     "_JS_RE_CANON_U",
     "_JS_RE_CANON_MEMO",
     "_JS_RE_INVERSE",
-    "_js_re_unidata_check",
+    "_JS_RE_UNI",
+    "_js_re_uni",
     "_js_re_canon_raw",
     "_js_re_canon",
     "_js_re_members",
@@ -995,10 +995,7 @@ def _js_re_id_start(cp):
         return (65 <= cp <= 90) or (97 <= cp <= 122) or cp == 36 or cp == 95
     if cp in _JS_RE_PATTERN_SYNTAX or 0xD800 <= cp <= 0xDFFF:
         return False
-    return (
-        _js_unicodedata.category(chr(cp)) in _JS_RE_ID_START_CATEGORIES
-        or cp in _JS_RE_OTHER_ID_START
-    )
+    return (_js_bisect.bisect_right(_js_re_uni(2), cp) & 1) == 1 or cp in _JS_RE_OTHER_ID_START
 
 
 def _js_re_id_continue(cp):
@@ -1008,7 +1005,7 @@ def _js_re_id_continue(cp):
     if cp in _JS_RE_PATTERN_SYNTAX or 0xD800 <= cp <= 0xDFFF:
         return False
     return (
-        _js_unicodedata.category(chr(cp)) in _JS_RE_ID_CONTINUE_CATEGORIES
+        (_js_bisect.bisect_right(_js_re_uni(3), cp) & 1) == 1
         or cp in _JS_RE_OTHER_ID_START
         or cp in _JS_RE_OTHER_ID_CONTINUE
     )
@@ -2275,15 +2272,10 @@ def _js_re_is_word_x(c):
 # it is not one unit, or when it would turn a non-ASCII unit into an ASCII one); with `u` it is
 # simple case folding. Python's `casefold` is the full folding, so a character it folds to several
 # characters takes its one-character lower case, and `_JS_RE_FOLD_FIX` holds the characters where
-# that is still not V8's simple fold (found by tests/dr_fold_check.rs). Every non-ASCII answer
-# depends on the Unicode tables of the running Python, so it refuses on any version but the one
-# the fold check was pinned on (Node 26.13 has Unicode 17.0).
-_JS_RE_UNIDATA: list = [None]
-
-
-_JS_RE_UNIDATA_PINNED = "17.0.0"
-
-
+# that is still not V8's simple fold (found by tests/dr_fold_check.rs). J105-PY1: those answers, and
+# the categories of a group name's characters, are Unicode 17.0's (Node 26.13's) on every Python:
+# `scripts/gen-unidata.py` writes them below under Python 3.15.2 (tests/dr_unidata.rs checks them
+# against its `unicodedata` for every code point), and the engine decodes a table on first use only.
 _JS_RE_FOLD_FIX: dict = {0x1FD3: 0x390, 0x1FE3: 0x3B0, 0xFB05: 0xFB06}  # simple folds `casefold` and `lower` miss
 
 
@@ -2299,29 +2291,22 @@ _JS_RE_CANON_MEMO = 65536
 _JS_RE_INVERSE: list = [None, None]
 
 
-def _js_re_unidata_check():
-    version = _JS_RE_UNIDATA[0]
-    if version is None:
-        version = _js_unicodedata.unidata_version
-        _JS_RE_UNIDATA[0] = version
-    if version != _JS_RE_UNIDATA_PINNED:
-        _js_re_refuse("a case-insensitive RegExp over non-ASCII text on this Python's Unicode version")
+_JS_RE_UNI: list = [None, None, None, None]
+
+
+def _js_re_uni(which):
+    """The table `which` of the `_unidata` submodule, decoded on first use (J105-PYX: the Unicode 17.0 tables
+    live there, loaded when the first non-ASCII fold or group name needs one): 0 and 1, the fold without and
+    with `u` as `{code point: fold}`; 2 and 3, ID_Start and ID_Continue as the sorted bounds of their ranges
+    (a code point is in when `bisect_right` of it is odd)."""
+    table = _JS_RE_UNI[which]
+    if table is None:
+        table = _JS_RE_UNI[which] = _js_module_getattr("_js_unidata_table")(which)
+    return table
 
 
 def _js_re_canon_raw(c, unicode):
-    ch = chr(c)
-    if not unicode:
-        up = ch.upper()
-        if len(up) != 1 or ord(up) < 128:
-            return c
-        return ord(up)
-    folded = ch.casefold()
-    if len(folded) == 1:
-        found = ord(folded)
-    else:
-        low = ch.lower()
-        found = ord(low) if len(low) == 1 and low != ch else c
-    return _JS_RE_FOLD_FIX.get(c, found)
+    return _js_re_uni(1 if unicode else 0).get(c, c)
 
 
 def _js_re_canon(c, unicode):
@@ -2330,8 +2315,6 @@ def _js_re_canon(c, unicode):
         if unicode:
             return c + 32 if 65 <= c <= 90 else c
         return c - 32 if 97 <= c <= 122 else c
-    if _JS_RE_UNIDATA[0] != _JS_RE_UNIDATA_PINNED:
-        _js_re_unidata_check()
     memo = _JS_RE_CANON_U if unicode else _JS_RE_CANON_N
     found = memo.get(c)
     if found is None:
@@ -2355,8 +2338,6 @@ def _js_re_members(cc, unicode):
         if 65 <= cc <= 90:
             return (cc, cc + 32)
         return (cc,)
-    if _JS_RE_UNIDATA[0] != _JS_RE_UNIDATA_PINNED:
-        _js_re_unidata_check()
     held = _JS_RE_INVERSE[1 if unicode else 0]
     if held is None:
         held = {}
