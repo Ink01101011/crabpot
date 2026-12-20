@@ -1662,8 +1662,9 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.23, re-exports (ADLC B3, #27; `b3_reexport_default`).** `export { a }`, `export { a as b }`, `export { default as X }`, `export { default }`, `export { x as default }` from a compiled module of the call re-export
   the target's binding; `import { X } from './index'` and `import D from './index'` resolve through it (chains and cycles included); a re-exported class keeps its identity (`instanceof`,
   `new`, static calls, `extends`). An explicit re-export beats `export *`; `export *` skips `default`; a name two `export *` provide from different bindings is exported by neither.
-  Still refused: a re-export of a name the target does not export (a `let` binding included), an exported name the module already exports, two re-exports lowering to one Python name,
-  `export * as ns`, an import attribute, a source that is no compiled module. No run-time refusal.
+  Still refused: a re-export of a name the target does not export, a re-export of a module-level `let` that its module assigns (J105-MA3: one its module never assigns
+  after its declaration is re-exported, see the `let` row above), an exported name the module already exports, two re-exports lowering to one Python name, an import attribute,
+  a source that is no compiled module. `export * as ns` compiles since J105-MA1 (see the `export * as ns` row above). No run-time refusal.
 - **R2.24, a method whose comments name `this` / `super` / `arguments` / `new.target` (ADLC B3, #27; `b3_method_comment`).** The R2.7 check ignores comments, so such a comment does not refuse the method. It still reads
   string and template text, so a method whose string literal spells one of those words stays refused (conservative).
 
