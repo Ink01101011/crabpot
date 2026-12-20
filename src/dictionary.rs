@@ -175,7 +175,9 @@ impl Type {
             Type::FiniteNumber => V_INDEX | V_INT | V_FINITE_FLOAT,
             Type::Boolean => V_BOOL,
             Type::Bigint => V_BIGINT,
-            Type::Array => V_ARRAY,
+            // J105-DXX (DXR M3): a match array is an array (`_JsMatchArray(list)`; Node:
+            // `Array.isArray(/a/.exec("a"))` is true), so `array` covers it.
+            Type::Array => V_ARRAY | V_MATCH,
             Type::Map => V_MAP,
             Type::Object => V_OBJECT,
             Type::Match => V_MATCH | V_NULL,
@@ -1477,6 +1479,11 @@ mod tests {
         ambiguous_unguarded,
         "ambiguous-unguarded.toml",
         "crabpot: dictionary: ambiguous-unguarded.toml: rows math.round and math.round.again both apply to Math.round when = {} (make one guard more specific)"
+    );
+    bad!(
+        ambiguous_match_array,
+        "ambiguous-match-array.toml",
+        "crabpot: dictionary: ambiguous-match-array.toml: rows method.at.match and method.at.array both apply to .at when = { receiver = \"match\" } (make one guard more specific)"
     );
     bad!(
         ambiguous_number_types,

@@ -1,0 +1,18 @@
+# Fixture of src/dictionary.rs (J105-DXX, DXR M3): a match array is an array (Array.isArray of an
+# exec answer is true), so receiver match and receiver array overlap, neither more specific
+
+[[meaning]]
+id      = "method.at.match"
+js      = ".at"
+arity   = [1, 1]
+status  = "refuse"
+why     = "at of a match array"
+when    = { receiver = "match" }
+
+[[meaning]]
+id      = "method.at.array"
+js      = ".at"
+arity   = [1, 1]
+status  = "refuse"
+why     = "at of an array"
+when    = { receiver = "array" }
