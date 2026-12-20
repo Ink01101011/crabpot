@@ -106,3 +106,66 @@ fn p03_a_var_that_redeclares_a_function_is_refused() {
         "var that redeclares a module-level name: dual",
     );
 }
+
+/// Row 4: module-level expression statements, read and written state, `typeof` of a `let` with no
+/// value, in source order with the module's declarations.
+#[test]
+fn p01_module_statements_read_a_let_without_a_value() {
+    answers_as_node("p01_let_uninit");
+}
+
+/// Row 4: module-level statements read a hoisted `var` before and after its assignments.
+#[test]
+fn p02_module_statements_read_a_hoisted_var() {
+    answers_as_node("p02_var_hoist");
+}
+
+/// Row 4: a module-level `for-of` calls functions (hoisted) that read a `let` declared below it:
+/// Node's ReferenceError, caught; after the declaration the value.
+#[test]
+fn p05_a_function_run_by_a_module_statement_reads_the_dead_zone() {
+    answers_as_node("p05_tdz_fn");
+}
+
+/// Row 4: module-level C-style `for`, `for-of`, `if`, `try` and expression statements write module
+/// state in source order; a function declared below a statement that calls it is hoisted.
+#[test]
+fn p09_module_statements_run_in_source_order() {
+    answers_as_node("p09_module_stmts");
+}
+
+/// Row 4: module-time side effects across modules: import order, a module imported twice runs
+/// once.
+#[test]
+fn p10_side_effects_run_in_import_order() {
+    answers_as_node("p10_side_effect_order");
+}
+
+/// Row 4: a module-level statement that assigns a `let` before its declaration (Node: a
+/// ReferenceError) is refused, as a function's write is.
+#[test]
+fn p04_a_module_statement_writing_the_dead_zone_is_refused() {
+    refused(
+        "p04_tdz_module",
+        "module-level binding later that a function may assign before its declaration runs",
+    );
+}
+
+/// Row 4: a closure over a module-level `for (let ...)` head binding keeps R2.9's refusal, as it
+/// does inside a function.
+#[test]
+fn p18_a_closure_over_a_module_loop_head_keeps_its_refusal() {
+    refused(
+        "p18_module_for_let_closure",
+        "function defined inside a loop: it reads `i`, a binding of a `for (;;)` head",
+    );
+}
+
+/// Row 4: a CommonJS export statement keeps its refusal (C01, job MS2).
+#[test]
+fn p26_a_commonjs_export_statement_keeps_its_refusal() {
+    refused(
+        "p26_commonjs_export",
+        "top-level statement: module.exports.extra = 1;",
+    );
+}

@@ -1059,6 +1059,10 @@ pub struct Lowerer<'s> {
     entries_aliases: HashSet<String>,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
     module_lets: HashSet<String>,
+    /// J105-MS1: how many module-level statements are lowered so far (`_js_top<n>`).
+    top_statements: usize,
+    /// J105-MS1: lowering a module-level statement's body (`module_statement`).
+    in_top_statement: bool,
     /// J105-MS1: the item `program` is lowering (its index among the module's items).
     cur_item: usize,
     /// J105-MS1: each module-level `let` binding: (source name, its item, the index of the line
@@ -1587,6 +1591,8 @@ impl<'s> Lowerer<'s> {
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
             cur_item: 0,
+            top_statements: 0,
+            in_top_statement: false,
             module_decls: Vec::new(),
             global_writes: Vec::new(),
             let_writes: BTreeSet::new(),
@@ -3182,6 +3188,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Statement::EmptyStatement(_) => {}
+            _ if module_statement(stmt) => self.module_statement(stmt, out),
             _ => match stmt.as_declaration() {
                 Some(decl) => self.top_declaration(decl, out),
                 None => {
@@ -3189,6 +3196,54 @@ impl<'s> Lowerer<'s> {
                 }
             },
         }
+    }
+
+    /// J105-MS1 (C03): a statement at module level (`if`, a loop, `try`, `switch`, a block,
+    /// `throw`, an expression) runs where it stands, in source order with the module's other
+    /// items. It is the body of a `def _js_top<n>():` called at once: its block-scoped bindings
+    /// are that function's locals (closures over them as in any function), and a module `let` or
+    /// `var` it assigns is declared `global` there. A module-level read of an import in a cycle is
+    /// refused as a module initializer's is.
+    fn module_statement(&mut self, stmt: &Statement<'_>, out: &mut Vec<String>) {
+        let name = format!("_js_top{}", self.top_statements);
+        self.top_statements += 1;
+        self.promise_locals.clear();
+        self.unconsumed.clear();
+        self.kept_locals.clear();
+        self.host_arrows.clear();
+        let stmts = std::slice::from_ref(stmt);
+        let mut locals = HashSet::new();
+        let mut stack = vec![locals.clone()];
+        self.collect_block(stmts, &mut stack, &mut locals);
+        let saved_generator = std::mem::replace(&mut self.in_generator, false);
+        let saved_yields = std::mem::replace(&mut self.yields, 0);
+        let saved_try = std::mem::replace(&mut self.try_depth, 0);
+        self.push_scope(locals, stmt.span().start);
+        self.rets.push(None);
+        self.global_writes.push(BTreeSet::new());
+        let at = out.len();
+        out.push(format!("def {name}():"));
+        let def_at = out.len();
+        self.in_top_statement = true;
+        self.block(stmts, 1, out);
+        self.in_top_statement = false;
+        if out.len() == def_at {
+            out.push("    pass".to_string());
+        }
+        let writes = self.global_writes.pop().unwrap_or_default();
+        self.let_writes.extend(writes.iter().cloned());
+        if !writes.is_empty() {
+            let names: Vec<String> = writes.iter().map(|n| self.globals[n].clone()).collect();
+            out.insert(def_at, format!("    global {}", names.join(", ")));
+        }
+        self.rets.pop();
+        self.pop_scope();
+        self.in_generator = saved_generator;
+        self.yields = saved_yields;
+        self.try_depth = saved_try;
+        let body = out[at..].join("\n");
+        self.module_eval_use(&body, stmt.span());
+        out.push(format!("{name}()"));
     }
 
     fn top_declaration(&mut self, decl: &Declaration<'_>, out: &mut Vec<String>) {
@@ -11045,7 +11100,8 @@ impl<'s> Lowerer<'s> {
     /// the statement, handed over unstarted (the host calls it and awaits it on its own loop).
     /// Its body is a kept body that runs work at once: every `await` a real one.
     fn host_callback(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
-        if self.in_callback > 0 || self.scopes.is_empty() {
+        // J105-MS1: a module-level statement's body (`module_statement`) is outside a function.
+        if self.in_callback > 0 || self.scopes.is_empty() || self.in_top_statement {
             return self.refuse(a.span, HOST_CALLBACK_PLACE_REFUSAL);
         }
         self.note_host_concurrent(None);
@@ -18455,6 +18511,39 @@ fn loop_decls_in(
         }
         Statement::LabeledStatement(l) => loop_decls_in(&l.body, scope, depth, out),
         _ => {}
+    }
+}
+
+/// J105-MS1: a module-level statement `Lowerer::module_statement` runs where it stands. A
+/// CommonJS export (`module.exports = ...`, `exports.x = ...`) keeps its refusal (C01, job MS2).
+fn module_statement(s: &Statement<'_>) -> bool {
+    match s {
+        Statement::ExpressionStatement(e) => {
+            fn commonjs(mut m: &Expression<'_>) -> bool {
+                loop {
+                    match m {
+                        Expression::StaticMemberExpression(x) => m = &x.object,
+                        Expression::ComputedMemberExpression(x) => m = &x.object,
+                        Expression::Identifier(id) => {
+                            return matches!(id.name.as_str(), "module" | "exports");
+                        }
+                        _ => return false,
+                    }
+                }
+            }
+            !matches!(&e.expression, Expression::AssignmentExpression(a)
+                if a.left.as_member_expression().is_some_and(|m| commonjs(m.object())))
+        }
+        Statement::IfStatement(_)
+        | Statement::WhileStatement(_)
+        | Statement::DoWhileStatement(_)
+        | Statement::ForStatement(_)
+        | Statement::ForOfStatement(_)
+        | Statement::TryStatement(_)
+        | Statement::SwitchStatement(_)
+        | Statement::BlockStatement(_)
+        | Statement::ThrowStatement(_) => true,
+        _ => false,
     }
 }
 

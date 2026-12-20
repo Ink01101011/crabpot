@@ -391,7 +391,9 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     (
         "onRequest(null, 'x', async (r: Req) => r.name);",
         &[],
-        "src/main.ts:13:1: unsupported top-level statement: onRequest(null, 'x', async (r: Req) => r.name);",
+        // J105-MS1: a module-level statement runs where it stands; a host callback there is
+        // still outside a function.
+        "src/main.ts:13:22: unsupported host callback inside a callback argument or outside a function (register it in a function body): async (r: Req) => r.name",
     ),
     (
         "export function f(host: unknown): void {\n  onRequest(host, 'x', (r: Req) => r.name);\n}",
