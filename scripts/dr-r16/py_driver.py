@@ -1,7 +1,10 @@
 import sys, json, copy, hashlib, importlib, decimal
 parent, root = sys.argv[1], sys.argv[2]  # package parent dir, staged ex-workflow root
 sys.path.insert(0, parent)
-from ex_workflow._crabpot_runtime import _JS_UNDEFINED
+try:
+    from ex_workflow._crabpot_runtime import _JS_UNDEFINED
+except ImportError:  # J105-HP1: package mode (run.sh with CRABPOT_RUNTIME_PACKAGE), the installed crabpot_runtime
+    from crabpot_runtime import _JS_UNDEFINED
 
 def load(name):
     try:
