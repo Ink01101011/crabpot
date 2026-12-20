@@ -27,6 +27,15 @@ def interpreter(argument):
     return argument or os.environ.get("CRABPOT_PYTHON") or sys.executable
 
 
+def run_python(python, args, *, seed, timeout, cwd=None):
+    """Run `python -P -B -s ARGS` with PYTHONHASHSEED=seed. NOT `-I`: `-I` implies `-E`, which ignores PYTHONHASHSEED (J105-CGR M2),
+    so two runs would differ by chance and look like two seeds. `-P -B -s` is what diff.py runs; the PYTHON* variables of the
+    caller are dropped, the seed is the only one set."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+    env.update(PYTHONHASHSEED=str(seed), PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run([python, "-P", "-B", "-s", *map(str, args)], capture_output=True, env=env, timeout=timeout, cwd=cwd)
+
+
 def python_version(python):
     done = subprocess.run([python, "-c", "import platform; print(platform.python_version())"],
                           capture_output=True, text=True)
@@ -62,10 +71,9 @@ def import_all(out_dir, package, modules, python, work):
     init = parent / package / "__init__.py"
     if not init.exists():
         init.write_text("", encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
-    env.update(PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
-    done = subprocess.run([python, "-I", "-c", IMPORT_PROBE, str(parent), package, json.dumps(modules)],
-                          capture_output=True, text=True, env=env, timeout=600)
+    raw = run_python(python, ["-c", IMPORT_PROBE, parent, package, json.dumps(modules)], seed=0, timeout=600)
+    done = subprocess.CompletedProcess(raw.args, raw.returncode, raw.stdout.decode("utf-8", "replace"),
+                                       raw.stderr.decode("utf-8", "replace"))
     version = python_version(python)
     try:
         report = json.loads(done.stdout.strip().splitlines()[-1])

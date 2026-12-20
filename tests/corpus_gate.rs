@@ -89,6 +89,23 @@ fn g6_allow_list_explains_each_line_not_each_hunk() {
     assert!(text(&out).contains("G6 selftest OK"), "{}", text(&out));
 }
 
+/// Red proof of J105-CGR M2: the Python the member rows start honours PYTHONHASHSEED (`-I` implies `-E` and ignored it, so
+/// "seeds 0 and 4242" were two random seeds). A script whose output depends on the seed answers once per seed, and differently.
+#[test]
+fn python_hash_seeds_take_effect_in_the_member_rows() {
+    let out = Command::new(python())
+        .arg("-I")
+        .arg(root().join("scripts/corpus/member_exworkflow.py"))
+        .arg("--selftest-seeds")
+        .arg("--python")
+        .arg(python())
+        .current_dir(root())
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("G7 seed selftest OK"), "{}", text(&out));
+}
+
 #[test]
 fn compiler_rows_hold_the_baseline() {
     let dir = scratch("green");

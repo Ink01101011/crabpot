@@ -235,9 +235,7 @@ def python_side(spec, crabpot, work, staged, python, node_text):
         raise Setup(f"--emit-runtime failed: {emit.stderr.strip()[:200]}")
     texts = []
     for seed in SEEDS:
-        env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONDONTWRITEBYTECODE="1")
-        ran = subprocess.run([python, "-I", str(MEMBERS / "exwf_methodologies.py"), str(parent)],
-                             capture_output=True, env=env, timeout=1800)
+        ran = lib.run_python(python, [MEMBERS / "exwf_methodologies.py", parent], seed=seed, timeout=1800)
         if ran.returncode != 0:
             return {"state": "fail", "reason": (ran.stderr.decode(errors="replace").strip().splitlines() or ["?"])[-1][:300]}
         texts.append(ran.stdout.decode("utf-8"))
@@ -252,10 +250,31 @@ def python_side(spec, crabpot, work, staged, python, node_text):
 # ------------------------------------------------------------------------------------------------ main
 
 
+SEED_PROBE = "import sys\nprint(sorted({'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'}, key=hash))\nprint(hash('seed-probe'))\n"
+
+
+def selftest_seeds(python):
+    """Red proof of J105-CGR M2: a script whose output depends on the hash seed gives one answer per seed, and the two seeds
+    differ (with `python -I` the seed was ignored: two runs of the SAME seed differed). -> a list of problems."""
+    problems, outputs = [], {}
+    for seed in SEEDS + SEEDS:
+        ran = lib.run_python(python, ["-c", SEED_PROBE], seed=seed, timeout=60)
+        text = ran.stdout.decode("utf-8")
+        if ran.returncode != 0:
+            return [f"the probe failed under PYTHONHASHSEED={seed}: {ran.stderr.decode(errors='replace')[-200:]}"]
+        if seed in outputs and outputs[seed] != text:
+            problems.append(f"PYTHONHASHSEED={seed} gave two different answers: the seed is not taking effect")
+        outputs.setdefault(seed, text)
+    if outputs[SEEDS[0]] == outputs[SEEDS[1]]:
+        problems.append(f"PYTHONHASHSEED={SEEDS[0]} and {SEEDS[1]} gave the same answer: the probe does not see the seed")
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--crabpot", required=True)
-    parser.add_argument("--work", required=True)
+    parser.add_argument("--crabpot")
+    parser.add_argument("--work")
+    parser.add_argument("--selftest-seeds", action="store_true", help="red proof that PYTHONHASHSEED takes effect; needs no compiler")
     parser.add_argument("--repo", action="append", metavar="NAME=CLONE")
     parser.add_argument("--from-github", action="store_true")
     parser.add_argument("--python")
@@ -263,6 +282,14 @@ def main(argv=None):
     parser.add_argument("--update-expected", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
+    if args.selftest_seeds:
+        problems = selftest_seeds(lib.interpreter(args.python))
+        for problem in problems:
+            print(f"SELFTEST FAIL {problem}")
+        print("G7 seed selftest", "FAIL" if problems else "OK")
+        return 1 if problems else 0
+    if not args.crabpot or not args.work:
+        parser.error("--crabpot and --work are required")
     crabpot, work = Path(args.crabpot).resolve(), Path(args.work).resolve()
     if args.b3_python is None:
         args.b3_python = shutil.which("python3.15")
