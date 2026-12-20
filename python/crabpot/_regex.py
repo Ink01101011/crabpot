@@ -206,7 +206,8 @@ def _js_regexp_program(source, flags, force_engine=False):
     ast = _js_regexp_parse(source, flags)
     text = None if force_engine else _js_regexp_fast_plan(source, flags, ast)
     fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
-    engine = _js_re_compile(ast, flags) if fast is None else None
+    wide = not source.isascii() and max(map(ord, source)) > 0xFF
+    engine = _js_re_compile(ast, flags, wide) if fast is None else None
     program = _JsRegExpProgram(source, flags, ast, fast, engine)
     if not force_engine:
         if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
@@ -2261,7 +2262,7 @@ def _js_regexp_fast_plan(source, flags, ast):
 # stack, so no subject character and no iteration costs a Python frame (DR16). `_js_re_compile`
 # turns the tree of `_js_regexp_parse` into a flat list of instruction tuples; `_js_re_run` runs it.
 #
-# Program: `prog[0]` is `(ncaps, nmem, risky, literal, lead, anchored, memo)`; the instructions start at index 1 and every pc is an index
+# Program: `prog[0]` is `(ncaps, nmem, from_end, literal, lead, anchored, memo)`; the instructions start at index 1 and every pc is an index
 # into `prog`. Memory `mem` is one list: `mem[0 : 2 * (ncaps + 1)]` are the captures (start, end;
 # -1 is undefined), then one slot per capture to hold its start while it is open, then the
 # registers of the general quantifiers. Every write to `mem` goes through the undo log `undo`
@@ -2605,7 +2606,7 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
 class _JsReCompiler:
     """The state of one `_js_re_compile`: the instructions so far and the memory slots handed out."""
 
-    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "end", "astral", "unbounded", "depth", "icase", "backref", "emit", "points", "counters")
+    __slots__ = ("code", "nmem", "capbase", "unicode", "multiline", "dotall", "back", "names", "open", "depth", "icase", "backref", "emit", "points", "counters")
 
     def __init__(self, ncaps, unicode, multiline, dotall, names, icase, emit):
         self.icase = icase
@@ -2616,9 +2617,6 @@ class _JsReCompiler:
         self.backref = False
         self.names = names
         self.open = []
-        self.end = False
-        self.astral = False
-        self.unbounded = False
         self.depth = 0
         self.code = [None]
         self.capbase = 2 * (ncaps + 1)
@@ -2656,12 +2654,6 @@ class _JsReCompiler:
         if isinstance(node, _JsReClass):
             if not node.ranges and not node.escapes:
                 return (5, None) if node.negated else (6, None)
-            if self.unicode and (
-                node.negated
-                or any(hi > 0xFFFF for _lo, hi in node.ranges)
-                or any(kind in ("D", "W", "S") for kind in node.escapes)
-            ):
-                self.astral = True
             fold = 0
             if self.icase and node.ranges:
                 fold = 2 if self.unicode else 1
@@ -2712,8 +2704,6 @@ class _JsReCompiler:
                 which = 1 if self.multiline else 0
             elif kind == "$":
                 which = 3 if self.multiline else 2
-                if not self.multiline:
-                    self.end = True
             elif kind == "b":
                 which = 6 if self.unicode and self.icase else 4
             else:
@@ -2797,8 +2787,6 @@ class _JsReCompiler:
         mx = -1 if q.max is None else q.max
         if mx == 0:
             return
-        if mx < 0 and self.depth == 0:
-            self.unbounded = True
         body = q.body
         found = None if self.back else self.atom(body)
         if found is not None:
@@ -2961,9 +2949,97 @@ def _js_re_scope(node):
     return True
 
 
-def _js_re_compile(ast, flags):
+def _js_re_v8_longest(node, unicode):
+    """V8's count (Node 26.13) of the longest match of `node` in code units, saturating at its kInfinity
+    (`_JS_RE_INFINITY`): exact, but a bracket class under `u` (not `[^]`) counts one unit even where it
+    can match an astral character (`.`, `[^]` and every class escape outside a class count two). A zero-width
+    quantified term counts 0, a back reference kInfinity."""
+    if isinstance(node, _JsReChar):
+        return 2 if node.cp > 0xFFFF else 1
+    if isinstance(node, _JsReDot):
+        return 2 if unicode else 1
+    if isinstance(node, _JsReEsc):
+        return 2 if unicode else 1
+    if isinstance(node, _JsReClass):
+        return 2 if unicode and node.negated and not node.ranges and not node.escapes else 1
+    if isinstance(node, (_JsReGroup, _JsReMods)):
+        return _js_re_v8_longest(node.body, unicode)
+    if isinstance(node, _JsReDisj):
+        return max(_js_re_v8_longest(alt, unicode) for alt in node.alts)
+    if isinstance(node, _JsReAlt):
+        total = 0
+        for term in node.terms:
+            total = min(total + _js_re_v8_longest(term, unicode), _JS_RE_INFINITY)
+        return total
+    if isinstance(node, _JsReQuant):
+        body = _js_re_v8_longest(node.body, unicode)
+        most = _JS_RE_INFINITY if node.max is None else node.max
+        if body == 0 or most == 0:
+            return 0
+        return _JS_RE_INFINITY if body > _JS_RE_INFINITY // most else body * most
+    if isinstance(node, _JsReBackref):
+        return _JS_RE_INFINITY
+    return 0
+
+
+def _js_re_v8_anchored(node, end, multiline, unicode):
+    """V8's IsAnchoredAtEnd (`end`) or IsAnchoredAtStart of `node`: a `$` (`^`) outside multiline mode;
+    a group whose body is; a disjunction whose every alternative is; an alternative whose last (first)
+    term that is anchored comes before any term that can match a character. A quantified zero-width
+    term is its body (dropped when its minimum is 0, as V8's parser does); a positive lookahead is
+    anchored at the start only; anything else is not."""
+    if isinstance(node, _JsReAssert):
+        return not multiline and node.kind == ("$" if end else "^")
+    if isinstance(node, _JsReGroup):
+        return _js_re_v8_anchored(node.body, end, multiline, unicode)
+    if isinstance(node, _JsReMods):
+        if "m" in node.add:
+            multiline = True
+        if "m" in node.remove:
+            multiline = False
+        return _js_re_v8_anchored(node.body, end, multiline, unicode)
+    if isinstance(node, _JsReLook):
+        if end or node.behind or node.negate:
+            return False
+        return _js_re_v8_anchored(node.body, end, multiline, unicode)
+    if isinstance(node, _JsReDisj):
+        return all(_js_re_v8_anchored(alt, end, multiline, unicode) for alt in node.alts)
+    if isinstance(node, _JsReAlt):
+        for term in reversed(node.terms) if end else node.terms:
+            if isinstance(term, _JsReQuant) and _js_re_v8_longest(term.body, unicode) == 0:
+                if term.min == 0:
+                    continue
+                term = term.body
+            if _js_re_v8_anchored(term, end, multiline, unicode):
+                return True
+            if _js_re_v8_longest(term, unicode) > 0:
+                return False
+        return False
+    return False
+
+
+def _js_re_v8_from_end(ast, flags, wide):
+    """J105-RXX (p1 of J105-RXR): V8 (Node 26.13) starts the search of a regexp anchored at the end and not
+    at the start (not sticky) no earlier than the subject's length less V8's count of its longest match
+    (`_js_re_v8_longest`), when that count is below 1024 and the pattern's source has no code unit above
+    U+00FF (`wide`): `/[^a]$/u.exec("\\u{1F600}")` is `null` there, `/[^\\u0100a]$/u` answers. Under `u`
+    the count can be short (a bracket class that matches an astral character), so the start changes the
+    answer: the count, or `None` where it does not. Without `u` the count is exact, so it is `None`."""
+    if not ast.unicode or "y" in flags or wide:
+        return None
+    multiline = "m" in flags
+    if not _js_re_v8_anchored(ast.body, True, multiline, True):
+        return None
+    if _js_re_v8_anchored(ast.body, False, multiline, True):
+        return None
+    longest = _js_re_v8_longest(ast.body, True)
+    return longest if longest < 1024 else None
+
+
+def _js_re_compile(ast, flags, wide=False):
     """DR5: the instructions of a parsed pattern under `flags` (as `_js_regexp_flags` answers them).
-    What the engine does not do yet is refused, loudly."""
+    What the engine does not do yet is refused, loudly. `wide`: the source has a code unit above U+00FF
+    (`_js_re_v8_from_end`)."""
     scope = _js_re_scope(ast.body)
     compiler = _JsReCompiler(
         ast.ncaps, ast.unicode, "m" in flags, "s" in flags, ast.names, "i" in flags,
@@ -2977,20 +3053,10 @@ def _js_re_compile(ast, flags):
     except RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
     compiler.code.append((0,))
-    # V8 (Node 26.13) starts the search of a `u` regexp that ends in `$` (no `m`, not sticky) and has
-    # a longest match at the subject's length less that length, counting a bracket class that can
-    # match an astral character as one unit, also under `g` and from any lastIndex:
-    # `/[^a]$/u.exec("\u{1F600}")` is `null` there, `/[^a]{1,2}$/gu.exec("\u{1F600}\u{1F600}")` is
-    # index 2. A pattern with an unbounded repeat has no such start (`/[^a]+$/u` answers), nor has a
-    # sticky one (it tries lastIndex only). The rule of V8's length analysis is not known more exactly
-    # than that, so any other such pattern refuses on a subject with a surrogate.
-    risky = (
-        ast.unicode
-        and compiler.end
-        and compiler.astral
-        and not compiler.unbounded
-        and "y" not in flags
-    )
+    # J105-RXX: where V8 starts the search (`_js_re_v8_from_end`): `(count, g)`, else False. Under `g` a
+    # start inside a surrogate pair then steps back to the pair's start, as from a lastIndex there.
+    longest = _js_re_v8_from_end(ast, flags, wide)
+    from_end = False if longest is None else (longest, "g" in flags)
     code = compiler.code
     # What the search may skip, each exact: , a character every match holds (none under ,
     # which matches its other cases); , the pc of a greedy unbounded single character repeat
@@ -3015,7 +3081,7 @@ def _js_re_compile(ast, flags):
         for point in compiler.points:
             code[point] = (20, counters, len(code[point]) - 1)
         memo = (tuple(compiler.points), counters)
-    code[0] = (ast.ncaps, compiler.nmem, risky, literal, lead, anchored, memo)
+    code[0] = (ast.ncaps, compiler.nmem, from_end, literal, lead, anchored, memo)
     return code
 
 
@@ -3063,24 +3129,26 @@ def _js_re_run(prog, units, start, sticky, unicode):
     """RegExpBuiltinExec's search over `units` from `start`: the flat captures
     `[start0, end0, start1, end1, ...]` (-1: undefined) of the first match, or `None`. `sticky`
     tries `start` only. The search steps one unit, or one code point under `unicode`."""
-    ncaps, nmem, risky, literal, lead, anchored, memo = prog[0]
+    ncaps, nmem, from_end, literal, lead, anchored, memo = prog[0]
     held = _js_re_data(units)
     data = held[1]
     flat = not (unicode and held[2])
-    if risky and not flat:
-        _js_re_refuse("a u RegExp with a class and $ on a subject with a surrogate")
     if literal >= 0 and units.find(chr(literal), start) < 0:
         return None
     template = [-1] * (2 * (ncaps + 1)) + [0] * (nmem - 2 * (ncaps + 1))
     undo = []
     n = len(data)
     at = start
+    back = True
+    if from_end and not flat and at < n - from_end[0]:
+        at = n - from_end[0]
+        back = from_end[1]
     # DR19.4: the states that failed, over every start position of this run
     # (`-1` holds the entries popped so far, the kept floors sit at keys below `-1`)
     recorded = None
     if memo is not None and memo[0] and _JS_RE_MEMO_MODE[0] != 0:
         recorded = {-1: 1 << 40 if _JS_RE_MEMO_MODE[0] == 2 else 0}
-    if unicode and 0 < at < n and 0xD800 <= data[at - 1] <= 0xDBFF and 0xDC00 <= data[at] <= 0xDFFF:
+    if back and unicode and 0 < at < n and 0xD800 <= data[at - 1] <= 0xDBFF and 0xDC00 <= data[at] <= 0xDFFF:
         # lastIndex inside a pair: V8 tries the pair's start first and then this position
         caps = _js_re_attempt(prog, data, n, at - 1, unicode, flat, template, undo, recorded)
         if caps is not None:
