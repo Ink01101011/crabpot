@@ -29,6 +29,19 @@ pub fn run(args: Vec<String>) -> ExitCode {
         println!("crabpot {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    // J105-DX3a: `crabpot dict verify` (docs/compiler/dictionary.md section 5.4).
+    if args.first().map(String::as_str) == Some("dict") {
+        return match args.get(1).map(String::as_str) {
+            Some("verify") => crate::dictverify::run(&args[2..]),
+            _ => {
+                eprintln!(
+                    "crabpot: dict: expected `verify`\n{}",
+                    crate::dictverify::USAGE
+                );
+                ExitCode::from(2)
+            }
+        };
+    }
     let mut inputs: Vec<String> = Vec::new();
     let mut output: Option<String> = None;
     let mut out_dir: Option<String> = None;

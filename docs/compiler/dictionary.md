@@ -2,7 +2,7 @@
 
 Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105-DX2 built the loader
 (`src/dictionary.rs`: sections 2, 3, the core layer of 4.1, 4.3 rules 1, 4 and 5) and moved the five tables
-into `dictionary/ecma/*.toml`; the rest is not implemented yet. Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
+into `dictionary/ecma/*.toml`; the rest is not implemented yet (J105-DX3a added `crabpot dict verify`, `src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5, for the rows that have a proof). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
 (`experimental/adlc`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
 `J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit

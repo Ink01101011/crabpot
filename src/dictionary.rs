@@ -148,21 +148,21 @@ pub enum Type {
 
 // The value classes the type names are sets of (spec 3, corrected in J105-DX2: implication is set
 // inclusion, overlap is a common value).
-const V_STR: u16 = 1;
-const V_INDEX: u16 = 1 << 1; // an int in 0..2^52
-const V_INT: u16 = 1 << 2; // any other int within +-2^53
-const V_FINITE_FLOAT: u16 = 1 << 3;
-const V_NONFINITE: u16 = 1 << 4; // NaN, +-Infinity (floats)
-const V_BOOL: u16 = 1 << 5;
-const V_BIGINT: u16 = 1 << 6;
-const V_ARRAY: u16 = 1 << 7;
-const V_MAP: u16 = 1 << 8;
-const V_OBJECT: u16 = 1 << 9;
-const V_MATCH: u16 = 1 << 10; // a match array (not `None`)
-const V_NULL: u16 = 1 << 11;
-const V_UNDEF: u16 = 1 << 12;
+pub const V_STR: u16 = 1;
+pub const V_INDEX: u16 = 1 << 1; // an int in 0..2^52
+pub const V_INT: u16 = 1 << 2; // any other int within +-2^53
+pub const V_FINITE_FLOAT: u16 = 1 << 3;
+pub const V_NONFINITE: u16 = 1 << 4; // NaN, +-Infinity (floats)
+pub const V_BOOL: u16 = 1 << 5;
+pub const V_BIGINT: u16 = 1 << 6;
+pub const V_ARRAY: u16 = 1 << 7;
+pub const V_MAP: u16 = 1 << 8;
+pub const V_OBJECT: u16 = 1 << 9;
+pub const V_MATCH: u16 = 1 << 10; // a match array (not `None`)
+pub const V_NULL: u16 = 1 << 11;
+pub const V_UNDEF: u16 = 1 << 12;
 // Bit 13: anything no type names (a function, a class instance, ...), only in `defined` and `any`.
-const V_ALL: u16 = (1 << 14) - 1;
+pub const V_ALL: u16 = (1 << 14) - 1;
 
 impl Type {
     fn values(self) -> u16 {
@@ -656,6 +656,16 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
 }
 
 impl Guard {
+    /// The value classes (`V_*`) the receiver may be: `V_ALL` when the guard says nothing (J105-DX3a, the proof generator).
+    pub fn receiver_values(&self) -> u16 {
+        self.receiver
+    }
+
+    /// The value classes (`V_*`) argument `i` may be: `V_ALL` when the guard says nothing.
+    pub fn arg_values(&self, i: usize) -> u16 {
+        self.args.get(&i).map_or(V_ALL, |a| a.0)
+    }
+
     /// Every site this guard holds at, `other` holds at too (spec 4.3 specificity, the inclusion half).
     fn implies(&self, other: &Guard) -> bool {
         if self.receiver & !other.receiver != 0 {
