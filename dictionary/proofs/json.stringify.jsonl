@@ -1,0 +1,17 @@
+{"id": "object", "args": [{"a": 1, "b": [1, 2]}]}
+{"id": "string", "args": ["s"]}
+{"id": "number", "args": [1]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "the answer is undefined, not a string"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "'null'"}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "'0'"}
+{"id": "undefined-element", "args": [[{"$": "undefined"}]], "note": "'[null]'"}
+{"id": "undefined-member", "args": [{"a": {"$": "undefined"}, "b": 1}], "note": "the member is dropped"}
+{"id": "line-separator", "args": [" "], "note": "not escaped"}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}], "note": "escaped as \\ud800 (well-formed JSON.stringify)"}
+{"id": "astral", "args": ["😄"]}
+{"id": "control", "args": ["\"\\\n\u0001"]}
+{"id": "big-number", "args": [1e+21]}
+{"id": "nested-empty", "args": [{"a": {"b": {}}}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "expect": "refused", "note": "Node: TypeError; the subset stops loudly"}
+{"id": "integer-keys", "program": "result = JSON.stringify(Object.fromEntries([['2', 'b'], ['1', 'a'], ['x', 0]]));", "note": "integer keys first, ascending"}
