@@ -164,3 +164,36 @@ fn t32_reserved_prefix_names_answer_as_node() {
     assert!(code.contains("def _jsv_js_helper(_jsv_js_arg"), "{code}");
     assert!(code.contains("def _jsv_js_fn0("), "{code}");
 }
+
+/// J105-MAX (J105-MAR B2, M1): a closure made before the declaration it reads ends, in a function
+/// that declares the name again (a block twin with its own local, a loop-body twin, a `for`
+/// head), may be called in that declaration's TDZ, where Node throws a ReferenceError. Refused, as
+/// for a block twin. At 589410f each compiled: t35, t36 and t39 silently read the loop twin's
+/// value, t31 raised a NameError its `catch` did not see.
+#[test]
+fn a_closure_made_before_its_declaration_beside_a_twin_is_refused() {
+    let cases = [
+        (
+            "t31",
+            "export function probe(): string {\n  const n = Number(\"1\");\n  const g = () => y;\n  let r = \"none\";\n  if (n) { let y = 2; try { r = String(g()); } catch (e) { r = \"TDZ\"; } y = 3; }\n  let y = 7;\n  return JSON.stringify([r, g()]);\n}\n",
+        ),
+        (
+            "t35",
+            "export function probe(): string {\n  const g = (): number => y;\n  const out: string[] = [];\n  for (const k of [1, 2]) { const y = k * 100; out.push(String(y)); try { out.push(String(g())); } catch (e) { out.push(\"TDZ\"); } }\n  const y = 5;\n  out.push(String(g()));\n  return JSON.stringify(out);\n}\n",
+        ),
+        (
+            "t36",
+            "export function probe(): string {\n  const g = (): number => y;\n  const out: number[] = [];\n  for (const k of [1, 2]) { const y = k * 100; out.push(g()); }\n  const y = 5;\n  out.push(g());\n  return JSON.stringify(out);\n}\n",
+        ),
+        (
+            "t39",
+            "export function probe(): string {\n  const g = (): number => y;\n  const out: number[] = [];\n  for (const y of [7, 8]) { out.push(y); out.push(g()); }\n  const y = 1;\n  return JSON.stringify(out);\n}\n",
+        ),
+    ];
+    for (name, src) in cases {
+        b3_support::refused(
+            &[(&format!("src/{name}.ts"), src)],
+            "closure over a block-scoped binding whose name is declared again in this function",
+        );
+    }
+}

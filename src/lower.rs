@@ -973,6 +973,9 @@ pub struct Lowerer<'s> {
     /// `const` at least once there. A write resolves to the innermost one whose block holds it:
     /// assigning a `const` throws in JS; its `let` twin in another block is assigned as usual.
     scope_const: Vec<HashMap<String, Vec<DeclSite>>>,
+    /// J105-MAX (J105-MAR B2): per scope in `scopes`, the declarations of each name declared more
+    /// than once there, in a block, a loop body or a `for` head alike (`check_block_capture`).
+    scope_sites: Vec<HashMap<String, Vec<DeclSite>>>,
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
@@ -1537,6 +1540,7 @@ impl<'s> Lowerer<'s> {
             rename_count: 0,
             collect_decl_end: 0,
             scope_const: Vec::new(),
+            scope_sites: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
             local_alias: HashMap::new(),
@@ -1714,6 +1718,13 @@ impl<'s> Lowerer<'s> {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
+        self.scope_sites.push(
+            sites
+                .iter()
+                .filter(|(_, sites)| sites.len() > 1)
+                .map(|(name, sites)| (name.clone(), sites.clone()))
+                .collect(),
+        );
         self.twin_candidates.push(HashMap::new());
         let renamed = self.rename_block_twins(&sites);
         self.scope_twins.push(renamed);
@@ -1865,7 +1876,28 @@ impl<'s> Lowerer<'s> {
                 .zip(&self.lambda_start)
                 .filter_map(|((opened, _), start)| start.filter(|_| at < *opened)),
         );
-        if starts.is_empty() || !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
+        if starts.is_empty() {
+            return;
+        }
+        // J105-MAX (J105-MAR B2, M1): a closure made before the declaration it reads ends may run
+        // in that declaration's TDZ (a ReferenceError in JS). When the name is declared again in
+        // the function (in a block, a loop body or a `for` head), Python would read the other
+        // declaration's value (a loop twin shares the local) or raise a NameError no JS `catch`
+        // sees (a block twin with its own local): refused, as for a block twin (b04).
+        if self
+            .scope_sites
+            .get(at)
+            .and_then(|s| s.get(name))
+            .and_then(|sites| DeclSite::resolve(sites, span.start))
+            .is_some_and(|site| starts.iter().any(|s| *s < site.decl_end))
+        {
+            self.refuse(
+                span,
+                "closure over a block-scoped binding whose name is declared again in this function",
+            );
+            return;
+        }
+        if !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
             return;
         }
         // J105-MA2: a block declaration with its own Python local (`rename_block_twins`) is read
@@ -1925,6 +1957,7 @@ impl<'s> Lowerer<'s> {
         self.scope_redecl.pop();
         self.scope_owner.pop();
         self.scope_const.pop();
+        self.scope_sites.pop();
     }
 
     /// J93-PF (#316 G5): a lambda's body is lowered next; `lambda_binds` closes it.
