@@ -13,15 +13,19 @@
  },
  "limits": {
   "runtime": 455000,
-  "shipped": 309000
+  "shipped": 309000,
+  "submodule_max": 150000,
+  "total": 650000
  },
  "sizes": {
-  "runtime": 453214,
-  "shipped": 307833
+  "runtime": 337296,
+  "shipped": 216885,
+  "submodule_max": 123533,
+  "total": 474120
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 2660,
+   "refusal_lines": 2657,
    "classes": {
     "C01": 199,
     "C02": 13,
@@ -31,19 +35,19 @@
     "C06": 292,
     "C06b": 6,
     "C07": 346,
-    "C08": 109,
-    "C09": 37,
+    "C08": 177,
+    "C09": 38,
     "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 116,
-    "C12c": 244,
-    "C13": 315
+    "C12c": 176,
+    "C13": 311
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 2660,
+   "refusal_lines": 2657,
    "classes": {
     "C01": 199,
     "C02": 13,
@@ -53,14 +57,14 @@
     "C06": 292,
     "C06b": 6,
     "C07": 346,
-    "C08": 109,
-    "C09": 37,
+    "C08": 177,
+    "C09": 38,
     "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 116,
-    "C12c": 244,
-    "C13": 315
+    "C12c": 176,
+    "C13": 311
    },
    "c14": 0
   }
@@ -119,8 +123,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 533,
-   "rename_refusal_lines": 533,
+   "as_is_refusal_lines": 530,
+   "rename_refusal_lines": 530,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -372,14 +376,15 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 69,
+  "outputs": 71,
   "imports": {
-   "modules": 69,
+   "modules": 71,
    "failed": 0
   },
   "identical": 7,
   "changed": 62,
   "unexplained": 0,
+  "order_unchecked_lines": 5,
   "identical_files": [
    "_ts2py_adapters.py",
    "charsets.py",
@@ -392,7 +397,7 @@
   "classes": {
    "b3-lowering": 58,
    "regex-engine": 53,
-   "runtime-emission": 62,
+   "runtime-emission": 64,
    "sidecar": 65,
    "typed-twin": 41
   },
@@ -407,9 +412,9 @@
    "C03": 1,
    "C06": 3,
    "C07": 12,
-   "C08": 5,
+   "C08": 8,
    "C10": 2,
-   "C12c": 5
+   "C12c": 2
   },
   "c14": 0,
   "imports": null
@@ -427,19 +432,19 @@
   },
   "meth": {
    "state": "refused",
-   "node_sha256": "fba27431f61457044e9eca084ef4cd310c7bec98879dc241e7dcbefe74db217c",
+   "node_sha256": "07fea17b96b981a791ce7f4164d7d2d7039f861ebc8e0593a6d1ad5f67f6a32f",
    "scenarios": {
     "scrum": 23,
     "kanban": 26,
     "waterfall": 23,
-    "investigation": 25,
+    "investigation": 26,
     "experimentation": 25
    },
    "steps": {
     "scrum": 165,
     "kanban": 257,
     "waterfall": 309,
-    "investigation": 175,
+    "investigation": 179,
     "experimentation": 274
    },
    "golden": "equal",
@@ -448,27 +453,11 @@
    "min_scenarios": 20
   }
  },
+ "dictionary": {
+  "rows": 92,
+  "failed": 0
+ },
  "known": {
-  "cargo_test_python_3_12_13": {
-   "owner": "job PY",
-   "count": 13,
-   "tests": [
-    "answers_as_node",
-    "fold_modifiers",
-    "fold_nonu",
-    "fold_u",
-    "full_range",
-    "fuzz_agrees_with_node",
-    "memo_never_changes_answers",
-    "not_yet_refuses",
-    "ops_as_node_engine",
-    "ops_as_node_planned",
-    "research_rows",
-    "tier_agreement_answers_as_node",
-    "unicode_version_guard"
-   ],
-   "note": "13 DR tests fail on Python 3.12.13 at base c99a814 and pass on 3.15.2 (J105-CG1 report); the gate Python stays 3.12.13 (RULINGS-P1 item 3). Not a gate row."
-  },
   "bantamkit_host_side": {
    "owner": "bantamkit job PB",
    "items": [
