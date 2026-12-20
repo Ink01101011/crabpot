@@ -35,8 +35,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed `pytho
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 120787 | `3d9f6dbf9ff9c3c21f3cfcbf0717324bcde4dde4ea375249182479ae48627fa3` |
-| `crabpot_runtime-0.1.0.tar.gz` | 122313 | `9ca0456a1d7c7f39596f79df14c4b97fa4bcca806d121847a03c4ff7ae63b684` |
+| `crabpot_runtime-0.1.0-py3-none-any.whl` | 120896 | `c03691facff454a0fb2b73e9716f1f37dec17e3134f95cfeac3caaa26fcd1e63` |
+| `crabpot_runtime-0.1.0.tar.gz` | 122416 | `a9139398f9c789bf90d1429da8e044308295b15051ab2cf098c5030c45c8ae4d` |
 
 ## Package mode
 
