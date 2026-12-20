@@ -255,3 +255,20 @@ fn a_guarded_method_row_dispatches_where_a_class_declares_the_name() {
         &["    return _js_dispatch(x, \"padStart\", _js_m_padStart, 5, \"*\")"],
     );
 }
+
+const FROB: &str = "interface F {\n  frobnicate(): string;\n}\nexport function used(s: F): string {\n  return s.frobnicate() + frobGlobal(1) + Math.frob(2);\n}\n";
+
+/// J105-GEX (J105-GER M2): an unguarded verified row with a `warn` warns at each site, though the
+/// lowering's own code writes it (at 6442ef1 no warning was printed).
+#[test]
+fn an_unguarded_row_with_a_warn_warns_at_each_site() {
+    let c = compile(FROB).unwrap();
+    assert_eq!(
+        c.warnings,
+        [
+            "app.ts:5:10: warning: frobnicate is written as String(receiver)",
+            "app.ts:5:27: warning: frobGlobal is written as String",
+            "app.ts:5:43: warning: Math.frob is written as String",
+        ]
+    );
+}

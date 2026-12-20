@@ -151,3 +151,41 @@ node    = "26.13.0"
 proof   = "proofs/t.padStart.lit5.jsonl"
 status  = "verified"
 why     = "test row: padStart with the literal 5"
+
+# J105-GEX (J105-GER M2): unguarded rows with a `warn`, of phrases no core row means: the lowering's
+# own code writes them (`Pick::Base`), and each site still warns.
+[[meaning]]
+id      = "t.frobGlobal"
+js      = "frobGlobal"
+py      = "_js_str"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.frobGlobal.jsonl"
+status  = "verified"
+warn    = "frobGlobal is written as String"
+why     = "test row: an unguarded global row with a warn"
+
+[[meaning]]
+id      = "t.math.frob"
+js      = "Math.frob"
+py      = "_js_str"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.math.frob.jsonl"
+status  = "verified"
+warn    = "Math.frob is written as String"
+why     = "test row: an unguarded static row with a warn"
+
+[[meaning]]
+id      = "t.frobnicate"
+js      = ".frobnicate"
+py      = "_js_str"
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/t.frobnicate.jsonl"
+status  = "verified"
+warn    = "frobnicate is written as String(receiver)"
+why     = "test row: an unguarded method row with a warn"

@@ -747,7 +747,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **`warn`**: `Compiled::warnings` holds `<path>:<line>:<col>: warning: <warn>` per translated site,
   from the round that settled, each site once (a typed body lowered twice, several fixed-point
   rounds); the CLI prints them on stderr and the exit status does not change. A compile that is
-  refused prints its refusals only.
+  refused prints its refusals only. J105-GEX (J105-GER M2): an unguarded verified row the lowering's
+  own code writes (`Pick::Base`) warns at its sites too.
 - **`dict verify`** (5.4a): a case is built at the row's position (`new G(...)`, the phrase read
   as a value, a statement whose answer is discarded); a literal-guarded argument is held at its
   literal (no generated cases for `literal` or `position`), the typed arguments still vary. A

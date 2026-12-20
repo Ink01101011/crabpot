@@ -223,7 +223,14 @@ impl Lowerer<'_> {
             }
             return match chosen {
                 None => Pick::None,
-                Some(row) if row.status == Status::Verified && !row.guarded => Pick::Base(row),
+                Some(row) if row.status == Status::Verified && !row.guarded => {
+                    // J105-GEX (GER M2): the lowering's own code writes the site, but the row
+                    // translated it: its `warn` is printed too (spec 2.1, every translated site).
+                    if let Some(warn) = &row.warn {
+                        self.rows.warnings.push((call.span, warn.clone()));
+                    }
+                    Pick::Base(row)
+                }
                 Some(row) if row.status == Status::Refuse => {
                     Pick::Done(self.refuse(call.span, row.why.clone()))
                 }
