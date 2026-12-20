@@ -3412,7 +3412,8 @@ def _js_frozen_write(obj, key):
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, list):
         exists = key == "length" or (
-            key.isdigit()
+            key.isascii()
+            and key.isdigit()
             and str(int(key)) == key
             and int(key) < len(obj)
             and not _js_is_hole(obj, int(key))
