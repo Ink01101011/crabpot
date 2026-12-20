@@ -1,0 +1,8 @@
+{"id": "less", "receiver": "a", "args": ["b"]}
+{"id": "greater", "receiver": "b", "args": ["a"]}
+{"id": "equal", "receiver": "a", "args": ["a"]}
+{"id": "empty-first", "receiver": "", "args": ["a"]}
+{"id": "empty-second", "receiver": "a", "args": [""]}
+{"id": "prefix", "receiver": "ab", "args": ["abc"]}
+{"id": "case", "receiver": "a", "args": ["B"], "note": "locale order, not code-unit order"}
+{"id": "digits", "receiver": "2", "args": ["10"], "note": "a string compare, not numeric"}

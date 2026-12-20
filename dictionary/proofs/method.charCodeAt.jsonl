@@ -1,0 +1,8 @@
+{"id": "ascii", "receiver": "abc", "args": [1]}
+{"id": "no-arg", "receiver": "abc", "args": []}
+{"id": "out-of-range", "receiver": "abc", "args": [5]}
+{"id": "negative", "receiver": "abc", "args": [-1]}
+{"id": "astral-first", "receiver": "😄", "args": [0]}
+{"id": "astral-second", "receiver": "😄", "args": [1]}
+{"id": "nan-index", "receiver": "abc", "args": [{"$": "NaN"}]}
+{"id": "fraction", "receiver": "abc", "args": [1.9]}

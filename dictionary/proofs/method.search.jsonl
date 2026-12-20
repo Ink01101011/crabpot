@@ -1,0 +1,7 @@
+{"id": "regex-hit", "program": "result = 'hello'.search(/l/);"}
+{"id": "regex-miss", "program": "result = 'hello'.search(/x/);"}
+{"id": "string-pattern", "program": "result = 'a.b'.search('.');", "note": "a string pattern is a RegExp source"}
+{"id": "empty-match", "program": "result = 'abc'.search(/x*/);"}
+{"id": "undefined-pattern", "program": "result = 'abc'.search(undefined);", "note": "undefined is the empty pattern"}
+{"id": "anchor", "program": "result = 'ab\\nc'.search(/^c/m);"}
+{"id": "sticky-ignored", "program": "result = 'abc'.search(/c/y);", "note": "search ignores sticky and lastIndex"}

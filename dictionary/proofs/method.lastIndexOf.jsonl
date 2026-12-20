@@ -1,0 +1,8 @@
+{"id": "hit", "receiver": "hello", "args": ["l"]}
+{"id": "from", "receiver": "hello", "args": ["l", 2]}
+{"id": "empty-needle-from", "receiver": "hello", "args": ["", 2]}
+{"id": "negative-from", "receiver": "hello", "args": ["h", -1], "note": "clamped to 0"}
+{"id": "nan-from", "receiver": "hello", "args": ["l", {"$": "NaN"}], "note": "NaN means +Infinity here"}
+{"id": "miss", "receiver": "hello", "args": ["x"]}
+{"id": "empty-both", "receiver": "", "args": [""]}
+{"id": "overlap", "receiver": "aaa", "args": ["aa"]}

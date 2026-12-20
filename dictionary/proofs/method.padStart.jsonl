@@ -1,0 +1,9 @@
+{"id": "zeros", "receiver": "5", "args": [3, "0"]}
+{"id": "shorter-target", "receiver": "abc", "args": [2]}
+{"id": "spaces", "receiver": "abc", "args": [6]}
+{"id": "multi-char-fill", "receiver": "abc", "args": [8, "12"]}
+{"id": "empty-fill", "receiver": "abc", "args": [6, ""], "note": "an empty fill pads nothing"}
+{"id": "undefined-fill", "receiver": "abc", "args": [5, {"$": "undefined"}]}
+{"id": "astral-receiver", "receiver": "😄", "args": [4, "x"], "note": "length counts code units"}
+{"id": "nan-length", "receiver": "abc", "args": [{"$": "NaN"}]}
+{"id": "fraction-length", "receiver": "a", "args": [3.9, "-"]}

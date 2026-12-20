@@ -11,7 +11,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.includes.jsonl"
 status  = "verified"
-why     = "_js_m_includes as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.includes: the argument goes through ToString (NaN is 'NaN'), matching is by code unit (a lone surrogate matches), an empty needle is found; proven on 8 hand cases and the generated hard values."
 
 [[meaning]]
 id      = "method.startsWith"
@@ -22,7 +22,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.startsWith.jsonl"
 status  = "verified"
-why     = "_js_m_startsWith as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.startsWith: the position is clamped to 0..length (NaN is 0), an empty needle always matches, a lone surrogate matches by code unit."
 
 [[meaning]]
 id      = "method.split"
@@ -33,7 +33,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.split.jsonl"
 status  = "verified"
-why     = "_js_m_split as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.split with a string separator: an empty separator splits by code unit (an astral character into two), empty parts are kept; an undefined separator is refused loudly (Node answers the whole string)."
 
 [[meaning]]
 id      = "method.slice"
@@ -44,7 +44,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.slice.jsonl"
 status  = "verified"
-why     = "_js_m_slice as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.slice: negative bounds count from the end, NaN is 0, fractions truncate, start after end gives the empty string, an astral character can be cut between its units."
 
 [[meaning]]
 id      = "method.codePointAt"
@@ -55,7 +55,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.codePointAt.jsonl"
 status  = "verified"
-why     = "_js_m_codePointAt as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.codePointAt: a surrogate pair answers its code point at the lead unit and the trail unit alone at the next, an out-of-range or negative index answers undefined, NaN is 0."
 
 [[meaning]]
 id      = "method.indexOf"
@@ -66,7 +66,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.indexOf.jsonl"
 status  = "verified"
-why     = "_js_m_indexOf as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.indexOf: the start is clamped to 0..length, an empty needle is found at the clamped start, a trail surrogate is found by code unit, NaN arguments are ToString'd or 0."
 
 [[meaning]]
 id      = "method.lastIndexOf"
@@ -77,7 +77,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.lastIndexOf.jsonl"
 status  = "verified"
-why     = "_js_m_lastIndexOf as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.lastIndexOf: a NaN position means the end, a negative one clamps to 0, an empty needle is found at the clamped position, overlapping matches answer the last start."
 
 [[meaning]]
 id      = "method.padStart"
@@ -88,7 +88,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.padStart.jsonl"
 status  = "verified"
-why     = "_js_m_padStart as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.padStart: lengths count code units, an empty fill pads nothing, an undefined fill is a space, a multi-character fill is cut at the target length (even between surrogate units)."
 
 [[meaning]]
 id      = "method.padEnd"
@@ -99,7 +99,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.padEnd.jsonl"
 status  = "verified"
-why     = "_js_m_padEnd as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.padEnd: lengths count code units, an empty fill pads nothing, an undefined fill is a space, a multi-character fill is cut at the target length (even between surrogate units)."
 
 [[meaning]]
 id      = "method.repeat"
@@ -110,7 +110,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.repeat.jsonl"
 status  = "verified"
-why     = "_js_m_repeat as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.repeat: the count is truncated, NaN is 0, a string count is converted, a negative or infinite count is a RangeError as in Node."
 
 [[meaning]]
 id      = "method.toLowerCase"
@@ -121,7 +121,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toLowerCase.jsonl"
 status  = "verified"
-why     = "_js_m_toLowerCase as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.toLowerCase: ASCII, sharp s, dotted capital I (two code points), final sigma, astral capitals and lone surrogates answer as Node does."
 
 [[meaning]]
 id      = "method.toUpperCase"
@@ -132,7 +132,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toUpperCase.jsonl"
 status  = "verified"
-why     = "_js_m_toUpperCase as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.toUpperCase on ASCII receivers answers as Node does; any non-ASCII receiver is refused loudly (the full case mapping is not modelled), proven by hand cases marked refused."
 
 [[meaning]]
 id      = "method.replace"
@@ -143,7 +143,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.replace.jsonl"
 status  = "verified"
-why     = "_js_m_replace as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.replace with a string pattern: only the first match is replaced, the $-patterns ($&, $$, $`, $') are expanded, $1 stays literal (a string pattern has no groups), a function or a regex replacer works."
 
 [[meaning]]
 id      = "method.endsWith"
@@ -154,7 +154,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.endsWith.jsonl"
 status  = "verified"
-why     = "_js_m_endsWith as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.endsWith: the end position is clamped to 0..length (undefined is the length), an empty needle always matches, a lone surrogate matches by code unit."
 
 [[meaning]]
 id      = "method.trim"
@@ -165,7 +165,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.trim.jsonl"
 status  = "verified"
-why     = "_js_m_trim as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.trim removes exactly JS whitespace and line terminators (U+FEFF, U+00A0 and U+3000 are; U+200B and U+180E are not)."
 
 [[meaning]]
 id      = "method.match"
@@ -176,7 +176,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.match.jsonl"
 status  = "verified"
-why     = "_js_m_match as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.match with a regex: a first-match array with groups, null on a miss, every match for a g flag; a string pattern is refused loudly (Node makes a RegExp of it)."
 
 [[meaning]]
 id      = "method.charCodeAt"
@@ -187,7 +187,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.charCodeAt.jsonl"
 status  = "verified"
-why     = "_js_m_charCodeAt as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.charCodeAt: the code unit at the index, NaN for an index out of range or negative, NaN index is 0, fractions truncate, an astral character gives its two units."
 
 [[meaning]]
 id      = "method.normalize"
@@ -198,7 +198,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.normalize.jsonl"
 status  = "verified"
-why     = "_js_m_normalize as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.normalize with the default or 'NFC' form (including Hangul and the singleton set); any other form is refused loudly, proven by hand cases marked refused."
 
 [[meaning]]
 id      = "method.matchAll"
@@ -209,7 +209,7 @@ returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.matchAll.jsonl"
 status  = "verified"
-why     = "_js_m_matchAll as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.matchAll with a g regex: every match in order with its index and groups, empty matches advance one unit, a regex without g throws a TypeError as in Node."
 
 [[meaning]]
 id      = "method.replaceAll"
@@ -220,7 +220,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.replaceAll.jsonl"
 status  = "verified"
-why     = "_js_m_replaceAll as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.replaceAll with a string pattern: every non-overlapping match, an empty pattern between every unit and at both ends, $-patterns expanded, a function replacer and a global regex work."
 
 [[meaning]]
 id      = "method.at"
@@ -231,7 +231,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.at.jsonl"
 status  = "verified"
-why     = "_js_m_at as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.at: negative indexes count from the end, an out-of-range index answers undefined, NaN is 0, fractions truncate, an astral character gives one code unit."
 
 [[meaning]]
 id      = "method.localeCompare"
@@ -242,7 +242,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.localeCompare.jsonl"
 status  = "verified"
-why     = "_js_m_localeCompare as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.localeCompare for the cases the subset models (equal strings, prefix order, empty strings); proven against Node's ICU answers on 8 hand cases and the generated hard values."
 
 [[meaning]]
 id      = "method.search"
@@ -253,7 +253,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/method.search.jsonl"
 status  = "verified"
-why     = "_js_m_search as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.prototype.search with a regex: the index of the first match or -1, an empty match is 0, sticky and lastIndex are ignored; a string pattern is a RegExp source as in Node."
 
 [[meaning]]
 id      = "string.fromCodePoint"
@@ -264,7 +264,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/string.fromCodePoint.jsonl"
 status  = "verified"
-why     = "_js_from_code_point as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.fromCodePoint: astral code points become surrogate pairs, a lone surrogate is allowed, a string argument is converted, a negative, fractional, NaN or too-large code point is a RangeError as in Node."
 
 [[meaning]]
 id      = "string.fromCharCode"
@@ -275,7 +275,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/string.fromCharCode.jsonl"
 status  = "verified"
-why     = "_js_from_char_code as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "String.fromCharCode: each argument is ToUint16'd (wrapping modulo 2^16, fractions truncated, NaN is 0), surrogate halves join into a pair, no arguments give the empty string."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

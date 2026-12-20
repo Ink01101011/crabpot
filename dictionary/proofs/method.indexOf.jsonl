@@ -1,0 +1,9 @@
+{"id": "hit", "receiver": "hello", "args": ["l"]}
+{"id": "from", "receiver": "hello", "args": ["l", 3]}
+{"id": "empty-needle", "receiver": "hello", "args": [""]}
+{"id": "empty-needle-past-end", "receiver": "hello", "args": ["", 99], "note": "clamped to the length"}
+{"id": "miss", "receiver": "hello", "args": ["x"]}
+{"id": "negative-from", "receiver": "hello", "args": ["l", -5]}
+{"id": "trail-surrogate", "receiver": "😄", "args": [{"$": "units", "v": [56836]}]}
+{"id": "nan-needle", "receiver": "xNaNx", "args": [{"$": "NaN"}]}
+{"id": "nan-from", "receiver": "hello", "args": ["l", {"$": "NaN"}]}

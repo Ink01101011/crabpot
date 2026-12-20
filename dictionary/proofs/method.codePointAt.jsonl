@@ -1,0 +1,9 @@
+{"id": "ascii", "receiver": "abc", "args": [0]}
+{"id": "astral-first", "receiver": "😄", "args": [0]}
+{"id": "astral-second", "receiver": "😄", "args": [1], "note": "the trail unit alone"}
+{"id": "out-of-range", "receiver": "abc", "args": [5]}
+{"id": "no-arg", "receiver": "abc", "args": []}
+{"id": "negative", "receiver": "abc", "args": [-1]}
+{"id": "lone-lead", "receiver": {"$": "units", "v": [55296]}, "args": [0]}
+{"id": "nan-index", "receiver": "abc", "args": [{"$": "NaN"}]}
+{"id": "fraction", "receiver": "abc", "args": [1.9]}
