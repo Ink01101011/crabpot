@@ -1,0 +1,227 @@
+//! The corpus differential harness (`scripts/corpus/diff.py`, `docs/corpus/README.md` "The differential harness").
+//!
+//! - The self-test package (`tests/corpus/selftest`, written for this purpose, compiles with this compiler) has 26 cases
+//!   that all `match` between Node and the compiled Python, under both Python hash seeds.
+//! - Red proof: in a scratch copy only, one deliberately wrong expected value makes the harness report `mismatch`
+//!   and exit non-zero. A harness that cannot fail would prove nothing about the packages it will gate.
+//!
+//! Runs `node` (the pinned Node) and `CRABPOT_PYTHON` (default `python3`, 3.11 or later), like the other
+//! compile-and-run tests.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn python() -> String {
+    std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "crabpot-corpus-harness-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// `diff.py --only selftest` with the given extra arguments; the work directory is `work` (must not exist).
+fn diff(work: &Path, extra: &[&str]) -> Output {
+    Command::new(python())
+        .arg("-I")
+        .arg(root().join("scripts/corpus/diff.py"))
+        .args(["--crabpot", env!("CARGO_BIN_EXE_crabpot")])
+        .arg("--work")
+        .arg(work)
+        .args(["--python", &python(), "--only", "selftest"])
+        .args(extra)
+        .current_dir(root())
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter")
+}
+
+#[test]
+fn selftest_matches_node_under_both_seeds() {
+    let dir = scratch("green");
+    let out = diff(&dir.join("work"), &[]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "diff.py failed:\n{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.contains("26 case runs: match 26"),
+        "unexpected summary:\n{stdout}"
+    );
+    assert!(stdout.trim_end().ends_with("OK"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_wrong_expected_value_is_a_mismatch_and_a_failure() {
+    let dir = scratch("red");
+    let cases = dir.join("cases");
+    let expected = dir.join("expected");
+    std::fs::create_dir_all(&cases).unwrap();
+    std::fs::create_dir_all(&expected).unwrap();
+    std::fs::copy(
+        root().join("tests/corpus/cases/selftest.jsonl"),
+        cases.join("selftest.jsonl"),
+    )
+    .unwrap();
+    let golden =
+        std::fs::read_to_string(root().join("tests/corpus/expected/selftest.jsonl")).unwrap();
+    let right = r#"{"id": "sum-basic", "tz": "UTC", "node": "6"}"#;
+    assert!(
+        golden.contains(right),
+        "the self-test's golden answer for sum-basic moved"
+    );
+    std::fs::write(
+        expected.join("selftest.jsonl"),
+        golden.replace(right, r#"{"id": "sum-basic", "tz": "UTC", "node": "7"}"#),
+    )
+    .unwrap();
+    let out = diff(
+        &dir.join("work"),
+        &[
+            "--cases-dir",
+            cases.to_str().unwrap(),
+            "--expected-dir",
+            expected.to_str().unwrap(),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "a wrong expected value must fail the run:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("mismatch") && stdout.contains("selftest:sum-basic"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("26 case runs: match 25, mismatch 1"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Red proof of J105-CGR M3 and minor 2: the canonical text tells a Python `float` from an `int` (JS has one number type, a
+/// Python caller sees both), prints a big `int` exactly, and keeps an `undefined`-valued key. Each of these used to print the
+/// same text as Node's, so a leak went unseen.
+#[test]
+fn canonical_text_tells_int_from_float_and_keeps_undefined_keys() {
+    let dir = scratch("canon");
+    let pkg = dir.join("parent").join("t");
+    std::fs::create_dir_all(&pkg).unwrap();
+    let emit = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(pkg.join("_crabpot_runtime.py"))
+        .output()
+        .unwrap();
+    assert!(emit.status.success());
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        pkg.join("m.py"),
+        "from ._crabpot_runtime import _JS_UNDEFINED\n\
+         def one(): return 1.0\n\
+         def int_one(): return 1\n\
+         def big(): return 2**53 + 1\n\
+         def zero(): return 0.0\n\
+         def extra(): return {'a': _JS_UNDEFINED}\n\
+         def same(): return {'a': _JS_UNDEFINED}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("m.mjs"),
+        "export const one = () => 1;\nexport const int_one = () => 1;\nexport const big = () => 2 ** 53 + 1;\n\
+         export const zero = () => 0;\nexport const extra = () => ({});\nexport const same = () => ({ a: undefined });\n",
+    )
+    .unwrap();
+    let keys = ["one", "int_one", "big", "zero", "extra", "same"];
+    let py_cases: Vec<String> = keys
+        .iter()
+        .map(|k| format!("{{\"key\":\"{k}\",\"module\":\"m\",\"call\":\"{k}\"}}"))
+        .collect();
+    let js_cases: Vec<String> = keys
+        .iter()
+        .map(|k| {
+            format!(
+                "{{\"key\":\"{k}\",\"file\":\"{}\",\"call\":\"{k}\"}}",
+                dir.join("m.mjs").display()
+            )
+        })
+        .collect();
+    std::fs::write(
+        dir.join("py.json"),
+        format!(
+            "{{\"parent\":\"{}\",\"package\":\"t\",\"cases\":[{}]}}",
+            dir.join("parent").display(),
+            py_cases.join(",")
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("js.json"),
+        format!("{{\"cases\":[{}]}}", js_cases.join(",")),
+    )
+    .unwrap();
+    let py = Command::new(python())
+        .args(["-P", "-B", "-s"])
+        .arg(root().join("scripts/corpus/py_driver.py"))
+        .arg(dir.join("py.json"))
+        .output()
+        .unwrap();
+    assert!(
+        py.status.success(),
+        "{}",
+        String::from_utf8_lossy(&py.stderr)
+    );
+    let js = Command::new("node")
+        .arg(root().join("scripts/corpus/node_driver.mjs"))
+        .arg(dir.join("js.json"))
+        .output()
+        .expect("node must be on PATH");
+    assert!(
+        js.status.success(),
+        "{}",
+        String::from_utf8_lossy(&js.stderr)
+    );
+    let lines = |o: &Output| -> std::collections::BTreeMap<String, String> {
+        String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|l| {
+                let (k, v) = l.split_once('\t').unwrap();
+                (k.to_string(), v.to_string())
+            })
+            .collect()
+    };
+    let (p, n) = (lines(&py), lines(&js));
+    assert_eq!(n["one"], "1");
+    assert_eq!(
+        p["one"], "float:1.0",
+        "Python 1.0 must not read as Node's 1"
+    );
+    assert_eq!(p["int_one"], n["int_one"], "an int is Node's integer");
+    assert_eq!(n["big"], "9007199254740992");
+    assert_eq!(
+        p["big"], "9007199254740993",
+        "a big int prints exactly, never through float"
+    );
+    assert_eq!(p["zero"], "float:0.0");
+    assert_ne!(
+        p["extra"], n["extra"],
+        "an extra undefined key is a mismatch"
+    );
+    assert_eq!(
+        p["same"], n["same"],
+        "{{a: undefined}} is kept on both sides"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1,0 +1,156 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "uuid"
+slug = "uuid"
+order = 3
+package_root = "src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 34587
+
+[[source]]
+dir = "."
+package = "uuid"
+version = "14.0.3"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE.md"]
+repository = "https://github.com/uuidjs/uuid.git"
+commit = "4337511b5539394296d45d1ce3e07daa51ce968a"
+dependencies = []
+
+[[file]]
+path = "src/index.ts"
+compile_as = "index.ts"
+bytes = 669
+sha256 = "1de82ba3718b2b3bc5333c5bc35da5cfc46d1b654edc012de46bbce48126fcce"
+
+[[file]]
+path = "src/max.ts"
+compile_as = "max.ts"
+bytes = 55
+sha256 = "8f81a7b2a5f8704ea1b4e8f83d36659856fdf3d122b2bd16fe1b5c47c97b6ffa"
+
+[[file]]
+path = "src/md5-browser.ts"
+compile_as = "md5-browser.ts"
+bytes = 7389
+sha256 = "2a63ca1ffa2b514834e2096d6089bde03209903a5ef5395fd8fadd95ceea707d"
+
+[[file]]
+path = "src/md5.ts"
+compile_as = "md5.ts"
+bytes = 300
+sha256 = "957eb8ada6950e0c00b2c93eedea6e5d37094312b9f964d61ac50edd95196d7d"
+
+[[file]]
+path = "src/nil.ts"
+compile_as = "nil.ts"
+bytes = 55
+sha256 = "a6f8ac293df0b75af2946e5190d8f00336b826bb1340b96d669a09beb8885ff8"
+
+[[file]]
+path = "src/parse.ts"
+compile_as = "parse.ts"
+bytes = 1049
+sha256 = "32db357d7fa2feba68f82cc30ce4739a757b22abc8b2bb700d470cfb806f8ec6"
+
+[[file]]
+path = "src/regex.ts"
+compile_as = "regex.ts"
+bytes = 171
+sha256 = "774bc4bc767a58458dfdd252430d96b71b3d380ac241b50df6cb757aaa1b4783"
+
+[[file]]
+path = "src/rng.ts"
+compile_as = "rng.ts"
+bytes = 282
+sha256 = "78eb456e79f62f9d705dc6ca676462ed8a5677025597e894367e5655af7abaa3"
+
+[[file]]
+path = "src/sha1-browser.ts"
+compile_as = "sha1-browser.ts"
+bytes = 2437
+sha256 = "75c0bd693ed28d7ec01c4fe22e8d2d11a9c699bd30fb0d580cd5260d48622640"
+
+[[file]]
+path = "src/sha1.ts"
+compile_as = "sha1.ts"
+bytes = 303
+sha256 = "33a911a5068ec0de7606cca96640aa744d01a5c26cffaceca0104284e4943311"
+
+[[file]]
+path = "src/stringify.ts"
+compile_as = "stringify.ts"
+bytes = 1766
+sha256 = "46558e9638ec00e90e4ce214f2265fb48c3039ecf31a63f9e14dcbcd1eddd785"
+
+[[file]]
+path = "src/types.ts"
+compile_as = "types.ts"
+bytes = 664
+sha256 = "db35c3f9b950bad8019655ba3512d9748504e2704a2a4f8a1fc8b94e3f572911"
+
+[[file]]
+path = "src/v1.ts"
+compile_as = "v1.ts"
+bytes = 6649
+sha256 = "bbda9bea5e5c58ee75a40d97ff2cbc249c552a819da332abf87eb398594a851d"
+
+[[file]]
+path = "src/v1ToV6.ts"
+compile_as = "v1ToV6.ts"
+bytes = 1463
+sha256 = "1f7785761a5cbd31123c906c2ddf3259d2782b56ea719d8a8da435d8a852dcfa"
+
+[[file]]
+path = "src/v3.ts"
+compile_as = "v3.ts"
+bytes = 682
+sha256 = "313a24ec7456bb6de47f3b7faf38722854a537c2ecfa7ae563406c1b530e2a0d"
+
+[[file]]
+path = "src/v35.ts"
+compile_as = "v35.ts"
+bytes = 1693
+sha256 = "3cef96c871f31b47a8153b3f8830ad3d73bc944001beb3c891b3c0249778ff76"
+
+[[file]]
+path = "src/v4.ts"
+compile_as = "v4.ts"
+bytes = 1682
+sha256 = "ff47c731948ac0c1ce44d79968a141ab228b19112baf4fbd493d26878232589d"
+
+[[file]]
+path = "src/v5.ts"
+compile_as = "v5.ts"
+bytes = 685
+sha256 = "71fa0abc92d0c86a3401cf6140b99b1ec44ca40348650b2848d8630b8e86d3b8"
+
+[[file]]
+path = "src/v6.ts"
+compile_as = "v6.ts"
+bytes = 1288
+sha256 = "53a9653fbf6e47f714578772391e643e43277e4eceaf5af52385cf8466ff3d07"
+
+[[file]]
+path = "src/v6ToV1.ts"
+compile_as = "v6ToV1.ts"
+bytes = 1372
+sha256 = "9759c170a33e6a5ef2d29ed48f158dcab14895a30a06e8c05e549d7ec62e5499"
+
+[[file]]
+path = "src/v7.ts"
+compile_as = "v7.ts"
+bytes = 3573
+sha256 = "fd4c944d304fa2d3d741574b6dc935d823fc31e0884f2fbdc65d8ee2b0c4138b"
+
+[[file]]
+path = "src/validate.ts"
+compile_as = "validate.ts"
+bytes = 151
+sha256 = "b9c1591ebb6763e42c00d994619823c0719faa94a58dd0170919269f8d00d11d"
+
+[[file]]
+path = "src/version.ts"
+compile_as = "version.ts"
+bytes = 209
+sha256 = "cd5edc183637fcaaeb16075d6aab0ab4749943138a072154163bf9c52fd4465a"

@@ -1,0 +1,3 @@
+$ (cd work/mitt) pkg/index.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:46:1: unsupported export default of anything but a class, function or const this module declares: export default function mitt<Events extends Record<EventType, unknown>>( ...

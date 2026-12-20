@@ -1,0 +1,24 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "mitt"
+slug = "mitt"
+order = 13
+package_root = "src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 3723
+
+[[source]]
+dir = "."
+package = "mitt"
+version = "3.0.1"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/developit/mitt.git"
+commit = "6b41670516ed8e8b738612f60491995470aa63b3"
+dependencies = []
+
+[[file]]
+path = "src/index.ts"
+compile_as = "index.ts"
+bytes = 3723
+sha256 = "1536a2dd71d64785d811076beee6d970583ca555dd34ce839face641a200054b"

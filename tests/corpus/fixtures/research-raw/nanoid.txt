@@ -1,0 +1,21 @@
+$ (cd work/nanoid) pkg/index.ts pkg/non-secure/index.ts pkg/url-alphabet/index.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:1:10: unsupported import of urlAlphabet from ./url-alphabet/index.js, which that module does not export: urlAlphabet
+pkg/index.ts:3:10: unsupported export of a name this module does not bind: urlAlphabet
+pkg/index.ts:11:5: unsupported builtin call crypto.getRandomValues: crypto.getRandomValues(buffer.subarray(i, i + GET_RANDOM_LIMIT))
+pkg/index.ts:17:3: unsupported compound assignment operator: bytes |= 0
+pkg/index.ts:21:16: unsupported builtin call Buffer.allocUnsafe: Buffer.allocUnsafe(bytes)
+pkg/index.ts:50:18: unsupported compound assignment operator: size |= 0
+pkg/index.ts:51:16: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: i--
+pkg/index.ts:69:16: unsupported builtin call Math.ceil: Math.ceil((1.6 * 256 * size) / safeByteCutoff)
+pkg/index.ts:74:14: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: i--
+pkg/index.ts:110:19: unsupported builtin call Uint8Array.from: Uint8Array.from(alphabet, str => { ...
+pkg/index.ts:116:26: unsupported builtin call Math.clz32: Math.clz32((alphabetLen - 1) | 1)
+pkg/index.ts:133:5: unsupported compound assignment operator: size |= 0
+pkg/index.ts:139:20: unsupported builtin call Buffer.allocUnsafe: Buffer.allocUnsafe(target)
+pkg/index.ts:151:27: unsupported builtin call Buffer.allocUnsafe: Buffer.allocUnsafe( ...
+pkg/index.ts:170:12: unsupported builtin method .substring: pool.substring(poolOffset - size, poolOffset)
+pkg/index.ts:174:38: unsupported global urlAlphabet: urlAlphabet
+pkg/non-secure/index.ts:3:10: unsupported import of urlAlphabet from ../url-alphabet/index.js, which that module does not export: urlAlphabet
+pkg/non-secure/index.ts:5:12: unsupported module-level let bound to a function: customAlphabet = (alphabet, defaultSize = 21) => { ...
+pkg/non-secure/index.ts:19:12: unsupported module-level let bound to a function: nanoid = (size = 21) => { ...

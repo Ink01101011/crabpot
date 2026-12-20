@@ -1,0 +1,28 @@
+$ (cd work/dequal) pkg/index.ts pkg/lite.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:1:1: unsupported module-level let/var: var has = Object.prototype.hasOwnProperty;
+pkg/index.ts:4:7: unsupported for-of over an existing binding: key
+pkg/index.ts:10:2: unsupported var declaration: var ctor, len, tmp;
+pkg/index.ts:14:16: unsupported global Date: Date
+pkg/index.ts:15:16: unsupported global RegExp: RegExp
+pkg/index.ts:17:16: unsupported global Array: Array
+pkg/index.ts:19:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: len--
+pkg/index.ts:24:16: unsupported global Set: Set
+pkg/index.ts:28:9: unsupported for-of over an existing binding: len
+pkg/index.ts:39:16: unsupported global Map: Map
+pkg/index.ts:43:9: unsupported for-of over an existing binding: len
+pkg/index.ts:56:16: unsupported global ArrayBuffer: ArrayBuffer
+pkg/index.ts:57:10: unsupported new Uint8Array: new Uint8Array(foo)
+pkg/index.ts:58:10: unsupported new Uint8Array: new Uint8Array(bar)
+pkg/index.ts:59:23: unsupported global DataView: DataView
+pkg/index.ts:61:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: len--
+pkg/index.ts:66:7: unsupported builtin call ArrayBuffer.isView: ArrayBuffer.isView(foo)
+pkg/index.ts:68:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: len--
+pkg/index.ts:75:4: unsupported for-in: for (ctor in foo) { ...
+pkg/lite.ts:1:1: unsupported module-level let/var: var has = Object.prototype.hasOwnProperty;
+pkg/lite.ts:4:2: unsupported var declaration: var ctor, len;
+pkg/lite.ts:8:16: unsupported global Date: Date
+pkg/lite.ts:9:16: unsupported global RegExp: RegExp
+pkg/lite.ts:11:16: unsupported global Array: Array
+pkg/lite.ts:13:12: unsupported update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension: len--
+pkg/lite.ts:20:4: unsupported for-in: for (ctor in foo) { ...

@@ -1,0 +1,30 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "kleur"
+slug = "kleur"
+order = 10
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 4388
+
+[[source]]
+dir = "."
+package = "kleur"
+version = "4.1.5"
+license = "MIT"
+package_json = "package.json"
+license_files = ["license"]
+repository = "https://github.com/lukeed/kleur.git"
+commit = "fa3454483899ddab550d08c18c028e6db1aab0e5"
+dependencies = []
+
+[[file]]
+path = "colors.mjs"
+compile_as = "colors.mjs"
+bytes = 1645
+sha256 = "7fdf74216f4a5cb135e7c570a5e7ed9bc131204644b3663c83fb4ae0e3e21e45"
+
+[[file]]
+path = "index.mjs"
+compile_as = "index.mjs"
+bytes = 2743
+sha256 = "beedc85f8ff8475d7aa0b39a8e36d98811297a2d15a0ca58d05be12ec1f657a4"

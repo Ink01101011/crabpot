@@ -1,10 +1,27 @@
 name: CI
 on:
   workflow_dispatch:
+  # Q2 (RULINGS-P1 item 1): a path-filtered pull_request trigger, for the corpus job only. The other jobs stay manual
+  # (`if: github.event_name != 'pull_request'`), so a PR that touches these paths costs one job, not the whole matrix.
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'python/**'
+      - 'dictionary/**'
+      - 'tests/corpus/**'
+      - 'scripts/corpus/**'
+      - 'scripts/adlc-b3-closure.py'
+      - 'scripts/dr-r16/**'
+      - 'tests/fixtures/b3_closure/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'docs/corpus/README.md'
+      - '.github/workflows/ci.yml'
 permissions:
   contents: read
 jobs:
   bootstrap:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +32,7 @@ jobs:
           test -s LICENSE
           python3 -c 'import xml.etree.ElementTree as E; E.parse("assets/logo.svg")'
   rust:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -42,3 +60,47 @@ jobs:
         run: |
           cargo +1.100.1 build --locked --bin crabpot
           target/debug/crabpot --version
+  corpus:
+    # The corpus gate (J105-CG3): the per-PR rows G1-G7b against tests/corpus/baseline.json; docs/corpus/README.md.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+      # 3.12.13 is the gate Python (RULINGS-P1 item 3). scripts/adlc-b3-closure.py insists on 3.15.x, so both are installed.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.15
+            3.12.13
+      - name: Install Rust components
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Pinned members' history (B3 and DR-R16 read git history; the members themselves are staged from GitHub)
+        uses: actions/checkout@v4
+        with:
+          repository: Ink01101011/ex-workflow
+          path: corpus-repos/ex-workflow
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: Ink01101011/ex-flow
+          path: corpus-repos/ex-flow
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: Ink01101011/exsorted
+          path: corpus-repos/exsorted
+          fetch-depth: 0
+      - name: Build
+        run: cargo +1.100.1 build --locked --release --bin crabpot
+      - name: Corpus gate
+        env:
+          CRABPOT_CORPUS_REPOS: ex-workflow=corpus-repos/ex-workflow,ex-flow=corpus-repos/ex-flow,exsorted=corpus-repos/exsorted
+        run: |
+          export CRABPOT_PYTHON="$(command -v python3.12)"
+          export CRABPOT_B3_PYTHON="$(command -v python3.15)"
+          "$CRABPOT_PYTHON" --version && "$CRABPOT_B3_PYTHON" --version
+          "$CRABPOT_PYTHON" -I scripts/corpus/gate.py --crabpot target/release/crabpot --work "$RUNNER_TEMP/corpus" \
+            --from-github --members require

@@ -1,0 +1,40 @@
+$ (cd work/date-fns-10-fns) pkg/_lib/addLeadingZeros/index.ts pkg/_lib/defaultOptions/index.ts pkg/_lib/getTimezoneOffsetInMilliseconds/index.ts pkg/_lib/normalizeDates/index.ts pkg/addDays/index.ts pkg/addMonths/index.ts pkg/compareAsc/index.ts pkg/constants/index.ts pkg/constructFrom/index.ts pkg/differenceInCalendarDays/index.ts pkg/formatISO/index.ts pkg/fp/types.ts pkg/isDate/index.ts pkg/isLeapYear/index.ts pkg/isValid/index.ts pkg/locale/types.ts pkg/max/index.ts pkg/parseISO/index.ts pkg/startOfDay/index.ts pkg/startOfWeek/index.ts pkg/toDate/index.ts pkg/types.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/_lib/getTimezoneOffsetInMilliseconds/index.ts:19:19: unsupported new Date: new Date( ...
+pkg/_lib/getTimezoneOffsetInMilliseconds/index.ts:31:10: unsupported operator +: +date
+pkg/_lib/getTimezoneOffsetInMilliseconds/index.ts:31:18: unsupported operator +: +utcDate
+pkg/_lib/normalizeDates/index.ts:23:21: unsupported builtin method .bind: constructFrom.bind( ...
+pkg/_lib/normalizeDates/index.ts:27:20: unsupported callback that is not an inline arrow function: normalize
+pkg/addDays/index.ts:62:7: unsupported global isNaN: isNaN
+pkg/addMonths/index.ts:64:7: unsupported global isNaN: isNaN
+pkg/compareAsc/index.ts:54:16: unsupported operator +: +toDate(dateLeft)
+pkg/compareAsc/index.ts:54:36: unsupported operator +: +toDate(dateRight)
+pkg/constants/index.ts:54:24: unsupported builtin call Math.pow: Math.pow(10, 8)
+pkg/constants/index.ts:216:36: unsupported builtin call Symbol.for: Symbol.for("constructDateFrom")
+pkg/constructFrom/index.ts:54:12: unsupported call of a computed callee: date[constructFromSymbol]
+pkg/constructFrom/index.ts:57:12: unsupported new (date.constructor as GenericDateConstructor<ResultDate>): new (date.constructor as GenericDateConstructor<ResultDate>)(value)
+pkg/constructFrom/index.ts:59:10: unsupported new Date: new Date(value)
+pkg/differenceInCalendarDays/index.ts:71:5: unsupported operator +: +laterStartOfDay
+pkg/differenceInCalendarDays/index.ts:73:5: unsupported operator +: +earlierStartOfDay
+pkg/formatISO/index.ts:52:7: unsupported global isNaN: isNaN
+pkg/formatISO/index.ts:52:13: unsupported operator +: +date_
+pkg/isDate/index.ts:37:7: unsupported builtin method .call: Object.prototype.toString.call(value)
+pkg/isValid/index.ts:36:59: unsupported global isNaN: isNaN
+pkg/isValid/index.ts:36:65: unsupported operator +: +toDate(date)
+pkg/max/index.ts:47:17: unsupported builtin method .bind: constructFrom.bind(null, date)
+pkg/max/index.ts:50:38: unsupported global isNaN: isNaN
+pkg/max/index.ts:50:44: unsupported operator +: +date_
+pkg/parseISO/index.ts:67:16: unsupported global isNaN: isNaN
+pkg/parseISO/index.ts:67:22: unsupported operator +: +date
+pkg/parseISO/index.ts:69:21: unsupported operator +: +date
+pkg/parseISO/index.ts:75:9: unsupported global isNaN: isNaN
+pkg/parseISO/index.ts:80:9: unsupported global isNaN: isNaN
+pkg/parseISO/index.ts:82:21: unsupported new Date: new Date(timestamp + time)
+pkg/parseISO/index.ts:142:20: unsupported builtin method .substr: dateString.substr( ...
+pkg/parseISO/index.ts:187:29: unsupported new Date: new Date(NaN)
+pkg/parseISO/index.ts:191:25: unsupported new Date: new Date(NaN)
+pkg/parseISO/index.ts:202:14: unsupported new Date: new Date(NaN)
+pkg/parseISO/index.ts:206:18: unsupported new Date: new Date(0)
+pkg/parseISO/index.ts:211:14: unsupported new Date: new Date(NaN)
+pkg/parseISO/index.ts:240:20: unsupported global parseFloat: parseFloat
+pkg/parseISO/index.ts:265:16: unsupported new Date: new Date(0)

@@ -1,0 +1,150 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "date-fns(10 fns)"
+slug = "date-fns-10-fns"
+order = 6
+package_root = "pkgs/core/src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 66876
+
+[[source]]
+dir = "."
+package = "date-fns"
+version = "4.4.0"
+license = "MIT"
+package_json = "pkgs/core/package.json"
+license_files = ["pkgs/core/LICENSE.md"]
+repository = "https://github.com/date-fns/date-fns.git"
+commit = "a9739fb3e5384a810e90d7376446f6d84ecc5029"
+dependencies = []
+
+[[file]]
+path = "pkgs/core/src/_lib/addLeadingZeros/index.ts"
+compile_as = "_lib/addLeadingZeros/index.ts"
+bytes = 218
+sha256 = "15d9bd252d978da6ca223243c8ee50b34c62ec32bba6c29c5a7fe76c43f1466e"
+
+[[file]]
+path = "pkgs/core/src/_lib/defaultOptions/index.ts"
+compile_as = "_lib/defaultOptions/index.ts"
+bytes = 455
+sha256 = "a71716f9b7134541db5800ce58615d1efd2fa1cf56b8a408273cbfb93c444e65"
+
+[[file]]
+path = "pkgs/core/src/_lib/getTimezoneOffsetInMilliseconds/index.ts"
+compile_as = "_lib/getTimezoneOffsetInMilliseconds/index.ts"
+bytes = 1081
+sha256 = "e45fde1d05aae8a7e44c4f37f8b499db6be2260b26250f3a8eea3a4d37efa942"
+
+[[file]]
+path = "pkgs/core/src/_lib/normalizeDates/index.ts"
+compile_as = "_lib/normalizeDates/index.ts"
+bytes = 795
+sha256 = "b7ff9e0afa1cf0e6b8eeaeebff462f6317db4ee467ae46054c026ca62d5045fb"
+
+[[file]]
+path = "pkgs/core/src/addDays/index.ts"
+compile_as = "addDays/index.ts"
+bytes = 2909
+sha256 = "77da1b414aecd860c3c086afa2d32f81c0cf6d8f12c2076c47cf60b807644d01"
+
+[[file]]
+path = "pkgs/core/src/addMonths/index.ts"
+compile_as = "addMonths/index.ts"
+bytes = 4397
+sha256 = "aca4a590fbd9fe8540a93cbd1410314bb252338d5e97c59f981698612c340a37"
+
+[[file]]
+path = "pkgs/core/src/compareAsc/index.ts"
+compile_as = "compareAsc/index.ts"
+bytes = 1730
+sha256 = "9da943262e2129b242e5e4f2f93cf91b02831ccaf13bdf86b0e44c008c636a80"
+
+[[file]]
+path = "pkgs/core/src/constants/index.ts"
+compile_as = "constants/index.ts"
+bytes = 4278
+sha256 = "aea1c60f9bdb446d9acc2099e4eecba797238925873cb654dae7f37dd7e19f47"
+
+[[file]]
+path = "pkgs/core/src/constructFrom/index.ts"
+compile_as = "constructFrom/index.ts"
+bytes = 2153
+sha256 = "7c3392ee479776b2ffdcb78261a1e9e14067b6818e222d2f773af6aaf41134f4"
+
+[[file]]
+path = "pkgs/core/src/differenceInCalendarDays/index.ts"
+compile_as = "differenceInCalendarDays/index.ts"
+bytes = 2786
+sha256 = "b614c3714b0384cf4be4c2a2b400d8e3725a7201884ee466183fd44a6b29cb12"
+
+[[file]]
+path = "pkgs/core/src/formatISO/index.ts"
+compile_as = "formatISO/index.ts"
+bytes = 3683
+sha256 = "1efcc0cbf0d4eeeae8556dcebf6a609b68a3b76ed61c457a02e58610c1e0df1d"
+
+[[file]]
+path = "pkgs/core/src/fp/types.ts"
+compile_as = "fp/types.ts"
+bytes = 3017
+sha256 = "e0157b4526518fd04b464a3f1dd84fa29a2f2c05fe9733266d73ac9bb16c288c"
+
+[[file]]
+path = "pkgs/core/src/isDate/index.ts"
+compile_as = "isDate/index.ts"
+bytes = 870
+sha256 = "92aff976a01df842096150dab13c6a774b6de774acf7110852f29ad70e82962a"
+
+[[file]]
+path = "pkgs/core/src/isLeapYear/index.ts"
+compile_as = "isLeapYear/index.ts"
+bytes = 838
+sha256 = "507968b8345fa6b0eda9e1ecf98a3d7cfc4ef5530b50f30212e3ff3b10464ee4"
+
+[[file]]
+path = "pkgs/core/src/isValid/index.ts"
+compile_as = "isValid/index.ts"
+bytes = 990
+sha256 = "6dd96470e46bc12db970bf7ff3a0d1602f77983a2d5ff9ba183fbb9d785671a5"
+
+[[file]]
+path = "pkgs/core/src/locale/types.ts"
+compile_as = "locale/types.ts"
+bytes = 11137
+sha256 = "774d1342ea7f04477e34171c8431a2cb31ef986fd7d92dea2dfc8c82cf99faeb"
+
+[[file]]
+path = "pkgs/core/src/max/index.ts"
+compile_as = "max/index.ts"
+bytes = 1737
+sha256 = "11ba00cc0030f645a065465906f1696f9478c58f9af4db6ff3d8205423ca10a0"
+
+[[file]]
+path = "pkgs/core/src/parseISO/index.ts"
+compile_as = "parseISO/index.ts"
+bytes = 8965
+sha256 = "feee234da18fb64d8cb9f9052934f687d4346dd68afd11c4d6684a7ed4cffb85"
+
+[[file]]
+path = "pkgs/core/src/startOfDay/index.ts"
+compile_as = "startOfDay/index.ts"
+bytes = 1376
+sha256 = "1e2fc83dc28e34c79fde2f8a41a59c8ec2876da08b75f5809a543bbc4a008e4a"
+
+[[file]]
+path = "pkgs/core/src/startOfWeek/index.ts"
+compile_as = "startOfWeek/index.ts"
+bytes = 2388
+sha256 = "ae9223b01fb20f1c70b2f345d0d9a8c3e5bf1f17a7007415ea69a15fcb47d95e"
+
+[[file]]
+path = "pkgs/core/src/toDate/index.ts"
+compile_as = "toDate/index.ts"
+bytes = 1943
+sha256 = "acb8a4b1d48198c85da63bf0d29d1672929721a8d1552b3cb7b2bcc4e01cbee6"
+
+[[file]]
+path = "pkgs/core/src/types.ts"
+compile_as = "types.ts"
+bytes = 9130
+sha256 = "f5117fd485f7be40b0071e4f1cac9738657429b29b05ad0d80f93fc36735fada"

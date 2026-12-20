@@ -1,0 +1,6 @@
+$ (cd work/minimist-old-cjs) pkg/index.ts --out-dir out --runtime-module ._crabpot_runtime --package-root pkg
+exit 1
+pkg/index.ts:4:2: unsupported var declaration: var o = obj;
+pkg/index.ts:5:28: unsupported callback that is not an inline arrow function: function (key) { ...
+pkg/index.ts:9:2: unsupported var declaration: var key = keys[keys.length - 1];
+pkg/index.ts:23:1: unsupported top-level statement: module.exports = function (args, opts) { ...

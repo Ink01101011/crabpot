@@ -1,0 +1,148 @@
+# Corpus member (J105-CG1): bantamkit, pinned by SHA, staged with scripts/corpus/stage.py (never vendored).
+# Inputs: runtime-ts/src and the host file (with the adapters source it names) at the pin; manifest bantamkit.sha256.
+# Commands: the five regenerate commands of bantamkit docs/porting.md ("Generated modules"), with the two module
+# flags the crabpot switch uses (--adapter-module on the three compile commands, --runtime-module on --emit-adapters).
+# {crabpot} = the compiler under test, {out} = a fresh output directory. 69 outputs when all five succeed.
+name = "bantamkit"
+manifest = "bantamkit.sha256"
+gate = "G6"
+outputs = 69
+
+[[repo]]
+name = "bantamkit"
+dir = "bantamkit"
+github = "Ink01101011/bantamkit"
+sha = "7a760ea689482f8617cdd3a682abbf2ce8a418be"  # origin/release/1.0.0 at planning
+paths = ["runtime-ts/src", "tools/ts2py-bantamkit/ts2py.toml", "tools/ts2py-bantamkit/adapters.py", "runtime-py/src/bantamkit/_generated"]
+# runtime-py/src/bantamkit/_generated is G6's reference (the committed output), not a compile input.
+
+[[command]]
+cwd = "bantamkit"
+args = [
+  "{crabpot}",
+  "--config",
+  "tools/ts2py-bantamkit/ts2py.toml",
+  "runtime-ts/src/workplan.ts",
+  "-o",
+  "{out}/workplan.py",
+  "--runtime-module",
+  "._ts2py_runtime",
+  "--adapter-module",
+  "._ts2py_adapters",
+]
+
+[[command]]
+cwd = "bantamkit"
+args = [
+  "{crabpot}",
+  "--config",
+  "tools/ts2py-bantamkit/ts2py.toml",
+  "runtime-ts/src/memory/pyyaml.ts",
+  "runtime-ts/src/memory/factfile.ts",
+  "--out-dir",
+  "{out}",
+  "--runtime-module",
+  "._ts2py_runtime",
+  "--adapter-module",
+  "._ts2py_adapters",
+]
+
+[[command]]
+cwd = "bantamkit"
+args = [
+  "{crabpot}",
+  "--config",
+  "tools/ts2py-bantamkit/ts2py.toml",
+  "runtime-ts/src/pricing.ts",
+  "runtime-ts/src/jobbudget.ts",
+  "runtime-ts/src/storage/logsegment.ts",
+  "runtime-ts/src/eventlog.ts",
+  "runtime-ts/src/tokenledger.ts",
+  "runtime-ts/src/memory/usage.ts",
+  "runtime-ts/src/memory/retrieval.ts",
+  "runtime-ts/src/memory/store.ts",
+  "runtime-ts/src/memory/native.ts",
+  "runtime-ts/src/memory/queries.ts",
+  "runtime-ts/src/memory/layers.ts",
+  "runtime-ts/src/memory/dream.ts",
+  "runtime-ts/src/memory/component.ts",
+  "runtime-ts/src/storage/lock.ts",
+  "runtime-ts/src/storage/hotindex.ts",
+  "runtime-ts/src/storage/nativefact.ts",
+  "runtime-ts/src/memory/grantconfig.ts",
+  "runtime-ts/src/storage/coldindex.ts",
+  "runtime-ts/src/storage/retention.ts",
+  "runtime-ts/src/storage/tiers.ts",
+  "runtime-ts/src/storage/index.ts",
+  "runtime-ts/src/shiftworkcore.ts",
+  "runtime-ts/src/shiftwork.ts",
+  "runtime-ts/src/skilllabel.ts",
+  "runtime-ts/src/skillfile.ts",
+  "runtime-ts/src/skillhost.ts",
+  "runtime-ts/src/skillaudit.ts",
+  "runtime-ts/src/memory/skills.ts",
+  "runtime-ts/src/skilldraftcore.ts",
+  "runtime-ts/src/skillinstallcore.ts",
+  "runtime-ts/src/skillminecore.ts",
+  "runtime-ts/src/skillpromote.ts",
+  "runtime-ts/src/skillreport.ts",
+  "runtime-ts/src/skillproposecore.ts",
+  "runtime-ts/src/statusline.ts",
+  "runtime-ts/src/touch/log.ts",
+  "runtime-ts/src/touch/context.ts",
+  "runtime-ts/src/touch/refs.ts",
+  "runtime-ts/src/replynative.ts",
+  "runtime-ts/src/touch/summary.ts",
+  "runtime-ts/src/touch/repo.ts",
+  "runtime-ts/src/touch/bashturn.ts",
+  "runtime-ts/src/touch/graph.ts",
+  "runtime-ts/src/touch/recallfile.ts",
+  "runtime-ts/src/hooknative.ts",
+  "runtime-ts/src/hookadapter.ts",
+  "runtime-ts/src/htmlentities.ts",
+  "runtime-ts/src/charsets.ts",
+  "runtime-ts/src/repomap.ts",
+  "runtime-ts/src/errors.ts",
+  "runtime-ts/src/docerror.ts",
+  "runtime-ts/src/docread.ts",
+  "runtime-ts/src/versioncmp.ts",
+  "runtime-ts/src/updatecheck.ts",
+  "runtime-ts/src/mcpreport.ts",
+  "runtime-ts/src/hostinstall.ts",
+  "runtime-ts/src/selfupdatecore.ts",
+  "runtime-ts/src/jsondepth.ts",
+  "runtime-ts/src/experiment.ts",
+  "runtime-ts/src/assets.ts",
+  "runtime-ts/src/contractdoc.ts",
+  "runtime-ts/src/contractrender.ts",
+  "runtime-ts/src/schemacheck.ts",
+  "runtime-ts/src/contract.ts",
+  "--out-dir",
+  "{out}",
+  "--runtime-module",
+  "._ts2py_runtime",
+  "--adapter-module",
+  "._ts2py_adapters",
+]
+
+[[command]]
+cwd = "bantamkit"
+args = [
+  "{crabpot}",
+  "--config",
+  "tools/ts2py-bantamkit/ts2py.toml",
+  "--emit-runtime",
+  "{out}/_ts2py_runtime.py",
+]
+
+[[command]]
+cwd = "bantamkit"
+args = [
+  "{crabpot}",
+  "--config",
+  "tools/ts2py-bantamkit/ts2py.toml",
+  "--emit-adapters",
+  "{out}/_ts2py_adapters.py",
+  "--runtime-module",
+  "._ts2py_runtime",
+]

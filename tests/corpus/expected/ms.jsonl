@@ -1,0 +1,34 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "readme-parse-1", "tz": "UTC", "node": "172800000"}
+{"id": "readme-parse-2", "tz": "UTC", "node": "86400000"}
+{"id": "readme-parse-3", "tz": "UTC", "node": "36000000"}
+{"id": "readme-parse-4", "tz": "UTC", "node": "9000000"}
+{"id": "readme-parse-5", "tz": "UTC", "node": "7200000"}
+{"id": "readme-parse-6", "tz": "UTC", "node": "31557600000"}
+{"id": "readme-parse-7", "tz": "UTC", "node": "100"}
+{"id": "readme-parse-8", "tz": "UTC", "node": "-259200000"}
+{"id": "readme-parse-9", "tz": "UTC", "node": "-200"}
+{"id": "readme-format-1m", "tz": "UTC", "node": "\"1m\""}
+{"id": "readme-format-2m", "tz": "UTC", "node": "\"2m\""}
+{"id": "readme-format-neg-3m", "tz": "UTC", "node": "\"-3m\""}
+{"id": "readme-long-1-minute", "tz": "UTC", "node": "\"1 minute\""}
+{"id": "readme-long-2-minutes", "tz": "UTC", "node": "\"2 minutes\""}
+{"id": "readme-long-neg-3-minutes", "tz": "UTC", "node": "\"-3 minutes\""}
+{"id": "format-500-long", "tz": "UTC", "node": "\"500 ms\""}
+{"id": "format-1200-long", "tz": "UTC", "node": "\"1 second\""}
+{"id": "format-neg-10-seconds-long", "tz": "UTC", "node": "\"-10 seconds\""}
+{"id": "parse-snowman-is-nan", "tz": "UTC", "node": "NaN"}
+{"id": "parse-10-dash-point5-is-nan", "tz": "UTC", "node": "NaN"}
+{"id": "parse-foo-is-nan", "tz": "UTC", "node": "NaN"}
+{"id": "parse-mixed-case-years", "tz": "UTC", "node": "1672552800000"}
+{"id": "parse-leading-point", "tz": "UTC", "node": "0.5"}
+{"id": "parse-negative-leading-point", "tz": "UTC", "node": "-1800000"}
+{"id": "parse-multiple-spaces", "tz": "UTC", "node": "1000"}
+{"id": "parse-month-long", "tz": "UTC", "node": "2629800000"}
+{"id": "parse-empty-throws", "tz": "UTC", "node": "throw(\"Error\",\"Value provided to ms.parse() must be a string with length between 1 and 99. value=\\\"\\\"\")"}
+{"id": "parse-long-string-throws", "tz": "UTC", "node": "throw(\"Error\",\"Value provided to ms.parse() must be a string with length between 1 and 99. value=\\\"\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\u25b2\\\"\")"}
+{"id": "parse-undefined-throws", "tz": "UTC", "node": "throw(\"Error\",\"Value provided to ms.parse() must be a string with length between 1 and 99. value=undefined\")"}
+{"id": "parse-nan-throws", "tz": "UTC", "node": "throw(\"Error\",\"Value provided to ms.parse() must be a string with length between 1 and 99. value=null\")"}
+{"id": "parse-neg-infinity-throws", "tz": "UTC", "node": "throw(\"Error\",\"Value provided to ms.parse() must be a string with length between 1 and 99. value=null\")"}
+{"id": "parse-strict-month", "tz": "UTC", "node": "2629800000"}
+{"id": "parse-strict-snowman-is-nan", "tz": "UTC", "node": "NaN"}

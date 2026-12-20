@@ -1,0 +1,484 @@
+{
+ "schema": 1,
+ "gate_python": "3.12.13",
+ "targets": {
+  "G1": ">= 8 / 16 packages",
+  "G2": "<= 600 lines",
+  "G3": "0",
+  "G4": "0",
+  "G5": "equal to Node",
+  "G6": "0 refusals, every module imports, every change explained",
+  "G7": "0 refusals",
+  "G7b": "B3 61/61, R16 72/72, methodologies all match"
+ },
+ "limits": {
+  "runtime": 455000,
+  "shipped": 309000
+ },
+ "sizes": {
+  "runtime": 452216,
+  "shipped": 306984
+ },
+ "corpus": {
+  "as_is": {
+   "refusal_lines": 1489,
+   "classes": {
+    "C02": 347,
+    "C03": 10,
+    "C04": 96,
+    "C05": 44,
+    "C06": 62,
+    "C07": 90,
+    "C08": 68,
+    "C09": 40,
+    "C10": 30,
+    "C11": 48,
+    "C12a": 35,
+    "C12b": 100,
+    "C12c": 156,
+    "C13": 343,
+    "C14": 20
+   },
+   "c14": 20
+  },
+  "rename": {
+   "refusal_lines": 2959,
+   "classes": {
+    "C01": 199,
+    "C02": 190,
+    "C03": 480,
+    "C04": 97,
+    "C05": 216,
+    "C06": 253,
+    "C07": 288,
+    "C08": 98,
+    "C09": 54,
+    "C10": 46,
+    "C11": 49,
+    "C12a": 47,
+    "C12b": 107,
+    "C12c": 238,
+    "C13": 572,
+    "C14": 25
+   },
+   "c14": 25
+  }
+ },
+ "packages": {
+  "ms": {
+   "name": "ms",
+   "files": 1,
+   "loc": 244,
+   "compiles": false,
+   "as_is_refusal_lines": 1,
+   "rename_refusal_lines": 1,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 33,
+   "cases_matched": 0
+  },
+  "semver": {
+   "name": "semver",
+   "files": 48,
+   "loc": 2917,
+   "compiles": false,
+   "as_is_refusal_lines": 48,
+   "rename_refusal_lines": 550,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 54,
+   "cases_matched": 0
+  },
+  "uuid": {
+   "name": "uuid",
+   "files": 23,
+   "loc": 1241,
+   "compiles": false,
+   "as_is_refusal_lines": 83,
+   "rename_refusal_lines": 83,
+   "as_is_c14": 2,
+   "rename_c14": 2,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "nanoid": {
+   "name": "nanoid",
+   "files": 3,
+   "loc": 211,
+   "compiles": false,
+   "as_is_refusal_lines": 3,
+   "rename_refusal_lines": 19,
+   "as_is_c14": 0,
+   "rename_c14": 3,
+   "cases_total": 26,
+   "cases_matched": 0
+  },
+  "zod-v4-core": {
+   "name": "zod-v4-core",
+   "files": 21,
+   "loc": 17253,
+   "compiles": false,
+   "as_is_refusal_lines": 646,
+   "rename_refusal_lines": 646,
+   "as_is_c14": 12,
+   "rename_c14": 12,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "date-fns-10-fns": {
+   "name": "date-fns(10 fns)",
+   "files": 22,
+   "loc": 2301,
+   "compiles": false,
+   "as_is_refusal_lines": 38,
+   "rename_refusal_lines": 38,
+   "as_is_c14": 1,
+   "rename_c14": 1,
+   "cases_total": 32,
+   "cases_matched": 0
+  },
+  "lodash-es-10-fns": {
+   "name": "lodash-es(10 fns)",
+   "files": 212,
+   "loc": 6082,
+   "compiles": false,
+   "as_is_refusal_lines": 212,
+   "rename_refusal_lines": 818,
+   "as_is_c14": 0,
+   "rename_c14": 2,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "yaml": {
+   "name": "yaml",
+   "files": 76,
+   "loc": 10587,
+   "compiles": false,
+   "as_is_refusal_lines": 438,
+   "rename_refusal_lines": 438,
+   "as_is_c14": 5,
+   "rename_c14": 5,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "picomatch": {
+   "name": "picomatch",
+   "files": 6,
+   "loc": 2471,
+   "compiles": false,
+   "as_is_refusal_lines": 6,
+   "rename_refusal_lines": 117,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 21,
+   "cases_matched": 0
+  },
+  "kleur": {
+   "name": "kleur",
+   "files": 2,
+   "loc": 163,
+   "compiles": false,
+   "as_is_refusal_lines": 2,
+   "rename_refusal_lines": 38,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 43,
+   "cases_matched": 0
+  },
+  "dequal": {
+   "name": "dequal",
+   "files": 2,
+   "loc": 113,
+   "compiles": false,
+   "as_is_refusal_lines": 2,
+   "rename_refusal_lines": 26,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 33,
+   "cases_matched": 0
+  },
+  "p-limit-yocto-queue": {
+   "name": "p-limit+yocto-queue",
+   "files": 2,
+   "loc": 238,
+   "compiles": false,
+   "as_is_refusal_lines": 2,
+   "rename_refusal_lines": 5,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "mitt": {
+   "name": "mitt",
+   "files": 1,
+   "loc": 123,
+   "compiles": false,
+   "as_is_refusal_lines": 1,
+   "rename_refusal_lines": 1,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 22,
+   "cases_matched": 0
+  },
+  "events-old-prototype": {
+   "name": "events (old, prototype)",
+   "files": 1,
+   "loc": 497,
+   "compiles": false,
+   "as_is_refusal_lines": 1,
+   "rename_refusal_lines": 63,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 0,
+   "cases_matched": 0
+  },
+  "qs-old-cjs": {
+   "name": "qs (old, CJS)",
+   "files": 5,
+   "loc": 2013,
+   "compiles": false,
+   "as_is_refusal_lines": 5,
+   "rename_refusal_lines": 112,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 40,
+   "cases_matched": 0
+  },
+  "minimist-old-cjs": {
+   "name": "minimist (old, CJS)",
+   "files": 1,
+   "loc": 271,
+   "compiles": false,
+   "as_is_refusal_lines": 1,
+   "rename_refusal_lines": 4,
+   "as_is_c14": 0,
+   "rename_c14": 0,
+   "cases_total": 35,
+   "cases_matched": 0
+  }
+ },
+ "g1": 0,
+ "differential": {
+  "counts": {
+   "refused": 388,
+   "match": 26
+  },
+  "silent_mismatches": 0,
+  "matched_runs": [
+   "selftest:checked-ok|UTC",
+   "selftest:checked-throws|UTC",
+   "selftest:clamp-above|UTC",
+   "selftest:clamp-negative-zero|UTC",
+   "selftest:describe-shape|UTC",
+   "selftest:echo-astral|UTC",
+   "selftest:echo-lone-surrogate|UTC",
+   "selftest:empty-is-null|UTC",
+   "selftest:first-unit-astral|UTC",
+   "selftest:half-large|UTC",
+   "selftest:half-odd|UTC",
+   "selftest:negate-nan|UTC",
+   "selftest:negate-zero|UTC",
+   "selftest:nothing-is-undefined|UTC",
+   "selftest:pair-sum-twice|UTC",
+   "selftest:program-mixed|UTC",
+   "selftest:ratio-div-zero|UTC",
+   "selftest:ratio-neg-div-zero|UTC",
+   "selftest:ratio-zero-zero|UTC",
+   "selftest:repeat-to|UTC",
+   "selftest:shout-basic|UTC",
+   "selftest:shout-empty|UTC",
+   "selftest:sum-basic|UTC",
+   "selftest:sum-empty|UTC",
+   "selftest:sum-float|UTC",
+   "selftest:words-gap|UTC"
+  ],
+  "cases": {
+   "date-fns-10-fns": {
+    "package": "date-fns-10-fns",
+    "total": 32,
+    "matched": 0
+   },
+   "dequal": {
+    "package": "dequal",
+    "total": 33,
+    "matched": 0
+   },
+   "eval-class": {
+    "package": "-eval-class",
+    "total": 15,
+    "matched": 0
+   },
+   "fixed-phrase-globalthis": {
+    "package": "-fixed-phrase-globalthis",
+    "total": 2,
+    "matched": 0
+   },
+   "kleur": {
+    "package": "kleur",
+    "total": 43,
+    "matched": 0
+   },
+   "minimist-old-cjs": {
+    "package": "minimist-old-cjs",
+    "total": 35,
+    "matched": 0
+   },
+   "mitt": {
+    "package": "mitt",
+    "total": 22,
+    "matched": 0
+   },
+   "ms": {
+    "package": "ms",
+    "total": 33,
+    "matched": 0
+   },
+   "nanoid": {
+    "package": "nanoid",
+    "total": 26,
+    "matched": 0
+   },
+   "picomatch": {
+    "package": "picomatch",
+    "total": 21,
+    "matched": 0
+   },
+   "qs-old-cjs": {
+    "package": "qs-old-cjs",
+    "total": 40,
+    "matched": 0
+   },
+   "selftest": {
+    "package": "selftest",
+    "total": 26,
+    "matched": 26
+   },
+   "semver": {
+    "package": "semver",
+    "total": 54,
+    "matched": 0
+   }
+  }
+ },
+ "g5": {
+  "eval_cases": 15,
+  "eval_matched": 0,
+  "fixed_phrase_cases": 2,
+  "fixed_phrase_matched": 0,
+  "state": "refused"
+ },
+ "g6": {
+  "state": "compiles",
+  "refusal_lines": 0,
+  "outputs": 69,
+  "imports": {
+   "modules": 69,
+   "failed": 0
+  },
+  "identical": 7,
+  "changed": 62,
+  "unexplained": 0,
+  "identical_files": [
+   "_ts2py_adapters.py",
+   "charsets.py",
+   "docerror.py",
+   "errors.py",
+   "htmlentities.py",
+   "index.py",
+   "selfupdatecore.py"
+  ],
+  "classes": {
+   "b3-lowering": 58,
+   "regex-engine": 53,
+   "runtime-emission": 62,
+   "sidecar": 65,
+   "typed-twin": 41
+  },
+  "ok": true
+ },
+ "g7": {
+  "state": "refused",
+  "files": 169,
+  "loc": 19539,
+  "refusal_lines": 33,
+  "classes": {
+   "C03": 1,
+   "C06": 3,
+   "C07": 12,
+   "C08": 5,
+   "C09": 1,
+   "C10": 2,
+   "C12c": 5,
+   "C13": 2,
+   "C14": 2
+  },
+  "c14": 2,
+  "imports": null
+ },
+ "g7b": {
+  "b3": {
+   "state": "pass",
+   "matched": 61,
+   "scenarios": 61
+  },
+  "r16": {
+   "state": "pass",
+   "matched": 72,
+   "cases": 72
+  },
+  "meth": {
+   "state": "refused",
+   "node_sha256": "fba27431f61457044e9eca084ef4cd310c7bec98879dc241e7dcbefe74db217c",
+   "scenarios": {
+    "scrum": 23,
+    "kanban": 26,
+    "waterfall": 23,
+    "investigation": 25,
+    "experimentation": 25
+   },
+   "steps": {
+    "scrum": 165,
+    "kanban": 257,
+    "waterfall": 309,
+    "investigation": 175,
+    "experimentation": 274
+   },
+   "golden": "equal",
+   "shortfall": {},
+   "python": "refused",
+   "min_scenarios": 20
+  }
+ },
+ "known": {
+  "cargo_test_python_3_12_13": {
+   "owner": "job PY",
+   "count": 13,
+   "tests": [
+    "answers_as_node",
+    "fold_modifiers",
+    "fold_nonu",
+    "fold_u",
+    "full_range",
+    "fuzz_agrees_with_node",
+    "memo_never_changes_answers",
+    "not_yet_refuses",
+    "ops_as_node_engine",
+    "ops_as_node_planned",
+    "research_rows",
+    "tier_agreement_answers_as_node",
+    "unicode_version_guard"
+   ],
+   "note": "13 DR tests fail on Python 3.12.13 at base c99a814 and pass on 3.15.2 (J105-CG1 report); the gate Python stays 3.12.13 (RULINGS-P1 item 3). Not a gate row."
+  },
+  "bantamkit_host_side": {
+   "owner": "bantamkit job PB",
+   "items": [
+    "bantamkit/memory/store.py:83 reads `_NOT_ONE_LINE.pattern`",
+    "bantamkit/touch/refs.py:34-35 read `REF_RE.pattern` and `URL_RE.pattern`"
+   ],
+   "note": "hand-written bantamkit modules that read `.pattern` of a generated regex (J105-CP2 row 2). G6 imports only the generated modules, so it does not meet them; the trial row G6b does."
+  }
+ },
+ "unmasked": []
+}

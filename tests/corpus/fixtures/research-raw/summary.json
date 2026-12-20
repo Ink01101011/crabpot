@@ -1,0 +1,114 @@
+{
+ "ms": {
+  "slug": "ms",
+  "files": 1,
+  "loc": 244,
+  "exit": 1,
+  "diag_lines": 1
+ },
+ "semver": {
+  "slug": "semver",
+  "files": 48,
+  "loc": 2917,
+  "exit": 1,
+  "diag_lines": 550
+ },
+ "uuid": {
+  "slug": "uuid",
+  "files": 23,
+  "loc": 1241,
+  "exit": 1,
+  "diag_lines": 83
+ },
+ "nanoid": {
+  "slug": "nanoid",
+  "files": 3,
+  "loc": 211,
+  "exit": 1,
+  "diag_lines": 19
+ },
+ "zod-v4-core": {
+  "slug": "zod-v4-core",
+  "files": 21,
+  "loc": 17253,
+  "exit": 1,
+  "diag_lines": 674
+ },
+ "date-fns(10 fns)": {
+  "slug": "date-fns-10-fns",
+  "files": 22,
+  "loc": 2301,
+  "exit": 1,
+  "diag_lines": 38
+ },
+ "lodash-es(10 fns)": {
+  "slug": "lodash-es-10-fns",
+  "files": 212,
+  "loc": 6082,
+  "exit": 1,
+  "diag_lines": 818
+ },
+ "yaml": {
+  "slug": "yaml",
+  "files": 76,
+  "loc": 10587,
+  "exit": 1,
+  "diag_lines": 455
+ },
+ "picomatch": {
+  "slug": "picomatch",
+  "files": 6,
+  "loc": 2471,
+  "exit": 1,
+  "diag_lines": 118
+ },
+ "kleur": {
+  "slug": "kleur",
+  "files": 2,
+  "loc": 163,
+  "exit": 1,
+  "diag_lines": 38
+ },
+ "dequal": {
+  "slug": "dequal",
+  "files": 2,
+  "loc": 113,
+  "exit": 1,
+  "diag_lines": 26
+ },
+ "p-limit+yocto-queue": {
+  "slug": "p-limit-yocto-queue",
+  "files": 2,
+  "loc": 238,
+  "exit": 1,
+  "diag_lines": 5
+ },
+ "mitt": {
+  "slug": "mitt",
+  "files": 1,
+  "loc": 123,
+  "exit": 1,
+  "diag_lines": 1
+ },
+ "events (old, prototype)": {
+  "slug": "events-old-prototype",
+  "files": 1,
+  "loc": 497,
+  "exit": 1,
+  "diag_lines": 63
+ },
+ "qs (old, CJS)": {
+  "slug": "qs-old-cjs",
+  "files": 5,
+  "loc": 2013,
+  "exit": 1,
+  "diag_lines": 112
+ },
+ "minimist (old, CJS)": {
+  "slug": "minimist-old-cjs",
+  "files": 1,
+  "loc": 271,
+  "exit": 1,
+  "diag_lines": 4
+ }
+}

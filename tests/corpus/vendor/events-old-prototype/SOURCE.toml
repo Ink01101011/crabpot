@@ -1,0 +1,24 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "events (old, prototype)"
+slug = "events-old-prototype"
+order = 14
+package_root = "."
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 14890
+
+[[source]]
+dir = "."
+package = "events"
+version = "3.3.0"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/browserify/events.git"
+commit = "48e3d18659caf72d94d319871106f089bb40002d"
+dependencies = []
+
+[[file]]
+path = "events.js"
+compile_as = "events.js"
+bytes = 14890
+sha256 = "b6d7d26a2395a94dd1b9dc0d06e699bb50b4ec664589fd477ce7cc344e20e172"

@@ -1,0 +1,24 @@
+# Frozen corpus package (J105-CG1). Sources byte-identical to the pin below; never edited.
+name = "ms"
+slug = "ms"
+order = 1
+package_root = "src"
+complete = true  # every runtime dependency is vendored (see [[dependency]] rows when present)
+file_set_bytes = 5864
+
+[[source]]
+dir = "."
+package = "ms"
+version = "4.0.0"
+license = "MIT"
+package_json = "package.json"
+license_files = ["LICENSE"]
+repository = "https://github.com/vercel/ms.git"
+commit = "4ff48cec099f0514c3e9bbca18706c9c21122bfb"
+dependencies = []
+
+[[file]]
+path = "src/index.ts"
+compile_as = "index.ts"
+bytes = 5864
+sha256 = "e1a602896c1433dcebc88cb0e075733c51ea036533296d4df513e417cf9d387e"
