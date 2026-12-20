@@ -35,6 +35,6 @@ walk runs. Every read of it tolerates a missing slot (`getattr(x, "_watch", None
 from adapter code, and a subclass must not give it another meaning. `tests/runtime_watch.rs` holds the case with
 Node's answers.
 
-Known limit (not changed here): `_js_collection_for_each` tests `type(receiver) is _JsMap`, so a subclass of `_JsMap` is
-walked as a Set (`forEach` passes the key as the value). Use `for ... of` on such a table, or report it as a crabpot
-item.
+`forEach` on a subclass of `_JsMap` or `_JsSet` (with or without the base `__init__`) answers as Node does on a subclass
+of Map or Set: a map's callback gets `(value, key)`, a set's `(item, item)`, over the same live walk
+(`tests/runtime_watch.rs`, J105-HPX).

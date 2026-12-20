@@ -56,3 +56,36 @@ show("set clear during walk", seen)
 
 s = Bag(["x", "y"])
 show("set delete outside a walk", [s.delete("x"), s.delete("q"), list(s)])
+
+
+# J105-HPX (F-HPR-2): `forEach` on the subclasses above (no base `__init__`) and on ones that keep it.
+class FullTable(rt._JsMap):
+    __slots__ = ()
+
+
+class FullBag(rt._JsSet):
+    __slots__ = ()
+
+
+for how, table, bag in [("", Table, Bag), (" (base init)", FullTable, FullBag)]:
+    m = table([("a", 1), ("b", 2), ("c", 3)]) if table is Table else table([["a", 1], ["b", 2], ["c", 3]])
+    seen = []
+
+    def each(v, k, _m):
+        seen.append(f"{k}={v}")
+        if k == "a":
+            m.delete("b")
+            m.set("z", 9)
+
+    rt._js_m_forEach(m, each)
+    show("map subclass forEach" + how, seen)
+    s = bag(["x", "y", "z"])
+    items = []
+
+    def each_item(v, k, _s):
+        items.append(f"{k}={v}")
+        if v == "x":
+            s.delete("y")
+
+    rt._js_m_forEach(s, each_item)
+    show("set subclass forEach" + how, items)

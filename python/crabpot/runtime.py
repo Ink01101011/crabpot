@@ -4838,7 +4838,7 @@ def _js_collection_for_each(receiver, callback):
     """ADLC B3 (#27), X5: `m.forEach(cb)` on a Map (`cb(value, key, m)`) or a Set (`cb(item, item,
     s)`), over the live walk (`_js_live_walk`)."""
     callback = _js_loosen(callback, 3)
-    if type(receiver) is _JsMap:
+    if isinstance(receiver, _JsMap):
         for key, value in _js_live_walk(receiver):
             callback(value, key, receiver)
     else:
@@ -4851,8 +4851,10 @@ def _js_m_forEach(receiver, callback):
     """`a.forEach(cb)` (J89-4a) on an array: `cb(item, index, a)` for each index below the
     length read once at the start that is still present when reached (one the callback removed is
     skipped, as JS skips a missing index); answers `undefined`. A Map or a Set is walked live
-    (`_js_collection_for_each`)."""
+    (`_js_collection_for_each`), a subclass of one too (after the exact-type fast path)."""
     if type(receiver) is _JsMap or type(receiver) is _JsSet:
+        return _js_collection_for_each(receiver, callback)
+    if not isinstance(receiver, list) and isinstance(receiver, (_JsMap, _JsSet)):
         return _js_collection_for_each(receiver, callback)
     items = _js_array("forEach", receiver)
     callback = _js_loosen(callback, 3)
