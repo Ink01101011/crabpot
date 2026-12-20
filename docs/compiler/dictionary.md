@@ -4,7 +4,7 @@ Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105
 (`src/dictionary.rs`: sections 2, 3, the core layer of 4.1, 4.3 rules 1, 4 and 5) and moved the five tables
 into `dictionary/ecma/*.toml`; the rest is not implemented yet (J105-DX3a added `crabpot dict verify`, `src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5, for the rows that have a proof). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
-(`experimental/adlc`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
+(`experimental/adlc`). J105-DX4 built the host layer (section 5.4c, and 4.4 for `[[facade]]`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
 `J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit
 `.shiftwork/briefs-job105/J105-DX1-scripts/`); so are the `J105-P-scripts` / `J105-P2-scripts` of section 7.4.
 
@@ -616,6 +616,40 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **The harness** (`scripts/corpus/py_driver.py`) prints a Map or Set iterator as `Iterator{}`, a prototype stand-in as
   Node prints that prototype, a dict in OrdinaryOwnPropertyKeys order, and an error whose message the subset refuses as a
   refusal.
+
+### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
+
+- **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
+  `src/dictionary.rs` `host_layer`): the schema of section 2 with `override` allowed and `proof`
+  relative to the file. The loader builds the effective dictionary once per host file (host rows
+  over the core rows; a replaced core row is dropped) and the lowering reads it while that compile
+  runs (`dictionary::active`); without host rows it reads the core layer, as before. Rules 1 to 5 of
+  4.3 hold with the texts of 4.3; two more texts: `row <id>: override = true needs its own proof`
+  (an override of no core id, without a proof) and, for 4.1 point 2,
+  `adapter <name> (a global) means the core row <id> without override = true and a proof`.
+- **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
+  than the core row's; an equal guard under another id is refused (replace the row under its own
+  id instead). The lowering still answers only unguarded rows (DX2 leftover 6), so a guarded host
+  row loads, is verified and is checked for conflicts, but is not selected until the guard
+  evaluator exists.
+- **Stamps** (`<proof>.verified`, one JSON line): `{"row", "row_sha256", "proof_sha256", "crabpot",
+  "runtime_sha256", "verdict": "pass"}`. The row's "canonical TOML" is `canonical_toml`: the row's
+  TOML table with sorted keys on one line (strings JSON-quoted, a float by its bits); the crate's
+  `toml` has no serializer, so this is the canonical form. A compile loads a verified host row, and
+  an adapter row with a `proof`, only if the stamp file is exactly what `dict verify --config`
+  writes now: an edit of the row or of the proof file, another crabpot version or another runtime
+  makes it stale (exit 2, the text of section 6; an adapter is named by its label).
+- **`[[adapter]]` with `proof`/`node`** (4.1 point 1): both or neither, `node = "26.13.0"`; only a
+  `kind = "function"` adapter without `promise`, of a global or a `node:` module (Node runs the
+  proof module itself, so a relative module cannot be imported there). Its proof has hand-written
+  cases only (at least five; no generated cases: an adapter declares no types), compiled with the
+  host's adapters and adapter module, an import line first for a `node:` adapter. Without a proof
+  an adapter row loads as before (DX1's reading of Q3: the no-unproven rule binds dictionary rows;
+  the owner may overturn it). `override = true` on an adapter is accepted only for a global a core
+  row means.
+- **`dict verify --config FILE`**: host rows only (plus core rows with `--core`); a passing row's
+  stamp is written, a failing row's removed. Recordings `<proof stem>.node.jsonl` sit beside the
+  proofs as for core rows; `tests/host.rs` runs the Python half against them without Node.
 
 ### 5.5 Where it runs
 

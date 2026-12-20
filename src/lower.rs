@@ -558,7 +558,7 @@ const INLINE_ASYNC_REFUSAL: &str =
 fn is_mapped_global(name: &str) -> bool {
     // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
     // of the core dictionary (`dictionary/ecma/global.toml`).
-    let d = dictionary::core();
+    let d = dictionary::active();
     d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name)
 }
 
@@ -585,18 +585,18 @@ fn ret_of(returns: Option<Returns>) -> Ret {
 /// on every receiver: a refusal is the side that cannot be wrong. `length` and `size` are data, not
 /// here.
 fn is_js_method_name(name: &str) -> bool {
-    dictionary::core().is_builtin_method_name(name)
+    dictionary::active().is_builtin_method_name(name)
 }
 
 /// J105-DX2: `name` has an unguarded method row (the former `METHODS`).
 fn is_method_row(name: &str) -> bool {
-    dictionary::core().method(name).is_some()
+    dictionary::active().method(name).is_some()
 }
 
 /// J103-U3: the runtime's `_JS_OBJECT_PROTO_NAMES` (J105-DX2: the core dictionary's
 /// `object-prototype` list): the names a plain object inherits from `Object.prototype`.
 fn is_object_proto_name(name: &str) -> bool {
-    dictionary::core().is_object_proto_name(name)
+    dictionary::active().is_object_proto_name(name)
 }
 
 fn returned(ret: Ret, code: String) -> Py {
@@ -9214,7 +9214,7 @@ impl<'s> Lowerer<'s> {
                             && !self.is_local("Math")
                             && !self.scopes.iter().any(|s| s.contains("Math"))
                             && !self.globals.contains_key("Math")
-                            && let Some(helper) = dictionary::core()
+                            && let Some(helper) = dictionary::active()
                                 .static_call("Math", m.property.name.as_str())
                                 .filter(|row| row.min_max() == (1, 1))
                                 .map(|row| row.helper()) =>
@@ -10746,7 +10746,7 @@ impl<'s> Lowerer<'s> {
                     ));
                 }
                 if !self.is_local(name)
-                    && let Some(row) = dictionary::core().global_call(name)
+                    && let Some(row) = dictionary::active().global_call(name)
                 {
                     let (helper, (min, max), ret) =
                         (row.helper(), row.min_max(), ret_of(row.returns));
@@ -11045,7 +11045,7 @@ impl<'s> Lowerer<'s> {
                     };
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
-                let builtin = dictionary::core().method(method);
+                let builtin = dictionary::active().method(method);
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
                 // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
@@ -12072,7 +12072,7 @@ impl<'s> Lowerer<'s> {
             };
             return Py::atom(format!("_js_json_stringify_with({})", args.join(", ")));
         }
-        let Some(row) = dictionary::core().static_call(object, method) else {
+        let Some(row) = dictionary::active().static_call(object, method) else {
             let construct = format!("builtin call {object}.{method}");
             return self.refuse(c.span, construct);
         };

@@ -355,6 +355,8 @@ pub struct Meaning {
     pub status: Status,
     pub why: String,
     pub warn: Option<String>,
+    /// `override = true` (spec 2.1; host rows only, J105-DX4).
+    pub override_: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
     pub file: String,
 }
@@ -381,7 +383,7 @@ pub struct Names {
     pub file: String,
 }
 
-/// The effective dictionary (core layer only in this unit; DX4 adds the host layer).
+/// The effective dictionary: the core layer, or (`host_layer`, J105-DX4) a host file's rows over it.
 #[derive(Default, Debug)]
 pub struct Dictionary {
     pub meanings: Vec<Meaning>,
@@ -730,7 +732,28 @@ impl Guard {
     }
 }
 
-fn check_meaning(raw: RawMeaning, file: &str, defined: &HashSet<&str>) -> Result<Meaning, String> {
+/// The layer a row is read in (spec 4.1): `override` is a host row's key only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    Core,
+    Host,
+}
+
+impl Layer {
+    fn name(self) -> &'static str {
+        match self {
+            Layer::Core => "core",
+            Layer::Host => "host",
+        }
+    }
+}
+
+fn check_meaning(
+    raw: RawMeaning,
+    file: &str,
+    defined: &HashSet<&str>,
+    layer: Layer,
+) -> Result<Meaning, String> {
     let row = |what: String| format!("row {}: {what}", raw.id);
     if !valid_id(&raw.id) {
         return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
@@ -750,7 +773,7 @@ fn check_meaning(raw: RawMeaning, file: &str, defined: &HashSet<&str>) -> Result
     };
     let emit = raw.emit.unwrap_or(Emit::Call);
     let verified = raw.status == Status::Verified;
-    if raw.override_.is_some() {
+    if raw.override_.is_some() && layer == Layer::Core {
         return Err(row("override is not allowed in a core row".to_string()));
     }
     if raw.why.trim().is_empty() || raw.why.contains('\n') {
@@ -818,7 +841,8 @@ fn check_meaning(raw: RawMeaning, file: &str, defined: &HashSet<&str>) -> Result
         Some(NODE) => {}
         Some(other) => {
             return Err(row(format!(
-                "node {other:?}: a core row's proof runs on {NODE:?}"
+                "node {other:?}: a {} row's proof runs on {NODE:?}",
+                layer.name()
             )));
         }
         None if verified => {
@@ -864,6 +888,7 @@ fn check_meaning(raw: RawMeaning, file: &str, defined: &HashSet<&str>) -> Result
         status: raw.status,
         why: raw.why,
         warn: raw.warn,
+        override_: raw.override_.unwrap_or(false),
         file: file.to_string(),
     })
 }
@@ -936,7 +961,7 @@ fn read_file(
                     let raw: RawMeaning = item
                         .try_into()
                         .map_err(|e: toml::de::Error| format!("row {id}: {}", one_line(&e)))?;
-                    meanings.push(check_meaning(raw, file, defined)?);
+                    meanings.push(check_meaning(raw, file, defined, Layer::Core)?);
                 }
             }
             "names" => {
@@ -1038,6 +1063,287 @@ impl Dictionary {
             };
             set.extend(list.names.iter().cloned());
         }
+    }
+}
+
+// ---- the host layer (spec 4.1, 4.3, 5.4 stamps, 6; J105-DX4) ----------------------------------
+
+/// The sha256 of `bytes`, lower-case hex.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A row's TOML in one canonical form (keys sorted, one line): what a stamp hashes, so that any edit
+/// of the row after `dict verify --config` makes its stamp stale. Strings are JSON-quoted; numbers
+/// print as TOML reads them (a float by its bits, so `-0.0` is not `0.0`).
+pub fn canonical_toml(v: &toml::Value) -> String {
+    match v {
+        toml::Value::String(s) => crate::dictverify::json_str(s),
+        toml::Value::Integer(n) => n.to_string(),
+        toml::Value::Float(f) => format!("float:{:016x}", f.to_bits()),
+        toml::Value::Boolean(b) => b.to_string(),
+        toml::Value::Datetime(d) => format!("datetime:{d:?}"),
+        toml::Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(canonical_toml)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        toml::Value::Table(t) => {
+            let mut keys: Vec<&String> = t.keys().collect();
+            keys.sort();
+            let parts: Vec<String> = keys
+                .iter()
+                .map(|k| {
+                    format!(
+                        "{}={}",
+                        crate::dictverify::json_str(k),
+                        canonical_toml(&t[*k])
+                    )
+                })
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+    }
+}
+
+/// The stamp a passing `dict verify --config` writes beside a host row's proof as `<proof>.verified`
+/// (spec 5.4): the sha256 of the row's canonical TOML, of the proof file, crabpot's version and the
+/// runtime's sha256, and the verdict. One JSON line.
+pub fn stamp_text(row: &str, canonical: &str, proof: &[u8]) -> String {
+    format!(
+        "{{\"row\": {}, \"row_sha256\": \"{}\", \"proof_sha256\": \"{}\", \"crabpot\": \"{}\", \"runtime_sha256\": \"{}\", \"verdict\": \"pass\"}}\n",
+        crate::dictverify::json_str(row),
+        sha256_hex(canonical.as_bytes()),
+        sha256_hex(proof),
+        env!("CARGO_PKG_VERSION"),
+        sha256_hex(crate::RUNTIME.as_bytes()),
+    )
+}
+
+/// `<proof>.verified`, `proof` relative to `base` (the config file's directory).
+pub fn stamp_path(base: &std::path::Path, proof: &str) -> std::path::PathBuf {
+    base.join(format!("{proof}.verified"))
+}
+
+/// Whether the stamp of a row matches (spec 6): the stamp file holds exactly the text `dict verify
+/// --config` writes for this row, this proof file, this crabpot and this runtime.
+pub fn stamp_matches(base: &std::path::Path, proof: &str, row: &str, canonical: &str) -> bool {
+    let Ok(proof_bytes) = std::fs::read(base.join(proof)) else {
+        return false;
+    };
+    std::fs::read_to_string(stamp_path(base, proof))
+        .is_ok_and(|t| t == stamp_text(row, canonical, &proof_bytes))
+}
+
+/// One host `[[meaning]]` row and its canonical TOML (what its stamp hashes).
+#[derive(Clone, Debug)]
+pub struct HostRow {
+    pub meaning: Meaning,
+    pub canonical: String,
+}
+
+/// The host layer of a `--config` file: its rows and the effective dictionary (host > core). The
+/// dictionary is built once per host file and lives as long as the process (`&'static`), as the
+/// core layer does.
+#[derive(Clone, Debug)]
+pub struct HostLayer {
+    pub rows: Vec<HostRow>,
+    pub dictionary: &'static Dictionary,
+}
+
+impl PartialEq for HostLayer {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.dictionary, other.dictionary)
+    }
+}
+
+/// Read a host file's `[[meaning]]` rows (`items`, as TOML values) into the host layer over the core
+/// layer (spec 4.3): rule 5 per row; rule 1 (one id twice in the host layer); rule 2 (a core row's id
+/// without `override = true` and a proof); rule 4 (two host rows of one phrase, neither more
+/// specific); rule 3 (a host row shadowing a core row of the same phrase without `override = true`
+/// and a more specific guard); and, with `stamps`, the load rule (section 6: a verified host row
+/// loads only with a matching `<proof>.verified`). `file` names the config file in messages; `base`
+/// is its directory. `stamps` is false only for `crabpot dict verify --config`, which writes them.
+pub fn host_layer(
+    file: &str,
+    items: &[toml::Value],
+    base: &std::path::Path,
+    stamps: bool,
+) -> Result<HostLayer, String> {
+    let core = core();
+    let defined = runtime_names(crate::RUNTIME);
+    let err = |what: String| format!("crabpot: dictionary: {file}: {what}");
+    let mut rows: Vec<HostRow> = Vec::new();
+    for item in items {
+        let id = item
+            .get("id")
+            .and_then(toml::Value::as_str)
+            .unwrap_or("<no id>")
+            .to_string();
+        let raw: RawMeaning = item
+            .clone()
+            .try_into()
+            .map_err(|e: toml::de::Error| err(format!("row {id}: {}", one_line(&e))))?;
+        let meaning = check_meaning(raw, file, &defined, Layer::Host).map_err(&err)?;
+        rows.push(HostRow {
+            meaning,
+            canonical: canonical_toml(item),
+        });
+    }
+    // Rule 1, in the host layer.
+    let mut seen: HashSet<&str> = HashSet::new();
+    for r in &rows {
+        if !seen.insert(&r.meaning.id) {
+            return Err(err(format!(
+                "row {} is declared twice ({file}, {file})",
+                r.meaning.id
+            )));
+        }
+    }
+    // Rule 2: the same id as a core row replaces it, with `override = true` and a proof only.
+    let mut replaced: HashSet<&str> = HashSet::new();
+    for r in &rows {
+        let m = &r.meaning;
+        if core.meanings.iter().any(|c| c.id == m.id) {
+            if !m.override_ || m.proof.is_none() {
+                return Err(err(format!(
+                    "row {} replaces the core row {} without override = true and a proof",
+                    m.id, m.id
+                )));
+            }
+            replaced.insert(&m.id);
+        } else if m.override_ && m.proof.is_none() {
+            return Err(err(format!(
+                "row {}: override = true needs its own proof",
+                m.id
+            )));
+        }
+    }
+    // Rule 4, in the host layer.
+    for (i, a) in rows.iter().enumerate() {
+        for b in &rows[i + 1..] {
+            let (a, b) = (&a.meaning, &b.meaning);
+            if a.js_text == b.js_text
+                && a.guard.overlaps(&b.guard)
+                && !a.guard.more_specific(&b.guard)
+                && !b.guard.more_specific(&a.guard)
+            {
+                return Err(err(format!(
+                    "rows {} and {} both apply to {} {} (make one guard more specific)",
+                    a.id, b.id, a.js_text, a.guard.shown
+                )));
+            }
+        }
+    }
+    // Rule 3: shadowing a core row of the same phrase.
+    for r in &rows {
+        let m = &r.meaning;
+        for c in &core.meanings {
+            if c.js_text != m.js_text || c.id == m.id || replaced.contains(c.id.as_str()) {
+                continue;
+            }
+            if m.guard.overlaps(&c.guard) && !(m.override_ && m.guard.more_specific(&c.guard)) {
+                return Err(err(format!(
+                    "row {} overlaps the core row {} (both apply to {} {}): set override = true with a more specific guard, or narrow it",
+                    m.id, c.id, m.js_text, m.guard.shown
+                )));
+            }
+        }
+    }
+    // Section 6: the load rule.
+    if stamps {
+        for r in &rows {
+            let m = &r.meaning;
+            if m.status != Status::Verified {
+                continue;
+            }
+            let proof = m.proof.as_deref().unwrap_or("");
+            if !stamp_matches(base, proof, &m.id, &r.canonical) {
+                return Err(err(format!(
+                    "row {} has no passing proof for this crabpot (run crabpot dict verify --config {file})",
+                    m.id
+                )));
+            }
+        }
+    }
+    let mut dictionary = Dictionary {
+        meanings: core
+            .meanings
+            .iter()
+            .filter(|c| !replaced.contains(c.id.as_str()))
+            .cloned()
+            .chain(rows.iter().map(|r| r.meaning.clone()))
+            .collect(),
+        names: core.names.clone(),
+        ..Dictionary::default()
+    };
+    dictionary.index();
+    Ok(HostLayer {
+        rows,
+        dictionary: Box::leak(Box::new(dictionary)),
+    })
+}
+
+/// J105-DX4: an `[[adapter]]` row with a proof, as a row `dict verify` can run: `js` is the name
+/// the proof cases call (a global's own name, or an import's local binding), unguarded, any arity,
+/// verified. It is not a dictionary row (spec 4.1 point 1); `dict verify` only reads its cases.
+pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Meaning, String> {
+    let js_parsed = parse_js(js)?;
+    let guard = parse_guard(None, &js_parsed)?;
+    Ok(Meaning {
+        id: id.to_string(),
+        js: js_parsed,
+        js_text: js.to_string(),
+        guarded: false,
+        guard,
+        py: None,
+        emit: Emit::Call,
+        arity: Some((0, usize::MAX)),
+        returns: Some(Returns::Any),
+        callback: None,
+        protos: Vec::new(),
+        node: Some(NODE.to_string()),
+        node_flags: Vec::new(),
+        proof: Some(proof.to_string()),
+        status: Status::Verified,
+        why: String::new(),
+        warn: None,
+        override_: false,
+        file: file.to_string(),
+    })
+}
+
+thread_local! {
+    /// The effective dictionary of the compile running on this thread (`active`).
+    static ACTIVE: std::cell::Cell<Option<&'static Dictionary>> = const { std::cell::Cell::new(None) };
+}
+
+/// The dictionary the lowering reads: the host's effective dictionary while a compile with a host
+/// layer runs on this thread (`Active`), else the core layer.
+pub fn active() -> &'static Dictionary {
+    ACTIVE.with(std::cell::Cell::get).unwrap_or_else(core)
+}
+
+/// While alive, `active()` on this thread answers `dictionary` (`None`: the core layer); dropping it
+/// restores what was there before (a compile inside a compile, as `dict verify` runs one).
+pub struct Active(Option<&'static Dictionary>);
+
+impl Active {
+    pub fn set(dictionary: Option<&'static Dictionary>) -> Active {
+        Active(ACTIVE.with(|a| a.replace(dictionary)))
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        ACTIVE.with(|a| a.set(self.0));
     }
 }
 

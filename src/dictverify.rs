@@ -1080,10 +1080,11 @@ fn write_recording(
 }
 
 /// The TypeScript module of these cases: one function per case, `c<N>`.
-fn program_text(cases: &[Case], blank: &[bool]) -> (String, Vec<(usize, usize)>) {
-    let mut text = String::new();
+fn program_text(cases: &[Case], blank: &[bool], header: &str) -> (String, Vec<(usize, usize)>) {
+    // J105-DX4: an adapter proof's import line comes first (`Setup::header`).
+    let mut text = header.to_string();
     let mut lines: Vec<(usize, usize)> = Vec::new();
-    let mut line = 1;
+    let mut line = 1 + header.matches('\n').count();
     for (n, c) in cases.iter().enumerate() {
         let chunk = if blank[n] {
             String::new()
@@ -1185,19 +1186,52 @@ fn proof_host() -> crate::Host {
 
 /// Compile the cases; a case the compiler refuses (a line it names) is blanked and noted, the rest
 /// compiled again. Answers the compiled modules and the refused cases' messages.
+/// J105-DX4: what a row's proof compiles and runs with. A core row: the one proof adapter
+/// (`proof_host`), the core dictionary, generated cases. A host `[[meaning]]` row: the same, with the
+/// host's effective dictionary (host > core), so the case compiles to what a compile with the host
+/// file writes. A host `[[adapter]]` row with a `proof`: the host's adapters and adapter module, the
+/// adapter's import line first, hand-written cases only (an adapter declares no types to generate
+/// from: it is not a dictionary row, spec 4.1).
+#[derive(Clone, Debug)]
+pub struct Setup {
+    pub host: crate::Host,
+    pub adapters_py: String,
+    pub header: String,
+    pub generated: bool,
+}
+
+impl Setup {
+    pub fn core() -> Setup {
+        Setup {
+            host: proof_host(),
+            adapters_py: PROOF_ADAPTER_PY.to_string(),
+            header: String::new(),
+            generated: true,
+        }
+    }
+
+    /// A host `[[meaning]]` row's: the core setup over the host's effective dictionary.
+    pub fn host_rows(layer: &dictionary::HostLayer) -> Setup {
+        let mut setup = Setup::core();
+        setup.host.dictionary = Some(layer.clone());
+        setup
+    }
+}
+
 fn compile_cases(
     cases: &[Case],
+    setup: &Setup,
 ) -> Result<(Vec<crate::Compiled>, BTreeMap<usize, String>), String> {
     let mut blank = vec![false; cases.len()];
     let mut refused: BTreeMap<usize, String> = BTreeMap::new();
     let options = crate::Options {
         runtime_module: Some("._crabpot_runtime".to_string()),
         package_root: Some("pkg".to_string()),
-        host: proof_host().into(),
+        host: setup.host.clone().into(),
         ..crate::Options::default()
     };
     loop {
-        let (text, spans) = program_text(cases, &blank);
+        let (text, spans) = program_text(cases, &blank, &setup.header);
         match crate::compile_modules(&[("pkg/cases.ts", &text)], &options) {
             Ok(modules) => return Ok((modules, refused)),
             Err(lines) => {
@@ -1234,6 +1268,7 @@ fn run_python(
     work: &Path,
     modules: &[crate::Compiled],
     count: usize,
+    setup: &Setup,
 ) -> Result<[BTreeMap<String, String>; 2], String> {
     let pkg = work.join("pk");
     std::fs::create_dir_all(&pkg).map_err(|e| e.to_string())?;
@@ -1244,7 +1279,7 @@ fn run_python(
         host.shipped(crate::RUNTIME),
     )
     .map_err(|e| e.to_string())?;
-    std::fs::write(pkg.join("_crabpot_adapters.py"), PROOF_ADAPTER_PY)
+    std::fs::write(pkg.join("_crabpot_adapters.py"), &setup.adapters_py)
         .map_err(|e| e.to_string())?;
     for m in modules {
         let target = pkg.join(&m.file);
@@ -1304,6 +1339,17 @@ pub fn verify_row(
     tools: &Tools,
     source: NodeSource,
 ) -> Result<Outcome, String> {
+    verify_row_with(row, dict_dir, tools, source, &Setup::core())
+}
+
+/// `verify_row` with a `Setup` (J105-DX4: host rows; `dict_dir` is then the config file's directory).
+pub fn verify_row_with(
+    row: &Meaning,
+    dict_dir: &Path,
+    tools: &Tools,
+    source: NodeSource,
+    setup: &Setup,
+) -> Result<Outcome, String> {
     let mut outcome = Outcome {
         id: row.id.clone(),
         ..Outcome::default()
@@ -1340,7 +1386,7 @@ pub fn verify_row(
     // A nondeterministic row (a hand case with `property`) is proven by its properties alone: a
     // generated case would compare two runs of the clock, or of the random source, value for value.
     let nondeterministic = cases.iter().any(|c| !c.props.is_empty());
-    let generated = if nondeterministic {
+    let generated = if nondeterministic || !setup.generated {
         Vec::new()
     } else {
         generate(row)?
@@ -1418,7 +1464,7 @@ pub fn verify_row(
                 }
             },
             NodeSource::Live | NodeSource::Record => {
-                let (all, _) = program_text(&cases, &vec![false; cases.len()]);
+                let (all, _) = program_text(&cases, &vec![false; cases.len()], &setup.header);
                 let live = run_node(tools, &row.node_flags, &work, &all, cases.len())?;
                 if source == NodeSource::Record {
                     write_recording(&recording, &row.node_flags, &cases, &live)?;
@@ -1455,8 +1501,8 @@ pub fn verify_row(
         };
 
         // Python's answers.
-        let (modules, compile_refused) = compile_cases(&cases)?;
-        let py = run_python(tools, &work, &modules, cases.len())?;
+        let (modules, compile_refused) = compile_cases(&cases, setup)?;
+        let py = run_python(tools, &work, &modules, cases.len(), setup)?;
         let wall = now_ms();
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");
@@ -1826,6 +1872,143 @@ pub fn render(outcomes: &[Outcome], names: &[Outcome]) -> (String, String) {
     (text, json)
 }
 
+/// J105-DX4: one host row `dict verify --config` runs: the row (an adapter's as `adapter_meaning`
+/// makes it), its setup, its name in the stamp and its canonical TOML.
+pub type HostCheck = (Meaning, Setup, String, String);
+
+/// J105-DX4: what `dict verify --config` runs for `host` (the file named `shown`): every verified
+/// `[[meaning]]` row and every `[[adapter]]` row with a `proof`, in file order.
+pub fn host_checks(host: &crate::Host, shown: &str) -> Result<Vec<HostCheck>, String> {
+    let mut work: Vec<HostCheck> = Vec::new();
+    if let Some(layer) = &host.dictionary {
+        let setup = Setup::host_rows(layer);
+        for r in &layer.rows {
+            if r.meaning.status == Status::Verified {
+                work.push((
+                    r.meaning.clone(),
+                    setup.clone(),
+                    r.meaning.id.clone(),
+                    r.canonical.clone(),
+                ));
+            }
+        }
+    }
+    for a in &host.adapter_proofs {
+        let local = a.name.clone();
+        let header = match &a.module {
+            Some(m) => format!("import {{ {local} }} from {};\n", json_str(m)),
+            None => String::new(),
+        };
+        let setup = Setup {
+            host: host.clone(),
+            adapters_py: host
+                .adapters_module("._crabpot_runtime")
+                .unwrap_or_default(),
+            header,
+            generated: false,
+        };
+        let row = dictionary::adapter_meaning(&a.label, &local, &a.proof, shown)
+            .map_err(|e| format!("crabpot: dict verify: {}: {e}", a.label))?;
+        work.push((row, setup, a.label.clone(), a.canonical.clone()));
+    }
+    Ok(work)
+}
+
+/// J105-DX4: verify a host file's rows (spec 5.4 `--config`): every verified `[[meaning]]` row (over
+/// the host's effective dictionary) and every `[[adapter]]` row with a `proof`, or those `--row`
+/// names (a meaning row's id, an adapter's label). Each that passes gets its stamp,
+/// `<proof>.verified`; one that fails loses it. `Err((2, message))` is a setup failure.
+fn verify_config(
+    path: &Path,
+    rows: &[String],
+    tools: &Tools,
+    source: NodeSource,
+    jobs: usize,
+) -> Result<Vec<Outcome>, (u8, String)> {
+    let shown = path.display().to_string();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| (2, format!("crabpot: dict verify: cannot read {shown}: {e}")))?;
+    let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let host = crate::Host::parse_named(&text, &base, &shown, false).map_err(|e| {
+        if e.starts_with("crabpot: ") {
+            (2, e)
+        } else {
+            (2, format!("crabpot: {shown}: {e}"))
+        }
+    })?;
+    check_node(&tools.node)
+        .and_then(|()| check_python(&tools.python))
+        .map_err(|e| (2, e))?;
+    let mut work = host_checks(&host, &shown).map_err(|e| (2, e))?;
+    if !rows.is_empty() {
+        for id in rows {
+            if !work.iter().any(|w| w.2 == *id) {
+                return Err((
+                    2,
+                    format!("crabpot: dict verify: no host row `{id}` in {shown}"),
+                ));
+            }
+        }
+        work.retain(|w| rows.contains(&w.2));
+    }
+    let next = AtomicUsize::new(0);
+    let results: std::sync::Mutex<Vec<Option<Result<Outcome, String>>>> =
+        std::sync::Mutex::new((0..work.len()).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.min(work.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    if n >= work.len() {
+                        break;
+                    }
+                    let (row, setup, _, _) = &work[n];
+                    let r = verify_row_with(row, &base, tools, source, setup);
+                    results.lock().unwrap()[n] = Some(r);
+                }
+            });
+        }
+    });
+    let mut outcomes = Vec::new();
+    for (r, (row, _, name, canonical)) in results.into_inner().unwrap().into_iter().zip(&work) {
+        let outcome = match r {
+            Some(Ok(o)) => o,
+            Some(Err(e)) => return Err((2, format!("crabpot: dict verify: {e}"))),
+            None => unreachable!("every row was verified"),
+        };
+        let proof = row.proof.as_deref().unwrap_or("");
+        let stamp = dictionary::stamp_path(&base, proof);
+        if outcome.ok() {
+            let proof_bytes = std::fs::read(base.join(proof)).map_err(|e| {
+                (
+                    2,
+                    format!(
+                        "crabpot: dict verify: cannot read {}: {e}",
+                        base.join(proof).display()
+                    ),
+                )
+            })?;
+            std::fs::write(
+                &stamp,
+                dictionary::stamp_text(name, canonical, &proof_bytes),
+            )
+            .map_err(|e| {
+                (
+                    2,
+                    format!(
+                        "crabpot: dict verify: cannot write {}: {e}",
+                        stamp.display()
+                    ),
+                )
+            })?;
+        } else {
+            let _ = std::fs::remove_file(&stamp);
+        }
+        outcomes.push(outcome);
+    }
+    Ok(outcomes)
+}
+
 /// `crabpot dict verify ...` (`args` are the arguments after `dict verify`).
 pub fn run(args: &[String]) -> ExitCode {
     let usage = |msg: &str| {
@@ -1836,6 +2019,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut config: Option<String> = None;
     let mut record = false;
     let mut names_too = false;
+    let mut core_too = false;
     let mut node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
     let mut python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
     let mut jobs = 4usize;
@@ -1863,7 +2047,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 }
                 i += 1;
             }
-            "--core" => {}
+            "--core" => core_too = true,
             "--names" => names_too = true,
             "--record-node" => record = true,
             other => return usage(&format!("unexpected argument {other}")),
@@ -1874,9 +2058,46 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("{err}");
         return ExitCode::from(2);
     }
-    if config.is_some() {
-        return usage("--config (host rows) is job DX4's: only the core rows verify so far");
+    let tools = Tools {
+        node: node.clone(),
+        python: python.clone(),
+    };
+    let source = if record {
+        NodeSource::Record
+    } else {
+        NodeSource::Live
+    };
+    // J105-DX4: `--config FILE` verifies the host's rows (its `[[meaning]]` rows and every
+    // `[[adapter]]` row with a `proof`) and writes the stamp of each that passes (spec 5.4); with
+    // `--core` the core rows too (that needs a checkout), else no checkout is needed.
+    let host_part = match &config {
+        None => None,
+        Some(path) => match verify_config(Path::new(path), &rows, &tools, source, jobs) {
+            Ok(o) => Some(o),
+            Err((code, e)) => {
+                eprintln!("{e}");
+                return ExitCode::from(code);
+            }
+        },
+    };
+    if let Some(outcomes) = &host_part
+        && !core_too
+    {
+        let (text, data) = render(outcomes, &[]);
+        print!("{text}");
+        if let Some(path) = json
+            && let Err(e) = std::fs::write(&path, data)
+        {
+            eprintln!("crabpot: dict verify: cannot write {path}: {e}");
+            return ExitCode::from(2);
+        }
+        return if outcomes.iter().all(Outcome::ok) {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
     }
+    let rows: Vec<String> = if config.is_some() { Vec::new() } else { rows };
     let dict_dir = PathBuf::from(dir.unwrap_or_else(|| "dictionary".to_string()));
     if !dict_dir.is_dir() {
         return usage(&format!(
@@ -1909,12 +2130,6 @@ pub fn run(args: &[String]) -> ExitCode {
         }
         picked
     };
-    let tools = Tools { node, python };
-    let source = if record {
-        NodeSource::Record
-    } else {
-        NodeSource::Live
-    };
     let next = AtomicUsize::new(0);
     let results: std::sync::Mutex<Vec<Option<Result<Outcome, String>>>> =
         std::sync::Mutex::new((0..selected.len()).map(|_| None).collect());
@@ -1932,7 +2147,7 @@ pub fn run(args: &[String]) -> ExitCode {
             });
         }
     });
-    let mut outcomes = Vec::new();
+    let mut outcomes = host_part.unwrap_or_default();
     for r in results.into_inner().unwrap() {
         match r {
             Some(Ok(o)) => outcomes.push(o),

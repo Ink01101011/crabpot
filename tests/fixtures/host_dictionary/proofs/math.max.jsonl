@@ -1,0 +1,7 @@
+{"id": "two", "args": [1, 2]}
+{"id": "two-reversed", "args": [2, 1]}
+{"id": "nan-wins", "args": [{"$": "NaN"}, 1]}
+{"id": "zeros", "args": [{"$": "-0"}, 0]}
+{"id": "zeros-reversed", "args": [0, {"$": "-0"}]}
+{"id": "strings", "args": ["3", "10"], "note": "ToNumber, not a string order"}
+{"id": "infinity", "args": [{"$": "-Infinity"}, -1e308]}

@@ -118,6 +118,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
     if let Some(path) = &config {
         match crate::Host::load(Path::new(path)) {
             Ok(host) => options.host = std::sync::Arc::new(host),
+            Err(err) if err.starts_with("crabpot: ") => {
+                eprintln!("{err}");
+                return ExitCode::from(2);
+            }
             Err(err) => {
                 eprintln!("crabpot: {err}");
                 return ExitCode::from(2);

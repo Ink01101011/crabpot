@@ -1,0 +1,34 @@
+# A host file of the dictionary's host layer (J105-DX4, docs/compiler/dictionary.md section 4):
+# one `[[meaning]]` row that replaces a core row (override, its own proof) and two `[[adapter]]`
+# rows that carry a proof (spec 4.1 point 1). The stamps (`<proof>.verified`) are not kept in the
+# repository: they name crabpot's version and runtime sha256, so `tests/host.rs` writes them.
+adapter_source = "adapters.py"
+
+[[meaning]]
+id       = "math.max"
+js       = "Math.max"
+py       = "_js_max"
+arity    = [2, 2]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/math.max.jsonl"
+status   = "verified"
+override = true
+why      = "the core row narrowed to two arguments: the larger ToNumber'd one, NaN wins, +0 beats -0"
+
+[[adapter]]
+name    = "Math.sign"
+py_name = "math_sign"
+kind    = "function"
+proof   = "proofs/Math.sign.jsonl"
+node    = "26.13.0"
+why     = "the sign of a number: 1, -1, or the argument itself for 0, -0 and NaN (no core row means Math.sign)"
+
+[[adapter]]
+module  = "node:path"
+name    = "extname"
+py_name = "ext_name"
+kind    = "function"
+proof   = "proofs/extname.jsonl"
+node    = "26.13.0"
+why     = "the last dot of the last component and what follows; none, or a leading dot only, is empty"
