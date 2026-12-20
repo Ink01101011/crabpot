@@ -99,7 +99,7 @@ The controller's ruling is **engine plus a proven fast path**.
 | `.test` / `.exec` / `lastIndex` on a `g` literal | answers as Node (amended by DR-T12F1: every literal is a `_JsRegExp`) | n/a | the J91-3 refusal is retired |
 | a match whose backtrack stack and undo log would pass 16,000,000 integers (128 MB; was 1,000,000 entries before DR-T15) | n/a | run-time refusal `crabpot: a RegExp that backtracks this deep is outside the subset` | V8's limit is different and unknown. Never hang the stack |
 | pattern nesting deeper than 256 groups/classes | compile-time refusal (literal) | run-time refusal | parser recursion bound |
-| a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | run-time refusal at the comparison | the fold data comes from Python's Unicode tables |
+| a non-ASCII case-insensitive comparison when `unicodedata.unidata_version != "17.0.0"` | n/a | answers as Node (J105-PY1: the fold is a Unicode 17.0 table, not the running Python's) | the refusal is retired |
 | `$` substitutions or a function replacement in `replace`; `replaceAll` of a regex; `split` with a limit; `search` if the subset refuses it for literals | unchanged | unchanged | existing subset rules. Not widened here |
 | `lastIndex` written with a value that is not a number | n/a | run-time refusal at the write | ToLength of an object needs valueOf |
 | a non-sticky `u` pattern ending in `$` with a class that can match an astral character, no unbounded repeat, on a subject with a surrogate | n/a | run-time refusal `crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset` | V8 starts such a search too late; listed in `subset.md` (DR18) |
@@ -225,8 +225,9 @@ The engine implements ECMA-262 2025 §22.2.2 for every covered construct. These 
 7. Canonicalize, non-`u`: `ch.upper()` when the result is one code unit and does not map a non-ASCII unit to ASCII.
    Otherwise `ch` (R5: `/[a-z]/i` does not match U+017F). Canonicalize, `u`: simple case folding (CaseFolding.txt
    `C` and `S`). crabpot derives it from Python's `str.casefold()`/`str.lower()`, with a fixed exception table of
-   at most 200 entries (R13: `/\u212a/iu` matches `k`, and `/ß/iu` does not match `SS`). Any non-ASCII
-   canonicalisation checks `unicodedata.unidata_version == "17.0.0"` once. On any other version it refuses (DR4).
+   at most 200 entries (R13: `/\u212a/iu` matches `k`, and `/ß/iu` does not match `SS`). J105-PY1: the answers are
+   tables of Python 3.15.2's (Unicode 17.0) made by `scripts/gen-unidata.py`, so every Python answers alike; the
+   DR4 version refusal is retired.
 8. Named groups: `groups` is an object with every group name in source order, and `undefined` for a group that did
    not participate. With duplicate names, the name takes the participating group's value.
 Proof: `tests/dr_engine.rs`, one test per point (`code_units`, `classes_and_anchors`, `repeat_matcher`,
@@ -698,7 +699,9 @@ Each ruling is written as: what — why — cost if wrong.
   a program that Node answers with a deep backtrack is refused loudly, never answered wrongly.
 - Ruling: Unicode data comes from Python's `unicodedata` with a version guard of 17.0.0 — that is stdlib only, and
   both runtimes are on Unicode 17.0 today — a Python upgrade to a newer Unicode makes non-ASCII `i` matching
-  refuse until the pin moves.
+  refuse until the pin moves. (Superseded by J105-PY1, owner ruling 3 of 2026-12-20: the gate Python is 3.12.13 and
+  the runtime supports 3.10+, so the data is Unicode 17.0 tables generated under Python 3.15.2 and carried in
+  `_regex.py`; the guard and its refusal are gone, and the tables move only with Node's Unicode version.)
 - Ruling (superseded by DR-T12F1): the B3 `g`-literal `.test`/`.exec` refusal (J91-3) was kept; it is retired now,
   `/x/g.test(s)` answers as Node.
 - Ruling: test262 is not run in this issue. AT2's corpus and the R1–R22 rows are the oracle — test262 is network

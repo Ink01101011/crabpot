@@ -1755,7 +1755,8 @@ memoized and runs in linear time; the answer does not change.
   `u` simple case folding is used (`ſ` is `s`, `K` is `k`, `ß` is `ẞ`, `σ ς Σ` are one, Deseret, Cherokee, Osage and
   Adlam fold, `ǅ ǆ Ǆ` are one), `\w` and `\b` also hold U+017F and U+212A, and a bracket class matches a character
   when any case variant of it is in the class (so `[^\W]` holds U+212A). A backreference compares by the same rule.
-  The fold is derived from the Unicode tables of the Python that runs the program and pinned to Unicode 17.0.0.
+  The fold, and the categories of a group name's characters, are Unicode 17.0's (Node 26.13's) on every Python: tables
+  that `scripts/gen-unidata.py` writes under Python 3.15.2 into `_regex.py` (J105-PY1), not the running Python's.
 - **Modifier groups.** `(?m:` `(?s:` `(?-m:` `(?-s:` switch those flags for their body. A modifier group that changes
   `i` (`(?i:` while `i` is off, `(?-i:` while it is on) is refused at construction (see the list below) unless its body
   is only bare literal characters (no nested group, not even a modifier group of the same kind), it is unquantified,
@@ -1905,7 +1906,6 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | a pattern nested too deeply for the matcher | `crabpot: a RegExp nested this deeply is outside the subset` |
 | lookarounds nested too deeply | `crabpot: a RegExp with lookarounds nested this deeply is outside the subset` |
 | a match past the backtrack ceiling | `crabpot: a RegExp that backtracks this deep is outside the subset` |
-| a non-ASCII `i` comparison on a Python whose Unicode data is not 17.0.0 | `crabpot: a case-insensitive RegExp over non-ASCII text on this Python's Unicode version is outside the subset` |
 | a modifier group that changes `i` around anything but bare literal characters | `crabpot: a RegExp modifier group that changes the flag i around anything but literal characters (V8's regexp tiers answer it differently) is outside the subset` |
 | a bracket class, `\w` or `\W` in a `u` pattern after a modifier group that changes `i` | `crabpot: a u RegExp class or word escape after a modifier group that changes the flag i is outside the subset` |
 | a non-sticky `u` pattern ending in `$` with a class that can match an astral character, no unbounded repeat, on a subject with a surrogate (V8 starts such a search too late) | `crabpot: a u RegExp with a class and $ on a subject with a surrogate is outside the subset` |
