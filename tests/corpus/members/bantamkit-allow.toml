@@ -38,6 +38,15 @@
 #                                   `ascending` = the first group, an integer, grows along the file (numbered definitions).
 #   relocate    pattern, indent     the file may move or copy lines (context: a changed line matches `pattern`); with
 #                                   indent = false the match ignores leading indentation (block-scoped closures).
+#
+# Import order (J105-MSX2). A class with `import_order = true` is no rule kind: member_bantamkit.py `undo_import_order` checks
+# the file's own lines BEFORE the per-line diff. It applies only when the top-level one-line `from .<m> import ...` and
+# `import ...` lines are the same multiset on both sides (an import whose text changed, or one added or dropped, is not
+# explained), the binding lines that re-bind an `as` alias of one of them (`x: _JsAny = _js_bound_x`) are the same multiset
+# and on each side follow their imports in the imports' order, and the order differs. The output's import lines are then
+# put back, in the slots they occupy, in the reference's order; every other line is classified as before, so a moved
+# non-import line or an import in a slot the reference has none in still fails. A file identical once that is undone is
+# listed in `order_only_files`; gate.py lets a file identical in the baseline become such a file, and nothing else.
 pin = "7a760ea689482f8617cdd3a682abbf2ce8a418be"
 
 [[class]]
@@ -66,6 +75,12 @@ files = 53
 name = "typed-twin"
 reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`)."
 files = 41
+
+[[class]]
+name = "import-order"
+reason = "J105-MSX B1: a module's imports are written in source order, the order Node evaluates them in (the sorted order ran a later module's top level first); the committed tree has them sorted. Only whole import lines move, and the binding lines that re-bind an imported alias follow their imports (J105-MSX2: 18 files, 104 lines at the pin; index.py is identical once the order is undone)."
+import_order = true
+files = 18
 
 [[class]]
 name = "b3-lowering"

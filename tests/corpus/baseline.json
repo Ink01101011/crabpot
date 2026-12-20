@@ -379,8 +379,8 @@
    "modules": 71,
    "failed": 0
   },
-  "identical": 7,
-  "changed": 62,
+  "identical": 6,
+  "changed": 63,
   "unexplained": 0,
   "order_unchecked_lines": 5,
   "identical_files": [
@@ -389,11 +389,14 @@
    "docerror.py",
    "errors.py",
    "htmlentities.py",
-   "index.py",
    "selfupdatecore.py"
+  ],
+  "order_only_files": [
+   "index.py"
   ],
   "classes": {
    "b3-lowering": 58,
+   "import-order": 18,
    "regex-engine": 53,
    "runtime-emission": 64,
    "sidecar": 65,

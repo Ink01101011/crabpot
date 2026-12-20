@@ -64,7 +64,72 @@ def split_import_block(text):
     return body, block
 
 
-KINDS = ("unwrap", "binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
+TOP_IMPORT = re.compile(r"^(?:from \.[\w.]* import |import )\S")
+BOUND_LINE = re.compile(r"^(\w+)(?:: \w+)? = (\w+)$")
+
+
+def _import_lines(lines):
+    """({index: line} of the top-level one-line `from .<m> import ...` / `import ...` lines, {index: (line, import index)} of
+    the binding lines that re-bind an `as` alias one of them imports) or None when a top-level import spans lines (other than
+    the runtime block, which `split_import_block` compares on its own) or an alias is imported twice."""
+    imports, aliases = {}, {}
+    for i, line in enumerate(lines):
+        if line.startswith(RUNTIME_IMPORT) or not TOP_IMPORT.match(line):
+            continue
+        if line.rstrip().endswith(("(", "\\")):
+            return None
+        imports[i] = line
+        names = line.split(" import ", 1)[1] if line.startswith("from ") else line[len("import "):]
+        for name in names.split(","):
+            parts = name.split()
+            if len(parts) == 3 and parts[1] == "as":
+                if parts[2] in aliases:
+                    return None
+                aliases[parts[2]] = i
+    bindings = {}
+    for i, line in enumerate(lines):
+        m = BOUND_LINE.match(line)
+        if m and m.group(2) in aliases:
+            bindings[i] = (line, aliases[m.group(2)])
+    return imports, bindings
+
+
+def undo_import_order(ref_text, out_text):
+    """The `import-order` class (J105-MSX2): the output text with its moved import lines put back in the reference's order, or
+    None when the class does not apply. Since J105-MSX the compiler writes a module's imports in SOURCE order (the order Node
+    evaluates them in); the committed tree has them sorted. The class applies only when, from the files' own lines:
+      (a) the multiset of top-level one-line `from .<m> import ...` and `import ...` lines is the same on both sides, and so is
+          the multiset of the binding lines that re-bind an `as` alias of one of them (`via_enabled: _JsAny =
+          _js_bound_via_enabled`), each binding line's text unchanged;
+      (b) on each side every binding line sits after the import that binds its alias, and the binding lines run in the order
+          of those imports (a binding line keeps its place relative to its import);
+      (c) the order of the import lines or of the binding lines differs.
+    The import lines of the output are then rewritten, in the SLOTS they occupy, with the reference's import lines in the
+    reference's order (the binding lines likewise). Nothing else is touched: every other line, and an import sitting in a
+    slot the reference has no import in, is classified by the other classes exactly as before, or fails."""
+    ref, out = ref_text.split("\n"), out_text.split("\n")
+    a, b = _import_lines(ref), _import_lines(out)
+    if a is None or b is None:
+        return None
+    (ref_imports, ref_bindings), (out_imports, out_bindings) = a, b
+    if collections.Counter(ref_imports.values()) != collections.Counter(out_imports.values()):
+        return None
+    if collections.Counter(line for line, _ in ref_bindings.values()) != collections.Counter(line for line, _ in out_bindings.values()):
+        return None
+    for bindings in (ref_bindings, out_bindings):
+        sources = [source for _, (_, source) in sorted(bindings.items())]
+        if any(source > at for at, (_, source) in bindings.items()) or sources != sorted(sources):
+            return None
+    order = lambda found: [found[i] if isinstance(found[i], str) else found[i][0] for i in sorted(found)]
+    if order(ref_imports) == order(out_imports) and order(ref_bindings) == order(out_bindings):
+        return None
+    for slots, lines in ((sorted(out_imports), order(ref_imports)), (sorted(out_bindings), order(ref_bindings))):
+        for i, line in zip(slots, lines):
+            out[i] = line
+    return "\n".join(out)
+
+
+KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
 PLACEHOLDER = "\u00a7"
 
 
@@ -539,6 +604,20 @@ def classify_file(ref_text, out_text, rules):
     return dict(counts), unexplained, base_block != new_block
 
 
+def classify_text(ref_text, out_text, rules, order_class=None):
+    """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
+    changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
+    canonical = undo_import_order(ref_text, out_text) if order_class else None
+    if canonical is not None:
+        if canonical == ref_text:
+            return {order_class: 1}, [], False, 0, True
+        out_text = canonical
+    counts, unexplained, block = classify_file(ref_text, out_text, rules)
+    if canonical is not None:
+        counts[order_class] = 1
+    return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
+
+
 def classify(out, reference, allow, rules):
     classes = {c["name"]: c for c in allow["class"]}
     whole = {f: c["name"] for c in allow["class"] for f in c.get("whole_files", [])}
@@ -546,6 +625,8 @@ def classify(out, reference, allow, rules):
     # pin; a class names it in `new_files` and explains it as a whole. Any other file without a counterpart still fails.
     new_files = {f: c["name"] for c in allow["class"] for f in c.get("new_files", [])}
     block_class = next((c["name"] for c in allow["class"] if c.get("import_block")), None)
+    order_class = next((c["name"] for c in allow["class"] if c.get("import_order")), None)
+    order_only = []  # files whose only difference is the import order (J105-MSX2): identical once it is undone
     suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
     files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
     problems = []
@@ -587,8 +668,10 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
             continue
-        counts, unexplained, block = classify_file(ref_text, out_text, rules)
-        unchecked += unchecked_lines(ref_text, out_text, rules)
+        counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class)
+        unchecked += file_unchecked
+        if only_order:
+            order_only.append(name)
         if block and block_class:
             counts[block_class] = counts.get(block_class, 0) + 1
         entry = {"status": "changed", "classes": counts}
@@ -621,6 +704,7 @@ def classify(out, reference, allow, rules):
         "unexplained_lines": sum(f.get("unexplained_lines", 0) for f in files.values()),
         "order_unchecked_lines": unchecked,
         "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
+        "order_only_files": sorted(order_only),
         "classes": {k: dict(v) for k, v in sorted(per_class.items())},
         "files": files, "problems": problems,
     }
@@ -728,6 +812,69 @@ def selftest_zones(rules):
     return problems
 
 
+# J105-MSX2: the `import-order` class. The reference has the imports sorted, the output in source order; the binding line of an
+# imported alias follows its import
+ORDER_REF = """from ._ts2py_adapters import parse_json
+from .alpha import a
+from .beta import b as _js_bound_b
+from .gamma import c
+b: _JsAny = _js_bound_b
+x = 1
+
+
+def f():
+    return a + c
+"""
+ORDER_OUT = """from ._ts2py_adapters import parse_json
+from .gamma import c
+from .alpha import a
+from .beta import b as _js_bound_b
+b: _JsAny = _js_bound_b
+x = 1
+
+
+def f():
+    return a + c
+"""
+
+
+def selftest_import_order(allow, rules):
+    problems = []
+    order_class = next((c["name"] for c in allow["class"] if c.get("import_order")), None)
+    if not order_class:
+        return ["no class with import_order = true in the allow-list"]
+    # with a regex-engine change elsewhere in the file, the other classes still explain the rest
+    mixed_ref = ORDER_REF + '_JS_RE_0: _Final = _js_re.compile("a")\n'
+    mixed_out = ORDER_OUT + '_JS_REP_0: _Final = _js_regexp_program_literal("a", "")\n'
+    for ref, out, label, only in (
+        (ORDER_REF, ORDER_OUT, "a pure move of import lines", True),
+        (ORDER_REF.replace("from .gamma import c\nb:", "from .gamma import c\nfrom .delta import d as _js_bound_d\nb:").replace("x = 1", "d: _JsAny = _js_bound_d\nx = 1"),
+         ORDER_OUT.replace("from .alpha import a\n", "from .delta import d as _js_bound_d\nfrom .alpha import a\n").replace("b: _JsAny = _js_bound_b\n", "d: _JsAny = _js_bound_d\nb: _JsAny = _js_bound_b\n"),
+         "a move whose binding lines follow their imports", True),
+        (mixed_ref, mixed_out, "a move next to a change another class explains", False),
+    ):
+        counts, unexplained, _, _, order_only = classify_text(ref, out, rules, order_class)
+        if unexplained or order_class not in counts or order_only != only:
+            problems.append(f"{label} not explained: {counts} {unexplained} order_only={order_only}")
+    for ref, out, label in (
+        (ORDER_REF, ORDER_OUT.replace("from .alpha import a\n", "from .alpha import a, a2\n"), "an import line whose text changed"),
+        (ORDER_REF, ORDER_OUT.replace("from .alpha import a\n", "from .alpha import a\nfrom .omega import o\n"), "an added import"),
+        (ORDER_REF, ORDER_OUT.replace("from .alpha import a\n", ""), "a dropped import"),
+        (ORDER_REF, ORDER_OUT.replace("b: _JsAny = _js_bound_b\nx = 1\n", "x = 1\nb: _JsAny = _js_bound_b\n"), "a non-import line moved"),
+        (ORDER_REF, ORDER_OUT.replace("from .gamma import c\n", "").replace("x = 1\n", "x = 1\nfrom .gamma import c\n"), "an import moved below code"),
+        (ORDER_REF, ORDER_OUT.replace("from .beta import b as _js_bound_b\nb: _JsAny = _js_bound_b\n", "b: _JsAny = _js_bound_b\nfrom .beta import b as _js_bound_b\n"),
+         "a binding line moved before its import"),
+        (ORDER_REF, ORDER_OUT.replace("b: _JsAny = _js_bound_b", "b: _JsAny = _js_bound_b  # changed"), "a binding line whose text changed"),
+        (mixed_ref, mixed_out.replace("    return a + c", "    return c + a"), "a move next to an unexplained change"),
+    ):
+        counts, unexplained, _, _, order_only = classify_text(ref, out, rules, order_class)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(isinstance(no, int) for _, no, _ in unexplained):
+            problems.append(f"{label}: unexplained lines carry no line number")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -756,7 +903,7 @@ def selftest(allow, rules):
             problems.append(f"{label} in a typed-twin file is hidden")
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
-    return problems + selftest_zones(rules)
+    return problems + selftest_zones(rules) + selftest_import_order(allow, rules)
 
 
 def f_is_sidecar(entry):

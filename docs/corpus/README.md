@@ -167,7 +167,12 @@ modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/ref
 met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with
 every changed LINE (not hunk: a flipped comparison next to an allowed change must not pass) explained by a class of
 `members/bantamkit-allow.toml`: `runtime-emission`, `sidecar` (`.crabpot-src.json`), `regex-engine`, `typed-twin`,
-`b3-lowering`. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
+`b3-lowering`, `import-order`. `import-order` (J105-MSX2) is checked on the file's own lines before the per-line rule: when
+the top-level one-line import lines are the same multiset on both sides (and the binding lines of imported aliases, each after
+its import in the imports' order), the output's imports are put back in the reference's order in the slots they occupy, and
+the rest is classified as before; an import whose text changed, an added or dropped import or a moved non-import line still
+fails. A file that is identical once its import order is undone is listed as `order_only_files`; it is the only change a file
+identical in the baseline may make. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
 are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
 when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
 UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
@@ -217,7 +222,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G3 | lines classified C14 "other" (as-is; rename device) | 0; 0 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 71/71; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 71/71; 6 identical, 63 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 27 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
