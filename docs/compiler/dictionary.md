@@ -348,7 +348,14 @@ reads a fact the compiler already proves; adding a key, or a type, is a compiler
 | `defined` | `no_null` and `no_undef` | |
 | `any` | (nothing) | |
 
-Any two types are disjoint except along these implications (and `match` overlaps `null`). `own`, `tuple`, `elem`, `nn`
+Any two types are disjoint except along these implications (and `match` overlaps `null`). Correction
+(J105-DX2): read literally, that sentence makes `finite-number` disjoint from `float` and `int`, and
+`defined` disjoint from `string`, although a finite float, an int and a string are values of both, so two
+rows guarded so would both apply at one site with no load error. The loader therefore reads each type as
+the set of values it holds: `implies` is set inclusion and `overlap` a common value. On top of the
+implications above this adds: `int` and `index` imply `finite-number`; `finite-number` overlaps `float`;
+every type except `null`, `undefined`, `match` and `any` implies `defined`, and `match` overlaps it.
+`own`, `tuple`, `elem`, `nn`
 and `top` are NOT guard facts: they are shape and ownership facts the fast paths use, and those paths
 stay code. A value whose fact is still optimistic (`top`, a fixed-point round that has not proven it)
 never satisfies a type guard, so the less specific row is taken, exactly as the lowering's `optimistic`
