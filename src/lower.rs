@@ -16897,9 +16897,10 @@ fn item_parts(lines: &[String]) -> ItemParts {
     // A class item's own module-level `def`s are its methods' bodies (`_js_method_C_m`, bound in
     // the class body by name): they run when the class's methods do, not when they are named.
     if let Some(at) = parts.bodies.iter().position(|(name, _)| {
-        lines
-            .iter()
-            .any(|l| l.strip_prefix("class ").is_some_and(|r| r.starts_with(name.as_str())))
+        lines.iter().any(|l| {
+            l.strip_prefix("class ")
+                .is_some_and(|r| r.starts_with(name.as_str()))
+        })
     }) {
         let (class, mut methods) = parts.bodies.remove(at);
         for (_, body) in parts.bodies.drain(..) {
