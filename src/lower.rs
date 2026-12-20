@@ -1024,6 +1024,15 @@ pub struct Lowerer<'s> {
     classes: HashMap<String, String>,
     /// J86: `from <module> import <names>` lines this module needs, by module.
     pub imports: BTreeMap<String, BTreeSet<String>>,
+    /// J105-MSX (MSR B1): the order the `imports` of compiled modules are written in: the order
+    /// their import statements stand in the source, as Node evaluates the modules a module
+    /// imports in that order. `(module, None)` is the module's `from` line; `(package,
+    /// Some(entry))` a live binding's module object (`from . import m as _jsm_m`), written on a
+    /// line of its own where its first import stands. Imports no slot names (the adapter
+    /// module's) follow, sorted.
+    pub import_order: Vec<(String, Option<String>)>,
+    /// J105-MSX: each module object imported here (`module_object`) -> its alias.
+    module_aliases: HashMap<String, String>,
     /// J90-2: the same, from a module of an import cycle (`ModuleCtx::cyclic_imports`): written
     /// after the body, so the cycle imports whichever module comes first without a name unbound.
     pub late_imports: BTreeMap<String, BTreeSet<String>>,
@@ -1598,6 +1607,8 @@ impl<'s> Lowerer<'s> {
             ctx,
             classes: HashMap::new(),
             imports: BTreeMap::new(),
+            import_order: Vec::new(),
+            module_aliases: HashMap::new(),
             late_imports: BTreeMap::new(),
             cyclic_py: HashSet::new(),
             class_ctx: None,
@@ -1900,7 +1911,23 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         let (attr, _) = m.names.get(&exported)?.clone();
-        let target = module_ref(&self.ctx, &m);
+        // J105-MSX: a binding re-exported by `path` is read from the module that declares it,
+        // but Node loads `path` (and its side effects) where the import stands: so does this.
+        if path != origin
+            && let Some(via) = self.ctx.modules.get(path).cloned()
+        {
+            self.module_object(path, &via);
+        }
+        let alias = self.module_object(&origin, &m);
+        Some((alias, attr))
+    }
+
+    /// J105-MS1: the module object of the compiled module `m` (at `path`), imported here as
+    /// `from <package> import <leaf> as <alias>`. J105-MSX: the alias is `_jsm_<leaf>`, or
+    /// `_jsm<n>_<leaf>` when another module of the same leaf has that one (`_js` names are no
+    /// source name's spelling), so two modules never share an alias.
+    fn module_object(&mut self, path: &str, m: &ModuleExports) -> String {
+        let target = module_ref(&self.ctx, m);
         let (package, leaf) = target
             .rsplit_once('.')
             .expect("a relative module reference");
@@ -1909,18 +1936,30 @@ impl<'s> Lowerer<'s> {
         } else {
             package.to_string()
         };
-        let alias = format!("_jsm_{leaf}");
-        let cyclic = self.ctx.cyclic_imports.contains(&origin);
-        let into = if cyclic {
+        let alias = match self.module_aliases.get(&target) {
+            Some(alias) => alias.clone(),
+            None => {
+                let taken: HashSet<&String> = self.module_aliases.values().collect();
+                let mut alias = format!("_jsm_{leaf}");
+                let mut n = 1;
+                while taken.contains(&alias) {
+                    alias = format!("_jsm{n}_{leaf}");
+                    n += 1;
+                }
+                self.module_aliases.insert(target.clone(), alias.clone());
+                alias
+            }
+        };
+        let entry = format!("{leaf} as {alias}");
+        let into = if self.ctx.cyclic_imports.contains(path) {
             self.cyclic_py.insert(alias.clone());
             &mut self.late_imports
         } else {
+            note_order(&mut self.import_order, &package, Some(&entry));
             &mut self.imports
         };
-        into.entry(package)
-            .or_default()
-            .insert(format!("{leaf} as {alias}"));
-        Some((alias, attr))
+        into.entry(package).or_default().insert(entry);
+        alias
     }
 
     /// J105-MA3: `name` of the compiled module `path`, imported or re-exported here: when it is a
@@ -2916,6 +2955,23 @@ impl<'s> Lowerer<'s> {
             if let Statement::ImportDeclaration(i) = stmt {
                 self.import(i);
                 continue;
+            }
+            // J105-MSX (MSR B1): a re-export loads its module where it stands among the imports.
+            let re_exported = match stmt {
+                Statement::ExportFromDeclaration(e) if !e.export_kind.is_type() => {
+                    e.source.value.as_str()
+                }
+                Statement::ExportAllDeclaration(e) if !e.export_kind.is_type() => {
+                    e.source.value.as_str()
+                }
+                _ => None,
+            };
+            if let Some(path) = re_exported.and_then(|spec| self.resolve_compiled(spec))
+                && !self.ctx.cyclic_imports.contains(&path)
+                && let Some(module) = self.ctx.modules.get(&path)
+            {
+                let module = module_ref(&self.ctx, module);
+                note_order(&mut self.import_order, &module, None);
             }
             let (decl, exported) = match stmt {
                 Statement::ExportDeclaration(e) => (Some(&e.declaration), true),
@@ -13941,6 +13997,7 @@ impl<'s> Lowerer<'s> {
             self.cyclic_py.insert(py.clone());
             &mut self.late_imports
         } else {
+            note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
             &mut self.imports
         };
         into.entry(module_ref(&self.ctx, &module))
@@ -14188,6 +14245,7 @@ impl<'s> Lowerer<'s> {
                     self.cyclic_py.insert(py.clone());
                     &mut self.late_imports
                 } else {
+                    note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
                     &mut self.imports
                 };
                 into.entry(module_ref(&self.ctx, &module))
@@ -14321,6 +14379,7 @@ impl<'s> Lowerer<'s> {
                 self.cyclic_py.insert(py.clone());
                 &mut self.late_imports
             } else {
+                note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
                 &mut self.imports
             };
             into.entry(module_ref(&self.ctx, &module))
@@ -14396,6 +14455,7 @@ impl<'s> Lowerer<'s> {
                         self.cyclic_py.insert(py.clone());
                         &mut self.late_imports
                     } else {
+                        note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
                         &mut self.imports
                     };
                     into.entry(module_ref(&self.ctx, &module))
@@ -16303,6 +16363,17 @@ pub fn resolve_module(
 /// `.<stem>` in the flat layout; ADLC B3 (#27) in the package layout, up from this module's
 /// package to the one both share, then down to the target (`from ....utils.assertion import`,
 /// `from . import` for this package's own `__init__`).
+/// J105-MSX (MSR B1): note the import slot `(module, entry)` in `order` (`Lowerer::import_order`)
+/// the first time it is imported.
+fn note_order(order: &mut Vec<(String, Option<String>)>, module: &str, entry: Option<&str>) {
+    if !order
+        .iter()
+        .any(|(m, e)| m == module && e.as_deref() == entry)
+    {
+        order.push((module.to_string(), entry.map(str::to_string)));
+    }
+}
+
 fn module_ref(ctx: &ModuleCtx, target: &ModuleExports) -> String {
     let (Some(from), Some(to)) = (&ctx.package, &target.dotted) else {
         return format!(".{}", target.py_module);

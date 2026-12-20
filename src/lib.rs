@@ -1629,8 +1629,41 @@ fn emit(
         }
     }
     // J86: imports from the other compiled modules and from the adapter module.
-    for (module, names) in &lowerer.imports {
-        let mut names: Vec<&str> = names.iter().map(String::as_str).collect();
+    // J105-MSX (MSR B1): the compiled modules in the order their imports stand in the source
+    // (`Lowerer::import_order`), as Node evaluates them; a live binding's module object on a line
+    // of its own where its first import stands. The rest (the adapter module's) follow, sorted.
+    let own_line: HashSet<(&str, &str)> = lowerer
+        .import_order
+        .iter()
+        .filter_map(|(m, e)| e.as_deref().map(|e| (m.as_str(), e)))
+        .collect();
+    let mut written: HashSet<&str> = HashSet::new();
+    let mut lines: Vec<(&str, Vec<&str>)> = Vec::new();
+    let slots = lowerer
+        .import_order
+        .iter()
+        .map(|(m, e)| (m.as_str(), e.as_deref()))
+        .chain(lowerer.imports.keys().map(|m| (m.as_str(), None)));
+    for (module, entry) in slots {
+        let Some(names) = lowerer.imports.get(module) else {
+            continue;
+        };
+        match entry {
+            Some(entry) => lines.push((module, vec![entry])),
+            None if written.insert(module) => {
+                let names: Vec<&str> = names
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|n| !own_line.contains(&(module, *n)))
+                    .collect();
+                if !names.is_empty() {
+                    lines.push((module, names));
+                }
+            }
+            None => {}
+        }
+    }
+    for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
         let names: Vec<String> = names
             .into_iter()

@@ -353,3 +353,54 @@ fn p26_a_sloppy_module_is_refused() {
 fn p29_a_require_nested_in_an_expression_is_refused() {
     refused("p29_require_nested", "unsupported global require: require");
 }
+
+// ---- J105-MSX (MSR B1): the modules a module imports run in the order its imports stand
+
+/// MSR probe s01: `import { z }` then `import { a }`: `z` runs first (not alphabetical).
+#[test]
+fn x01_imports_run_in_source_order() {
+    answers_as_node("x01_import_order");
+}
+
+/// MSR probe s02: the same order when the side effect is an exported initializer.
+#[test]
+fn x02_imports_run_in_source_order_initializers() {
+    answers_as_node("x02_import_order_init");
+}
+
+/// MSR probe r20: ES modules and CommonJS modules imported by one module run in source order.
+#[test]
+fn x03_es_and_commonjs_imports_run_in_source_order() {
+    answers_as_node("x03_import_order_mixed_cjs");
+}
+
+/// Two live bindings (`from . import m as _jsm_m`): each module object where its import stands.
+#[test]
+fn x04_live_binding_modules_load_where_their_imports_stand() {
+    answers_as_node("x04_live_bindings_order");
+}
+
+/// `export { x } from` between two imports loads its module between them.
+#[test]
+fn x05_a_re_export_loads_where_it_stands() {
+    answers_as_node("x05_reexport_order");
+}
+
+/// `export * from` between two imports loads its module between them.
+#[test]
+fn x06_an_export_star_loads_where_it_stands() {
+    answers_as_node("x06_export_star_order");
+}
+
+/// A live binding imported through a module that re-exports it loads that module too (its side
+/// effects run), not only the module that declares the binding.
+#[test]
+fn x07_a_live_binding_through_a_re_exporter_loads_the_re_exporter() {
+    answers_as_node("x07_live_via_reexporter");
+}
+
+/// Two live bindings from modules of the same file name in two directories: two module objects.
+#[test]
+fn x08_module_objects_of_the_same_leaf_do_not_collide() {
+    answers_as_node("x08_live_same_leaf");
+}
