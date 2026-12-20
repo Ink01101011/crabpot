@@ -2,10 +2,12 @@
 
     python3 -I scripts/corpus/hook_selftest.py [--node NODE]
 
-Runs tests/corpus/selftest/hooks/main.ts on Node under the hook. The module imports and re-exports types without the
-`type` keyword (which strip-only mode cannot link) and prints `Object.keys` of two namespaces; the answer must equal
-`main.node.txt`, which is what Node prints for the same files written with `type` modifiers (the keys TypeScript
-leaves at run time). An extra key for a type name is the fault this guards. No compiler needed.
+Runs tests/corpus/selftest/hooks/main.ts on Node under the hook. The modules import and re-export types without the
+`type` keyword (which strip-only mode cannot link), through a barrel, an `export type *`, a `type` import mixed with a
+value import and an import list with comments, and print `Object.keys` of the namespaces. The answer must equal what
+plain Node prints for `twin/main.ts`, the same files written with `type` modifiers (the keys TypeScript leaves at run
+time; J105-CHX: run live, and `main.node.txt` records the same answer so a drifted twin shows too). An extra key for a
+type name, or a throw, is the fault this guards. No compiler needed.
 """
 
 import argparse
@@ -18,13 +20,19 @@ FIXTURE = HERE.parents[1] / "tests" / "corpus" / "selftest" / "hooks"
 
 
 def selftest(node):
-    expected = (FIXTURE / "main.node.txt").read_text(encoding="utf-8")
+    twin = subprocess.run([node, "--no-warnings", str(FIXTURE / "twin" / "main.ts")], capture_output=True, text=True)
+    if twin.returncode != 0:
+        return [f"hooks twin failed on plain Node: {(twin.stderr.strip().splitlines() or ['?'])[-1]}"]
+    expected = twin.stdout
+    if expected != (FIXTURE / "main.node.txt").read_text(encoding="utf-8"):
+        return [f"hooks twin: plain Node prints {expected.strip()}, main.node.txt records another answer"]
     done = subprocess.run([node, "--no-warnings", "--import", (HERE / "node_hooks.mjs").as_uri(), str(FIXTURE / "main.ts")],
                           capture_output=True, text=True)
     if done.returncode != 0:
-        return [f"hooks fixture failed on Node: {(done.stderr.strip().splitlines() or ['?'])[-1]}"]
+        lines = done.stderr.strip().splitlines()
+        return [f"hooks fixture failed on Node: {next((l for l in lines if 'Error' in l), (lines or ['?'])[-1])}"]
     if done.stdout != expected:
-        return [f"hooks fixture: Node printed {done.stdout.strip()} but the keys without type names are {expected.strip()}"]
+        return [f"hooks fixture: Node printed {done.stdout.strip()} but plain Node on the `type`-modifier twin prints {expected.strip()}"]
     return []
 
 
