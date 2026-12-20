@@ -416,14 +416,20 @@ fn x08_module_objects_of_the_same_leaf_do_not_collide() {
 #[test]
 fn x09_a_json_file_before_the_directory_is_refused() {
     assert_eq!(node("x09_require_json_before_dir"), "json\n");
-    refused("x09_require_json_before_dir", "unsupported global require: require");
+    refused(
+        "x09_require_json_before_dir",
+        "unsupported global require: require",
+    );
 }
 
 /// MSR probe r31: `x.node` (an addon) comes before the directory `x/`: refused.
 #[test]
 fn x10_an_addon_before_the_directory_is_refused() {
     assert!(node("x10_require_addon_before_dir").starts_with("THROW Error: dlopen("));
-    refused("x10_require_addon_before_dir", "unsupported global require: require");
+    refused(
+        "x10_require_addon_before_dir",
+        "unsupported global require: require",
+    );
 }
 
 /// `x.js` comes before `x.json`: the compiled `x.js` is the module.
@@ -441,11 +447,78 @@ fn x12_the_cli_refuses_a_json_file_before_the_directory() {
         .current_dir(&case)
         .args(["main.mjs", "r.js", "x/index.js", "--out-dir"])
         .arg(&out_dir)
-        .args(["--runtime-module", "._crabpot_runtime", "--package-root", "."])
+        .args([
+            "--runtime-module",
+            "._crabpot_runtime",
+            "--package-root",
+            ".",
+        ])
         .output()
         .unwrap();
     let _ = std::fs::remove_dir_all(&out_dir);
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "compiled: {err}");
     assert!(err.contains("unsupported global require: require"), "{err}");
+}
+
+// ---- J105-MSX (MSR B3): a dead-zone read of a name that spells a Python builtin
+
+/// The refusal of a module-level binding `name` (Python name `name`) read in its dead zone.
+fn builtin_tdz(name: &str) -> String {
+    format!(
+        "unsupported module-level binding {name} read before its declaration runs, whose Python name {name} is a Python builtin"
+    )
+}
+
+/// MSR probe s09: `typeof sum` before `export let sum`: Node's ReferenceError; Python would find
+/// the builtin `sum`. Refused.
+#[test]
+fn x13_a_dead_zone_let_that_spells_a_builtin_is_refused() {
+    assert_eq!(node("x13_tdz_builtin_let"), "ReferenceError,number\n");
+    refused("x13_tdz_builtin_let", &builtin_tdz("sum"));
+}
+
+/// MSR probe s11: `format` (not one of the names the runtime mangles) likewise.
+#[test]
+fn x14_a_dead_zone_let_named_format_is_refused() {
+    assert!(node("x14_tdz_builtin_names").starts_with("ReferenceError/"));
+    refused("x14_tdz_builtin_names", &builtin_tdz("format"));
+}
+
+/// An exported `const` that spells a builtin, read in its dead zone.
+#[test]
+fn x15_a_dead_zone_const_that_spells_a_builtin_is_refused() {
+    assert_eq!(node("x15_tdz_builtin_const"), "ReferenceError,number\n");
+    refused("x15_tdz_builtin_const", &builtin_tdz("sum"));
+}
+
+/// An exported class that spells a builtin (`Warning`), read in its dead zone.
+#[test]
+fn x16_a_dead_zone_class_that_spells_a_builtin_is_refused() {
+    assert_eq!(node("x16_tdz_builtin_class"), "ReferenceError,function\n");
+    refused("x16_tdz_builtin_class", &builtin_tdz("Warning"));
+}
+
+/// A module-level statement that reads `open` before `export let open`.
+#[test]
+fn x17_a_module_statement_reading_a_builtin_named_let_early_is_refused() {
+    assert_eq!(node("x17_tdz_builtin_statement"), "ReferenceError,number\n");
+    refused("x17_tdz_builtin_statement", &builtin_tdz("open"));
+}
+
+/// An exported `const` arrow that spells a builtin, read in its dead zone.
+#[test]
+fn x18_a_dead_zone_const_arrow_that_spells_a_builtin_is_refused() {
+    assert_eq!(
+        node("x18_tdz_builtin_const_arrow"),
+        "ReferenceError,function\n"
+    );
+    refused("x18_tdz_builtin_const_arrow", &builtin_tdz("sum"));
+}
+
+/// `ｓｕｍ` is `sum` to Python (NFKC): refused as `sum` is.
+#[test]
+fn x19_a_fullwidth_spelling_of_a_builtin_is_refused() {
+    assert_eq!(node("x19_tdz_fullwidth_builtin"), "ReferenceError,number\n");
+    refused("x19_tdz_fullwidth_builtin", &builtin_tdz("ｓｕｍ"));
 }

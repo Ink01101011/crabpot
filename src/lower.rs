@@ -13,7 +13,9 @@ use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
 use crate::dictionary::{self, Returns};
-use crate::pyfmt::{is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16};
+use crate::pyfmt::{
+    is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
+};
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
@@ -1106,6 +1108,11 @@ pub struct Lowerer<'s> {
     /// J105-MS1: each module-level `let` binding: (source name, its item, the index of the line
     /// that binds it in that item, its span), for `tdz_names`.
     module_decls: Vec<(String, usize, usize, Span)>,
+    /// J105-MSX (MSR B3): each module-level `const` and class whose Python name is a Python
+    /// builtin (`pyfmt::is_py_builtin`): (source name, Python name, its item, the index of the
+    /// line that binds it, its span). A read of one in its dead zone would find the builtin, not
+    /// Python's `NameError`: refused when module-time code may reach one (`tdz_names`).
+    module_builtin_decls: Vec<(String, String, usize, usize, Span)>,
     /// J105-MS1: the module-level `var` names, in the order they are first declared (each is
     /// bound to `undefined` before any statement of the module runs, as JS hoists it).
     module_vars: Vec<String>,
@@ -1642,6 +1649,7 @@ impl<'s> Lowerer<'s> {
             collect_module_stmt: false,
             scope_vars: Vec::new(),
             module_decls: Vec::new(),
+            module_builtin_decls: Vec::new(),
             global_writes: Vec::new(),
             let_writes: BTreeSet::new(),
             let_imports: Vec::new(),
@@ -3283,6 +3291,20 @@ impl<'s> Lowerer<'s> {
             .push((name.to_string(), self.cur_item, line, span));
     }
 
+    /// J105-MSX (MSR B3): a module-level `const` or class `name` bound as `py` by line `line` of
+    /// the current item, when `py` spells a Python builtin (`module_builtin_decls`).
+    fn note_builtin_decl(&mut self, name: &str, py: &str, line: usize, span: Span) {
+        if is_py_builtin(py) {
+            self.module_builtin_decls.push((
+                name.to_string(),
+                py.to_string(),
+                self.cur_item,
+                line,
+                span,
+            ));
+        }
+    }
+
     /// J105-MS1: the module-level `let` bindings that module-time code may reach before
     /// their declaration runs (in their temporal dead zone): what an item standing before the
     /// declaration (or the declaration's own initializer) may read at module time, through every
@@ -3291,7 +3313,7 @@ impl<'s> Lowerer<'s> {
     /// `ReferenceError` by the module's `_JS_TDZ_NAMES` table. A write there would bind it
     /// silently (JS throws): a binding some reachable function assigns (`global`) is refused.
     fn tdz_names(&mut self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
-        if self.module_decls.is_empty() {
+        if self.module_decls.is_empty() && self.module_builtin_decls.is_empty() {
             return Vec::new();
         }
         let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
@@ -3311,8 +3333,22 @@ impl<'s> Lowerer<'s> {
         let mut needs: Vec<Option<BTreeSet<String>>> = vec![None; items.len()];
         let mut out = Vec::new();
         let decls = std::mem::take(&mut self.module_decls);
-        for (src, at, line, span) in &decls {
-            let py = self.globals[src.as_str()].clone();
+        // J105-MSX (MSR B3): a `let` (in the table), then each `const` or class whose Python name
+        // is a builtin (`Some`: only checked, not in the table).
+        let builtin_decls = std::mem::take(&mut self.module_builtin_decls);
+        let all = decls
+            .iter()
+            .map(|(src, at, line, span)| (src, None, at, line, span))
+            .chain(
+                builtin_decls
+                    .iter()
+                    .map(|(src, py, at, line, span)| (src, Some(py), at, line, span)),
+            );
+        for (src, builtin_py, at, line, span) in all {
+            let py = match builtin_py {
+                Some(py) => py.clone(),
+                None => self.globals[src.as_str()].clone(),
+            };
             let mut reached: BTreeSet<String> = BTreeSet::new();
             for k in 0..*at {
                 let own = if fn_items[k] {
@@ -3335,6 +3371,17 @@ impl<'s> Lowerer<'s> {
             if !reached.contains(&py) {
                 continue;
             }
+            // J105-MSX (MSR B3): Python finds the builtin of that name, never a `NameError`.
+            if is_py_builtin(&py) {
+                let construct = format!(
+                    "module-level binding {src} read before its declaration runs, whose Python name {py} is a Python builtin (the read would find the builtin, not Node's ReferenceError)"
+                );
+                self.refuse(*span, construct);
+                continue;
+            }
+            if builtin_py.is_some() {
+                continue;
+            }
             let written = parts.iter().any(|p| writes(&p.now, &py))
                 || reached
                     .iter()
@@ -3349,6 +3396,7 @@ impl<'s> Lowerer<'s> {
             out.push((py, src.clone()));
         }
         self.module_decls = decls;
+        self.module_builtin_decls = builtin_decls;
         out
     }
 
@@ -3611,6 +3659,7 @@ impl<'s> Lowerer<'s> {
                     let name = self.globals[id.name.as_str()].clone();
                     match &d.init {
                         Some(Expression::ArrowFunctionExpression(a)) => {
+                            self.note_builtin_decl(id.name.as_str(), &name, out.len(), d.span);
                             self.module_function(id.name.as_str(), FnSource::Arrow(a), out);
                         }
                         Some(init) => {
@@ -3636,6 +3685,7 @@ impl<'s> Lowerer<'s> {
                             let init = put.map_or(init, |(_, right)| right);
                             let value = self.module_init_expr(init, out);
                             self.module_eval_use(&value.code, d.span);
+                            self.note_builtin_decl(id.name.as_str(), &name, out.len(), d.span);
                             out.push(format!("{name} = {}", value.code));
                             if let Some((m, _)) = put {
                                 let object = self.expr(&m.object);
@@ -3677,7 +3727,20 @@ impl<'s> Lowerer<'s> {
                     }
                 }
             }
-            Declaration::ClassDeclaration(c) => self.class_decl(c, out),
+            Declaration::ClassDeclaration(c) => {
+                let start = out.len();
+                self.class_decl(c, out);
+                // J105-MSX (MSR B3): the line that binds it is its `class` statement.
+                if let Some(id) = &c.id
+                    && let Some(py) = self.classes.get(id.name.as_str()).cloned()
+                {
+                    let line = out[start..]
+                        .iter()
+                        .position(|l| l.starts_with(&format!("class {py}")))
+                        .map_or(start, |at| start + at);
+                    self.note_builtin_decl(id.name.as_str(), &py, line, c.span);
+                }
+            }
             Declaration::TSEnumDeclaration(e) => {
                 self.refuse(e.span, "enum");
             }
@@ -13997,7 +14060,11 @@ impl<'s> Lowerer<'s> {
             self.cyclic_py.insert(py.clone());
             &mut self.late_imports
         } else {
-            note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
+            note_order(
+                &mut self.import_order,
+                &module_ref(&self.ctx, &module),
+                None,
+            );
             &mut self.imports
         };
         into.entry(module_ref(&self.ctx, &module))
@@ -14245,7 +14312,11 @@ impl<'s> Lowerer<'s> {
                     self.cyclic_py.insert(py.clone());
                     &mut self.late_imports
                 } else {
-                    note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
+                    note_order(
+                        &mut self.import_order,
+                        &module_ref(&self.ctx, &module),
+                        None,
+                    );
                     &mut self.imports
                 };
                 into.entry(module_ref(&self.ctx, &module))
@@ -14379,7 +14450,11 @@ impl<'s> Lowerer<'s> {
                 self.cyclic_py.insert(py.clone());
                 &mut self.late_imports
             } else {
-                note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
+                note_order(
+                    &mut self.import_order,
+                    &module_ref(&self.ctx, &module),
+                    None,
+                );
                 &mut self.imports
             };
             into.entry(module_ref(&self.ctx, &module))
@@ -14455,7 +14530,11 @@ impl<'s> Lowerer<'s> {
                         self.cyclic_py.insert(py.clone());
                         &mut self.late_imports
                     } else {
-                        note_order(&mut self.import_order, &module_ref(&self.ctx, &module), None);
+                        note_order(
+                            &mut self.import_order,
+                            &module_ref(&self.ctx, &module),
+                            None,
+                        );
                         &mut self.imports
                     };
                     into.entry(module_ref(&self.ctx, &module))
@@ -18060,7 +18139,9 @@ fn identifiers(text: &str) -> Vec<String> {
         code.push(c);
         prev = c;
     }
-    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+    // J105-MSX (MSR B3): a non-ASCII character outside a string is part of an identifier (a
+    // name such as `ｓｕｍ`, which Python reads as `sum`).
+    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()))
         .filter(|w| w.chars().next().is_some_and(|c| !c.is_ascii_digit()))
         .map(str::to_string)
         .collect()
