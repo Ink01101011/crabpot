@@ -7,7 +7,7 @@ J105-HP1 (crabpot #4). The runtime support module that compiled code imports is 
 | PyPI name | `crabpot-runtime` (the owner reserves and publishes it; nothing here publishes) |
 | import name | `crabpot_runtime` |
 | version | crabpot's own, read from `Cargo.toml` (`tests/runtime_package.rs` asserts it) |
-| contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each runtime submodule (J105-HP3), `crabpot_runtime/_regex.py`: `python/crabpot/_regex.py` with its import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561, J105-HP3) |
+| contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each runtime submodule (J105-HP3), `crabpot_runtime/_regex.py` and `crabpot_runtime/_unidata.py` (J105-PYX): `python/crabpot/_regex.py` and `_unidata.py` with their import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561, J105-HP3) |
 | `RUNTIME_SHA256` | the sha256 of the core's source followed by each submodule's source in index order (`crabpot::runtime_sha256`; with no submodule it was the core's alone, J105-HP1) |
 | kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.10` (the module imports on 3.10.20, 3.12.13 and 3.15.2) |
 
@@ -36,8 +36,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 127938 | `b40346679d62af8eeee98ed9dccba260fcce2a3842c14e4b4e5383f21aa542b5` |
-| `crabpot_runtime-0.1.0.tar.gz` | 129404 | `4b7c29b88ceae3c0cb3b79d914d375a6ce2685b215c1a16c7f2023b5d3460b84` |
+| `crabpot_runtime-0.1.0-py3-none-any.whl` | 128683 | `646f4fc43bea95d20788ef270b4e2249a64055db8d8ec9b70fe1eec534ffdddc` |
+| `crabpot_runtime-0.1.0.tar.gz` | 130143 | `b81baed438d60f6e8b8875969b063d48b9fef2e3ed62549d1887a1f21fce21a0` |
 
 ## Package mode
 

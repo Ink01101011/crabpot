@@ -71,8 +71,8 @@ LOOSE_EQUALITY = "export function zz(a: unknown): boolean { return a == 1; }\n"
 REFUSAL_LINE = re.compile(r"^\S+:\d+:\d+: unsupported ")
 ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
-# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`).
-RUNTIME_FILES = {RUNTIME_NAME, "_regex.py"}
+# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`; `_unidata.py`, J105-PYX).
+RUNTIME_FILES = {RUNTIME_NAME, "_regex.py", "_unidata.py"}
 SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 

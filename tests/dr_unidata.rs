@@ -1,5 +1,5 @@
 //! J105-PY1: the RegExp engine's Unicode 17.0 tables (`scripts/gen-unidata.py`, the generated block of
-//! `python/crabpot/_regex.py`) are Python 3.15.2's answers for every code point: the fold without `u`,
+//! `python/crabpot/_unidata.py`) are Python 3.15.2's answers for every code point: the fold without `u`,
 //! the fold with `u`, and the ID_Start and ID_Continue categories of a group name's characters. The
 //! check runs on `CRABPOT_B3_PYTHON` (a Python 3.15 whose `unicodedata` is 17.0.0, as Node 26.13's ICU
 //! is), else on `python3.15` on `PATH`; with neither it FAILS, unless `CRABPOT_UNIDATA_SKIP=1` opts out.
@@ -10,7 +10,7 @@ const CHECK: &str = r#"
 import bisect, sys, unicodedata
 sys.path.insert(0, sys.argv[1])
 import _crabpot_runtime as rt
-assert unicodedata.unidata_version == rt._JS_RE_UNIDATA_PINNED == "17.0.0", unicodedata.unidata_version
+assert unicodedata.unidata_version == rt._JS_UNIDATA_PINNED == "17.0.0", unicodedata.unidata_version
 fix = rt._JS_RE_FOLD_FIX
 start = rt._JS_RE_ID_START_CATEGORIES
 cont = rt._JS_RE_ID_CONTINUE_CATEGORIES

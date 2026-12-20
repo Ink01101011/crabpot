@@ -161,8 +161,8 @@ pinned, read-only `git archive` snapshots written before the member existed. Mov
 re-bases those scripts; the gate does not do it silently.
 
 **G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
-reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 70 modules (the runtime's `_regex.py`
-submodule, J105-HP3, is the 70th: new at the pin, explained as a whole by `runtime-emission`), the two module flags
+reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 71 modules (the runtime's submodules `_regex.py`, J105-HP3, and `_unidata.py`, J105-PYX, are the
+70th and 71st: new at the pin, each explained as a whole by `runtime-emission`), the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
 modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
 met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with

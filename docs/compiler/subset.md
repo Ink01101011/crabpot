@@ -1756,7 +1756,7 @@ memoized and runs in linear time; the answer does not change.
   Adlam fold, `ǅ ǆ Ǆ` are one), `\w` and `\b` also hold U+017F and U+212A, and a bracket class matches a character
   when any case variant of it is in the class (so `[^\W]` holds U+212A). A backreference compares by the same rule.
   The fold, and the categories of a group name's characters, are Unicode 17.0's (Node 26.13's) on every Python: tables
-  that `scripts/gen-unidata.py` writes under Python 3.15.2 into `_regex.py` (J105-PY1), not the running Python's.
+  that `scripts/gen-unidata.py` writes under Python 3.15.2 into the lazily loaded `_unidata.py` (J105-PY1, moved there by J105-PYX), not the running Python's.
 - **Modifier groups.** `(?m:` `(?s:` `(?-m:` `(?-s:` switch those flags for their body. A modifier group that changes
   `i` (`(?i:` while `i` is off, `(?-i:` while it is on) is refused at construction (see the list below) unless its body
   is only bare literal characters (no nested group, not even a modifier group of the same kind), it is unquantified,

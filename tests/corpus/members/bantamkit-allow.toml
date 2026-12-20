@@ -45,10 +45,11 @@ name = "runtime-emission"
 reason = "crabpot's runtime is emitted instead of ts2py's (JS RegExp engine, frozen writes, bounded maps, `_watch` slot); the modules import its names by an explicit list, which changes with the helpers the new lowering uses."
 whole_files = ["_ts2py_runtime.py"]
 # J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
-# engine) beside the core. bantamkit commits no such file at the pin, so it is new, explained as a whole: one more file.
-new_files = ["_regex.py"]
+# engine) beside the core, and (J105-PYX) `_unidata.py` (its Unicode 17.0 tables, loaded on the first non-ASCII fold or
+# group name). bantamkit commits neither at the pin, so each is new, explained as a whole: two more files.
+new_files = ["_regex.py", "_unidata.py"]
 import_block = true
-files = 63
+files = 64
 
 [[class]]
 name = "sidecar"
