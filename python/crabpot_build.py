@@ -29,15 +29,26 @@ _ROOT = os.path.dirname(HERE)
 
 
 def version():
-    """crabpot's version: `Cargo.toml` of the repository, else the `VERSION` file an sdist carries."""
-    cargo = os.path.join(_ROOT, "Cargo.toml")
-    if os.path.isfile(cargo):
-        with open(cargo, encoding="utf-8") as f:
-            m = re.search(r'^version = "([^"]+)"', f.read(), re.M)
-        if m:
-            return m.group(1)
-    with open(os.path.join(HERE, "VERSION"), encoding="utf-8") as f:
-        return f.read().strip()
+    """crabpot's version: the `VERSION` file an sdist carries, else `Cargo.toml` of the repository."""
+    own = os.path.join(HERE, "VERSION")
+    if os.path.isfile(own):
+        with open(own, encoding="utf-8") as f:
+            return f.read().strip()
+    with open(os.path.join(_ROOT, "Cargo.toml"), encoding="utf-8") as f:
+        m = re.search(r'^version = "([^"]+)"', f.read(), re.M)
+    if not m:
+        raise RuntimeError("no version in Cargo.toml")
+    return m.group(1)
+
+
+def _license():
+    """The licence text: the sdist's own copy, else the repository's."""
+    for base in (HERE, _ROOT):
+        path = os.path.join(base, "LICENSE")
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                return f.read()
+    return None
 
 
 def runtime_source():
@@ -95,10 +106,8 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
         f"{dist}/METADATA": _metadata(ver),
         f"{dist}/WHEEL": b"Wheel-Version: 1.0\nGenerator: crabpot_build\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
     }
-    license_path = os.path.join(_ROOT, "LICENSE")
-    if os.path.isfile(license_path):
-        with open(license_path, "rb") as f:
-            files[f"{dist}/licenses/LICENSE"] = f.read()
+    if _license() is not None:
+        files[f"{dist}/licenses/LICENSE"] = _license()
     record = []
     for name in sorted(files):
         digest = base64.urlsafe_b64encode(hashlib.sha256(files[name]).digest()).rstrip(b"=").decode()
@@ -123,10 +132,8 @@ def build_sdist(sdist_directory, config_settings=None):
         "crabpot/runtime.py": runtime_source(),
         "VERSION": (ver + "\n").encode("ascii"),
     }
-    license_path = os.path.join(_ROOT, "LICENSE")
-    if os.path.isfile(license_path):
-        with open(license_path, "rb") as f:
-            files["LICENSE"] = f.read()
+    if _license() is not None:
+        files["LICENSE"] = _license()
     files["PKG-INFO"] = _metadata(ver)
     out = os.path.join(sdist_directory, base + ".tar.gz")
     epoch = _epoch()

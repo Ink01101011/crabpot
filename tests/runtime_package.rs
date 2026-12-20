@@ -128,3 +128,71 @@ fn the_package_module_imports_and_exports_the_runtime() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+fn sha256_of(path: &Path) -> String {
+    format!("{:x}", Sha256::digest(std::fs::read(path).unwrap()))
+}
+
+#[test]
+fn two_builds_with_one_source_date_epoch_are_byte_identical() {
+    // Row 2: the same epoch gives the same wheel and sdist, whatever the working directory, the hash
+    // seed and the time zone; a wheel built from the sdist equals the wheel built from the tree.
+    let (a, b) = (scratch("pkg-repro-a"), scratch("pkg-repro-b"));
+    let first = build(&a, Some("1700000000"));
+    let run = Command::new(python())
+        .current_dir(&b)
+        .env("PYTHONHASHSEED", "7")
+        .env("TZ", "Asia/Bangkok")
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .args(["-I"])
+        .arg(root().join("scripts/build-runtime-package.py"))
+        .arg("--outdir")
+        .arg(&b)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(first, String::from_utf8(run.stdout).unwrap());
+    let version = env!("CARGO_PKG_VERSION");
+    let wheel = format!("crabpot_runtime-{version}-py3-none-any.whl");
+    let sdist = format!("crabpot_runtime-{version}.tar.gz");
+    for name in [&wheel, &sdist] {
+        assert_eq!(sha256_of(&a.join(name)), sha256_of(&b.join(name)), "{name}");
+    }
+    // A different epoch is a different build (the timestamps are the epoch's, not the clock's).
+    let c = scratch("pkg-repro-c");
+    build(&c, Some("1700000010"));
+    assert_ne!(sha256_of(&a.join(&wheel)), sha256_of(&c.join(&wheel)));
+    // The sdist builds the same wheel.
+    let d = scratch("pkg-repro-d");
+    let script = "import os, sys, tarfile\n\
+        tarfile.open(sys.argv[1]).extractall(sys.argv[2])\n\
+        root = os.path.join(sys.argv[2], sys.argv[3])\n\
+        sys.path.insert(0, root)\n\
+        import crabpot_build\n\
+        crabpot_build.build_wheel(sys.argv[4])\n";
+    let extract = d.join("src");
+    let out = d.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let run = Command::new(python())
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .args(["-c", script])
+        .arg(a.join(&sdist))
+        .arg(&extract)
+        .arg(format!("crabpot_runtime-{version}"))
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(sha256_of(&a.join(&wheel)), sha256_of(&out.join(&wheel)));
+    for dir in [a, b, c, d] {
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
