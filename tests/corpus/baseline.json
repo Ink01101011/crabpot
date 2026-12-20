@@ -454,6 +454,10 @@
    "min_scenarios": 20
   }
  },
+ "dictionary": {
+  "rows": 12,
+  "failed": 0
+ },
  "known": {
   "cargo_test_python_3_12_13": {
    "owner": "job PY",
