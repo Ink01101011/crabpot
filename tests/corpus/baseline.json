@@ -16,53 +16,53 @@
   "shipped": 309000
  },
  "sizes": {
-  "runtime": 453001,
-  "shipped": 307620
+  "runtime": 453214,
+  "shipped": 307833
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 2694,
+   "refusal_lines": 2660,
    "classes": {
     "C01": 199,
     "C02": 13,
-    "C03": 480,
-    "C04": 110,
-    "C05": 216,
+    "C03": 482,
+    "C04": 111,
+    "C05": 200,
     "C06": 292,
+    "C06b": 6,
     "C07": 346,
     "C08": 109,
-    "C09": 36,
-    "C10": 48,
+    "C09": 37,
+    "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 116,
     "C12c": 244,
-    "C13": 316,
-    "C14": 28
+    "C13": 315
    },
-   "c14": 28
+   "c14": 0
   },
   "rename": {
-   "refusal_lines": 2694,
+   "refusal_lines": 2660,
    "classes": {
     "C01": 199,
     "C02": 13,
-    "C03": 480,
-    "C04": 110,
-    "C05": 216,
+    "C03": 482,
+    "C04": 111,
+    "C05": 200,
     "C06": 292,
+    "C06b": 6,
     "C07": 346,
     "C08": 109,
-    "C09": 36,
-    "C10": 48,
+    "C09": 37,
+    "C10": 49,
     "C11": 92,
     "C12a": 49,
     "C12b": 116,
     "C12c": 244,
-    "C13": 316,
-    "C14": 28
+    "C13": 315
    },
-   "c14": 28
+   "c14": 0
   }
  },
  "packages": {
@@ -95,10 +95,10 @@
    "files": 23,
    "loc": 1241,
    "compiles": false,
-   "as_is_refusal_lines": 58,
-   "rename_refusal_lines": 58,
-   "as_is_c14": 2,
-   "rename_c14": 2,
+   "as_is_refusal_lines": 57,
+   "rename_refusal_lines": 57,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -107,10 +107,10 @@
    "files": 3,
    "loc": 211,
    "compiles": false,
-   "as_is_refusal_lines": 19,
-   "rename_refusal_lines": 19,
-   "as_is_c14": 3,
-   "rename_c14": 3,
+   "as_is_refusal_lines": 15,
+   "rename_refusal_lines": 15,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 26,
    "cases_matched": 0
   },
@@ -119,10 +119,10 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 559,
-   "rename_refusal_lines": 559,
-   "as_is_c14": 13,
-   "rename_c14": 13,
+   "as_is_refusal_lines": 533,
+   "rename_refusal_lines": 533,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -133,8 +133,8 @@
    "compiles": false,
    "as_is_refusal_lines": 38,
    "rename_refusal_lines": 38,
-   "as_is_c14": 1,
-   "rename_c14": 1,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 32,
    "cases_matched": 0
   },
@@ -143,10 +143,10 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 644,
-   "rename_refusal_lines": 644,
-   "as_is_c14": 3,
-   "rename_c14": 3,
+   "as_is_refusal_lines": 643,
+   "rename_refusal_lines": 643,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -155,10 +155,10 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 435,
-   "rename_refusal_lines": 435,
-   "as_is_c14": 5,
-   "rename_c14": 5,
+   "as_is_refusal_lines": 433,
+   "rename_refusal_lines": 433,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 0,
    "cases_matched": 0
   },
@@ -205,8 +205,8 @@
    "compiles": false,
    "as_is_refusal_lines": 30,
    "rename_refusal_lines": 30,
-   "as_is_c14": 1,
-   "rename_c14": 1,
+   "as_is_c14": 0,
+   "rename_c14": 0,
    "cases_total": 0,
    "cases_matched": 0
   },
