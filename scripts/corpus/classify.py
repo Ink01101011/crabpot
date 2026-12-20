@@ -86,6 +86,11 @@ NAMED = [
      "a switch `default` that is not the last case, or shares its case body: switch fall-through order (job CF)"),
     ("C04 private #fields, TS declare namespace, other class syntax", r"^generator method",
      "a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a)"),
+    # J105-NK1: not from the research's C14 lines (the corpus has none); a refusal 0.2.0 adds, named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^name collision under Python's NFKC ",
+     "two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither "
+     "may be respelled: exported names, which another module imports by their spelling, and class names"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

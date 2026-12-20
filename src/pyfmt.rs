@@ -84,9 +84,10 @@ pub fn snake_case(name: &str) -> String {
     out
 }
 
-/// `name` is a Python keyword (so it cannot be an attribute spelled `obj.name`).
+/// `name` is a Python keyword (so it cannot be an attribute spelled `obj.name`). J105-NK1: as Python
+/// reads it, in NFKC (`py_key`): a class `Ｎｏｎｅ` is `None` to Python.
 pub fn is_py_keyword(name: &str) -> bool {
-    KEYWORDS.contains(&name)
+    KEYWORDS.contains(&py_key(name).as_str())
 }
 
 /// The Python name for a source binding. `module_level` adds the builtin guard; `private` adds the
@@ -95,19 +96,124 @@ pub fn is_py_keyword(name: &str) -> bool {
 /// J105-MA2 (C09): a source name with the compiler's reserved `_js` prefix (any case) is spelled
 /// `_jsv<snake>` (`_jsFoo` -> `_jsv_js_foo`): every runtime and compiler name starts `_js_`,
 /// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_` or `_jsb`, and no other source name lowers to `_jsv`.
+///
+/// J105-NK1: each test reads the name as Python does, in NFKC (`py_key`): `_ｊｓ_get` is `_js_get`
+/// to Python, `ｌｅｎ` is `len` and `Ｎｏｎｅ` is `None`. An ASCII name is its own key.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
     let mut out = snake_case(name);
-    if name.to_ascii_lowercase().starts_with("_js") {
+    if py_key(name).to_ascii_lowercase().starts_with("_js") {
         out.insert_str(0, "_jsv");
     }
     if private && !out.starts_with('_') {
         out.insert(0, '_');
     }
     let _ = module_level;
-    if KEYWORDS.contains(&out.as_str()) || RUNTIME_BUILTINS.contains(&out.as_str()) {
+    let key = py_key(&out);
+    if KEYWORDS.contains(&key.as_str()) || RUNTIME_BUILTINS.contains(&key.as_str()) {
         out.push('_');
     }
     out
+}
+
+/// J105-NK1: the name Python reads for the identifier `py`, as a key. Python reads every identifier
+/// in NFKC, so `ﬁx` and `fix`, `ｘ`, `𝐱` and `x`, `ſ` and `s`, `K` (U+212A) and `K`, `é` and `e` +
+/// U+0301 each name one variable, where JavaScript keeps them apart. Two spellings name one Python
+/// variable exactly when their keys are equal. The key is NFKD in the canonical order (two strings
+/// have one NFKC exactly when they have one NFKD), from the table `scripts/gen-nfkc.py` writes out of
+/// Python 3.15's `unicodedata` (Unicode 17.0) at build time; no Python runs. An ASCII name is its
+/// own key.
+pub fn py_key(py: &str) -> String {
+    if py.is_ascii() {
+        return py.to_string();
+    }
+    let tables = nfkc_tables();
+    let mut out: Vec<char> = Vec::with_capacity(py.len());
+    for c in py.chars() {
+        let cp = c as u32;
+        if (0xAC00..0xD7A4).contains(&cp) {
+            // Unicode 3.12: a Hangul syllable is its leading, vowel and (if any) trailing jamo.
+            let s = cp - 0xAC00;
+            out.push(char::from_u32(0x1100 + s / 588).expect("a jamo"));
+            out.push(char::from_u32(0x1161 + (s % 588) / 28).expect("a jamo"));
+            if !s.is_multiple_of(28) {
+                out.push(char::from_u32(0x11A7 + s % 28).expect("a jamo"));
+            }
+        } else if let Some(d) = tables.decomposition.get(&c) {
+            out.extend_from_slice(d);
+        } else {
+            out.push(c);
+        }
+    }
+    // The canonical order: each run of non-starters sorted, stably, by combining class.
+    let class = |c: char| tables.combining_class(c);
+    let mut i = 0;
+    while i < out.len() {
+        if class(out[i]) == 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < out.len() && class(out[i]) != 0 {
+            i += 1;
+        }
+        out[start..i].sort_by_key(|c| class(*c));
+    }
+    out.into_iter().collect()
+}
+
+struct NfkcTables {
+    decomposition: std::collections::HashMap<char, Vec<char>>,
+    /// `(first, last, class)`, sorted, for every code point whose combining class is not 0.
+    classes: Vec<(u32, u32, u8)>,
+}
+
+impl NfkcTables {
+    fn combining_class(&self, c: char) -> u8 {
+        let cp = c as u32;
+        let i = self.classes.partition_point(|&(_, last, _)| last < cp);
+        match self.classes.get(i) {
+            Some(&(first, _, class)) if first <= cp => class,
+            _ => 0,
+        }
+    }
+}
+
+/// The table `scripts/gen-nfkc.py` writes (`src/pyfmt/nfkc.txt`), read once.
+fn nfkc_tables() -> &'static NfkcTables {
+    static TABLES: std::sync::OnceLock<NfkcTables> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        let hex = |t: &str| u32::from_str_radix(t, 16).expect("a hex code point in nfkc.txt");
+        let ch = |t: &str| char::from_u32(hex(t)).expect("a code point in nfkc.txt");
+        let mut tables = NfkcTables {
+            decomposition: std::collections::HashMap::new(),
+            classes: Vec::new(),
+        };
+        for line in include_str!("pyfmt/nfkc.txt").lines() {
+            let mut fields = line.split(' ');
+            match fields.next() {
+                Some("d") => {
+                    let key = ch(fields.next().expect("a code point"));
+                    tables.decomposition.insert(key, fields.map(ch).collect());
+                }
+                Some("c") => {
+                    let first = hex(fields.next().expect("a first code point"));
+                    let last = hex(fields.next().expect("a last code point"));
+                    let class = fields.next().expect("a class").parse().expect("a class");
+                    tables.classes.push((first, last, class));
+                }
+                _ => {}
+            }
+        }
+        tables
+    })
+}
+
+/// J105-NK1: the Unicode version of `py_key`'s table.
+pub fn py_key_unicode() -> &'static str {
+    include_str!("pyfmt/nfkc.txt")
+        .lines()
+        .find_map(|line| line.strip_prefix("unicode "))
+        .expect("nfkc.txt names its Unicode version")
 }
 
 /// A double-quoted Python string literal from UTF-16 code units, so a lone surrogate survives as
@@ -187,6 +293,32 @@ mod tests {
         assert_eq!(py_name("node", false, false), "node");
         assert_eq!(py_name("_jsFoo", false, false), "_jsv_js_foo");
         assert_eq!(py_name("_JS_MAX", true, true), "_jsv_JS_MAX");
+        // J105-NK1: Python reads the name in NFKC.
+        assert_eq!(py_name("_ｊｓ_get", false, false), "_jsv_ｊｓ_get");
+        assert_eq!(py_name("ｌｅｎ", false, false), "ｌｅｎ_");
+        assert_eq!(py_name("Ｎｏｎｅ", false, false), "Ｎｏｎｅ_");
+        assert_eq!(py_name("ﬁx", false, false), "ﬁx");
+    }
+
+    #[test]
+    fn keys() {
+        assert_eq!(py_key("fix"), "fix");
+        assert_eq!(py_key("ﬁx"), "fix");
+        assert_eq!(py_key("ｘ"), "x");
+        assert_eq!(py_key("𝐱"), "x");
+        assert_eq!(py_key("zⁱ"), "zi");
+        assert_eq!(py_key("ſt"), "st");
+        assert_eq!(py_key("\u{212a}"), "K");
+        assert_eq!(py_key("\u{e9}"), py_key("e\u{301}"));
+        assert_ne!(py_key("\u{e9}"), "e");
+        // The canonical order: U+0323 (class 220) before U+0307 (class 230), whichever is written first.
+        assert_eq!(py_key("a\u{307}\u{323}"), py_key("a\u{323}\u{307}"));
+        // A Hangul syllable is its jamo.
+        assert_eq!(py_key("\u{d55c}"), "\u{1112}\u{1161}\u{11ab}");
+        assert_eq!(py_key_unicode(), "17.0.0");
+        assert!(is_py_keyword("Ｎｏｎｅ"));
+        assert!(is_py_keyword("None"));
+        assert!(!is_py_keyword("ﬁx"));
     }
 
     #[test]

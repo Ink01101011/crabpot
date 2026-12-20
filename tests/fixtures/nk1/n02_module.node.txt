@@ -1,0 +1,1 @@
+[1,2,"fullwidth","ascii",1122]

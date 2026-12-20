@@ -816,6 +816,18 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   no export names (`function v4` and `function _v4`), get a spelling of their own,
   `_jsa<n>_<name>` (`n` counts them in claim order; fixture `ma3/t37`). Two exported names that
   fold stay refused (`name collision`): another module imports each by its spelling.
+- J105-NK1: Python reads every identifier in NFKC, so `ﬁx` and `fix`, `ｘ`, `𝐱` and `x`, `ſ` and
+  `s`, `K` (U+212A) and `K`, `é` and `e` + U+0301 are one Python variable where JS keeps them apart.
+  Every check above compares the name Python reads (`pyfmt::py_key`: NFKD in the canonical order,
+  from the table `scripts/gen-nfkc.py` writes out of Python 3.15's `unicodedata`, Unicode 17.0; no
+  Python runs at compile time), not the spelling: two names it folds get the `_jsa` spelling where
+  the name is private (a local or parameter, beside a module name, an import or another local; a
+  private module name) and are refused, `name collision under Python's NFKC`, where the spelling is
+  fixed (an exported name, a class name, two import bindings).
+  The keyword, builtin and `_js` tests read it too (`ｌｅｎ` -> `ｌｅｎ_`, `_ｊｓ_get` -> `_jsv_ｊｓ_get`).
+  A name keeps its spelling otherwise: where JS shows it, Python reads the same string (an
+  object key, a namespace key, an Error's `name`) or the subset refuses it (a non-ASCII class
+  member key; a function's `.name`).
 - Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
 
 ## Output
@@ -2092,6 +2104,7 @@ on any C14 line.
 | `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF) |
 | `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS) |
+| `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
 
 ## Supported behaviour that was once a limit (history)
 
