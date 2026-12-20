@@ -424,6 +424,10 @@ pub struct Assume {
     /// J103-UM2: the module's async functions whose body holds an `await` (an erased one runs its
     /// awaits at once in Python, which a function that runs work at once may not wait on).
     pub awaiting: BTreeSet<String>,
+    /// J105-MA2: where the names of the declarations of each block twin that needs its own Python
+    /// local start (a closure one shared local cannot answer read it; `lower.rs`,
+    /// `rename_block_twins`). Only grows.
+    pub twins: BTreeSet<u32>,
 }
 
 /// What one round observed, folded into the next round's assumptions.
@@ -452,6 +456,8 @@ pub struct Observed {
     pub kept_edges: BTreeSet<(String, String)>,
     /// J103-UM2: see `Assume`.
     pub awaiting: BTreeSet<String>,
+    /// J105-MA2: see `Assume`.
+    pub twins: BTreeSet<u32>,
 }
 
 impl Observed {
@@ -537,6 +543,8 @@ impl Observed {
         }
         let mut awaiting = assume.awaiting.clone();
         awaiting.extend(self.awaiting.iter().cloned());
+        let mut twins = assume.twins.clone();
+        twins.extend(self.twins.iter().copied());
         Assume {
             facts,
             wrapped,
@@ -550,6 +558,7 @@ impl Observed {
             closures,
             concurrent,
             awaiting,
+            twins,
         }
     }
 }

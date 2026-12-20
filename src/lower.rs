@@ -979,6 +979,10 @@ pub struct Lowerer<'s> {
     renamed_at: HashMap<u32, String>,
     /// Per scope in `scopes`: `rename_block_twins`' answer for the function.
     scope_twins: Vec<HashMap<String, (Vec<DeclSite>, bool)>>,
+    /// The names `rename_block_twins` could give block locals, with where their declarations'
+    /// names start, until a closure asks for them (`Assume::twins`).
+    /// Per scope in `scopes`, as `scope_twins`.
+    twin_candidates: Vec<HashMap<String, Vec<u32>>>,
     renames: Vec<(String, String)>,
     rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
@@ -1509,6 +1513,7 @@ impl<'s> Lowerer<'s> {
             block_renames: HashMap::new(),
             renamed_at: HashMap::new(),
             scope_twins: Vec::new(),
+            twin_candidates: Vec::new(),
             renames: Vec::new(),
             rename_count: 0,
             collect_decl_end: 0,
@@ -1684,6 +1689,7 @@ impl<'s> Lowerer<'s> {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
+        self.twin_candidates.push(HashMap::new());
         let renamed = self.rename_block_twins(&sites);
         self.scope_twins.push(renamed);
         self.scope_const.push(
@@ -1704,6 +1710,8 @@ impl<'s> Lowerer<'s> {
 
     /// J105-MA2 (CP1's cause B, the `let` side): Python gives a function one local per name, JS
     /// one binding per block. A name declared more than once in a function, a `let` at least once,
+    /// that a closure one shared local cannot answer reads (an earlier round said so,
+    /// `Assume::twins`; until then it is a candidate, `twin_candidates`),
     /// gets one Python local per `{ ... }` block declaration outside every loop of the function
     /// (`_jsb<n>_<name>`: the `_js` prefix is the compiler's, so no source name is spelled so),
     /// in force while that block is lowered (`block`, `local_py`). Then no other declaration
@@ -1723,6 +1731,14 @@ impl<'s> Lowerer<'s> {
             let own = |site: &&DeclSite| site.depth > 2 && site.block && !site.in_loop;
             if list.len() < 2 || list.iter().all(|site| site.konst) || !list.iter().any(|s| own(&s))
             {
+                continue;
+            }
+            // Only a name a closure needs it for (an earlier round asked, `check_block_capture`):
+            // every other twin keeps the shared local, and its output, as before.
+            if !list.iter().any(|site| self.assume.twins.contains(&site.at)) {
+                if let Some(candidates) = self.twin_candidates.last_mut() {
+                    candidates.insert(name.clone(), list.iter().map(|site| site.at).collect());
+                }
                 continue;
             }
             let mut ordered: Vec<&DeclSite> = list.iter().filter(own).collect();
@@ -1808,6 +1824,11 @@ impl<'s> Lowerer<'s> {
             && site.is_some_and(|site| {
                 site.konst && !site.in_switch && starts.iter().all(|s| site.decl_end <= *s)
             });
+        // J105-MA2: a name the block declarations of which may each get their own Python local
+        // asks the next round for them (`rename_block_twins`); this round still refuses.
+        if !bindable && let Some(ats) = self.twin_candidates.get(at).and_then(|c| c.get(name)) {
+            self.observed.twins.extend(ats.iter().copied());
+        }
         if !bindable {
             self.refuse(
                 span,
@@ -1831,6 +1852,7 @@ impl<'s> Lowerer<'s> {
     fn pop_scope(&mut self) {
         self.scopes.pop();
         self.scope_twins.pop();
+        self.twin_candidates.pop();
         self.scope_redecl.pop();
         self.scope_owner.pop();
         self.scope_const.pop();
@@ -16751,43 +16773,216 @@ fn item_binds(lines: &[String]) -> Vec<String> {
 
 /// J105-MA2 (#52): JS binds every function declaration of a module before any statement runs, so
 /// a statement may read a function declared below it. A Python `def` binds where it stands, so
-/// the item of a function that an earlier non-function item names moves up, just before the first
-/// such item (its `def` evaluates nothing of the module: defaults are `_JS_UNDEFINED`). Every other
-/// item keeps its place, so a module that reads no function early is emitted as before.
+/// the item of a function that some item runs at module time (`module_needs`) moves up, just
+/// before the first such item (its `def` evaluates nothing of the module but its header). Every
+/// other item keeps its place, so a module that runs no function early is emitted as before.
 fn hoist_function_items(items: Vec<Vec<String>>, fn_items: &[bool]) -> Vec<Vec<String>> {
-    let mut target: Vec<Option<usize>> = vec![None; items.len()];
-    for (j, item) in items.iter().enumerate() {
-        if !fn_items[j] {
-            continue;
+    let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+    let mut bodies: HashMap<&str, &str> = HashMap::new();
+    for part in &parts {
+        for (name, body) in &part.bodies {
+            bodies.entry(name.as_str()).or_insert(body.as_str());
         }
-        let names = item_binds(item);
-        target[j] = (0..j).find(|&i| {
-            !fn_items[i]
-                && names
-                    .iter()
-                    .any(|n| items[i].iter().any(|l| uses_ident(l, n)))
-        });
     }
-    if target.iter().all(Option::is_none) {
+    let binds: Vec<Vec<String>> = items.iter().map(|item| item_binds(item)).collect();
+    // A function item names itself (its `def`, `f__typed = f`): defining is no call.
+    let needs: Vec<BTreeSet<String>> = parts
+        .iter()
+        .zip(&binds)
+        .zip(fn_items)
+        .map(|((p, own), &is_fn)| module_needs(p, &bodies, if is_fn { own } else { &[] }))
+        .collect();
+    // Where each item stands: a function item at the first place an item standing before it
+    // needs it, until nothing moves.
+    let mut at: Vec<usize> = (0..items.len()).collect();
+    loop {
+        let mut moved = false;
+        for j in 0..items.len() {
+            if !fn_items[j] {
+                continue;
+            }
+            let first = (0..items.len())
+                .filter(|&k| k != j && at[k] < at[j])
+                .filter(|&k| binds[j].iter().any(|n| needs[k].contains(n)))
+                .map(|k| at[k])
+                .min();
+            if let Some(place) = first {
+                at[j] = place;
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    if at.iter().enumerate().all(|(j, &place)| place == j) {
         return items;
     }
-    let mut slots: Vec<Vec<Vec<String>>> = vec![Vec::new(); items.len()];
-    let mut stay: Vec<Option<Vec<String>>> = Vec::with_capacity(items.len());
-    for (j, item) in items.into_iter().enumerate() {
-        match target[j] {
-            Some(i) => {
-                slots[i].push(item);
-                stay.push(None);
+    // Stable: by place, a moved function before the item at its place, in source order.
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&j| (at[j], usize::from(at[j] == j), j));
+    let mut items: Vec<Option<Vec<String>>> = items.into_iter().map(Some).collect();
+    order
+        .into_iter()
+        .map(|j| items[j].take().expect("each item once"))
+        .collect()
+}
+
+/// J105-MA2 (#52): an item's lines split by when Python runs them: at module time (a statement,
+/// a `def` or `class` header, a class body's own statements) or when a function is called (the
+/// body of each module-level `def`, by name; every method of each class, by the class's name).
+#[derive(Default)]
+struct ItemParts {
+    now: String,
+    bodies: Vec<(String, String)>,
+}
+
+fn item_parts(lines: &[String]) -> ItemParts {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let def_name = |line: &str| -> Option<String> {
+        let rest = line
+            .trim_start()
+            .strip_prefix("async def ")
+            .or_else(|| line.trim_start().strip_prefix("def "))?;
+        Some(rest.chars().take_while(|&c| ident(c)).collect())
+    };
+    let mut parts = ItemParts::default();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = &lines[i];
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        let block_end = |from: usize, depth: usize| {
+            let mut k = from + 1;
+            while k < lines.len() && (lines[k].trim().is_empty() || indent(&lines[k]) > depth) {
+                k += 1;
             }
-            None => stay.push(Some(item)),
+            k
+        };
+        if let Some(name) = def_name(line).filter(|_| indent(line) == 0) {
+            let end = block_end(i, 0);
+            // Of the header, only the defaults run now (a parameter's name is no read).
+            parts.now.push_str(&header_defaults(line));
+            parts.now.push('\n');
+            parts.bodies.push((name, lines[i + 1..end].join("\n")));
+            i = end;
+        } else if let Some(rest) = line.strip_prefix("class ") {
+            let name: String = rest.chars().take_while(|&c| ident(c)).collect();
+            let end = block_end(i, 0);
+            parts.now.push_str(&rest[name.len()..]);
+            parts.now.push('\n');
+            let mut methods = String::new();
+            let mut k = i + 1;
+            while k < end {
+                if def_name(&lines[k]).is_some() && indent(&lines[k]) == 4 {
+                    let stop = block_end(k, 4);
+                    parts.now.push_str(&header_defaults(&lines[k]));
+                    parts.now.push('\n');
+                    methods.push_str(&lines[k + 1..stop].join("\n"));
+                    methods.push('\n');
+                    k = stop;
+                } else {
+                    parts.now.push_str(&lines[k]);
+                    parts.now.push('\n');
+                    k += 1;
+                }
+            }
+            parts.bodies.push((name, methods));
+            i = end;
+        } else {
+            parts.now.push_str(line);
+            parts.now.push('\n');
+            i += 1;
         }
     }
-    let mut out = Vec::new();
-    for (slot, item) in slots.into_iter().zip(stay) {
-        out.extend(slot);
-        out.extend(item);
+    // A class item's own module-level `def`s are its methods' bodies (`_js_method_C_m`, bound in
+    // the class body by name): they run when the class's methods do, not when they are named.
+    if let Some(at) = parts.bodies.iter().position(|(name, _)| {
+        lines
+            .iter()
+            .any(|l| l.strip_prefix("class ").is_some_and(|r| r.starts_with(name.as_str())))
+    }) {
+        let (class, mut methods) = parts.bodies.remove(at);
+        for (_, body) in parts.bodies.drain(..) {
+            methods.push('\n');
+            methods.push_str(&body);
+        }
+        parts.bodies.push((class, methods));
     }
-    out
+    parts
+}
+
+/// J105-MA2 (#52): every name an item may read at module time: what its module-time lines name,
+/// and, through each function or class they name, what that one's calls may read in turn.
+fn module_needs(
+    parts: &ItemParts,
+    bodies: &HashMap<&str, &str>,
+    own: &[String],
+) -> BTreeSet<String> {
+    let mut needs: BTreeSet<String> = own.iter().cloned().collect();
+    let mut todo: Vec<String> = identifiers(&parts.now);
+    let local: HashMap<&str, &str> = parts
+        .bodies
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_str()))
+        .collect();
+    while let Some(name) = todo.pop() {
+        if !needs.insert(name.clone()) {
+            continue;
+        }
+        if own.contains(&name) {
+            continue;
+        }
+        if let Some(body) = local
+            .get(name.as_str())
+            .or_else(|| bodies.get(name.as_str()))
+        {
+            todo.extend(identifiers(body));
+        }
+    }
+    for name in own {
+        needs.remove(name);
+    }
+    needs
+}
+
+/// J105-MA2 (#52): the default values of a `def` header (what Python runs when it binds it).
+fn header_defaults(line: &str) -> String {
+    let params = line.split_once('(').map_or("", |(_, tail)| tail);
+    params
+        .split(',')
+        .filter_map(|p| p.split_once('=').map(|(_, value)| value))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The names `text` spells outside its plain string literals (`"..."`, as `py_str` writes them;
+/// a prefixed one, `f"..."`, is read whole: it may run code).
+fn identifiers(text: &str) -> Vec<String> {
+    let mut code = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut prev = ' ';
+    while let Some(c) = chars.next() {
+        if c == '"' && !(prev.is_ascii_alphanumeric() || prev == '_') {
+            while let Some(d) = chars.next() {
+                match d {
+                    '\\' => {
+                        chars.next();
+                    }
+                    '"' => break,
+                    _ => {}
+                }
+            }
+            code.push(' ');
+            prev = ' ';
+            continue;
+        }
+        code.push(c);
+        prev = c;
+    }
+    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| w.chars().next().is_some_and(|c| !c.is_ascii_digit()))
+        .map(str::to_string)
+        .collect()
 }
 
 fn uses_ident(code: &str, name: &str) -> bool {

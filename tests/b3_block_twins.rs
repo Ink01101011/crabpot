@@ -27,22 +27,13 @@ fn t24_thunks_and_closures_over_a_block_const() {
     assert_eq!(got, CAPTURE_NODE);
 }
 
-/// The closure binds the block `const` as a keyword-only default, after `*_js_extra`, when every
-/// declaration of the name is a `const`. J105-MA2: a name also declared `let` gives each block
-/// declaration its own Python local instead (`_jsb<n>_<name>`), as `label` in t24.
+/// The closure binds the block `const` as a keyword-only default, after `*_js_extra`.
 #[test]
 fn t24_the_closure_binds_the_const_as_a_default() {
-    let src = "export function probe(): string {\n  const n = Number(\"1\");\n  const fs: Array<() => string> = [];\n  if (n > 0) { const label = \"a\"; fs.push(() => label); }\n  else { const label = \"b\"; fs.push(() => label); }\n  return fs.map((f) => f()).join();\n}\n";
-    let modules = crabpot::compile_modules(&[("src/c.ts", src)], &b3_support::options()).unwrap();
-    let code = &modules[0].code;
-    assert!(code.contains("*_js_extra, label=label)"), "{code}");
     let modules =
         crabpot::compile_modules(&[("src/t24.ts", CAPTURE)], &b3_support::options()).unwrap();
     let code = &modules[0].code;
-    assert!(
-        code.contains("_label = \"second\"") && code.contains("        _jsb"),
-        "{code}"
-    );
+    assert!(code.contains("*_js_extra, label=label)"), "{code}");
 }
 
 fn wrap(body: &str) -> String {
