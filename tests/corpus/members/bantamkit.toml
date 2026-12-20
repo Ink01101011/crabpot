@@ -13,7 +13,8 @@ name = "bantamkit"
 dir = "bantamkit"
 github = "Ink01101011/bantamkit"
 sha = "7a760ea689482f8617cdd3a682abbf2ce8a418be"  # origin/release/1.0.0 at planning
-paths = ["runtime-ts/src", "tools/ts2py-bantamkit/ts2py.toml", "tools/ts2py-bantamkit/adapters.py"]
+paths = ["runtime-ts/src", "tools/ts2py-bantamkit/ts2py.toml", "tools/ts2py-bantamkit/adapters.py", "runtime-py/src/bantamkit/_generated"]
+# runtime-py/src/bantamkit/_generated is G6's reference (the committed output), not a compile input.
 
 [[command]]
 cwd = "bantamkit"
