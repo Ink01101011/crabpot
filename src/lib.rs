@@ -14,7 +14,7 @@ pub mod lower;
 pub mod pyfmt;
 pub mod types;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
@@ -929,6 +929,7 @@ pub fn compile_modules(
                 re_exports: Default::default(),
                 re_names: Default::default(),
                 names,
+                lets: lower::module_lets(program),
                 generators: lower::generator_names(program),
                 type_fields: decls.fields,
                 rets: HashMap::new(),
@@ -1236,6 +1237,30 @@ pub fn compile_modules(
         }
         for (path, m) in ctx.modules.iter_mut() {
             m.rets = proved.remove(path).unwrap_or_default();
+        }
+    }
+
+    // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
+    // import copies it once, which is its live value only when its module assigns it nowhere
+    // after its declaration. Every assignment to it is a module function's `global` write
+    // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
+    // `let` its module writes is refused here, where it stands.
+    let let_writes: HashMap<String, BTreeSet<String>> = sources
+        .iter()
+        .zip(&settled)
+        .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
+        .collect();
+    for (lowerer, _, _) in settled.iter_mut() {
+        let imports = std::mem::take(&mut lowerer.let_imports);
+        for (origin, name, span) in imports {
+            if let_writes.get(&origin).is_some_and(|w| w.contains(&name)) {
+                lowerer.refusals.push(lower::Refusal {
+                    span,
+                    construct: format!(
+                        "module-level let {name} imported from {origin}, which that module assigns (an import would copy the live binding once)"
+                    ),
+                });
+            }
         }
     }
 

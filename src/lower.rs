@@ -635,6 +635,10 @@ pub struct ModuleExports {
     pub type_names: HashSet<String>,
     /// Source name -> (Python name, is a class).
     pub names: HashMap<String, (String, bool)>,
+    /// J105-MA3: the module-level `let`s, by source name (`module_lets`). One is offered to
+    /// importers (`names`) as a `const` is; a module that imports one the module assigns is
+    /// refused after the compile (`lib.rs`, `Lowerer::let_imports` / `let_writes`).
+    pub lets: HashSet<String>,
     /// J89-4a: the module's generator functions (`function*`), by source name.
     pub generators: HashSet<String>,
     /// J89-5: the data fields each named object type declares (`types::TypeDecls::fields`), so a
@@ -1049,6 +1053,11 @@ pub struct Lowerer<'s> {
     module_lets: HashSet<String>,
     /// J89-2: per function being lowered, the module `let`s it assigns (`global` declarations).
     global_writes: Vec<BTreeSet<String>>,
+    /// J105-MA3: every module-level `let` a function of this module assigns (`global_writes`).
+    pub let_writes: BTreeSet<String>,
+    /// J105-MA3: each module-level `let` of another compiled module this one imports: (the
+    /// declaring module's path, its source name, the import's span).
+    pub let_imports: Vec<(String, String, Span)>,
     /// J87: non-exported module `const`s bound to an array literal: frozen unless a use escapes.
     frozen: HashSet<String>,
     /// J87: the module's interfaces and type aliases.
@@ -1553,6 +1562,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             module_lets: HashSet::new(),
             global_writes: Vec::new(),
+            let_writes: BTreeSet::new(),
+            let_imports: Vec::new(),
             frozen: HashSet::new(),
             types: TypeDecls::default(),
             declared: HashMap::new(),
@@ -1795,6 +1806,19 @@ impl<'s> Lowerer<'s> {
         self.alias_count += 1;
         self.local_alias.insert(name.to_string(), alias.clone());
         alias
+    }
+
+    /// J105-MA3: `name` of the compiled module `path`, imported or re-exported here: when it is a
+    /// module-level `let` of the module that declares it, note it (`let_imports`), so that an
+    /// import of one its module assigns is refused after the compile (`lib.rs`).
+    fn note_let(&mut self, path: &str, name: &str, span: Span) {
+        let (origin, exported) = origin_of(&self.ctx.modules, path, name);
+        if let Some(m) = self.ctx.modules.get(&origin) {
+            let declared = m.declared(&exported).to_string();
+            if m.lets.contains(&declared) {
+                self.let_imports.push((origin, declared, span));
+            }
+        }
     }
 
     /// J105-MA3: claim a local binding's spelling (`local_py`). When another source name already
@@ -3408,6 +3432,7 @@ impl<'s> Lowerer<'s> {
             (FnSource::Decl(_), None) => {}
         }
         let writes = self.global_writes.pop().unwrap_or_default();
+        self.let_writes.extend(writes.iter().cloned());
         if !writes.is_empty() {
             let names: Vec<String> = writes.iter().map(|n| self.globals[n].clone()).collect();
             out.insert(def_at, format!("    global {}", names.join(", ")));
@@ -13139,6 +13164,10 @@ impl<'s> Lowerer<'s> {
         if origin_module.generators.contains(declared) {
             self.generator_fns.insert(local.to_string());
         }
+        if origin_module.lets.contains(declared) {
+            self.let_imports
+                .push((origin.clone(), declared.to_string(), span));
+        }
         if origin_module.asyncs.contains(declared) {
             self.async_fns.insert(local.to_string());
         }
@@ -13312,6 +13341,9 @@ impl<'s> Lowerer<'s> {
                     self.refuse(specifier.span, KEPT_RE_EXPORT_REFUSAL);
                     continue;
                 }
+                if let Some(path) = resolved.as_ref() {
+                    self.note_let(path, local, specifier.span);
+                }
                 // ADLC B3 (#27): the module's export table must list this re-export: a name it
                 // exports twice (another re-export of it, or a declaration) is a link error in
                 // Node, refused here.
@@ -13452,6 +13484,7 @@ impl<'s> Lowerer<'s> {
             let Some((py, _)) = module.names.get(&name).cloned() else {
                 continue;
             };
+            self.note_let(&path, &name, e.span);
             let into = if self.ctx.cyclic_imports.contains(&path) {
                 self.cyclic_py.insert(py.clone());
                 &mut self.late_imports
@@ -15469,6 +15502,28 @@ fn join_specifier(importer: &str, spec: &str, packages: &[Package]) -> Option<St
 /// What one module exports (source name -> (Python name, is a class)) and the method names its
 /// classes declare, read off the AST before anything is lowered, so another module can import it.
 /// J89-4a: the names of a module's top-level generator functions (`function*`), exported or not.
+/// J105-MA3: the source names of a module's module-level `let` declarations (`ModuleExports::lets`).
+pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            _ => stmt.as_declaration(),
+        };
+        if let Some(Declaration::VariableDeclaration(v)) = decl
+            && v.kind == VariableDeclarationKind::Let
+            && !v.declare
+        {
+            for d in &v.declarations {
+                if let BindingPattern::BindingIdentifier(id) = &d.id {
+                    out.insert(id.name.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn generator_names(program: &Program<'_>) -> HashSet<String> {
     let mut out = HashSet::new();
     for stmt in &program.body {
@@ -16197,10 +16252,16 @@ pub fn scan_module(
                 }
             }
             Declaration::VariableDeclaration(v) => {
-                // J89-2: a module-level `let` is a live binding another compiled module would
-                // import as a snapshot (`from .m import X` copies the value once), so it is not
-                // offered to them: such an import is refused as one the module does not export.
-                if v.kind != VariableDeclarationKind::Const || v.declare {
+                // J89-2: a module-level `let` is a live binding another compiled module imports
+                // as a snapshot (`from .m import X` copies the value once). J105-MA3: it is
+                // offered as a `const` is; the copy is the live value when the module assigns it
+                // nowhere after its declaration, and an import of one it assigns is refused after
+                // the compile (`lib.rs`). A `var` and an ambient declaration are not offered.
+                if !matches!(
+                    v.kind,
+                    VariableDeclarationKind::Const | VariableDeclarationKind::Let
+                ) || v.declare
+                {
                     continue;
                 }
                 for d in &v.declarations {

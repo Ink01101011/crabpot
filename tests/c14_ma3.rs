@@ -110,3 +110,43 @@ fn exported_names_that_fold_stay_refused() {
         "name collision (fooBar and foo_bar both lower to foo_bar)",
     );
 }
+
+const LETS_ALPHABET: &str = include_str!("fixtures/ma3/t38/alphabet.ts");
+const LETS_HUB: &str = include_str!("fixtures/ma3/t38/hub.ts");
+const LETS_MAIN: &str = include_str!("fixtures/ma3/t38/main.ts");
+const LETS_NODE: &str = include_str!("fixtures/ma3/t38/main.node.txt");
+
+/// An exported module-level `let` that its module never assigns is imported as a `const` is:
+/// directly, through an indirect export, under an export-list name, and as a namespace member.
+#[test]
+fn t38_an_exported_let_its_module_never_assigns_is_imported() {
+    let sources = [
+        ("src/alphabet.ts", LETS_ALPHABET),
+        ("src/hub.ts", LETS_HUB),
+        ("src/main.ts", LETS_MAIN),
+    ];
+    let got = b3_support::run("t38", &sources, "main");
+    assert_eq!(got, LETS_NODE);
+}
+
+/// An import of a `let` its module assigns (a live binding a Python import would copy once)
+/// stays refused, as a C03 module-state line, directly and through an indirect export.
+#[test]
+fn an_import_of_a_let_its_module_assigns_stays_refused() {
+    let state = "export let count = 0;\nexport function bump(): void {\n  count += 1;\n}\n";
+    let main = "import { count, bump } from \"./state.ts\";\nexport function probe(): number {\n  bump();\n  return count;\n}\n";
+    b3_support::refused(
+        &[("src/state.ts", state), ("src/main.ts", main)],
+        "src/main.ts:1:10: unsupported module-level let count imported from src/state.ts, which that module assigns",
+    );
+    let hub = "import { count } from \"./state.ts\";\nexport { count };\n";
+    let via = "import { count } from \"./hub.ts\";\nexport function probe(): number {\n  return count;\n}\n";
+    b3_support::refused(
+        &[
+            ("src/state.ts", state),
+            ("src/hub.ts", hub),
+            ("src/via.ts", via),
+        ],
+        "unsupported module-level let count imported from src/state.ts",
+    );
+}

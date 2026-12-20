@@ -150,7 +150,9 @@ fn a_reassigned_let_is_never_re_exported_as_a_snapshot() {
                 "import { count } from './r';\nexport const a = count;\n",
             ),
         ],
-        "re-export of count from ./c, which that module does not export",
+        // J105-MA3: a `let` is offered to importers; one its module assigns is refused where it
+        // is imported or re-exported.
+        "src/r.ts:1:10: unsupported module-level let count imported from src/c.ts, which that module assigns",
     );
     b3_support::refused(
         &[
@@ -160,7 +162,7 @@ fn a_reassigned_let_is_never_re_exported_as_a_snapshot() {
             ),
             ("src/r.ts", "export { count as total } from './c';\n"),
         ],
-        "re-export of count from ./c, which that module does not export",
+        "src/r.ts:1:10: unsupported module-level let n imported from src/c.ts, which that module assigns",
     );
 }
 
