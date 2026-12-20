@@ -101,6 +101,8 @@ pub fn package_type(text: &str) -> Result<Option<String>, String> {
 
 /// `package_type`, and whether the object has a `"main"` member.
 pub fn package_fields(text: &str) -> Result<(Option<String>, bool), String> {
+    // J105-MSX (MSR m2): Node skips a leading byte order mark (U+FEFF) before parsing.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut p = Json {
         s: text.as_bytes(),
         at: 0,

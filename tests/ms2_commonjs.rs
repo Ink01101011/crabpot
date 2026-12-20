@@ -522,3 +522,10 @@ fn x19_a_fullwidth_spelling_of_a_builtin_is_refused() {
     assert_eq!(node("x19_tdz_fullwidth_builtin"), "ReferenceError,number\n");
     refused("x19_tdz_fullwidth_builtin", &builtin_tdz("ｓｕｍ"));
 }
+
+/// J105-MSX (MSR m2, probe r18): a `package.json` that starts with a byte order mark is JSON to
+/// Node (it skips the mark), so its `"type"` decides.
+#[test]
+fn x20_a_package_json_with_a_byte_order_mark_is_read() {
+    answers_as_node("x20_package_json_bom");
+}
