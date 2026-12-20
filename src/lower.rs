@@ -18443,4 +18443,93 @@ mod tests {
         assert_eq!(translate_regex("\u{1F600}").unwrap(), "\\ud83d\\ude00");
         assert_eq!(translate_regex("[\u{1F600}]").unwrap(), "[\\ud83d\\ude00]");
     }
+
+    /// J105-DX2 (row 3): the generated `dictionary/ecma/*.toml` say what the five tables say (this
+    /// test goes with the tables when the readers switch to the dictionary).
+    #[test]
+    fn dictionary_equals_tables() {
+        use super::is_mapped_global;
+        use super::{
+            GLOBAL_CALLS, JS_METHOD_NAMES, METHODS, OBJECT_PROTO_NAMES, Ret, STATIC_CALLS,
+        };
+        use crate::dictionary::{self, Returns};
+        let d = dictionary::core();
+        let ret = |r: Ret| match r {
+            Ret::Bool => Returns::Boolean,
+            Ret::Str => Returns::String,
+            Ret::Num => Returns::Number,
+            Ret::List => Returns::Array,
+            Ret::Match => Returns::Match,
+            Ret::Any => Returns::Any,
+        };
+        for &(name, min, max, callback, r) in METHODS {
+            let row = d.method(name).unwrap();
+            assert_eq!(
+                (row.helper(), row.min_max(), row.callback, row.returns),
+                (
+                    format!("_js_m_{name}").as_str(),
+                    (min, max),
+                    callback,
+                    Some(ret(r))
+                )
+            );
+        }
+        for &(o, m, helper, min, max, r) in STATIC_CALLS {
+            let row = d.static_call(o, m).unwrap();
+            let callback = (o == "Array" && m == "from").then_some(1);
+            assert_eq!(
+                (row.helper(), row.min_max(), row.callback, row.returns),
+                (helper, (min, max), callback, Some(ret(r)))
+            );
+        }
+        for &(name, helper, min, max, r) in GLOBAL_CALLS {
+            let row = d.global_call(name).unwrap();
+            assert_eq!(
+                (row.helper(), row.min_max(), row.callback, row.returns),
+                (helper, (min, max), None, Some(ret(r)))
+            );
+        }
+        let rows = METHODS.len() + STATIC_CALLS.len() + GLOBAL_CALLS.len();
+        assert_eq!(d.meanings.len(), rows);
+        let builtin: Vec<&str> = d
+            .names
+            .iter()
+            .filter(|l| l.kind == dictionary::NamesKind::BuiltinMethods)
+            .flat_map(|l| l.names.iter().map(String::as_str))
+            .collect();
+        let mut a = builtin.clone();
+        let mut b = JS_METHOD_NAMES.to_vec();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b);
+        let proto: Vec<&str> = d
+            .names
+            .iter()
+            .filter(|l| l.kind == dictionary::NamesKind::ObjectPrototype)
+            .flat_map(|l| l.names.iter().map(String::as_str))
+            .collect();
+        assert_eq!(proto, OBJECT_PROTO_NAMES);
+        for name in [
+            "",
+            "x",
+            "Function",
+            "globalThis",
+            "Math",
+            "JSON",
+            "parseInt",
+            "eval",
+        ] {
+            let from_dictionary =
+                d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name);
+            assert_eq!(from_dictionary, is_mapped_global(name), "{name}");
+        }
+        for name in d.names.iter().flat_map(|l| l.names.iter()) {
+            if d.names
+                .iter()
+                .any(|l| l.kind == dictionary::NamesKind::ReservedGlobals && l.names.contains(name))
+            {
+                assert!(is_mapped_global(name), "{name}");
+            }
+        }
+    }
 }

@@ -33,7 +33,56 @@ const PROTOS: &[&str] = &[
 
 /// The core layer: every file under `dictionary/`, by its path below `dictionary/`, embedded.
 /// `tests/dictionary.rs` checks that every `*.toml` file there is listed.
-pub const CORE_FILES: &[(&str, &str)] = &[];
+pub const CORE_FILES: &[(&str, &str)] = &[
+    (
+        "ecma/array.toml",
+        include_str!("../dictionary/ecma/array.toml"),
+    ),
+    (
+        "ecma/buffer.toml",
+        include_str!("../dictionary/ecma/buffer.toml"),
+    ),
+    (
+        "ecma/collection.toml",
+        include_str!("../dictionary/ecma/collection.toml"),
+    ),
+    (
+        "ecma/date.toml",
+        include_str!("../dictionary/ecma/date.toml"),
+    ),
+    (
+        "ecma/function.toml",
+        include_str!("../dictionary/ecma/function.toml"),
+    ),
+    (
+        "ecma/global.toml",
+        include_str!("../dictionary/ecma/global.toml"),
+    ),
+    (
+        "ecma/json.toml",
+        include_str!("../dictionary/ecma/json.toml"),
+    ),
+    (
+        "ecma/math.toml",
+        include_str!("../dictionary/ecma/math.toml"),
+    ),
+    (
+        "ecma/number.toml",
+        include_str!("../dictionary/ecma/number.toml"),
+    ),
+    (
+        "ecma/object.toml",
+        include_str!("../dictionary/ecma/object.toml"),
+    ),
+    (
+        "ecma/regexp.toml",
+        include_str!("../dictionary/ecma/regexp.toml"),
+    ),
+    (
+        "ecma/string.toml",
+        include_str!("../dictionary/ecma/string.toml"),
+    ),
+];
 
 /// What the compiler may assume of a row's answer (spec 2.1 `returns`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
