@@ -3019,17 +3019,17 @@ def _js_re_compile(ast, flags):
     return code
 
 
-_JS_RE_DATA_LAST: _Final = [None, None, False]
+_JS_RE_DATA_LAST: _Final = [(None, None, False)]
 
 
 def _js_re_data(units):
     """The code units of the subject as integers and whether it holds a surrogate (the last one is
-    kept, so a `g` loop does not redo it at every call): `[units, data, surrogate]`."""
-    held = _JS_RE_DATA_LAST
+    kept, so a `g` loop does not redo it at every call): `(units, data, surrogate)`. J105-RXX: the
+    triple is built in locals and published whole, so a thread never reads another subject's data."""
+    held = _JS_RE_DATA_LAST[0]
     if held[0] is not units:
-        held[0] = units
-        held[1] = list(map(ord, units))
-        held[2] = _JS_SURROGATE.search(units) is not None
+        held = (units, list(map(ord, units)), _JS_SURROGATE.search(units) is not None)
+        _JS_RE_DATA_LAST[0] = held
     return held
 
 
