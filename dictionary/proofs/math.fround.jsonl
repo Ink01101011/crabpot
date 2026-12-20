@@ -1,0 +1,7 @@
+{"id": "fraction", "args": [5.5], "note": "exactly representable as a float32"}
+{"id": "inexact", "args": [5.05], "note": "rounds to the nearest float32"}
+{"id": "overflow", "args": [1e+40], "note": "beyond float32: Infinity"}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "odd-int", "args": [16777217], "note": "2**24 + 1 is not a float32"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "underflow", "args": [5e-324], "note": "below the smallest float32: 0"}

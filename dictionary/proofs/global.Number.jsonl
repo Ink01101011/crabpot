@@ -1,0 +1,13 @@
+{"id": "none", "args": [], "note": "Number() is 0"}
+{"id": "string", "args": ["12"]}
+{"id": "empty-string", "args": [""], "note": "0"}
+{"id": "string-spaces", "args": [" 12 "]}
+{"id": "string-hex", "args": ["0x10"]}
+{"id": "string-exponent", "args": ["1e3"]}
+{"id": "not-a-number-string", "args": ["abc"], "note": "NaN"}
+{"id": "null-arg", "args": [null], "note": "0"}
+{"id": "undefined-arg", "args": [{"$": "undefined"}], "note": "NaN"}
+{"id": "boolean", "args": [true]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "12"}], "note": "Number(12n) is 12"}
+{"id": "array-arg", "args": [[5]], "note": "ToNumber of a one-element array"}
+{"id": "neg-zero", "args": [{"$": "-0"}]}

@@ -1,0 +1,12 @@
+{"id": "int", "args": [1]}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "String(-0) is '0'"}
+{"id": "huge", "args": [1e+21], "note": "'1e+21'"}
+{"id": "small", "args": [5e-324]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "null-arg", "args": [null]}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "boolean", "args": [true]}
+{"id": "nested-array", "args": [[1, [2, 3]]], "note": "'1,2,3'"}
+{"id": "array-with-null", "args": [[null, {"$": "undefined"}, 1]], "note": "null and undefined are empty in a join"}
+{"id": "object", "args": [{}], "note": "'[object Object]'"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "7"}]}

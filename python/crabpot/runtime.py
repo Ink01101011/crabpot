@@ -165,9 +165,11 @@ def _js_num(value):
     """
     if type(value) is int and not -(2**53) <= value <= 2**53:
         try:
-            return float(value)
+            number = float(value)
         except OverflowError:
             return _js_math.inf if value > 0 else -_js_math.inf
+        # J105-DX3a: rounding that lands on +-2^53 exactly is within the exact range: an int.
+        return int(number) if abs(number) == 9007199254740992.0 else number
     return value
 
 
@@ -2744,11 +2746,11 @@ def _js_floor(value):
     if kind is float:
         if value != value or value in (_js_math.inf, -_js_math.inf) or value == 0:
             return value
-        return _js_math.floor(value)
+        return _js_num(_js_math.floor(value))
     value = _js_math_arg(value)
     if type(value) is int or value != value or value in (_js_math.inf, -_js_math.inf) or value == 0:
         return value
-    return _js_math.floor(value)
+    return _js_num(_js_math.floor(value))
 
 
 def _js_abs(value):
@@ -2756,8 +2758,8 @@ def _js_abs(value):
     # J94-8P: a float, or an int in the exact range, is its own `_js_math_arg`.
     kind = type(value)
     if kind is float or (kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX):
-        return abs(value)
-    return abs(_js_math_arg(value))
+        return _js_double_out(abs(value))
+    return _js_double_out(abs(_js_math_arg(value)))
 
 
 def _js_extreme(values, pick_max):
@@ -2773,7 +2775,7 @@ def _js_extreme(values, pick_max):
                 best = number
         elif (number > best) if pick_max else (number < best):
             best = number
-    return best
+    return _js_double_out(best)
 
 
 def _js_number_pair(values):

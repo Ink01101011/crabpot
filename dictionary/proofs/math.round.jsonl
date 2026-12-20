@@ -1,0 +1,8 @@
+{"id": "neg-half", "args": [-0.5], "note": "round half toward +Infinity: -0"}
+{"id": "pos-half", "args": [2.5], "note": "Python's round() gives 2"}
+{"id": "neg-two-half", "args": [-2.5], "note": "-2, not -3"}
+{"id": "just-below-half", "args": [0.49999999999999994], "note": "the largest double below 0.5 rounds to 0"}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "huge", "args": [1e+21]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "string-arg", "args": ["2.5"], "note": "ToNumber of a string"}

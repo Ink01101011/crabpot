@@ -260,3 +260,37 @@ fn proven_rows_agree_with_their_recordings() {
         failures.join("\n")
     );
 }
+
+/// The load rule's proof half (spec 6) as far as it is built: the rows of `ecma/global.toml` and `ecma/math.toml`
+/// (J105-DX3a) each have a proof file with at least 5 hand-written cases and a recording; the other files are
+/// J105-DX3b's, which removes this allowance.
+#[test]
+fn global_and_math_rows_are_proven() {
+    let mut seen = 0;
+    for row in &dictionary::core().meanings {
+        if !matches!(row.file.as_str(), "ecma/global.toml" | "ecma/math.toml") {
+            continue;
+        }
+        seen += 1;
+        let proof = root().join(row.proof.as_ref().unwrap());
+        let text = std::fs::read_to_string(&proof).unwrap_or_else(|e| panic!("{}: {e}", row.id));
+        assert!(
+            text.lines().filter(|l| !l.trim().is_empty()).count() >= 5,
+            "{}: at least 5 hand-written cases",
+            row.id
+        );
+        let rec = proof.with_file_name(format!("{}.node.jsonl", row.id));
+        let first = std::fs::read_to_string(&rec).unwrap_or_else(|e| panic!("{}: {e}", row.id));
+        assert!(
+            first.starts_with("{\"node\": \"26.13.0\", \"flags\": []}"),
+            "{}: recording header",
+            row.id
+        );
+        assert!(
+            !row.why.contains("DX3 states"),
+            "{}: the why is written",
+            row.id
+        );
+    }
+    assert_eq!(seen, 12);
+}

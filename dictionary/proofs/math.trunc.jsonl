@@ -1,0 +1,7 @@
+{"id": "neg-fraction", "args": [-0.5], "note": "truncating a negative fraction gives -0"}
+{"id": "pos-fraction", "args": [2.9]}
+{"id": "neg-big-fraction", "args": [-2.9]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "huge", "args": [1e+21], "note": "an integral double beyond 2**53 stays a float"}
+{"id": "infinity", "args": [{"$": "Infinity"}]}
+{"id": "string-arg", "args": ["7.9"], "note": "ToNumber of a string"}

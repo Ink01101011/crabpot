@@ -1,0 +1,12 @@
+{"id": "int", "args": [1]}
+{"id": "string", "args": ["12"]}
+{"id": "string-spaces", "args": [" 12 "], "note": "surrounding whitespace is allowed"}
+{"id": "string-hex", "args": ["0x10"]}
+{"id": "empty-string", "args": [""], "note": "BigInt('') is 0n"}
+{"id": "boolean", "args": [true]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "5"}]}
+{"id": "fraction", "args": [1.5], "note": "RangeError"}
+{"id": "not-a-number-string", "args": ["abc"], "note": "SyntaxError"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "RangeError"}
+{"id": "huge", "args": [1e+21], "note": "an integral double converts exactly"}
+{"id": "null-arg", "args": [null], "note": "TypeError"}

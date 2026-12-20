@@ -1,0 +1,14 @@
+{"id": "plain", "args": ["12"]}
+{"id": "hex-prefix", "args": ["0x1f"]}
+{"id": "trailing-text", "args": ["12px"]}
+{"id": "leading-space-neg", "args": ["  -7"]}
+{"id": "not-a-number", "args": ["abc"], "note": "NaN"}
+{"id": "radix-2", "args": ["11", 2]}
+{"id": "radix-36", "args": ["z", 36]}
+{"id": "radix-1", "args": ["1", 1], "note": "an invalid radix: NaN"}
+{"id": "radix-37", "args": ["10", 37], "note": "an invalid radix: NaN"}
+{"id": "small-number", "args": [5e-07], "note": "ToString gives '5e-7': 5"}
+{"id": "huge-number", "args": [1e+21], "note": "ToString gives '1e+21': 1"}
+{"id": "neg-fraction", "args": [-0.5], "note": "'-0.5' parses to -0"}
+{"id": "big-string", "args": ["9007199254740993"], "note": "beyond 2**53"}
+{"id": "leading-zero", "args": ["08px"]}
