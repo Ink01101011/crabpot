@@ -13,15 +13,20 @@
 //!   exported (`ns_exported`).
 //! - `ns.x` where `ns` is a namespace import of a compiled module of the call: the identifier
 //!   `ns$x` (the `.` becomes `$`), which the lowering binds as `import { x as ns$x }` would bind
-//!   it (`ns_members`). A spelling the source already uses as a name is not rewritten. Any other
-//!   use of `ns` reads the namespace object (`ns_values`).
+//!   it (`ns_members`). A spelling the source already uses as a name is not rewritten, nor is any
+//!   `ns.x` of a namespace whose name a binding of the module also binds (J105-MAX, B1: a
+//!   parameter may shadow it). Any other use of `ns` reads the namespace object (`ns_values`).
 //!
 //! A module whose rewrite would not fit, or that has none of these forms, is left as it is.
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxc_ast::ast::{
-    BindingPattern, Declaration, ExportDefaultDeclarationKind, ImportDeclarationSpecifier, Program,
-    Statement, VariableDeclarationKind,
+    Argument, ArrayExpressionElement, ArrowFunctionBody, AssignmentTarget,
+    AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingIdentifier, BindingPattern,
+    ChainElement, Class, ClassElement, Declaration, ExportDefaultDeclarationKind, Expression,
+    ForStatementInit, ForStatementLeft, FormalParameters, Function, ImportDeclarationSpecifier,
+    MemberExpression, ObjectPropertyKind, Program, PropertyKey, Statement, TSNamespaceDeclaration,
+    TSNamespaceDeclarationBody, VariableDeclaration, VariableDeclarationKind,
 };
 use oxc_parser::{Kind, Token};
 use oxc_span::GetSpan;
@@ -183,19 +188,17 @@ pub fn desugar(
             .filter(|t| t.kind().is_identifier_name())
             .map(text)
             .collect();
-        // A namespace whose name a declaration also binds (a shadowing local, refused by the
-        // lowering) is not rewritten: its `ns.x` may be the local's.
-        for (at, t) in tokens.iter().enumerate() {
-            if at > 0
-                && t.kind() == Kind::Ident
-                && matches!(
-                    tokens[at - 1].kind(),
-                    Kind::Const | Kind::Let | Kind::Var | Kind::Function | Kind::Class
-                )
-            {
-                namespaces.remove(text(t));
-            }
-        }
+        // J105-MAX (B1): a namespace whose name any binding of the module also binds (a
+        // parameter of a function, arrow, method or constructor, a catch parameter, a `for`
+        // head, a destructured name, a declaration) is not rewritten: its `ns.x` may be the
+        // local's. It is read as the namespace object, a module-level name, so the lowering
+        // refuses a block or loop local that shadows it and compiles a parameter that does.
+        let bound = bound_names(program);
+        let shadowed: BTreeSet<String> = namespaces
+            .keys()
+            .filter(|name| bound.contains(*name))
+            .cloned()
+            .collect();
         for (at, t) in tokens.iter().enumerate() {
             if t.kind() != Kind::Ident {
                 continue;
@@ -225,7 +228,10 @@ pub fn desugar(
                 _ => None,
             };
             match member {
-                Some((dot, member)) if !spelled.contains(format!("{name}${member}").as_str()) => {
+                Some((dot, member))
+                    if !shadowed.contains(name)
+                        && !spelled.contains(format!("{name}${member}").as_str()) =>
+                {
                     bytes[dot] = b'$';
                     changed = true;
                     out.ns_members
@@ -286,4 +292,489 @@ fn top_level_names(program: &Program<'_>) -> BTreeSet<String> {
         }
     }
     out
+}
+
+/// J105-MAX (B1): every name a binding identifier of `program` binds, at any depth, except the
+/// bindings of its imports: function, arrow, method and constructor parameters, catch
+/// parameters, `for` heads, destructuring, variable, function, class, enum and namespace names.
+/// A namespace import whose name is in this set may be shadowed somewhere, so its `ns.x` is not
+/// rewritten (the lowering reads the namespace object, and refuses a local that shadows it).
+fn bound_names(program: &Program<'_>) -> BTreeSet<String> {
+    let mut walk = Bound::default();
+    walk.stmts(&program.body);
+    walk.names
+}
+
+#[derive(Default)]
+struct Bound {
+    names: BTreeSet<String>,
+}
+
+impl Bound {
+    fn id(&mut self, id: &BindingIdentifier<'_>) {
+        self.names.insert(id.name.to_string());
+    }
+
+    fn pattern(&mut self, p: &BindingPattern<'_>) {
+        match p {
+            BindingPattern::BindingIdentifier(id) => self.id(id),
+            BindingPattern::ArrayPattern(a) => {
+                for element in a.elements.iter().flatten() {
+                    self.pattern(element);
+                }
+                if let Some(rest) = &a.rest {
+                    self.pattern(&rest.argument);
+                }
+            }
+            BindingPattern::ObjectPattern(o) => {
+                for property in &o.properties {
+                    self.key(&property.key);
+                    self.pattern(&property.value);
+                }
+                if let Some(rest) = &o.rest {
+                    self.pattern(&rest.argument);
+                }
+            }
+            BindingPattern::AssignmentPattern(a) => {
+                self.pattern(&a.left);
+                self.expr(&a.right);
+            }
+        }
+    }
+
+    fn key(&mut self, key: &PropertyKey<'_>) {
+        if let Some(e) = key.as_expression() {
+            self.expr(e);
+        }
+    }
+
+    fn params(&mut self, params: &FormalParameters<'_>) {
+        for p in &params.items {
+            self.pattern(&p.pattern);
+            if let Some(init) = &p.initializer {
+                self.expr(init);
+            }
+        }
+        if let Some(rest) = &params.rest {
+            self.pattern(&rest.rest.argument);
+        }
+    }
+
+    fn function(&mut self, f: &Function<'_>) {
+        if let Some(id) = &f.id {
+            self.id(id);
+        }
+        self.params(&f.params);
+        if let Some(body) = &f.body {
+            self.stmts(&body.statements);
+        }
+    }
+
+    fn class(&mut self, c: &Class<'_>) {
+        if let Some(id) = &c.id {
+            self.id(id);
+        }
+        if let Some(heritage) = &c.heritage {
+            self.expr(&heritage.expression);
+        }
+        for element in &c.body.body {
+            match element {
+                ClassElement::StaticBlock(b) => self.stmts(&b.body),
+                ClassElement::MethodDefinition(m) => {
+                    self.key(&m.key);
+                    self.function(&m.value);
+                }
+                ClassElement::PropertyDefinition(p) => {
+                    self.key(&p.key);
+                    if let Some(value) = &p.value {
+                        self.expr(value);
+                    }
+                }
+                ClassElement::AccessorProperty(p) => {
+                    self.key(&p.key);
+                    if let Some(value) = &p.value {
+                        self.expr(value);
+                    }
+                }
+                ClassElement::TSIndexSignature(_) => {}
+            }
+        }
+    }
+
+    fn var(&mut self, v: &VariableDeclaration<'_>) {
+        for d in &v.declarations {
+            self.pattern(&d.id);
+            if let Some(init) = &d.init {
+                self.expr(init);
+            }
+        }
+    }
+
+    fn decl(&mut self, d: &Declaration<'_>) {
+        match d {
+            Declaration::VariableDeclaration(v) => self.var(v),
+            Declaration::FunctionDeclaration(f) => self.function(f),
+            Declaration::ClassDeclaration(c) => self.class(c),
+            Declaration::TSEnumDeclaration(e) => self.id(&e.id),
+            Declaration::TSNamespaceDeclaration(n) => self.namespace(n),
+            Declaration::TSImportEqualsDeclaration(i) => self.id(&i.id),
+            Declaration::TSExternalModuleDeclaration(m) => {
+                if let Some(body) = &m.body {
+                    self.stmts(&body.body);
+                }
+            }
+            Declaration::TSGlobalDeclaration(g) => self.stmts(&g.body.body),
+            Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_) => {}
+        }
+    }
+
+    fn namespace(&mut self, n: &TSNamespaceDeclaration<'_>) {
+        self.id(&n.id);
+        match &n.body {
+            TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner) => self.namespace(inner),
+            TSNamespaceDeclarationBody::TSModuleBlock(block) => self.stmts(&block.body),
+        }
+    }
+
+    fn stmts(&mut self, stmts: &[Statement<'_>]) {
+        for s in stmts {
+            self.stmt(s);
+        }
+    }
+
+    fn for_left(&mut self, left: &ForStatementLeft<'_>) {
+        match left {
+            ForStatementLeft::VariableDeclaration(v) => self.var(v),
+            _ => {
+                if let Some(target) = left.as_assignment_target() {
+                    self.target(target);
+                }
+            }
+        }
+    }
+
+    fn stmt(&mut self, s: &Statement<'_>) {
+        match s {
+            Statement::BlockStatement(b) => self.stmts(&b.body),
+            Statement::BreakStatement(_)
+            | Statement::ContinueStatement(_)
+            | Statement::DebuggerStatement(_)
+            | Statement::EmptyStatement(_)
+            | Statement::ImportDeclaration(_)
+            | Statement::ExportAllDeclaration(_)
+            | Statement::ExportNamedDeclaration(_)
+            | Statement::ExportFromDeclaration(_)
+            | Statement::TSNamespaceExportDeclaration(_) => {}
+            Statement::DoWhileStatement(w) => {
+                self.stmt(&w.body);
+                self.expr(&w.test);
+            }
+            Statement::WhileStatement(w) => {
+                self.expr(&w.test);
+                self.stmt(&w.body);
+            }
+            Statement::ExpressionStatement(e) => self.expr(&e.expression),
+            Statement::ForInStatement(f) => {
+                self.for_left(&f.left);
+                self.expr(&f.right);
+                self.stmt(&f.body);
+            }
+            Statement::ForOfStatement(f) => {
+                self.for_left(&f.left);
+                self.expr(&f.right);
+                self.stmt(&f.body);
+            }
+            Statement::ForStatement(f) => {
+                match &f.init {
+                    Some(ForStatementInit::VariableDeclaration(v)) => self.var(v),
+                    Some(init) => {
+                        if let Some(e) = init.as_expression() {
+                            self.expr(e);
+                        }
+                    }
+                    None => {}
+                }
+                if let Some(test) = &f.test {
+                    self.expr(test);
+                }
+                if let Some(update) = &f.update {
+                    self.expr(update);
+                }
+                self.stmt(&f.body);
+            }
+            Statement::IfStatement(i) => {
+                self.expr(&i.test);
+                self.stmt(&i.consequent);
+                if let Some(alternate) = &i.alternate {
+                    self.stmt(alternate);
+                }
+            }
+            Statement::LabeledStatement(l) => self.stmt(&l.body),
+            Statement::ReturnStatement(r) => {
+                if let Some(argument) = &r.argument {
+                    self.expr(argument);
+                }
+            }
+            Statement::SwitchStatement(sw) => {
+                self.expr(&sw.discriminant);
+                for case in &sw.cases {
+                    if let Some(test) = &case.test {
+                        self.expr(test);
+                    }
+                    self.stmts(&case.consequent);
+                }
+            }
+            Statement::ThrowStatement(t) => self.expr(&t.argument),
+            Statement::TryStatement(t) => {
+                self.stmts(&t.block.body);
+                if let Some(handler) = &t.handler {
+                    if let Some(param) = &handler.param {
+                        self.pattern(&param.pattern);
+                    }
+                    self.stmts(&handler.body.body);
+                }
+                if let Some(finalizer) = &t.finalizer {
+                    self.stmts(&finalizer.body);
+                }
+            }
+            Statement::WithStatement(w) => {
+                self.expr(&w.object);
+                self.stmt(&w.body);
+            }
+            Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+                ExportDefaultDeclarationKind::FunctionDeclaration(f) => self.function(f),
+                ExportDefaultDeclarationKind::ClassDeclaration(c) => self.class(c),
+                ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {}
+                kind => {
+                    if let Some(e) = kind.as_expression() {
+                        self.expr(e);
+                    }
+                }
+            },
+            Statement::ExportDeclaration(e) => self.decl(&e.declaration),
+            Statement::TSExportAssignment(a) => self.expr(&a.expression),
+            _ => {
+                if let Some(d) = s.as_declaration() {
+                    self.decl(d);
+                }
+            }
+        }
+    }
+
+    fn args(&mut self, args: &[Argument<'_>]) {
+        for a in args {
+            match a {
+                Argument::SpreadElement(s) => self.expr(&s.argument),
+                _ => {
+                    if let Some(e) = a.as_expression() {
+                        self.expr(e);
+                    }
+                }
+            }
+        }
+    }
+
+    fn member(&mut self, m: &MemberExpression<'_>) {
+        match m {
+            MemberExpression::ComputedMemberExpression(c) => {
+                self.expr(&c.object);
+                self.expr(&c.expression);
+            }
+            MemberExpression::StaticMemberExpression(s) => self.expr(&s.object),
+            MemberExpression::PrivateFieldExpression(p) => self.expr(&p.object),
+        }
+    }
+
+    fn target(&mut self, t: &AssignmentTarget<'_>) {
+        if let Some(m) = t.as_member_expression() {
+            self.member(m);
+            return;
+        }
+        match t {
+            AssignmentTarget::TSAsExpression(e) => self.expr(&e.expression),
+            AssignmentTarget::TSSatisfiesExpression(e) => self.expr(&e.expression),
+            AssignmentTarget::TSNonNullExpression(e) => self.expr(&e.expression),
+            AssignmentTarget::TSTypeAssertion(e) => self.expr(&e.expression),
+            AssignmentTarget::ArrayAssignmentTarget(a) => {
+                for element in a.elements.iter().flatten() {
+                    self.target_default(element);
+                }
+                if let Some(rest) = &a.rest {
+                    self.target(&rest.target);
+                }
+            }
+            AssignmentTarget::ObjectAssignmentTarget(o) => {
+                for property in &o.properties {
+                    match property {
+                        AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
+                            if let Some(init) = &p.init {
+                                self.expr(init);
+                            }
+                        }
+                        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
+                            self.key(&p.name);
+                            self.target_default(&p.binding);
+                        }
+                    }
+                }
+                if let Some(rest) = &o.rest {
+                    self.target(&rest.target);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn target_default(&mut self, t: &AssignmentTargetMaybeDefault<'_>) {
+        match t {
+            AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(d) => {
+                self.target(&d.binding);
+                self.expr(&d.init);
+            }
+            _ => {
+                if let Some(target) = t.as_assignment_target() {
+                    self.target(target);
+                }
+            }
+        }
+    }
+
+    fn expr(&mut self, e: &Expression<'_>) {
+        if let Some(m) = e.as_member_expression() {
+            self.member(m);
+            return;
+        }
+        match e {
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::RegExpLiteral(_)
+            | Expression::StringLiteral(_)
+            | Expression::Identifier(_)
+            | Expression::Super(_)
+            | Expression::ThisExpression(_)
+            | Expression::ImportMeta(_)
+            | Expression::NewTarget(_)
+            | Expression::JSXElement(_)
+            | Expression::JSXFragment(_) => {}
+            Expression::TemplateLiteral(t) => {
+                for e in &t.expressions {
+                    self.expr(e);
+                }
+            }
+            Expression::TaggedTemplateExpression(t) => {
+                self.expr(&t.tag);
+                for e in &t.quasi.expressions {
+                    self.expr(e);
+                }
+            }
+            Expression::ArrayExpression(a) => {
+                for element in &a.elements {
+                    match element {
+                        ArrayExpressionElement::SpreadElement(s) => self.expr(&s.argument),
+                        ArrayExpressionElement::Elision(_) => {}
+                        _ => {
+                            if let Some(e) = element.as_expression() {
+                                self.expr(e);
+                            }
+                        }
+                    }
+                }
+            }
+            Expression::ArrowFunctionExpression(a) => {
+                self.params(&a.params);
+                match &a.body {
+                    ArrowFunctionBody::FunctionBody(body) => self.stmts(&body.statements),
+                    body => {
+                        if let Some(e) = body.as_expression() {
+                            self.expr(e);
+                        }
+                    }
+                }
+            }
+            Expression::AssignmentExpression(a) => {
+                self.target(&a.left);
+                self.expr(&a.right);
+            }
+            Expression::AwaitExpression(a) => self.expr(&a.argument),
+            Expression::BinaryExpression(b) => {
+                self.expr(&b.left);
+                self.expr(&b.right);
+            }
+            Expression::LogicalExpression(b) => {
+                self.expr(&b.left);
+                self.expr(&b.right);
+            }
+            Expression::CallExpression(c) => {
+                self.expr(&c.callee);
+                self.args(&c.arguments);
+            }
+            Expression::NewExpression(c) => {
+                self.expr(&c.callee);
+                self.args(&c.arguments);
+            }
+            Expression::ChainExpression(c) => match &c.expression {
+                ChainElement::CallExpression(call) => {
+                    self.expr(&call.callee);
+                    self.args(&call.arguments);
+                }
+                ChainElement::TSNonNullExpression(n) => self.expr(&n.expression),
+                element => {
+                    if let Some(m) = element.as_member_expression() {
+                        self.member(m);
+                    }
+                }
+            },
+            Expression::ClassExpression(c) => self.class(c),
+            Expression::FunctionExpression(f) => self.function(f),
+            Expression::ConditionalExpression(c) => {
+                self.expr(&c.test);
+                self.expr(&c.consequent);
+                self.expr(&c.alternate);
+            }
+            Expression::ImportExpression(i) => {
+                self.expr(&i.source);
+                if let Some(options) = &i.options {
+                    self.expr(options);
+                }
+            }
+            Expression::ObjectExpression(o) => {
+                for property in &o.properties {
+                    match property {
+                        ObjectPropertyKind::ObjectProperty(p) => {
+                            self.key(&p.key);
+                            self.expr(&p.value);
+                        }
+                        ObjectPropertyKind::SpreadProperty(s) => self.expr(&s.argument),
+                    }
+                }
+            }
+            Expression::ParenthesizedExpression(p) => self.expr(&p.expression),
+            Expression::SequenceExpression(s) => {
+                for e in &s.expressions {
+                    self.expr(e);
+                }
+            }
+            Expression::UnaryExpression(u) => self.expr(&u.argument),
+            Expression::UpdateExpression(u) => {
+                if let Some(m) = u.argument.as_member_expression() {
+                    self.member(m);
+                }
+            }
+            Expression::YieldExpression(y) => {
+                if let Some(argument) = &y.argument {
+                    self.expr(argument);
+                }
+            }
+            Expression::PrivateInExpression(p) => self.expr(&p.right),
+            Expression::TSAsExpression(e) => self.expr(&e.expression),
+            Expression::TSSatisfiesExpression(e) => self.expr(&e.expression),
+            Expression::TSTypeAssertion(e) => self.expr(&e.expression),
+            Expression::TSNonNullExpression(e) => self.expr(&e.expression),
+            Expression::TSInstantiationExpression(e) => self.expr(&e.expression),
+            // The member expressions, handled above.
+            _ => {}
+        }
+    }
 }

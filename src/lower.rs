@@ -1209,6 +1209,10 @@ pub struct Lowerer<'s> {
     bool_fns: HashSet<String>,
     /// J88-2: `import * as fs from 'node:fs'`: local name -> the module specifier.
     namespaces: HashMap<String, String>,
+    /// J105-MAX (B1): the local names of the namespace imports of compiled modules, module-level
+    /// names whether or not the namespace object is built (a local of that name is refused as a
+    /// local that shadows a module-level name).
+    esm_namespaces: HashSet<String>,
     /// J88-2: lines to emit before the statement being lowered (an arrow function used as a value
     /// becomes a nested `def` there), and that statement's indent.
     pre: Vec<String>,
@@ -1622,6 +1626,7 @@ impl<'s> Lowerer<'s> {
             code_points: HashSet::new(),
             bool_fns: HashSet::new(),
             namespaces: HashMap::new(),
+            esm_namespaces: HashSet::new(),
             pre: Vec::new(),
             cur_indent: 0,
             in_callback: 0,
@@ -3946,7 +3951,7 @@ impl<'s> Lowerer<'s> {
                     self.refuse_block_shadow(&name, id.span);
                     return;
                 }
-                if self.globals.contains_key(&name) {
+                if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
                     self.refuse(id.span, "local binding that shadows a module-level name");
                     return;
                 }
@@ -13197,6 +13202,7 @@ impl<'s> Lowerer<'s> {
         span: Span,
         at: u32,
     ) {
+        self.esm_namespaces.insert(ns.to_string());
         let ns_py = py_name(ns, true, false);
         let member_alias = |x: &str| format!("_jsn_{ns_py}__{}", py_name(x, true, false));
         let members: Vec<String> = self

@@ -221,3 +221,29 @@ fn an_anonymous_default_function_is_refused() {
         "{lines:?}"
     );
 }
+
+/// J105-MAX (J105-MAR B1): a parameter named like a namespace import (of a function, an arrow, a
+/// method) shadows it: `L.x` in that function reads the parameter, as in Node. At 589410f the
+/// namespace member rewrite turned it into the module's `x` (a silent `[1,1]`).
+#[test]
+fn a_parameter_that_shadows_a_namespace_answers_as_node() {
+    for case in [
+        "ns_shadow_param",
+        "ns_shadow_arrow",
+        "ns_shadow_method",
+        "ns_shadow_reads",
+    ] {
+        assert_eq!(run(case), node(case), "{case}");
+    }
+}
+
+/// J105-MAX (J105-MAR B1): a for-of binding named like a namespace import is refused as a local
+/// that shadows a module-level name (as for a named import). At 589410f it silently swallowed the
+/// namespace for the whole function (`[9,9]`; Node answers `probe.node.txt`).
+#[test]
+fn a_loop_binding_that_shadows_a_namespace_is_refused() {
+    assert_refused(
+        "ns_shadow_forof",
+        "ns_shadow_forof/main.ts:2:70: unsupported local binding that shadows a module-level name: L",
+    );
+}

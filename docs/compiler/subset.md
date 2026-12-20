@@ -731,7 +731,13 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source
-  texts still read the source itself.
+  texts still read the source itself. J105-MAX: a namespace whose name any binding of the module
+  also binds (a parameter of a function, arrow, method or constructor, a catch parameter, a `for`
+  head, a destructured name, a declaration; found by a walk of the module's syntax tree) is not
+  rewritten: `ns.x` reads the namespace object, so a parameter that shadows `ns` is read as the
+  parameter (fixtures `modules_esm/ns_shadow_*`). A namespace import is a module-level name, so a
+  block, loop or destructured local of its name is refused as a `local binding that shadows a
+  module-level name`, as for a named import.
 - J90-2: two (or more) modules of one run may import each other (an import cycle: `hotindex.ts`
   and `memory/store.ts`). An import whose module imports this one back, directly or not (value
   imports only), is written at the END of the Python module (`from .m import a  # noqa: E402`), on
