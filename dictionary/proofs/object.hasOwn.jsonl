@@ -4,7 +4,7 @@
 {"id": "array-index", "args": [[1], "0"]}
 {"id": "array-length", "args": [[1], "length"]}
 {"id": "proto-key", "args": [{"a": 1}, "__proto__"]}
-{"id": "number-key-literal", "args": [{"1": 2}, 1], "expect": "refused", "note": "an integer-like key in an object literal is refused at compile time"}
+{"id": "number-key-literal", "args": [{"1": 2}, 1], "note": "J105-MA3: an integer-like key in an object literal compiles; its keys read back in Node's order"}
 {"id": "number-key-miss", "args": [{"a": 2}, 1], "note": "ToPropertyKey of the number: '1'"}
 {"id": "string-receiver", "args": ["ab", "0"]}
 {"id": "undefined-value", "args": [{"a": {"$": "undefined"}}, "a"]}
