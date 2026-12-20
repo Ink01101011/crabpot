@@ -44,9 +44,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.0'
+      # The matrix Python first (it is `python3`), then 3.15: tests/dr_unidata.rs checks the Unicode 17.0 tables against
+      # Python 3.15's unicodedata and FAILS without one (J105-PYX; the opt-out CRABPOT_UNIDATA_SKIP=1 is never set here).
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: |
+            ${{ matrix.python }}
+            3.15
       - name: Install Rust components
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
       - name: Format
@@ -55,7 +59,10 @@ jobs:
         run: cargo +1.100.1 clippy --locked --all-targets --all-features -- -D warnings
       - name: Test (including loopback networking)
         timeout-minutes: 5
-        run: cargo +1.100.1 test --locked --all-features --no-fail-fast
+        run: |
+          export CRABPOT_B3_PYTHON="$(command -v python3.15)"
+          "$CRABPOT_B3_PYTHON" --version
+          cargo +1.100.1 test --locked --all-features --no-fail-fast
       - name: Build and CLI smoke
         run: |
           cargo +1.100.1 build --locked --bin crabpot

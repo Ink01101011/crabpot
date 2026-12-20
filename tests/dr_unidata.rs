@@ -2,7 +2,7 @@
 //! `python/crabpot/_regex.py`) are Python 3.15.2's answers for every code point: the fold without `u`,
 //! the fold with `u`, and the ID_Start and ID_Continue categories of a group name's characters. The
 //! check runs on `CRABPOT_B3_PYTHON` (a Python 3.15 whose `unicodedata` is 17.0.0, as Node 26.13's ICU
-//! is); without it the test says loudly that it did not run.
+//! is), else on `python3.15` on `PATH`; with neither it FAILS, unless `CRABPOT_UNIDATA_SKIP=1` opts out.
 use std::path::Path;
 use std::process::Command;
 
@@ -49,13 +49,33 @@ for c in range(128, 0x110000):
 print(len(bad), bad[:20])
 "#;
 
+/// The Python 3.15 that checks the tables: `CRABPOT_B3_PYTHON`, else `python3.15` on `PATH`.
+fn python_315() -> Option<std::ffi::OsString> {
+    if let Some(python) = std::env::var_os("CRABPOT_B3_PYTHON").filter(|p| !p.is_empty()) {
+        return Some(python);
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("python3.15"))
+        .find(|candidate| candidate.is_file())
+        .map(Into::into)
+}
+
 #[test]
 fn tables_are_python_315s_unicodedata() {
-    let Some(python) = std::env::var_os("CRABPOT_B3_PYTHON").filter(|p| !p.is_empty()) else {
-        eprintln!(
-            "*** SKIPPED dr_unidata: CRABPOT_B3_PYTHON is not set, so the Unicode 17.0 tables were NOT checked against Python 3.15's unicodedata ***"
+    // J105-PYX (PYR M1): a missing Python 3.15 FAILS the test. The only way out is the explicit opt-out
+    // `CRABPOT_UNIDATA_SKIP=1`, which says so loudly; it is for a machine that has no Python 3.15 at
+    // all (`ci.yml` and `scripts/local-ci.cjs` never set it).
+    let Some(python) = python_315() else {
+        if std::env::var_os("CRABPOT_UNIDATA_SKIP").is_some_and(|v| v == "1") {
+            eprintln!(
+                "*** SKIPPED dr_unidata: CRABPOT_UNIDATA_SKIP=1, so the Unicode 17.0 tables were NOT checked against Python 3.15's unicodedata ***"
+            );
+            return;
+        }
+        panic!(
+            "dr_unidata needs a Python 3.15 (its unicodedata is Unicode 17.0.0, as Node 26.13's ICU is): set CRABPOT_B3_PYTHON to one, or put python3.15 on PATH; CRABPOT_UNIDATA_SKIP=1 opts out of the check"
         );
-        return;
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     // The generated block is what the generator writes now.
