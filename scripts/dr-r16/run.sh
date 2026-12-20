@@ -22,7 +22,8 @@ done
 PY=${CRABPOT_PYTHON:-python3.15}
 # J105-HP1: CRABPOT_RUNTIME_PACKAGE=<dir holding an unpacked crabpot_runtime/> compiles in package mode
 # (--runtime-module crabpot_runtime, no emitted runtime file) with that directory on PYTHONPATH.
-if [ -n "${CRABPOT_RUNTIME_PACKAGE:-}" ]; then RTMOD=crabpot_runtime; export PYTHONPATH="$CRABPOT_RUNTIME_PACKAGE"; else RTMOD=._crabpot_runtime; fi
+# The import scan then allows the absolute runtime-package import (J105-HPX).
+if [ -n "${CRABPOT_RUNTIME_PACKAGE:-}" ]; then RTMOD=crabpot_runtime; SCAN_ALLOW=(--allow crabpot_runtime); export PYTHONPATH="$CRABPOT_RUNTIME_PACKAGE"; else RTMOD=._crabpot_runtime; SCAN_ALLOW=(); fi
 need() { [ -d "$2" ] || { echo "run.sh: $2 is not a directory; pass $1 DIR" >&2; exit 2; }; }
 need --ex-workflow "$EW"; need --ex-flow "$EF"; need --exsorted "$ES"
 EW=$(abs "$EW"); EF=$(abs "$EF"); ES=$(abs "$ES"); C=$(cd "$(dirname "$C")" && pwd)/$(basename "$C")
@@ -47,7 +48,7 @@ for seed in 0 4242; do
   PYTHONHASHSEED=$seed "$PY" "$HERE/py_driver.py" "$S/pkg" "$S/ew" > "$S/py$seed.jsonl" 2> "$S/py$seed.err"
 done
 rm -rf "$S/scan"; cp -R "$S/pkg/ex_workflow" "$S/scan"; rm -f "$S/scan/_crabpot_runtime.py" "$S/scan/_regex.py"
-"$PY" -I "$HERE/import_scan.py" "$S/scan" | tee "$S/scan.txt"
+"$PY" -I "$HERE/import_scan.py" "$S/scan" ${SCAN_ALLOW[@]+"${SCAN_ALLOW[@]}"} | tee "$S/scan.txt"
 grep FINGERPRINT "$S/node.err" "$S/py0.err" || true
 "$PY" -I - "$S" <<'P'
 import sys, json, hashlib, collections
