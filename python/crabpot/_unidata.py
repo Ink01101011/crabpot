@@ -2,6 +2,9 @@
 # that the RegExp engine (`_regex.py`) needs for a non-ASCII case-insensitive match or group name: the case folds and the
 # ID_Start / ID_Continue ranges, written by `scripts/gen-unidata.py` and decoded on first use. The engine imports it by
 # name when the first such table is asked for (`_js_re_uni`), so a program whose regexes are all ASCII never loads it.
+# J105-PY2: also the core's lowercase, Case_Ignorable, Cased and combining-class tables, which `toLowerCase()` and
+# `normalize()` ask for on non-ASCII text (`_js_lower_fix`, `_js_sigma_class`, `_js_nfc_tables`): on a Python whose own
+# Unicode is not 17.0.0, and for the Final_Sigma of U+03A3 on every Python.
 # docs/compiler/architecture.md, "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _Final,
@@ -13,6 +16,10 @@ __all__ = [
     "_JS_UNIDATA_FOLD_U",
     "_JS_UNIDATA_ID_START",
     "_JS_UNIDATA_ID_CONTINUE",
+    "_JS_UNIDATA_LOWER",
+    "_JS_UNIDATA_CASE_IGNORABLE",
+    "_JS_UNIDATA_CASED",
+    "_JS_UNIDATA_CCC",
     "_js_unidata_table",
 ]
 
@@ -142,16 +149,128 @@ _JS_UNIDATA_ID_CONTINUE: _Final = (
     "3,0 2,0 2,0 2,0 2,0 2,1 2,0 3,3 2,6 2,3 2,3 2,0 2,9 2,g 6,2 2,4 2,g 2lx,9 sn,wyn x,3dp 3,4gd "
     "3,5rk g,h9 1wj,f1 15v,3t6 6,6jt f62v,6n"
 )
+# the one-character lowercase, U+0080..U+10FFFF (184 entries)
+_JS_UNIDATA_LOWER: _Final = (
+    "5c,n,1,w o,7,1,w 14,o,2,1 1e,3,2,1 7,8,2,1 h,n,2,1 1a,1,1,-3d 1,3,2,1 8,1,1,5u 1,2,2,1 4,1,1,5q "
+    "1,1,1,1 2,2,1,5p 2,1,1,1 3,1,1,27 1,1,1,5m 1,1,1,5n 1,1,1,1 2,1,1,5p 1,1,1,5r 2,1,1,5v 1,1,1,5t "
+    "1,1,1,1 4,1,1,5v 1,1,1,5x 2,1,1,5y 1,3,2,1 6,1,1,62 1,1,1,1 2,1,1,62 3,1,1,1 2,1,1,62 1,1,1,1 "
+    "2,2,1,61 2,2,2,1 4,1,1,63 1,1,1,1 4,1,1,1 8,1,1,2 1,1,1,1 2,1,1,2 1,1,1,1 2,1,1,2 1,9,2,1 "
+    "j,9,2,1 j,1,1,2 1,2,2,1 4,1,1,-2p 1,1,1,-1k 1,k,2,1 14,1,1,-3m 2,9,2,1 o,1,1,8bv 1,1,1,1 "
+    "2,1,1,-4j 1,1,1,8bs 3,1,1,1 2,1,1,-5f 1,1,1,1x 1,1,1,1z 1,5,2,1 8a,2,2,1 6,1,1,1 9,1,1,38 "
+    "7,1,1,12 2,3,1,11 4,1,1,1s 2,2,1,1r 3,h,1,w i,9,1,w 18,1,1,8 9,c,2,1 s,1,1,-1o 3,1,1,1 2,1,1,-7 "
+    "1,1,1,1 3,3,1,-3m 3,g,1,28 g,w,1,w 28,h,2,1 16,r,2,1 1i,1,1,f 1,7,2,1 f,1c,2,1 2p,12,1,1c "
+    "29b,12,1,5ls 13,1,1,5ls 6,1,1,5ls k3,28,1,tzk 28,6,1,8 1p5,1,1,1 7,17,1,-2bk 19,3,1,-2bk "
+    "8z,23,2,1 4e,1,1,-5vj 2,1c,2,1 2w,8,1,-8 g,6,1,-8 g,8,1,-8 g,8,1,-8 g,6,1,-8 h,4,2,-8 f,8,1,-8 "
+    "w,8,1,-8 g,8,1,-8 g,8,1,-8 g,2,1,-8 2,2,1,-22 2,1,1,-9 c,4,1,-2e 4,1,1,-9 c,2,1,-8 2,2,1,-2s "
+    "e,2,1,-8 2,2,1,-34 2,1,1,-7 c,2,1,-3k 2,2,1,-3i 2,1,1,-9 8a,1,1,-5st 4,1,1,-6gv 1,1,1,-6di "
+    "7,1,1,s 1a,g,1,g z,1,1,1 mr,q,1,q 1fu,1c,1,1c 2o,1,1,1 2,1,1,-8af 1,1,1,-2xy 1,1,1,-89z 3,3,2,1 "
+    "6,1,1,-8bg 1,1,1,-8al 1,1,1,-8bj 1,1,1,-8bi 2,1,1,1 3,1,1,1 9,2,1,-8cf 2,1e,2,1 2z,2,2,1 7,1,1,1 "
+    "nym,n,2,1 1s,e,2,1 4i,7,2,1 g,v,2,1 1z,2,2,1 4,1,1,-r9g 1,5,2,1 d,1,1,1 2,1,1,-wmg 3,2,2,1 "
+    "6,a,2,1 k,1,1,-wn8 1,1,1,-wnj 1,1,1,-wnf 1,1,1,-wn5 1,1,1,-wn8 2,1,1,-wlu 1,1,1,-wmi 1,1,1,-wlx "
+    "1,1,1,ps 1,8,2,1 g,1,1,-1c 1,1,1,-wn7 1,1,1,-raw 1,2,2,1 4,1,1,-wo7 1,8,2,1 g,1,1,-wu9 p,1,1,1 "
+    "h7w,q,1,w yn,14,1,14 4w,10,1,14 5c,b,1,13 c,f,1,13 g,7,1,13 8,2,1,13 1d8,1f,1,1s 5s,m,1,w "
+    "28g,w,1,w gww,w,1,w 2o,p,1,r o68,y,1,y"
+)
+# Case_Ignorable, U+0000..U+10FFFF (464 entries)
+_JS_UNIDATA_CASE_IGNORABLE: _Final = (
+    "13,0 7,0 c,0 10,0 2,0 20,0 5,0 2,0 5,0 3,1 e0,5b 5,1 5,0 a,1 2,0 70,6 5s,0 6,0 1e,18 2,0 2,1 2,1 "
+    "2,0 19,0 c,5 b,a 2,0 10,0 b,k h,0 2u,7 2,9 2,3 y,0 2,0 v,q 2k,a 1n,a 5,0 3,0 p,n 18,2 19,0 8,1 "
+    "6,8 16,1l 1k,0 2,0 5,7 5,0 4,6 b,1 e,0 g,0 1n,0 5,3 9,0 l,1 r,0 3,1 1m,0 5,1 5,1 3,2 4,0 v,1 4,0 "
+    "c,1 1m,0 5,4 2,1 5,0 l,1 n,5 2,0 1n,0 3,0 2,3 9,0 8,1 c,1 v,0 1q,0 d,0 1f,0 4,0 1k,0 2,2 6,2 2,3 "
+    "8,1 c,1 u,0 1n,0 3,0 7,0 6,1 l,1 t,1 1m,1 5,3 9,0 l,1 u,0 21,0 8,2 2,0 2j,0 3,6 c,8 2r,0 3,8 a,0 "
+    "2,6 22,1 s,0 2,0 2,0 1k,d 2,4 2,1 6,a 2,z a,0 2v,3 2,5 2,1 3,1 q,1 5,2 h,3 e,0 3,1 7,0 g,0 2n,0 "
+    "gx,2 qb,2 u,1 v,1 v,1 1t,1 2,6 9,0 3,a 4,0 6,0 1a,4 1g,0 1u,1 z,0 3b,2 5,1 a,0 7,2 64,1 3,0 1n,0 "
+    "2,6 2,0 2,0 3,7 7,9 3,0 14,0 9,19 3,b l,3 1d,0 2,4 2,0 6,0 15,8 d,1 x,3 3,1 2,2 1l,0 2,1 4,0 2,2 "
+    "1n,7 3,1 1t,5 2b,2 2,c 2,6 5,0 7,0 4,1 1f,1q e,0 z,2s ce,0 2,2 c,2 e,2 e,2 e,1 d,4 9,1 b,0 3,0 "
+    "3,4 1e,4 2,9 2,0 e,0 h,c 1g,w 2a4,1 36,2 3i,0 g,0 2p,v 1c,0 d2,0 11,3 4,4 6,0 2m,5 2m,2 lxz,0 "
+    "yr,5 7j,0 2r,3 2,9 2,0 t,3 29,1 f,x 27,0 o,2 2v,3 4,1 9,0 4,0 5,0 q,1 6,0 48,1 r,h e,0 13,7 q,a "
+    "1b,2 1d,0 3,3 3,1 i,0 m,1 1v,5 3,1 3,1 d,0 9,0 10,0 c,0 1g,0 2,2 3,1 6,1 2,0 s,0 f,1 6,1 2,0 "
+    "2t,4 a,2 3e,0 3,0 5,0 fn5,0 44,g fy,f 4,0 d,f z,0 3,0 4q,0 8,0 7,0 c,0 10,0 2,0 1c,0 1a,1 1w,0 "
+    "m,2 ea,0 6b,0 46,4 sm,5 2,15 2,8 g7,2 2,1 6,3 15,2 5,0 4m,1 fy,3 13,0 r,4 2,0 8s,1 p,0 1h,5 1z,a "
+    "1e,3 3g,0 1j,e 16,0 3,1 b,2 1e,3 3,1 3,0 5,0 b,0 1f,2 11,4 2,7 1r,0 d,1 1h,8 b,3 3,0 2o,2 3,0 "
+    "2,1 7,0 3,0 4e,0 4,7 m,1 1m,1 4,0 12,6 4,4 1z,5 e,0 2,0 2,0 f,1 2e,7 3,2 2,0 o,0 2d,5 2,0 5,1 "
+    "2,1 6n,3 7,1 2,1 s,1 2e,7 3,0 2,1 2z,0 2,0 3,5 2,0 2u,0 2,0 3,3 2,4 78,8 2,1 75,1 2,0 5,0 41,3 "
+    "3,1 5,0 x,9 15,5 3,3 9,0 a,5 3,2 1b,c 2,1 5j,0 2,2 2,0 5m,6 2,5 2,0 2b,l 3,6 2,1 2,1 3f,5 4,0 "
+    "2,1 2,6 2,0 21,1 4,0 2,0 1u,0 7u,1 c,1 1h,4 6,0 2,0 o,0 446,g 7,e 8uh,b 4,2 1xd,4 1o,6 a,3 e5,2 "
+    "15,1 df,0 1s,g 1t,1 2,1 e,1 cn1,3 2,6 2,1 2hr,1 2,3 3ml,19 3,m f5,2 a,f 3,6 v,3 45,2 1j0,1i 5,1d "
+    "9,0 f,0 n,4 2,e 11t,6 2,g 3,6 2,1 2,4 6,1p y,0 4h,d a9,0 1q,3 e4,4 73,1 6s,0 3,0 8,1 6,0 a,0 "
+    "cx,6 32,7 240,4 gx6q,0 v,2n 3l,6n"
+)
+# Cased and not Case_Ignorable, U+0000..U+10FFFF (151 entries)
+_JS_UNIDATA_CASED: _Final = (
+    "1t,p 7,p 1c,0 b,0 5,0 6,m 2,u 2,5e 2,3 5,5r 3,p 5d,3 3,1 4,2 2,0 7,0 2,2 2,0 2,j 2,2a 2,3u 9,4l "
+    "2,11 a,14 26w,11 2,0 6,0 3,16 3,2 ip,2d 3,5 1oj,a 6,16 3,2 1t,17 1s,c 2,x 2u,7p 3,5 3,11 3,5 3,7 "
+    "2,0 2,0 2,0 2,u 3,1g 2,6 2,0 4,2 2,6 4,3 3,5 5,c 6,2 2,6 7a,0 5,0 3,9 2,0 4,4 7,0 2,0 2,0 2,3 "
+    "2,5 5,0 3,3 6,4 5,0 i,v 4,1 mq,1f 1ef,3f 3,2u 7,3 4,1 d,11 2,0 6,0 nwz,19 j,r 3r,25 2,m 4,3 2,24 "
+    "p,1 4,0 mu,16 6,8 8,27 fnl,6 d,4 sq,p 7,p x2,27 2p,z 5,z 39,a 2,e 2,6 2,1 2,a 2,e 2,6 2,1 1c4,1e "
+    "e,1e 2m,l b,l 26z,1r gv5,1r x,o 3,o jzh,2c 2,1y 2,1 3,0 3,1 3,3 2,b 2,0 2,6 2,1s 2,3 3,7 2,6 2,r "
+    "2,3 2,4 2,0 4,6 2,9f 3,o 2,o 2,u 2,o 2,u 2,o 2,u 2,o 2,u 2,o 2,7 1f9,9 2,j 7,5 1xy,1v 1kd,p 7,p "
+    "7,p"
+)
+# the nonzero combining classes, U+0000..U+10FFFF (403 entries)
+_JS_UNIDATA_CCC: _Final = (
+    "lc,k,6e 1,0,6g 1,3,64 1,0,6g 1,0,60 1,4,64 1,1,5m 1,3,64 1,1,5m 1,a,64 1,4,1 1,3,64 1,7,6e "
+    "1,0,6o 1,0,6e 1,2,64 1,2,6e 1,1,64 2,2,6e 1,3,64 1,0,6e 1,0,6g 1,1,64 1,0,6e 1,0,6h 1,1,6i "
+    "1,0,6h 1,1,6i 1,0,6h 1,c,6e 7o,4,6e 7e,0,64 1,3,6e 1,0,64 1,2,6e 1,0,66 1,0,64 1,5,6e 1,5,64 "
+    "1,1,6e 1,0,64 1,1,6e 1,0,66 1,0,6c 1,0,6e 1,0,a 1,0,b 1,0,c 1,0,d 1,0,e 1,0,f 1,0,g 1,0,h 1,0,i "
+    "1,1,j 1,0,k 1,0,l 1,0,m 2,0,n 2,0,o 1,0,p 2,0,6e 1,0,64 2,0,i 21,7,6e 1,0,u 1,0,v 1,0,w 1d,0,r "
+    "1,0,s 1,0,t 1,0,u 1,0,v 1,0,w 1,0,x 1,0,y 1,1,6e 1,1,64 1,4,6e 1,0,64 1,1,6e 1,0,64 h,0,z "
+    "2u,6,6e 3,3,6e 1,0,64 1,0,6e 3,1,6e 2,0,64 1,1,6e 1,0,64 10,0,10 v,0,6e 1,0,64 1,1,6e 1,0,64 "
+    "1,1,6e 1,2,64 1,0,6e 1,1,64 1,0,6e 1,0,64 1,2,6e 1,0,64 1,0,6e 1,0,64 1,0,6e 1,0,64 1,0,6e "
+    "1,0,64 1,1,6e 4h,6,6e 1,0,64 1,0,6e a,0,64 p,3,6e 2,8,6e 2,2,6e 2,4,6e 18,2,64 1o,1,6e 1,2,64 "
+    "1,3,6e 17,4,6e 1,4,64 1,d,6e 2,0,64 1,1,6e 1,0,64 1,1,6e 1,0,64 1,2,6e 1,2,64 1,0,r 1,0,s 1,0,t "
+    "1,2,6e 1,0,64 1,1,6e 1,1,64 1,4,6e 1p,0,7 h,0,9 4,0,6e 1,0,64 1,1,6e 2w,0,7 h,0,9 1d,0,6e 1q,0,7 "
+    "h,0,9 33,0,7 h,0,9 33,0,7 h,0,9 3k,0,9 33,0,7 h,0,9 8,0,2c 1,0,2j 2u,0,7 h,0,9 32,1,9 h,0,9 "
+    "3h,0,9 32,1,2v 1,0,9 e,3,2z 31,1,3a 1,0,9 e,3,3e 25,1,64 s,0,64 2,0,64 2,0,60 1k,0,3l 1,0,3m "
+    "2,0,3o 6,3,3m 3,0,3m 2,1,6e 1,0,9 2,1,6e 1r,0,64 35,0,7 2,1,9 2b,0,64 k0,2,6e qd,1,9 v,0,9 "
+    "4e,0,9 b,0,6e 5o,0,6c 40,0,66 1,0,6e 1,0,64 64,0,6e 1,0,64 20,0,9 l,7,6e 3,0,64 1d,4,6e 1,5,64 "
+    "1,1,6e 1,0,64 2,1,64 1,1,6e 1,1,64 1,4,6e 1,0,64 1,h,6e 1,0,64 3,5,6e 1,0,64 1,3,6e 1,0,6i "
+    "21,0,7 g,0,9 13,0,6e 1,0,64 1,6,6e 1j,1,9 1n,0,7 c,1,9 1w,0,7 49,2,6e 2,0,1 1,4,64 1,1,6e 1,3,64 "
+    "1,0,6e 2,6,1 5,0,64 7,0,6e 4,1,6e 5j,1,6e 1,0,64 1,6,6e 1,0,64 1,1,6e 1,0,6i 1,0,5y 1,0,64 "
+    "1,0,5m 1,10,6e 1,0,6g 1,1,6c 1,0,64 1,0,62 1,0,6e 1,0,6h 1,0,64 1,0,6e 1,0,64 k1,1,6e 1,1,1 "
+    "1,3,6e 1,2,1 1,1,6e 5,0,6e 4,1,1 1,0,6e 1,0,64 1,0,6e 1,1,1 1,3,64 1,0,6e 2db,2,6e 3y,0,9 "
+    "2p,v,6e ff,0,62 1,0,6c 1,0,6g 1,0,66 1,1,68 2y,1,8 n9x,0,6e 5,9,6e x,1,6e 29,1,6e 7p,0,9 12,0,9 "
+    "48,0,9 s,h,6e 1m,2,64 12,0,9 2o,0,7 d,0,9 6o,0,6e 2,1,6e 1,0,64 3,1,6e 6,1,6e 2,0,6e 1h,0,9 "
+    "6v,0,9 fn5,0,q le,6,6e 1,6,64 1,1,6e r2,0,64 6b,0,64 46,4,6e 1ar,0,64 2,0,6e 15,0,6e 1,0,1 "
+    "1,0,64 5,0,9 4m,0,6e 1,0,64 fy,3,6e 1u,4,6e 8u,1,6e 26,1,64 2,2,64 1z,1,64 1,2,6e 1,0,64 1,0,6e "
+    "1,3,64 1e,0,6e 1,0,64 1,0,6e 1,0,64 5d,0,9 16,0,9 f,0,9 1m,0,9 1,0,7 1y,2,6e 1d,1,9 1r,0,7 "
+    "25,0,9 a,0,7 2z,0,9 1,0,7 4z,0,7 1,0,9 29,1,7 h,0,9 p,6,6e 4,4,6e 2i,2,9 36,0,9 4,0,7 o,0,6e "
+    "2s,0,9 1,0,7 70,0,9 1,0,7 3j,0,9 3b,0,9 1,0,7 38,0,9 7i,0,9 1,0,7 77,1,9 5,0,7 4d,0,9 2c,0,9 "
+    "j,0,9 2a,0,9 bq,0,9 77,0,7 2,1,9 2a,0,9 bu,1,9 d0t,0,9 1xd,4,1 1o,6,6e xm,1,6 f59,0,1 43r,1,60 "
+    "1,2,1 4,0,6a 1,4,60 9,7,64 3,4,6e 1,1,64 v,3,6e 45,2,6e 2po,6,6e 2,g,6e 3,6,6e 2,1,6e 2,4,6e "
+    "2t,0,6e 4h,6,6e ag,0,6e 1q,3,6e e5,1,6g 1,0,64 1,0,6e 73,0,6e 1,0,64 6s,0,6e 3,0,6e 8,1,6e "
+    "6,0,6e d7,6,64 32,5,6e 1,0,7"
+)
 # END generated by scripts/gen-unidata.py
 
 
 def _js_unidata_table(which):
     """The table `which` of the block above, decoded: 0 and 1, the fold without and with `u` as
     `{code point: fold}`; 2 and 3, ID_Start and ID_Continue as the sorted bounds of their ranges (a code
-    point is in when `bisect_right` of it is odd). `_regex._js_re_uni` keeps the result."""
-    text = (_JS_UNIDATA_FOLD_N, _JS_UNIDATA_FOLD_U, _JS_UNIDATA_ID_START, _JS_UNIDATA_ID_CONTINUE)[which]
+    point is in when `bisect_right` of it is odd). `_regex._js_re_uni` keeps the result. J105-PY2: 4, the
+    lowercase as `{code point: lowercase}`; 5 and 6, Case_Ignorable and Cased as bounds; 7, the combining
+    classes as `{code point: class}`. The core keeps those."""
+    text = (
+        _JS_UNIDATA_FOLD_N,
+        _JS_UNIDATA_FOLD_U,
+        _JS_UNIDATA_ID_START,
+        _JS_UNIDATA_ID_CONTINUE,
+        _JS_UNIDATA_LOWER,
+        _JS_UNIDATA_CASE_IGNORABLE,
+        _JS_UNIDATA_CASED,
+        _JS_UNIDATA_CCC,
+    )[which]
     at = 0
-    if which < 2:
+    if which == 7:
+        classes = {}
+        for entry in text.split():
+            gap, length, kind = [int(field, 36) for field in entry.split(",")]
+            at += gap
+            for c in range(at, at + length + 1):
+                classes[c] = kind
+            at += length
+        return classes
+    if which in (0, 1, 4):
         folds = {}
         for entry in text.split():
             gap, count, step, delta = [int(field, 36) for field in entry.split(",")]

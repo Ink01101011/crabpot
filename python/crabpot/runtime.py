@@ -2210,65 +2210,55 @@ def _js_m_repeat(receiver, count=_JS_UNDEFINED):
     return _js_from_units(text * int(times))
 
 
-# J88-2 / J89-7: the code points whose lowercase CPython and Node 26.13 (ICU, Unicode 17.0) spell
-# differently, measured over every code point but the surrogates: 55 on CPython 3.11, 3.12 and
-# 3.13 (28 on 3.14), every one unassigned (`Cn`) in CPython's table and every one a single code
-# point to a single code point. The table is Node's answer for all 55, so `str.lower()` after it
-# is Node's answer whatever CPython's Unicode version is.
-_JS_LOWER_NODE: _Final = {
-    0x1C89: 0x1C8A, 0xA7CB: 0x0264, 0xA7CC: 0xA7CD, 0xA7CE: 0xA7CF, 0xA7D2: 0xA7D3,
-    0xA7D4: 0xA7D5, 0xA7DA: 0xA7DB, 0xA7DC: 0x019B,
-    **{cp: cp + 0x20 for cp in range(0x10D50, 0x10D66)},
-    **{cp: cp + 0x1B for cp in range(0x16EA0, 0x16EB9)},
-}
-# J89-7b: those 55 as a precompiled class of ranges (a class of 55 single astral code points is
-# slower to search than `str.translate`), so a string without one never pays for `translate`.
-_JS_LOWER_NODE_FIND: _Final = _js_re.compile(
-    "[\u1c89\ua7cb\ua7cc\ua7ce\ua7d2\ua7d4\ua7da\ua7dc\U00010d50-\U00010d65\U00016ea0-\U00016eb8]"
-).search
-# J89-7 / J89-7b: U+03A3 lowers to U+03C2 or U+03C3 by its Final_Sigma context: walk out from it
-# over Case_Ignorable code points to the first that is not, and ask whether that one is Cased. The
-# two tables classify a code point apart in 307 places on CPython 3.11, 196 on 3.12 and 3.13 and
-# 100 on 3.14 (each a subset of 3.11's; J89-7b's sweep of every code point, Node 26.13 against each
-# interpreter, probing both walk directions: symmetric on every side). Those 307 carry Node's class
-# here, as code point ranges: 1 Case_Ignorable, 2 Cased (and not Case_Ignorable); U+0295 and
-# U+1171E are neither to Node. Every other code point is classed by CPython's own `str.lower()`.
-_JS_SIGMA_NODE: dict = {}
-for _js_first, _js_last, _js_class in (
-    (0x0897, 0x0897, 1), (0x0ECE, 0x0ECE, 1), (0x1ACF, 0x1ADD, 1), (0x1AE0, 0x1AEB, 1),
-    (0xA7F1, 0xA7F1, 1), (0x10D4E, 0x10D4E, 1), (0x10D69, 0x10D6D, 1), (0x10D6F, 0x10D6F, 1),
-    (0x10EC5, 0x10EC5, 1), (0x10EFA, 0x10EFF, 1), (0x11241, 0x11241, 1), (0x113BB, 0x113C0, 1),
-    (0x113CE, 0x113CE, 1), (0x113D0, 0x113D0, 1), (0x113D2, 0x113D2, 1), (0x113E1, 0x113E2, 1),
-    (0x11B60, 0x11B60, 1), (0x11B62, 0x11B64, 1), (0x11B66, 0x11B66, 1), (0x11DD9, 0x11DD9, 1),
-    (0x11F00, 0x11F01, 1), (0x11F36, 0x11F3A, 1), (0x11F40, 0x11F40, 1), (0x11F42, 0x11F42, 1),
-    (0x11F5A, 0x11F5A, 1), (0x13439, 0x13440, 1), (0x13447, 0x13455, 1), (0x1611E, 0x16129, 1),
-    (0x1612D, 0x1612F, 1), (0x16D40, 0x16D42, 1), (0x16D6B, 0x16D6C, 1), (0x16FF2, 0x16FF3, 1),
-    (0x1E030, 0x1E06D, 1), (0x1E08F, 0x1E08F, 1), (0x1E4EB, 0x1E4EF, 1), (0x1E5EE, 0x1E5EF, 1),
-    (0x1E6E3, 0x1E6E3, 1), (0x1E6E6, 0x1E6E6, 1), (0x1E6EE, 0x1E6EF, 1), (0x1E6F5, 0x1E6F5, 1),
-    (0x1E6FF, 0x1E6FF, 1),
-    (0x1C89, 0x1C8A, 2), (0xA7CB, 0xA7CF, 2), (0xA7D2, 0xA7D2, 2), (0xA7D4, 0xA7D4, 2),
-    (0xA7DA, 0xA7DC, 2), (0x10D50, 0x10D65, 2), (0x10D70, 0x10D85, 2), (0x16EA0, 0x16EB8, 2),
-    (0x16EBB, 0x16ED3, 2), (0x1DF25, 0x1DF2A, 2),
-    (0x0295, 0x0295, 0), (0x1171E, 0x1171E, 0),
-):
-    for _js_cp in range(_js_first, _js_last + 1):
-        _JS_SIGMA_NODE[chr(_js_cp)] = _js_class
-del _js_first, _js_last, _js_class, _js_cp
+# J105-PY2: `toLowerCase()` is Unicode 17.0's, Node 26.13's (ICU). The lowercase mapping, Case_Ignorable,
+# Cased and the combining classes of Unicode 17.0 are tables of the `_unidata` submodule (4 to 7, written
+# by `scripts/gen-unidata.py` from Python 3.15.2; earlier, J88-2 / J89-7 / J95-4, hand-measured deltas
+# against CPython 3.11 to 3.14, which left CPython 3.10's Unicode 13.0 answers in place). A CPython whose
+# Unicode is 17.0.0 lowers and normalizes as Node does by itself: it loads `_unidata` only for the
+# Final_Sigma of a U+03A3. An older one loads it at its first non-ASCII `toLowerCase()` or `normalize()`
+# and keeps the code points whose answer it would get wrong (the lowercase or combining class of every one
+# of them is in the table: Unicode only adds case pairs and never changes an assigned character's
+# combining class; tests/dr_core_unicode.rs holds every code point to Node on 3.10, 3.12 and 3.15).
+_JS_UNICODE_PINNED: _Final = "17.0.0"
+_JS_LOWER: list = []
+_JS_SIGMA: list = []
 
 
-@_js_functools.lru_cache(maxsize=4096)
+def _js_lower_fix():
+    """`[table, search]`: the code points this CPython lowers otherwise than Unicode 17.0 as a
+    `str.translate` table of their 17.0 lowercase, and the `search` of a class of them (None when
+    there are none: always on a CPython whose Unicode is 17.0.0, which loads nothing)."""
+    if not _JS_LOWER:
+        fix = {}
+        if _js_unicodedata.unidata_version != _JS_UNICODE_PINNED:
+            for cp, low in _js_module_getattr("_js_unidata_table")(4).items():
+                if chr(cp).lower() != chr(low):
+                    fix[cp] = low
+        ranges: list = []
+        for cp in sorted(fix):
+            if ranges and ranges[-1][1] == cp - 1:
+                ranges[-1][1] = cp
+            else:
+                ranges.append([cp, cp])
+        # J89-7b: a class of ranges (one of many single astral code points is slower to search than
+        # `str.translate`), so a string without one never pays for `translate`.
+        found = "".join(chr(lo) if lo == hi else chr(lo) + "-" + chr(hi) for lo, hi in ranges)
+        _JS_LOWER.append(fix)
+        _JS_LOWER.append(_js_re.compile("[" + found + "]").search if fix else None)
+    return _JS_LOWER
+
+
 def _js_sigma_class(ch):
-    """Node's class of `ch` for the Final_Sigma walk: 1 Case_Ignorable, 2 Cased, 0 neither. Off
-    the table, CPython's own, read back off `str.lower()`: skipped when U+03A3 after it is final
-    behind a cased letter and not behind a space, Cased when it alone makes U+03A3 final."""
-    known = _JS_SIGMA_NODE.get(ch)
-    if known is not None:
-        return known
-    behind_cased = ("A" + ch + "\u03a3").lower()[-1] == "\u03c2"
-    behind_space = (" " + ch + "\u03a3").lower()[-1] == "\u03c2"
-    if behind_cased and not behind_space:
+    """Unicode 17.0's class of `ch` for the Final_Sigma walk: 1 Case_Ignorable, 2 Cased (and not
+    Case_Ignorable), 0 neither (`_unidata` tables 5 and 6, whatever this CPython's Unicode is)."""
+    if not _JS_SIGMA:
+        table = _js_module_getattr("_js_unidata_table")
+        _JS_SIGMA.append(table(5))
+        _JS_SIGMA.append(table(6))
+    c = ord(ch)
+    if _js_bisect.bisect_right(_JS_SIGMA[0], c) % 2:
         return 1
-    return 2 if behind_space else 0
+    return 2 if _js_bisect.bisect_right(_JS_SIGMA[1], c) % 2 else 0
 
 
 def _js_final_sigma(text, at):
@@ -2286,18 +2276,19 @@ def _js_final_sigma(text, at):
 
 
 def _js_lower_no_sigma(text):
-    """`toLowerCase()` of text holding no U+03A3: context-free on both sides, so the 55 first."""
-    if _JS_LOWER_NODE_FIND(text) is not None:
-        text = text.translate(_JS_LOWER_NODE)
+    """`toLowerCase()` of text holding no U+03A3: context-free on both sides, so the fixes first."""
+    fix, search = _js_lower_fix()
+    if search is not None and search(text) is not None:
+        text = text.translate(fix)
     return text.lower()
 
 
 def _js_m_toLowerCase(receiver):
     """`s.toLowerCase()`: full Unicode lowercase mapping, Final_Sigma included. Outside U+03A3
     both sides lower one code point at a time, and `str.lower()` is Node's answer for every one
-    but the 55 `_JS_LOWER_NODE` maps first. Each U+03A3 is lowered here, by the Final_Sigma walk
-    over Node's classes (J89-7b: never refused; 0 answers apart from Node 26.13 over every code
-    point alone and in eleven sigma contexts, on CPython 3.11 to 3.14)."""
+    but the ones `_js_lower_fix` maps first. Each U+03A3 is lowered here, by the Final_Sigma walk
+    over Unicode 17.0's classes (J89-7b: never refused; J105-PY2: 0 answers apart from Node 26.13
+    over every code point alone and in four sigma contexts, on CPython 3.10, 3.12 and 3.15)."""
     text = _js_string_receiver("toLowerCase", receiver)
     if text.isascii():
         return text.lower()
@@ -2313,9 +2304,9 @@ def _js_m_toLowerCase(receiver):
             out.append("\u03c2" if _js_final_sigma(text, at) else "\u03c3")
             out.append(_js_lower_no_sigma(part))
         elif i < last:
-            # #334: the next code point is another U+03A3, which is Cased (class 2 on every
-            # CPython, and not in `_JS_SIGMA_NODE`), so this one is not final: no walk, no class
-            # lookup. All-U+03A3 text was ~80x `str.lower()` through the walk.
+            # #334: the next code point is another U+03A3, which is Cased (class 2), so this one
+            # is not final: no walk, no class lookup. All-U+03A3 text was ~80x `str.lower()`
+            # through the walk.
             out.append("\u03c3")
         else:
             out.append("\u03c2" if _js_final_sigma(text, at) else "\u03c3")
@@ -4664,11 +4655,12 @@ def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
 # J95-4 (G7-4): `s.normalize('NFC')`. CPython's `unicodedata` is Node 26.13's (ICU, Unicode 17.0)
 # answer except where its Unicode version is older, measured over every code point but the
 # surrogates (each alone, its NFD, and the NFC of its NFD) and over the canonical reordering of
-# every code point against a mark of each of the 55 classes: Node composes 20 pairs CPython 3.11
+# every code point against a mark of each of the 55 classes: Node composes 20 pairs CPython 3.10
 # to 3.13 does not know (Unicode 16.0: Todhri, Tulu-Tigalari, Gurung Khema, Kirat Rai; 0 apart on
-# 3.14), and gives 56 code points a nonzero combining class CPython calls 0 (46 apart on 3.12 and
-# 3.13, 34 on 3.14: Unicode 15.1 to 17.0 marks). The two tables are Node's answer; a string holding
-# none of the code points they name (most strings) is CPython's NFC unchanged.
+# 3.14), and gives code points a nonzero combining class CPython calls 0 (J105-PY2: 40 on 3.10;
+# Unicode 14.0 to 17.0 marks). The pairs are Node's answer, and the classes are `_unidata` table 7
+# (`_js_nfc_tables`); a string holding none of the code points they name (most strings) is
+# CPython's NFC unchanged.
 _JS_NFC_PAIRS_NODE: _Final = {
     (0x105D2, 0x0307): 0x105C9, (0x105DA, 0x0307): 0x105E4, (0x11382, 0x113C9): 0x11383,
     (0x11384, 0x113BB): 0x11385, (0x1138B, 0x113C2): 0x1138E, (0x11390, 0x113C9): 0x11391,
@@ -4678,20 +4670,6 @@ _JS_NFC_PAIRS_NODE: _Final = {
     (0x16122, 0x1611F): 0x16127, (0x16121, 0x16120): 0x16128, (0x16D67, 0x16D67): 0x16D68,
     (0x16D63, 0x16D67): 0x16D69, (0x16D69, 0x16D67): 0x16D6A,
 }
-_JS_NFC_CLASS_NODE: _Final = {}
-for _js_first, _js_last, _js_class in (
-    (0x0897, 0x0897, 230), (0x1ACF, 0x1ADC, 230), (0x1ADD, 0x1ADD, 220),
-    (0x1AE0, 0x1AE5, 230), (0x1AE6, 0x1AE6, 220), (0x1AE7, 0x1AEA, 230),
-    (0x1AEB, 0x1AEB, 234), (0x10D69, 0x10D6D, 230), (0x10EFA, 0x10EFB, 220),
-    (0x10EFD, 0x10EFF, 220), (0x113CE, 0x113D0, 9), (0x11F41, 0x11F42, 9),
-    (0x1612F, 0x1612F, 9), (0x1E08F, 0x1E08F, 230), (0x1E4EC, 0x1E4ED, 232),
-    (0x1E4EE, 0x1E4EE, 220), (0x1E4EF, 0x1E4EF, 230), (0x1E5EE, 0x1E5EE, 230),
-    (0x1E5EF, 0x1E5EF, 220), (0x1E6E3, 0x1E6E3, 230), (0x1E6E6, 0x1E6E6, 230),
-    (0x1E6EE, 0x1E6EF, 230), (0x1E6F5, 0x1E6F5, 230),
-):
-    for _js_cp in range(_js_first, _js_last + 1):
-        if _js_unicodedata.combining(chr(_js_cp)) != _js_class:
-            _JS_NFC_CLASS_NODE[_js_cp] = _js_class
 # The pairs this CPython does not compose itself, and their composites decomposed (recursively).
 _JS_NFC_PAIRS: _Final = {
     pair: composite
@@ -4699,15 +4677,29 @@ _JS_NFC_PAIRS: _Final = {
     if _js_unicodedata.normalize("NFC", chr(pair[0]) + chr(pair[1])) != chr(composite)
 }
 _JS_NFC_SPLIT: _Final = {composite: pair for pair, composite in _JS_NFC_PAIRS.items()}
-# Every code point that sends a string through `_js_nfc_node`: a class CPython misreads, a
-# composite it does not decompose, the first half of a pair it does not compose.
-_JS_NFC_TOUCHED: _Final = frozenset(
-    set(_JS_NFC_CLASS_NODE) | set(_JS_NFC_SPLIT) | {pair[0] for pair in _JS_NFC_PAIRS}
-)
+_JS_NFC: list = []
+
+
+def _js_nfc_tables():
+    """`[classes, touched]`: the code points whose combining class this CPython reads otherwise
+    than Unicode 17.0, as `{code point: class}` (none, and nothing loaded, on a CPython whose
+    Unicode is 17.0.0), and every code point that sends a string through `_js_nfc_node`: one of
+    those, a composite it does not decompose, the first half of a pair it does not compose."""
+    if not _JS_NFC:
+        classes = {}
+        if _js_unicodedata.unidata_version != _JS_UNICODE_PINNED:
+            for cp, kind in _js_module_getattr("_js_unidata_table")(7).items():
+                if _js_unicodedata.combining(chr(cp)) != kind:
+                    classes[cp] = kind
+        _JS_NFC.append(classes)
+        _JS_NFC.append(
+            frozenset(set(classes) | set(_JS_NFC_SPLIT) | {pair[0] for pair in _JS_NFC_PAIRS})
+        )
+    return _JS_NFC
 
 
 def _js_nfc_class(ch):
-    return _JS_NFC_CLASS_NODE.get(ord(ch), _js_unicodedata.combining(ch))
+    return _JS_NFC[0].get(ord(ch), _js_unicodedata.combining(ch))
 
 
 def _js_nfc_decompose(ch, out):
@@ -4773,7 +4765,8 @@ def _js_m_normalize(receiver, form=_JS_UNDEFINED):
         raise TypeError("crabpot: .normalize() with a form other than 'NFC' is outside the subset")
     if text.isascii():
         return text
-    if _JS_NFC_TOUCHED and not _JS_NFC_TOUCHED.isdisjoint(map(ord, text)):
+    touched = _js_nfc_tables()[1]
+    if touched and not touched.isdisjoint(map(ord, text)):
         return _js_nfc_node(text)
     return _js_unicodedata.normalize("NFC", text)
 

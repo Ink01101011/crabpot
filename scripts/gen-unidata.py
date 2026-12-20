@@ -1,6 +1,7 @@
 #!/usr/bin/env python3.15
 """J105-PY1: writes the Unicode 17.0 tables of the runtime's RegExp engine into `python/crabpot/_unidata.py`
-(a lazily loaded runtime submodule since J105-PYX; the rules it applies stay in `_regex.py`).
+(a lazily loaded runtime submodule since J105-PYX; the rules it applies stay in `_regex.py`). J105-PY2: also
+the core's tables for `toLowerCase()` and `normalize()`.
 
     python3.15 -I scripts/gen-unidata.py           # rewrite the generated block
     python3.15 -I scripts/gen-unidata.py --check   # exit 1 when the block is not what this writes
@@ -16,15 +17,24 @@ answers of Python 3.15.2 instead, so the engine answers alike on every Python th
                      `lower` other than the character, else the character; then `_JS_RE_FOLD_FIX`.
   ID_Start           a general category in `_JS_RE_ID_START_CATEGORIES` (from U+0080 on).
   ID_Continue        a general category in `_JS_RE_ID_CONTINUE_CATEGORIES` (from U+0080 on).
+  lowercase          `str.lower()` when that is one character other than the character (from U+0080 on;
+                     U+0130's two-character lowercase is the same on every Unicode version).
+  Case_Ignorable     the code points Final_Sigma steps over, read back off `str.lower()`: U+03A3 after
+                     "A" and the code point is final, after " " and the code point it is not (from U+0000 on).
+  Cased              the code points that are Cased and not Case_Ignorable: U+03A3 after " " and the code
+                     point is final (from U+0000 on).
+  combining class    `unicodedata.combining`, when it is not 0.
 
 The rules (`_JS_RE_FOLD_FIX` and the two category sets) are read from `_regex.py`, so they are
-written once. Only code points from U+0080 on are listed: the engine answers ASCII without a table.
+written once. The engine's tables list code points from U+0080 on: it answers ASCII without a table.
+Every table equals Node 26.13.0 over every code point (tests/dr_idname.rs, tests/dr_core_unicode.rs).
 
 Encoding (base 36, entries separated by a space, the fields of an entry by a comma):
   a fold table      `gap,count,step,delta`: the code points `s, s + step, ..., s + (count - 1) * step`
                     fold to themselves plus `delta`; `s` is the previous entry's `s` plus `gap` (0 first).
   a range table     `gap,length`: the code points `s .. s + length`; `s` is the previous range's last
                     code point plus `gap` (0 first).
+  a class table     `gap,length,class`: a range table whose code points have the combining class `class`.
 The output is a function of the Unicode tables and the rules only: two runs write the same bytes.
 """
 import ast
@@ -101,6 +111,56 @@ def tables():
     )
 
 
+def sigma_class(c):
+    """1 Case_Ignorable, 2 Cased (and not Case_Ignorable), 0 neither: this Python's Final_Sigma, read back."""
+    ch = chr(c)
+    behind_cased = ("A" + ch + "\u03a3").lower()[-1] == "\u03c2"
+    behind_space = (" " + ch + "\u03a3").lower()[-1] == "\u03c2"
+    if behind_cased and not behind_space:
+        return 1
+    return 2 if behind_space else 0
+
+
+def case_tables():
+    """The core's tables of this Python: lowercase `{code point: lowercase}`, the Case_Ignorable and the
+    Cased code points (sorted lists) and the nonzero combining classes `{code point: class}`."""
+    lower = {}
+    ignorable = []
+    cased = []
+    classes = {}
+    for c in range(0x110000):
+        if 0xD800 <= c <= 0xDFFF:
+            continue
+        ch = chr(c)
+        if c >= 128:
+            low = ch.lower()
+            if len(low) == 1 and low != ch:
+                lower[c] = ord(low)
+        kind = sigma_class(c)
+        if kind == 1:
+            ignorable.append(c)
+        elif kind == 2:
+            cased.append(c)
+        if unicodedata.combining(ch):
+            classes[c] = unicodedata.combining(ch)
+    return lower, ignorable, cased, classes
+
+
+def encode_classes(classes):
+    runs = []
+    for c in sorted(classes):
+        if runs and runs[-1][1] == c - 1 and runs[-1][2] == classes[c]:
+            runs[-1][1] = c
+        else:
+            runs.append([c, c, classes[c]])
+    out = []
+    at = 0
+    for a, b, k in runs:
+        out.append(f"{b36(a - at)},{b36(b - a)},{b36(k)}")
+        at = b
+    return out
+
+
 def b36(n):
     sign = "-" if n < 0 else ""
     n = abs(n)
@@ -165,6 +225,7 @@ def literal(name, entries, comment):
 
 def block():
     nonu, u, ids, idc = tables()
+    lower, ignorable, cased, classes = case_tables()
     return (
         BEGIN
         + f'_JS_UNIDATA_PINNED: _Final = "{VERSION}"\n'
@@ -172,6 +233,10 @@ def block():
         + literal("_JS_UNIDATA_FOLD_U", encode_folds(u), "the fold with `u`, U+0080..U+10FFFF")
         + literal("_JS_UNIDATA_ID_START", encode_ranges(ids), "ID_Start's categories, U+0080..U+10FFFF")
         + literal("_JS_UNIDATA_ID_CONTINUE", encode_ranges(idc), "ID_Continue's categories, U+0080..U+10FFFF")
+        + literal("_JS_UNIDATA_LOWER", encode_folds(lower), "the one-character lowercase, U+0080..U+10FFFF")
+        + literal("_JS_UNIDATA_CASE_IGNORABLE", encode_ranges(ignorable), "Case_Ignorable, U+0000..U+10FFFF")
+        + literal("_JS_UNIDATA_CASED", encode_ranges(cased), "Cased and not Case_Ignorable, U+0000..U+10FFFF")
+        + literal("_JS_UNIDATA_CCC", encode_classes(classes), "the nonzero combining classes, U+0000..U+10FFFF")
         + END
     )
 

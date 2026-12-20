@@ -4,7 +4,8 @@
 //! `unicodedata.normalize('NFC', s)`, with Node's answer where CPython's Unicode tables are older
 //! than Node v26.13.0's (ICU, Unicode 17.0): the 20 canonical pairs Unicode 16.0 made composable
 //! and the 56 marks Unicode 15.1-17.0 gave a combining class CPython 3.11 calls 0 (both measured
-//! over every code point; RULES.md J95-4). Any other form is refused at run time. touch/repo.ts's
+//! over every code point; RULES.md J95-4; since J105-PY2 the classes are Unicode 17.0's table in
+//! `_unidata`, so CPython 3.10's 40 more are covered too). Any other form is refused at run time. touch/repo.ts's
 //! `relPath` answers NFC (owner ruling 2026-12-04 Q1).
 //!
 //! Pinned ANSWERING as Node does: `probe()` of `tests/fixtures/g7_4_probe.ts` (eleven examples
@@ -88,11 +89,9 @@ fn g7_4_answers_like_node() {
 fn g7_4_goes_red_without_the_node_tables() {
     // CPython's own NFC: the runtime never sends a string through Node's tables.
     let mutant = |r: String| {
-        let marker = "    if _JS_NFC_TOUCHED and not _JS_NFC_TOUCHED.isdisjoint(map(ord, text)):\n";
-        assert!(
-            r.contains(marker),
-            "the runtime has no `_JS_NFC_TOUCHED` test"
-        );
+        // J105-PY2: the touched set is `_js_nfc_tables()[1]` (the classes are `_unidata` table 7).
+        let marker = "    if touched and not touched.isdisjoint(map(ord, text)):\n";
+        assert!(r.contains(marker), "the runtime has no `touched` test");
         r.replace(marker, "    if False:\n")
     };
     let dir = scratch("g7-4-mutant");

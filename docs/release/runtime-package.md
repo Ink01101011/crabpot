@@ -36,8 +36,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 128683 | `646f4fc43bea95d20788ef270b4e2249a64055db8d8ec9b70fe1eec534ffdddc` |
-| `crabpot_runtime-0.1.0.tar.gz` | 130143 | `b81baed438d60f6e8b8875969b063d48b9fef2e3ed62549d1887a1f21fce21a0` |
+| `crabpot_runtime-0.1.0-py3-none-any.whl` | 130755 | `c25ae00698cef129aed2d1c47e3647266032963f7394fbc467536d7d7464abd4` |
+| `crabpot_runtime-0.1.0.tar.gz` | 132224 | `d38313651f91524895159c8094f9665f2129d60ffcc494a38dac32918db71fae` |
 
 ## Package mode
 
