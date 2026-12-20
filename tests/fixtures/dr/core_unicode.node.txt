@@ -1,0 +1,6384 @@
+L 0-40 =
+L 41-5a +20
+L 5b-bf =
+L c0-d6 +20
+L d7-d7 =
+L d8-de +20
+L df-ff =
+L 100-100 +1
+L 101-101 =
+L 102-102 +1
+L 103-103 =
+L 104-104 +1
+L 105-105 =
+L 106-106 +1
+L 107-107 =
+L 108-108 +1
+L 109-109 =
+L 10a-10a +1
+L 10b-10b =
+L 10c-10c +1
+L 10d-10d =
+L 10e-10e +1
+L 10f-10f =
+L 110-110 +1
+L 111-111 =
+L 112-112 +1
+L 113-113 =
+L 114-114 +1
+L 115-115 =
+L 116-116 +1
+L 117-117 =
+L 118-118 +1
+L 119-119 =
+L 11a-11a +1
+L 11b-11b =
+L 11c-11c +1
+L 11d-11d =
+L 11e-11e +1
+L 11f-11f =
+L 120-120 +1
+L 121-121 =
+L 122-122 +1
+L 123-123 =
+L 124-124 +1
+L 125-125 =
+L 126-126 +1
+L 127-127 =
+L 128-128 +1
+L 129-129 =
+L 12a-12a +1
+L 12b-12b =
+L 12c-12c +1
+L 12d-12d =
+L 12e-12e +1
+L 12f-12f =
+L 130-130 h69.307
+L 131-131 =
+L 132-132 +1
+L 133-133 =
+L 134-134 +1
+L 135-135 =
+L 136-136 +1
+L 137-138 =
+L 139-139 +1
+L 13a-13a =
+L 13b-13b +1
+L 13c-13c =
+L 13d-13d +1
+L 13e-13e =
+L 13f-13f +1
+L 140-140 =
+L 141-141 +1
+L 142-142 =
+L 143-143 +1
+L 144-144 =
+L 145-145 +1
+L 146-146 =
+L 147-147 +1
+L 148-149 =
+L 14a-14a +1
+L 14b-14b =
+L 14c-14c +1
+L 14d-14d =
+L 14e-14e +1
+L 14f-14f =
+L 150-150 +1
+L 151-151 =
+L 152-152 +1
+L 153-153 =
+L 154-154 +1
+L 155-155 =
+L 156-156 +1
+L 157-157 =
+L 158-158 +1
+L 159-159 =
+L 15a-15a +1
+L 15b-15b =
+L 15c-15c +1
+L 15d-15d =
+L 15e-15e +1
+L 15f-15f =
+L 160-160 +1
+L 161-161 =
+L 162-162 +1
+L 163-163 =
+L 164-164 +1
+L 165-165 =
+L 166-166 +1
+L 167-167 =
+L 168-168 +1
+L 169-169 =
+L 16a-16a +1
+L 16b-16b =
+L 16c-16c +1
+L 16d-16d =
+L 16e-16e +1
+L 16f-16f =
+L 170-170 +1
+L 171-171 =
+L 172-172 +1
+L 173-173 =
+L 174-174 +1
+L 175-175 =
+L 176-176 +1
+L 177-177 =
+L 178-178 -79
+L 179-179 +1
+L 17a-17a =
+L 17b-17b +1
+L 17c-17c =
+L 17d-17d +1
+L 17e-180 =
+L 181-181 +d2
+L 182-182 +1
+L 183-183 =
+L 184-184 +1
+L 185-185 =
+L 186-186 +ce
+L 187-187 +1
+L 188-188 =
+L 189-18a +cd
+L 18b-18b +1
+L 18c-18d =
+L 18e-18e +4f
+L 18f-18f +ca
+L 190-190 +cb
+L 191-191 +1
+L 192-192 =
+L 193-193 +cd
+L 194-194 +cf
+L 195-195 =
+L 196-196 +d3
+L 197-197 +d1
+L 198-198 +1
+L 199-19b =
+L 19c-19c +d3
+L 19d-19d +d5
+L 19e-19e =
+L 19f-19f +d6
+L 1a0-1a0 +1
+L 1a1-1a1 =
+L 1a2-1a2 +1
+L 1a3-1a3 =
+L 1a4-1a4 +1
+L 1a5-1a5 =
+L 1a6-1a6 +da
+L 1a7-1a7 +1
+L 1a8-1a8 =
+L 1a9-1a9 +da
+L 1aa-1ab =
+L 1ac-1ac +1
+L 1ad-1ad =
+L 1ae-1ae +da
+L 1af-1af +1
+L 1b0-1b0 =
+L 1b1-1b2 +d9
+L 1b3-1b3 +1
+L 1b4-1b4 =
+L 1b5-1b5 +1
+L 1b6-1b6 =
+L 1b7-1b7 +db
+L 1b8-1b8 +1
+L 1b9-1bb =
+L 1bc-1bc +1
+L 1bd-1c3 =
+L 1c4-1c4 +2
+L 1c5-1c5 +1
+L 1c6-1c6 =
+L 1c7-1c7 +2
+L 1c8-1c8 +1
+L 1c9-1c9 =
+L 1ca-1ca +2
+L 1cb-1cb +1
+L 1cc-1cc =
+L 1cd-1cd +1
+L 1ce-1ce =
+L 1cf-1cf +1
+L 1d0-1d0 =
+L 1d1-1d1 +1
+L 1d2-1d2 =
+L 1d3-1d3 +1
+L 1d4-1d4 =
+L 1d5-1d5 +1
+L 1d6-1d6 =
+L 1d7-1d7 +1
+L 1d8-1d8 =
+L 1d9-1d9 +1
+L 1da-1da =
+L 1db-1db +1
+L 1dc-1dd =
+L 1de-1de +1
+L 1df-1df =
+L 1e0-1e0 +1
+L 1e1-1e1 =
+L 1e2-1e2 +1
+L 1e3-1e3 =
+L 1e4-1e4 +1
+L 1e5-1e5 =
+L 1e6-1e6 +1
+L 1e7-1e7 =
+L 1e8-1e8 +1
+L 1e9-1e9 =
+L 1ea-1ea +1
+L 1eb-1eb =
+L 1ec-1ec +1
+L 1ed-1ed =
+L 1ee-1ee +1
+L 1ef-1f0 =
+L 1f1-1f1 +2
+L 1f2-1f2 +1
+L 1f3-1f3 =
+L 1f4-1f4 +1
+L 1f5-1f5 =
+L 1f6-1f6 -61
+L 1f7-1f7 -38
+L 1f8-1f8 +1
+L 1f9-1f9 =
+L 1fa-1fa +1
+L 1fb-1fb =
+L 1fc-1fc +1
+L 1fd-1fd =
+L 1fe-1fe +1
+L 1ff-1ff =
+L 200-200 +1
+L 201-201 =
+L 202-202 +1
+L 203-203 =
+L 204-204 +1
+L 205-205 =
+L 206-206 +1
+L 207-207 =
+L 208-208 +1
+L 209-209 =
+L 20a-20a +1
+L 20b-20b =
+L 20c-20c +1
+L 20d-20d =
+L 20e-20e +1
+L 20f-20f =
+L 210-210 +1
+L 211-211 =
+L 212-212 +1
+L 213-213 =
+L 214-214 +1
+L 215-215 =
+L 216-216 +1
+L 217-217 =
+L 218-218 +1
+L 219-219 =
+L 21a-21a +1
+L 21b-21b =
+L 21c-21c +1
+L 21d-21d =
+L 21e-21e +1
+L 21f-21f =
+L 220-220 -82
+L 221-221 =
+L 222-222 +1
+L 223-223 =
+L 224-224 +1
+L 225-225 =
+L 226-226 +1
+L 227-227 =
+L 228-228 +1
+L 229-229 =
+L 22a-22a +1
+L 22b-22b =
+L 22c-22c +1
+L 22d-22d =
+L 22e-22e +1
+L 22f-22f =
+L 230-230 +1
+L 231-231 =
+L 232-232 +1
+L 233-239 =
+L 23a-23a +2a2b
+L 23b-23b +1
+L 23c-23c =
+L 23d-23d -a3
+L 23e-23e +2a28
+L 23f-240 =
+L 241-241 +1
+L 242-242 =
+L 243-243 -c3
+L 244-244 +45
+L 245-245 +47
+L 246-246 +1
+L 247-247 =
+L 248-248 +1
+L 249-249 =
+L 24a-24a +1
+L 24b-24b =
+L 24c-24c +1
+L 24d-24d =
+L 24e-24e +1
+L 24f-36f =
+L 370-370 +1
+L 371-371 =
+L 372-372 +1
+L 373-375 =
+L 376-376 +1
+L 377-37e =
+L 37f-37f +74
+L 380-385 =
+L 386-386 +26
+L 387-387 =
+L 388-38a +25
+L 38b-38b =
+L 38c-38c +40
+L 38d-38d =
+L 38e-38f +3f
+L 390-390 =
+L 391-3a1 +20
+L 3a2-3a2 =
+L 3a3-3ab +20
+L 3ac-3ce =
+L 3cf-3cf +8
+L 3d0-3d7 =
+L 3d8-3d8 +1
+L 3d9-3d9 =
+L 3da-3da +1
+L 3db-3db =
+L 3dc-3dc +1
+L 3dd-3dd =
+L 3de-3de +1
+L 3df-3df =
+L 3e0-3e0 +1
+L 3e1-3e1 =
+L 3e2-3e2 +1
+L 3e3-3e3 =
+L 3e4-3e4 +1
+L 3e5-3e5 =
+L 3e6-3e6 +1
+L 3e7-3e7 =
+L 3e8-3e8 +1
+L 3e9-3e9 =
+L 3ea-3ea +1
+L 3eb-3eb =
+L 3ec-3ec +1
+L 3ed-3ed =
+L 3ee-3ee +1
+L 3ef-3f3 =
+L 3f4-3f4 -3c
+L 3f5-3f6 =
+L 3f7-3f7 +1
+L 3f8-3f8 =
+L 3f9-3f9 -7
+L 3fa-3fa +1
+L 3fb-3fc =
+L 3fd-3ff -82
+L 400-40f +50
+L 410-42f +20
+L 430-45f =
+L 460-460 +1
+L 461-461 =
+L 462-462 +1
+L 463-463 =
+L 464-464 +1
+L 465-465 =
+L 466-466 +1
+L 467-467 =
+L 468-468 +1
+L 469-469 =
+L 46a-46a +1
+L 46b-46b =
+L 46c-46c +1
+L 46d-46d =
+L 46e-46e +1
+L 46f-46f =
+L 470-470 +1
+L 471-471 =
+L 472-472 +1
+L 473-473 =
+L 474-474 +1
+L 475-475 =
+L 476-476 +1
+L 477-477 =
+L 478-478 +1
+L 479-479 =
+L 47a-47a +1
+L 47b-47b =
+L 47c-47c +1
+L 47d-47d =
+L 47e-47e +1
+L 47f-47f =
+L 480-480 +1
+L 481-489 =
+L 48a-48a +1
+L 48b-48b =
+L 48c-48c +1
+L 48d-48d =
+L 48e-48e +1
+L 48f-48f =
+L 490-490 +1
+L 491-491 =
+L 492-492 +1
+L 493-493 =
+L 494-494 +1
+L 495-495 =
+L 496-496 +1
+L 497-497 =
+L 498-498 +1
+L 499-499 =
+L 49a-49a +1
+L 49b-49b =
+L 49c-49c +1
+L 49d-49d =
+L 49e-49e +1
+L 49f-49f =
+L 4a0-4a0 +1
+L 4a1-4a1 =
+L 4a2-4a2 +1
+L 4a3-4a3 =
+L 4a4-4a4 +1
+L 4a5-4a5 =
+L 4a6-4a6 +1
+L 4a7-4a7 =
+L 4a8-4a8 +1
+L 4a9-4a9 =
+L 4aa-4aa +1
+L 4ab-4ab =
+L 4ac-4ac +1
+L 4ad-4ad =
+L 4ae-4ae +1
+L 4af-4af =
+L 4b0-4b0 +1
+L 4b1-4b1 =
+L 4b2-4b2 +1
+L 4b3-4b3 =
+L 4b4-4b4 +1
+L 4b5-4b5 =
+L 4b6-4b6 +1
+L 4b7-4b7 =
+L 4b8-4b8 +1
+L 4b9-4b9 =
+L 4ba-4ba +1
+L 4bb-4bb =
+L 4bc-4bc +1
+L 4bd-4bd =
+L 4be-4be +1
+L 4bf-4bf =
+L 4c0-4c0 +f
+L 4c1-4c1 +1
+L 4c2-4c2 =
+L 4c3-4c3 +1
+L 4c4-4c4 =
+L 4c5-4c5 +1
+L 4c6-4c6 =
+L 4c7-4c7 +1
+L 4c8-4c8 =
+L 4c9-4c9 +1
+L 4ca-4ca =
+L 4cb-4cb +1
+L 4cc-4cc =
+L 4cd-4cd +1
+L 4ce-4cf =
+L 4d0-4d0 +1
+L 4d1-4d1 =
+L 4d2-4d2 +1
+L 4d3-4d3 =
+L 4d4-4d4 +1
+L 4d5-4d5 =
+L 4d6-4d6 +1
+L 4d7-4d7 =
+L 4d8-4d8 +1
+L 4d9-4d9 =
+L 4da-4da +1
+L 4db-4db =
+L 4dc-4dc +1
+L 4dd-4dd =
+L 4de-4de +1
+L 4df-4df =
+L 4e0-4e0 +1
+L 4e1-4e1 =
+L 4e2-4e2 +1
+L 4e3-4e3 =
+L 4e4-4e4 +1
+L 4e5-4e5 =
+L 4e6-4e6 +1
+L 4e7-4e7 =
+L 4e8-4e8 +1
+L 4e9-4e9 =
+L 4ea-4ea +1
+L 4eb-4eb =
+L 4ec-4ec +1
+L 4ed-4ed =
+L 4ee-4ee +1
+L 4ef-4ef =
+L 4f0-4f0 +1
+L 4f1-4f1 =
+L 4f2-4f2 +1
+L 4f3-4f3 =
+L 4f4-4f4 +1
+L 4f5-4f5 =
+L 4f6-4f6 +1
+L 4f7-4f7 =
+L 4f8-4f8 +1
+L 4f9-4f9 =
+L 4fa-4fa +1
+L 4fb-4fb =
+L 4fc-4fc +1
+L 4fd-4fd =
+L 4fe-4fe +1
+L 4ff-4ff =
+L 500-500 +1
+L 501-501 =
+L 502-502 +1
+L 503-503 =
+L 504-504 +1
+L 505-505 =
+L 506-506 +1
+L 507-507 =
+L 508-508 +1
+L 509-509 =
+L 50a-50a +1
+L 50b-50b =
+L 50c-50c +1
+L 50d-50d =
+L 50e-50e +1
+L 50f-50f =
+L 510-510 +1
+L 511-511 =
+L 512-512 +1
+L 513-513 =
+L 514-514 +1
+L 515-515 =
+L 516-516 +1
+L 517-517 =
+L 518-518 +1
+L 519-519 =
+L 51a-51a +1
+L 51b-51b =
+L 51c-51c +1
+L 51d-51d =
+L 51e-51e +1
+L 51f-51f =
+L 520-520 +1
+L 521-521 =
+L 522-522 +1
+L 523-523 =
+L 524-524 +1
+L 525-525 =
+L 526-526 +1
+L 527-527 =
+L 528-528 +1
+L 529-529 =
+L 52a-52a +1
+L 52b-52b =
+L 52c-52c +1
+L 52d-52d =
+L 52e-52e +1
+L 52f-530 =
+L 531-556 +30
+L 557-109f =
+L 10a0-10c5 +1c60
+L 10c6-10c6 =
+L 10c7-10c7 +1c60
+L 10c8-10cc =
+L 10cd-10cd +1c60
+L 10ce-139f =
+L 13a0-13ef +97d0
+L 13f0-13f5 +8
+L 13f6-1c88 =
+L 1c89-1c89 +1
+L 1c8a-1c8f =
+L 1c90-1cba -bc0
+L 1cbb-1cbc =
+L 1cbd-1cbf -bc0
+L 1cc0-1dff =
+L 1e00-1e00 +1
+L 1e01-1e01 =
+L 1e02-1e02 +1
+L 1e03-1e03 =
+L 1e04-1e04 +1
+L 1e05-1e05 =
+L 1e06-1e06 +1
+L 1e07-1e07 =
+L 1e08-1e08 +1
+L 1e09-1e09 =
+L 1e0a-1e0a +1
+L 1e0b-1e0b =
+L 1e0c-1e0c +1
+L 1e0d-1e0d =
+L 1e0e-1e0e +1
+L 1e0f-1e0f =
+L 1e10-1e10 +1
+L 1e11-1e11 =
+L 1e12-1e12 +1
+L 1e13-1e13 =
+L 1e14-1e14 +1
+L 1e15-1e15 =
+L 1e16-1e16 +1
+L 1e17-1e17 =
+L 1e18-1e18 +1
+L 1e19-1e19 =
+L 1e1a-1e1a +1
+L 1e1b-1e1b =
+L 1e1c-1e1c +1
+L 1e1d-1e1d =
+L 1e1e-1e1e +1
+L 1e1f-1e1f =
+L 1e20-1e20 +1
+L 1e21-1e21 =
+L 1e22-1e22 +1
+L 1e23-1e23 =
+L 1e24-1e24 +1
+L 1e25-1e25 =
+L 1e26-1e26 +1
+L 1e27-1e27 =
+L 1e28-1e28 +1
+L 1e29-1e29 =
+L 1e2a-1e2a +1
+L 1e2b-1e2b =
+L 1e2c-1e2c +1
+L 1e2d-1e2d =
+L 1e2e-1e2e +1
+L 1e2f-1e2f =
+L 1e30-1e30 +1
+L 1e31-1e31 =
+L 1e32-1e32 +1
+L 1e33-1e33 =
+L 1e34-1e34 +1
+L 1e35-1e35 =
+L 1e36-1e36 +1
+L 1e37-1e37 =
+L 1e38-1e38 +1
+L 1e39-1e39 =
+L 1e3a-1e3a +1
+L 1e3b-1e3b =
+L 1e3c-1e3c +1
+L 1e3d-1e3d =
+L 1e3e-1e3e +1
+L 1e3f-1e3f =
+L 1e40-1e40 +1
+L 1e41-1e41 =
+L 1e42-1e42 +1
+L 1e43-1e43 =
+L 1e44-1e44 +1
+L 1e45-1e45 =
+L 1e46-1e46 +1
+L 1e47-1e47 =
+L 1e48-1e48 +1
+L 1e49-1e49 =
+L 1e4a-1e4a +1
+L 1e4b-1e4b =
+L 1e4c-1e4c +1
+L 1e4d-1e4d =
+L 1e4e-1e4e +1
+L 1e4f-1e4f =
+L 1e50-1e50 +1
+L 1e51-1e51 =
+L 1e52-1e52 +1
+L 1e53-1e53 =
+L 1e54-1e54 +1
+L 1e55-1e55 =
+L 1e56-1e56 +1
+L 1e57-1e57 =
+L 1e58-1e58 +1
+L 1e59-1e59 =
+L 1e5a-1e5a +1
+L 1e5b-1e5b =
+L 1e5c-1e5c +1
+L 1e5d-1e5d =
+L 1e5e-1e5e +1
+L 1e5f-1e5f =
+L 1e60-1e60 +1
+L 1e61-1e61 =
+L 1e62-1e62 +1
+L 1e63-1e63 =
+L 1e64-1e64 +1
+L 1e65-1e65 =
+L 1e66-1e66 +1
+L 1e67-1e67 =
+L 1e68-1e68 +1
+L 1e69-1e69 =
+L 1e6a-1e6a +1
+L 1e6b-1e6b =
+L 1e6c-1e6c +1
+L 1e6d-1e6d =
+L 1e6e-1e6e +1
+L 1e6f-1e6f =
+L 1e70-1e70 +1
+L 1e71-1e71 =
+L 1e72-1e72 +1
+L 1e73-1e73 =
+L 1e74-1e74 +1
+L 1e75-1e75 =
+L 1e76-1e76 +1
+L 1e77-1e77 =
+L 1e78-1e78 +1
+L 1e79-1e79 =
+L 1e7a-1e7a +1
+L 1e7b-1e7b =
+L 1e7c-1e7c +1
+L 1e7d-1e7d =
+L 1e7e-1e7e +1
+L 1e7f-1e7f =
+L 1e80-1e80 +1
+L 1e81-1e81 =
+L 1e82-1e82 +1
+L 1e83-1e83 =
+L 1e84-1e84 +1
+L 1e85-1e85 =
+L 1e86-1e86 +1
+L 1e87-1e87 =
+L 1e88-1e88 +1
+L 1e89-1e89 =
+L 1e8a-1e8a +1
+L 1e8b-1e8b =
+L 1e8c-1e8c +1
+L 1e8d-1e8d =
+L 1e8e-1e8e +1
+L 1e8f-1e8f =
+L 1e90-1e90 +1
+L 1e91-1e91 =
+L 1e92-1e92 +1
+L 1e93-1e93 =
+L 1e94-1e94 +1
+L 1e95-1e9d =
+L 1e9e-1e9e -1dbf
+L 1e9f-1e9f =
+L 1ea0-1ea0 +1
+L 1ea1-1ea1 =
+L 1ea2-1ea2 +1
+L 1ea3-1ea3 =
+L 1ea4-1ea4 +1
+L 1ea5-1ea5 =
+L 1ea6-1ea6 +1
+L 1ea7-1ea7 =
+L 1ea8-1ea8 +1
+L 1ea9-1ea9 =
+L 1eaa-1eaa +1
+L 1eab-1eab =
+L 1eac-1eac +1
+L 1ead-1ead =
+L 1eae-1eae +1
+L 1eaf-1eaf =
+L 1eb0-1eb0 +1
+L 1eb1-1eb1 =
+L 1eb2-1eb2 +1
+L 1eb3-1eb3 =
+L 1eb4-1eb4 +1
+L 1eb5-1eb5 =
+L 1eb6-1eb6 +1
+L 1eb7-1eb7 =
+L 1eb8-1eb8 +1
+L 1eb9-1eb9 =
+L 1eba-1eba +1
+L 1ebb-1ebb =
+L 1ebc-1ebc +1
+L 1ebd-1ebd =
+L 1ebe-1ebe +1
+L 1ebf-1ebf =
+L 1ec0-1ec0 +1
+L 1ec1-1ec1 =
+L 1ec2-1ec2 +1
+L 1ec3-1ec3 =
+L 1ec4-1ec4 +1
+L 1ec5-1ec5 =
+L 1ec6-1ec6 +1
+L 1ec7-1ec7 =
+L 1ec8-1ec8 +1
+L 1ec9-1ec9 =
+L 1eca-1eca +1
+L 1ecb-1ecb =
+L 1ecc-1ecc +1
+L 1ecd-1ecd =
+L 1ece-1ece +1
+L 1ecf-1ecf =
+L 1ed0-1ed0 +1
+L 1ed1-1ed1 =
+L 1ed2-1ed2 +1
+L 1ed3-1ed3 =
+L 1ed4-1ed4 +1
+L 1ed5-1ed5 =
+L 1ed6-1ed6 +1
+L 1ed7-1ed7 =
+L 1ed8-1ed8 +1
+L 1ed9-1ed9 =
+L 1eda-1eda +1
+L 1edb-1edb =
+L 1edc-1edc +1
+L 1edd-1edd =
+L 1ede-1ede +1
+L 1edf-1edf =
+L 1ee0-1ee0 +1
+L 1ee1-1ee1 =
+L 1ee2-1ee2 +1
+L 1ee3-1ee3 =
+L 1ee4-1ee4 +1
+L 1ee5-1ee5 =
+L 1ee6-1ee6 +1
+L 1ee7-1ee7 =
+L 1ee8-1ee8 +1
+L 1ee9-1ee9 =
+L 1eea-1eea +1
+L 1eeb-1eeb =
+L 1eec-1eec +1
+L 1eed-1eed =
+L 1eee-1eee +1
+L 1eef-1eef =
+L 1ef0-1ef0 +1
+L 1ef1-1ef1 =
+L 1ef2-1ef2 +1
+L 1ef3-1ef3 =
+L 1ef4-1ef4 +1
+L 1ef5-1ef5 =
+L 1ef6-1ef6 +1
+L 1ef7-1ef7 =
+L 1ef8-1ef8 +1
+L 1ef9-1ef9 =
+L 1efa-1efa +1
+L 1efb-1efb =
+L 1efc-1efc +1
+L 1efd-1efd =
+L 1efe-1efe +1
+L 1eff-1f07 =
+L 1f08-1f0f -8
+L 1f10-1f17 =
+L 1f18-1f1d -8
+L 1f1e-1f27 =
+L 1f28-1f2f -8
+L 1f30-1f37 =
+L 1f38-1f3f -8
+L 1f40-1f47 =
+L 1f48-1f4d -8
+L 1f4e-1f58 =
+L 1f59-1f59 -8
+L 1f5a-1f5a =
+L 1f5b-1f5b -8
+L 1f5c-1f5c =
+L 1f5d-1f5d -8
+L 1f5e-1f5e =
+L 1f5f-1f5f -8
+L 1f60-1f67 =
+L 1f68-1f6f -8
+L 1f70-1f87 =
+L 1f88-1f8f -8
+L 1f90-1f97 =
+L 1f98-1f9f -8
+L 1fa0-1fa7 =
+L 1fa8-1faf -8
+L 1fb0-1fb7 =
+L 1fb8-1fb9 -8
+L 1fba-1fbb -4a
+L 1fbc-1fbc -9
+L 1fbd-1fc7 =
+L 1fc8-1fcb -56
+L 1fcc-1fcc -9
+L 1fcd-1fd7 =
+L 1fd8-1fd9 -8
+L 1fda-1fdb -64
+L 1fdc-1fe7 =
+L 1fe8-1fe9 -8
+L 1fea-1feb -70
+L 1fec-1fec -7
+L 1fed-1ff7 =
+L 1ff8-1ff9 -80
+L 1ffa-1ffb -7e
+L 1ffc-1ffc -9
+L 1ffd-2125 =
+L 2126-2126 -1d5d
+L 2127-2129 =
+L 212a-212a -20bf
+L 212b-212b -2046
+L 212c-2131 =
+L 2132-2132 +1c
+L 2133-215f =
+L 2160-216f +10
+L 2170-2182 =
+L 2183-2183 +1
+L 2184-24b5 =
+L 24b6-24cf +1a
+L 24d0-2bff =
+L 2c00-2c2f +30
+L 2c30-2c5f =
+L 2c60-2c60 +1
+L 2c61-2c61 =
+L 2c62-2c62 -29f7
+L 2c63-2c63 -ee6
+L 2c64-2c64 -29e7
+L 2c65-2c66 =
+L 2c67-2c67 +1
+L 2c68-2c68 =
+L 2c69-2c69 +1
+L 2c6a-2c6a =
+L 2c6b-2c6b +1
+L 2c6c-2c6c =
+L 2c6d-2c6d -2a1c
+L 2c6e-2c6e -29fd
+L 2c6f-2c6f -2a1f
+L 2c70-2c70 -2a1e
+L 2c71-2c71 =
+L 2c72-2c72 +1
+L 2c73-2c74 =
+L 2c75-2c75 +1
+L 2c76-2c7d =
+L 2c7e-2c7f -2a3f
+L 2c80-2c80 +1
+L 2c81-2c81 =
+L 2c82-2c82 +1
+L 2c83-2c83 =
+L 2c84-2c84 +1
+L 2c85-2c85 =
+L 2c86-2c86 +1
+L 2c87-2c87 =
+L 2c88-2c88 +1
+L 2c89-2c89 =
+L 2c8a-2c8a +1
+L 2c8b-2c8b =
+L 2c8c-2c8c +1
+L 2c8d-2c8d =
+L 2c8e-2c8e +1
+L 2c8f-2c8f =
+L 2c90-2c90 +1
+L 2c91-2c91 =
+L 2c92-2c92 +1
+L 2c93-2c93 =
+L 2c94-2c94 +1
+L 2c95-2c95 =
+L 2c96-2c96 +1
+L 2c97-2c97 =
+L 2c98-2c98 +1
+L 2c99-2c99 =
+L 2c9a-2c9a +1
+L 2c9b-2c9b =
+L 2c9c-2c9c +1
+L 2c9d-2c9d =
+L 2c9e-2c9e +1
+L 2c9f-2c9f =
+L 2ca0-2ca0 +1
+L 2ca1-2ca1 =
+L 2ca2-2ca2 +1
+L 2ca3-2ca3 =
+L 2ca4-2ca4 +1
+L 2ca5-2ca5 =
+L 2ca6-2ca6 +1
+L 2ca7-2ca7 =
+L 2ca8-2ca8 +1
+L 2ca9-2ca9 =
+L 2caa-2caa +1
+L 2cab-2cab =
+L 2cac-2cac +1
+L 2cad-2cad =
+L 2cae-2cae +1
+L 2caf-2caf =
+L 2cb0-2cb0 +1
+L 2cb1-2cb1 =
+L 2cb2-2cb2 +1
+L 2cb3-2cb3 =
+L 2cb4-2cb4 +1
+L 2cb5-2cb5 =
+L 2cb6-2cb6 +1
+L 2cb7-2cb7 =
+L 2cb8-2cb8 +1
+L 2cb9-2cb9 =
+L 2cba-2cba +1
+L 2cbb-2cbb =
+L 2cbc-2cbc +1
+L 2cbd-2cbd =
+L 2cbe-2cbe +1
+L 2cbf-2cbf =
+L 2cc0-2cc0 +1
+L 2cc1-2cc1 =
+L 2cc2-2cc2 +1
+L 2cc3-2cc3 =
+L 2cc4-2cc4 +1
+L 2cc5-2cc5 =
+L 2cc6-2cc6 +1
+L 2cc7-2cc7 =
+L 2cc8-2cc8 +1
+L 2cc9-2cc9 =
+L 2cca-2cca +1
+L 2ccb-2ccb =
+L 2ccc-2ccc +1
+L 2ccd-2ccd =
+L 2cce-2cce +1
+L 2ccf-2ccf =
+L 2cd0-2cd0 +1
+L 2cd1-2cd1 =
+L 2cd2-2cd2 +1
+L 2cd3-2cd3 =
+L 2cd4-2cd4 +1
+L 2cd5-2cd5 =
+L 2cd6-2cd6 +1
+L 2cd7-2cd7 =
+L 2cd8-2cd8 +1
+L 2cd9-2cd9 =
+L 2cda-2cda +1
+L 2cdb-2cdb =
+L 2cdc-2cdc +1
+L 2cdd-2cdd =
+L 2cde-2cde +1
+L 2cdf-2cdf =
+L 2ce0-2ce0 +1
+L 2ce1-2ce1 =
+L 2ce2-2ce2 +1
+L 2ce3-2cea =
+L 2ceb-2ceb +1
+L 2cec-2cec =
+L 2ced-2ced +1
+L 2cee-2cf1 =
+L 2cf2-2cf2 +1
+L 2cf3-a63f =
+L a640-a640 +1
+L a641-a641 =
+L a642-a642 +1
+L a643-a643 =
+L a644-a644 +1
+L a645-a645 =
+L a646-a646 +1
+L a647-a647 =
+L a648-a648 +1
+L a649-a649 =
+L a64a-a64a +1
+L a64b-a64b =
+L a64c-a64c +1
+L a64d-a64d =
+L a64e-a64e +1
+L a64f-a64f =
+L a650-a650 +1
+L a651-a651 =
+L a652-a652 +1
+L a653-a653 =
+L a654-a654 +1
+L a655-a655 =
+L a656-a656 +1
+L a657-a657 =
+L a658-a658 +1
+L a659-a659 =
+L a65a-a65a +1
+L a65b-a65b =
+L a65c-a65c +1
+L a65d-a65d =
+L a65e-a65e +1
+L a65f-a65f =
+L a660-a660 +1
+L a661-a661 =
+L a662-a662 +1
+L a663-a663 =
+L a664-a664 +1
+L a665-a665 =
+L a666-a666 +1
+L a667-a667 =
+L a668-a668 +1
+L a669-a669 =
+L a66a-a66a +1
+L a66b-a66b =
+L a66c-a66c +1
+L a66d-a67f =
+L a680-a680 +1
+L a681-a681 =
+L a682-a682 +1
+L a683-a683 =
+L a684-a684 +1
+L a685-a685 =
+L a686-a686 +1
+L a687-a687 =
+L a688-a688 +1
+L a689-a689 =
+L a68a-a68a +1
+L a68b-a68b =
+L a68c-a68c +1
+L a68d-a68d =
+L a68e-a68e +1
+L a68f-a68f =
+L a690-a690 +1
+L a691-a691 =
+L a692-a692 +1
+L a693-a693 =
+L a694-a694 +1
+L a695-a695 =
+L a696-a696 +1
+L a697-a697 =
+L a698-a698 +1
+L a699-a699 =
+L a69a-a69a +1
+L a69b-a721 =
+L a722-a722 +1
+L a723-a723 =
+L a724-a724 +1
+L a725-a725 =
+L a726-a726 +1
+L a727-a727 =
+L a728-a728 +1
+L a729-a729 =
+L a72a-a72a +1
+L a72b-a72b =
+L a72c-a72c +1
+L a72d-a72d =
+L a72e-a72e +1
+L a72f-a731 =
+L a732-a732 +1
+L a733-a733 =
+L a734-a734 +1
+L a735-a735 =
+L a736-a736 +1
+L a737-a737 =
+L a738-a738 +1
+L a739-a739 =
+L a73a-a73a +1
+L a73b-a73b =
+L a73c-a73c +1
+L a73d-a73d =
+L a73e-a73e +1
+L a73f-a73f =
+L a740-a740 +1
+L a741-a741 =
+L a742-a742 +1
+L a743-a743 =
+L a744-a744 +1
+L a745-a745 =
+L a746-a746 +1
+L a747-a747 =
+L a748-a748 +1
+L a749-a749 =
+L a74a-a74a +1
+L a74b-a74b =
+L a74c-a74c +1
+L a74d-a74d =
+L a74e-a74e +1
+L a74f-a74f =
+L a750-a750 +1
+L a751-a751 =
+L a752-a752 +1
+L a753-a753 =
+L a754-a754 +1
+L a755-a755 =
+L a756-a756 +1
+L a757-a757 =
+L a758-a758 +1
+L a759-a759 =
+L a75a-a75a +1
+L a75b-a75b =
+L a75c-a75c +1
+L a75d-a75d =
+L a75e-a75e +1
+L a75f-a75f =
+L a760-a760 +1
+L a761-a761 =
+L a762-a762 +1
+L a763-a763 =
+L a764-a764 +1
+L a765-a765 =
+L a766-a766 +1
+L a767-a767 =
+L a768-a768 +1
+L a769-a769 =
+L a76a-a76a +1
+L a76b-a76b =
+L a76c-a76c +1
+L a76d-a76d =
+L a76e-a76e +1
+L a76f-a778 =
+L a779-a779 +1
+L a77a-a77a =
+L a77b-a77b +1
+L a77c-a77c =
+L a77d-a77d -8a04
+L a77e-a77e +1
+L a77f-a77f =
+L a780-a780 +1
+L a781-a781 =
+L a782-a782 +1
+L a783-a783 =
+L a784-a784 +1
+L a785-a785 =
+L a786-a786 +1
+L a787-a78a =
+L a78b-a78b +1
+L a78c-a78c =
+L a78d-a78d -a528
+L a78e-a78f =
+L a790-a790 +1
+L a791-a791 =
+L a792-a792 +1
+L a793-a795 =
+L a796-a796 +1
+L a797-a797 =
+L a798-a798 +1
+L a799-a799 =
+L a79a-a79a +1
+L a79b-a79b =
+L a79c-a79c +1
+L a79d-a79d =
+L a79e-a79e +1
+L a79f-a79f =
+L a7a0-a7a0 +1
+L a7a1-a7a1 =
+L a7a2-a7a2 +1
+L a7a3-a7a3 =
+L a7a4-a7a4 +1
+L a7a5-a7a5 =
+L a7a6-a7a6 +1
+L a7a7-a7a7 =
+L a7a8-a7a8 +1
+L a7a9-a7a9 =
+L a7aa-a7aa -a544
+L a7ab-a7ab -a54f
+L a7ac-a7ac -a54b
+L a7ad-a7ad -a541
+L a7ae-a7ae -a544
+L a7af-a7af =
+L a7b0-a7b0 -a512
+L a7b1-a7b1 -a52a
+L a7b2-a7b2 -a515
+L a7b3-a7b3 +3a0
+L a7b4-a7b4 +1
+L a7b5-a7b5 =
+L a7b6-a7b6 +1
+L a7b7-a7b7 =
+L a7b8-a7b8 +1
+L a7b9-a7b9 =
+L a7ba-a7ba +1
+L a7bb-a7bb =
+L a7bc-a7bc +1
+L a7bd-a7bd =
+L a7be-a7be +1
+L a7bf-a7bf =
+L a7c0-a7c0 +1
+L a7c1-a7c1 =
+L a7c2-a7c2 +1
+L a7c3-a7c3 =
+L a7c4-a7c4 -30
+L a7c5-a7c5 -a543
+L a7c6-a7c6 -8a38
+L a7c7-a7c7 +1
+L a7c8-a7c8 =
+L a7c9-a7c9 +1
+L a7ca-a7ca =
+L a7cb-a7cb -a567
+L a7cc-a7cc +1
+L a7cd-a7cd =
+L a7ce-a7ce +1
+L a7cf-a7cf =
+L a7d0-a7d0 +1
+L a7d1-a7d1 =
+L a7d2-a7d2 +1
+L a7d3-a7d3 =
+L a7d4-a7d4 +1
+L a7d5-a7d5 =
+L a7d6-a7d6 +1
+L a7d7-a7d7 =
+L a7d8-a7d8 +1
+L a7d9-a7d9 =
+L a7da-a7da +1
+L a7db-a7db =
+L a7dc-a7dc -a641
+L a7dd-a7f4 =
+L a7f5-a7f5 +1
+L a7f6-ff20 =
+L ff21-ff3a +20
+L ff3b-103ff =
+L 10400-10427 +28
+L 10428-104af =
+L 104b0-104d3 +28
+L 104d4-1056f =
+L 10570-1057a +27
+L 1057b-1057b =
+L 1057c-1058a +27
+L 1058b-1058b =
+L 1058c-10592 +27
+L 10593-10593 =
+L 10594-10595 +27
+L 10596-10c7f =
+L 10c80-10cb2 +40
+L 10cb3-10d4f =
+L 10d50-10d65 +20
+L 10d66-1189f =
+L 118a0-118bf +20
+L 118c0-16e3f =
+L 16e40-16e5f +20
+L 16e60-16e9f =
+L 16ea0-16eb8 +1b
+L 16eb9-1e8ff =
+L 1e900-1e921 +22
+L 1e922-10ffff =
+G 0-26 ssff
+G 27-27 fsfs
+G 28-2d ssff
+G 2e-2e fsfs
+G 2f-39 ssff
+G 3a-3a fsfs
+G 3b-40 ssff
+G 41-5a ffss
+G 5b-5d ssff
+G 5e-5e fsfs
+G 5f-5f ssff
+G 60-60 fsfs
+G 61-7a ffss
+G 7b-a7 ssff
+G a8-a8 fsfs
+G a9-a9 ssff
+G aa-aa ffss
+G ab-ac ssff
+G ad-ad fsfs
+G ae-ae ssff
+G af-af fsfs
+G b0-b3 ssff
+G b4-b4 fsfs
+G b5-b5 ffss
+G b6-b6 ssff
+G b7-b8 fsfs
+G b9-b9 ssff
+G ba-ba ffss
+G bb-bf ssff
+G c0-d6 ffss
+G d7-d7 ssff
+G d8-f6 ffss
+G f7-f7 ssff
+G f8-1ba ffss
+G 1bb-1bb ssff
+G 1bc-1bf ffss
+G 1c0-1c3 ssff
+G 1c4-293 ffss
+G 294-295 ssff
+G 296-2af ffss
+G 2b0-36f fsfs
+G 370-373 ffss
+G 374-375 fsfs
+G 376-377 ffss
+G 378-379 ssff
+G 37a-37a fsfs
+G 37b-37d ffss
+G 37e-37e ssff
+G 37f-37f ffss
+G 380-383 ssff
+G 384-385 fsfs
+G 386-386 ffss
+G 387-387 fsfs
+G 388-38a ffss
+G 38b-38b ssff
+G 38c-38c ffss
+G 38d-38d ssff
+G 38e-3a1 ffss
+G 3a2-3a2 ssff
+G 3a3-3f5 ffss
+G 3f6-3f6 ssff
+G 3f7-481 ffss
+G 482-482 ssff
+G 483-489 fsfs
+G 48a-52f ffss
+G 530-530 ssff
+G 531-556 ffss
+G 557-558 ssff
+G 559-559 fsfs
+G 55a-55e ssff
+G 55f-55f fsfs
+G 560-588 ffss
+G 589-590 ssff
+G 591-5bd fsfs
+G 5be-5be ssff
+G 5bf-5bf fsfs
+G 5c0-5c0 ssff
+G 5c1-5c2 fsfs
+G 5c3-5c3 ssff
+G 5c4-5c5 fsfs
+G 5c6-5c6 ssff
+G 5c7-5c7 fsfs
+G 5c8-5f3 ssff
+G 5f4-5f4 fsfs
+G 5f5-5ff ssff
+G 600-605 fsfs
+G 606-60f ssff
+G 610-61a fsfs
+G 61b-61b ssff
+G 61c-61c fsfs
+G 61d-63f ssff
+G 640-640 fsfs
+G 641-64a ssff
+G 64b-65f fsfs
+G 660-66f ssff
+G 670-670 fsfs
+G 671-6d5 ssff
+G 6d6-6dd fsfs
+G 6de-6de ssff
+G 6df-6e8 fsfs
+G 6e9-6e9 ssff
+G 6ea-6ed fsfs
+G 6ee-70e ssff
+G 70f-70f fsfs
+G 710-710 ssff
+G 711-711 fsfs
+G 712-72f ssff
+G 730-74a fsfs
+G 74b-7a5 ssff
+G 7a6-7b0 fsfs
+G 7b1-7ea ssff
+G 7eb-7f5 fsfs
+G 7f6-7f9 ssff
+G 7fa-7fa fsfs
+G 7fb-7fc ssff
+G 7fd-7fd fsfs
+G 7fe-815 ssff
+G 816-82d fsfs
+G 82e-858 ssff
+G 859-85b fsfs
+G 85c-887 ssff
+G 888-888 fsfs
+G 889-88f ssff
+G 890-891 fsfs
+G 892-896 ssff
+G 897-89f fsfs
+G 8a0-8c8 ssff
+G 8c9-902 fsfs
+G 903-939 ssff
+G 93a-93a fsfs
+G 93b-93b ssff
+G 93c-93c fsfs
+G 93d-940 ssff
+G 941-948 fsfs
+G 949-94c ssff
+G 94d-94d fsfs
+G 94e-950 ssff
+G 951-957 fsfs
+G 958-961 ssff
+G 962-963 fsfs
+G 964-970 ssff
+G 971-971 fsfs
+G 972-980 ssff
+G 981-981 fsfs
+G 982-9bb ssff
+G 9bc-9bc fsfs
+G 9bd-9c0 ssff
+G 9c1-9c4 fsfs
+G 9c5-9cc ssff
+G 9cd-9cd fsfs
+G 9ce-9e1 ssff
+G 9e2-9e3 fsfs
+G 9e4-9fd ssff
+G 9fe-9fe fsfs
+G 9ff-a00 ssff
+G a01-a02 fsfs
+G a03-a3b ssff
+G a3c-a3c fsfs
+G a3d-a40 ssff
+G a41-a42 fsfs
+G a43-a46 ssff
+G a47-a48 fsfs
+G a49-a4a ssff
+G a4b-a4d fsfs
+G a4e-a50 ssff
+G a51-a51 fsfs
+G a52-a6f ssff
+G a70-a71 fsfs
+G a72-a74 ssff
+G a75-a75 fsfs
+G a76-a80 ssff
+G a81-a82 fsfs
+G a83-abb ssff
+G abc-abc fsfs
+G abd-ac0 ssff
+G ac1-ac5 fsfs
+G ac6-ac6 ssff
+G ac7-ac8 fsfs
+G ac9-acc ssff
+G acd-acd fsfs
+G ace-ae1 ssff
+G ae2-ae3 fsfs
+G ae4-af9 ssff
+G afa-aff fsfs
+G b00-b00 ssff
+G b01-b01 fsfs
+G b02-b3b ssff
+G b3c-b3c fsfs
+G b3d-b3e ssff
+G b3f-b3f fsfs
+G b40-b40 ssff
+G b41-b44 fsfs
+G b45-b4c ssff
+G b4d-b4d fsfs
+G b4e-b54 ssff
+G b55-b56 fsfs
+G b57-b61 ssff
+G b62-b63 fsfs
+G b64-b81 ssff
+G b82-b82 fsfs
+G b83-bbf ssff
+G bc0-bc0 fsfs
+G bc1-bcc ssff
+G bcd-bcd fsfs
+G bce-bff ssff
+G c00-c00 fsfs
+G c01-c03 ssff
+G c04-c04 fsfs
+G c05-c3b ssff
+G c3c-c3c fsfs
+G c3d-c3d ssff
+G c3e-c40 fsfs
+G c41-c45 ssff
+G c46-c48 fsfs
+G c49-c49 ssff
+G c4a-c4d fsfs
+G c4e-c54 ssff
+G c55-c56 fsfs
+G c57-c61 ssff
+G c62-c63 fsfs
+G c64-c80 ssff
+G c81-c81 fsfs
+G c82-cbb ssff
+G cbc-cbc fsfs
+G cbd-cbe ssff
+G cbf-cbf fsfs
+G cc0-cc5 ssff
+G cc6-cc6 fsfs
+G cc7-ccb ssff
+G ccc-ccd fsfs
+G cce-ce1 ssff
+G ce2-ce3 fsfs
+G ce4-cff ssff
+G d00-d01 fsfs
+G d02-d3a ssff
+G d3b-d3c fsfs
+G d3d-d40 ssff
+G d41-d44 fsfs
+G d45-d4c ssff
+G d4d-d4d fsfs
+G d4e-d61 ssff
+G d62-d63 fsfs
+G d64-d80 ssff
+G d81-d81 fsfs
+G d82-dc9 ssff
+G dca-dca fsfs
+G dcb-dd1 ssff
+G dd2-dd4 fsfs
+G dd5-dd5 ssff
+G dd6-dd6 fsfs
+G dd7-e30 ssff
+G e31-e31 fsfs
+G e32-e33 ssff
+G e34-e3a fsfs
+G e3b-e45 ssff
+G e46-e4e fsfs
+G e4f-eb0 ssff
+G eb1-eb1 fsfs
+G eb2-eb3 ssff
+G eb4-ebc fsfs
+G ebd-ec5 ssff
+G ec6-ec6 fsfs
+G ec7-ec7 ssff
+G ec8-ece fsfs
+G ecf-f17 ssff
+G f18-f19 fsfs
+G f1a-f34 ssff
+G f35-f35 fsfs
+G f36-f36 ssff
+G f37-f37 fsfs
+G f38-f38 ssff
+G f39-f39 fsfs
+G f3a-f70 ssff
+G f71-f7e fsfs
+G f7f-f7f ssff
+G f80-f84 fsfs
+G f85-f85 ssff
+G f86-f87 fsfs
+G f88-f8c ssff
+G f8d-f97 fsfs
+G f98-f98 ssff
+G f99-fbc fsfs
+G fbd-fc5 ssff
+G fc6-fc6 fsfs
+G fc7-102c ssff
+G 102d-1030 fsfs
+G 1031-1031 ssff
+G 1032-1037 fsfs
+G 1038-1038 ssff
+G 1039-103a fsfs
+G 103b-103c ssff
+G 103d-103e fsfs
+G 103f-1057 ssff
+G 1058-1059 fsfs
+G 105a-105d ssff
+G 105e-1060 fsfs
+G 1061-1070 ssff
+G 1071-1074 fsfs
+G 1075-1081 ssff
+G 1082-1082 fsfs
+G 1083-1084 ssff
+G 1085-1086 fsfs
+G 1087-108c ssff
+G 108d-108d fsfs
+G 108e-109c ssff
+G 109d-109d fsfs
+G 109e-109f ssff
+G 10a0-10c5 ffss
+G 10c6-10c6 ssff
+G 10c7-10c7 ffss
+G 10c8-10cc ssff
+G 10cd-10cd ffss
+G 10ce-10cf ssff
+G 10d0-10fa ffss
+G 10fb-10fb ssff
+G 10fc-10fc fsfs
+G 10fd-10ff ffss
+G 1100-135c ssff
+G 135d-135f fsfs
+G 1360-139f ssff
+G 13a0-13f5 ffss
+G 13f6-13f7 ssff
+G 13f8-13fd ffss
+G 13fe-1711 ssff
+G 1712-1714 fsfs
+G 1715-1731 ssff
+G 1732-1733 fsfs
+G 1734-1751 ssff
+G 1752-1753 fsfs
+G 1754-1771 ssff
+G 1772-1773 fsfs
+G 1774-17b3 ssff
+G 17b4-17b5 fsfs
+G 17b6-17b6 ssff
+G 17b7-17bd fsfs
+G 17be-17c5 ssff
+G 17c6-17c6 fsfs
+G 17c7-17c8 ssff
+G 17c9-17d3 fsfs
+G 17d4-17d6 ssff
+G 17d7-17d7 fsfs
+G 17d8-17dc ssff
+G 17dd-17dd fsfs
+G 17de-180a ssff
+G 180b-180f fsfs
+G 1810-1842 ssff
+G 1843-1843 fsfs
+G 1844-1884 ssff
+G 1885-1886 fsfs
+G 1887-18a8 ssff
+G 18a9-18a9 fsfs
+G 18aa-191f ssff
+G 1920-1922 fsfs
+G 1923-1926 ssff
+G 1927-1928 fsfs
+G 1929-1931 ssff
+G 1932-1932 fsfs
+G 1933-1938 ssff
+G 1939-193b fsfs
+G 193c-1a16 ssff
+G 1a17-1a18 fsfs
+G 1a19-1a1a ssff
+G 1a1b-1a1b fsfs
+G 1a1c-1a55 ssff
+G 1a56-1a56 fsfs
+G 1a57-1a57 ssff
+G 1a58-1a5e fsfs
+G 1a5f-1a5f ssff
+G 1a60-1a60 fsfs
+G 1a61-1a61 ssff
+G 1a62-1a62 fsfs
+G 1a63-1a64 ssff
+G 1a65-1a6c fsfs
+G 1a6d-1a72 ssff
+G 1a73-1a7c fsfs
+G 1a7d-1a7e ssff
+G 1a7f-1a7f fsfs
+G 1a80-1aa6 ssff
+G 1aa7-1aa7 fsfs
+G 1aa8-1aaf ssff
+G 1ab0-1add fsfs
+G 1ade-1adf ssff
+G 1ae0-1aeb fsfs
+G 1aec-1aff ssff
+G 1b00-1b03 fsfs
+G 1b04-1b33 ssff
+G 1b34-1b34 fsfs
+G 1b35-1b35 ssff
+G 1b36-1b3a fsfs
+G 1b3b-1b3b ssff
+G 1b3c-1b3c fsfs
+G 1b3d-1b41 ssff
+G 1b42-1b42 fsfs
+G 1b43-1b6a ssff
+G 1b6b-1b73 fsfs
+G 1b74-1b7f ssff
+G 1b80-1b81 fsfs
+G 1b82-1ba1 ssff
+G 1ba2-1ba5 fsfs
+G 1ba6-1ba7 ssff
+G 1ba8-1ba9 fsfs
+G 1baa-1baa ssff
+G 1bab-1bad fsfs
+G 1bae-1be5 ssff
+G 1be6-1be6 fsfs
+G 1be7-1be7 ssff
+G 1be8-1be9 fsfs
+G 1bea-1bec ssff
+G 1bed-1bed fsfs
+G 1bee-1bee ssff
+G 1bef-1bf1 fsfs
+G 1bf2-1c2b ssff
+G 1c2c-1c33 fsfs
+G 1c34-1c35 ssff
+G 1c36-1c37 fsfs
+G 1c38-1c77 ssff
+G 1c78-1c7d fsfs
+G 1c7e-1c7f ssff
+G 1c80-1c8a ffss
+G 1c8b-1c8f ssff
+G 1c90-1cba ffss
+G 1cbb-1cbc ssff
+G 1cbd-1cbf ffss
+G 1cc0-1ccf ssff
+G 1cd0-1cd2 fsfs
+G 1cd3-1cd3 ssff
+G 1cd4-1ce0 fsfs
+G 1ce1-1ce1 ssff
+G 1ce2-1ce8 fsfs
+G 1ce9-1cec ssff
+G 1ced-1ced fsfs
+G 1cee-1cf3 ssff
+G 1cf4-1cf4 fsfs
+G 1cf5-1cf7 ssff
+G 1cf8-1cf9 fsfs
+G 1cfa-1cff ssff
+G 1d00-1d2b ffss
+G 1d2c-1d6a fsfs
+G 1d6b-1d77 ffss
+G 1d78-1d78 fsfs
+G 1d79-1d9a ffss
+G 1d9b-1dff fsfs
+G 1e00-1f15 ffss
+G 1f16-1f17 ssff
+G 1f18-1f1d ffss
+G 1f1e-1f1f ssff
+G 1f20-1f45 ffss
+G 1f46-1f47 ssff
+G 1f48-1f4d ffss
+G 1f4e-1f4f ssff
+G 1f50-1f57 ffss
+G 1f58-1f58 ssff
+G 1f59-1f59 ffss
+G 1f5a-1f5a ssff
+G 1f5b-1f5b ffss
+G 1f5c-1f5c ssff
+G 1f5d-1f5d ffss
+G 1f5e-1f5e ssff
+G 1f5f-1f7d ffss
+G 1f7e-1f7f ssff
+G 1f80-1fb4 ffss
+G 1fb5-1fb5 ssff
+G 1fb6-1fbc ffss
+G 1fbd-1fbd fsfs
+G 1fbe-1fbe ffss
+G 1fbf-1fc1 fsfs
+G 1fc2-1fc4 ffss
+G 1fc5-1fc5 ssff
+G 1fc6-1fcc ffss
+G 1fcd-1fcf fsfs
+G 1fd0-1fd3 ffss
+G 1fd4-1fd5 ssff
+G 1fd6-1fdb ffss
+G 1fdc-1fdc ssff
+G 1fdd-1fdf fsfs
+G 1fe0-1fec ffss
+G 1fed-1fef fsfs
+G 1ff0-1ff1 ssff
+G 1ff2-1ff4 ffss
+G 1ff5-1ff5 ssff
+G 1ff6-1ffc ffss
+G 1ffd-1ffe fsfs
+G 1fff-200a ssff
+G 200b-200f fsfs
+G 2010-2017 ssff
+G 2018-2019 fsfs
+G 201a-2023 ssff
+G 2024-2024 fsfs
+G 2025-2026 ssff
+G 2027-2027 fsfs
+G 2028-2029 ssff
+G 202a-202e fsfs
+G 202f-205f ssff
+G 2060-2064 fsfs
+G 2065-2065 ssff
+G 2066-206f fsfs
+G 2070-2070 ssff
+G 2071-2071 fsfs
+G 2072-207e ssff
+G 207f-207f fsfs
+G 2080-208f ssff
+G 2090-209c fsfs
+G 209d-20cf ssff
+G 20d0-20f0 fsfs
+G 20f1-2101 ssff
+G 2102-2102 ffss
+G 2103-2106 ssff
+G 2107-2107 ffss
+G 2108-2109 ssff
+G 210a-2113 ffss
+G 2114-2114 ssff
+G 2115-2115 ffss
+G 2116-2118 ssff
+G 2119-211d ffss
+G 211e-2123 ssff
+G 2124-2124 ffss
+G 2125-2125 ssff
+G 2126-2126 ffss
+G 2127-2127 ssff
+G 2128-2128 ffss
+G 2129-2129 ssff
+G 212a-212d ffss
+G 212e-212e ssff
+G 212f-2134 ffss
+G 2135-2138 ssff
+G 2139-2139 ffss
+G 213a-213b ssff
+G 213c-213f ffss
+G 2140-2144 ssff
+G 2145-2149 ffss
+G 214a-214d ssff
+G 214e-214e ffss
+G 214f-215f ssff
+G 2160-217f ffss
+G 2180-2182 ssff
+G 2183-2184 ffss
+G 2185-24b5 ssff
+G 24b6-24e9 ffss
+G 24ea-2bff ssff
+G 2c00-2c7b ffss
+G 2c7c-2c7d fsfs
+G 2c7e-2ce4 ffss
+G 2ce5-2cea ssff
+G 2ceb-2cee ffss
+G 2cef-2cf1 fsfs
+G 2cf2-2cf3 ffss
+G 2cf4-2cff ssff
+G 2d00-2d25 ffss
+G 2d26-2d26 ssff
+G 2d27-2d27 ffss
+G 2d28-2d2c ssff
+G 2d2d-2d2d ffss
+G 2d2e-2d6e ssff
+G 2d6f-2d6f fsfs
+G 2d70-2d7e ssff
+G 2d7f-2d7f fsfs
+G 2d80-2ddf ssff
+G 2de0-2dff fsfs
+G 2e00-2e2e ssff
+G 2e2f-2e2f fsfs
+G 2e30-3004 ssff
+G 3005-3005 fsfs
+G 3006-3029 ssff
+G 302a-302d fsfs
+G 302e-3030 ssff
+G 3031-3035 fsfs
+G 3036-303a ssff
+G 303b-303b fsfs
+G 303c-3098 ssff
+G 3099-309e fsfs
+G 309f-30fb ssff
+G 30fc-30fe fsfs
+G 30ff-a014 ssff
+G a015-a015 fsfs
+G a016-a4f7 ssff
+G a4f8-a4fd fsfs
+G a4fe-a60b ssff
+G a60c-a60c fsfs
+G a60d-a63f ssff
+G a640-a66d ffss
+G a66e-a66e ssff
+G a66f-a672 fsfs
+G a673-a673 ssff
+G a674-a67d fsfs
+G a67e-a67e ssff
+G a67f-a67f fsfs
+G a680-a69b ffss
+G a69c-a69f fsfs
+G a6a0-a6ef ssff
+G a6f0-a6f1 fsfs
+G a6f2-a6ff ssff
+G a700-a721 fsfs
+G a722-a76f ffss
+G a770-a770 fsfs
+G a771-a787 ffss
+G a788-a78a fsfs
+G a78b-a78e ffss
+G a78f-a78f ssff
+G a790-a7dc ffss
+G a7dd-a7f0 ssff
+G a7f1-a7f4 fsfs
+G a7f5-a7f6 ffss
+G a7f7-a7f7 ssff
+G a7f8-a7f9 fsfs
+G a7fa-a7fa ffss
+G a7fb-a801 ssff
+G a802-a802 fsfs
+G a803-a805 ssff
+G a806-a806 fsfs
+G a807-a80a ssff
+G a80b-a80b fsfs
+G a80c-a824 ssff
+G a825-a826 fsfs
+G a827-a82b ssff
+G a82c-a82c fsfs
+G a82d-a8c3 ssff
+G a8c4-a8c5 fsfs
+G a8c6-a8df ssff
+G a8e0-a8f1 fsfs
+G a8f2-a8fe ssff
+G a8ff-a8ff fsfs
+G a900-a925 ssff
+G a926-a92d fsfs
+G a92e-a946 ssff
+G a947-a951 fsfs
+G a952-a97f ssff
+G a980-a982 fsfs
+G a983-a9b2 ssff
+G a9b3-a9b3 fsfs
+G a9b4-a9b5 ssff
+G a9b6-a9b9 fsfs
+G a9ba-a9bb ssff
+G a9bc-a9bd fsfs
+G a9be-a9ce ssff
+G a9cf-a9cf fsfs
+G a9d0-a9e4 ssff
+G a9e5-a9e6 fsfs
+G a9e7-aa28 ssff
+G aa29-aa2e fsfs
+G aa2f-aa30 ssff
+G aa31-aa32 fsfs
+G aa33-aa34 ssff
+G aa35-aa36 fsfs
+G aa37-aa42 ssff
+G aa43-aa43 fsfs
+G aa44-aa4b ssff
+G aa4c-aa4c fsfs
+G aa4d-aa6f ssff
+G aa70-aa70 fsfs
+G aa71-aa7b ssff
+G aa7c-aa7c fsfs
+G aa7d-aaaf ssff
+G aab0-aab0 fsfs
+G aab1-aab1 ssff
+G aab2-aab4 fsfs
+G aab5-aab6 ssff
+G aab7-aab8 fsfs
+G aab9-aabd ssff
+G aabe-aabf fsfs
+G aac0-aac0 ssff
+G aac1-aac1 fsfs
+G aac2-aadc ssff
+G aadd-aadd fsfs
+G aade-aaeb ssff
+G aaec-aaed fsfs
+G aaee-aaf2 ssff
+G aaf3-aaf4 fsfs
+G aaf5-aaf5 ssff
+G aaf6-aaf6 fsfs
+G aaf7-ab2f ssff
+G ab30-ab5a ffss
+G ab5b-ab5f fsfs
+G ab60-ab68 ffss
+G ab69-ab6b fsfs
+G ab6c-ab6f ssff
+G ab70-abbf ffss
+G abc0-abe4 ssff
+G abe5-abe5 fsfs
+G abe6-abe7 ssff
+G abe8-abe8 fsfs
+G abe9-abec ssff
+G abed-abed fsfs
+G abee-faff ssff
+G fb00-fb06 ffss
+G fb07-fb12 ssff
+G fb13-fb17 ffss
+G fb18-fb1d ssff
+G fb1e-fb1e fsfs
+G fb1f-fbb1 ssff
+G fbb2-fbc2 fsfs
+G fbc3-fdff ssff
+G fe00-fe0f fsfs
+G fe10-fe12 ssff
+G fe13-fe13 fsfs
+G fe14-fe1f ssff
+G fe20-fe2f fsfs
+G fe30-fe51 ssff
+G fe52-fe52 fsfs
+G fe53-fe54 ssff
+G fe55-fe55 fsfs
+G fe56-fefe ssff
+G feff-feff fsfs
+G ff00-ff06 ssff
+G ff07-ff07 fsfs
+G ff08-ff0d ssff
+G ff0e-ff0e fsfs
+G ff0f-ff19 ssff
+G ff1a-ff1a fsfs
+G ff1b-ff20 ssff
+G ff21-ff3a ffss
+G ff3b-ff3d ssff
+G ff3e-ff3e fsfs
+G ff3f-ff3f ssff
+G ff40-ff40 fsfs
+G ff41-ff5a ffss
+G ff5b-ff6f ssff
+G ff70-ff70 fsfs
+G ff71-ff9d ssff
+G ff9e-ff9f fsfs
+G ffa0-ffe2 ssff
+G ffe3-ffe3 fsfs
+G ffe4-fff8 ssff
+G fff9-fffb fsfs
+G fffc-101fc ssff
+G 101fd-101fd fsfs
+G 101fe-102df ssff
+G 102e0-102e0 fsfs
+G 102e1-10375 ssff
+G 10376-1037a fsfs
+G 1037b-103ff ssff
+G 10400-1044f ffss
+G 10450-104af ssff
+G 104b0-104d3 ffss
+G 104d4-104d7 ssff
+G 104d8-104fb ffss
+G 104fc-1056f ssff
+G 10570-1057a ffss
+G 1057b-1057b ssff
+G 1057c-1058a ffss
+G 1058b-1058b ssff
+G 1058c-10592 ffss
+G 10593-10593 ssff
+G 10594-10595 ffss
+G 10596-10596 ssff
+G 10597-105a1 ffss
+G 105a2-105a2 ssff
+G 105a3-105b1 ffss
+G 105b2-105b2 ssff
+G 105b3-105b9 ffss
+G 105ba-105ba ssff
+G 105bb-105bc ffss
+G 105bd-1077f ssff
+G 10780-10785 fsfs
+G 10786-10786 ssff
+G 10787-107b0 fsfs
+G 107b1-107b1 ssff
+G 107b2-107ba fsfs
+G 107bb-10a00 ssff
+G 10a01-10a03 fsfs
+G 10a04-10a04 ssff
+G 10a05-10a06 fsfs
+G 10a07-10a0b ssff
+G 10a0c-10a0f fsfs
+G 10a10-10a37 ssff
+G 10a38-10a3a fsfs
+G 10a3b-10a3e ssff
+G 10a3f-10a3f fsfs
+G 10a40-10ae4 ssff
+G 10ae5-10ae6 fsfs
+G 10ae7-10c7f ssff
+G 10c80-10cb2 ffss
+G 10cb3-10cbf ssff
+G 10cc0-10cf2 ffss
+G 10cf3-10d23 ssff
+G 10d24-10d27 fsfs
+G 10d28-10d4d ssff
+G 10d4e-10d4e fsfs
+G 10d4f-10d4f ssff
+G 10d50-10d65 ffss
+G 10d66-10d68 ssff
+G 10d69-10d6d fsfs
+G 10d6e-10d6e ssff
+G 10d6f-10d6f fsfs
+G 10d70-10d85 ffss
+G 10d86-10eaa ssff
+G 10eab-10eac fsfs
+G 10ead-10ec4 ssff
+G 10ec5-10ec5 fsfs
+G 10ec6-10ef9 ssff
+G 10efa-10eff fsfs
+G 10f00-10f45 ssff
+G 10f46-10f50 fsfs
+G 10f51-10f81 ssff
+G 10f82-10f85 fsfs
+G 10f86-11000 ssff
+G 11001-11001 fsfs
+G 11002-11037 ssff
+G 11038-11046 fsfs
+G 11047-1106f ssff
+G 11070-11070 fsfs
+G 11071-11072 ssff
+G 11073-11074 fsfs
+G 11075-1107e ssff
+G 1107f-11081 fsfs
+G 11082-110b2 ssff
+G 110b3-110b6 fsfs
+G 110b7-110b8 ssff
+G 110b9-110ba fsfs
+G 110bb-110bc ssff
+G 110bd-110bd fsfs
+G 110be-110c1 ssff
+G 110c2-110c2 fsfs
+G 110c3-110cc ssff
+G 110cd-110cd fsfs
+G 110ce-110ff ssff
+G 11100-11102 fsfs
+G 11103-11126 ssff
+G 11127-1112b fsfs
+G 1112c-1112c ssff
+G 1112d-11134 fsfs
+G 11135-11172 ssff
+G 11173-11173 fsfs
+G 11174-1117f ssff
+G 11180-11181 fsfs
+G 11182-111b5 ssff
+G 111b6-111be fsfs
+G 111bf-111c8 ssff
+G 111c9-111cc fsfs
+G 111cd-111ce ssff
+G 111cf-111cf fsfs
+G 111d0-1122e ssff
+G 1122f-11231 fsfs
+G 11232-11233 ssff
+G 11234-11234 fsfs
+G 11235-11235 ssff
+G 11236-11237 fsfs
+G 11238-1123d ssff
+G 1123e-1123e fsfs
+G 1123f-11240 ssff
+G 11241-11241 fsfs
+G 11242-112de ssff
+G 112df-112df fsfs
+G 112e0-112e2 ssff
+G 112e3-112ea fsfs
+G 112eb-112ff ssff
+G 11300-11301 fsfs
+G 11302-1133a ssff
+G 1133b-1133c fsfs
+G 1133d-1133f ssff
+G 11340-11340 fsfs
+G 11341-11365 ssff
+G 11366-1136c fsfs
+G 1136d-1136f ssff
+G 11370-11374 fsfs
+G 11375-113ba ssff
+G 113bb-113c0 fsfs
+G 113c1-113cd ssff
+G 113ce-113ce fsfs
+G 113cf-113cf ssff
+G 113d0-113d0 fsfs
+G 113d1-113d1 ssff
+G 113d2-113d2 fsfs
+G 113d3-113e0 ssff
+G 113e1-113e2 fsfs
+G 113e3-11437 ssff
+G 11438-1143f fsfs
+G 11440-11441 ssff
+G 11442-11444 fsfs
+G 11445-11445 ssff
+G 11446-11446 fsfs
+G 11447-1145d ssff
+G 1145e-1145e fsfs
+G 1145f-114b2 ssff
+G 114b3-114b8 fsfs
+G 114b9-114b9 ssff
+G 114ba-114ba fsfs
+G 114bb-114be ssff
+G 114bf-114c0 fsfs
+G 114c1-114c1 ssff
+G 114c2-114c3 fsfs
+G 114c4-115b1 ssff
+G 115b2-115b5 fsfs
+G 115b6-115bb ssff
+G 115bc-115bd fsfs
+G 115be-115be ssff
+G 115bf-115c0 fsfs
+G 115c1-115db ssff
+G 115dc-115dd fsfs
+G 115de-11632 ssff
+G 11633-1163a fsfs
+G 1163b-1163c ssff
+G 1163d-1163d fsfs
+G 1163e-1163e ssff
+G 1163f-11640 fsfs
+G 11641-116aa ssff
+G 116ab-116ab fsfs
+G 116ac-116ac ssff
+G 116ad-116ad fsfs
+G 116ae-116af ssff
+G 116b0-116b5 fsfs
+G 116b6-116b6 ssff
+G 116b7-116b7 fsfs
+G 116b8-1171c ssff
+G 1171d-1171d fsfs
+G 1171e-1171e ssff
+G 1171f-1171f fsfs
+G 11720-11721 ssff
+G 11722-11725 fsfs
+G 11726-11726 ssff
+G 11727-1172b fsfs
+G 1172c-1182e ssff
+G 1182f-11837 fsfs
+G 11838-11838 ssff
+G 11839-1183a fsfs
+G 1183b-1189f ssff
+G 118a0-118df ffss
+G 118e0-1193a ssff
+G 1193b-1193c fsfs
+G 1193d-1193d ssff
+G 1193e-1193e fsfs
+G 1193f-11942 ssff
+G 11943-11943 fsfs
+G 11944-119d3 ssff
+G 119d4-119d7 fsfs
+G 119d8-119d9 ssff
+G 119da-119db fsfs
+G 119dc-119df ssff
+G 119e0-119e0 fsfs
+G 119e1-11a00 ssff
+G 11a01-11a0a fsfs
+G 11a0b-11a32 ssff
+G 11a33-11a38 fsfs
+G 11a39-11a3a ssff
+G 11a3b-11a3e fsfs
+G 11a3f-11a46 ssff
+G 11a47-11a47 fsfs
+G 11a48-11a50 ssff
+G 11a51-11a56 fsfs
+G 11a57-11a58 ssff
+G 11a59-11a5b fsfs
+G 11a5c-11a89 ssff
+G 11a8a-11a96 fsfs
+G 11a97-11a97 ssff
+G 11a98-11a99 fsfs
+G 11a9a-11b5f ssff
+G 11b60-11b60 fsfs
+G 11b61-11b61 ssff
+G 11b62-11b64 fsfs
+G 11b65-11b65 ssff
+G 11b66-11b66 fsfs
+G 11b67-11c2f ssff
+G 11c30-11c36 fsfs
+G 11c37-11c37 ssff
+G 11c38-11c3d fsfs
+G 11c3e-11c3e ssff
+G 11c3f-11c3f fsfs
+G 11c40-11c91 ssff
+G 11c92-11ca7 fsfs
+G 11ca8-11ca9 ssff
+G 11caa-11cb0 fsfs
+G 11cb1-11cb1 ssff
+G 11cb2-11cb3 fsfs
+G 11cb4-11cb4 ssff
+G 11cb5-11cb6 fsfs
+G 11cb7-11d30 ssff
+G 11d31-11d36 fsfs
+G 11d37-11d39 ssff
+G 11d3a-11d3a fsfs
+G 11d3b-11d3b ssff
+G 11d3c-11d3d fsfs
+G 11d3e-11d3e ssff
+G 11d3f-11d45 fsfs
+G 11d46-11d46 ssff
+G 11d47-11d47 fsfs
+G 11d48-11d8f ssff
+G 11d90-11d91 fsfs
+G 11d92-11d94 ssff
+G 11d95-11d95 fsfs
+G 11d96-11d96 ssff
+G 11d97-11d97 fsfs
+G 11d98-11dd8 ssff
+G 11dd9-11dd9 fsfs
+G 11dda-11ef2 ssff
+G 11ef3-11ef4 fsfs
+G 11ef5-11eff ssff
+G 11f00-11f01 fsfs
+G 11f02-11f35 ssff
+G 11f36-11f3a fsfs
+G 11f3b-11f3f ssff
+G 11f40-11f40 fsfs
+G 11f41-11f41 ssff
+G 11f42-11f42 fsfs
+G 11f43-11f59 ssff
+G 11f5a-11f5a fsfs
+G 11f5b-1342f ssff
+G 13430-13440 fsfs
+G 13441-13446 ssff
+G 13447-13455 fsfs
+G 13456-1611d ssff
+G 1611e-16129 fsfs
+G 1612a-1612c ssff
+G 1612d-1612f fsfs
+G 16130-16aef ssff
+G 16af0-16af4 fsfs
+G 16af5-16b2f ssff
+G 16b30-16b36 fsfs
+G 16b37-16b3f ssff
+G 16b40-16b43 fsfs
+G 16b44-16d3f ssff
+G 16d40-16d42 fsfs
+G 16d43-16d6a ssff
+G 16d6b-16d6c fsfs
+G 16d6d-16e3f ssff
+G 16e40-16e7f ffss
+G 16e80-16e9f ssff
+G 16ea0-16eb8 ffss
+G 16eb9-16eba ssff
+G 16ebb-16ed3 ffss
+G 16ed4-16f4e ssff
+G 16f4f-16f4f fsfs
+G 16f50-16f8e ssff
+G 16f8f-16f9f fsfs
+G 16fa0-16fdf ssff
+G 16fe0-16fe1 fsfs
+G 16fe2-16fe2 ssff
+G 16fe3-16fe4 fsfs
+G 16fe5-16ff1 ssff
+G 16ff2-16ff3 fsfs
+G 16ff4-1afef ssff
+G 1aff0-1aff3 fsfs
+G 1aff4-1aff4 ssff
+G 1aff5-1affb fsfs
+G 1affc-1affc ssff
+G 1affd-1affe fsfs
+G 1afff-1bc9c ssff
+G 1bc9d-1bc9e fsfs
+G 1bc9f-1bc9f ssff
+G 1bca0-1bca3 fsfs
+G 1bca4-1ceff ssff
+G 1cf00-1cf2d fsfs
+G 1cf2e-1cf2f ssff
+G 1cf30-1cf46 fsfs
+G 1cf47-1d166 ssff
+G 1d167-1d169 fsfs
+G 1d16a-1d172 ssff
+G 1d173-1d182 fsfs
+G 1d183-1d184 ssff
+G 1d185-1d18b fsfs
+G 1d18c-1d1a9 ssff
+G 1d1aa-1d1ad fsfs
+G 1d1ae-1d241 ssff
+G 1d242-1d244 fsfs
+G 1d245-1d3ff ssff
+G 1d400-1d454 ffss
+G 1d455-1d455 ssff
+G 1d456-1d49c ffss
+G 1d49d-1d49d ssff
+G 1d49e-1d49f ffss
+G 1d4a0-1d4a1 ssff
+G 1d4a2-1d4a2 ffss
+G 1d4a3-1d4a4 ssff
+G 1d4a5-1d4a6 ffss
+G 1d4a7-1d4a8 ssff
+G 1d4a9-1d4ac ffss
+G 1d4ad-1d4ad ssff
+G 1d4ae-1d4b9 ffss
+G 1d4ba-1d4ba ssff
+G 1d4bb-1d4bb ffss
+G 1d4bc-1d4bc ssff
+G 1d4bd-1d4c3 ffss
+G 1d4c4-1d4c4 ssff
+G 1d4c5-1d505 ffss
+G 1d506-1d506 ssff
+G 1d507-1d50a ffss
+G 1d50b-1d50c ssff
+G 1d50d-1d514 ffss
+G 1d515-1d515 ssff
+G 1d516-1d51c ffss
+G 1d51d-1d51d ssff
+G 1d51e-1d539 ffss
+G 1d53a-1d53a ssff
+G 1d53b-1d53e ffss
+G 1d53f-1d53f ssff
+G 1d540-1d544 ffss
+G 1d545-1d545 ssff
+G 1d546-1d546 ffss
+G 1d547-1d549 ssff
+G 1d54a-1d550 ffss
+G 1d551-1d551 ssff
+G 1d552-1d6a5 ffss
+G 1d6a6-1d6a7 ssff
+G 1d6a8-1d6c0 ffss
+G 1d6c1-1d6c1 ssff
+G 1d6c2-1d6da ffss
+G 1d6db-1d6db ssff
+G 1d6dc-1d6fa ffss
+G 1d6fb-1d6fb ssff
+G 1d6fc-1d714 ffss
+G 1d715-1d715 ssff
+G 1d716-1d734 ffss
+G 1d735-1d735 ssff
+G 1d736-1d74e ffss
+G 1d74f-1d74f ssff
+G 1d750-1d76e ffss
+G 1d76f-1d76f ssff
+G 1d770-1d788 ffss
+G 1d789-1d789 ssff
+G 1d78a-1d7a8 ffss
+G 1d7a9-1d7a9 ssff
+G 1d7aa-1d7c2 ffss
+G 1d7c3-1d7c3 ssff
+G 1d7c4-1d7cb ffss
+G 1d7cc-1d9ff ssff
+G 1da00-1da36 fsfs
+G 1da37-1da3a ssff
+G 1da3b-1da6c fsfs
+G 1da6d-1da74 ssff
+G 1da75-1da75 fsfs
+G 1da76-1da83 ssff
+G 1da84-1da84 fsfs
+G 1da85-1da9a ssff
+G 1da9b-1da9f fsfs
+G 1daa0-1daa0 ssff
+G 1daa1-1daaf fsfs
+G 1dab0-1deff ssff
+G 1df00-1df09 ffss
+G 1df0a-1df0a ssff
+G 1df0b-1df1e ffss
+G 1df1f-1df24 ssff
+G 1df25-1df2a ffss
+G 1df2b-1dfff ssff
+G 1e000-1e006 fsfs
+G 1e007-1e007 ssff
+G 1e008-1e018 fsfs
+G 1e019-1e01a ssff
+G 1e01b-1e021 fsfs
+G 1e022-1e022 ssff
+G 1e023-1e024 fsfs
+G 1e025-1e025 ssff
+G 1e026-1e02a fsfs
+G 1e02b-1e02f ssff
+G 1e030-1e06d fsfs
+G 1e06e-1e08e ssff
+G 1e08f-1e08f fsfs
+G 1e090-1e12f ssff
+G 1e130-1e13d fsfs
+G 1e13e-1e2ad ssff
+G 1e2ae-1e2ae fsfs
+G 1e2af-1e2eb ssff
+G 1e2ec-1e2ef fsfs
+G 1e2f0-1e4ea ssff
+G 1e4eb-1e4ef fsfs
+G 1e4f0-1e5ed ssff
+G 1e5ee-1e5ef fsfs
+G 1e5f0-1e6e2 ssff
+G 1e6e3-1e6e3 fsfs
+G 1e6e4-1e6e5 ssff
+G 1e6e6-1e6e6 fsfs
+G 1e6e7-1e6ed ssff
+G 1e6ee-1e6ef fsfs
+G 1e6f0-1e6f4 ssff
+G 1e6f5-1e6f5 fsfs
+G 1e6f6-1e6fe ssff
+G 1e6ff-1e6ff fsfs
+G 1e700-1e8cf ssff
+G 1e8d0-1e8d6 fsfs
+G 1e8d7-1e8ff ssff
+G 1e900-1e943 ffss
+G 1e944-1e94b fsfs
+G 1e94c-1f12f ssff
+G 1f130-1f149 ffss
+G 1f14a-1f14f ssff
+G 1f150-1f169 ffss
+G 1f16a-1f16f ssff
+G 1f170-1f189 ffss
+G 1f18a-1f3fa ssff
+G 1f3fb-1f3ff fsfs
+G 1f400-e0000 ssff
+G e0001-e0001 fsfs
+G e0002-e001f ssff
+G e0020-e007f fsfs
+G e0080-e00ff ssff
+G e0100-e01ef fsfs
+G e01f0-10ffff ssff
+N 0-2ff =,=
+N 300-314 r,r:4.50
+N 315-315 r,r:3.51
+N 316-319 r,r:9.45
+N 31a-31a r,r:3.51
+N 31b-31b r,r:11.43
+N 31c-320 r,r:9.45
+N 321-322 r,r:13.41
+N 323-326 r,r:9.45
+N 327-328 r,r:13.41
+N 329-333 r,r:9.45
+N 334-338 =,r:54.0
+N 339-33c r,r:9.45
+N 33d-33f r,r:4.50
+N 340-340 300
+N 341-341 301
+N 342-342 r,r:4.50
+N 343-343 313
+N 344-344 308.301
+N 345-345 r,=:0.54
+N 346-346 r,r:4.50
+N 347-349 r,r:9.45
+N 34a-34c r,r:4.50
+N 34d-34e r,r:9.45
+N 34f-34f =,=
+N 350-352 r,r:4.50
+N 353-356 r,r:9.45
+N 357-357 r,r:4.50
+N 358-358 r,r:3.51
+N 359-35a r,r:9.45
+N 35b-35b r,r:4.50
+N 35c-35c r,r:2.52
+N 35d-35e r,r:1.53
+N 35f-35f r,r:2.52
+N 360-361 r,r:1.53
+N 362-362 r,r:2.52
+N 363-36f r,r:4.50
+N 370-373 =,=
+N 374-374 2b9
+N 375-37d =,=
+N 37e-37e 3b
+N 37f-386 =,=
+N 387-387 b7
+N 388-482 =,=
+N 483-487 r,r:4.50
+N 488-590 =,=
+N 591-591 r,r:9.45
+N 592-595 r,r:4.50
+N 596-596 r,r:9.45
+N 597-599 r,r:4.50
+N 59a-59a r,r:8.46
+N 59b-59b r,r:9.45
+N 59c-5a1 r,r:4.50
+N 5a2-5a7 r,r:9.45
+N 5a8-5a9 r,r:4.50
+N 5aa-5aa r,r:9.45
+N 5ab-5ac r,r:4.50
+N 5ad-5ad r,r:8.46
+N 5ae-5ae r,r:5.49
+N 5af-5af r,r:4.50
+N 5b0-5b0 r,r:49.5
+N 5b1-5b1 r,r:48.6
+N 5b2-5b2 r,r:47.7
+N 5b3-5b3 r,r:46.8
+N 5b4-5b4 r,r:45.9
+N 5b5-5b5 r,r:44.10
+N 5b6-5b6 r,r:43.11
+N 5b7-5b7 r,r:42.12
+N 5b8-5b8 r,r:41.13
+N 5b9-5ba r,r:40.14
+N 5bb-5bb r,r:39.15
+N 5bc-5bc r,r:38.16
+N 5bd-5bd r,r:37.17
+N 5be-5be =,=
+N 5bf-5bf r,r:36.18
+N 5c0-5c0 =,=
+N 5c1-5c1 r,r:35.19
+N 5c2-5c2 r,r:34.20
+N 5c3-5c3 =,=
+N 5c4-5c4 r,r:4.50
+N 5c5-5c5 r,r:9.45
+N 5c6-5c6 =,=
+N 5c7-5c7 r,r:41.13
+N 5c8-60f =,=
+N 610-617 r,r:4.50
+N 618-618 r,r:29.25
+N 619-619 r,r:28.26
+N 61a-61a r,r:27.27
+N 61b-64a =,=
+N 64b-64b r,r:32.22
+N 64c-64c r,r:31.23
+N 64d-64d r,r:30.24
+N 64e-64e r,r:29.25
+N 64f-64f r,r:28.26
+N 650-650 r,r:27.27
+N 651-651 r,r:26.28
+N 652-652 r,r:25.29
+N 653-654 r,r:4.50
+N 655-656 r,r:9.45
+N 657-65b r,r:4.50
+N 65c-65c r,r:9.45
+N 65d-65e r,r:4.50
+N 65f-65f r,r:9.45
+N 660-66f =,=
+N 670-670 r,r:24.30
+N 671-6d5 =,=
+N 6d6-6dc r,r:4.50
+N 6dd-6de =,=
+N 6df-6e2 r,r:4.50
+N 6e3-6e3 r,r:9.45
+N 6e4-6e4 r,r:4.50
+N 6e5-6e6 =,=
+N 6e7-6e8 r,r:4.50
+N 6e9-6e9 =,=
+N 6ea-6ea r,r:9.45
+N 6eb-6ec r,r:4.50
+N 6ed-6ed r,r:9.45
+N 6ee-710 =,=
+N 711-711 r,r:23.31
+N 712-72f =,=
+N 730-730 r,r:4.50
+N 731-731 r,r:9.45
+N 732-733 r,r:4.50
+N 734-734 r,r:9.45
+N 735-736 r,r:4.50
+N 737-739 r,r:9.45
+N 73a-73a r,r:4.50
+N 73b-73c r,r:9.45
+N 73d-73d r,r:4.50
+N 73e-73e r,r:9.45
+N 73f-741 r,r:4.50
+N 742-742 r,r:9.45
+N 743-743 r,r:4.50
+N 744-744 r,r:9.45
+N 745-745 r,r:4.50
+N 746-746 r,r:9.45
+N 747-747 r,r:4.50
+N 748-748 r,r:9.45
+N 749-74a r,r:4.50
+N 74b-7ea =,=
+N 7eb-7f1 r,r:4.50
+N 7f2-7f2 r,r:9.45
+N 7f3-7f3 r,r:4.50
+N 7f4-7fc =,=
+N 7fd-7fd r,r:9.45
+N 7fe-815 =,=
+N 816-819 r,r:4.50
+N 81a-81a =,=
+N 81b-823 r,r:4.50
+N 824-824 =,=
+N 825-827 r,r:4.50
+N 828-828 =,=
+N 829-82d r,r:4.50
+N 82e-858 =,=
+N 859-85b r,r:9.45
+N 85c-896 =,=
+N 897-898 r,r:4.50
+N 899-89b r,r:9.45
+N 89c-89f r,r:4.50
+N 8a0-8c9 =,=
+N 8ca-8ce r,r:4.50
+N 8cf-8d3 r,r:9.45
+N 8d4-8e1 r,r:4.50
+N 8e2-8e2 =,=
+N 8e3-8e3 r,r:9.45
+N 8e4-8e5 r,r:4.50
+N 8e6-8e6 r,r:9.45
+N 8e7-8e8 r,r:4.50
+N 8e9-8e9 r,r:9.45
+N 8ea-8ec r,r:4.50
+N 8ed-8ef r,r:9.45
+N 8f0-8f0 r,r:32.22
+N 8f1-8f1 r,r:31.23
+N 8f2-8f2 r,r:30.24
+N 8f3-8f5 r,r:4.50
+N 8f6-8f6 r,r:9.45
+N 8f7-8f8 r,r:4.50
+N 8f9-8fa r,r:9.45
+N 8fb-8ff r,r:4.50
+N 900-93b =,=
+N 93c-93c r,r:52.2
+N 93d-94c =,=
+N 94d-94d r,r:50.4
+N 94e-950 =,=
+N 951-951 r,r:4.50
+N 952-952 r,r:9.45
+N 953-954 r,r:4.50
+N 955-957 =,=
+N 958-958 915.93c
+N 959-959 916.93c
+N 95a-95a 917.93c
+N 95b-95b 91c.93c
+N 95c-95c 921.93c
+N 95d-95d 922.93c
+N 95e-95e 92b.93c
+N 95f-95f 92f.93c
+N 960-9bb =,=
+N 9bc-9bc r,r:52.2
+N 9bd-9cc =,=
+N 9cd-9cd r,r:50.4
+N 9ce-9db =,=
+N 9dc-9dc 9a1.9bc
+N 9dd-9dd 9a2.9bc
+N 9de-9de =,=
+N 9df-9df 9af.9bc
+N 9e0-9fd =,=
+N 9fe-9fe r,r:4.50
+N 9ff-a32 =,=
+N a33-a33 a32.a3c
+N a34-a35 =,=
+N a36-a36 a38.a3c
+N a37-a3b =,=
+N a3c-a3c r,r:52.2
+N a3d-a4c =,=
+N a4d-a4d r,r:50.4
+N a4e-a58 =,=
+N a59-a59 a16.a3c
+N a5a-a5a a17.a3c
+N a5b-a5b a1c.a3c
+N a5c-a5d =,=
+N a5e-a5e a2b.a3c
+N a5f-abb =,=
+N abc-abc r,r:52.2
+N abd-acc =,=
+N acd-acd r,r:50.4
+N ace-b3b =,=
+N b3c-b3c r,r:52.2
+N b3d-b4c =,=
+N b4d-b4d r,r:50.4
+N b4e-b5b =,=
+N b5c-b5c b21.b3c
+N b5d-b5d b22.b3c
+N b5e-bcc =,=
+N bcd-bcd r,r:50.4
+N bce-c3b =,=
+N c3c-c3c r,r:52.2
+N c3d-c4c =,=
+N c4d-c4d r,r:50.4
+N c4e-c54 =,=
+N c55-c55 r,r:22.32
+N c56-c56 r,r:21.33
+N c57-cbb =,=
+N cbc-cbc r,r:52.2
+N cbd-ccc =,=
+N ccd-ccd r,r:50.4
+N cce-d3a =,=
+N d3b-d3c r,r:50.4
+N d3d-d4c =,=
+N d4d-d4d r,r:50.4
+N d4e-dc9 =,=
+N dca-dca r,r:50.4
+N dcb-e37 =,=
+N e38-e39 r,r:20.34
+N e3a-e3a r,r:50.4
+N e3b-e47 =,=
+N e48-e4b r,r:19.35
+N e4c-eb7 =,=
+N eb8-eb9 r,r:18.36
+N eba-eba r,r:50.4
+N ebb-ec7 =,=
+N ec8-ecb r,r:17.37
+N ecc-f17 =,=
+N f18-f19 r,r:9.45
+N f1a-f34 =,=
+N f35-f35 r,r:9.45
+N f36-f36 =,=
+N f37-f37 r,r:9.45
+N f38-f38 =,=
+N f39-f39 r,r:11.43
+N f3a-f42 =,=
+N f43-f43 f42.fb7
+N f44-f4c =,=
+N f4d-f4d f4c.fb7
+N f4e-f51 =,=
+N f52-f52 f51.fb7
+N f53-f56 =,=
+N f57-f57 f56.fb7
+N f58-f5b =,=
+N f5c-f5c f5b.fb7
+N f5d-f68 =,=
+N f69-f69 f40.fb5
+N f6a-f70 =,=
+N f71-f71 r,r:16.38
+N f72-f72 r,r:15.39
+N f73-f73 f71.f72
+N f74-f74 r,r:14.40
+N f75-f75 f71.f74
+N f76-f76 fb2.f80
+N f77-f77 =,=
+N f78-f78 fb3.f80
+N f79-f79 =,=
+N f7a-f7d r,r:15.39
+N f7e-f7f =,=
+N f80-f80 r,r:15.39
+N f81-f81 f71.f80
+N f82-f83 r,r:4.50
+N f84-f84 r,r:50.4
+N f85-f85 =,=
+N f86-f87 r,r:4.50
+N f88-f92 =,=
+N f93-f93 f92.fb7
+N f94-f9c =,=
+N f9d-f9d f9c.fb7
+N f9e-fa1 =,=
+N fa2-fa2 fa1.fb7
+N fa3-fa6 =,=
+N fa7-fa7 fa6.fb7
+N fa8-fab =,=
+N fac-fac fab.fb7
+N fad-fb8 =,=
+N fb9-fb9 f90.fb5
+N fba-fc5 =,=
+N fc6-fc6 r,r:9.45
+N fc7-1036 =,=
+N 1037-1037 r,r:52.2
+N 1038-1038 =,=
+N 1039-103a r,r:50.4
+N 103b-108c =,=
+N 108d-108d r,r:9.45
+N 108e-135c =,=
+N 135d-135f r,r:4.50
+N 1360-1713 =,=
+N 1714-1715 r,r:50.4
+N 1716-1733 =,=
+N 1734-1734 r,r:50.4
+N 1735-17d1 =,=
+N 17d2-17d2 r,r:50.4
+N 17d3-17dc =,=
+N 17dd-17dd r,r:4.50
+N 17de-18a8 =,=
+N 18a9-18a9 r,r:5.49
+N 18aa-1938 =,=
+N 1939-1939 r,r:8.46
+N 193a-193a r,r:4.50
+N 193b-193b r,r:9.45
+N 193c-1a16 =,=
+N 1a17-1a17 r,r:4.50
+N 1a18-1a18 r,r:9.45
+N 1a19-1a5f =,=
+N 1a60-1a60 r,r:50.4
+N 1a61-1a74 =,=
+N 1a75-1a7c r,r:4.50
+N 1a7d-1a7e =,=
+N 1a7f-1a7f r,r:9.45
+N 1a80-1aaf =,=
+N 1ab0-1ab4 r,r:4.50
+N 1ab5-1aba r,r:9.45
+N 1abb-1abc r,r:4.50
+N 1abd-1abd r,r:9.45
+N 1abe-1abe =,=
+N 1abf-1ac0 r,r:9.45
+N 1ac1-1ac2 r,r:4.50
+N 1ac3-1ac4 r,r:9.45
+N 1ac5-1ac9 r,r:4.50
+N 1aca-1aca r,r:9.45
+N 1acb-1adc r,r:4.50
+N 1add-1add r,r:9.45
+N 1ade-1adf =,=
+N 1ae0-1ae5 r,r:4.50
+N 1ae6-1ae6 r,r:9.45
+N 1ae7-1aea r,r:4.50
+N 1aeb-1aeb r,r:1.53
+N 1aec-1b33 =,=
+N 1b34-1b34 r,r:52.2
+N 1b35-1b43 =,=
+N 1b44-1b44 r,r:50.4
+N 1b45-1b6a =,=
+N 1b6b-1b6b r,r:4.50
+N 1b6c-1b6c r,r:9.45
+N 1b6d-1b73 r,r:4.50
+N 1b74-1ba9 =,=
+N 1baa-1bab r,r:50.4
+N 1bac-1be5 =,=
+N 1be6-1be6 r,r:52.2
+N 1be7-1bf1 =,=
+N 1bf2-1bf3 r,r:50.4
+N 1bf4-1c36 =,=
+N 1c37-1c37 r,r:52.2
+N 1c38-1ccf =,=
+N 1cd0-1cd2 r,r:4.50
+N 1cd3-1cd3 =,=
+N 1cd4-1cd4 =,r:54.0
+N 1cd5-1cd9 r,r:9.45
+N 1cda-1cdb r,r:4.50
+N 1cdc-1cdf r,r:9.45
+N 1ce0-1ce0 r,r:4.50
+N 1ce1-1ce1 =,=
+N 1ce2-1ce8 =,r:54.0
+N 1ce9-1cec =,=
+N 1ced-1ced r,r:9.45
+N 1cee-1cf3 =,=
+N 1cf4-1cf4 r,r:4.50
+N 1cf5-1cf7 =,=
+N 1cf8-1cf9 r,r:4.50
+N 1cfa-1dbf =,=
+N 1dc0-1dc1 r,r:4.50
+N 1dc2-1dc2 r,r:9.45
+N 1dc3-1dc9 r,r:4.50
+N 1dca-1dca r,r:9.45
+N 1dcb-1dcc r,r:4.50
+N 1dcd-1dcd r,r:1.53
+N 1dce-1dce r,r:12.42
+N 1dcf-1dcf r,r:9.45
+N 1dd0-1dd0 r,r:13.41
+N 1dd1-1df5 r,r:4.50
+N 1df6-1df6 r,r:3.51
+N 1df7-1df8 r,r:5.49
+N 1df9-1df9 r,r:9.45
+N 1dfa-1dfa r,r:10.44
+N 1dfb-1dfb r,r:4.50
+N 1dfc-1dfc r,r:2.52
+N 1dfd-1dfd r,r:9.45
+N 1dfe-1dfe r,r:4.50
+N 1dff-1dff r,r:9.45
+N 1e00-1f70 =,=
+N 1f71-1f71 3ac
+N 1f72-1f72 =,=
+N 1f73-1f73 3ad
+N 1f74-1f74 =,=
+N 1f75-1f75 3ae
+N 1f76-1f76 =,=
+N 1f77-1f77 3af
+N 1f78-1f78 =,=
+N 1f79-1f79 3cc
+N 1f7a-1f7a =,=
+N 1f7b-1f7b 3cd
+N 1f7c-1f7c =,=
+N 1f7d-1f7d 3ce
+N 1f7e-1fba =,=
+N 1fbb-1fbb 386
+N 1fbc-1fbd =,=
+N 1fbe-1fbe 3b9
+N 1fbf-1fc8 =,=
+N 1fc9-1fc9 388
+N 1fca-1fca =,=
+N 1fcb-1fcb 389
+N 1fcc-1fd2 =,=
+N 1fd3-1fd3 390
+N 1fd4-1fda =,=
+N 1fdb-1fdb 38a
+N 1fdc-1fe2 =,=
+N 1fe3-1fe3 3b0
+N 1fe4-1fea =,=
+N 1feb-1feb 38e
+N 1fec-1fed =,=
+N 1fee-1fee 385
+N 1fef-1fef 60
+N 1ff0-1ff8 =,=
+N 1ff9-1ff9 38c
+N 1ffa-1ffa =,=
+N 1ffb-1ffb 38f
+N 1ffc-1ffc =,=
+N 1ffd-1ffd b4
+N 1ffe-1fff =,=
+N 2000-2000 2002
+N 2001-2001 2003
+N 2002-20cf =,=
+N 20d0-20d1 r,r:4.50
+N 20d2-20d3 =,r:54.0
+N 20d4-20d7 r,r:4.50
+N 20d8-20da =,r:54.0
+N 20db-20dc r,r:4.50
+N 20dd-20e0 =,=
+N 20e1-20e1 r,r:4.50
+N 20e2-20e4 =,=
+N 20e5-20e6 =,r:54.0
+N 20e7-20e7 r,r:4.50
+N 20e8-20e8 r,r:9.45
+N 20e9-20e9 r,r:4.50
+N 20ea-20eb =,r:54.0
+N 20ec-20ef r,r:9.45
+N 20f0-20f0 r,r:4.50
+N 20f1-2125 =,=
+N 2126-2126 3a9
+N 2127-2129 =,=
+N 212a-212a 4b
+N 212b-212b c5
+N 212c-2328 =,=
+N 2329-2329 3008
+N 232a-232a 3009
+N 232b-2adb =,=
+N 2adc-2adc 2add.338
+N 2add-2cee =,=
+N 2cef-2cf1 r,r:4.50
+N 2cf2-2d7e =,=
+N 2d7f-2d7f r,r:50.4
+N 2d80-2ddf =,=
+N 2de0-2dff r,r:4.50
+N 2e00-3029 =,=
+N 302a-302a r,r:10.44
+N 302b-302b r,r:5.49
+N 302c-302c r,r:3.51
+N 302d-302d r,r:8.46
+N 302e-302f r,r:7.47
+N 3030-3098 =,=
+N 3099-309a r,r:51.3
+N 309b-a66e =,=
+N a66f-a66f r,r:4.50
+N a670-a673 =,=
+N a674-a67d r,r:4.50
+N a67e-a69d =,=
+N a69e-a69f r,r:4.50
+N a6a0-a6ef =,=
+N a6f0-a6f1 r,r:4.50
+N a6f2-a805 =,=
+N a806-a806 r,r:50.4
+N a807-a82b =,=
+N a82c-a82c r,r:50.4
+N a82d-a8c3 =,=
+N a8c4-a8c4 r,r:50.4
+N a8c5-a8df =,=
+N a8e0-a8f1 r,r:4.50
+N a8f2-a92a =,=
+N a92b-a92d r,r:9.45
+N a92e-a952 =,=
+N a953-a953 r,r:50.4
+N a954-a9b2 =,=
+N a9b3-a9b3 r,r:52.2
+N a9b4-a9bf =,=
+N a9c0-a9c0 r,r:50.4
+N a9c1-aaaf =,=
+N aab0-aab0 r,r:4.50
+N aab1-aab1 =,=
+N aab2-aab3 r,r:4.50
+N aab4-aab4 r,r:9.45
+N aab5-aab6 =,=
+N aab7-aab8 r,r:4.50
+N aab9-aabd =,=
+N aabe-aabf r,r:4.50
+N aac0-aac0 =,=
+N aac1-aac1 r,r:4.50
+N aac2-aaf5 =,=
+N aaf6-aaf6 r,r:50.4
+N aaf7-abec =,=
+N abed-abed r,r:50.4
+N abee-f8ff =,=
+N f900-f900 8c48
+N f901-f901 66f4
+N f902-f902 8eca
+N f903-f903 8cc8
+N f904-f904 6ed1
+N f905-f905 4e32
+N f906-f906 53e5
+N f907-f908 9f9c
+N f909-f909 5951
+N f90a-f90a 91d1
+N f90b-f90b 5587
+N f90c-f90c 5948
+N f90d-f90d 61f6
+N f90e-f90e 7669
+N f90f-f90f 7f85
+N f910-f910 863f
+N f911-f911 87ba
+N f912-f912 88f8
+N f913-f913 908f
+N f914-f914 6a02
+N f915-f915 6d1b
+N f916-f916 70d9
+N f917-f917 73de
+N f918-f918 843d
+N f919-f919 916a
+N f91a-f91a 99f1
+N f91b-f91b 4e82
+N f91c-f91c 5375
+N f91d-f91d 6b04
+N f91e-f91e 721b
+N f91f-f91f 862d
+N f920-f920 9e1e
+N f921-f921 5d50
+N f922-f922 6feb
+N f923-f923 85cd
+N f924-f924 8964
+N f925-f925 62c9
+N f926-f926 81d8
+N f927-f927 881f
+N f928-f928 5eca
+N f929-f929 6717
+N f92a-f92a 6d6a
+N f92b-f92b 72fc
+N f92c-f92c 90ce
+N f92d-f92d 4f86
+N f92e-f92e 51b7
+N f92f-f92f 52de
+N f930-f930 64c4
+N f931-f931 6ad3
+N f932-f932 7210
+N f933-f933 76e7
+N f934-f934 8001
+N f935-f935 8606
+N f936-f936 865c
+N f937-f937 8def
+N f938-f938 9732
+N f939-f939 9b6f
+N f93a-f93a 9dfa
+N f93b-f93b 788c
+N f93c-f93c 797f
+N f93d-f93d 7da0
+N f93e-f93e 83c9
+N f93f-f93f 9304
+N f940-f940 9e7f
+N f941-f941 8ad6
+N f942-f942 58df
+N f943-f943 5f04
+N f944-f944 7c60
+N f945-f945 807e
+N f946-f946 7262
+N f947-f947 78ca
+N f948-f948 8cc2
+N f949-f949 96f7
+N f94a-f94a 58d8
+N f94b-f94b 5c62
+N f94c-f94c 6a13
+N f94d-f94d 6dda
+N f94e-f94e 6f0f
+N f94f-f94f 7d2f
+N f950-f950 7e37
+N f951-f951 964b
+N f952-f952 52d2
+N f953-f953 808b
+N f954-f954 51dc
+N f955-f955 51cc
+N f956-f956 7a1c
+N f957-f957 7dbe
+N f958-f958 83f1
+N f959-f959 9675
+N f95a-f95a 8b80
+N f95b-f95b 62cf
+N f95c-f95c 6a02
+N f95d-f95d 8afe
+N f95e-f95e 4e39
+N f95f-f95f 5be7
+N f960-f960 6012
+N f961-f961 7387
+N f962-f962 7570
+N f963-f963 5317
+N f964-f964 78fb
+N f965-f965 4fbf
+N f966-f966 5fa9
+N f967-f967 4e0d
+N f968-f968 6ccc
+N f969-f969 6578
+N f96a-f96a 7d22
+N f96b-f96b 53c3
+N f96c-f96c 585e
+N f96d-f96d 7701
+N f96e-f96e 8449
+N f96f-f96f 8aaa
+N f970-f970 6bba
+N f971-f971 8fb0
+N f972-f972 6c88
+N f973-f973 62fe
+N f974-f974 82e5
+N f975-f975 63a0
+N f976-f976 7565
+N f977-f977 4eae
+N f978-f978 5169
+N f979-f979 51c9
+N f97a-f97a 6881
+N f97b-f97b 7ce7
+N f97c-f97c 826f
+N f97d-f97d 8ad2
+N f97e-f97e 91cf
+N f97f-f97f 52f5
+N f980-f980 5442
+N f981-f981 5973
+N f982-f982 5eec
+N f983-f983 65c5
+N f984-f984 6ffe
+N f985-f985 792a
+N f986-f986 95ad
+N f987-f987 9a6a
+N f988-f988 9e97
+N f989-f989 9ece
+N f98a-f98a 529b
+N f98b-f98b 66c6
+N f98c-f98c 6b77
+N f98d-f98d 8f62
+N f98e-f98e 5e74
+N f98f-f98f 6190
+N f990-f990 6200
+N f991-f991 649a
+N f992-f992 6f23
+N f993-f993 7149
+N f994-f994 7489
+N f995-f995 79ca
+N f996-f996 7df4
+N f997-f997 806f
+N f998-f998 8f26
+N f999-f999 84ee
+N f99a-f99a 9023
+N f99b-f99b 934a
+N f99c-f99c 5217
+N f99d-f99d 52a3
+N f99e-f99e 54bd
+N f99f-f99f 70c8
+N f9a0-f9a0 88c2
+N f9a1-f9a1 8aaa
+N f9a2-f9a2 5ec9
+N f9a3-f9a3 5ff5
+N f9a4-f9a4 637b
+N f9a5-f9a5 6bae
+N f9a6-f9a6 7c3e
+N f9a7-f9a7 7375
+N f9a8-f9a8 4ee4
+N f9a9-f9a9 56f9
+N f9aa-f9aa 5be7
+N f9ab-f9ab 5dba
+N f9ac-f9ac 601c
+N f9ad-f9ad 73b2
+N f9ae-f9ae 7469
+N f9af-f9af 7f9a
+N f9b0-f9b0 8046
+N f9b1-f9b1 9234
+N f9b2-f9b2 96f6
+N f9b3-f9b3 9748
+N f9b4-f9b4 9818
+N f9b5-f9b5 4f8b
+N f9b6-f9b6 79ae
+N f9b7-f9b7 91b4
+N f9b8-f9b8 96b8
+N f9b9-f9b9 60e1
+N f9ba-f9ba 4e86
+N f9bb-f9bb 50da
+N f9bc-f9bc 5bee
+N f9bd-f9bd 5c3f
+N f9be-f9be 6599
+N f9bf-f9bf 6a02
+N f9c0-f9c0 71ce
+N f9c1-f9c1 7642
+N f9c2-f9c2 84fc
+N f9c3-f9c3 907c
+N f9c4-f9c4 9f8d
+N f9c5-f9c5 6688
+N f9c6-f9c6 962e
+N f9c7-f9c7 5289
+N f9c8-f9c8 677b
+N f9c9-f9c9 67f3
+N f9ca-f9ca 6d41
+N f9cb-f9cb 6e9c
+N f9cc-f9cc 7409
+N f9cd-f9cd 7559
+N f9ce-f9ce 786b
+N f9cf-f9cf 7d10
+N f9d0-f9d0 985e
+N f9d1-f9d1 516d
+N f9d2-f9d2 622e
+N f9d3-f9d3 9678
+N f9d4-f9d4 502b
+N f9d5-f9d5 5d19
+N f9d6-f9d6 6dea
+N f9d7-f9d7 8f2a
+N f9d8-f9d8 5f8b
+N f9d9-f9d9 6144
+N f9da-f9da 6817
+N f9db-f9db 7387
+N f9dc-f9dc 9686
+N f9dd-f9dd 5229
+N f9de-f9de 540f
+N f9df-f9df 5c65
+N f9e0-f9e0 6613
+N f9e1-f9e1 674e
+N f9e2-f9e2 68a8
+N f9e3-f9e3 6ce5
+N f9e4-f9e4 7406
+N f9e5-f9e5 75e2
+N f9e6-f9e6 7f79
+N f9e7-f9e7 88cf
+N f9e8-f9e8 88e1
+N f9e9-f9e9 91cc
+N f9ea-f9ea 96e2
+N f9eb-f9eb 533f
+N f9ec-f9ec 6eba
+N f9ed-f9ed 541d
+N f9ee-f9ee 71d0
+N f9ef-f9ef 7498
+N f9f0-f9f0 85fa
+N f9f1-f9f1 96a3
+N f9f2-f9f2 9c57
+N f9f3-f9f3 9e9f
+N f9f4-f9f4 6797
+N f9f5-f9f5 6dcb
+N f9f6-f9f6 81e8
+N f9f7-f9f7 7acb
+N f9f8-f9f8 7b20
+N f9f9-f9f9 7c92
+N f9fa-f9fa 72c0
+N f9fb-f9fb 7099
+N f9fc-f9fc 8b58
+N f9fd-f9fd 4ec0
+N f9fe-f9fe 8336
+N f9ff-f9ff 523a
+N fa00-fa00 5207
+N fa01-fa01 5ea6
+N fa02-fa02 62d3
+N fa03-fa03 7cd6
+N fa04-fa04 5b85
+N fa05-fa05 6d1e
+N fa06-fa06 66b4
+N fa07-fa07 8f3b
+N fa08-fa08 884c
+N fa09-fa09 964d
+N fa0a-fa0a 898b
+N fa0b-fa0b 5ed3
+N fa0c-fa0c 5140
+N fa0d-fa0d 55c0
+N fa0e-fa0f =,=
+N fa10-fa10 585a
+N fa11-fa11 =,=
+N fa12-fa12 6674
+N fa13-fa14 =,=
+N fa15-fa15 51de
+N fa16-fa16 732a
+N fa17-fa17 76ca
+N fa18-fa18 793c
+N fa19-fa19 795e
+N fa1a-fa1a 7965
+N fa1b-fa1b 798f
+N fa1c-fa1c 9756
+N fa1d-fa1d 7cbe
+N fa1e-fa1e 7fbd
+N fa1f-fa1f =,=
+N fa20-fa20 8612
+N fa21-fa21 =,=
+N fa22-fa22 8af8
+N fa23-fa24 =,=
+N fa25-fa25 9038
+N fa26-fa26 90fd
+N fa27-fa29 =,=
+N fa2a-fa2a 98ef
+N fa2b-fa2b 98fc
+N fa2c-fa2c 9928
+N fa2d-fa2d 9db4
+N fa2e-fa2e 90de
+N fa2f-fa2f 96b7
+N fa30-fa30 4fae
+N fa31-fa31 50e7
+N fa32-fa32 514d
+N fa33-fa33 52c9
+N fa34-fa34 52e4
+N fa35-fa35 5351
+N fa36-fa36 559d
+N fa37-fa37 5606
+N fa38-fa38 5668
+N fa39-fa39 5840
+N fa3a-fa3a 58a8
+N fa3b-fa3b 5c64
+N fa3c-fa3c 5c6e
+N fa3d-fa3d 6094
+N fa3e-fa3e 6168
+N fa3f-fa3f 618e
+N fa40-fa40 61f2
+N fa41-fa41 654f
+N fa42-fa42 65e2
+N fa43-fa43 6691
+N fa44-fa44 6885
+N fa45-fa45 6d77
+N fa46-fa46 6e1a
+N fa47-fa47 6f22
+N fa48-fa48 716e
+N fa49-fa49 722b
+N fa4a-fa4a 7422
+N fa4b-fa4b 7891
+N fa4c-fa4c 793e
+N fa4d-fa4d 7949
+N fa4e-fa4e 7948
+N fa4f-fa4f 7950
+N fa50-fa50 7956
+N fa51-fa51 795d
+N fa52-fa52 798d
+N fa53-fa53 798e
+N fa54-fa54 7a40
+N fa55-fa55 7a81
+N fa56-fa56 7bc0
+N fa57-fa57 7df4
+N fa58-fa58 7e09
+N fa59-fa59 7e41
+N fa5a-fa5a 7f72
+N fa5b-fa5b 8005
+N fa5c-fa5c 81ed
+N fa5d-fa5e 8279
+N fa5f-fa5f 8457
+N fa60-fa60 8910
+N fa61-fa61 8996
+N fa62-fa62 8b01
+N fa63-fa63 8b39
+N fa64-fa64 8cd3
+N fa65-fa65 8d08
+N fa66-fa66 8fb6
+N fa67-fa67 9038
+N fa68-fa68 96e3
+N fa69-fa69 97ff
+N fa6a-fa6a 983b
+N fa6b-fa6b 6075
+N fa6c-fa6c 242ee
+N fa6d-fa6d 8218
+N fa6e-fa6f =,=
+N fa70-fa70 4e26
+N fa71-fa71 51b5
+N fa72-fa72 5168
+N fa73-fa73 4f80
+N fa74-fa74 5145
+N fa75-fa75 5180
+N fa76-fa76 52c7
+N fa77-fa77 52fa
+N fa78-fa78 559d
+N fa79-fa79 5555
+N fa7a-fa7a 5599
+N fa7b-fa7b 55e2
+N fa7c-fa7c 585a
+N fa7d-fa7d 58b3
+N fa7e-fa7e 5944
+N fa7f-fa7f 5954
+N fa80-fa80 5a62
+N fa81-fa81 5b28
+N fa82-fa82 5ed2
+N fa83-fa83 5ed9
+N fa84-fa84 5f69
+N fa85-fa85 5fad
+N fa86-fa86 60d8
+N fa87-fa87 614e
+N fa88-fa88 6108
+N fa89-fa89 618e
+N fa8a-fa8a 6160
+N fa8b-fa8b 61f2
+N fa8c-fa8c 6234
+N fa8d-fa8d 63c4
+N fa8e-fa8e 641c
+N fa8f-fa8f 6452
+N fa90-fa90 6556
+N fa91-fa91 6674
+N fa92-fa92 6717
+N fa93-fa93 671b
+N fa94-fa94 6756
+N fa95-fa95 6b79
+N fa96-fa96 6bba
+N fa97-fa97 6d41
+N fa98-fa98 6edb
+N fa99-fa99 6ecb
+N fa9a-fa9a 6f22
+N fa9b-fa9b 701e
+N fa9c-fa9c 716e
+N fa9d-fa9d 77a7
+N fa9e-fa9e 7235
+N fa9f-fa9f 72af
+N faa0-faa0 732a
+N faa1-faa1 7471
+N faa2-faa2 7506
+N faa3-faa3 753b
+N faa4-faa4 761d
+N faa5-faa5 761f
+N faa6-faa6 76ca
+N faa7-faa7 76db
+N faa8-faa8 76f4
+N faa9-faa9 774a
+N faaa-faaa 7740
+N faab-faab 78cc
+N faac-faac 7ab1
+N faad-faad 7bc0
+N faae-faae 7c7b
+N faaf-faaf 7d5b
+N fab0-fab0 7df4
+N fab1-fab1 7f3e
+N fab2-fab2 8005
+N fab3-fab3 8352
+N fab4-fab4 83ef
+N fab5-fab5 8779
+N fab6-fab6 8941
+N fab7-fab7 8986
+N fab8-fab8 8996
+N fab9-fab9 8abf
+N faba-faba 8af8
+N fabb-fabb 8acb
+N fabc-fabc 8b01
+N fabd-fabd 8afe
+N fabe-fabe 8aed
+N fabf-fabf 8b39
+N fac0-fac0 8b8a
+N fac1-fac1 8d08
+N fac2-fac2 8f38
+N fac3-fac3 9072
+N fac4-fac4 9199
+N fac5-fac5 9276
+N fac6-fac6 967c
+N fac7-fac7 96e3
+N fac8-fac8 9756
+N fac9-fac9 97db
+N faca-faca 97ff
+N facb-facb 980b
+N facc-facc 983b
+N facd-facd 9b12
+N face-face 9f9c
+N facf-facf 2284a
+N fad0-fad0 22844
+N fad1-fad1 233d5
+N fad2-fad2 3b9d
+N fad3-fad3 4018
+N fad4-fad4 4039
+N fad5-fad5 25249
+N fad6-fad6 25cd0
+N fad7-fad7 27ed3
+N fad8-fad8 9f43
+N fad9-fad9 9f8e
+N fada-fb1c =,=
+N fb1d-fb1d 5d9.5b4
+N fb1e-fb1e r,r:33.21
+N fb1f-fb1f 5f2.5b7
+N fb20-fb29 =,=
+N fb2a-fb2a 5e9.5c1
+N fb2b-fb2b 5e9.5c2
+N fb2c-fb2c 5e9.5bc.5c1
+N fb2d-fb2d 5e9.5bc.5c2
+N fb2e-fb2e 5d0.5b7
+N fb2f-fb2f 5d0.5b8
+N fb30-fb30 5d0.5bc
+N fb31-fb31 5d1.5bc
+N fb32-fb32 5d2.5bc
+N fb33-fb33 5d3.5bc
+N fb34-fb34 5d4.5bc
+N fb35-fb35 5d5.5bc
+N fb36-fb36 5d6.5bc
+N fb37-fb37 =,=
+N fb38-fb38 5d8.5bc
+N fb39-fb39 5d9.5bc
+N fb3a-fb3a 5da.5bc
+N fb3b-fb3b 5db.5bc
+N fb3c-fb3c 5dc.5bc
+N fb3d-fb3d =,=
+N fb3e-fb3e 5de.5bc
+N fb3f-fb3f =,=
+N fb40-fb40 5e0.5bc
+N fb41-fb41 5e1.5bc
+N fb42-fb42 =,=
+N fb43-fb43 5e3.5bc
+N fb44-fb44 5e4.5bc
+N fb45-fb45 =,=
+N fb46-fb46 5e6.5bc
+N fb47-fb47 5e7.5bc
+N fb48-fb48 5e8.5bc
+N fb49-fb49 5e9.5bc
+N fb4a-fb4a 5ea.5bc
+N fb4b-fb4b 5d5.5b9
+N fb4c-fb4c 5d1.5bf
+N fb4d-fb4d 5db.5bf
+N fb4e-fb4e 5e4.5bf
+N fb4f-fe1f =,=
+N fe20-fe26 r,r:4.50
+N fe27-fe2d r,r:9.45
+N fe2e-fe2f r,r:4.50
+N fe30-101fc =,=
+N 101fd-101fd r,r:9.45
+N 101fe-102df =,=
+N 102e0-102e0 r,r:9.45
+N 102e1-10375 =,=
+N 10376-1037a r,r:4.50
+N 1037b-10a0c =,=
+N 10a0d-10a0d r,r:9.45
+N 10a0e-10a0e =,=
+N 10a0f-10a0f r,r:4.50
+N 10a10-10a37 =,=
+N 10a38-10a38 r,r:4.50
+N 10a39-10a39 =,r:54.0
+N 10a3a-10a3a r,r:9.45
+N 10a3b-10a3e =,=
+N 10a3f-10a3f r,r:50.4
+N 10a40-10ae4 =,=
+N 10ae5-10ae5 r,r:4.50
+N 10ae6-10ae6 r,r:9.45
+N 10ae7-10d23 =,=
+N 10d24-10d27 r,r:4.50
+N 10d28-10d68 =,=
+N 10d69-10d6d r,r:4.50
+N 10d6e-10eaa =,=
+N 10eab-10eac r,r:4.50
+N 10ead-10ef9 =,=
+N 10efa-10efb r,r:9.45
+N 10efc-10efc =,=
+N 10efd-10eff r,r:9.45
+N 10f00-10f45 =,=
+N 10f46-10f47 r,r:9.45
+N 10f48-10f4a r,r:4.50
+N 10f4b-10f4b r,r:9.45
+N 10f4c-10f4c r,r:4.50
+N 10f4d-10f50 r,r:9.45
+N 10f51-10f81 =,=
+N 10f82-10f82 r,r:4.50
+N 10f83-10f83 r,r:9.45
+N 10f84-10f84 r,r:4.50
+N 10f85-10f85 r,r:9.45
+N 10f86-11045 =,=
+N 11046-11046 r,r:50.4
+N 11047-1106f =,=
+N 11070-11070 r,r:50.4
+N 11071-1107e =,=
+N 1107f-1107f r,r:50.4
+N 11080-110b8 =,=
+N 110b9-110b9 r,r:50.4
+N 110ba-110ba r,r:52.2
+N 110bb-110ff =,=
+N 11100-11102 r,r:4.50
+N 11103-11132 =,=
+N 11133-11134 r,r:50.4
+N 11135-11172 =,=
+N 11173-11173 r,r:52.2
+N 11174-111bf =,=
+N 111c0-111c0 r,r:50.4
+N 111c1-111c9 =,=
+N 111ca-111ca r,r:52.2
+N 111cb-11234 =,=
+N 11235-11235 r,r:50.4
+N 11236-11236 r,r:52.2
+N 11237-112e8 =,=
+N 112e9-112e9 r,r:52.2
+N 112ea-112ea r,r:50.4
+N 112eb-1133a =,=
+N 1133b-1133c r,r:52.2
+N 1133d-1134c =,=
+N 1134d-1134d r,r:50.4
+N 1134e-11365 =,=
+N 11366-1136c r,r:4.50
+N 1136d-1136f =,=
+N 11370-11374 r,r:4.50
+N 11375-113cd =,=
+N 113ce-113d0 r,r:50.4
+N 113d1-11441 =,=
+N 11442-11442 r,r:50.4
+N 11443-11445 =,=
+N 11446-11446 r,r:52.2
+N 11447-1145d =,=
+N 1145e-1145e r,r:4.50
+N 1145f-114c1 =,=
+N 114c2-114c2 r,r:50.4
+N 114c3-114c3 r,r:52.2
+N 114c4-115be =,=
+N 115bf-115bf r,r:50.4
+N 115c0-115c0 r,r:52.2
+N 115c1-1163e =,=
+N 1163f-1163f r,r:50.4
+N 11640-116b5 =,=
+N 116b6-116b6 r,r:50.4
+N 116b7-116b7 r,r:52.2
+N 116b8-1172a =,=
+N 1172b-1172b r,r:50.4
+N 1172c-11838 =,=
+N 11839-11839 r,r:50.4
+N 1183a-1183a r,r:52.2
+N 1183b-1193c =,=
+N 1193d-1193e r,r:50.4
+N 1193f-11942 =,=
+N 11943-11943 r,r:52.2
+N 11944-119df =,=
+N 119e0-119e0 r,r:50.4
+N 119e1-11a33 =,=
+N 11a34-11a34 r,r:50.4
+N 11a35-11a46 =,=
+N 11a47-11a47 r,r:50.4
+N 11a48-11a98 =,=
+N 11a99-11a99 r,r:50.4
+N 11a9a-11c3e =,=
+N 11c3f-11c3f r,r:50.4
+N 11c40-11d41 =,=
+N 11d42-11d42 r,r:52.2
+N 11d43-11d43 =,=
+N 11d44-11d45 r,r:50.4
+N 11d46-11d96 =,=
+N 11d97-11d97 r,r:50.4
+N 11d98-11f40 =,=
+N 11f41-11f42 r,r:50.4
+N 11f43-1612e =,=
+N 1612f-1612f r,r:50.4
+N 16130-16aef =,=
+N 16af0-16af4 =,r:54.0
+N 16af5-16b2f =,=
+N 16b30-16b36 r,r:4.50
+N 16b37-16fef =,=
+N 16ff0-16ff1 r,r:53.1
+N 16ff2-1bc9d =,=
+N 1bc9e-1bc9e =,r:54.0
+N 1bc9f-1d15d =,=
+N 1d15e-1d15e 1d157.1d165
+N 1d15f-1d15f 1d158.1d165
+N 1d160-1d160 1d158.1d165.1d16e
+N 1d161-1d161 1d158.1d165.1d16f
+N 1d162-1d162 1d158.1d165.1d170
+N 1d163-1d163 1d158.1d165.1d171
+N 1d164-1d164 1d158.1d165.1d172
+N 1d165-1d166 r,r:11.43
+N 1d167-1d169 =,r:54.0
+N 1d16a-1d16c =,=
+N 1d16d-1d16d r,r:6.48
+N 1d16e-1d172 r,r:11.43
+N 1d173-1d17a =,=
+N 1d17b-1d182 r,r:9.45
+N 1d183-1d184 =,=
+N 1d185-1d189 r,r:4.50
+N 1d18a-1d18b r,r:9.45
+N 1d18c-1d1a9 =,=
+N 1d1aa-1d1ad r,r:4.50
+N 1d1ae-1d1ba =,=
+N 1d1bb-1d1bb 1d1b9.1d165
+N 1d1bc-1d1bc 1d1ba.1d165
+N 1d1bd-1d1bd 1d1b9.1d165.1d16e
+N 1d1be-1d1be 1d1ba.1d165.1d16e
+N 1d1bf-1d1bf 1d1b9.1d165.1d16f
+N 1d1c0-1d1c0 1d1ba.1d165.1d16f
+N 1d1c1-1d241 =,=
+N 1d242-1d244 r,r:4.50
+N 1d245-1dfff =,=
+N 1e000-1e006 r,r:4.50
+N 1e007-1e007 =,=
+N 1e008-1e018 r,r:4.50
+N 1e019-1e01a =,=
+N 1e01b-1e021 r,r:4.50
+N 1e022-1e022 =,=
+N 1e023-1e024 r,r:4.50
+N 1e025-1e025 =,=
+N 1e026-1e02a r,r:4.50
+N 1e02b-1e08e =,=
+N 1e08f-1e08f r,r:4.50
+N 1e090-1e12f =,=
+N 1e130-1e136 r,r:4.50
+N 1e137-1e2ad =,=
+N 1e2ae-1e2ae r,r:4.50
+N 1e2af-1e2eb =,=
+N 1e2ec-1e2ef r,r:4.50
+N 1e2f0-1e4eb =,=
+N 1e4ec-1e4ed r,r:3.51
+N 1e4ee-1e4ee r,r:9.45
+N 1e4ef-1e4ef r,r:4.50
+N 1e4f0-1e5ed =,=
+N 1e5ee-1e5ee r,r:4.50
+N 1e5ef-1e5ef r,r:9.45
+N 1e5f0-1e6e2 =,=
+N 1e6e3-1e6e3 r,r:4.50
+N 1e6e4-1e6e5 =,=
+N 1e6e6-1e6e6 r,r:4.50
+N 1e6e7-1e6ed =,=
+N 1e6ee-1e6ef r,r:4.50
+N 1e6f0-1e6f4 =,=
+N 1e6f5-1e6f5 r,r:4.50
+N 1e6f6-1e8cf =,=
+N 1e8d0-1e8d6 r,r:9.45
+N 1e8d7-1e943 =,=
+N 1e944-1e949 r,r:4.50
+N 1e94a-1e94a r,r:52.2
+N 1e94b-2f7ff =,=
+N 2f800-2f800 4e3d
+N 2f801-2f801 4e38
+N 2f802-2f802 4e41
+N 2f803-2f803 20122
+N 2f804-2f804 4f60
+N 2f805-2f805 4fae
+N 2f806-2f806 4fbb
+N 2f807-2f807 5002
+N 2f808-2f808 507a
+N 2f809-2f809 5099
+N 2f80a-2f80a 50e7
+N 2f80b-2f80b 50cf
+N 2f80c-2f80c 349e
+N 2f80d-2f80d 2063a
+N 2f80e-2f80e 514d
+N 2f80f-2f80f 5154
+N 2f810-2f810 5164
+N 2f811-2f811 5177
+N 2f812-2f812 2051c
+N 2f813-2f813 34b9
+N 2f814-2f814 5167
+N 2f815-2f815 518d
+N 2f816-2f816 2054b
+N 2f817-2f817 5197
+N 2f818-2f818 51a4
+N 2f819-2f819 4ecc
+N 2f81a-2f81a 51ac
+N 2f81b-2f81b 51b5
+N 2f81c-2f81c 291df
+N 2f81d-2f81d 51f5
+N 2f81e-2f81e 5203
+N 2f81f-2f81f 34df
+N 2f820-2f820 523b
+N 2f821-2f821 5246
+N 2f822-2f822 5272
+N 2f823-2f823 5277
+N 2f824-2f824 3515
+N 2f825-2f825 52c7
+N 2f826-2f826 52c9
+N 2f827-2f827 52e4
+N 2f828-2f828 52fa
+N 2f829-2f829 5305
+N 2f82a-2f82a 5306
+N 2f82b-2f82b 5317
+N 2f82c-2f82c 5349
+N 2f82d-2f82d 5351
+N 2f82e-2f82e 535a
+N 2f82f-2f82f 5373
+N 2f830-2f830 537d
+N 2f831-2f833 537f
+N 2f834-2f834 20a2c
+N 2f835-2f835 7070
+N 2f836-2f836 53ca
+N 2f837-2f837 53df
+N 2f838-2f838 20b63
+N 2f839-2f839 53eb
+N 2f83a-2f83a 53f1
+N 2f83b-2f83b 5406
+N 2f83c-2f83c 549e
+N 2f83d-2f83d 5438
+N 2f83e-2f83e 5448
+N 2f83f-2f83f 5468
+N 2f840-2f840 54a2
+N 2f841-2f841 54f6
+N 2f842-2f842 5510
+N 2f843-2f843 5553
+N 2f844-2f844 5563
+N 2f845-2f846 5584
+N 2f847-2f847 5599
+N 2f848-2f848 55ab
+N 2f849-2f849 55b3
+N 2f84a-2f84a 55c2
+N 2f84b-2f84b 5716
+N 2f84c-2f84c 5606
+N 2f84d-2f84d 5717
+N 2f84e-2f84e 5651
+N 2f84f-2f84f 5674
+N 2f850-2f850 5207
+N 2f851-2f851 58ee
+N 2f852-2f852 57ce
+N 2f853-2f853 57f4
+N 2f854-2f854 580d
+N 2f855-2f855 578b
+N 2f856-2f856 5832
+N 2f857-2f857 5831
+N 2f858-2f858 58ac
+N 2f859-2f859 214e4
+N 2f85a-2f85a 58f2
+N 2f85b-2f85b 58f7
+N 2f85c-2f85c 5906
+N 2f85d-2f85d 591a
+N 2f85e-2f85e 5922
+N 2f85f-2f85f 5962
+N 2f860-2f860 216a8
+N 2f861-2f861 216ea
+N 2f862-2f862 59ec
+N 2f863-2f863 5a1b
+N 2f864-2f864 5a27
+N 2f865-2f865 59d8
+N 2f866-2f866 5a66
+N 2f867-2f867 36ee
+N 2f868-2f868 36fc
+N 2f869-2f869 5b08
+N 2f86a-2f86b 5b3e
+N 2f86c-2f86c 219c8
+N 2f86d-2f86d 5bc3
+N 2f86e-2f86e 5bd8
+N 2f86f-2f86f 5be7
+N 2f870-2f870 5bf3
+N 2f871-2f871 21b18
+N 2f872-2f872 5bff
+N 2f873-2f873 5c06
+N 2f874-2f874 5f53
+N 2f875-2f875 5c22
+N 2f876-2f876 3781
+N 2f877-2f877 5c60
+N 2f878-2f878 5c6e
+N 2f879-2f879 5cc0
+N 2f87a-2f87a 5c8d
+N 2f87b-2f87b 21de4
+N 2f87c-2f87c 5d43
+N 2f87d-2f87d 21de6
+N 2f87e-2f87e 5d6e
+N 2f87f-2f87f 5d6b
+N 2f880-2f880 5d7c
+N 2f881-2f881 5de1
+N 2f882-2f882 5de2
+N 2f883-2f883 382f
+N 2f884-2f884 5dfd
+N 2f885-2f885 5e28
+N 2f886-2f886 5e3d
+N 2f887-2f887 5e69
+N 2f888-2f888 3862
+N 2f889-2f889 22183
+N 2f88a-2f88a 387c
+N 2f88b-2f88b 5eb0
+N 2f88c-2f88c 5eb3
+N 2f88d-2f88d 5eb6
+N 2f88e-2f88e 5eca
+N 2f88f-2f88f 2a392
+N 2f890-2f890 5efe
+N 2f891-2f892 22331
+N 2f893-2f893 8201
+N 2f894-2f895 5f22
+N 2f896-2f896 38c7
+N 2f897-2f897 232b8
+N 2f898-2f898 261da
+N 2f899-2f899 5f62
+N 2f89a-2f89a 5f6b
+N 2f89b-2f89b 38e3
+N 2f89c-2f89c 5f9a
+N 2f89d-2f89d 5fcd
+N 2f89e-2f89e 5fd7
+N 2f89f-2f89f 5ff9
+N 2f8a0-2f8a0 6081
+N 2f8a1-2f8a1 393a
+N 2f8a2-2f8a2 391c
+N 2f8a3-2f8a3 6094
+N 2f8a4-2f8a4 226d4
+N 2f8a5-2f8a5 60c7
+N 2f8a6-2f8a6 6148
+N 2f8a7-2f8a7 614c
+N 2f8a8-2f8a8 614e
+N 2f8a9-2f8a9 614c
+N 2f8aa-2f8aa 617a
+N 2f8ab-2f8ab 618e
+N 2f8ac-2f8ac 61b2
+N 2f8ad-2f8ad 61a4
+N 2f8ae-2f8ae 61af
+N 2f8af-2f8af 61de
+N 2f8b0-2f8b0 61f2
+N 2f8b1-2f8b1 61f6
+N 2f8b2-2f8b2 6210
+N 2f8b3-2f8b3 621b
+N 2f8b4-2f8b4 625d
+N 2f8b5-2f8b5 62b1
+N 2f8b6-2f8b6 62d4
+N 2f8b7-2f8b7 6350
+N 2f8b8-2f8b8 22b0c
+N 2f8b9-2f8b9 633d
+N 2f8ba-2f8ba 62fc
+N 2f8bb-2f8bb 6368
+N 2f8bc-2f8bc 6383
+N 2f8bd-2f8bd 63e4
+N 2f8be-2f8be 22bf1
+N 2f8bf-2f8bf 6422
+N 2f8c0-2f8c0 63c5
+N 2f8c1-2f8c1 63a9
+N 2f8c2-2f8c2 3a2e
+N 2f8c3-2f8c3 6469
+N 2f8c4-2f8c4 647e
+N 2f8c5-2f8c5 649d
+N 2f8c6-2f8c6 6477
+N 2f8c7-2f8c7 3a6c
+N 2f8c8-2f8c8 654f
+N 2f8c9-2f8c9 656c
+N 2f8ca-2f8ca 2300a
+N 2f8cb-2f8cb 65e3
+N 2f8cc-2f8cc 66f8
+N 2f8cd-2f8cd 6649
+N 2f8ce-2f8ce 3b19
+N 2f8cf-2f8cf 6691
+N 2f8d0-2f8d0 3b08
+N 2f8d1-2f8d1 3ae4
+N 2f8d2-2f8d2 5192
+N 2f8d3-2f8d3 5195
+N 2f8d4-2f8d4 6700
+N 2f8d5-2f8d5 669c
+N 2f8d6-2f8d6 80ad
+N 2f8d7-2f8d7 43d9
+N 2f8d8-2f8d8 6717
+N 2f8d9-2f8d9 671b
+N 2f8da-2f8da 6721
+N 2f8db-2f8db 675e
+N 2f8dc-2f8dc 6753
+N 2f8dd-2f8dd 233c3
+N 2f8de-2f8de 3b49
+N 2f8df-2f8df 67fa
+N 2f8e0-2f8e0 6785
+N 2f8e1-2f8e1 6852
+N 2f8e2-2f8e2 6885
+N 2f8e3-2f8e3 2346d
+N 2f8e4-2f8e4 688e
+N 2f8e5-2f8e5 681f
+N 2f8e6-2f8e6 6914
+N 2f8e7-2f8e7 3b9d
+N 2f8e8-2f8e8 6942
+N 2f8e9-2f8e9 69a3
+N 2f8ea-2f8ea 69ea
+N 2f8eb-2f8eb 6aa8
+N 2f8ec-2f8ec 236a3
+N 2f8ed-2f8ed 6adb
+N 2f8ee-2f8ee 3c18
+N 2f8ef-2f8ef 6b21
+N 2f8f0-2f8f0 238a7
+N 2f8f1-2f8f1 6b54
+N 2f8f2-2f8f2 3c4e
+N 2f8f3-2f8f3 6b72
+N 2f8f4-2f8f4 6b9f
+N 2f8f5-2f8f5 6bba
+N 2f8f6-2f8f6 6bbb
+N 2f8f7-2f8f7 23a8d
+N 2f8f8-2f8f8 21d0b
+N 2f8f9-2f8f9 23afa
+N 2f8fa-2f8fa 6c4e
+N 2f8fb-2f8fb 23cbc
+N 2f8fc-2f8fc 6cbf
+N 2f8fd-2f8fd 6ccd
+N 2f8fe-2f8fe 6c67
+N 2f8ff-2f8ff 6d16
+N 2f900-2f900 6d3e
+N 2f901-2f901 6d77
+N 2f902-2f902 6d41
+N 2f903-2f903 6d69
+N 2f904-2f904 6d78
+N 2f905-2f905 6d85
+N 2f906-2f906 23d1e
+N 2f907-2f907 6d34
+N 2f908-2f908 6e2f
+N 2f909-2f909 6e6e
+N 2f90a-2f90a 3d33
+N 2f90b-2f90b 6ecb
+N 2f90c-2f90c 6ec7
+N 2f90d-2f90d 23ed1
+N 2f90e-2f90e 6df9
+N 2f90f-2f90f 6f6e
+N 2f910-2f910 23f5e
+N 2f911-2f911 23f8e
+N 2f912-2f912 6fc6
+N 2f913-2f913 7039
+N 2f914-2f914 701e
+N 2f915-2f915 701b
+N 2f916-2f916 3d96
+N 2f917-2f917 704a
+N 2f918-2f918 707d
+N 2f919-2f919 7077
+N 2f91a-2f91a 70ad
+N 2f91b-2f91b 20525
+N 2f91c-2f91c 7145
+N 2f91d-2f91d 24263
+N 2f91e-2f91e 719c
+N 2f91f-2f91f 243ab
+N 2f920-2f920 7228
+N 2f921-2f921 7235
+N 2f922-2f922 7250
+N 2f923-2f923 24608
+N 2f924-2f924 7280
+N 2f925-2f925 7295
+N 2f926-2f926 24735
+N 2f927-2f927 24814
+N 2f928-2f928 737a
+N 2f929-2f929 738b
+N 2f92a-2f92a 3eac
+N 2f92b-2f92b 73a5
+N 2f92c-2f92d 3eb8
+N 2f92e-2f92e 7447
+N 2f92f-2f92f 745c
+N 2f930-2f930 7471
+N 2f931-2f931 7485
+N 2f932-2f932 74ca
+N 2f933-2f933 3f1b
+N 2f934-2f934 7524
+N 2f935-2f935 24c36
+N 2f936-2f936 753e
+N 2f937-2f937 24c92
+N 2f938-2f938 7570
+N 2f939-2f939 2219f
+N 2f93a-2f93a 7610
+N 2f93b-2f93b 24fa1
+N 2f93c-2f93c 24fb8
+N 2f93d-2f93d 25044
+N 2f93e-2f93e 3ffc
+N 2f93f-2f93f 4008
+N 2f940-2f940 76f4
+N 2f941-2f941 250f3
+N 2f942-2f942 250f2
+N 2f943-2f943 25119
+N 2f944-2f944 25133
+N 2f945-2f945 771e
+N 2f946-2f947 771f
+N 2f948-2f948 774a
+N 2f949-2f949 4039
+N 2f94a-2f94a 778b
+N 2f94b-2f94b 4046
+N 2f94c-2f94c 4096
+N 2f94d-2f94d 2541d
+N 2f94e-2f94e 784e
+N 2f94f-2f94f 788c
+N 2f950-2f950 78cc
+N 2f951-2f951 40e3
+N 2f952-2f952 25626
+N 2f953-2f953 7956
+N 2f954-2f954 2569a
+N 2f955-2f955 256c5
+N 2f956-2f956 798f
+N 2f957-2f957 79eb
+N 2f958-2f958 412f
+N 2f959-2f959 7a40
+N 2f95a-2f95a 7a4a
+N 2f95b-2f95b 7a4f
+N 2f95c-2f95c 2597c
+N 2f95d-2f95e 25aa7
+N 2f95f-2f95f 7aee
+N 2f960-2f960 4202
+N 2f961-2f961 25bab
+N 2f962-2f962 7bc6
+N 2f963-2f963 7bc9
+N 2f964-2f964 4227
+N 2f965-2f965 25c80
+N 2f966-2f966 7cd2
+N 2f967-2f967 42a0
+N 2f968-2f968 7ce8
+N 2f969-2f969 7ce3
+N 2f96a-2f96a 7d00
+N 2f96b-2f96b 25f86
+N 2f96c-2f96c 7d63
+N 2f96d-2f96d 4301
+N 2f96e-2f96e 7dc7
+N 2f96f-2f96f 7e02
+N 2f970-2f970 7e45
+N 2f971-2f971 4334
+N 2f972-2f972 26228
+N 2f973-2f973 26247
+N 2f974-2f974 4359
+N 2f975-2f975 262d9
+N 2f976-2f976 7f7a
+N 2f977-2f977 2633e
+N 2f978-2f978 7f95
+N 2f979-2f979 7ffa
+N 2f97a-2f97a 8005
+N 2f97b-2f97b 264da
+N 2f97c-2f97c 26523
+N 2f97d-2f97d 8060
+N 2f97e-2f97e 265a8
+N 2f97f-2f97f 8070
+N 2f980-2f980 2335f
+N 2f981-2f981 43d5
+N 2f982-2f982 80b2
+N 2f983-2f983 8103
+N 2f984-2f984 440b
+N 2f985-2f985 813e
+N 2f986-2f986 5ab5
+N 2f987-2f987 267a7
+N 2f988-2f988 267b5
+N 2f989-2f989 23393
+N 2f98a-2f98a 2339c
+N 2f98b-2f98b 8201
+N 2f98c-2f98c 8204
+N 2f98d-2f98d 8f9e
+N 2f98e-2f98e 446b
+N 2f98f-2f98f 8291
+N 2f990-2f990 828b
+N 2f991-2f991 829d
+N 2f992-2f992 52b3
+N 2f993-2f993 82b1
+N 2f994-2f994 82b3
+N 2f995-2f995 82bd
+N 2f996-2f996 82e6
+N 2f997-2f997 26b3c
+N 2f998-2f998 82e5
+N 2f999-2f999 831d
+N 2f99a-2f99a 8363
+N 2f99b-2f99b 83ad
+N 2f99c-2f99c 8323
+N 2f99d-2f99d 83bd
+N 2f99e-2f99e 83e7
+N 2f99f-2f99f 8457
+N 2f9a0-2f9a0 8353
+N 2f9a1-2f9a1 83ca
+N 2f9a2-2f9a2 83cc
+N 2f9a3-2f9a3 83dc
+N 2f9a4-2f9a4 26c36
+N 2f9a5-2f9a5 26d6b
+N 2f9a6-2f9a6 26cd5
+N 2f9a7-2f9a7 452b
+N 2f9a8-2f9a8 84f1
+N 2f9a9-2f9a9 84f3
+N 2f9aa-2f9aa 8516
+N 2f9ab-2f9ab 273ca
+N 2f9ac-2f9ac 8564
+N 2f9ad-2f9ad 26f2c
+N 2f9ae-2f9ae 455d
+N 2f9af-2f9af 4561
+N 2f9b0-2f9b0 26fb1
+N 2f9b1-2f9b1 270d2
+N 2f9b2-2f9b2 456b
+N 2f9b3-2f9b3 8650
+N 2f9b4-2f9b4 865c
+N 2f9b5-2f9b5 8667
+N 2f9b6-2f9b6 8669
+N 2f9b7-2f9b7 86a9
+N 2f9b8-2f9b8 8688
+N 2f9b9-2f9b9 870e
+N 2f9ba-2f9ba 86e2
+N 2f9bb-2f9bb 8779
+N 2f9bc-2f9bc 8728
+N 2f9bd-2f9bd 876b
+N 2f9be-2f9be 8786
+N 2f9bf-2f9bf 45d7
+N 2f9c0-2f9c0 87e1
+N 2f9c1-2f9c1 8801
+N 2f9c2-2f9c2 45f9
+N 2f9c3-2f9c3 8860
+N 2f9c4-2f9c4 8863
+N 2f9c5-2f9c5 27667
+N 2f9c6-2f9c6 88d7
+N 2f9c7-2f9c7 88de
+N 2f9c8-2f9c8 4635
+N 2f9c9-2f9c9 88fa
+N 2f9ca-2f9ca 34bb
+N 2f9cb-2f9cb 278ae
+N 2f9cc-2f9cc 27966
+N 2f9cd-2f9cd 46be
+N 2f9ce-2f9ce 46c7
+N 2f9cf-2f9cf 8aa0
+N 2f9d0-2f9d0 8aed
+N 2f9d1-2f9d1 8b8a
+N 2f9d2-2f9d2 8c55
+N 2f9d3-2f9d3 27ca8
+N 2f9d4-2f9d4 8cab
+N 2f9d5-2f9d5 8cc1
+N 2f9d6-2f9d6 8d1b
+N 2f9d7-2f9d7 8d77
+N 2f9d8-2f9d8 27f2f
+N 2f9d9-2f9d9 20804
+N 2f9da-2f9da 8dcb
+N 2f9db-2f9db 8dbc
+N 2f9dc-2f9dc 8df0
+N 2f9dd-2f9dd 208de
+N 2f9de-2f9de 8ed4
+N 2f9df-2f9df 8f38
+N 2f9e0-2f9e0 285d2
+N 2f9e1-2f9e1 285ed
+N 2f9e2-2f9e2 9094
+N 2f9e3-2f9e3 90f1
+N 2f9e4-2f9e4 9111
+N 2f9e5-2f9e5 2872e
+N 2f9e6-2f9e6 911b
+N 2f9e7-2f9e7 9238
+N 2f9e8-2f9e8 92d7
+N 2f9e9-2f9e9 92d8
+N 2f9ea-2f9ea 927c
+N 2f9eb-2f9eb 93f9
+N 2f9ec-2f9ec 9415
+N 2f9ed-2f9ed 28bfa
+N 2f9ee-2f9ee 958b
+N 2f9ef-2f9ef 4995
+N 2f9f0-2f9f0 95b7
+N 2f9f1-2f9f1 28d77
+N 2f9f2-2f9f2 49e6
+N 2f9f3-2f9f3 96c3
+N 2f9f4-2f9f4 5db2
+N 2f9f5-2f9f5 9723
+N 2f9f6-2f9f6 29145
+N 2f9f7-2f9f7 2921a
+N 2f9f8-2f9f8 4a6e
+N 2f9f9-2f9f9 4a76
+N 2f9fa-2f9fa 97e0
+N 2f9fb-2f9fb 2940a
+N 2f9fc-2f9fc 4ab2
+N 2f9fd-2f9fd 29496
+N 2f9fe-2f9ff 980b
+N 2fa00-2fa00 9829
+N 2fa01-2fa01 295b6
+N 2fa02-2fa02 98e2
+N 2fa03-2fa03 4b33
+N 2fa04-2fa04 9929
+N 2fa05-2fa05 99a7
+N 2fa06-2fa06 99c2
+N 2fa07-2fa07 99fe
+N 2fa08-2fa08 4bce
+N 2fa09-2fa09 29b30
+N 2fa0a-2fa0a 9b12
+N 2fa0b-2fa0b 9c40
+N 2fa0c-2fa0c 9cfd
+N 2fa0d-2fa0d 4cce
+N 2fa0e-2fa0e 4ced
+N 2fa0f-2fa0f 9d67
+N 2fa10-2fa10 2a0ce
+N 2fa11-2fa11 4cf8
+N 2fa12-2fa12 2a105
+N 2fa13-2fa13 2a20e
+N 2fa14-2fa14 2a291
+N 2fa15-2fa15 9ebb
+N 2fa16-2fa16 4d56
+N 2fa17-2fa17 9ef9
+N 2fa18-2fa18 9efe
+N 2fa19-2fa19 9f05
+N 2fa1a-2fa1a 9f0f
+N 2fa1b-2fa1b 9f16
+N 2fa1c-2fa1c 9f3b
+N 2fa1d-2fa1d 2a600
+N 2fa1e-10ffff =,=
+W 0-8 =
+W 9-d w
+W e-1f =
+W 20-20 w
+W 21-9f =
+W a0-a0 w
+W a1-167f =
+W 1680-1680 w
+W 1681-1fff =
+W 2000-200a w
+W 200b-2027 =
+W 2028-2029 w
+W 202a-202e =
+W 202f-202f w
+W 2030-205e =
+W 205f-205f w
+W 2060-2fff =
+W 3000-3000 w
+W 3001-fefe =
+W feff-feff w
+W ff00-10ffff =
+S 0-8 =
+S 9-d s
+S e-1f =
+S 20-20 s
+S 21-9f =
+S a0-a0 s
+S a1-167f =
+S 1680-1680 s
+S 1681-1fff =
+S 2000-200a s
+S 200b-2027 =
+S 2028-2029 s
+S 202a-202e =
+S 202f-202f s
+S 2030-205e =
+S 205f-205f s
+S 2060-2fff =
+S 3000-3000 s
+S 3001-fefe =
+S feff-feff s
+S ff00-10ffff =
+D c0 41.300 c0
+D c1 41.301 c1
+D c2 41.302 c2
+D c3 41.303 c3
+D c4 41.308 c4
+D c5 41.30a c5
+D c7 43.327 c7
+D c8 45.300 c8
+D c9 45.301 c9
+D ca 45.302 ca
+D cb 45.308 cb
+D cc 49.300 cc
+D cd 49.301 cd
+D ce 49.302 ce
+D cf 49.308 cf
+D d1 4e.303 d1
+D d2 4f.300 d2
+D d3 4f.301 d3
+D d4 4f.302 d4
+D d5 4f.303 d5
+D d6 4f.308 d6
+D d9 55.300 d9
+D da 55.301 da
+D db 55.302 db
+D dc 55.308 dc
+D dd 59.301 dd
+D e0 61.300 e0
+D e1 61.301 e1
+D e2 61.302 e2
+D e3 61.303 e3
+D e4 61.308 e4
+D e5 61.30a e5
+D e7 63.327 e7
+D e8 65.300 e8
+D e9 65.301 e9
+D ea 65.302 ea
+D eb 65.308 eb
+D ec 69.300 ec
+D ed 69.301 ed
+D ee 69.302 ee
+D ef 69.308 ef
+D f1 6e.303 f1
+D f2 6f.300 f2
+D f3 6f.301 f3
+D f4 6f.302 f4
+D f5 6f.303 f5
+D f6 6f.308 f6
+D f9 75.300 f9
+D fa 75.301 fa
+D fb 75.302 fb
+D fc 75.308 fc
+D fd 79.301 fd
+D ff 79.308 ff
+D 100 41.304 100
+D 101 61.304 101
+D 102 41.306 102
+D 103 61.306 103
+D 104 41.328 104
+D 105 61.328 105
+D 106 43.301 106
+D 107 63.301 107
+D 108 43.302 108
+D 109 63.302 109
+D 10a 43.307 10a
+D 10b 63.307 10b
+D 10c 43.30c 10c
+D 10d 63.30c 10d
+D 10e 44.30c 10e
+D 10f 64.30c 10f
+D 112 45.304 112
+D 113 65.304 113
+D 114 45.306 114
+D 115 65.306 115
+D 116 45.307 116
+D 117 65.307 117
+D 118 45.328 118
+D 119 65.328 119
+D 11a 45.30c 11a
+D 11b 65.30c 11b
+D 11c 47.302 11c
+D 11d 67.302 11d
+D 11e 47.306 11e
+D 11f 67.306 11f
+D 120 47.307 120
+D 121 67.307 121
+D 122 47.327 122
+D 123 67.327 123
+D 124 48.302 124
+D 125 68.302 125
+D 128 49.303 128
+D 129 69.303 129
+D 12a 49.304 12a
+D 12b 69.304 12b
+D 12c 49.306 12c
+D 12d 69.306 12d
+D 12e 49.328 12e
+D 12f 69.328 12f
+D 130 49.307 130
+D 134 4a.302 134
+D 135 6a.302 135
+D 136 4b.327 136
+D 137 6b.327 137
+D 139 4c.301 139
+D 13a 6c.301 13a
+D 13b 4c.327 13b
+D 13c 6c.327 13c
+D 13d 4c.30c 13d
+D 13e 6c.30c 13e
+D 143 4e.301 143
+D 144 6e.301 144
+D 145 4e.327 145
+D 146 6e.327 146
+D 147 4e.30c 147
+D 148 6e.30c 148
+D 14c 4f.304 14c
+D 14d 6f.304 14d
+D 14e 4f.306 14e
+D 14f 6f.306 14f
+D 150 4f.30b 150
+D 151 6f.30b 151
+D 154 52.301 154
+D 155 72.301 155
+D 156 52.327 156
+D 157 72.327 157
+D 158 52.30c 158
+D 159 72.30c 159
+D 15a 53.301 15a
+D 15b 73.301 15b
+D 15c 53.302 15c
+D 15d 73.302 15d
+D 15e 53.327 15e
+D 15f 73.327 15f
+D 160 53.30c 160
+D 161 73.30c 161
+D 162 54.327 162
+D 163 74.327 163
+D 164 54.30c 164
+D 165 74.30c 165
+D 168 55.303 168
+D 169 75.303 169
+D 16a 55.304 16a
+D 16b 75.304 16b
+D 16c 55.306 16c
+D 16d 75.306 16d
+D 16e 55.30a 16e
+D 16f 75.30a 16f
+D 170 55.30b 170
+D 171 75.30b 171
+D 172 55.328 172
+D 173 75.328 173
+D 174 57.302 174
+D 175 77.302 175
+D 176 59.302 176
+D 177 79.302 177
+D 178 59.308 178
+D 179 5a.301 179
+D 17a 7a.301 17a
+D 17b 5a.307 17b
+D 17c 7a.307 17c
+D 17d 5a.30c 17d
+D 17e 7a.30c 17e
+D 1a0 4f.31b 1a0
+D 1a1 6f.31b 1a1
+D 1af 55.31b 1af
+D 1b0 75.31b 1b0
+D 1cd 41.30c 1cd
+D 1ce 61.30c 1ce
+D 1cf 49.30c 1cf
+D 1d0 69.30c 1d0
+D 1d1 4f.30c 1d1
+D 1d2 6f.30c 1d2
+D 1d3 55.30c 1d3
+D 1d4 75.30c 1d4
+D 1d5 55.308.304 1d5
+D 1d6 75.308.304 1d6
+D 1d7 55.308.301 1d7
+D 1d8 75.308.301 1d8
+D 1d9 55.308.30c 1d9
+D 1da 75.308.30c 1da
+D 1db 55.308.300 1db
+D 1dc 75.308.300 1dc
+D 1de 41.308.304 1de
+D 1df 61.308.304 1df
+D 1e0 41.307.304 1e0
+D 1e1 61.307.304 1e1
+D 1e2 c6.304 1e2
+D 1e3 e6.304 1e3
+D 1e6 47.30c 1e6
+D 1e7 67.30c 1e7
+D 1e8 4b.30c 1e8
+D 1e9 6b.30c 1e9
+D 1ea 4f.328 1ea
+D 1eb 6f.328 1eb
+D 1ec 4f.328.304 1ec
+D 1ed 6f.328.304 1ed
+D 1ee 1b7.30c 1ee
+D 1ef 292.30c 1ef
+D 1f0 6a.30c 1f0
+D 1f4 47.301 1f4
+D 1f5 67.301 1f5
+D 1f8 4e.300 1f8
+D 1f9 6e.300 1f9
+D 1fa 41.30a.301 1fa
+D 1fb 61.30a.301 1fb
+D 1fc c6.301 1fc
+D 1fd e6.301 1fd
+D 1fe d8.301 1fe
+D 1ff f8.301 1ff
+D 200 41.30f 200
+D 201 61.30f 201
+D 202 41.311 202
+D 203 61.311 203
+D 204 45.30f 204
+D 205 65.30f 205
+D 206 45.311 206
+D 207 65.311 207
+D 208 49.30f 208
+D 209 69.30f 209
+D 20a 49.311 20a
+D 20b 69.311 20b
+D 20c 4f.30f 20c
+D 20d 6f.30f 20d
+D 20e 4f.311 20e
+D 20f 6f.311 20f
+D 210 52.30f 210
+D 211 72.30f 211
+D 212 52.311 212
+D 213 72.311 213
+D 214 55.30f 214
+D 215 75.30f 215
+D 216 55.311 216
+D 217 75.311 217
+D 218 53.326 218
+D 219 73.326 219
+D 21a 54.326 21a
+D 21b 74.326 21b
+D 21e 48.30c 21e
+D 21f 68.30c 21f
+D 226 41.307 226
+D 227 61.307 227
+D 228 45.327 228
+D 229 65.327 229
+D 22a 4f.308.304 22a
+D 22b 6f.308.304 22b
+D 22c 4f.303.304 22c
+D 22d 6f.303.304 22d
+D 22e 4f.307 22e
+D 22f 6f.307 22f
+D 230 4f.307.304 230
+D 231 6f.307.304 231
+D 232 59.304 232
+D 233 79.304 233
+D 340 300 300
+D 341 301 301
+D 343 313 313
+D 344 308.301 308.301
+D 374 2b9 2b9
+D 37e 3b 3b
+D 385 a8.301 385
+D 386 391.301 386
+D 387 b7 b7
+D 388 395.301 388
+D 389 397.301 389
+D 38a 399.301 38a
+D 38c 39f.301 38c
+D 38e 3a5.301 38e
+D 38f 3a9.301 38f
+D 390 3b9.308.301 390
+D 3aa 399.308 3aa
+D 3ab 3a5.308 3ab
+D 3ac 3b1.301 3ac
+D 3ad 3b5.301 3ad
+D 3ae 3b7.301 3ae
+D 3af 3b9.301 3af
+D 3b0 3c5.308.301 3b0
+D 3ca 3b9.308 3ca
+D 3cb 3c5.308 3cb
+D 3cc 3bf.301 3cc
+D 3cd 3c5.301 3cd
+D 3ce 3c9.301 3ce
+D 3d3 3d2.301 3d3
+D 3d4 3d2.308 3d4
+D 400 415.300 400
+D 401 415.308 401
+D 403 413.301 403
+D 407 406.308 407
+D 40c 41a.301 40c
+D 40d 418.300 40d
+D 40e 423.306 40e
+D 419 418.306 419
+D 439 438.306 439
+D 450 435.300 450
+D 451 435.308 451
+D 453 433.301 453
+D 457 456.308 457
+D 45c 43a.301 45c
+D 45d 438.300 45d
+D 45e 443.306 45e
+D 476 474.30f 476
+D 477 475.30f 477
+D 4c1 416.306 4c1
+D 4c2 436.306 4c2
+D 4d0 410.306 4d0
+D 4d1 430.306 4d1
+D 4d2 410.308 4d2
+D 4d3 430.308 4d3
+D 4d6 415.306 4d6
+D 4d7 435.306 4d7
+D 4da 4d8.308 4da
+D 4db 4d9.308 4db
+D 4dc 416.308 4dc
+D 4dd 436.308 4dd
+D 4de 417.308 4de
+D 4df 437.308 4df
+D 4e2 418.304 4e2
+D 4e3 438.304 4e3
+D 4e4 418.308 4e4
+D 4e5 438.308 4e5
+D 4e6 41e.308 4e6
+D 4e7 43e.308 4e7
+D 4ea 4e8.308 4ea
+D 4eb 4e9.308 4eb
+D 4ec 42d.308 4ec
+D 4ed 44d.308 4ed
+D 4ee 423.304 4ee
+D 4ef 443.304 4ef
+D 4f0 423.308 4f0
+D 4f1 443.308 4f1
+D 4f2 423.30b 4f2
+D 4f3 443.30b 4f3
+D 4f4 427.308 4f4
+D 4f5 447.308 4f5
+D 4f8 42b.308 4f8
+D 4f9 44b.308 4f9
+D 622 627.653 622
+D 623 627.654 623
+D 624 648.654 624
+D 625 627.655 625
+D 626 64a.654 626
+D 6c0 6d5.654 6c0
+D 6c2 6c1.654 6c2
+D 6d3 6d2.654 6d3
+D 929 928.93c 929
+D 931 930.93c 931
+D 934 933.93c 934
+D 958 915.93c 915.93c
+D 959 916.93c 916.93c
+D 95a 917.93c 917.93c
+D 95b 91c.93c 91c.93c
+D 95c 921.93c 921.93c
+D 95d 922.93c 922.93c
+D 95e 92b.93c 92b.93c
+D 95f 92f.93c 92f.93c
+D 9cb 9c7.9be 9cb
+D 9cc 9c7.9d7 9cc
+D 9dc 9a1.9bc 9a1.9bc
+D 9dd 9a2.9bc 9a2.9bc
+D 9df 9af.9bc 9af.9bc
+D a33 a32.a3c a32.a3c
+D a36 a38.a3c a38.a3c
+D a59 a16.a3c a16.a3c
+D a5a a17.a3c a17.a3c
+D a5b a1c.a3c a1c.a3c
+D a5e a2b.a3c a2b.a3c
+D b48 b47.b56 b48
+D b4b b47.b3e b4b
+D b4c b47.b57 b4c
+D b5c b21.b3c b21.b3c
+D b5d b22.b3c b22.b3c
+D b94 b92.bd7 b94
+D bca bc6.bbe bca
+D bcb bc7.bbe bcb
+D bcc bc6.bd7 bcc
+D c48 c46.c56 c48
+D cc0 cbf.cd5 cc0
+D cc7 cc6.cd5 cc7
+D cc8 cc6.cd6 cc8
+D cca cc6.cc2 cca
+D ccb cc6.cc2.cd5 ccb
+D d4a d46.d3e d4a
+D d4b d47.d3e d4b
+D d4c d46.d57 d4c
+D dda dd9.dca dda
+D ddc dd9.dcf ddc
+D ddd dd9.dcf.dca ddd
+D dde dd9.ddf dde
+D f43 f42.fb7 f42.fb7
+D f4d f4c.fb7 f4c.fb7
+D f52 f51.fb7 f51.fb7
+D f57 f56.fb7 f56.fb7
+D f5c f5b.fb7 f5b.fb7
+D f69 f40.fb5 f40.fb5
+D f73 f71.f72 f71.f72
+D f75 f71.f74 f71.f74
+D f76 fb2.f80 fb2.f80
+D f78 fb3.f80 fb3.f80
+D f81 f71.f80 f71.f80
+D f93 f92.fb7 f92.fb7
+D f9d f9c.fb7 f9c.fb7
+D fa2 fa1.fb7 fa1.fb7
+D fa7 fa6.fb7 fa6.fb7
+D fac fab.fb7 fab.fb7
+D fb9 f90.fb5 f90.fb5
+D 1026 1025.102e 1026
+D 1b06 1b05.1b35 1b06
+D 1b08 1b07.1b35 1b08
+D 1b0a 1b09.1b35 1b0a
+D 1b0c 1b0b.1b35 1b0c
+D 1b0e 1b0d.1b35 1b0e
+D 1b12 1b11.1b35 1b12
+D 1b3b 1b3a.1b35 1b3b
+D 1b3d 1b3c.1b35 1b3d
+D 1b40 1b3e.1b35 1b40
+D 1b41 1b3f.1b35 1b41
+D 1b43 1b42.1b35 1b43
+D 1e00 41.325 1e00
+D 1e01 61.325 1e01
+D 1e02 42.307 1e02
+D 1e03 62.307 1e03
+D 1e04 42.323 1e04
+D 1e05 62.323 1e05
+D 1e06 42.331 1e06
+D 1e07 62.331 1e07
+D 1e08 43.327.301 1e08
+D 1e09 63.327.301 1e09
+D 1e0a 44.307 1e0a
+D 1e0b 64.307 1e0b
+D 1e0c 44.323 1e0c
+D 1e0d 64.323 1e0d
+D 1e0e 44.331 1e0e
+D 1e0f 64.331 1e0f
+D 1e10 44.327 1e10
+D 1e11 64.327 1e11
+D 1e12 44.32d 1e12
+D 1e13 64.32d 1e13
+D 1e14 45.304.300 1e14
+D 1e15 65.304.300 1e15
+D 1e16 45.304.301 1e16
+D 1e17 65.304.301 1e17
+D 1e18 45.32d 1e18
+D 1e19 65.32d 1e19
+D 1e1a 45.330 1e1a
+D 1e1b 65.330 1e1b
+D 1e1c 45.327.306 1e1c
+D 1e1d 65.327.306 1e1d
+D 1e1e 46.307 1e1e
+D 1e1f 66.307 1e1f
+D 1e20 47.304 1e20
+D 1e21 67.304 1e21
+D 1e22 48.307 1e22
+D 1e23 68.307 1e23
+D 1e24 48.323 1e24
+D 1e25 68.323 1e25
+D 1e26 48.308 1e26
+D 1e27 68.308 1e27
+D 1e28 48.327 1e28
+D 1e29 68.327 1e29
+D 1e2a 48.32e 1e2a
+D 1e2b 68.32e 1e2b
+D 1e2c 49.330 1e2c
+D 1e2d 69.330 1e2d
+D 1e2e 49.308.301 1e2e
+D 1e2f 69.308.301 1e2f
+D 1e30 4b.301 1e30
+D 1e31 6b.301 1e31
+D 1e32 4b.323 1e32
+D 1e33 6b.323 1e33
+D 1e34 4b.331 1e34
+D 1e35 6b.331 1e35
+D 1e36 4c.323 1e36
+D 1e37 6c.323 1e37
+D 1e38 4c.323.304 1e38
+D 1e39 6c.323.304 1e39
+D 1e3a 4c.331 1e3a
+D 1e3b 6c.331 1e3b
+D 1e3c 4c.32d 1e3c
+D 1e3d 6c.32d 1e3d
+D 1e3e 4d.301 1e3e
+D 1e3f 6d.301 1e3f
+D 1e40 4d.307 1e40
+D 1e41 6d.307 1e41
+D 1e42 4d.323 1e42
+D 1e43 6d.323 1e43
+D 1e44 4e.307 1e44
+D 1e45 6e.307 1e45
+D 1e46 4e.323 1e46
+D 1e47 6e.323 1e47
+D 1e48 4e.331 1e48
+D 1e49 6e.331 1e49
+D 1e4a 4e.32d 1e4a
+D 1e4b 6e.32d 1e4b
+D 1e4c 4f.303.301 1e4c
+D 1e4d 6f.303.301 1e4d
+D 1e4e 4f.303.308 1e4e
+D 1e4f 6f.303.308 1e4f
+D 1e50 4f.304.300 1e50
+D 1e51 6f.304.300 1e51
+D 1e52 4f.304.301 1e52
+D 1e53 6f.304.301 1e53
+D 1e54 50.301 1e54
+D 1e55 70.301 1e55
+D 1e56 50.307 1e56
+D 1e57 70.307 1e57
+D 1e58 52.307 1e58
+D 1e59 72.307 1e59
+D 1e5a 52.323 1e5a
+D 1e5b 72.323 1e5b
+D 1e5c 52.323.304 1e5c
+D 1e5d 72.323.304 1e5d
+D 1e5e 52.331 1e5e
+D 1e5f 72.331 1e5f
+D 1e60 53.307 1e60
+D 1e61 73.307 1e61
+D 1e62 53.323 1e62
+D 1e63 73.323 1e63
+D 1e64 53.301.307 1e64
+D 1e65 73.301.307 1e65
+D 1e66 53.30c.307 1e66
+D 1e67 73.30c.307 1e67
+D 1e68 53.323.307 1e68
+D 1e69 73.323.307 1e69
+D 1e6a 54.307 1e6a
+D 1e6b 74.307 1e6b
+D 1e6c 54.323 1e6c
+D 1e6d 74.323 1e6d
+D 1e6e 54.331 1e6e
+D 1e6f 74.331 1e6f
+D 1e70 54.32d 1e70
+D 1e71 74.32d 1e71
+D 1e72 55.324 1e72
+D 1e73 75.324 1e73
+D 1e74 55.330 1e74
+D 1e75 75.330 1e75
+D 1e76 55.32d 1e76
+D 1e77 75.32d 1e77
+D 1e78 55.303.301 1e78
+D 1e79 75.303.301 1e79
+D 1e7a 55.304.308 1e7a
+D 1e7b 75.304.308 1e7b
+D 1e7c 56.303 1e7c
+D 1e7d 76.303 1e7d
+D 1e7e 56.323 1e7e
+D 1e7f 76.323 1e7f
+D 1e80 57.300 1e80
+D 1e81 77.300 1e81
+D 1e82 57.301 1e82
+D 1e83 77.301 1e83
+D 1e84 57.308 1e84
+D 1e85 77.308 1e85
+D 1e86 57.307 1e86
+D 1e87 77.307 1e87
+D 1e88 57.323 1e88
+D 1e89 77.323 1e89
+D 1e8a 58.307 1e8a
+D 1e8b 78.307 1e8b
+D 1e8c 58.308 1e8c
+D 1e8d 78.308 1e8d
+D 1e8e 59.307 1e8e
+D 1e8f 79.307 1e8f
+D 1e90 5a.302 1e90
+D 1e91 7a.302 1e91
+D 1e92 5a.323 1e92
+D 1e93 7a.323 1e93
+D 1e94 5a.331 1e94
+D 1e95 7a.331 1e95
+D 1e96 68.331 1e96
+D 1e97 74.308 1e97
+D 1e98 77.30a 1e98
+D 1e99 79.30a 1e99
+D 1e9b 17f.307 1e9b
+D 1ea0 41.323 1ea0
+D 1ea1 61.323 1ea1
+D 1ea2 41.309 1ea2
+D 1ea3 61.309 1ea3
+D 1ea4 41.302.301 1ea4
+D 1ea5 61.302.301 1ea5
+D 1ea6 41.302.300 1ea6
+D 1ea7 61.302.300 1ea7
+D 1ea8 41.302.309 1ea8
+D 1ea9 61.302.309 1ea9
+D 1eaa 41.302.303 1eaa
+D 1eab 61.302.303 1eab
+D 1eac 41.323.302 1eac
+D 1ead 61.323.302 1ead
+D 1eae 41.306.301 1eae
+D 1eaf 61.306.301 1eaf
+D 1eb0 41.306.300 1eb0
+D 1eb1 61.306.300 1eb1
+D 1eb2 41.306.309 1eb2
+D 1eb3 61.306.309 1eb3
+D 1eb4 41.306.303 1eb4
+D 1eb5 61.306.303 1eb5
+D 1eb6 41.323.306 1eb6
+D 1eb7 61.323.306 1eb7
+D 1eb8 45.323 1eb8
+D 1eb9 65.323 1eb9
+D 1eba 45.309 1eba
+D 1ebb 65.309 1ebb
+D 1ebc 45.303 1ebc
+D 1ebd 65.303 1ebd
+D 1ebe 45.302.301 1ebe
+D 1ebf 65.302.301 1ebf
+D 1ec0 45.302.300 1ec0
+D 1ec1 65.302.300 1ec1
+D 1ec2 45.302.309 1ec2
+D 1ec3 65.302.309 1ec3
+D 1ec4 45.302.303 1ec4
+D 1ec5 65.302.303 1ec5
+D 1ec6 45.323.302 1ec6
+D 1ec7 65.323.302 1ec7
+D 1ec8 49.309 1ec8
+D 1ec9 69.309 1ec9
+D 1eca 49.323 1eca
+D 1ecb 69.323 1ecb
+D 1ecc 4f.323 1ecc
+D 1ecd 6f.323 1ecd
+D 1ece 4f.309 1ece
+D 1ecf 6f.309 1ecf
+D 1ed0 4f.302.301 1ed0
+D 1ed1 6f.302.301 1ed1
+D 1ed2 4f.302.300 1ed2
+D 1ed3 6f.302.300 1ed3
+D 1ed4 4f.302.309 1ed4
+D 1ed5 6f.302.309 1ed5
+D 1ed6 4f.302.303 1ed6
+D 1ed7 6f.302.303 1ed7
+D 1ed8 4f.323.302 1ed8
+D 1ed9 6f.323.302 1ed9
+D 1eda 4f.31b.301 1eda
+D 1edb 6f.31b.301 1edb
+D 1edc 4f.31b.300 1edc
+D 1edd 6f.31b.300 1edd
+D 1ede 4f.31b.309 1ede
+D 1edf 6f.31b.309 1edf
+D 1ee0 4f.31b.303 1ee0
+D 1ee1 6f.31b.303 1ee1
+D 1ee2 4f.31b.323 1ee2
+D 1ee3 6f.31b.323 1ee3
+D 1ee4 55.323 1ee4
+D 1ee5 75.323 1ee5
+D 1ee6 55.309 1ee6
+D 1ee7 75.309 1ee7
+D 1ee8 55.31b.301 1ee8
+D 1ee9 75.31b.301 1ee9
+D 1eea 55.31b.300 1eea
+D 1eeb 75.31b.300 1eeb
+D 1eec 55.31b.309 1eec
+D 1eed 75.31b.309 1eed
+D 1eee 55.31b.303 1eee
+D 1eef 75.31b.303 1eef
+D 1ef0 55.31b.323 1ef0
+D 1ef1 75.31b.323 1ef1
+D 1ef2 59.300 1ef2
+D 1ef3 79.300 1ef3
+D 1ef4 59.323 1ef4
+D 1ef5 79.323 1ef5
+D 1ef6 59.309 1ef6
+D 1ef7 79.309 1ef7
+D 1ef8 59.303 1ef8
+D 1ef9 79.303 1ef9
+D 1f00 3b1.313 1f00
+D 1f01 3b1.314 1f01
+D 1f02 3b1.313.300 1f02
+D 1f03 3b1.314.300 1f03
+D 1f04 3b1.313.301 1f04
+D 1f05 3b1.314.301 1f05
+D 1f06 3b1.313.342 1f06
+D 1f07 3b1.314.342 1f07
+D 1f08 391.313 1f08
+D 1f09 391.314 1f09
+D 1f0a 391.313.300 1f0a
+D 1f0b 391.314.300 1f0b
+D 1f0c 391.313.301 1f0c
+D 1f0d 391.314.301 1f0d
+D 1f0e 391.313.342 1f0e
+D 1f0f 391.314.342 1f0f
+D 1f10 3b5.313 1f10
+D 1f11 3b5.314 1f11
+D 1f12 3b5.313.300 1f12
+D 1f13 3b5.314.300 1f13
+D 1f14 3b5.313.301 1f14
+D 1f15 3b5.314.301 1f15
+D 1f18 395.313 1f18
+D 1f19 395.314 1f19
+D 1f1a 395.313.300 1f1a
+D 1f1b 395.314.300 1f1b
+D 1f1c 395.313.301 1f1c
+D 1f1d 395.314.301 1f1d
+D 1f20 3b7.313 1f20
+D 1f21 3b7.314 1f21
+D 1f22 3b7.313.300 1f22
+D 1f23 3b7.314.300 1f23
+D 1f24 3b7.313.301 1f24
+D 1f25 3b7.314.301 1f25
+D 1f26 3b7.313.342 1f26
+D 1f27 3b7.314.342 1f27
+D 1f28 397.313 1f28
+D 1f29 397.314 1f29
+D 1f2a 397.313.300 1f2a
+D 1f2b 397.314.300 1f2b
+D 1f2c 397.313.301 1f2c
+D 1f2d 397.314.301 1f2d
+D 1f2e 397.313.342 1f2e
+D 1f2f 397.314.342 1f2f
+D 1f30 3b9.313 1f30
+D 1f31 3b9.314 1f31
+D 1f32 3b9.313.300 1f32
+D 1f33 3b9.314.300 1f33
+D 1f34 3b9.313.301 1f34
+D 1f35 3b9.314.301 1f35
+D 1f36 3b9.313.342 1f36
+D 1f37 3b9.314.342 1f37
+D 1f38 399.313 1f38
+D 1f39 399.314 1f39
+D 1f3a 399.313.300 1f3a
+D 1f3b 399.314.300 1f3b
+D 1f3c 399.313.301 1f3c
+D 1f3d 399.314.301 1f3d
+D 1f3e 399.313.342 1f3e
+D 1f3f 399.314.342 1f3f
+D 1f40 3bf.313 1f40
+D 1f41 3bf.314 1f41
+D 1f42 3bf.313.300 1f42
+D 1f43 3bf.314.300 1f43
+D 1f44 3bf.313.301 1f44
+D 1f45 3bf.314.301 1f45
+D 1f48 39f.313 1f48
+D 1f49 39f.314 1f49
+D 1f4a 39f.313.300 1f4a
+D 1f4b 39f.314.300 1f4b
+D 1f4c 39f.313.301 1f4c
+D 1f4d 39f.314.301 1f4d
+D 1f50 3c5.313 1f50
+D 1f51 3c5.314 1f51
+D 1f52 3c5.313.300 1f52
+D 1f53 3c5.314.300 1f53
+D 1f54 3c5.313.301 1f54
+D 1f55 3c5.314.301 1f55
+D 1f56 3c5.313.342 1f56
+D 1f57 3c5.314.342 1f57
+D 1f59 3a5.314 1f59
+D 1f5b 3a5.314.300 1f5b
+D 1f5d 3a5.314.301 1f5d
+D 1f5f 3a5.314.342 1f5f
+D 1f60 3c9.313 1f60
+D 1f61 3c9.314 1f61
+D 1f62 3c9.313.300 1f62
+D 1f63 3c9.314.300 1f63
+D 1f64 3c9.313.301 1f64
+D 1f65 3c9.314.301 1f65
+D 1f66 3c9.313.342 1f66
+D 1f67 3c9.314.342 1f67
+D 1f68 3a9.313 1f68
+D 1f69 3a9.314 1f69
+D 1f6a 3a9.313.300 1f6a
+D 1f6b 3a9.314.300 1f6b
+D 1f6c 3a9.313.301 1f6c
+D 1f6d 3a9.314.301 1f6d
+D 1f6e 3a9.313.342 1f6e
+D 1f6f 3a9.314.342 1f6f
+D 1f70 3b1.300 1f70
+D 1f71 3b1.301 3ac
+D 1f72 3b5.300 1f72
+D 1f73 3b5.301 3ad
+D 1f74 3b7.300 1f74
+D 1f75 3b7.301 3ae
+D 1f76 3b9.300 1f76
+D 1f77 3b9.301 3af
+D 1f78 3bf.300 1f78
+D 1f79 3bf.301 3cc
+D 1f7a 3c5.300 1f7a
+D 1f7b 3c5.301 3cd
+D 1f7c 3c9.300 1f7c
+D 1f7d 3c9.301 3ce
+D 1f80 3b1.313.345 1f80
+D 1f81 3b1.314.345 1f81
+D 1f82 3b1.313.300.345 1f82
+D 1f83 3b1.314.300.345 1f83
+D 1f84 3b1.313.301.345 1f84
+D 1f85 3b1.314.301.345 1f85
+D 1f86 3b1.313.342.345 1f86
+D 1f87 3b1.314.342.345 1f87
+D 1f88 391.313.345 1f88
+D 1f89 391.314.345 1f89
+D 1f8a 391.313.300.345 1f8a
+D 1f8b 391.314.300.345 1f8b
+D 1f8c 391.313.301.345 1f8c
+D 1f8d 391.314.301.345 1f8d
+D 1f8e 391.313.342.345 1f8e
+D 1f8f 391.314.342.345 1f8f
+D 1f90 3b7.313.345 1f90
+D 1f91 3b7.314.345 1f91
+D 1f92 3b7.313.300.345 1f92
+D 1f93 3b7.314.300.345 1f93
+D 1f94 3b7.313.301.345 1f94
+D 1f95 3b7.314.301.345 1f95
+D 1f96 3b7.313.342.345 1f96
+D 1f97 3b7.314.342.345 1f97
+D 1f98 397.313.345 1f98
+D 1f99 397.314.345 1f99
+D 1f9a 397.313.300.345 1f9a
+D 1f9b 397.314.300.345 1f9b
+D 1f9c 397.313.301.345 1f9c
+D 1f9d 397.314.301.345 1f9d
+D 1f9e 397.313.342.345 1f9e
+D 1f9f 397.314.342.345 1f9f
+D 1fa0 3c9.313.345 1fa0
+D 1fa1 3c9.314.345 1fa1
+D 1fa2 3c9.313.300.345 1fa2
+D 1fa3 3c9.314.300.345 1fa3
+D 1fa4 3c9.313.301.345 1fa4
+D 1fa5 3c9.314.301.345 1fa5
+D 1fa6 3c9.313.342.345 1fa6
+D 1fa7 3c9.314.342.345 1fa7
+D 1fa8 3a9.313.345 1fa8
+D 1fa9 3a9.314.345 1fa9
+D 1faa 3a9.313.300.345 1faa
+D 1fab 3a9.314.300.345 1fab
+D 1fac 3a9.313.301.345 1fac
+D 1fad 3a9.314.301.345 1fad
+D 1fae 3a9.313.342.345 1fae
+D 1faf 3a9.314.342.345 1faf
+D 1fb0 3b1.306 1fb0
+D 1fb1 3b1.304 1fb1
+D 1fb2 3b1.300.345 1fb2
+D 1fb3 3b1.345 1fb3
+D 1fb4 3b1.301.345 1fb4
+D 1fb6 3b1.342 1fb6
+D 1fb7 3b1.342.345 1fb7
+D 1fb8 391.306 1fb8
+D 1fb9 391.304 1fb9
+D 1fba 391.300 1fba
+D 1fbb 391.301 386
+D 1fbc 391.345 1fbc
+D 1fbe 3b9 3b9
+D 1fc1 a8.342 1fc1
+D 1fc2 3b7.300.345 1fc2
+D 1fc3 3b7.345 1fc3
+D 1fc4 3b7.301.345 1fc4
+D 1fc6 3b7.342 1fc6
+D 1fc7 3b7.342.345 1fc7
+D 1fc8 395.300 1fc8
+D 1fc9 395.301 388
+D 1fca 397.300 1fca
+D 1fcb 397.301 389
+D 1fcc 397.345 1fcc
+D 1fcd 1fbf.300 1fcd
+D 1fce 1fbf.301 1fce
+D 1fcf 1fbf.342 1fcf
+D 1fd0 3b9.306 1fd0
+D 1fd1 3b9.304 1fd1
+D 1fd2 3b9.308.300 1fd2
+D 1fd3 3b9.308.301 390
+D 1fd6 3b9.342 1fd6
+D 1fd7 3b9.308.342 1fd7
+D 1fd8 399.306 1fd8
+D 1fd9 399.304 1fd9
+D 1fda 399.300 1fda
+D 1fdb 399.301 38a
+D 1fdd 1ffe.300 1fdd
+D 1fde 1ffe.301 1fde
+D 1fdf 1ffe.342 1fdf
+D 1fe0 3c5.306 1fe0
+D 1fe1 3c5.304 1fe1
+D 1fe2 3c5.308.300 1fe2
+D 1fe3 3c5.308.301 3b0
+D 1fe4 3c1.313 1fe4
+D 1fe5 3c1.314 1fe5
+D 1fe6 3c5.342 1fe6
+D 1fe7 3c5.308.342 1fe7
+D 1fe8 3a5.306 1fe8
+D 1fe9 3a5.304 1fe9
+D 1fea 3a5.300 1fea
+D 1feb 3a5.301 38e
+D 1fec 3a1.314 1fec
+D 1fed a8.300 1fed
+D 1fee a8.301 385
+D 1fef 60 60
+D 1ff2 3c9.300.345 1ff2
+D 1ff3 3c9.345 1ff3
+D 1ff4 3c9.301.345 1ff4
+D 1ff6 3c9.342 1ff6
+D 1ff7 3c9.342.345 1ff7
+D 1ff8 39f.300 1ff8
+D 1ff9 39f.301 38c
+D 1ffa 3a9.300 1ffa
+D 1ffb 3a9.301 38f
+D 1ffc 3a9.345 1ffc
+D 1ffd b4 b4
+D 2000 2002 2002
+D 2001 2003 2003
+D 2126 3a9 3a9
+D 212a 4b 4b
+D 212b 41.30a c5
+D 219a 2190.338 219a
+D 219b 2192.338 219b
+D 21ae 2194.338 21ae
+D 21cd 21d0.338 21cd
+D 21ce 21d4.338 21ce
+D 21cf 21d2.338 21cf
+D 2204 2203.338 2204
+D 2209 2208.338 2209
+D 220c 220b.338 220c
+D 2224 2223.338 2224
+D 2226 2225.338 2226
+D 2241 223c.338 2241
+D 2244 2243.338 2244
+D 2247 2245.338 2247
+D 2249 2248.338 2249
+D 2260 3d.338 2260
+D 2262 2261.338 2262
+D 226d 224d.338 226d
+D 226e 3c.338 226e
+D 226f 3e.338 226f
+D 2270 2264.338 2270
+D 2271 2265.338 2271
+D 2274 2272.338 2274
+D 2275 2273.338 2275
+D 2278 2276.338 2278
+D 2279 2277.338 2279
+D 2280 227a.338 2280
+D 2281 227b.338 2281
+D 2284 2282.338 2284
+D 2285 2283.338 2285
+D 2288 2286.338 2288
+D 2289 2287.338 2289
+D 22ac 22a2.338 22ac
+D 22ad 22a8.338 22ad
+D 22ae 22a9.338 22ae
+D 22af 22ab.338 22af
+D 22e0 227c.338 22e0
+D 22e1 227d.338 22e1
+D 22e2 2291.338 22e2
+D 22e3 2292.338 22e3
+D 22ea 22b2.338 22ea
+D 22eb 22b3.338 22eb
+D 22ec 22b4.338 22ec
+D 22ed 22b5.338 22ed
+D 2329 3008 3008
+D 232a 3009 3009
+D 2adc 2add.338 2add.338
+D 304c 304b.3099 304c
+D 304e 304d.3099 304e
+D 3050 304f.3099 3050
+D 3052 3051.3099 3052
+D 3054 3053.3099 3054
+D 3056 3055.3099 3056
+D 3058 3057.3099 3058
+D 305a 3059.3099 305a
+D 305c 305b.3099 305c
+D 305e 305d.3099 305e
+D 3060 305f.3099 3060
+D 3062 3061.3099 3062
+D 3065 3064.3099 3065
+D 3067 3066.3099 3067
+D 3069 3068.3099 3069
+D 3070 306f.3099 3070
+D 3071 306f.309a 3071
+D 3073 3072.3099 3073
+D 3074 3072.309a 3074
+D 3076 3075.3099 3076
+D 3077 3075.309a 3077
+D 3079 3078.3099 3079
+D 307a 3078.309a 307a
+D 307c 307b.3099 307c
+D 307d 307b.309a 307d
+D 3094 3046.3099 3094
+D 309e 309d.3099 309e
+D 30ac 30ab.3099 30ac
+D 30ae 30ad.3099 30ae
+D 30b0 30af.3099 30b0
+D 30b2 30b1.3099 30b2
+D 30b4 30b3.3099 30b4
+D 30b6 30b5.3099 30b6
+D 30b8 30b7.3099 30b8
+D 30ba 30b9.3099 30ba
+D 30bc 30bb.3099 30bc
+D 30be 30bd.3099 30be
+D 30c0 30bf.3099 30c0
+D 30c2 30c1.3099 30c2
+D 30c5 30c4.3099 30c5
+D 30c7 30c6.3099 30c7
+D 30c9 30c8.3099 30c9
+D 30d0 30cf.3099 30d0
+D 30d1 30cf.309a 30d1
+D 30d3 30d2.3099 30d3
+D 30d4 30d2.309a 30d4
+D 30d6 30d5.3099 30d6
+D 30d7 30d5.309a 30d7
+D 30d9 30d8.3099 30d9
+D 30da 30d8.309a 30da
+D 30dc 30db.3099 30dc
+D 30dd 30db.309a 30dd
+D 30f4 30a6.3099 30f4
+D 30f7 30ef.3099 30f7
+D 30f8 30f0.3099 30f8
+D 30f9 30f1.3099 30f9
+D 30fa 30f2.3099 30fa
+D 30fe 30fd.3099 30fe
+D f900 8c48 8c48
+D f901 66f4 66f4
+D f902 8eca 8eca
+D f903 8cc8 8cc8
+D f904 6ed1 6ed1
+D f905 4e32 4e32
+D f906 53e5 53e5
+D f907 9f9c 9f9c
+D f908 9f9c 9f9c
+D f909 5951 5951
+D f90a 91d1 91d1
+D f90b 5587 5587
+D f90c 5948 5948
+D f90d 61f6 61f6
+D f90e 7669 7669
+D f90f 7f85 7f85
+D f910 863f 863f
+D f911 87ba 87ba
+D f912 88f8 88f8
+D f913 908f 908f
+D f914 6a02 6a02
+D f915 6d1b 6d1b
+D f916 70d9 70d9
+D f917 73de 73de
+D f918 843d 843d
+D f919 916a 916a
+D f91a 99f1 99f1
+D f91b 4e82 4e82
+D f91c 5375 5375
+D f91d 6b04 6b04
+D f91e 721b 721b
+D f91f 862d 862d
+D f920 9e1e 9e1e
+D f921 5d50 5d50
+D f922 6feb 6feb
+D f923 85cd 85cd
+D f924 8964 8964
+D f925 62c9 62c9
+D f926 81d8 81d8
+D f927 881f 881f
+D f928 5eca 5eca
+D f929 6717 6717
+D f92a 6d6a 6d6a
+D f92b 72fc 72fc
+D f92c 90ce 90ce
+D f92d 4f86 4f86
+D f92e 51b7 51b7
+D f92f 52de 52de
+D f930 64c4 64c4
+D f931 6ad3 6ad3
+D f932 7210 7210
+D f933 76e7 76e7
+D f934 8001 8001
+D f935 8606 8606
+D f936 865c 865c
+D f937 8def 8def
+D f938 9732 9732
+D f939 9b6f 9b6f
+D f93a 9dfa 9dfa
+D f93b 788c 788c
+D f93c 797f 797f
+D f93d 7da0 7da0
+D f93e 83c9 83c9
+D f93f 9304 9304
+D f940 9e7f 9e7f
+D f941 8ad6 8ad6
+D f942 58df 58df
+D f943 5f04 5f04
+D f944 7c60 7c60
+D f945 807e 807e
+D f946 7262 7262
+D f947 78ca 78ca
+D f948 8cc2 8cc2
+D f949 96f7 96f7
+D f94a 58d8 58d8
+D f94b 5c62 5c62
+D f94c 6a13 6a13
+D f94d 6dda 6dda
+D f94e 6f0f 6f0f
+D f94f 7d2f 7d2f
+D f950 7e37 7e37
+D f951 964b 964b
+D f952 52d2 52d2
+D f953 808b 808b
+D f954 51dc 51dc
+D f955 51cc 51cc
+D f956 7a1c 7a1c
+D f957 7dbe 7dbe
+D f958 83f1 83f1
+D f959 9675 9675
+D f95a 8b80 8b80
+D f95b 62cf 62cf
+D f95c 6a02 6a02
+D f95d 8afe 8afe
+D f95e 4e39 4e39
+D f95f 5be7 5be7
+D f960 6012 6012
+D f961 7387 7387
+D f962 7570 7570
+D f963 5317 5317
+D f964 78fb 78fb
+D f965 4fbf 4fbf
+D f966 5fa9 5fa9
+D f967 4e0d 4e0d
+D f968 6ccc 6ccc
+D f969 6578 6578
+D f96a 7d22 7d22
+D f96b 53c3 53c3
+D f96c 585e 585e
+D f96d 7701 7701
+D f96e 8449 8449
+D f96f 8aaa 8aaa
+D f970 6bba 6bba
+D f971 8fb0 8fb0
+D f972 6c88 6c88
+D f973 62fe 62fe
+D f974 82e5 82e5
+D f975 63a0 63a0
+D f976 7565 7565
+D f977 4eae 4eae
+D f978 5169 5169
+D f979 51c9 51c9
+D f97a 6881 6881
+D f97b 7ce7 7ce7
+D f97c 826f 826f
+D f97d 8ad2 8ad2
+D f97e 91cf 91cf
+D f97f 52f5 52f5
+D f980 5442 5442
+D f981 5973 5973
+D f982 5eec 5eec
+D f983 65c5 65c5
+D f984 6ffe 6ffe
+D f985 792a 792a
+D f986 95ad 95ad
+D f987 9a6a 9a6a
+D f988 9e97 9e97
+D f989 9ece 9ece
+D f98a 529b 529b
+D f98b 66c6 66c6
+D f98c 6b77 6b77
+D f98d 8f62 8f62
+D f98e 5e74 5e74
+D f98f 6190 6190
+D f990 6200 6200
+D f991 649a 649a
+D f992 6f23 6f23
+D f993 7149 7149
+D f994 7489 7489
+D f995 79ca 79ca
+D f996 7df4 7df4
+D f997 806f 806f
+D f998 8f26 8f26
+D f999 84ee 84ee
+D f99a 9023 9023
+D f99b 934a 934a
+D f99c 5217 5217
+D f99d 52a3 52a3
+D f99e 54bd 54bd
+D f99f 70c8 70c8
+D f9a0 88c2 88c2
+D f9a1 8aaa 8aaa
+D f9a2 5ec9 5ec9
+D f9a3 5ff5 5ff5
+D f9a4 637b 637b
+D f9a5 6bae 6bae
+D f9a6 7c3e 7c3e
+D f9a7 7375 7375
+D f9a8 4ee4 4ee4
+D f9a9 56f9 56f9
+D f9aa 5be7 5be7
+D f9ab 5dba 5dba
+D f9ac 601c 601c
+D f9ad 73b2 73b2
+D f9ae 7469 7469
+D f9af 7f9a 7f9a
+D f9b0 8046 8046
+D f9b1 9234 9234
+D f9b2 96f6 96f6
+D f9b3 9748 9748
+D f9b4 9818 9818
+D f9b5 4f8b 4f8b
+D f9b6 79ae 79ae
+D f9b7 91b4 91b4
+D f9b8 96b8 96b8
+D f9b9 60e1 60e1
+D f9ba 4e86 4e86
+D f9bb 50da 50da
+D f9bc 5bee 5bee
+D f9bd 5c3f 5c3f
+D f9be 6599 6599
+D f9bf 6a02 6a02
+D f9c0 71ce 71ce
+D f9c1 7642 7642
+D f9c2 84fc 84fc
+D f9c3 907c 907c
+D f9c4 9f8d 9f8d
+D f9c5 6688 6688
+D f9c6 962e 962e
+D f9c7 5289 5289
+D f9c8 677b 677b
+D f9c9 67f3 67f3
+D f9ca 6d41 6d41
+D f9cb 6e9c 6e9c
+D f9cc 7409 7409
+D f9cd 7559 7559
+D f9ce 786b 786b
+D f9cf 7d10 7d10
+D f9d0 985e 985e
+D f9d1 516d 516d
+D f9d2 622e 622e
+D f9d3 9678 9678
+D f9d4 502b 502b
+D f9d5 5d19 5d19
+D f9d6 6dea 6dea
+D f9d7 8f2a 8f2a
+D f9d8 5f8b 5f8b
+D f9d9 6144 6144
+D f9da 6817 6817
+D f9db 7387 7387
+D f9dc 9686 9686
+D f9dd 5229 5229
+D f9de 540f 540f
+D f9df 5c65 5c65
+D f9e0 6613 6613
+D f9e1 674e 674e
+D f9e2 68a8 68a8
+D f9e3 6ce5 6ce5
+D f9e4 7406 7406
+D f9e5 75e2 75e2
+D f9e6 7f79 7f79
+D f9e7 88cf 88cf
+D f9e8 88e1 88e1
+D f9e9 91cc 91cc
+D f9ea 96e2 96e2
+D f9eb 533f 533f
+D f9ec 6eba 6eba
+D f9ed 541d 541d
+D f9ee 71d0 71d0
+D f9ef 7498 7498
+D f9f0 85fa 85fa
+D f9f1 96a3 96a3
+D f9f2 9c57 9c57
+D f9f3 9e9f 9e9f
+D f9f4 6797 6797
+D f9f5 6dcb 6dcb
+D f9f6 81e8 81e8
+D f9f7 7acb 7acb
+D f9f8 7b20 7b20
+D f9f9 7c92 7c92
+D f9fa 72c0 72c0
+D f9fb 7099 7099
+D f9fc 8b58 8b58
+D f9fd 4ec0 4ec0
+D f9fe 8336 8336
+D f9ff 523a 523a
+D fa00 5207 5207
+D fa01 5ea6 5ea6
+D fa02 62d3 62d3
+D fa03 7cd6 7cd6
+D fa04 5b85 5b85
+D fa05 6d1e 6d1e
+D fa06 66b4 66b4
+D fa07 8f3b 8f3b
+D fa08 884c 884c
+D fa09 964d 964d
+D fa0a 898b 898b
+D fa0b 5ed3 5ed3
+D fa0c 5140 5140
+D fa0d 55c0 55c0
+D fa10 585a 585a
+D fa12 6674 6674
+D fa15 51de 51de
+D fa16 732a 732a
+D fa17 76ca 76ca
+D fa18 793c 793c
+D fa19 795e 795e
+D fa1a 7965 7965
+D fa1b 798f 798f
+D fa1c 9756 9756
+D fa1d 7cbe 7cbe
+D fa1e 7fbd 7fbd
+D fa20 8612 8612
+D fa22 8af8 8af8
+D fa25 9038 9038
+D fa26 90fd 90fd
+D fa2a 98ef 98ef
+D fa2b 98fc 98fc
+D fa2c 9928 9928
+D fa2d 9db4 9db4
+D fa2e 90de 90de
+D fa2f 96b7 96b7
+D fa30 4fae 4fae
+D fa31 50e7 50e7
+D fa32 514d 514d
+D fa33 52c9 52c9
+D fa34 52e4 52e4
+D fa35 5351 5351
+D fa36 559d 559d
+D fa37 5606 5606
+D fa38 5668 5668
+D fa39 5840 5840
+D fa3a 58a8 58a8
+D fa3b 5c64 5c64
+D fa3c 5c6e 5c6e
+D fa3d 6094 6094
+D fa3e 6168 6168
+D fa3f 618e 618e
+D fa40 61f2 61f2
+D fa41 654f 654f
+D fa42 65e2 65e2
+D fa43 6691 6691
+D fa44 6885 6885
+D fa45 6d77 6d77
+D fa46 6e1a 6e1a
+D fa47 6f22 6f22
+D fa48 716e 716e
+D fa49 722b 722b
+D fa4a 7422 7422
+D fa4b 7891 7891
+D fa4c 793e 793e
+D fa4d 7949 7949
+D fa4e 7948 7948
+D fa4f 7950 7950
+D fa50 7956 7956
+D fa51 795d 795d
+D fa52 798d 798d
+D fa53 798e 798e
+D fa54 7a40 7a40
+D fa55 7a81 7a81
+D fa56 7bc0 7bc0
+D fa57 7df4 7df4
+D fa58 7e09 7e09
+D fa59 7e41 7e41
+D fa5a 7f72 7f72
+D fa5b 8005 8005
+D fa5c 81ed 81ed
+D fa5d 8279 8279
+D fa5e 8279 8279
+D fa5f 8457 8457
+D fa60 8910 8910
+D fa61 8996 8996
+D fa62 8b01 8b01
+D fa63 8b39 8b39
+D fa64 8cd3 8cd3
+D fa65 8d08 8d08
+D fa66 8fb6 8fb6
+D fa67 9038 9038
+D fa68 96e3 96e3
+D fa69 97ff 97ff
+D fa6a 983b 983b
+D fa6b 6075 6075
+D fa6c 242ee 242ee
+D fa6d 8218 8218
+D fa70 4e26 4e26
+D fa71 51b5 51b5
+D fa72 5168 5168
+D fa73 4f80 4f80
+D fa74 5145 5145
+D fa75 5180 5180
+D fa76 52c7 52c7
+D fa77 52fa 52fa
+D fa78 559d 559d
+D fa79 5555 5555
+D fa7a 5599 5599
+D fa7b 55e2 55e2
+D fa7c 585a 585a
+D fa7d 58b3 58b3
+D fa7e 5944 5944
+D fa7f 5954 5954
+D fa80 5a62 5a62
+D fa81 5b28 5b28
+D fa82 5ed2 5ed2
+D fa83 5ed9 5ed9
+D fa84 5f69 5f69
+D fa85 5fad 5fad
+D fa86 60d8 60d8
+D fa87 614e 614e
+D fa88 6108 6108
+D fa89 618e 618e
+D fa8a 6160 6160
+D fa8b 61f2 61f2
+D fa8c 6234 6234
+D fa8d 63c4 63c4
+D fa8e 641c 641c
+D fa8f 6452 6452
+D fa90 6556 6556
+D fa91 6674 6674
+D fa92 6717 6717
+D fa93 671b 671b
+D fa94 6756 6756
+D fa95 6b79 6b79
+D fa96 6bba 6bba
+D fa97 6d41 6d41
+D fa98 6edb 6edb
+D fa99 6ecb 6ecb
+D fa9a 6f22 6f22
+D fa9b 701e 701e
+D fa9c 716e 716e
+D fa9d 77a7 77a7
+D fa9e 7235 7235
+D fa9f 72af 72af
+D faa0 732a 732a
+D faa1 7471 7471
+D faa2 7506 7506
+D faa3 753b 753b
+D faa4 761d 761d
+D faa5 761f 761f
+D faa6 76ca 76ca
+D faa7 76db 76db
+D faa8 76f4 76f4
+D faa9 774a 774a
+D faaa 7740 7740
+D faab 78cc 78cc
+D faac 7ab1 7ab1
+D faad 7bc0 7bc0
+D faae 7c7b 7c7b
+D faaf 7d5b 7d5b
+D fab0 7df4 7df4
+D fab1 7f3e 7f3e
+D fab2 8005 8005
+D fab3 8352 8352
+D fab4 83ef 83ef
+D fab5 8779 8779
+D fab6 8941 8941
+D fab7 8986 8986
+D fab8 8996 8996
+D fab9 8abf 8abf
+D faba 8af8 8af8
+D fabb 8acb 8acb
+D fabc 8b01 8b01
+D fabd 8afe 8afe
+D fabe 8aed 8aed
+D fabf 8b39 8b39
+D fac0 8b8a 8b8a
+D fac1 8d08 8d08
+D fac2 8f38 8f38
+D fac3 9072 9072
+D fac4 9199 9199
+D fac5 9276 9276
+D fac6 967c 967c
+D fac7 96e3 96e3
+D fac8 9756 9756
+D fac9 97db 97db
+D faca 97ff 97ff
+D facb 980b 980b
+D facc 983b 983b
+D facd 9b12 9b12
+D face 9f9c 9f9c
+D facf 2284a 2284a
+D fad0 22844 22844
+D fad1 233d5 233d5
+D fad2 3b9d 3b9d
+D fad3 4018 4018
+D fad4 4039 4039
+D fad5 25249 25249
+D fad6 25cd0 25cd0
+D fad7 27ed3 27ed3
+D fad8 9f43 9f43
+D fad9 9f8e 9f8e
+D fb1d 5d9.5b4 5d9.5b4
+D fb1f 5f2.5b7 5f2.5b7
+D fb2a 5e9.5c1 5e9.5c1
+D fb2b 5e9.5c2 5e9.5c2
+D fb2c 5e9.5bc.5c1 5e9.5bc.5c1
+D fb2d 5e9.5bc.5c2 5e9.5bc.5c2
+D fb2e 5d0.5b7 5d0.5b7
+D fb2f 5d0.5b8 5d0.5b8
+D fb30 5d0.5bc 5d0.5bc
+D fb31 5d1.5bc 5d1.5bc
+D fb32 5d2.5bc 5d2.5bc
+D fb33 5d3.5bc 5d3.5bc
+D fb34 5d4.5bc 5d4.5bc
+D fb35 5d5.5bc 5d5.5bc
+D fb36 5d6.5bc 5d6.5bc
+D fb38 5d8.5bc 5d8.5bc
+D fb39 5d9.5bc 5d9.5bc
+D fb3a 5da.5bc 5da.5bc
+D fb3b 5db.5bc 5db.5bc
+D fb3c 5dc.5bc 5dc.5bc
+D fb3e 5de.5bc 5de.5bc
+D fb40 5e0.5bc 5e0.5bc
+D fb41 5e1.5bc 5e1.5bc
+D fb43 5e3.5bc 5e3.5bc
+D fb44 5e4.5bc 5e4.5bc
+D fb46 5e6.5bc 5e6.5bc
+D fb47 5e7.5bc 5e7.5bc
+D fb48 5e8.5bc 5e8.5bc
+D fb49 5e9.5bc 5e9.5bc
+D fb4a 5ea.5bc 5ea.5bc
+D fb4b 5d5.5b9 5d5.5b9
+D fb4c 5d1.5bf 5d1.5bf
+D fb4d 5db.5bf 5db.5bf
+D fb4e 5e4.5bf 5e4.5bf
+D 105c9 105d2.307 105c9
+D 105e4 105da.307 105e4
+D 1109a 11099.110ba 1109a
+D 1109c 1109b.110ba 1109c
+D 110ab 110a5.110ba 110ab
+D 1112e 11131.11127 1112e
+D 1112f 11132.11127 1112f
+D 1134b 11347.1133e 1134b
+D 1134c 11347.11357 1134c
+D 11383 11382.113c9 11383
+D 11385 11384.113bb 11385
+D 1138e 1138b.113c2 1138e
+D 11391 11390.113c9 11391
+D 113c5 113c2.113c2 113c5
+D 113c7 113c2.113b8 113c7
+D 113c8 113c2.113c9 113c8
+D 114bb 114b9.114ba 114bb
+D 114bc 114b9.114b0 114bc
+D 114be 114b9.114bd 114be
+D 115ba 115b8.115af 115ba
+D 115bb 115b9.115af 115bb
+D 11938 11935.11930 11938
+D 16121 1611e.1611e 16121
+D 16122 1611e.16129 16122
+D 16123 1611e.1611f 16123
+D 16124 16129.1611f 16124
+D 16125 1611e.16120 16125
+D 16126 1611e.1611e.1611f 16126
+D 16127 1611e.16129.1611f 16127
+D 16128 1611e.1611e.16120 16128
+D 16d68 16d67.16d67 16d68
+D 16d69 16d63.16d67 16d69
+D 16d6a 16d63.16d67.16d67 16d6a
+D 1d15e 1d157.1d165 1d157.1d165
+D 1d15f 1d158.1d165 1d158.1d165
+D 1d160 1d158.1d165.1d16e 1d158.1d165.1d16e
+D 1d161 1d158.1d165.1d16f 1d158.1d165.1d16f
+D 1d162 1d158.1d165.1d170 1d158.1d165.1d170
+D 1d163 1d158.1d165.1d171 1d158.1d165.1d171
+D 1d164 1d158.1d165.1d172 1d158.1d165.1d172
+D 1d1bb 1d1b9.1d165 1d1b9.1d165
+D 1d1bc 1d1ba.1d165 1d1ba.1d165
+D 1d1bd 1d1b9.1d165.1d16e 1d1b9.1d165.1d16e
+D 1d1be 1d1ba.1d165.1d16e 1d1ba.1d165.1d16e
+D 1d1bf 1d1b9.1d165.1d16f 1d1b9.1d165.1d16f
+D 1d1c0 1d1ba.1d165.1d16f 1d1ba.1d165.1d16f
+D 2f800 4e3d 4e3d
+D 2f801 4e38 4e38
+D 2f802 4e41 4e41
+D 2f803 20122 20122
+D 2f804 4f60 4f60
+D 2f805 4fae 4fae
+D 2f806 4fbb 4fbb
+D 2f807 5002 5002
+D 2f808 507a 507a
+D 2f809 5099 5099
+D 2f80a 50e7 50e7
+D 2f80b 50cf 50cf
+D 2f80c 349e 349e
+D 2f80d 2063a 2063a
+D 2f80e 514d 514d
+D 2f80f 5154 5154
+D 2f810 5164 5164
+D 2f811 5177 5177
+D 2f812 2051c 2051c
+D 2f813 34b9 34b9
+D 2f814 5167 5167
+D 2f815 518d 518d
+D 2f816 2054b 2054b
+D 2f817 5197 5197
+D 2f818 51a4 51a4
+D 2f819 4ecc 4ecc
+D 2f81a 51ac 51ac
+D 2f81b 51b5 51b5
+D 2f81c 291df 291df
+D 2f81d 51f5 51f5
+D 2f81e 5203 5203
+D 2f81f 34df 34df
+D 2f820 523b 523b
+D 2f821 5246 5246
+D 2f822 5272 5272
+D 2f823 5277 5277
+D 2f824 3515 3515
+D 2f825 52c7 52c7
+D 2f826 52c9 52c9
+D 2f827 52e4 52e4
+D 2f828 52fa 52fa
+D 2f829 5305 5305
+D 2f82a 5306 5306
+D 2f82b 5317 5317
+D 2f82c 5349 5349
+D 2f82d 5351 5351
+D 2f82e 535a 535a
+D 2f82f 5373 5373
+D 2f830 537d 537d
+D 2f831 537f 537f
+D 2f832 537f 537f
+D 2f833 537f 537f
+D 2f834 20a2c 20a2c
+D 2f835 7070 7070
+D 2f836 53ca 53ca
+D 2f837 53df 53df
+D 2f838 20b63 20b63
+D 2f839 53eb 53eb
+D 2f83a 53f1 53f1
+D 2f83b 5406 5406
+D 2f83c 549e 549e
+D 2f83d 5438 5438
+D 2f83e 5448 5448
+D 2f83f 5468 5468
+D 2f840 54a2 54a2
+D 2f841 54f6 54f6
+D 2f842 5510 5510
+D 2f843 5553 5553
+D 2f844 5563 5563
+D 2f845 5584 5584
+D 2f846 5584 5584
+D 2f847 5599 5599
+D 2f848 55ab 55ab
+D 2f849 55b3 55b3
+D 2f84a 55c2 55c2
+D 2f84b 5716 5716
+D 2f84c 5606 5606
+D 2f84d 5717 5717
+D 2f84e 5651 5651
+D 2f84f 5674 5674
+D 2f850 5207 5207
+D 2f851 58ee 58ee
+D 2f852 57ce 57ce
+D 2f853 57f4 57f4
+D 2f854 580d 580d
+D 2f855 578b 578b
+D 2f856 5832 5832
+D 2f857 5831 5831
+D 2f858 58ac 58ac
+D 2f859 214e4 214e4
+D 2f85a 58f2 58f2
+D 2f85b 58f7 58f7
+D 2f85c 5906 5906
+D 2f85d 591a 591a
+D 2f85e 5922 5922
+D 2f85f 5962 5962
+D 2f860 216a8 216a8
+D 2f861 216ea 216ea
+D 2f862 59ec 59ec
+D 2f863 5a1b 5a1b
+D 2f864 5a27 5a27
+D 2f865 59d8 59d8
+D 2f866 5a66 5a66
+D 2f867 36ee 36ee
+D 2f868 36fc 36fc
+D 2f869 5b08 5b08
+D 2f86a 5b3e 5b3e
+D 2f86b 5b3e 5b3e
+D 2f86c 219c8 219c8
+D 2f86d 5bc3 5bc3
+D 2f86e 5bd8 5bd8
+D 2f86f 5be7 5be7
+D 2f870 5bf3 5bf3
+D 2f871 21b18 21b18
+D 2f872 5bff 5bff
+D 2f873 5c06 5c06
+D 2f874 5f53 5f53
+D 2f875 5c22 5c22
+D 2f876 3781 3781
+D 2f877 5c60 5c60
+D 2f878 5c6e 5c6e
+D 2f879 5cc0 5cc0
+D 2f87a 5c8d 5c8d
+D 2f87b 21de4 21de4
+D 2f87c 5d43 5d43
+D 2f87d 21de6 21de6
+D 2f87e 5d6e 5d6e
+D 2f87f 5d6b 5d6b
+D 2f880 5d7c 5d7c
+D 2f881 5de1 5de1
+D 2f882 5de2 5de2
+D 2f883 382f 382f
+D 2f884 5dfd 5dfd
+D 2f885 5e28 5e28
+D 2f886 5e3d 5e3d
+D 2f887 5e69 5e69
+D 2f888 3862 3862
+D 2f889 22183 22183
+D 2f88a 387c 387c
+D 2f88b 5eb0 5eb0
+D 2f88c 5eb3 5eb3
+D 2f88d 5eb6 5eb6
+D 2f88e 5eca 5eca
+D 2f88f 2a392 2a392
+D 2f890 5efe 5efe
+D 2f891 22331 22331
+D 2f892 22331 22331
+D 2f893 8201 8201
+D 2f894 5f22 5f22
+D 2f895 5f22 5f22
+D 2f896 38c7 38c7
+D 2f897 232b8 232b8
+D 2f898 261da 261da
+D 2f899 5f62 5f62
+D 2f89a 5f6b 5f6b
+D 2f89b 38e3 38e3
+D 2f89c 5f9a 5f9a
+D 2f89d 5fcd 5fcd
+D 2f89e 5fd7 5fd7
+D 2f89f 5ff9 5ff9
+D 2f8a0 6081 6081
+D 2f8a1 393a 393a
+D 2f8a2 391c 391c
+D 2f8a3 6094 6094
+D 2f8a4 226d4 226d4
+D 2f8a5 60c7 60c7
+D 2f8a6 6148 6148
+D 2f8a7 614c 614c
+D 2f8a8 614e 614e
+D 2f8a9 614c 614c
+D 2f8aa 617a 617a
+D 2f8ab 618e 618e
+D 2f8ac 61b2 61b2
+D 2f8ad 61a4 61a4
+D 2f8ae 61af 61af
+D 2f8af 61de 61de
+D 2f8b0 61f2 61f2
+D 2f8b1 61f6 61f6
+D 2f8b2 6210 6210
+D 2f8b3 621b 621b
+D 2f8b4 625d 625d
+D 2f8b5 62b1 62b1
+D 2f8b6 62d4 62d4
+D 2f8b7 6350 6350
+D 2f8b8 22b0c 22b0c
+D 2f8b9 633d 633d
+D 2f8ba 62fc 62fc
+D 2f8bb 6368 6368
+D 2f8bc 6383 6383
+D 2f8bd 63e4 63e4
+D 2f8be 22bf1 22bf1
+D 2f8bf 6422 6422
+D 2f8c0 63c5 63c5
+D 2f8c1 63a9 63a9
+D 2f8c2 3a2e 3a2e
+D 2f8c3 6469 6469
+D 2f8c4 647e 647e
+D 2f8c5 649d 649d
+D 2f8c6 6477 6477
+D 2f8c7 3a6c 3a6c
+D 2f8c8 654f 654f
+D 2f8c9 656c 656c
+D 2f8ca 2300a 2300a
+D 2f8cb 65e3 65e3
+D 2f8cc 66f8 66f8
+D 2f8cd 6649 6649
+D 2f8ce 3b19 3b19
+D 2f8cf 6691 6691
+D 2f8d0 3b08 3b08
+D 2f8d1 3ae4 3ae4
+D 2f8d2 5192 5192
+D 2f8d3 5195 5195
+D 2f8d4 6700 6700
+D 2f8d5 669c 669c
+D 2f8d6 80ad 80ad
+D 2f8d7 43d9 43d9
+D 2f8d8 6717 6717
+D 2f8d9 671b 671b
+D 2f8da 6721 6721
+D 2f8db 675e 675e
+D 2f8dc 6753 6753
+D 2f8dd 233c3 233c3
+D 2f8de 3b49 3b49
+D 2f8df 67fa 67fa
+D 2f8e0 6785 6785
+D 2f8e1 6852 6852
+D 2f8e2 6885 6885
+D 2f8e3 2346d 2346d
+D 2f8e4 688e 688e
+D 2f8e5 681f 681f
+D 2f8e6 6914 6914
+D 2f8e7 3b9d 3b9d
+D 2f8e8 6942 6942
+D 2f8e9 69a3 69a3
+D 2f8ea 69ea 69ea
+D 2f8eb 6aa8 6aa8
+D 2f8ec 236a3 236a3
+D 2f8ed 6adb 6adb
+D 2f8ee 3c18 3c18
+D 2f8ef 6b21 6b21
+D 2f8f0 238a7 238a7
+D 2f8f1 6b54 6b54
+D 2f8f2 3c4e 3c4e
+D 2f8f3 6b72 6b72
+D 2f8f4 6b9f 6b9f
+D 2f8f5 6bba 6bba
+D 2f8f6 6bbb 6bbb
+D 2f8f7 23a8d 23a8d
+D 2f8f8 21d0b 21d0b
+D 2f8f9 23afa 23afa
+D 2f8fa 6c4e 6c4e
+D 2f8fb 23cbc 23cbc
+D 2f8fc 6cbf 6cbf
+D 2f8fd 6ccd 6ccd
+D 2f8fe 6c67 6c67
+D 2f8ff 6d16 6d16
+D 2f900 6d3e 6d3e
+D 2f901 6d77 6d77
+D 2f902 6d41 6d41
+D 2f903 6d69 6d69
+D 2f904 6d78 6d78
+D 2f905 6d85 6d85
+D 2f906 23d1e 23d1e
+D 2f907 6d34 6d34
+D 2f908 6e2f 6e2f
+D 2f909 6e6e 6e6e
+D 2f90a 3d33 3d33
+D 2f90b 6ecb 6ecb
+D 2f90c 6ec7 6ec7
+D 2f90d 23ed1 23ed1
+D 2f90e 6df9 6df9
+D 2f90f 6f6e 6f6e
+D 2f910 23f5e 23f5e
+D 2f911 23f8e 23f8e
+D 2f912 6fc6 6fc6
+D 2f913 7039 7039
+D 2f914 701e 701e
+D 2f915 701b 701b
+D 2f916 3d96 3d96
+D 2f917 704a 704a
+D 2f918 707d 707d
+D 2f919 7077 7077
+D 2f91a 70ad 70ad
+D 2f91b 20525 20525
+D 2f91c 7145 7145
+D 2f91d 24263 24263
+D 2f91e 719c 719c
+D 2f91f 243ab 243ab
+D 2f920 7228 7228
+D 2f921 7235 7235
+D 2f922 7250 7250
+D 2f923 24608 24608
+D 2f924 7280 7280
+D 2f925 7295 7295
+D 2f926 24735 24735
+D 2f927 24814 24814
+D 2f928 737a 737a
+D 2f929 738b 738b
+D 2f92a 3eac 3eac
+D 2f92b 73a5 73a5
+D 2f92c 3eb8 3eb8
+D 2f92d 3eb8 3eb8
+D 2f92e 7447 7447
+D 2f92f 745c 745c
+D 2f930 7471 7471
+D 2f931 7485 7485
+D 2f932 74ca 74ca
+D 2f933 3f1b 3f1b
+D 2f934 7524 7524
+D 2f935 24c36 24c36
+D 2f936 753e 753e
+D 2f937 24c92 24c92
+D 2f938 7570 7570
+D 2f939 2219f 2219f
+D 2f93a 7610 7610
+D 2f93b 24fa1 24fa1
+D 2f93c 24fb8 24fb8
+D 2f93d 25044 25044
+D 2f93e 3ffc 3ffc
+D 2f93f 4008 4008
+D 2f940 76f4 76f4
+D 2f941 250f3 250f3
+D 2f942 250f2 250f2
+D 2f943 25119 25119
+D 2f944 25133 25133
+D 2f945 771e 771e
+D 2f946 771f 771f
+D 2f947 771f 771f
+D 2f948 774a 774a
+D 2f949 4039 4039
+D 2f94a 778b 778b
+D 2f94b 4046 4046
+D 2f94c 4096 4096
+D 2f94d 2541d 2541d
+D 2f94e 784e 784e
+D 2f94f 788c 788c
+D 2f950 78cc 78cc
+D 2f951 40e3 40e3
+D 2f952 25626 25626
+D 2f953 7956 7956
+D 2f954 2569a 2569a
+D 2f955 256c5 256c5
+D 2f956 798f 798f
+D 2f957 79eb 79eb
+D 2f958 412f 412f
+D 2f959 7a40 7a40
+D 2f95a 7a4a 7a4a
+D 2f95b 7a4f 7a4f
+D 2f95c 2597c 2597c
+D 2f95d 25aa7 25aa7
+D 2f95e 25aa7 25aa7
+D 2f95f 7aee 7aee
+D 2f960 4202 4202
+D 2f961 25bab 25bab
+D 2f962 7bc6 7bc6
+D 2f963 7bc9 7bc9
+D 2f964 4227 4227
+D 2f965 25c80 25c80
+D 2f966 7cd2 7cd2
+D 2f967 42a0 42a0
+D 2f968 7ce8 7ce8
+D 2f969 7ce3 7ce3
+D 2f96a 7d00 7d00
+D 2f96b 25f86 25f86
+D 2f96c 7d63 7d63
+D 2f96d 4301 4301
+D 2f96e 7dc7 7dc7
+D 2f96f 7e02 7e02
+D 2f970 7e45 7e45
+D 2f971 4334 4334
+D 2f972 26228 26228
+D 2f973 26247 26247
+D 2f974 4359 4359
+D 2f975 262d9 262d9
+D 2f976 7f7a 7f7a
+D 2f977 2633e 2633e
+D 2f978 7f95 7f95
+D 2f979 7ffa 7ffa
+D 2f97a 8005 8005
+D 2f97b 264da 264da
+D 2f97c 26523 26523
+D 2f97d 8060 8060
+D 2f97e 265a8 265a8
+D 2f97f 8070 8070
+D 2f980 2335f 2335f
+D 2f981 43d5 43d5
+D 2f982 80b2 80b2
+D 2f983 8103 8103
+D 2f984 440b 440b
+D 2f985 813e 813e
+D 2f986 5ab5 5ab5
+D 2f987 267a7 267a7
+D 2f988 267b5 267b5
+D 2f989 23393 23393
+D 2f98a 2339c 2339c
+D 2f98b 8201 8201
+D 2f98c 8204 8204
+D 2f98d 8f9e 8f9e
+D 2f98e 446b 446b
+D 2f98f 8291 8291
+D 2f990 828b 828b
+D 2f991 829d 829d
+D 2f992 52b3 52b3
+D 2f993 82b1 82b1
+D 2f994 82b3 82b3
+D 2f995 82bd 82bd
+D 2f996 82e6 82e6
+D 2f997 26b3c 26b3c
+D 2f998 82e5 82e5
+D 2f999 831d 831d
+D 2f99a 8363 8363
+D 2f99b 83ad 83ad
+D 2f99c 8323 8323
+D 2f99d 83bd 83bd
+D 2f99e 83e7 83e7
+D 2f99f 8457 8457
+D 2f9a0 8353 8353
+D 2f9a1 83ca 83ca
+D 2f9a2 83cc 83cc
+D 2f9a3 83dc 83dc
+D 2f9a4 26c36 26c36
+D 2f9a5 26d6b 26d6b
+D 2f9a6 26cd5 26cd5
+D 2f9a7 452b 452b
+D 2f9a8 84f1 84f1
+D 2f9a9 84f3 84f3
+D 2f9aa 8516 8516
+D 2f9ab 273ca 273ca
+D 2f9ac 8564 8564
+D 2f9ad 26f2c 26f2c
+D 2f9ae 455d 455d
+D 2f9af 4561 4561
+D 2f9b0 26fb1 26fb1
+D 2f9b1 270d2 270d2
+D 2f9b2 456b 456b
+D 2f9b3 8650 8650
+D 2f9b4 865c 865c
+D 2f9b5 8667 8667
+D 2f9b6 8669 8669
+D 2f9b7 86a9 86a9
+D 2f9b8 8688 8688
+D 2f9b9 870e 870e
+D 2f9ba 86e2 86e2
+D 2f9bb 8779 8779
+D 2f9bc 8728 8728
+D 2f9bd 876b 876b
+D 2f9be 8786 8786
+D 2f9bf 45d7 45d7
+D 2f9c0 87e1 87e1
+D 2f9c1 8801 8801
+D 2f9c2 45f9 45f9
+D 2f9c3 8860 8860
+D 2f9c4 8863 8863
+D 2f9c5 27667 27667
+D 2f9c6 88d7 88d7
+D 2f9c7 88de 88de
+D 2f9c8 4635 4635
+D 2f9c9 88fa 88fa
+D 2f9ca 34bb 34bb
+D 2f9cb 278ae 278ae
+D 2f9cc 27966 27966
+D 2f9cd 46be 46be
+D 2f9ce 46c7 46c7
+D 2f9cf 8aa0 8aa0
+D 2f9d0 8aed 8aed
+D 2f9d1 8b8a 8b8a
+D 2f9d2 8c55 8c55
+D 2f9d3 27ca8 27ca8
+D 2f9d4 8cab 8cab
+D 2f9d5 8cc1 8cc1
+D 2f9d6 8d1b 8d1b
+D 2f9d7 8d77 8d77
+D 2f9d8 27f2f 27f2f
+D 2f9d9 20804 20804
+D 2f9da 8dcb 8dcb
+D 2f9db 8dbc 8dbc
+D 2f9dc 8df0 8df0
+D 2f9dd 208de 208de
+D 2f9de 8ed4 8ed4
+D 2f9df 8f38 8f38
+D 2f9e0 285d2 285d2
+D 2f9e1 285ed 285ed
+D 2f9e2 9094 9094
+D 2f9e3 90f1 90f1
+D 2f9e4 9111 9111
+D 2f9e5 2872e 2872e
+D 2f9e6 911b 911b
+D 2f9e7 9238 9238
+D 2f9e8 92d7 92d7
+D 2f9e9 92d8 92d8
+D 2f9ea 927c 927c
+D 2f9eb 93f9 93f9
+D 2f9ec 9415 9415
+D 2f9ed 28bfa 28bfa
+D 2f9ee 958b 958b
+D 2f9ef 4995 4995
+D 2f9f0 95b7 95b7
+D 2f9f1 28d77 28d77
+D 2f9f2 49e6 49e6
+D 2f9f3 96c3 96c3
+D 2f9f4 5db2 5db2
+D 2f9f5 9723 9723
+D 2f9f6 29145 29145
+D 2f9f7 2921a 2921a
+D 2f9f8 4a6e 4a6e
+D 2f9f9 4a76 4a76
+D 2f9fa 97e0 97e0
+D 2f9fb 2940a 2940a
+D 2f9fc 4ab2 4ab2
+D 2f9fd 29496 29496
+D 2f9fe 980b 980b
+D 2f9ff 980b 980b
+D 2fa00 9829 9829
+D 2fa01 295b6 295b6
+D 2fa02 98e2 98e2
+D 2fa03 4b33 4b33
+D 2fa04 9929 9929
+D 2fa05 99a7 99a7
+D 2fa06 99c2 99c2
+D 2fa07 99fe 99fe
+D 2fa08 4bce 4bce
+D 2fa09 29b30 29b30
+D 2fa0a 9b12 9b12
+D 2fa0b 9c40 9c40
+D 2fa0c 9cfd 9cfd
+D 2fa0d 4cce 4cce
+D 2fa0e 4ced 4ced
+D 2fa0f 9d67 9d67
+D 2fa10 2a0ce 2a0ce
+D 2fa11 4cf8 4cf8
+D 2fa12 2a105 2a105
+D 2fa13 2a20e 2a20e
+D 2fa14 2a291 2a291
+D 2fa15 9ebb 9ebb
+D 2fa16 4d56 4d56
+D 2fa17 9ef9 9ef9
+D 2fa18 9efe 9efe
+D 2fa19 9f05 9f05
+D 2fa1a 9f0f 9f0f
+D 2fa1b 9f16 9f16
+D 2fa1c 9f3b 9f3b
+D 2fa1d 2a600 2a600
+E 61.1ac1.316 61.316.1ac1
+E 61.898.316 61.316.898

@@ -213,14 +213,25 @@ for name in sorted(os.listdir(".")):
     side = json.load(open(name[:-3] + ".json", encoding="utf-8"))
     code = compile(open(name, encoding="utf-8").read(), name, "exec")
     objs = []
-    def walk(c):
-        objs.append(c)
+    # `co_qualname` is 3.11+; on 3.10 the qualname is built from the parent's: a function's code
+    # object is followed by ".<locals>.", a class body's (CO_NEWLOCALS without CO_OPTIMIZED) is not.
+    def qual(c, parent):
+        if hasattr(c, "co_qualname"):
+            return c.co_qualname
+        if parent is None or parent[1] == "<module>":
+            return c.co_name
+        if parent[0].co_flags & 0x1:
+            return parent[1] + ".<locals>." + c.co_name
+        return parent[1] + "." + c.co_name
+    def walk(c, parent=None):
+        q = qual(c, parent)
+        objs.append((c, q))
         for k in c.co_consts:
-            if hasattr(k, "co_qualname"):
-                walk(k)
+            if hasattr(k, "co_firstlineno"):
+                walk(k, (c, q))
     walk(code)
     for e in side["functions"]:
-        found = [c for c in objs if c.co_qualname == e["qualname"]]
+        found = [c for c, q in objs if q == e["qualname"]]
         checked += 1
         if len(found) != 1 or found[0].co_firstlineno != e["line"]:
             bad.append("%s %s line %d: %s" % (name, e["qualname"], e["line"],

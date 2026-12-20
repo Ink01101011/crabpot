@@ -23,7 +23,8 @@ The source tree is the development package for 0.1.0. Cargo publication is inten
 
 The runtime is a **core** (`python/crabpot/runtime.py`, `crabpot::RUNTIME`) plus **submodules** the core imports
 the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_unidata`, J105-PYX: its Unicode 17.0 tables, which `_regex`
-loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them; `_date`,
+loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
+the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_date`,
 `_binary`, `_node` come with the jobs that add their code). A program that never needs a submodule never loads
 it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 650,000 B
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).

@@ -1,6 +1,8 @@
 //! J105-PY1: the RegExp engine's Unicode 17.0 tables (`scripts/gen-unidata.py`, the generated block of
 //! `python/crabpot/_unidata.py`) are Python 3.15.2's answers for every code point: the fold without `u`,
-//! the fold with `u`, and the ID_Start and ID_Continue categories of a group name's characters. The
+//! the fold with `u`, and the ID_Start and ID_Continue categories of a group name's characters.
+//! J105-PY2 adds the core's tables, read through the core's own lookups: the one-character lowercase, the Final_Sigma
+//! classes (Case_Ignorable, Cased) and the combining classes, for `toLowerCase()` and `normalize()`. The
 //! check runs on `CRABPOT_B3_PYTHON` (a Python 3.15 whose `unicodedata` is 17.0.0, as Node 26.13's ICU
 //! is), else on `python3.15` on `PATH`; with neither it FAILS, unless `CRABPOT_UNIDATA_SKIP=1` opts out.
 use std::path::Path;
@@ -14,6 +16,8 @@ assert unicodedata.unidata_version == rt._JS_UNIDATA_PINNED == "17.0.0", unicode
 fix = rt._JS_RE_FOLD_FIX
 start = rt._JS_RE_ID_START_CATEGORIES
 cont = rt._JS_RE_ID_CONTINUE_CATEGORIES
+lower = rt._js_unidata_table(4)
+classes = rt._js_unidata_table(7)
 bad = []
 for c in range(128, 0x110000):
     ch = chr(c)
@@ -46,6 +50,26 @@ for c in range(128, 0x110000):
     other = other or c in rt._JS_RE_OTHER_ID_CONTINUE
     if rt._js_re_id_continue(c) != (not syntax and (category in cont or other)):
         bad.append(("id_continue", c))
+    # J105-PY2: the core's tables (lowercase, Case_Ignorable, Cased, combining classes).
+    if 0xD800 <= c <= 0xDFFF:
+        continue
+    low = ch.lower()
+    if lower.get(c) != (ord(low) if len(low) == 1 and low != ch else None):
+        bad.append(("lowercase", c, lower.get(c), low))
+    behind_cased = ("A" + ch + "\u03a3").lower()[-1] == "\u03c2"
+    behind_space = (" " + ch + "\u03a3").lower()[-1] == "\u03c2"
+    kind = 1 if behind_cased and not behind_space else 2 if behind_space else 0
+    if rt._js_sigma_class(ch) != kind:
+        bad.append(("Final_Sigma class", c, rt._js_sigma_class(ch), kind))
+    if classes.get(c, 0) != unicodedata.combining(ch):
+        bad.append(("combining class", c, classes.get(c, 0), unicodedata.combining(ch)))
+for c in range(128):
+    ch = chr(c)
+    behind_cased = ("A" + ch + "\u03a3").lower()[-1] == "\u03c2"
+    behind_space = (" " + ch + "\u03a3").lower()[-1] == "\u03c2"
+    kind = 1 if behind_cased and not behind_space else 2 if behind_space else 0
+    if rt._js_sigma_class(ch) != kind or classes.get(c, 0) != unicodedata.combining(ch):
+        bad.append(("ASCII", c))
 print(len(bad), bad[:20])
 "#;
 
