@@ -61,3 +61,55 @@ A re-pin is one pull request that changes the pin and re-baselines, nothing else
 - **A frozen package** (a new upstream version): replace its directory under `tests/corpus/vendor/` with the new
   sources and dependencies, the new `SOURCE.toml` (pin, file list, sha256) and licence; update
   `THIRD_PARTY_NOTICES.md`; re-baseline. A package's file set changes only with a written reason.
+
+## The differential harness
+
+The harness answers "does the compiled Python answer like the original?" case by case. For every case it runs the
+vendored JavaScript or TypeScript on Node and, when crabpot compiles the package, the compiled Python on the same
+inputs, prints both answers in one canonical typed text and gives one verdict per case and time zone.
+
+```sh
+cargo build --locked
+python3 -I scripts/corpus/diff.py --crabpot target/debug/crabpot --work "$SCRATCH/diff" [--only NAME ...]
+python3 -I scripts/corpus/diff.py ... --update-expected   # rewrite the golden Node answers; review the diff
+```
+
+`--python` names the interpreter that runs the compiled code (default: the one running `diff.py`), `--node` the Node
+binary (golden answers are recorded with Node v26.13.0; each golden file starts with a `_meta` line saying so).
+`--cases-dir` and `--expected-dir` point at scratch copies (the red proof in `tests/corpus_harness.rs` uses them).
+The report (`--out`) lists every case with both answers and, per package, the compile exit, the refusal lines and the
+seconds spent on each side. `cargo test --test corpus_harness` runs the self-test and the red proof.
+
+**Case files.** `tests/corpus/cases/<name>.jsonl`, one JSON object per line. An optional first line
+`{"_options": {...}}` sets, for the file: `package` (default: the file stem; `-` means no package, programs only),
+`tz` (default `["UTC"]`; every case runs once per zone, on both sides, and the date-fns file uses `UTC` and
+`America/New_York`) and `node_flags` (default none; `eval-class.jsonl` runs Node with
+`--disallow-code-generation-from-strings`, `fixed-phrase-globalthis.jsonl` without). A case is one of:
+
+- `{"id", "module", "call", "args"}`: call an export of the package file whose research name (`compile_as` in its
+  `SOURCE.toml`) is `module`. `call` is a dotted path (`default.isMatch`); `new: true` constructs instead; `py_call` and
+  `py_module` give the Python names when they are not the snake case of the JavaScript ones. Arguments are JSON; the
+  tags `{"$":"undefined"}`, `{"$":"num","v":"-0"|"NaN"|"Infinity"|"-Infinity"}`, `{"$":"date","v":ms|"NaN"}` and
+  `{"$":"local","v":[y,m,d,h,mi,s,ms]}` (a local-time Date) write what JSON cannot.
+- `{"id", "program"}`: `program` is a TypeScript module that imports the package by relative path and exports
+  `main()`. It is written next to the package files, runs on Node as it is and is compiled with the package.
+
+Every case cites where it comes from in `src` (`file:line` in the package's README or tests; the clones are the pinned
+SHAs of each `SOURCE.toml`). A case whose expected value is not clear from the package's own documentation is left
+out; crabpot's output is never the source of an expected value. Optional `doc` (the documented answer, in canonical
+text), `doc_json` (the same as JSON, when the source does not say in which order an object's keys come), `doc_by_tz`
+and `doc_throws` make Node's answer prove the case against that documentation (`doc-mismatch` otherwise).
+
+**Canonical text** (one grammar, printed by `node_driver.mjs` and `py_driver.py`): `undefined null true false NaN
+Infinity -Infinity -0 1.5 12n`; strings in double quotes with every UTF-16 unit outside 0x20-0x7e written `\uxxxx`
+(so lone surrogates and astral characters are exact); `[a,b,<hole>]`; `{"k":v}` in key order; `Name{"k":v}` for a class
+instance; `Map[[k,v]]`, `Set[v]`, `Date(iso)`, `RegExp("/x/g")`; `Error("Name","message")`; `<function>`;
+`throw("Name","message")` for an exception. Python numbers print as JavaScript's `Number#toString`, so `1` and `1.0`
+are the same answer. A shape the printer does not know prints `<unknown:Type>`, which never equals Node's text.
+Both sides run with the same `FORCE_COLOR`, `TERM` and locale and without `NO_COLOR`.
+
+**Verdicts.** `match`; `refused` (the package did not compile, Python was not run); `mismatch` (both ran and differ,
+or the two Python hash seeds, 0 and 4242, differ: a silent mismatch); `node-error-only` and `python-error-only` (one
+side threw); and the harness's own `no-golden`, `golden-stale` (Node no longer prints the recorded answer) and
+`doc-mismatch`. Everything except `match` and `refused` fails the run (exit 1). At the base where nothing but the
+self-test compiles, every other case is `refused`: expected.
