@@ -28,8 +28,12 @@ TAGS = {"ex-flow": "1.1.1", "exsorted": "1.2.3"}
 # The modules share one runtime (`--runtime-module`), as every multi-module program must: a runtime inlined in each module
 # gives each its own `_JsObject`, so an instance of one module's class is not an object of another's, and a method call
 # across the boundary raises "outside the subset" at run time.
+# J105-HP1: with CRABPOT_RUNTIME_PACKAGE=<dir holding an unpacked crabpot_runtime/ package, as `pip install` of
+# the wheel leaves it>, the modules import the installed `crabpot_runtime` (package mode) instead of the emitted
+# `_crabpot_runtime.py`; the Python runs below put that directory on their path. The answers must be the same.
+RUNTIME_PACKAGE = os.environ.get("CRABPOT_RUNTIME_PACKAGE")
 PACKAGE_ARGS = [
-    "--runtime-module", "._crabpot_runtime",
+    "--runtime-module", "crabpot_runtime" if RUNTIME_PACKAGE else "._crabpot_runtime",
     "--package-root", "src",
     "--package", "ex-flow=../ex-flow/src",
     "--package", "exsorted=../exsorted/src",
@@ -67,6 +71,8 @@ LOOSE_EQUALITY = "export function zz(a: unknown): boolean { return a == 1; }\n"
 REFUSAL_LINE = re.compile(r"^\S+:\d+:\d+: unsupported ")
 ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
+# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`).
+RUNTIME_FILES = {RUNTIME_NAME, "_regex.py"}
 SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 
@@ -202,7 +208,7 @@ def check_emitted_set(out, outputs, files, extras=()):
     seen = {}
     sidecars = []
     for name in outputs:
-        if name == RUNTIME_NAME:
+        if name in RUNTIME_FILES:
             continue
         if name.endswith(SIDECAR_SUFFIX):
             sidecars.append(name)
@@ -255,7 +261,8 @@ def compile_closure(compiler, staged, files, out, env_extra=None, extras=()):
     report = {"exit": result.returncode, "refusals": len(refusals), "refusal_lines": refusals[:20]}
     require(not refusals, f"compile reported {len(refusals)} refusals (exit {result.returncode}): {refusals[:5]}")
     require(result.returncode == 0, f"compile failed: exit {result.returncode}: {stderr[:400]}")
-    run([compiler, "--emit-runtime", str(out / RUNTIME_NAME)], cwd=cwd, env=env, what="crabpot --emit-runtime")
+    if not RUNTIME_PACKAGE:
+        run([compiler, "--emit-runtime", str(out / RUNTIME_NAME)], cwd=cwd, env=env, what="crabpot --emit-runtime")
     outputs = {}
     for file in sorted(out.rglob("*")):
         if file.is_file():
@@ -266,13 +273,20 @@ def compile_closure(compiler, staged, files, out, env_extra=None, extras=()):
     return report
 
 
+def install_runtime_package(parent):
+    """Package mode: the unpacked `crabpot_runtime` goes beside `ex_workflow`, on the `sys.path` the drivers use."""
+    if RUNTIME_PACKAGE:
+        shutil.copytree(Path(RUNTIME_PACKAGE) / "crabpot_runtime", Path(parent) / "crabpot_runtime")
+
+
 def import_check(out, scratch, python):
     """Import every emitted module in its own fresh interpreter, as a submodule of package `ex_workflow`."""
     parent = Path(scratch) / "importcheck"
     shutil.copytree(out, parent / "ex_workflow")
+    install_runtime_package(parent)
     modules = []
     for file in sorted((parent / "ex_workflow").rglob("*.py")):
-        if file.name == RUNTIME_NAME:
+        if file.name in RUNTIME_FILES:
             continue
         parts = ["ex_workflow", *file.relative_to(parent / "ex_workflow").with_suffix("").parts]
         if parts[-1] == "__init__":
@@ -296,7 +310,7 @@ def do_compile(args, checkouts, scratch):
     report = compile_closure(args.compiler, staged, files, Path(scratch) / "out")
     imports = import_check(Path(scratch) / "out", scratch, args.python)
     report["imports"] = imports
-    require(imports["modules"] == sum(1 for n in report["outputs"] if n.endswith(".py")) - 1, "imports covered a different module set than the emitted set")
+    require(imports["modules"] == sum(1 for n in report["outputs"] if n.endswith(".py")) - (0 if RUNTIME_PACKAGE else len(RUNTIME_FILES)), "imports covered a different module set than the emitted set")
     require(imports["import_failures"] == 0, f"{imports['import_failures']} import failures: {imports['failures'][:5]}")
     return report
 
@@ -454,6 +468,7 @@ def do_parity(args, checkouts, scratch):
     require((out / "b3_driver.py").is_file(), "parity: the driver was not compiled to b3_driver.py")
     parent = scratch / "pyparent"
     shutil.copytree(out, parent / "ex_workflow")
+    install_runtime_package(parent)
     packages = {
         "ex-flow": str(staged / "ex-flow/src"),
         "exsorted": str(staged / "exsorted/src"),

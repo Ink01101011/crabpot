@@ -198,7 +198,7 @@ fn write_package(dir: &Path, rows: &str, source: &Path, modules: &[(String, Stri
     let host = host(rows, source).unwrap_or_else(|e| panic!("the test host parses: {e}"));
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(

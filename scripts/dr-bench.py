@@ -43,6 +43,16 @@ def median(fn, runs=5):
 
 def emit_runtime(compiler, out):
     subprocess.run([compiler, "--emit-runtime", out], check=True, capture_output=True)
+    # J105-HP3: the runtime's submodules are written beside it, importing the core relatively; this
+    # script loads the core as a top-level module, so they import it by its top-level name.
+    stem = os.path.splitext(os.path.basename(out))[0]
+    for name in os.listdir(os.path.dirname(out)):
+        path = os.path.join(os.path.dirname(out), name)
+        if name.startswith("_") and name.endswith(".py") and name != os.path.basename(out):
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace(f"from .{stem} import (", f"from {stem} import (", 1))
 
 
 def import_ms(directory):
@@ -72,6 +82,7 @@ def seconds(fn):
 def load(path):
     import importlib.util
 
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))  # J105-HP3: its submodules sit beside it
     spec = importlib.util.spec_from_file_location("_crabpot_runtime", path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["_crabpot_runtime"] = mod
@@ -184,13 +195,14 @@ SCALING = [
 def peak_mb(runtime_path, pattern, subject_code):
     """B19.3: the peak of `tracemalloc` over one run, in a fresh process (one per line)."""
     code = (
-        "import sys, tracemalloc, importlib.util\n"
+        "import os, sys, tracemalloc, importlib.util\n"
+        "sys.path.insert(0, os.path.dirname(%r))\n"
         "spec = importlib.util.spec_from_file_location('_crabpot_runtime', %r)\n"
         "rt = importlib.util.module_from_spec(spec); sys.modules['_crabpot_runtime'] = rt; spec.loader.exec_module(rt)\n"
         "r = rt._JsRegExp(rt._js_regexp_program(%r, rt._js_regexp_flags('s'), True))\n"
         "n = 100000\nsubject = %s\n"
         "tracemalloc.start(); rt._js_m_test(r, subject); print(tracemalloc.get_traced_memory()[1] / 1e6)\n"
-    ) % (runtime_path, pattern, subject_code)
+    ) % (runtime_path, runtime_path, pattern, subject_code)
     return float(subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True).stdout)
 
 

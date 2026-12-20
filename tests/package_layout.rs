@@ -109,7 +109,7 @@ fn a_nested_closure_compiles_to_packages_and_runs() {
     let dir = scratch("closure");
     let out = dir.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
     for (module, repeated) in modules.iter().zip(&again) {
         assert_eq!(
             module.code, repeated.code,

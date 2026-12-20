@@ -47,7 +47,11 @@ fn run_row(name: &str, body: &str, mode: u8) -> String {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     for module in &modules {
         std::fs::write(
             package.join(format!("{}.py", module.py_module)),

@@ -161,7 +161,8 @@ pinned, read-only `git archive` snapshots written before the member existed. Mov
 re-bases those scripts; the gate does not do it silently.
 
 **G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
-reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 69 modules, the two module flags
+reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 70 modules (the runtime's `_regex.py`
+submodule, J105-HP3, is the 70th: new at the pin, explained as a whole by `runtime-emission`), the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
 modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
 met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with
@@ -217,7 +218,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | G3 | lines classified C14 "other" (as-is; rename device) | 20; 25 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (0/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 69/69; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 70/70; 7 identical, 62 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 33 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/25/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
@@ -259,6 +260,6 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 
-Runtime sizes: RUNTIME 452,216 B of 455,000, shipped 306,984 B of 309,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 335,404 B of 455,000, shipped 215,331 B of 309,000, largest submodule 123,706 B of 150,000, core and submodules 459,110 B of 650,000. Gate Python 3.12.13.
 
 <!-- corpus-table:end -->

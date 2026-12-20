@@ -36,6 +36,11 @@ MEMBERS = ROOT / "tests" / "corpus" / "members"
 DIAG = re.compile(r"^\S+:\d+:\d+: (unsupported .*|syntax error: .*)$")
 
 
+def runtime_module():
+    """J105-HP1: `crabpot_runtime` (package mode) when CRABPOT_RUNTIME_PACKAGE names the unpacked package, else the emitted file."""
+    return "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime"
+
+
 def load_stage():
     # -I drops the script's directory from sys.path; load the sibling module by path instead.
     sys.dont_write_bytecode = True  # leave no __pycache__ beside the scripts
@@ -93,7 +98,7 @@ def run_package(spec, crabpot, work, rename_js, raw_dir):
         shutil.copyfile(src, dst)
         rels.append("pkg/" + rel)
     (w / "out").mkdir()
-    cmd = [str(crabpot), *rels, "--out-dir", "out", "--runtime-module", "._crabpot_runtime", "--package-root", "pkg"]
+    cmd = [str(crabpot), *rels, "--out-dir", "out", "--runtime-module", runtime_module(), "--package-root", "pkg"]
     p = subprocess.run(cmd, cwd=w, capture_output=True, text=True)
     if raw_dir:
         (raw_dir / f"{slug}.txt").write_text(

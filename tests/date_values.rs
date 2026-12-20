@@ -22,7 +22,11 @@ fn run(name: &str, sources: &[(&str, &str)], entry: &str) -> String {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     for (module, repeated) in modules.iter().zip(&again) {
         assert_eq!(
             module.code, repeated.code,
@@ -96,7 +100,11 @@ fn a_date_method_of_another_receiver_is_refused_when_it_runs() {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
     std::fs::write(package.join("rank.py"), code).unwrap();
     let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
         .current_dir(&dir)

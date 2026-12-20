@@ -2,8 +2,8 @@
 # `_generated/` that bantamkit commits at the pin (members/bantamkit.toml). scripts/corpus/member_bantamkit.py compares every
 # generated module with the committed one and EXPLAINS EACH CHANGED LINE, never a whole hunk (a hunk can be 50 lines long and
 # one allowed line used to excuse all of them: a flipped comparison next to one passed; J105-CGR B1). The
-# `from ._ts2py_runtime import (...)` block is compared on its own; the runtime module is explained as a whole and the
-# `.crabpot-src.json` sidecars by name.
+# `from ._ts2py_runtime import (...)` block is compared on its own; the runtime module (and its submodules, `new_files`) is
+# explained as a whole and the `.crabpot-src.json` sidecars by name.
 #
 # How a line is explained. In every difflib hunk, each side's lines are NORMALISED by the rules below (the tokens a class names
 # are rewritten, unwrapped or aliased to the same text on both sides) and the normalised removed and added lines are paired.
@@ -34,8 +34,11 @@ pin = "7a760ea689482f8617cdd3a682abbf2ce8a418be"
 name = "runtime-emission"
 reason = "crabpot's runtime is emitted instead of ts2py's (JS RegExp engine, frozen writes, bounded maps, `_watch` slot); the modules import its names by an explicit list, which changes with the helpers the new lowering uses."
 whole_files = ["_ts2py_runtime.py"]
+# J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
+# engine) beside the core. bantamkit commits no such file at the pin, so it is new, explained as a whole: one more file.
+new_files = ["_regex.py"]
 import_block = true
-files = 62
+files = 63
 
 [[class]]
 name = "sidecar"

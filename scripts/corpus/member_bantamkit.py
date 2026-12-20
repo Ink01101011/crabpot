@@ -1,7 +1,7 @@
 """G6: bantamkit's `runtime-ts/src` at the pinned SHA, compiled by the crabpot under test, then checked.
 
 Stages the member (members/bantamkit.toml, manifest verified), runs its five regenerate commands, and requires:
-  1. 0 refusals and all 69 outputs;
+  1. 0 refusals and all 70 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core);
   2. every generated module imports (ONE fresh interpreter, the gate Python, only the generated modules: bantamkit's
      hand-written modules are not staged);
   3. each output file classified against the `_generated/` bantamkit commits at the pin: `identical`, or `changed`
@@ -354,6 +354,9 @@ def classify_file(ref_text, out_text, rules):
 def classify(out, reference, allow, rules):
     classes = {c["name"]: c for c in allow["class"]}
     whole = {f: c["name"] for c in allow["class"] for f in c.get("whole_files", [])}
+    # J105-HP3: a runtime submodule (`_regex.py`, written by `--emit-runtime` beside the core) has no file committed at the
+    # pin; a class names it in `new_files` and explains it as a whole. Any other file without a counterpart still fails.
+    new_files = {f: c["name"] for c in allow["class"] for f in c.get("new_files", [])}
     block_class = next((c["name"] for c in allow["class"] if c.get("import_block")), None)
     suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
     files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
@@ -377,6 +380,11 @@ def classify(out, reference, allow, rules):
             problems.append(f"{name}: output of a kind no class explains")
             continue
         ref = Path(reference) / name
+        if name in new_files and not ref.is_file():
+            files[name] = {"status": "new", "classes": {new_files[name]: 1}}
+            per_class[new_files[name]]["files"] += 1
+            per_class[new_files[name]]["hunks"] += 1
+            continue
         if not ref.is_file():
             files[name] = {"status": "unexplained", "classes": {}}
             problems.append(f"{name}: no committed counterpart")
@@ -419,7 +427,7 @@ def classify(out, reference, allow, rules):
     summary = collections.Counter(f["status"] for f in files.values() if not f_is_sidecar(f))
     return {
         "identical": summary["identical"], "changed": summary["changed"],
-        "unexplained": summary["unexplained"], "missing": missing,
+        "unexplained": summary["unexplained"], "new": summary["new"], "missing": missing,
         "unexplained_lines": sum(f.get("unexplained_lines", 0) for f in files.values()),
         "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
         "classes": {k: dict(v) for k, v in sorted(per_class.items())},

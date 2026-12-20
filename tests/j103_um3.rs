@@ -154,7 +154,7 @@ fn package(dir: &Path) {
     let host = options(&format!("{CALLBACK}{BOUNDARY}"), &KEPT).host;
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(

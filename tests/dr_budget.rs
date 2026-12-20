@@ -13,9 +13,12 @@ const BUDGET_PATH: &str = concat!(
     "/tests/fixtures/dr/budget_cases.json"
 );
 
+// J105-HP3 (owner ruling Q1): the runtime is a core plus lazily imported submodules. The two limits
+// below keep their names and hold the core; `submodule_sizes` and `total_size` hold the rest.
+
 #[test]
 fn runtime_size() {
-    // DR16: `crabpot::RUNTIME` is at most 455,000 bytes (was 450,000; raised by DR-T22, see spec DR16).
+    // DR16: `crabpot::RUNTIME` (the core since J105-HP3) is at most 455,000 bytes (was 450,000; raised by DR-T22, see spec DR16).
     assert!(
         crabpot::RUNTIME.len() <= 455_000,
         "RUNTIME is {} bytes",
@@ -35,6 +38,25 @@ fn shipped_size() {
         "the shipped runtime is {} bytes",
         shipped.len()
     );
+}
+
+#[test]
+fn submodule_sizes() {
+    // J105-HP3: each runtime submodule's source is at most 150,000 bytes.
+    for (name, text) in crabpot::RUNTIME_SUBMODULES {
+        assert!(text.len() <= 150_000, "{name} is {} bytes", text.len());
+    }
+}
+
+#[test]
+fn total_size() {
+    // J105-HP3: the core and every submodule together are at most 650,000 bytes.
+    let total = crabpot::RUNTIME.len()
+        + crabpot::RUNTIME_SUBMODULES
+            .iter()
+            .map(|(_, text)| text.len())
+            .sum::<usize>();
+    assert!(total <= 650_000, "the runtime is {total} bytes in all");
 }
 
 #[test]

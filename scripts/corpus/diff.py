@@ -7,7 +7,7 @@ answers differently is a SILENT MISMATCH, which always fails the run.
 
     python3 -I scripts/corpus/diff.py --crabpot target/debug/crabpot --work /tmp/corpus-diff
         [--only NAME ...] [--update-expected] [--python PY] [--node NODE] [--out report.json]
-        [--cases-dir DIR] [--expected-dir DIR]
+        [--cases-dir DIR] [--expected-dir DIR] [--runtime-package DIR]
 
 Case file (`<name>.jsonl`, one JSON object per line). An optional first line `{"_options": {...}}` sets, for the
 whole file: `package` (default: the file stem; `-` = no package, programs only), `tz` (default ["UTC"]; every case
@@ -200,7 +200,8 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
             prels.append("pkg/" + name)
         out_b = root / "out-programs"
         out_b.mkdir()
-        cmd = [str(crabpot), *rels, *prels, "--out-dir", "out-programs", "--runtime-module", "._crabpot_runtime",
+        cmd = [str(crabpot), *rels, *prels, "--out-dir", "out-programs", "--runtime-module",
+               "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime",
                "--package-root", "pkg"]
         p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
         if p.returncode != 0:
@@ -220,8 +221,13 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
 def assemble(crabpot, out, parent, name):
     pkg = parent / name
     shutil.copytree(out, pkg)
-    subprocess.run([str(crabpot), "--emit-runtime", str(pkg / "_crabpot_runtime.py")], check=True,
-                   capture_output=True)
+    if os.environ.get("CRABPOT_RUNTIME_PACKAGE"):  # J105-HP1: package mode, the installed package sits beside the module package
+        site = Path(os.environ["CRABPOT_RUNTIME_PACKAGE"]) / "crabpot_runtime"
+        if not (parent / "crabpot_runtime").exists():
+            shutil.copytree(site, parent / "crabpot_runtime")
+    else:
+        subprocess.run([str(crabpot), "--emit-runtime", str(pkg / "_crabpot_runtime.py")], check=True,
+                       capture_output=True)
     for d in [pkg, *[p for p in pkg.rglob("*") if p.is_dir()]]:
         init = d / "__init__.py"
         if not init.exists():
@@ -311,7 +317,11 @@ def main(argv=None):
     parser.add_argument("--cases-dir", default=str(CASES))
     parser.add_argument("--expected-dir", default=str(EXPECTED))
     parser.add_argument("--out", help="report JSON path")
+    parser.add_argument("--runtime-package", help="J105-HP1: DIR holding an unpacked crabpot_runtime/ (the wheel unzipped): compile in package mode "
+                        "(--runtime-module crabpot_runtime) instead of emitting _crabpot_runtime.py; same as CRABPOT_RUNTIME_PACKAGE=DIR")
     args = parser.parse_args(argv)
+    if args.runtime_package:
+        os.environ["CRABPOT_RUNTIME_PACKAGE"] = str(Path(args.runtime_package).resolve())
     crabpot = Path(args.crabpot).resolve()
     work = Path(args.work).resolve()
     cases_dir, expected_dir = Path(args.cases_dir).resolve(), Path(args.expected_dir).resolve()

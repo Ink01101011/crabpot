@@ -71,7 +71,7 @@ fn package(dir: &Path, runtime: &str) {
     std::fs::write(package.join("__init__.py"), "").unwrap();
     for (name, text) in [
         ("_crabpot_runtime.py", runtime.to_string()),
-        ("_general.py", general(crabpot::RUNTIME)),
+        ("_general.py", general(crabpot::runtime_single())),
     ] {
         std::fs::write(
             package.join(name),
@@ -172,7 +172,7 @@ print("checked", checked, "bad", bad)
 #[test]
 fn j94_8p_fast_paths_answer_as_the_general_path() {
     let dir = scratch("j94-8p-general");
-    package(&dir, crabpot::RUNTIME);
+    package(&dir, crabpot::runtime_single());
     let got = run(CHECK, &dir);
     assert_eq!(got, "checked 97596 bad 0\n");
 }
@@ -218,11 +218,11 @@ fn j94_8p_each_fast_path_goes_red() {
         ),
     ] {
         assert_eq!(
-            crabpot::RUNTIME.matches(from).count(),
+            crabpot::runtime_single().matches(from).count(),
             1,
             "{label}: the unmutated text is not in the runtime once"
         );
-        let mutant = crabpot::RUNTIME.replacen(from, to, 1);
+        let mutant = crabpot::runtime_single().replacen(from, to, 1);
         let dir = scratch(&format!("j94-8p-red-{}", label.len()));
         package(&dir, &mutant);
         let got = run(CHECK, &dir);

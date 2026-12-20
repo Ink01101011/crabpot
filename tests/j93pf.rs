@@ -43,7 +43,10 @@ fn package(dir: &Path, module: &crabpot::Compiled) {
     std::fs::write(package.join("__init__.py"), "").unwrap();
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE),
+        crabpot::shipped(
+            crabpot::runtime_single(),
+            crabpot::host::DEFAULT_SHIPPED_NOTE,
+        ),
     )
     .unwrap();
     std::fs::write(package.join("j93pf_probe.py"), &module.code).unwrap();

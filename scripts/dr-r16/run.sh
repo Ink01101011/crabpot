@@ -20,6 +20,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 PY=${CRABPOT_PYTHON:-python3.15}
+# J105-HP1: CRABPOT_RUNTIME_PACKAGE=<dir holding an unpacked crabpot_runtime/> compiles in package mode
+# (--runtime-module crabpot_runtime, no emitted runtime file) with that directory on PYTHONPATH.
+# The import scan then allows the absolute runtime-package import (J105-HPX).
+if [ -n "${CRABPOT_RUNTIME_PACKAGE:-}" ]; then RTMOD=crabpot_runtime; SCAN_ALLOW=(--allow crabpot_runtime); export PYTHONPATH="$CRABPOT_RUNTIME_PACKAGE"; else RTMOD=._crabpot_runtime; SCAN_ALLOW=(); fi
 need() { [ -d "$2" ] || { echo "run.sh: $2 is not a directory; pass $1 DIR" >&2; exit 2; }; }
 need --ex-workflow "$EW"; need --ex-flow "$EF"; need --exsorted "$ES"
 EW=$(abs "$EW"); EF=$(abs "$EF"); ES=$(abs "$ES"); C=$(cd "$(dirname "$C")" && pwd)/$(basename "$C")
@@ -32,19 +36,19 @@ cd "$S/ew"
 FILES=()
 while IFS= read -r f; do FILES+=("$f"); done < <(ls src/schema/*.ts src/common/adlc/*.ts | grep -v '\.test\.ts$')
 FILES+=(src/common/independence.ts src/core/errors.ts)
-"$C" --out-dir "$S/out" --runtime-module ._crabpot_runtime --package-root src \
+"$C" --out-dir "$S/out" --runtime-module "$RTMOD" --package-root src \
   --package "ex-flow=$EF/src" --package "exsorted=$ES/src" \
   --package "exsorted/base=$ES/src/sorted/base" --package "exsorted/non-compare=$ES/src/sorted/non-compare" \
   "${FILES[@]}"
 echo "compile: ok, ${#FILES[@]} inputs, $(find "$S/out" -name '*.py' | wc -l | tr -d ' ') modules, $(find "$S/out" -name '*.crabpot-src.json' | wc -l | tr -d ' ') sidecars"
-cp -R "$S/out" "$S/pkg/ex_workflow"; "$C" --emit-runtime "$S/pkg/ex_workflow/_crabpot_runtime.py"
+cp -R "$S/out" "$S/pkg/ex_workflow"; [ -n "${CRABPOT_RUNTIME_PACKAGE:-}" ] || "$C" --emit-runtime "$S/pkg/ex_workflow/_crabpot_runtime.py"
 find "$S/pkg" -type d -exec sh -c 'test -f "$1/__init__.py" || touch "$1/__init__.py"' _ {} \;
 node "$HERE/node_driver.mjs" "$S/ew" > "$S/node_out.jsonl" 2> "$S/node.err"
 for seed in 0 4242; do
   PYTHONHASHSEED=$seed "$PY" "$HERE/py_driver.py" "$S/pkg" "$S/ew" > "$S/py$seed.jsonl" 2> "$S/py$seed.err"
 done
-rm -rf "$S/scan"; cp -R "$S/pkg/ex_workflow" "$S/scan"; rm "$S/scan/_crabpot_runtime.py"
-"$PY" -I "$HERE/import_scan.py" "$S/scan" | tee "$S/scan.txt"
+rm -rf "$S/scan"; cp -R "$S/pkg/ex_workflow" "$S/scan"; rm -f "$S/scan/_crabpot_runtime.py" "$S/scan/_regex.py"
+"$PY" -I "$HERE/import_scan.py" "$S/scan" ${SCAN_ALLOW[@]+"${SCAN_ALLOW[@]}"} | tee "$S/scan.txt"
 grep FINGERPRINT "$S/node.err" "$S/py0.err" || true
 "$PY" -I - "$S" <<'P'
 import sys, json, hashlib, collections

@@ -510,7 +510,7 @@ fn proven_receiver_helpers_answer_as_the_general_helpers() {
     let dir = std::env::temp_dir().join(format!("crabpot-helpers-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let runtime = dir.join("rt.py");
-    std::fs::write(&runtime, crabpot::RUNTIME).unwrap();
+    std::fs::write(&runtime, crabpot::runtime_single()).unwrap();
     let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
     let run = Command::new(&python)
         .arg("-c")

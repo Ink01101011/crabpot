@@ -185,14 +185,14 @@ fn j94_5p_forms_are_written_where_their_facts_hold() {
 #[test]
 fn j94_5p_probe_answers_like_node_interpreted() {
     let dir = scratch("j94-5p-py");
-    package(&dir, crabpot::RUNTIME, &compiled());
+    package(&dir, crabpot::runtime_single(), &compiled());
     assert_eq!(run(DRIVER, &dir), format!("{NODE_PROBE}True\n"));
 }
 
 #[test]
 fn j94_5p_fast_forms_answer_as_the_general_path() {
     let dir = scratch("j94-5p-general");
-    package(&dir, crabpot::RUNTIME, &compiled());
+    package(&dir, crabpot::runtime_single(), &compiled());
     assert_eq!(run(GENERAL, &dir), "checked 272073 bad 0\n");
 }
 
@@ -233,11 +233,11 @@ fn j94_5p_each_runtime_piece_goes_red() {
         ),
     ] {
         assert_eq!(
-            crabpot::RUNTIME.matches(from).count(),
+            crabpot::runtime_single().matches(from).count(),
             1,
             "{label}: the unmutated text is not in the runtime once"
         );
-        let mutant = crabpot::RUNTIME.replacen(from, to, 1);
+        let mutant = crabpot::runtime_single().replacen(from, to, 1);
         let dir = scratch(&format!("j94-5p-red-{}", label.len()));
         package(&dir, &mutant, &compiled());
         let got = run(GENERAL, &dir);
@@ -257,7 +257,7 @@ fn j94_5p_probe_answers_like_node_compiled() {
         return;
     };
     let dir = scratch("j94-5p-mypyc");
-    package(&dir, crabpot::RUNTIME, &compiled());
+    package(&dir, crabpot::runtime_single(), &compiled());
     std::fs::write(
         dir.join("mypy.ini"),
         "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",

@@ -268,6 +268,15 @@ def main():
     rt_dir = os.path.join(work, "rt")
     os.makedirs(rt_dir)
     shutil.copy(args.runtime, os.path.join(rt_dir, "_crabpot_runtime.py"))
+    # J105-HP3: the runtime's submodules (`_regex.py` beside `--runtime`), importing it as the top-level
+    # `_crabpot_runtime` it is here.
+    for name in os.listdir(os.path.dirname(os.path.abspath(args.runtime))):
+        if name.startswith("_") and name.endswith(".py") and name != "__init__.py":
+            with open(os.path.join(os.path.dirname(os.path.abspath(args.runtime)), name), encoding="utf-8") as f:
+                text = f.read()
+            if "from .runtime import (" in text:
+                with open(os.path.join(rt_dir, name), "w", encoding="utf-8") as f:
+                    f.write(text.replace("from .runtime import (", "from _crabpot_runtime import (", 1))
 
     groups = {"ops": ("ops", ops), "new": ("new", news)}
     for spec in args.extra:

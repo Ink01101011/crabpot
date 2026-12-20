@@ -48,7 +48,7 @@ fn answer(dir: &Path, code: &str, runtime: impl Fn(String) -> String) -> String 
     std::fs::write(
         package.join("_crabpot_runtime.py"),
         runtime(crabpot::shipped(
-            crabpot::RUNTIME,
+            crabpot::runtime_single(),
             crabpot::host::DEFAULT_SHIPPED_NOTE,
         )),
     )

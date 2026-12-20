@@ -182,7 +182,8 @@ export function first<T>(xs: readonly T[], fallback?: T): T | undefined {
 "#;
     let module = crabpot::compile(source, "erase.ts", &crabpot::Options::default())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let body = module.split("__all__").nth(1).unwrap();
+    // J105-HP3: the inlined runtime names `__all__` too (never at the start of a line).
+    let body = module.split("\n__all__").nth(1).unwrap();
     assert_eq!(
         body,
         // J87: `xs: readonly T[]` gives the exported function a typed body (where `xs` is a
@@ -206,18 +207,29 @@ export function first<T>(xs: readonly T[], fallback?: T): T | undefined {
 
 #[test]
 fn emit_runtime_writes_the_support_module() {
-    let path = std::env::temp_dir().join(format!("crabpot-rt-{}.py", std::process::id()));
+    // J105-HP3: the core at the path, and each runtime submodule beside it, importing the core.
+    let dir = std::env::temp_dir().join(format!("crabpot-rt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("_rt.py");
     let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
         .arg("--emit-runtime")
         .arg(&path)
         .status()
         .unwrap();
     assert!(status.success());
+    let note = crabpot::host::DEFAULT_SHIPPED_NOTE;
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
-        crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE)
+        crabpot::shipped(crabpot::RUNTIME, note)
     );
-    std::fs::remove_file(&path).unwrap();
+    for (name, text) in crabpot::RUNTIME_SUBMODULES {
+        assert_eq!(
+            std::fs::read_to_string(dir.join(format!("{name}.py"))).unwrap(),
+            crabpot::shipped(&crabpot::runtime_submodule(text, "._rt"), note)
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Numbers are JS doubles (SUBSET.md, Numbers): an int beyond 2^53 from the input rounds the way

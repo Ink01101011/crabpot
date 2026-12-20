@@ -17,7 +17,10 @@ import sys
 
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
 sys.path.insert(0, plan["parent"])
-runtime = importlib.import_module(plan["package"] + "._crabpot_runtime")
+try:
+    runtime = importlib.import_module(plan["package"] + "._crabpot_runtime")
+except ImportError:  # J105-HP1: package mode (CRABPOT_RUNTIME_PACKAGE), the installed crabpot_runtime
+    runtime = importlib.import_module("crabpot_runtime")
 UNDEFINED = runtime._JS_UNDEFINED
 HOLEY = runtime._JS_HOLEY_CLASS
 

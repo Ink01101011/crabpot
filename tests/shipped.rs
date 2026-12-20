@@ -28,12 +28,24 @@ fn shipped_support_modules_are_the_source_statement_for_statement() {
     let dir = std::env::temp_dir().join(format!("crabpot-shipped-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    {
-        let (name, source) = ("runtime", crabpot::RUNTIME);
+    // J105-HP3: the core and each of its submodules.
+    let modules = std::iter::once(("runtime", crabpot::RUNTIME)).chain(
+        crabpot::RUNTIME_SUBMODULES
+            .iter()
+            .map(|(name, text)| (*name, *text)),
+    );
+    for (name, source) in modules {
         let shipped = crabpot::shipped(source, NOTE);
         assert!(shipped.contains(NOTE));
+        // The core drops a quarter at least; a submodule (J105-HP3) drops its comments too, though
+        // the engine's tables leave less to drop.
+        let most = if name == "runtime" {
+            source.len() * 3 / 4
+        } else {
+            source.len()
+        };
         assert!(
-            shipped.len() < source.len() * 3 / 4,
+            shipped.len() < most,
             "{name}: {} of {}",
             shipped.len(),
             source.len()

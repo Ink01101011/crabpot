@@ -707,8 +707,9 @@ Each row names a helper; the helpers are runtime code and count against the runt
 not (the TOML is embedded in the Rust binary, a few tens of KB, ESTIMATE). Owner ruling Q1 (2026-12-20):
 the runtime splits into a core module plus lazily imported submodules (HP3): core RUNTIME <= 455,000 B and
 shipped <= 309,000 B (MEASURED today 452,216 / 306,984), each submodule <= 150,000 B, total <= 650,000 B,
-import time +5 ms at most. Checked on every PR by `cargo test` (today `tests/dr_budget.rs`'s
-`runtime_size` / `shipped_size`; per-module tests after HP3) and so by the driver's local-green gate. In
+import time +5 ms at most. Checked on every PR by `cargo test` (`tests/dr_budget.rs`: `runtime_size` /
+`shipped_size` hold the core, `submodule_sizes` each submodule, `total_size` all files; since J105-HP3) and
+so by the driver's local-green gate. In
 addition `tests/dictionary.rs` checks that every `py` a row names is defined in the runtime (core or a
 submodule), and every rows PR states its byte delta per module in its description. Rows never name a
 module: which submodule holds a helper is the runtime's own index (HP3).

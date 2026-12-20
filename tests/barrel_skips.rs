@@ -77,7 +77,7 @@ fn a_load_pure_module_no_kept_module_needs_is_left_out() {
     let _ = std::fs::remove_dir_all(&dir);
     let out = dir.join("out");
     std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    std::fs::write(out.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
     for m in &modules {
         let file = out.join(&m.file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

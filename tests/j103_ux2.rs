@@ -55,7 +55,7 @@ fn run(modules: &[(&str, &str)], entry: &str, probes: &[&str]) -> (String, Strin
     let host = options().host;
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
@@ -551,7 +551,7 @@ fn seam_case(user: &str, probes: &[&str]) -> Result<(String, String), Vec<String
     let host = &options.host;
     std::fs::write(
         package.join("_crabpot_runtime.py"),
-        host.shipped(crabpot::RUNTIME),
+        host.shipped(crabpot::runtime_single()),
     )
     .unwrap();
     std::fs::write(
