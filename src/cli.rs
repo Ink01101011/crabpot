@@ -213,6 +213,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .collect();
     match crate::compile_modules(&pairs, &options) {
         Ok(modules) => {
+            // J105-GE1: a dictionary row's `warn`, one line per translated site (exit unchanged).
+            for line in modules.iter().flat_map(|m| &m.warnings) {
+                eprintln!("{line}");
+            }
             for module in modules {
                 let target = match (&output, &out_dir) {
                     (Some(path), _) => PathBuf::from(path),

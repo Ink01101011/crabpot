@@ -281,8 +281,8 @@ impl Lowerer<'_> {
         callback: Option<usize>,
     ) -> Option<(Option<Py>, Vec<Py>)> {
         let receiver = call.receiver.map(|r| self.expr(r));
-        // A spread argument is iterated as JS iterates it (`_js_spread_args`).
-        self.spread_call = true;
+        // A spread argument is refused (`spread argument`), as the lowering's own code for a
+        // global's or a builtin's call refuses it: a helper takes a fixed list of arguments.
         let args = self.args_py(call.args, callback, false)?;
         Some((receiver, args))
     }
