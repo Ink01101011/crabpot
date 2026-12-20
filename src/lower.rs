@@ -2742,6 +2742,8 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                 }
+                // J105-MA3: `declare const x: T` is ambient: it binds no runtime name here.
+                Declaration::VariableDeclaration(v) if v.declare => {}
                 Declaration::VariableDeclaration(v) => {
                     for d in &v.declarations {
                         if let BindingPattern::BindingIdentifier(id) = &d.id {
@@ -2945,6 +2947,10 @@ impl<'s> Lowerer<'s> {
                     }
                 }
             }
+            // J105-MA3: an ambient `declare const|let|var` (TypeScript only: Node strips it, so it
+            // binds nothing at run time) emits nothing; a value read of its name is refused where
+            // it is read, as any name the module does not bind.
+            Declaration::VariableDeclaration(v) if v.declare => {}
             Declaration::VariableDeclaration(v) => {
                 // J89-2: a module-level `let` is a Python module global. Every function reads it
                 // at call time (as JS reads the live binding); a function that assigns it declares
@@ -16138,7 +16144,7 @@ pub fn scan_module(
                 // J89-2: a module-level `let` is a live binding another compiled module would
                 // import as a snapshot (`from .m import X` copies the value once), so it is not
                 // offered to them: such an import is refused as one the module does not export.
-                if v.kind != VariableDeclarationKind::Const {
+                if v.kind != VariableDeclarationKind::Const || v.declare {
                     continue;
                 }
                 for d in &v.declarations {
