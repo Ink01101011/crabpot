@@ -168,9 +168,10 @@ class _JsRegExpProgram:
     `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
     `source`, `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
     pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
-    program (`_js_re_compile`) when `fast` is `None`."""
+    program (`_js_re_compile`) when `fast` is `None`; `quick` is `fast` when the flags have no `g`
+    (a search from 0 that leaves `lastIndex` alone, J105-RX1), else `None`."""
 
-    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine")
+    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick")
 
     def __init__(self, source, flags, ast, fast, engine):
         self.source = source
@@ -180,6 +181,7 @@ class _JsRegExpProgram:
         self.names = ast.names
         self.fast = fast
         self.engine = engine
+        self.quick = fast if "g" not in flags else None
 
 
 _JS_REGEXP_PROGRAMS: dict = {}
@@ -470,7 +472,8 @@ def _js_regexp_exec(r, text):
     and `groups` (and `indices` under `d`), or `null`."""
     subject = _js_str(text)
     units = _js_code_units(subject)
-    found = _js_regexp_match(r, units)
+    quick = r.program.quick
+    found = _js_regexp_match(r, units) if quick is None else quick.search(units)
     if found is None:
         return None
     return _js_regexp_array(r.program, found, units, subject)
@@ -479,10 +482,13 @@ def _js_regexp_exec(r, text):
 def _js_regexp_array(program, found, units, subject):
     """The match array of a match `_js_regexp_match` answered over `units` (of `subject`)."""
     if program.engine is None:
-        out = _JsMatchArray(
-            _JS_UNDEFINED if group is None else _js_from_units(group)
-            for group in [found.group(0), *found.groups()]
-        )
+        if units.isascii():
+            out = _JsMatchArray((found.group(), *found.groups(_JS_UNDEFINED)))
+        else:
+            out = _JsMatchArray(
+                _JS_UNDEFINED if group is None else _js_from_units(group)
+                for group in [found.group(0), *found.groups()]
+            )
         out.index = found.start()
     else:
         out = _JsMatchArray(
@@ -510,6 +516,9 @@ def _js_regexp_array(program, found, units, subject):
 
 def _js_regexp_test(r, text):
     """`re.test(s)` on a `_JsRegExp`."""
+    quick = r.program.quick
+    if quick is not None:
+        return quick.search(_js_code_units(_js_str(text))) is not None
     return _js_regexp_match(r, _js_code_units(_js_str(text))) is not None
 
 
