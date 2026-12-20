@@ -8,10 +8,11 @@ js      = ".toFixed"
 py      = "_js_m_toFixed"
 arity   = [0, 1]
 returns = "string"
+protos  = ["Number"]
 node    = "26.13.0"
 proof   = "proofs/method.toFixed.jsonl"
 status  = "verified"
-why     = "_js_m_toFixed as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.prototype.toFixed: the exact decimal value rounded with ties to the larger n (2.5 -> '3', 1.005 -> '1.00'), -0 prints '0.00', 1e21 and above print in exponent form, NaN and Infinity print as words, digits outside 0..100 are a RangeError."
 
 [[meaning]]
 id      = "method.toExponential"
@@ -19,10 +20,11 @@ js      = ".toExponential"
 py      = "_js_m_toExponential"
 arity   = [0, 0]
 returns = "string"
+protos  = ["Number"]
 node    = "26.13.0"
 proof   = "proofs/method.toExponential.jsonl"
 status  = "verified"
-why     = "_js_m_toExponential as src/lower.rs METHODS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.prototype.toExponential with no argument: the shortest digits that read back, as d.ddde+N, for integers, fractions, -0, 5e-324, 1e21, NaN and Infinity."
 
 [[meaning]]
 id      = "number.isInteger"
@@ -33,7 +35,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/number.isInteger.jsonl"
 status  = "verified"
-why     = "_js_number_is_integer as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.isInteger: true only for a number with no fraction (also 1e21 and -0), false for NaN, Infinity and every non-number (a string, boolean, array, BigInt, null, undefined)."
 
 [[meaning]]
 id      = "number.isNaN"
@@ -44,7 +46,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/number.isNaN.jsonl"
 status  = "verified"
-why     = "_js_number_is_nan as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.isNaN: true only for the NaN number, with no coercion (the string 'NaN', undefined and objects are false)."
 
 [[meaning]]
 id      = "number.isFinite"
@@ -55,7 +57,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/number.isFinite.jsonl"
 status  = "verified"
-why     = "_js_number_is_finite as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.isFinite: true only for a finite number, with no coercion (strings, booleans, null and BigInt are false)."
 
 [[meaning]]
 id      = "number.isSafeInteger"
@@ -66,7 +68,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/number.isSafeInteger.jsonl"
 status  = "verified"
-why     = "_js_number_is_safe_integer as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.isSafeInteger: true for an integer within +-(2^53 - 1) only (9007199254740993 reads as 2^53 and is false), no coercion."
 
 [[meaning]]
 id      = "number.parseInt"
@@ -77,7 +79,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/number.parseInt.jsonl"
 status  = "verified"
-why     = "_js_parse_int as src/lower.rs STATIC_CALLS had it at 615f25d (DX3 states what its proof shows)"
+why     = "Number.parseInt is the global parseInt: radix prefixes and bounds, trailing text, a number argument through ToString (5e-7 gives 5), a string beyond 2^53 rounds as a double."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

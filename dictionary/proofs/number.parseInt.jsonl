@@ -1,0 +1,11 @@
+{"id": "plain", "args": ["12"]}
+{"id": "hex-prefix", "args": ["0x1f"]}
+{"id": "trailing-text", "args": ["12px"]}
+{"id": "leading-space-neg", "args": ["  -7"]}
+{"id": "not-a-number", "args": ["abc"]}
+{"id": "radix-2", "args": ["11", 2]}
+{"id": "radix-36", "args": ["z", 36]}
+{"id": "radix-1", "args": ["1", 1]}
+{"id": "small-number", "args": [5e-07]}
+{"id": "big-string", "args": ["9007199254740993"]}
+{"id": "neg-fraction", "args": [-0.5]}

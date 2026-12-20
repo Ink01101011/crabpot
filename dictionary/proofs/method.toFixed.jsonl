@@ -1,0 +1,17 @@
+{"id": "two", "receiver": 1234.5678, "args": [2]}
+{"id": "default", "receiver": 3.7, "args": []}
+{"id": "half-up-zero", "receiver": 2.5, "args": [0], "note": "Node '3'; Python's round() gives 2"}
+{"id": "one-half", "receiver": 1.5, "args": [0]}
+{"id": "float-error", "receiver": 1.005, "args": [2], "note": "1.005 is below the decimal: '1.00'"}
+{"id": "negative", "receiver": -1.5, "args": [0]}
+{"id": "neg-zero", "receiver": {"$": "-0"}, "args": [2], "note": "'0.00'"}
+{"id": "huge", "receiver": 1e+21, "args": [2], "note": "'1e+21'"}
+{"id": "nan", "program": "const x = Number('x'); result = x.toFixed(2);", "note": "a literal NaN receiver is refused at compile time; a variable is not"}
+{"id": "infinity", "program": "const x = Number('Infinity'); result = x.toFixed(2);"}
+{"id": "nan-literal", "receiver": {"$": "NaN"}, "args": [2], "expect": "refused", "note": "a literal NaN receiver is refused at compile time"}
+{"id": "tiny", "receiver": 5e-324, "args": [2]}
+{"id": "small-digits", "receiver": 1e-06, "args": [7]}
+{"id": "bad-digits", "receiver": 1, "args": [101], "note": "RangeError"}
+{"id": "negative-digits", "receiver": 1, "args": [-1], "note": "RangeError"}
+{"id": "ten-two-three-five", "receiver": 10.235, "args": [2]}
+{"id": "integer-receiver", "receiver": 5, "args": [2]}

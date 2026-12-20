@@ -1,0 +1,14 @@
+{"id": "int", "args": [1]}
+{"id": "fraction", "args": [1.5]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "infinity", "args": [{"$": "Infinity"}]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "string", "args": ["1"], "note": "no coercion"}
+{"id": "huge", "args": [1e+21]}
+{"id": "two-53", "args": [9007199254740993]}
+{"id": "max-safe", "args": [9007199254740991]}
+{"id": "boolean", "args": [true]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "null", "args": [null]}
+{"id": "array", "args": [[1]]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}]}
