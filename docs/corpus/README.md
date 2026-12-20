@@ -151,11 +151,15 @@ insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default 
 reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 69 modules, the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
 modules are staged: bantamkit's hand-written `memory/store.py:83` and `touch/refs.py:34-35`, which read `.pattern`, are not
-met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with every
-hunk (difflib opcodes, the `from ._ts2py_runtime import (...)` block compared on its own) carrying a class of
+met; the trial row G6b meets them). Each output is classified against the committed file: `identical`, or `changed` with
+every changed LINE (not hunk: a flipped comparison next to an allowed change must not pass) explained by a class of
 `members/bantamkit-allow.toml`: `runtime-emission`, `sidecar` (`.crabpot-src.json`), `regex-engine`, `typed-twin`,
-`b3-lowering`. A hunk without a class is UNEXPLAINED and fails; so does a class used by more files than its `files` count. A
-new kind of change adds a class by name, with its count and reason, in the PR that causes it. Under the compiler before job
+`b3-lowering`. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
+are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
+when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
+UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
+--selftest` is the red proof (cargo test `g6_allow_list_explains_each_line_not_each_hunk`). A new kind of change adds a rule
+or class by name, with its count and reason, in the PR that causes it. Under the compiler before job
 CP the member refuses (46 refusal lines, 3 of 69 outputs); the row then says `refused` and the baseline records it.
 
 **G6b (`bantamkit_trial.sh`).** Not per PR: run it at milestones (the 0.2.0 candidate, after a compiler change that moves

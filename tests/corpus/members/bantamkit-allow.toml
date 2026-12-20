@@ -1,16 +1,33 @@
-# G6 allow-list (J105-CG3): why the crabpot output for bantamkit differs from the `_generated/` that bantamkit commits
-# at the pin (members/bantamkit.toml). scripts/corpus/member_bantamkit.py compares every generated module with the
-# committed one. A byte-identical module needs no entry. A changed module is explained when EVERY hunk of its diff
-# (difflib opcodes, no context; the `from ._ts2py_runtime import (...)` block is compared on its own) carries at
-# least one class below; one hunk without a class is UNEXPLAINED and fails the gate. The runtime module is explained
-# as a whole, the `.crabpot-src.json` sidecars by name.
+# G6 allow-list (J105-CG3, rewritten per changed LINE in J105-CGX): why the crabpot output for bantamkit differs from the
+# `_generated/` that bantamkit commits at the pin (members/bantamkit.toml). scripts/corpus/member_bantamkit.py compares every
+# generated module with the committed one and EXPLAINS EACH CHANGED LINE, never a whole hunk (a hunk can be 50 lines long and
+# one allowed line used to excuse all of them: a flipped comparison next to one passed; J105-CGR B1). The
+# `from ._ts2py_runtime import (...)` block is compared on its own; the runtime module is explained as a whole and the
+# `.crabpot-src.json` sidecars by name.
 #
-# `files` is the most changed files that may carry the class (measured at the pin). A class used by more files than
-# that fails, so a new kind of change cannot hide under an old class: raise the count in the PR that causes it and
-# say why in `reason`. A class is added by name, with its count, in the same PR as the compiler change.
+# How a line is explained. In every difflib hunk, each side's lines are NORMALISED by the rules below (the tokens a class names
+# are rewritten, unwrapped or aliased to the same text on both sides) and the normalised removed and added lines are paired.
+# A line that pairs with a line of the other side is explained by the classes that fired on it. An unpaired line is explained
+# only by a `line` rule of its side (a pure addition or deletion class, such as an emitted guard or a regex definition) or, in
+# a file with a `relocate` context, because the same normalised line is a leftover of the other side (moved) or a line of the
+# other side's file (a typed twin copies a body). Every other changed line is UNEXPLAINED and fails the gate with file:line.
 #
-# Rule `mode`: "present" = the pattern occurs on either side of the hunk; "differs" = it occurs a different number
-# of times on the removed and the added side (so a moved line does not count). Patterns are Python `re`.
+# `files` is the most changed files that may carry the class (measured at the pin, counting the files where a rule of the class
+# explained a changed line). A class used by more files than that fails: a new kind of change cannot hide under an old class;
+# raise the count in the PR that causes it and say why in `reason`. A class is added by name, with its count, in that PR.
+#
+# Rule `kind` (all patterns are Python `re`; `\u00a7` is the placeholder the normaliser writes):
+#   unwrap      names = [...]       `name(first, ...)` becomes `first` on both sides (a wrapper call the class adds).
+#   binop       fn, op              `fn(a, b)` becomes `a op b` (a checked comparison against the plain operator).
+#   rewrite     pattern, repl       regex substitution on both sides (default repl: the placeholder).
+#   regex-test                      `R.search(x) is not None` and `_js_m_test(R, x)` become one form.
+#   dispatch-replace                `_js_dispatch(s, "replace", _js_m_replace, R, ..)` becomes `_js_re_replace(s, R, ..)`.
+#   regex-method const, method      `x.<method>` (a trim) and `_js_re_replace(x, <const>, "")` become one form.
+#   twin-names                      `_f__typed` and `f` become `f` (a typed twin is named like its base, with or without `_`).
+#   pair        removed, added      one exact raw line on each side that no general rule reaches (one use each; run first).
+#   line        pattern, side       a pure addition or deletion (`side` = added, removed or either), explained as it stands.
+#   relocate    pattern, indent     the file may move or copy lines (context: a changed line matches `pattern`); with
+#                                   indent = false the match ignores leading indentation (block-scoped closures).
 pin = "7a760ea689482f8617cdd3a682abbf2ce8a418be"
 
 [[class]]
@@ -29,12 +46,12 @@ files = 65
 [[class]]
 name = "regex-engine"
 reason = "bantamkit's `re`-based RegExp lowering is replaced by crabpot's JS RegExp engine (program literal, match objects, `_js_m_*` helpers); types narrowed on values that now come out of match objects are generic again."
-files = 48
+files = 53
 
 [[class]]
 name = "typed-twin"
 reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`)."
-files = 22
+files = 41
 
 [[class]]
 name = "b3-lowering"
@@ -43,85 +60,242 @@ files = 58
 
 [[rule]]
 class = "regex-engine"
-mode = "present"
-pattern = '_JS_REP?_\d|_js_re\b|_js_re_|_js_regexp|\.search\(|\.fullmatch\(|_js_code_units|_js_m_test|_js_m_exec|_js_m_match|_js_m_replace|_js_m_search|_js_m_split'
+kind = "line"
+side = "removed"
+pattern = '^_JS_RE_\d+: _Final = '
 
 [[rule]]
 class = "regex-engine"
-mode = "differs"
-pattern = '_js_len\('
+kind = "line"
+side = "added"
+pattern = '^_JS_REP_\d+: _Final = _js_regexp_program_literal\('
 
 [[rule]]
 class = "regex-engine"
-mode = "differs"
-pattern = '_js_str_len\('
+kind = "unwrap"
+names = ["_js_regexp_fresh"]
 
 [[rule]]
 class = "regex-engine"
-mode = "differs"
-pattern = '_js_m_slice\('
+kind = "rewrite"
+pattern = '_JS_REP?_(\d+)'
+repl = '§RE\1'
 
 [[rule]]
-class = "regex-engine"
-mode = "differs"
-pattern = '_js_str_slice\('
+class = "b3-lowering"
+kind = "line"
+side = "added"
+pattern = '^\s*_JS_FROZEN and _js_frozen_write\('
 
 [[rule]]
-class = "regex-engine"
-mode = "differs"
-pattern = '_js_str\('
+class = "b3-lowering"
+kind = "unwrap"
+names = ["_js_bounded", "_js_bounded_map", "_js_spread_list", "_js_spread_args", "_js_num"]
 
 [[rule]]
-class = "regex-engine"
-mode = "differs"
-pattern = '_js_ge\(|_js_gt\(|_js_lt\('
-
-[[rule]]
-class = "regex-engine"
-mode = "differs"
-pattern = '_js_strict_eq\('
+class = "b3-lowering"
+kind = "rewrite"
+pattern = ' 0 <= (\w+) < len\('
+repl = ' \1 < len('
 
 [[rule]]
 class = "typed-twin"
-mode = "differs"
-pattern = '__typed'
+kind = "relocate"
+pattern = '__typed\b'
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '_js_re_exec\('
+repl = '_js_m_exec('
+
+[[rule]]
+class = "typed-twin"
+kind = "line"
+side = "either"
+pattern = '^\w+__typed = \w+$'
+
+[[rule]]
+class = "typed-twin"
+kind = "line"
+side = "either"
+pattern = '^\s*return \w+__typed\(.*\)$'
+
+[[rule]]
+class = "typed-twin"
+kind = "line"
+side = "either"
+pattern = '^\s*if ((?:type\(\w+\) is \w+|_js_is_double\(\w+\))(?: and )?)+:$'
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '_JS_FROZEN|_js_frozen'
+kind = "rewrite"
+pattern = ' and not \(_JS_FROZEN and id\(\w+\) in _JS_FROZEN\)'
+repl = ''
+
+[[rule]]
+class = "regex-engine"
+kind = "binop"
+fn = "_js_ge"
+op = ">="
+
+[[rule]]
+class = "regex-engine"
+kind = "binop"
+fn = "_js_gt"
+op = ">"
+
+[[rule]]
+class = "regex-engine"
+kind = "binop"
+fn = "_js_lt"
+op = "<"
+
+[[rule]]
+class = "regex-engine"
+kind = "binop"
+fn = "_js_le"
+op = "<="
+
+[[rule]]
+class = "regex-engine"
+kind = "binop"
+fn = "_js_strict_eq"
+op = "=="
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '(?<![\w.])(?:_js_len|_js_str_len)\('
+repl = 'len('
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '(?<![\w.])(?:_js_str_slice|_js_m_slice)\('
+repl = '§slice('
+
+[[rule]]
+class = "regex-engine"
+kind = "unwrap"
+names = ["_js_str"]
+
+[[rule]]
+class = "typed-twin"
+kind = "line"
+side = "either"
+pattern = '^\s*def \w+__typed\('
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '_js_bounded'
+kind = "rewrite"
+pattern = '_js_(obj|caught|error|fn|first)\d+'
+repl = '_js_\1N'
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '_js_spread_(list|args)'
+kind = "rewrite"
+pattern = '_js_get\(_js_constructor_of\((\w+)\), "name"\)'
+repl = '_js_constructor_name(\1)'
+
+[[rule]]
+class = "regex-engine"
+kind = "regex-test"
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '(?<![\w.])_js_m_replace\('
+repl = '_js_re_replace('
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '0 <= \w+ < len\('
+kind = "rewrite"
+pattern = ' and \(type\((\w+)\) is str or type\(\1\) is int and -9007199254740992 <= \1 <= 9007199254740992\)'
+repl = ''
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '\\\\Z\"'
+repl = '$"'
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = 'if _js_truthy\((\w+)\):'
+repl = 'if \1 != "":'
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '_js_units_slice\(_jsu_(\w+), '
+repl = '§slice(\1, '
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '_js_units_index_of\(_jsu_(\w+), '
+repl = '§indexOf(\1, '
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '_js_m_indexOf\('
+repl = '§indexOf('
+
+[[rule]]
+class = "regex-engine"
+kind = "line"
+side = "removed"
+pattern = '^\s*_jsu_\w+ = _js_code_units\(\w+\)$'
+
+[[rule]]
+class = "regex-engine"
+kind = "regex-method"
+const = "_EDGE_WS"
+method = 'strip(" \t\r\n")'
+
+[[rule]]
+class = "regex-engine"
+kind = "regex-method"
+const = "_EDGE"
+method = 'strip(" \t")'
+
+[[rule]]
+class = "regex-engine"
+kind = "regex-method"
+const = "_TRAIL_SPACE_TAB"
+method = 'rstrip(" \t")'
+
+[[rule]]
+class = "regex-engine"
+kind = "rewrite"
+pattern = '\((\w+)\.endswith\(("[^"]*")\) if type\(\1\) is str else _js_m_endsWith\(\1, \2\)\)'
+repl = '\1.endswith(\2)'
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '-9007199254740992 <='
+kind = "relocate"
+pattern = 'def _js_fn\d+\('
+indent = false
+
+[[rule]]
+class = "regex-engine"
+kind = "dispatch-replace"
 
 [[rule]]
 class = "b3-lowering"
-mode = "differs"
-pattern = '_js_num\('
+kind = "rewrite"
+pattern = '\[\*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)\]'
+repl = '[*\1]'
 
 [[rule]]
-class = "b3-lowering"
-mode = "differs"
-pattern = 'def _js_fn\d+'
+class = "typed-twin"
+kind = "twin-names"
 
 [[rule]]
-class = "b3-lowering"
-mode = "present"
-pattern = '_js_constructor_name\('
+class = "regex-engine"
+kind = "pair"
+removed = 'return _js_cat(_js_re_replace(body, _JS_RE_7, "") + "\n\n" if body != "" else "", heading) + "\n\n" + _js_list_join(lines, "\n")'
+added = 'return _js_add(_js_add(_js_add(_js_add(_js_dispatch(body, "replace", _js_m_replace, _js_regexp_fresh(_JS_REP_7), ""), "\n\n") if body != "" else "", heading), "\n\n"), _js_list_join(lines, "\n"))'

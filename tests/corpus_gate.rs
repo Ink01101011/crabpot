@@ -74,6 +74,21 @@ fn published_table_is_the_baselines() {
     assert!(out.status.success(), "{}", text(&out));
 }
 
+/// Red proof of J105-CGR B1: the G6 allow-list explains each changed LINE. A flipped comparison, a negated return or a changed
+/// constant next to an allowed wrapper change is unexplained (460294b explained the whole hunk and passed all three).
+#[test]
+fn g6_allow_list_explains_each_line_not_each_hunk() {
+    let out = Command::new(python())
+        .arg("-I")
+        .arg(root().join("scripts/corpus/member_bantamkit.py"))
+        .arg("--selftest")
+        .current_dir(root())
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("G6 selftest OK"), "{}", text(&out));
+}
+
 #[test]
 fn compiler_rows_hold_the_baseline() {
     let dir = scratch("green");
