@@ -1,0 +1,45 @@
+{"node": "26.13.0", "flags": []}
+{"id": "one", "canon": "\"A\""}
+{"id": "astral", "canon": "\"\\ud83d\\ude04\""}
+{"id": "two", "canon": "\"AB\""}
+{"id": "none", "canon": "\"\""}
+{"id": "max", "canon": "\"\\udbff\\udfff\""}
+{"id": "lone-surrogate", "canon": "\"\\ud800\""}
+{"id": "string-arg", "canon": "\"A\""}
+{"id": "negative", "canon": "throw(\"RangeError\",\"Invalid code point -1\")"}
+{"id": "fraction", "canon": "throw(\"RangeError\",\"Invalid code point 1.5\")"}
+{"id": "past-max", "canon": "throw(\"RangeError\",\"Invalid code point 1114112\")"}
+{"id": "nan", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.0", "canon": "\"\\u0001\""}
+{"id": "gen.arg0.1", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.2", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.3", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.4", "canon": "\"\\u0001\""}
+{"id": "gen.arg0.5", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.6", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.7", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.8", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg0.15", "canon": "\"\\u0000\""}
+{"id": "gen.arg1.0", "canon": "\"\\u0001\\u0001\""}
+{"id": "gen.arg1.1", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.2", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.3", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.4", "canon": "\"\\u0001\\u0001\""}
+{"id": "gen.arg1.5", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.6", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.7", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.8", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "gen.arg1.15", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.min-arity", "canon": "\"\""}

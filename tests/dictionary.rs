@@ -1,0 +1,295 @@
+//! J105-DX2: the core meaning dictionary (`dictionary/`, `docs/compiler/dictionary.md`), the load
+//! half of section 5.5: it loads (schema, ids, guards, specificity), every file is embedded, every
+//! `py` is defined by the runtime, and every `[[names]]` list is what the lowering expects. The
+//! proof half (every verified row's cases against Node's recorded answers) is DX3's.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use crabpot::dictionary::{self, CORE_FILES, Js, NamesKind, Status};
+
+fn toml_files(dir: &Path, root: &Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            toml_files(&path, root, out);
+        } else if path.extension().is_some_and(|e| e == "toml") {
+            let rel = path.strip_prefix(root).unwrap();
+            out.push(rel.to_str().unwrap().replace('\\', "/"));
+        }
+    }
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("dictionary")
+}
+
+#[test]
+fn the_core_dictionary_loads() {
+    dictionary::check_core().unwrap();
+    // The same files, loaded again from the embedded text, give the same rows.
+    let again = dictionary::load(CORE_FILES, crabpot::RUNTIME).unwrap();
+    assert_eq!(again.meanings.len(), dictionary::core().meanings.len());
+}
+
+#[test]
+fn every_file_under_dictionary_is_embedded_as_it_is_on_disk() {
+    let mut on_disk = Vec::new();
+    toml_files(&root(), &root(), &mut on_disk);
+    on_disk.sort();
+    let listed: Vec<String> = CORE_FILES.iter().map(|(f, _)| f.to_string()).collect();
+    let mut sorted = listed.clone();
+    sorted.sort();
+    assert_eq!(listed, sorted, "CORE_FILES is kept in path order");
+    assert_eq!(
+        listed, on_disk,
+        "every dictionary/**/*.toml is listed in CORE_FILES"
+    );
+    for (file, text) in CORE_FILES {
+        let disk = std::fs::read_to_string(root().join(file)).unwrap();
+        assert_eq!(&disk, text, "{file}");
+    }
+}
+
+#[test]
+fn appendix_a_counts() {
+    let d = dictionary::core();
+    let mut per_file: BTreeMap<&str, usize> = BTreeMap::new();
+    for row in &d.meanings {
+        *per_file.entry(row.file.as_str()).or_default() += 1;
+    }
+    let expected: BTreeMap<&str, usize> = [
+        ("ecma/string.toml", 25),
+        ("ecma/array.toml", 23),
+        ("ecma/object.toml", 11),
+        ("ecma/math.toml", 7),
+        ("ecma/number.toml", 7),
+        ("ecma/collection.toml", 6),
+        ("ecma/global.toml", 5),
+        ("ecma/json.toml", 2),
+        ("ecma/regexp.toml", 2),
+        ("ecma/date.toml", 2),
+        ("ecma/buffer.toml", 2),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(per_file, expected);
+    let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 57);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 30);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 5);
+}
+
+#[test]
+fn every_row_has_the_keys_the_spec_requires() {
+    for row in &dictionary::core().meanings {
+        let id = &row.id;
+        let (group, name) = id.split_once('.').expect("<group>.<name>");
+        match &row.js {
+            Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            Js::Static(ns, m) => {
+                assert_eq!(
+                    (group, name),
+                    (ns.to_lowercase().as_str(), m.as_str()),
+                    "{id}"
+                )
+            }
+            Js::Global(g) => assert_eq!((group, name), ("global", g.as_str()), "{id}"),
+            Js::Op(_) => panic!("{id}: no op: row before job OP"),
+        }
+        assert!(!row.guarded, "{id}: the migrated rows are unguarded");
+        assert_eq!(row.status, Status::Verified, "{id}");
+        assert_eq!(row.node.as_deref(), Some(dictionary::NODE), "{id}");
+        assert_eq!(
+            row.proof.as_deref(),
+            Some(format!("proofs/{id}.jsonl").as_str()),
+            "{id}"
+        );
+        assert!(row.returns.is_some() && row.arity.is_some(), "{id}");
+        if let Js::Method(m) = &row.js {
+            assert_eq!(row.helper(), format!("_js_m_{m}"), "{id}");
+        }
+    }
+    // Array.from's callback index is data now (it was code in `static_call`).
+    let from = dictionary::core().static_call("Array", "from").unwrap();
+    assert_eq!(from.callback, Some(1));
+}
+
+/// The names the runtime defines at module level, read independently of the loader.
+fn runtime_defines(name: &str) -> bool {
+    crabpot::RUNTIME.lines().any(|line| {
+        let rest = line
+            .strip_prefix("def ")
+            .or_else(|| line.strip_prefix("async def "))
+            .or_else(|| line.strip_prefix("class "));
+        match rest {
+            Some(r) => r
+                .strip_prefix(name)
+                .is_some_and(|t| t.starts_with(['(', ':'])),
+            None => line
+                .strip_prefix(name)
+                .is_some_and(|t| t.starts_with(" =") || t.starts_with(':')),
+        }
+    })
+}
+
+#[test]
+fn every_py_is_defined_by_the_runtime() {
+    for row in &dictionary::core().meanings {
+        if let Some(py) = &row.py {
+            assert!(runtime_defines(py), "{}: {py}", row.id);
+        }
+    }
+}
+
+fn list(kind: NamesKind) -> Vec<&'static str> {
+    dictionary::core()
+        .names
+        .iter()
+        .filter(|l| l.kind == kind)
+        .flat_map(|l| l.names.iter().map(String::as_str))
+        .collect()
+}
+
+#[test]
+fn the_names_lists_are_what_the_lowering_expects() {
+    let d = dictionary::core();
+    let builtin = list(NamesKind::BuiltinMethods);
+    let distinct: BTreeSet<&str> = builtin.iter().copied().collect();
+    assert_eq!((builtin.len(), distinct.len()), (112, 112));
+    let protos: Vec<(&str, usize)> = d
+        .names
+        .iter()
+        .filter(|l| l.kind == NamesKind::BuiltinMethods)
+        .map(|l| (l.proto.as_deref().unwrap(), l.names.len()))
+        .collect();
+    let mut sorted = protos.clone();
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        [
+            ("Array", 30),
+            ("Buffer", 1),
+            ("Function", 3),
+            ("Map/Set", 13),
+            ("Number", 3),
+            ("Object", 11),
+            ("RegExp", 3),
+            ("String", 48),
+        ]
+    );
+    // Spec 7.1: `subarray` is the one method row whose name no builtin-methods list holds (the
+    // lowering checks the two separately), `__proto__` the one object-prototype name.
+    let unlisted: Vec<&str> = d
+        .meanings
+        .iter()
+        .filter_map(|r| match &r.js {
+            Js::Method(m) if !distinct.contains(m.as_str()) => Some(m.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(unlisted, ["subarray"]);
+    let proto = list(NamesKind::ObjectPrototype);
+    assert_eq!(proto.len(), 12);
+    let not_methods: Vec<&str> = proto
+        .iter()
+        .copied()
+        .filter(|n| !distinct.contains(n))
+        .collect();
+    assert_eq!(not_methods, ["__proto__"]);
+    // The object-prototype list equals the runtime's `_JS_OBJECT_PROTO_NAMES` (spec 2.6).
+    let start = crabpot::RUNTIME
+        .find("_JS_OBJECT_PROTO_NAMES: _Final = frozenset(")
+        .unwrap();
+    let end = start + crabpot::RUNTIME[start..].find("\n)\n").unwrap();
+    let runtime: BTreeSet<&str> = crabpot::RUNTIME[start..end]
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
+        .collect();
+    assert_eq!(runtime, proto.iter().copied().collect::<BTreeSet<_>>());
+    // `is_mapped_global`'s literal names.
+    assert_eq!(list(NamesKind::ReservedGlobals).len(), 28);
+    for name in ["globalThis", "parseFloat", "queueMicrotask"] {
+        assert!(d.is_reserved_global(name), "{name}");
+    }
+    for ns in [
+        "Array", "Date", "JSON", "Math", "Number", "Object", "String",
+    ] {
+        assert!(d.is_namespace(ns), "{ns}");
+    }
+}
+
+// ---- the proof half (J105-DX3a, spec 5.5): every proven row's cases, Python against the recording ----
+
+use crabpot::dictverify::{self, NodeSource, Tools};
+
+fn tools() -> Tools {
+    Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    }
+}
+
+fn proof_exists(row: &crabpot::dictionary::Meaning) -> bool {
+    row.proof.as_ref().is_some_and(|p| root().join(p).is_file())
+}
+
+/// Every verified core row: its cases (hand-written and generated) are compiled and the
+/// Python half runs under both hash seeds against `<id>.node.jsonl`; no Node is needed. A recording whose header
+/// is not Node 26.13.0 fails (`read_recording`).
+#[test]
+fn proven_rows_agree_with_their_recordings() {
+    let mut proven = 0;
+    let mut failures = Vec::new();
+    for row in &dictionary::core().meanings {
+        if row.status != Status::Verified || !proof_exists(row) {
+            continue;
+        }
+        proven += 1;
+        let outcome = dictverify::verify_row(row, &root(), &tools(), NodeSource::Recorded).unwrap();
+        for f in &outcome.failures {
+            failures.push(format!(
+                "{} {}: {}\n  node:   {:?}\n  python: {:?}",
+                row.id, f.case, f.reason, f.node, f.python
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{proven} rows:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// The load rule's proof half (spec 6): every verified core row (J105-DX3b: all 92 of Appendix A) has a proof file
+/// with at least 5 hand-written cases, a recording made on Node 26.13.0, and a written `why`.
+#[test]
+fn every_verified_row_is_proven() {
+    let mut seen = 0;
+    for row in &dictionary::core().meanings {
+        if row.status != Status::Verified {
+            continue;
+        }
+        seen += 1;
+        let proof = root().join(row.proof.as_ref().unwrap());
+        let text = std::fs::read_to_string(&proof).unwrap_or_else(|e| panic!("{}: {e}", row.id));
+        assert!(
+            text.lines().filter(|l| !l.trim().is_empty()).count() >= 5,
+            "{}: at least 5 hand-written cases",
+            row.id
+        );
+        let rec = proof.with_file_name(format!("{}.node.jsonl", row.id));
+        let first = std::fs::read_to_string(&rec).unwrap_or_else(|e| panic!("{}: {e}", row.id));
+        assert!(
+            first.starts_with("{\"node\": \"26.13.0\", \"flags\": []}"),
+            "{}: recording header",
+            row.id
+        );
+        assert!(
+            !row.why.contains("DX3 states") && row.why.len() > 40,
+            "{}: the why is written",
+            row.id
+        );
+    }
+    assert_eq!(seen, 92);
+}

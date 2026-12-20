@@ -1,0 +1,9 @@
+{"id": "dash", "receiver": [1, 2, 3], "args": ["-"]}
+{"id": "default", "receiver": [1, 2, 3], "args": []}
+{"id": "empty-array", "receiver": [], "args": []}
+{"id": "null-and-undefined", "receiver": [null, {"$": "undefined"}, 1], "args": [], "note": "null and undefined are the empty string"}
+{"id": "nested", "receiver": [1, [2, 3]], "args": [";"]}
+{"id": "undefined-separator", "receiver": [1, 2], "args": [{"$": "undefined"}], "note": "undefined is ','"}
+{"id": "single", "receiver": ["a"], "args": ["-"]}
+{"id": "numbers", "receiver": [1.5, 0, 1e+21, {"$": "NaN"}], "args": [","]}
+{"id": "empty-separator", "receiver": ["a", "b"], "args": [""]}

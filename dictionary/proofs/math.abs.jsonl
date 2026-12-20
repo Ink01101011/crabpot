@@ -1,0 +1,7 @@
+{"id": "neg", "args": [-2.5]}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "abs(-0) is +0"}
+{"id": "string-arg", "args": ["-3"], "note": "ToNumber of a string"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "neg-inf", "args": [{"$": "-Infinity"}]}
+{"id": "undefined-arg", "args": [{"$": "undefined"}], "note": "ToNumber(undefined) is NaN"}
+{"id": "array-arg", "args": [[-4]], "note": "ToNumber of a one-element array"}

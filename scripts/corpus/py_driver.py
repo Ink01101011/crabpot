@@ -98,6 +98,16 @@ def canon(v, seen=()):
     if id(v) in seen:
         return "<cycle>"
     seen = seen + (id(v),)
+    if isinstance(v, runtime._JsBigInt):  # J105-DX3a: a BigInt prints as Node prints it (`12n`)
+        return f"{v.value}n"
+    if isinstance(v, runtime._JsMap):  # J105-DX3a: `Map[[k,v],...]` in insertion order
+        return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
+    if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
+        return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
+    if isinstance(v, runtime._JsLiveIter):  # J105-DX3b: `m.keys()` and `matchAll` print as Node's iterator does
+        return "Iterator{}"
+    if isinstance(v, runtime._JsPrototype):  # J105-DX3b: a prototype stand-in prints as Node prints that prototype
+        return {"Object.prototype": "NullProto{}", "Array.prototype": "[]"}.get(v.name, "{}")
     if isinstance(v, BaseException):
         name = getattr(v, "name", type(v).__name__)
         message = getattr(v, "message", str(v))
@@ -109,8 +119,12 @@ def canon(v, seen=()):
             parts.append("<hole>" if holes is not None and i < len(holes) and holes[i] == 1 else canon(x, seen))
         return "[" + ",".join(parts) + "]"
     if isinstance(v, dict):
-        return "{" + ",".join(f"{escape(str(k))}:{canon(x, seen)}" for k, x in v.items()) + "}" \
-            if type(v) is dict else f"<unknown:{type(v).__name__}>"
+        if type(v) is not dict:
+            return f"<unknown:{type(v).__name__}>"
+        # J105-DX3b: read in OrdinaryOwnPropertyKeys order (array indices ascending first), as every observer
+        # of the runtime's dicts does (`Object.keys`, JSON): the dict itself keeps insertion order.
+        named = {k if isinstance(k, str) else str(k): x for k, x in v.items()}
+        return "{" + ",".join(f"{escape(k)}:{canon(named[k], seen)}" for k in runtime._js_own_keys(named)) + "}"
     if hasattr(v, "_js_name"):
         fields = {k: x for k, x in vars(v).items() if not k.startswith("_")}
         return f"{v._js_name}{{" + ",".join(f"{escape(k)}:{canon(x, seen)}" for k, x in fields.items()) + "}"
@@ -162,6 +176,11 @@ for c in plan["cases"]:
         if isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
             text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"
         else:
-            name, message = js_name(exc)
+            try:
+                name, message = js_name(exc)
+            except TypeError as refusal:
+                # An error whose message the subset does not model (a JSON.parse SyntaxError's):
+                # reading it stops loudly, so the case is a refusal, not a crash of the harness.
+                name, message = "TypeError", str(refusal)
             text = f"throw({escape(name)},{escape(message)})"
     sys.stdout.write(c["key"] + "\t" + text + "\n")

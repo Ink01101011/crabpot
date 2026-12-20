@@ -5,6 +5,8 @@
 
 pub mod adapters;
 pub mod cli;
+pub mod dictionary;
+pub mod dictverify;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;
@@ -638,6 +640,9 @@ pub fn compile_modules(
     sources: &[(&str, &str)],
     options: &Options,
 ) -> Result<Vec<Compiled>, Vec<String>> {
+    // J105-DX4: the lowering reads the host's effective dictionary (host > core) while this runs.
+    let _dictionary =
+        dictionary::Active::set(options.host.dictionary.as_ref().map(|l| l.dictionary));
     // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
     if !options.packages.is_empty() && options.package_root.is_none() {
         return Err(vec![

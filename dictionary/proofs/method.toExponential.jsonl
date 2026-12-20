@@ -1,0 +1,11 @@
+{"id": "integer", "receiver": 123456, "args": []}
+{"id": "zero", "receiver": 0, "args": []}
+{"id": "neg-zero", "receiver": {"$": "-0"}, "args": []}
+{"id": "nan", "program": "const x = Number('x'); result = x.toExponential();"}
+{"id": "infinity", "program": "const x = Number('Infinity'); result = x.toExponential();"}
+{"id": "nan-literal", "receiver": {"$": "NaN"}, "args": [], "expect": "refused", "note": "a literal NaN receiver is refused at compile time"}
+{"id": "small", "receiver": 1.5e-07, "args": []}
+{"id": "huge", "receiver": 1e+21, "args": []}
+{"id": "tiny", "receiver": 5e-324, "args": []}
+{"id": "negative", "receiver": -1234.5, "args": []}
+{"id": "one", "receiver": 1, "args": []}

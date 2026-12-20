@@ -1,0 +1,10 @@
+{"id": "one", "args": [65]}
+{"id": "wraps", "args": [128516], "note": "reduced modulo 2**16"}
+{"id": "two", "args": [65, 66]}
+{"id": "none", "args": []}
+{"id": "negative", "args": [-1], "note": "wraps to U+FFFF"}
+{"id": "fraction", "args": [65.9]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "string-arg", "args": ["66"]}
+{"id": "surrogate-pair", "args": [55357, 56836]}
+{"id": "65601", "args": [65601]}

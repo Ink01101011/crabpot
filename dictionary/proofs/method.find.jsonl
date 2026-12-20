@@ -1,0 +1,6 @@
+{"id": "hit", "program": "result = [1, 2, 3].find((x: number) => x > 1);"}
+{"id": "miss", "program": "result = [1, 2, 3].find((x: number) => x > 5);", "note": "undefined"}
+{"id": "empty", "program": "result = ([] as number[]).find((x: number) => true);"}
+{"id": "object", "program": "result = [{a: 1}, {a: 2}].find((o: {a: number}) => o.a === 2);"}
+{"id": "index-arg", "program": "result = ['a', 'b', 'c'].find((x: string, i: number) => i === 1);"}
+{"id": "falsy-element", "program": "result = [0, 1].find((x: number) => x === 0);"}

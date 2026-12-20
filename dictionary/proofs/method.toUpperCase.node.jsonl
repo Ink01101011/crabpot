@@ -1,0 +1,28 @@
+{"node": "26.13.0", "flags": []}
+{"id": "ascii", "canon": "\"ABC XYZ\""}
+{"id": "sharp-s", "canon": "\"SS\""}
+{"id": "ligature", "canon": "\"FFI\""}
+{"id": "astral", "canon": "\"\\ud83d\\ude04\""}
+{"id": "lone-surrogate", "canon": "\"\\udc00\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "dz-digraph", "canon": "\"\\u01c4\""}
+{"id": "deseret", "canon": "\"\\ud801\\udc00\""}
+{"id": "mixed", "canon": "\"ABC 123 !\""}
+{"id": "already-upper", "canon": "\"ABC\""}
+{"id": "whitespace", "canon": "\"\\t A\\n\""}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.toUpperCase is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.toUpperCase is not a function\")"}
+{"id": "gen.recv.2", "canon": "\"ABC\""}
+{"id": "gen.recv.3", "canon": "\"\""}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.toUpperCase is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.toUpperCase is not a function\")"}
+{"id": "gen.recv.6", "canon": "throw(\"TypeError\",\"[1,2,3].toUpperCase is not a function\")"}
+{"id": "gen.recv.7", "canon": "throw(\"TypeError\",\"[].toUpperCase is not a function\")"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.toUpperCase is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.toUpperCase is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).toUpperCase is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).toUpperCase is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).toUpperCase is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).toUpperCase is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUpperCase')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'toUpperCase')\")"}

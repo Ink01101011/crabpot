@@ -1,0 +1,8 @@
+{"id": "hit", "program": "result = new Map([[1, 'a']]).get(1);"}
+{"id": "miss", "program": "result = new Map([[1, 'a']]).get(2);"}
+{"id": "string-key", "program": "result = new Map([['k', 5]]).get('k');"}
+{"id": "nan-key", "program": "result = new Map([[NaN, 'n']]).get(NaN);"}
+{"id": "neg-zero-key", "program": "result = new Map([[0, 'z']]).get(-0);"}
+{"id": "object-identity", "program": "const k = {}; result = [new Map([[k, 1]]).get(k), new Map([[{}, 1]]).get({})];"}
+{"id": "undefined-key", "program": "result = new Map([[undefined, 'u']]).get(undefined);"}
+{"id": "number-vs-string", "program": "result = new Map([['1', 'a']]).get(1);"}

@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: emit = binop without proven operand types
+
+[[meaning]]
+id      = "op.loose-eq"
+js      = "op:=="
+when    = { args = ["string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.jsonl"
+status  = "verified"
+why     = "one operand only proven"

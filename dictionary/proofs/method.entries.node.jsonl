@@ -1,0 +1,26 @@
+{"node": "26.13.0", "flags": []}
+{"id": "map-receiver", "canon": "Iterator{}"}
+{"id": "set-receiver", "canon": "Iterator{}"}
+{"id": "array", "canon": "[[0,\"a\"],[1,\"b\"]]"}
+{"id": "empty", "canon": "[]"}
+{"id": "for-of", "canon": "[\"0a\",\"1b\"]"}
+{"id": "array-from", "canon": "[[0,7],[1,8]]"}
+{"id": "map-entries", "canon": "[[1,\"a\"]]"}
+{"id": "set-entries", "canon": "[[5,5]]"}
+{"id": "undefined-element", "canon": "[[0,undefined]]"}
+{"id": "array-receiver", "canon": "Iterator{}"}
+{"id": "spread-twice", "canon": "[3,0]"}
+{"id": "from-twice", "canon": "[3,0]"}
+{"id": "destructure", "canon": "\"0x1y\""}
+{"id": "map-ctor", "canon": "\"q\""}
+{"id": "typeof", "canon": "\"object\""}
+{"id": "identity", "canon": "false"}
+{"id": "concat", "canon": "\"[object Array Iterator]\""}
+{"id": "includes-on", "canon": "throw(\"TypeError\",\"e.includes is not a function\")"}
+{"id": "map-on", "canon": "[[0,1],[1,2]]"}
+{"id": "gen.recv.0", "canon": "Iterator{}"}
+{"id": "gen.recv.1", "canon": "Iterator{}"}
+{"id": "gen.recv.2", "canon": "Iterator{}"}
+{"id": "gen.recv.3", "canon": "Iterator{}"}
+{"id": "gen.recv.4", "canon": "Iterator{}"}
+{"id": "gen.recv.5", "canon": "Iterator{}"}

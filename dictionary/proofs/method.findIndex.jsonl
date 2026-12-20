@@ -1,0 +1,6 @@
+{"id": "hit", "program": "result = [1, 2, 3].findIndex((x: number) => x > 1);"}
+{"id": "miss", "program": "result = [1, 2, 3].findIndex((x: number) => x > 5);"}
+{"id": "empty", "program": "result = ([] as number[]).findIndex((x: number) => true);"}
+{"id": "first-of-two", "program": "result = [2, 2].findIndex((x: number) => x === 2);"}
+{"id": "index-arg", "program": "result = ['a', 'b'].findIndex((x: string, i: number) => i === 1);"}
+{"id": "nan-element", "program": "result = [NaN].findIndex((x: number) => Number.isNaN(x));"}

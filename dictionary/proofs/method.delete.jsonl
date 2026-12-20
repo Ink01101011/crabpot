@@ -1,0 +1,8 @@
+{"id": "map-hit", "program": "const m = new Map([[1, 'a']]); result = [m.delete(1), m.size];"}
+{"id": "map-miss", "program": "const m = new Map([[1, 'a']]); result = [m.delete(2), m.size];"}
+{"id": "set-hit", "program": "const s = new Set(['a']); result = [s.delete('a'), s.size];"}
+{"id": "set-miss", "program": "const s = new Set(['a']); result = [s.delete('b'), s.size];"}
+{"id": "twice", "program": "const s = new Set([1]); result = [s.delete(1), s.delete(1)];"}
+{"id": "nan", "program": "const s = new Set([NaN]); result = [s.delete(NaN), s.size];"}
+{"id": "neg-zero", "program": "const s = new Set([0]); result = [s.delete(-0), s.size];"}
+{"id": "order-kept", "program": "const m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]); m.delete(2); result = [...m.keys()];"}

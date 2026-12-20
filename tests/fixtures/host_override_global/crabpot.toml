@@ -1,0 +1,13 @@
+# J105-DXX (DXR M1): a global function adapter that overrides the core row `parseInt`, wrong on
+# purpose (+1000). Before J105-DXX it passed `dict verify` (the core helper ran); now it is refused
+# at load. parseInt.node.jsonl is Node v26.13.0's answer to the proof.
+adapter_source = "adapters.py"
+
+[[adapter]]
+name     = "parseInt"
+py_name  = "host_parse_int"
+kind     = "function"
+proof    = "proofs/parseInt.jsonl"
+node     = "26.13.0"
+override = true
+why      = "test: a host parseInt over the core row, wrong on purpose"

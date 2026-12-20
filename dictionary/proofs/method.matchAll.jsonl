@@ -1,0 +1,6 @@
+{"id": "digits", "program": "result = [...'a1b22'.matchAll(/\\d+/g)].map((m) => m[0]);"}
+{"id": "indices", "program": "result = [...'a1b22'.matchAll(/\\d+/g)].map((m) => m.index);"}
+{"id": "groups", "program": "result = [...'k=v;x=y'.matchAll(/(\\w)=(\\w)/g)].map((m) => m[1] + m[2]);"}
+{"id": "none", "program": "result = [...'abc'.matchAll(/x/g)].length;"}
+{"id": "empty-matches", "program": "result = [...'ab'.matchAll(/x*/g)].length;"}
+{"id": "non-global-throws", "program": "try { result = [...'abc'.matchAll(/b/)].length; } catch (e) { result = (e as Error).name; }"}

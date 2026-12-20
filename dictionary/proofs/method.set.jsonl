@@ -1,0 +1,7 @@
+{"id": "returns-map", "program": "const m = new Map<number, string>(); const r = m.set(1, 'a'); result = [r === m, [...m]];"}
+{"id": "chain", "program": "result = [...new Map<number, string>().set(1, 'a').set(2, 'b')];"}
+{"id": "overwrite-keeps-position", "program": "const m = new Map([[1, 'a'], [2, 'b']]); m.set(1, 'z'); result = [...m];"}
+{"id": "neg-zero-key", "program": "const m = new Map<number, number>(); m.set(-0, 1); result = [...m.keys()];", "note": "-0 is stored as +0"}
+{"id": "nan-key", "program": "const m = new Map<number, number>(); m.set(NaN, 1); m.set(NaN, 2); result = [m.size, m.get(NaN)];"}
+{"id": "object-key", "program": "const k = {}; const m = new Map<object, number>(); m.set(k, 1); result = m.get(k);"}
+{"id": "undefined-value", "program": "const m = new Map<number, undefined>(); m.set(1, undefined); result = [m.has(1), m.get(1)];"}

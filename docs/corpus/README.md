@@ -260,6 +260,6 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C13 | 343 | 572 |
 | C14 | 20 | 25 |
 
-Runtime sizes: RUNTIME (the core) 335,404 B of 455,000, shipped 215,331 B of 309,000, largest submodule 123,706 B of 150,000, core and submodules 459,110 B of 650,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 336,206 B of 455,000, shipped 215,944 B of 309,000, largest submodule 123,706 B of 150,000, core and submodules 459,912 B of 650,000. Gate Python 3.12.13.
 
 <!-- corpus-table:end -->

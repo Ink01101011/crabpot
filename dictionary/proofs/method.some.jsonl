@@ -1,0 +1,6 @@
+{"id": "one", "program": "result = [1, 2, 3].some((x: number) => x > 2);"}
+{"id": "none", "program": "result = [1, 2, 3].some((x: number) => x > 5);"}
+{"id": "empty", "program": "result = ([] as number[]).some((x: number) => true);"}
+{"id": "index-arg", "program": "result = [5, 5, 5].some((x: number, i: number) => i === 2);"}
+{"id": "stops-early", "program": "let n = 0; [1, 2, 3].some((x: number) => { n++; return x === 2; }); result = n;"}
+{"id": "truthy-result", "program": "result = [0, ''].some((x: number | string) => x);"}

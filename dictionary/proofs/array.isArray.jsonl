@@ -1,0 +1,9 @@
+{"id": "array", "args": [[1, 2]]}
+{"id": "empty-array", "args": [[]]}
+{"id": "object", "args": [{"length": 0}]}
+{"id": "string", "args": ["abc"]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "number", "args": [1]}
+{"id": "map", "program": "result = Array.isArray(new Map());"}
+{"id": "typed-array", "program": "result = Array.isArray(new Uint8Array(2));", "expect": "refused", "note": "new Uint8Array is refused at compile time"}

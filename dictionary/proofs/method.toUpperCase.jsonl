@@ -1,0 +1,11 @@
+{"id": "ascii", "receiver": "abc XYZ", "args": []}
+{"id": "sharp-s", "receiver": "ß", "args": [], "expect": "refused", "note": "Node: SS; a non-ASCII receiver stops loudly"}
+{"id": "ligature", "receiver": "ﬃ", "args": [], "expect": "refused", "note": "Node: FFI; a non-ASCII receiver stops loudly"}
+{"id": "astral", "receiver": "😄", "args": [], "expect": "refused", "note": "a non-ASCII receiver stops loudly"}
+{"id": "lone-surrogate", "receiver": {"$": "units", "v": [56320]}, "args": [], "expect": "refused", "note": "a non-ASCII receiver stops loudly"}
+{"id": "empty", "receiver": "", "args": []}
+{"id": "dz-digraph", "receiver": "ǆ", "args": [], "expect": "refused", "note": "a non-ASCII receiver stops loudly"}
+{"id": "deseret", "receiver": "𐐨", "args": [], "expect": "refused", "note": "a non-ASCII receiver stops loudly"}
+{"id": "mixed", "receiver": "aBc 123 !", "args": []}
+{"id": "already-upper", "receiver": "ABC", "args": []}
+{"id": "whitespace", "receiver": "\t a\n", "args": []}

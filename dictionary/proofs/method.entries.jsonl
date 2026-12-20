@@ -1,0 +1,19 @@
+{"id": "map-receiver", "receiver": {"$": "map", "v": [[1, "a"], [2, "b"]]}, "args": [], "note": "a Map walks live: an iterator"}
+{"id": "set-receiver", "receiver": {"$": "set", "v": [5, 6]}, "args": [], "note": "a Set walks live: an iterator"}
+{"id": "array", "program": "result = [...['a', 'b'].entries()];"}
+{"id": "empty", "program": "result = [...([] as number[]).entries()];"}
+{"id": "for-of", "program": "const out: string[] = []; for (const [i, x] of ['a', 'b'].entries()) { out.push(i + x); } result = out;"}
+{"id": "array-from", "program": "result = Array.from([7, 8].entries());"}
+{"id": "map-entries", "program": "result = [...new Map([[1, 'a']]).entries()];"}
+{"id": "set-entries", "program": "result = [...new Set([5]).entries()];", "note": "a Set's entries are [v, v]"}
+{"id": "undefined-element", "program": "result = [...[undefined].entries()];"}
+{"id": "array-receiver", "receiver": ["p", "q"], "args": [], "note": "J105-DXX: an array's entries() is a live Array Iterator too"}
+{"id": "spread-twice", "program": "const e = [10, 20, 30].entries(); const x = [...e]; const y = [...e]; result = [x.length, y.length];"}
+{"id": "from-twice", "program": "const e = [1, 2, 3].entries(); result = [Array.from(e).length, Array.from(e).length];"}
+{"id": "destructure", "program": "let s = ''; for (const [i, v] of ['x', 'y'].entries()) { s += i + v; } result = s;"}
+{"id": "map-ctor", "program": "result = new Map(['p', 'q'].entries()).get(1);"}
+{"id": "typeof", "program": "result = typeof [1].entries();"}
+{"id": "identity", "program": "const a = [1]; result = a.entries() === a.entries();"}
+{"id": "concat", "program": "result = '' + [1, 2].entries();", "expect": "refused"}
+{"id": "includes-on", "program": "const e: any = [1, 2].entries(); result = e.includes(1);", "expect": "refused"}
+{"id": "map-on", "program": "const m: any = [1, 2].entries().map((x: unknown) => x); result = [...m];", "expect": "refused"}

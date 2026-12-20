@@ -1,0 +1,23 @@
+{"id": "number", "args": ["1"]}
+{"id": "object", "args": ["{\"a\":[1,2]}"]}
+{"id": "null", "args": ["null"]}
+{"id": "string", "args": ["\"s\""]}
+{"id": "whitespace", "args": [" 1 "]}
+{"id": "neg-zero", "args": ["-0"]}
+{"id": "exponent", "args": ["1e3"]}
+{"id": "huge", "args": ["1e400"], "note": "Infinity"}
+{"id": "duplicate-key", "args": ["{\"a\":1,\"a\":2}"]}
+{"id": "proto-key", "args": ["{\"__proto__\":1}"]}
+{"id": "empty", "args": [""], "expect": "refused", "note": "SyntaxError; V8's message is not modelled, reading it stops loudly"}
+{"id": "truncated", "args": ["{"], "expect": "refused", "note": "SyntaxError; message not modelled"}
+{"id": "trailing-comma", "args": ["[1,]"], "expect": "refused", "note": "SyntaxError; message not modelled"}
+{"id": "leading-zero", "args": ["01"], "expect": "refused", "note": "SyntaxError; message not modelled"}
+{"id": "nan-word", "args": ["NaN"], "expect": "refused", "note": "SyntaxError; message not modelled"}
+{"id": "bom", "args": ["﻿1"], "expect": "refused", "note": "SyntaxError; message not modelled"}
+{"id": "error-name-empty", "program": "try { result = JSON.parse(''); } catch (e) { result = (e as Error).name; }"}
+{"id": "error-name-truncated", "program": "try { result = JSON.parse('{'); } catch (e) { result = (e as Error).name; }"}
+{"id": "error-name-trailing-comma", "program": "try { result = JSON.parse('[1,]'); } catch (e) { result = (e as Error).name; }"}
+{"id": "error-is-syntax-error", "program": "try { result = JSON.parse('NaN'); } catch (e) { result = e instanceof SyntaxError; }"}
+{"id": "escape", "args": ["\"\\u00e9\\ud83d\\ude04\""]}
+{"id": "lone-surrogate-escape", "args": ["\"\\ud800\""]}
+{"id": "big-int-digits", "args": ["9007199254740993"], "note": "rounds to 2**53"}

@@ -1,0 +1,42 @@
+{"node": "26.13.0", "flags": []}
+{"id": "comma", "canon": "[\"a\",\"b\",\"c\"]"}
+{"id": "each-unit", "canon": "[\"a\",\"b\",\"c\"]"}
+{"id": "empty-both", "canon": "[]"}
+{"id": "empty-receiver", "canon": "[\"\"]"}
+{"id": "undefined-separator", "canon": "[\"a,b\"]"}
+{"id": "dash-separator", "canon": "[\"a\",\"b\",\"c\"]"}
+{"id": "separator-is-receiver", "canon": "[\"\",\"\"]"}
+{"id": "astral-split-by-unit", "canon": "[\"\\ud83d\",\"\\ude04\"]"}
+{"id": "trailing-separator", "canon": "[\"a\",\"b\",\"\"]"}
+{"id": "adjacent-separators", "canon": "[\"a\",\"\",\"b\"]"}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.split is not a function\")"}
+{"id": "gen.recv.2", "canon": "[\"abc\"]"}
+{"id": "gen.recv.3", "canon": "[\"\"]"}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.split is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.split is not a function\")"}
+{"id": "gen.recv.6", "canon": "throw(\"TypeError\",\"[1,2,3].split is not a function\")"}
+{"id": "gen.recv.7", "canon": "throw(\"TypeError\",\"[].split is not a function\")"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.split is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.split is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).split is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).split is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).split is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).split is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'split')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'split')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}

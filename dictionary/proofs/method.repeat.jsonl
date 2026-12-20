@@ -1,0 +1,8 @@
+{"id": "three", "receiver": "ab", "args": [3]}
+{"id": "zero", "receiver": "ab", "args": [0]}
+{"id": "empty-receiver", "receiver": "", "args": [5]}
+{"id": "fraction", "receiver": "ab", "args": [1.9], "note": "ToIntegerOrInfinity truncates"}
+{"id": "negative", "receiver": "ab", "args": [-1], "note": "RangeError"}
+{"id": "infinity", "receiver": "ab", "args": [{"$": "Infinity"}], "note": "RangeError"}
+{"id": "nan", "receiver": "ab", "args": [{"$": "NaN"}], "note": "NaN is 0"}
+{"id": "string-count", "receiver": "ab", "args": ["2"]}

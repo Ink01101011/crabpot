@@ -1,0 +1,10 @@
+{"id": "nfc-default", "receiver": "Å", "args": []}
+{"id": "nfd", "receiver": "Å", "args": ["NFD"], "expect": "refused", "note": "only NFC is modelled; any other form stops loudly"}
+{"id": "nfkc", "receiver": "ﬁ", "args": ["NFKC"], "expect": "refused", "note": "only NFC is modelled"}
+{"id": "nfkd", "receiver": "①", "args": ["NFKD"], "expect": "refused", "note": "only NFC is modelled"}
+{"id": "bad-form", "receiver": "abc", "args": ["x"], "expect": "refused", "note": "Node: RangeError; stops loudly"}
+{"id": "explicit-nfc", "receiver": "Å", "args": ["NFC"]}
+{"id": "ascii", "receiver": "abc", "args": []}
+{"id": "undefined-form", "receiver": "Å", "args": [{"$": "undefined"}], "note": "undefined is NFC"}
+{"id": "empty", "receiver": "", "args": ["NFC"]}
+{"id": "hangul", "receiver": "한", "args": ["NFC"]}

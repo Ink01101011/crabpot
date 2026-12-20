@@ -1,9 +1,10 @@
 # The meaning dictionary (v1 specification)
 
-Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). Nothing here is implemented
-yet. Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
+Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105-DX2 built the loader
+(`src/dictionary.rs`: sections 2, 3, the core layer of 4.1, 4.3 rules 1, 4 and 5) and moved the five tables
+into `dictionary/ecma/*.toml`; the rest is not implemented yet (J105-DX3a added `crabpot dict verify`, `src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5, for the rows that have a proof). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
-(`experimental/adlc`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
+(`experimental/adlc`). J105-DX4 built the host layer (section 5.4c, and 4.4 for `[[facade]]`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
 `J105-DX1-scripts/...` are the unit's evidence, kept outside this repository (bantamkit
 `.shiftwork/briefs-job105/J105-DX1-scripts/`); so are the `J105-P-scripts` / `J105-P2-scripts` of section 7.4.
 
@@ -348,7 +349,14 @@ reads a fact the compiler already proves; adding a key, or a type, is a compiler
 | `defined` | `no_null` and `no_undef` | |
 | `any` | (nothing) | |
 
-Any two types are disjoint except along these implications (and `match` overlaps `null`). `own`, `tuple`, `elem`, `nn`
+Any two types are disjoint except along these implications (and `match` overlaps `null`). Correction
+(J105-DX2): read literally, that sentence makes `finite-number` disjoint from `float` and `int`, and
+`defined` disjoint from `string`, although a finite float, an int and a string are values of both, so two
+rows guarded so would both apply at one site with no load error. The loader therefore reads each type as
+the set of values it holds: `implies` is set inclusion and `overlap` a common value. On top of the
+implications above this adds: `int` and `index` imply `finite-number`; `finite-number` overlaps `float`;
+every type except `null`, `undefined`, `match` and `any` implies `defined`, and `match` overlaps it.
+`own`, `tuple`, `elem`, `nn`
 and `top` are NOT guard facts: they are shape and ownership facts the fast paths use, and those paths
 stay code. A value whose fact is still optimistic (`top`, a fixed-point round that has not proven it)
 never satisfies a type guard, so the less specific row is taken, exactly as the lowering's `optimistic`
@@ -447,6 +455,34 @@ worktree. The facade rows join the **host layer** as a third host-row kind besid
 `[[adapter]]`, under the same rules: unique `id`, a `why`, precedence host > community > core, and, where
 a facade row means what a core or community row means, `override = true` with a proof. **The exact syntax
 and semantics of `[[facade]]` are fixed by DX4 from K2a's patch**; DX4 adds them to this section.
+
+**Fixed by J105-DX4** from K2a's patch (bantamkit `.shiftwork/briefs-job105/J105-K2a-facade.patch`,
+ported in `src/host.rs` `FileFacade`, `src/adapters.rs` `AdapterTable::facade`, `src/lower.rs`
+`import` and `class_keys`; `tests/host.rs`):
+
+```toml
+[[facade]]
+module = "src/pathfacade.ts"   # a module of the host's own, not compiled: the end of its resolved path
+of     = "node:path"           # the module whose [[adapter]] rows it stands for
+why    = "every export of pathfacade.ts is the node:path function of the same name"
+```
+
+- Keys: exactly `module`, `of`, `why`, all required (an unknown key is a load error).
+- Meaning: an import from a module whose resolved path ends with `module` (at a path component,
+  `host::path_ends`), named or `import * as`, is an import from `of`: its names are `of`'s
+  adapter rows, and a class imported through it is `of`'s class. A facade row writes no code of its
+  own, so what a module importing the facade compiles to is exactly what it compiles to importing
+  `of`.
+- Load errors (label `facade <module> of <of>`): `<label>: no why; every row says why it is
+  faithful`; `<label>: declared twice` (one `module` twice: a facade's identity is its `module`,
+  it has no `id`); `<label>: no adapter row of <of>` (the same file has no `[[adapter]]` row whose
+  `module` is `of`).
+- Under the host-layer rules: a facade is not a `[[meaning]]` row and adds no behaviour (no Python
+  of its own), so it needs no proof and no stamp; the rows it re-points to keep their own contract
+  (an `[[adapter]]` row, with or without a proof, 4.1). It can never mean what a core row means: a
+  core row has no module (`node:` / `npm:` rows are load errors in 0.2.0), so `of` names a module
+  with adapter rows or the facade is refused; `override` is therefore not one of its keys. The
+  "unique `id`" of the sentence above is, for a facade, its unique `module`.
 
 ---
 
@@ -559,6 +595,100 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Host stamps.** For each passing host row `dict verify --config` writes `<proof>.verified`: the sha256
   of the row's canonical TOML, of the proof file, of crabpot's version and runtime sha256, and the
   verdict. A compile loads a host row only if its stamp matches (section 6), so a compile never runs Node.
+
+### 5.4a What J105-DX3a built, and where it chose (section 5.1 to 5.4)
+
+`src/dictverify.rs`. Everything here follows 5.1 to 5.4; where the text left a choice, this is it.
+
+- **Recording lines** (`<id>.node.jsonl`): `{"node": "26.13.0", "flags": [...]}`, then `{"id": <case id>, "canon": <canonical text>}`
+  per case, hand-written first, then the generated ones (`gen.recv.<k>`, `gen.arg<p>.<k>`, `gen.min-arity`); a property case is
+  `{"id": ..., "property": true}` (Node's values are not recorded). `cargo test` reads these; `dict verify` (live) also compares
+  Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
+  flags differ from the row's.
+- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100)
+  and `note`; any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+  (write `{"$": "units", ...}`).
+- **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
+  two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
+  helper with the ordinary values before it and none after (padded to the row's minimum arity), so `parseInt(x)` and
+  `parseInt(1, x)` are both exercised; one more case calls it with the fewest arguments it accepts. A method row's receiver
+  varies over its `protos` (String, Number, Boolean, BigInt, Array, Object, Map and Set are known), else its guard's classes.
+- **A case the compiler refuses** (the whole module is compiled once; each offence names a line) is taken out and counted
+  `refused`; Node still runs it. A generated case may be refused; a hand-written case needs `"expect": "refused"`.
+- **Python's text**: `float:<repr>` for an integral float within 2^53 (crabpot answers an int there), `<unknown:Type>` for a
+  shape the canonicaliser does not know. J105-DX3a taught `py_driver.py` the BigInt (`12n`), Map and Set (as `node_driver.mjs`
+  prints them).
+- **Selection**: with no `--row`, every verified core row and every `[[names]]` list; `--names` adds the lists to a run of
+  chosen rows. A row without a proof file fails (exit 1). `--config` host rows are not verified by this command yet (DX4).
+- **Not built**: guards other than types (`literal`, `position`, `arity`) are not generated; the hand-written `program` form
+  is how callbacks, Map and Set receivers, Buffers and every other value JSON cannot say are written.
+
+### 5.4b What J105-DX3b added and chose
+
+- **All 92 rows have a proof file.** A hand case that the compiler or the helper refuses where Node answers carries
+  `"expect": "refused"` (the row's honest boundary: a non-ASCII `toUpperCase`, a non-NFC `normalize`, an undefined `split`
+  separator, a JSON.parse error message, ...); every row still has at least five hand cases that match.
+- **Typed values** `{"$": "map", "v": [[k, v], ...]}` and `{"$": "set", "v": [...]}` write a Map or Set receiver (a
+  method row's `protos` can list them and a hand case can then name one).
+- **`protos`** says which receivers the generator varies: `["Number"]` for `.toFixed` and `.toExponential`, `["Map", "Set"]`
+  for `.entries`, `.keys` and `.values` (an array receiver answers a fresh list, which a direct print shows differently from
+  Node's Array Iterator; the array receiver is proven through spread, `for-of` and `Array.from`).
+- **A nondeterministic row** (a hand case with `property`) has no generated cases and no two-seed comparison of the clock.
+- **Buffer rows.** A Buffer exists in a program only through an adapter and the compiler declares none, so a proof compile
+  declares one row, `Buffer.from` (`src/dictverify.rs`, `proof_host`), whose Python builds a `bytearray`. It supplies receivers
+  only; the answer under proof is the row's helper on those bytes, against Node's own Buffer.
+- **`[[names]]` lists** (5.6): each `builtin-methods` name must be an own function of its prototype in Node 26.13.0 (the
+  functions Node has that no list holds are counted, not failed: a list holds the names the lowering refuses to read as
+  values); `object-prototype` must equal `Object.prototype`'s own names plus `__proto__` and the runtime's
+  `_JS_OBJECT_PROTO_NAMES`; `reserved-globals` names must be properties of `globalThis`.
+- **The harness** (`scripts/corpus/py_driver.py`) prints a Map or Set iterator as `Iterator{}`, a prototype stand-in as
+  Node prints that prototype, a dict in OrdinaryOwnPropertyKeys order, and an error whose message the subset refuses as a
+  refusal.
+
+### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
+
+- **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
+  `src/dictionary.rs` `host_layer`): the schema of section 2 with `override` allowed and `proof`
+  relative to the file. The loader builds the effective dictionary once per host file (host rows
+  over the core rows; a replaced core row is dropped) and the lowering reads it while that compile
+  runs (`dictionary::active`); without host rows it reads the core layer, as before. Rules 1 to 5 of
+  4.3 hold with the texts of 4.3; two more texts: `row <id>: override = true needs its own proof`
+  (an override of no core id, without a proof) and, for 4.1 point 2,
+  `adapter <name> (a global) means the core row <id> without override = true and a proof`. J105-DXX
+  (DXR M1): such an adapter of a bare global (`parseInt`, no dot) is refused even with both, because
+  a bare global's call runs its core helper and never a global adapter (an `Obj.method` adapter does
+  win over the core row): `adapter <name> (a global) overrides the core row <id>, but this crabpot
+  calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
+- **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
+  than the core row's; an equal guard under another id is refused (replace the row under its own
+  id instead). The lowering still answers only unguarded verified rows (DX2 leftover 6). J105-DXX
+  (DXR M2): so that no host row is ignored without a word, a guarded host row, a `status =
+  "refuse"` host row and an `op:` host row are refused at load, after rules 1 to 4 (`row <id>: a
+  guarded row of the host layer is not selected by this crabpot yet; ...`), until the guard
+  evaluator and host refusals land.
+- **Stamps** (`<proof>.verified`, one JSON line): `{"row", "row_sha256", "proof_sha256", "crabpot",
+  "core_sha256", "runtime_sha256", "verdict": "pass"}` (`core_sha256`, the embedded core
+  dictionary's, J105-DXX, DXR m2; `runtime_sha256` is `crabpot::runtime_sha256()`, the core and
+  every submodule such as `_regex.py`, DXR M4, so a submodule edit makes a stamp stale too). A
+  row's `py` may name a helper of the core or of a submodule; a proof runs with all of them. The row's "canonical TOML" is `canonical_toml`: the row's
+  TOML table with sorted keys on one line (strings JSON-quoted, a float by its bits); the crate's
+  `toml` has no serializer, so this is the canonical form. A compile loads a verified host row, and
+  an adapter row with a `proof`, only if the stamp file is exactly what `dict verify --config`
+  writes now: an edit of the row or of the proof file, another crabpot version or another runtime
+  makes it stale (exit 2, the text of section 6; an adapter is named by its label). An adapter
+  row's hashed text is its canonical TOML followed by ` adapter_source_sha256=<sha256 of the
+  adapter module's bytes>` (J105-DXX, DXR B2), so an edit of the adapter's Python makes it stale too.
+- **`[[adapter]]` with `proof`/`node`** (4.1 point 1): both or neither, `node = "26.13.0"`; only a
+  `kind = "function"` adapter without `promise`, of a global or a `node:` module (Node runs the
+  proof module itself, so a relative module cannot be imported there). Its proof has hand-written
+  cases only (at least five; no generated cases: an adapter declares no types), compiled with the
+  host's adapters and adapter module, an import line first for a `node:` adapter. Without a proof
+  an adapter row loads as before (DX1's reading of Q3: the no-unproven rule binds dictionary rows;
+  the owner may overturn it). `override = true` on an adapter is accepted only for a global a core
+  row means.
+- **`dict verify --config FILE`**: host rows only (plus core rows with `--core`); a passing row's
+  stamp is written, a failing row's removed. Recordings `<proof stem>.node.jsonl` sit beside the
+  proofs as for core rows; `tests/host.rs` runs the Python half against them without Node.
 
 ### 5.5 Where it runs
 

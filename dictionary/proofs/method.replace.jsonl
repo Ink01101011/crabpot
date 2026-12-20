@@ -1,0 +1,10 @@
+{"id": "first-only", "receiver": "aXbX", "args": ["X", "-"]}
+{"id": "miss", "receiver": "abc", "args": ["x", "y"]}
+{"id": "empty-pattern", "receiver": "abc", "args": ["", "-"], "note": "inserts at the start"}
+{"id": "dollar-amp", "receiver": "abc", "args": ["b", "[$&]"]}
+{"id": "dollar-dollar", "receiver": "abc", "args": ["b", "$$"]}
+{"id": "dollar-backtick", "receiver": "abc", "args": ["b", "$`"]}
+{"id": "dollar-quote", "receiver": "abc", "args": ["b", "$'"]}
+{"id": "dollar-digit-no-groups", "receiver": "abc", "args": ["b", "$1"], "note": "a string pattern has no groups: $1 is literal"}
+{"id": "function-replacer", "program": "result = 'abc'.replace('b', (m: string) => m.toUpperCase());"}
+{"id": "regex-pattern", "program": "result = 'a1b2'.replace(/\\d/g, '#');"}

@@ -1,0 +1,25 @@
+{"node": "26.13.0", "flags": []}
+{"id": "neg-half", "canon": "-0"}
+{"id": "pos-half", "canon": "3"}
+{"id": "neg-two-half", "canon": "-2"}
+{"id": "just-below-half", "canon": "0"}
+{"id": "neg-zero", "canon": "-0"}
+{"id": "huge", "canon": "1e+21"}
+{"id": "nan", "canon": "NaN"}
+{"id": "string-arg", "canon": "3"}
+{"id": "gen.arg0.0", "canon": "1"}
+{"id": "gen.arg0.1", "canon": "0"}
+{"id": "gen.arg0.2", "canon": "NaN"}
+{"id": "gen.arg0.3", "canon": "0"}
+{"id": "gen.arg0.4", "canon": "1"}
+{"id": "gen.arg0.5", "canon": "0"}
+{"id": "gen.arg0.6", "canon": "NaN"}
+{"id": "gen.arg0.7", "canon": "0"}
+{"id": "gen.arg0.8", "canon": "NaN"}
+{"id": "gen.arg0.9", "canon": "NaN"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "NaN"}
+{"id": "gen.arg0.13", "canon": "NaN"}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "0"}

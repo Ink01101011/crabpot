@@ -1,0 +1,2349 @@
+//! `crabpot dict verify` (J105-DX3a, `docs/compiler/dictionary.md` section 5): the proof of a
+//! dictionary row.
+//!
+//! For one row: its hand-written cases (`dictionary/proofs/<id>.jsonl`) and the generator's hard
+//! values (5.2) become one tiny TypeScript module (one function per case). Node 26.13.0 runs it (or
+//! its recorded answers are read), `crabpot` compiles it, and the interpreter runs the compiled
+//! module under two hash seeds. Both sides print through the corpus harness's canonicaliser
+//! (`scripts/corpus/node_driver.mjs`, `py_driver.py`, embedded below, never a second copy), and the
+//! two texts are compared as text: `-0` vs `0`, `NaN`, `undefined` vs `null`, int vs float, lone
+//! surrogates, holes and exceptions (class + message) all count.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use sha2::{Digest, Sha256};
+
+use crate::dictionary::{
+    self, CORE_FILES, Js, Meaning, NODE, NamesKind, Status, V_ARRAY, V_BIGINT, V_BOOL,
+    V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL, V_OBJECT, V_STR, V_UNDEF,
+};
+
+/// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
+pub const NODE_DRIVER: &str = include_str!("../scripts/corpus/node_driver.mjs");
+/// The corpus harness's Python half (`scripts/corpus/py_driver.py`).
+pub const PY_DRIVER: &str = include_str!("../scripts/corpus/py_driver.py");
+
+pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE] [--core] [--names] [--record-node]\n                          [--node PATH] [--python PATH] [--jobs N] [--json FILE] [--dictionary DIR]";
+
+/// The hash seeds Python runs under (spec 5.3 step 3).
+const SEEDS: [u32; 2] = [0, 4242];
+/// At most this many generated cases per row (spec 5.2).
+const MAX_CASES: usize = 64;
+/// How many calls a property case makes (spec 5.3).
+const DEFAULT_REPEAT: usize = 100;
+/// At least this many hand-written cases per verified row (spec 5.3).
+const MIN_HAND: usize = 5;
+
+// ---- JSON (the repository has no JSON crate; the proof files are small) ------------------------
+
+/// A JSON value. A number keeps its text, so `9007199254740993` is written to TypeScript as it was.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Json {
+    Null,
+    Bool(bool),
+    Num(String),
+    Str(String),
+    Arr(Vec<Json>),
+    Obj(Vec<(String, Json)>),
+}
+
+impl Json {
+    pub fn parse(text: &str) -> Result<Json, String> {
+        let mut p = JsonParser {
+            s: text.as_bytes(),
+            i: 0,
+        };
+        let value = p.value()?;
+        p.ws();
+        if p.i != p.s.len() {
+            return Err(format!("trailing text at byte {}", p.i));
+        }
+        Ok(value)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Obj(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+}
+
+/// `s` as a JSON string literal.
+pub fn json_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+struct JsonParser<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl JsonParser<'_> {
+    fn ws(&mut self) {
+        while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+            self.i += 1;
+        }
+    }
+
+    fn eat(&mut self, c: u8) -> Result<(), String> {
+        self.ws();
+        if self.s.get(self.i) == Some(&c) {
+            self.i += 1;
+            Ok(())
+        } else {
+            Err(format!("expected `{}` at byte {}", c as char, self.i))
+        }
+    }
+
+    fn value(&mut self) -> Result<Json, String> {
+        self.ws();
+        match self.s.get(self.i) {
+            None => Err("unexpected end".to_string()),
+            Some(b'{') => {
+                self.i += 1;
+                let mut fields = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b'}') {
+                    self.i += 1;
+                    return Ok(Json::Obj(fields));
+                }
+                loop {
+                    self.ws();
+                    let key = self.string()?;
+                    self.eat(b':')?;
+                    let value = self.value()?;
+                    if fields.iter().any(|(k, _)| *k == key) {
+                        return Err(format!("duplicate key {key}"));
+                    }
+                    fields.push((key, value));
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {
+                            self.i += 1;
+                            return Ok(Json::Obj(fields));
+                        }
+                        _ => return Err(format!("expected `,` or `}}` at byte {}", self.i)),
+                    }
+                }
+            }
+            Some(b'[') => {
+                self.i += 1;
+                let mut items = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b']') {
+                    self.i += 1;
+                    return Ok(Json::Arr(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b']') => {
+                            self.i += 1;
+                            return Ok(Json::Arr(items));
+                        }
+                        _ => return Err(format!("expected `,` or `]` at byte {}", self.i)),
+                    }
+                }
+            }
+            Some(b'"') => Ok(Json::Str(self.string()?)),
+            Some(b't') if self.s[self.i..].starts_with(b"true") => {
+                self.i += 4;
+                Ok(Json::Bool(true))
+            }
+            Some(b'f') if self.s[self.i..].starts_with(b"false") => {
+                self.i += 5;
+                Ok(Json::Bool(false))
+            }
+            Some(b'n') if self.s[self.i..].starts_with(b"null") => {
+                self.i += 4;
+                Ok(Json::Null)
+            }
+            Some(_) => {
+                let start = self.i;
+                while self.i < self.s.len()
+                    && matches!(
+                        self.s[self.i],
+                        b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'
+                    )
+                {
+                    self.i += 1;
+                }
+                let text = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("");
+                if text.is_empty() || text.parse::<f64>().is_err() {
+                    return Err(format!("not a JSON value at byte {start}"));
+                }
+                Ok(Json::Num(text.to_string()))
+            }
+        }
+    }
+
+    fn hex4(&mut self) -> Result<u16, String> {
+        let digits = self
+            .s
+            .get(self.i..self.i + 4)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .and_then(|t| u16::from_str_radix(t, 16).ok())
+            .ok_or_else(|| format!("bad \\u escape at byte {}", self.i))?;
+        self.i += 4;
+        Ok(digits)
+    }
+
+    fn string(&mut self) -> Result<String, String> {
+        if self.s.get(self.i) != Some(&b'"') {
+            return Err(format!("expected a string at byte {}", self.i));
+        }
+        self.i += 1;
+        let mut out: Vec<u8> = Vec::new();
+        loop {
+            let Some(&b) = self.s.get(self.i) else {
+                return Err("unterminated string".to_string());
+            };
+            self.i += 1;
+            match b {
+                b'"' => break,
+                b'\\' => {
+                    let Some(&e) = self.s.get(self.i) else {
+                        return Err("unterminated escape".to_string());
+                    };
+                    self.i += 1;
+                    let ch = match e {
+                        b'"' => '"',
+                        b'\\' => '\\',
+                        b'/' => '/',
+                        b'b' => '\u{8}',
+                        b'f' => '\u{c}',
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
+                        b'u' => {
+                            let hi = self.hex4()?;
+                            let code = if (0xD800..0xDC00).contains(&hi) {
+                                if self.s[self.i..].starts_with(b"\\u") {
+                                    self.i += 2;
+                                    let lo = self.hex4()?;
+                                    if !(0xDC00..0xE000).contains(&lo) {
+                                        return Err("a lone surrogate: write it as {\"$\": \"units\", \"v\": [...]}".to_string());
+                                    }
+                                    0x10000
+                                        + ((u32::from(hi) - 0xD800) << 10)
+                                        + (u32::from(lo) - 0xDC00)
+                                } else {
+                                    return Err("a lone surrogate: write it as {\"$\": \"units\", \"v\": [...]}".to_string());
+                                }
+                            } else if (0xDC00..0xE000).contains(&hi) {
+                                return Err("a lone surrogate: write it as {\"$\": \"units\", \"v\": [...]}".to_string());
+                            } else {
+                                u32::from(hi)
+                            };
+                            char::from_u32(code).ok_or("bad code point")?
+                        }
+                        _ => return Err(format!("bad escape at byte {}", self.i)),
+                    };
+                    let mut buf = [0u8; 4];
+                    out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                }
+                _ => out.push(b),
+            }
+        }
+        String::from_utf8(out).map_err(|_| "string is not UTF-8".to_string())
+    }
+}
+
+// ---- TypeScript text of a value ----------------------------------------------------------------
+
+/// A JS string literal for these UTF-16 units: printable ASCII as is, everything else `\uXXXX`.
+pub fn js_string(units: &[u16]) -> String {
+    let mut out = String::from("\"");
+    for &u in units {
+        match u {
+            0x22 => out.push_str("\\\""),
+            0x5c => out.push_str("\\\\"),
+            0x20..=0x7e => out.push(u as u8 as char),
+            _ => out.push_str(&format!("\\u{u:04x}")),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn is_hole(v: &Json) -> bool {
+    matches!(v.get("$"), Some(Json::Str(t)) if t == "hole")
+}
+
+/// The TypeScript text of a proof-file value (spec 5.1: JSON plus the typed encoding).
+pub fn ts_literal(v: &Json) -> Result<String, String> {
+    match v {
+        Json::Null => Ok("null".to_string()),
+        Json::Bool(b) => Ok(b.to_string()),
+        Json::Num(t) => Ok(t.clone()),
+        Json::Str(s) => Ok(js_string(&s.encode_utf16().collect::<Vec<_>>())),
+        Json::Arr(items) => {
+            let mut parts = Vec::new();
+            for item in items {
+                parts.push(if is_hole(item) {
+                    String::new()
+                } else {
+                    ts_literal(item)?
+                });
+            }
+            let mut text = parts.join(", ");
+            if items.last().is_some_and(is_hole) {
+                text.push(',');
+            }
+            Ok(format!("[{text}]"))
+        }
+        Json::Obj(fields) => {
+            if let Some(tag) = v.get("$") {
+                let Json::Str(tag) = tag else {
+                    return Err("`$` must be a string".to_string());
+                };
+                return match tag.as_str() {
+                    "-0" => Ok("-0".to_string()),
+                    "NaN" => Ok("NaN".to_string()),
+                    "Infinity" => Ok("Infinity".to_string()),
+                    "-Infinity" => Ok("-Infinity".to_string()),
+                    "undefined" => Ok("undefined".to_string()),
+                    "bigint" => match v.get("v") {
+                        Some(Json::Str(d))
+                            if !d.is_empty()
+                                && d.trim_start_matches('-')
+                                    .chars()
+                                    .all(|c| c.is_ascii_digit()) =>
+                        {
+                            Ok(format!("{d}n"))
+                        }
+                        _ => Err("bigint needs `v`: a decimal string".to_string()),
+                    },
+                    "units" => match v.get("v") {
+                        Some(Json::Arr(units)) => {
+                            let mut list = Vec::new();
+                            for u in units {
+                                match u {
+                                    Json::Num(t) => {
+                                        list.push(t.parse::<u16>().map_err(|_| {
+                                            format!("units: {t} is not a UTF-16 unit")
+                                        })?)
+                                    }
+                                    _ => return Err("units: `v` is a list of numbers".to_string()),
+                                }
+                            }
+                            Ok(js_string(&list))
+                        }
+                        _ => Err("units needs `v`: a list of numbers".to_string()),
+                    },
+                    // J105-DX3b: a Map and a Set, so that a method row's receiver can be one
+                    // (`{"$": "map", "v": [[1, "a"]]}`, `{"$": "set", "v": [1, 2]}`).
+                    "map" | "set" => match v.get("v") {
+                        Some(Json::Arr(items)) => {
+                            let mut parts = Vec::new();
+                            for item in items {
+                                parts.push(ts_literal(item)?);
+                            }
+                            let kind = if tag == "map" { "Map" } else { "Set" };
+                            Ok(format!("new {kind}([{}])", parts.join(", ")))
+                        }
+                        _ => Err(format!("{tag} needs `v`: a list")),
+                    },
+                    "hole" => Err("a hole is only written inside an array".to_string()),
+                    other => Err(format!("unknown typed value `{other}`")),
+                };
+            }
+            let mut parts = Vec::new();
+            for (k, x) in fields {
+                parts.push(format!(
+                    "{}: {}",
+                    js_string(&k.encode_utf16().collect::<Vec<_>>()),
+                    ts_literal(x)?
+                ));
+            }
+            Ok(format!("{{{}}}", parts.join(", ")))
+        }
+    }
+}
+
+// ---- cases -------------------------------------------------------------------------------------
+
+/// A property a nondeterministic row's answers must have (spec 5.3).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Prop {
+    Type(String),
+    Range(f64, f64),
+    Integer,
+    Length(usize),
+    UnitsIn(String),
+    NearWallClockMs(f64),
+    Distinct,
+}
+
+#[derive(Clone, Debug)]
+enum Body {
+    /// One expression: the answer.
+    Expr(String),
+    /// A statement body that sets `result`.
+    Program(String),
+}
+
+#[derive(Clone, Debug)]
+struct Case {
+    id: String,
+    hand: bool,
+    body: Body,
+    expect_refused: bool,
+    props: Vec<Prop>,
+    repeat: usize,
+    /// For the "one per type in `protos`" rule: the receiver's value class.
+    receiver_class: Option<u16>,
+}
+
+fn num_of(v: &Json) -> Result<f64, String> {
+    match v {
+        Json::Num(t) => t.parse().map_err(|_| format!("{t} is not a number")),
+        _ => Err("a number was expected".to_string()),
+    }
+}
+
+fn parse_props(v: &Json) -> Result<Vec<Prop>, String> {
+    let list: Vec<&Json> = match v {
+        Json::Arr(items) => items.iter().collect(),
+        one @ Json::Obj(_) => vec![one],
+        _ => return Err("`property` is an object or a list of objects".to_string()),
+    };
+    let mut out = Vec::new();
+    for item in list {
+        let Json::Obj(fields) = item else {
+            return Err("`property` entries are objects".to_string());
+        };
+        if fields.len() != 1 {
+            return Err("a property entry has exactly one key".to_string());
+        }
+        let (key, value) = &fields[0];
+        out.push(match (key.as_str(), value) {
+            ("type", Json::Str(t)) => Prop::Type(t.clone()),
+            ("range", Json::Arr(r)) if r.len() == 2 => Prop::Range(num_of(&r[0])?, num_of(&r[1])?),
+            ("integer", Json::Bool(true)) => Prop::Integer,
+            ("length", n @ Json::Num(_)) => Prop::Length(num_of(n)? as usize),
+            ("units-in", Json::Str(a)) => Prop::UnitsIn(a.clone()),
+            ("near-wall-clock-ms", n @ Json::Num(_)) => Prop::NearWallClockMs(num_of(n)?),
+            ("distinct", Json::Bool(true)) => Prop::Distinct,
+            (other, _) => return Err(format!("unknown property `{other}`")),
+        });
+    }
+    Ok(out)
+}
+
+/// The class of a hand case's receiver value, for the "one hand case per `protos` type" rule.
+fn class_of(v: &Json) -> u16 {
+    match v {
+        Json::Str(_) => V_STR,
+        Json::Num(_) => V_INT | V_INDEX | V_FINITE_FLOAT,
+        Json::Bool(_) => V_BOOL,
+        Json::Null => V_NULL,
+        Json::Arr(_) => V_ARRAY,
+        Json::Obj(_) => match v.get("$") {
+            Some(Json::Str(t)) => match t.as_str() {
+                "-0" => V_FINITE_FLOAT,
+                "NaN" | "Infinity" | "-Infinity" => V_NONFINITE,
+                "undefined" => V_UNDEF,
+                "bigint" => V_BIGINT,
+                "units" => V_STR,
+                "map" | "set" => V_MAP,
+                _ => 0,
+            },
+            _ => V_OBJECT,
+        },
+    }
+}
+
+/// The proto name a hand case's receiver stands for (`protos` lists type names, `String` ...).
+fn proto_class(proto: &str) -> Option<u16> {
+    Some(match proto {
+        "String" => V_STR,
+        "Number" => V_INT | V_INDEX | V_FINITE_FLOAT | V_NONFINITE,
+        "Boolean" => V_BOOL,
+        "BigInt" => V_BIGINT,
+        "Array" => V_ARRAY,
+        "Object" => V_OBJECT,
+        "Map" | "Set" => V_MAP,
+        _ => return None,
+    })
+}
+
+/// The call expression of a row on a receiver and arguments (position `call`).
+fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<String, String> {
+    let list = args.join(", ");
+    match &row.js {
+        Js::Method(m) => {
+            let recv = receiver.ok_or("a method row's case needs a `receiver`")?;
+            Ok(format!("({recv}).{m}({list})"))
+        }
+        Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
+        Js::Global(g) => Ok(format!("{g}({list})")),
+        Js::Op(_) => Err("an `op:` row is not verified by this command yet (job OP)".to_string()),
+    }
+}
+
+/// Read `proofs/<id>.jsonl`: the hand-written cases, in file order.
+fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
+    let mut cases: Vec<Case> = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let at = |e: String| format!("line {}: {e}", n + 1);
+        let obj = Json::parse(line).map_err(&at)?;
+        let Json::Obj(fields) = &obj else {
+            return Err(at("a case is a JSON object".to_string()));
+        };
+        for (k, _) in fields {
+            if !matches!(
+                k.as_str(),
+                "id" | "receiver" | "args" | "program" | "expect" | "property" | "repeat" | "note"
+            ) {
+                return Err(at(format!("unknown key `{k}`")));
+            }
+        }
+        let id = match obj.get("id") {
+            Some(Json::Str(s)) if !s.is_empty() => s.clone(),
+            _ => return Err(at("a case needs an `id`".to_string())),
+        };
+        if cases.iter().any(|c| c.id == id) {
+            return Err(at(format!("case id `{id}` is used twice")));
+        }
+        let expect_refused = match obj.get("expect") {
+            None => false,
+            Some(Json::Str(s)) if s == "refused" => true,
+            Some(_) => return Err(at("`expect` is `\"refused\"` or absent".to_string())),
+        };
+        let props = match obj.get("property") {
+            Some(p) => parse_props(p).map_err(&at)?,
+            None => Vec::new(),
+        };
+        let repeat = match obj.get("repeat") {
+            Some(n) => num_of(n).map_err(&at)? as usize,
+            None => DEFAULT_REPEAT,
+        };
+        let (body, receiver_class) = if let Some(p) = obj.get("program") {
+            let Json::Str(body) = p else {
+                return Err(at("`program` is a string".to_string()));
+            };
+            if obj.get("args").is_some() || obj.get("receiver").is_some() {
+                return Err(at("`program` replaces `receiver` and `args`".to_string()));
+            }
+            if !props.is_empty() {
+                return Err(at("`property` needs `args`, not a `program`".to_string()));
+            }
+            (Body::Program(body.clone()), None)
+        } else {
+            let mut args = Vec::new();
+            match obj.get("args") {
+                None => {}
+                Some(Json::Arr(list)) => {
+                    for a in list {
+                        args.push(ts_literal(a).map_err(&at)?);
+                    }
+                }
+                Some(_) => return Err(at("`args` is a list".to_string())),
+            }
+            let receiver = match obj.get("receiver") {
+                Some(r) => Some(ts_literal(r).map_err(&at)?),
+                None => None,
+            };
+            let class = obj.get("receiver").map(class_of);
+            (
+                Body::Expr(call_expr(row, receiver.as_deref(), &args).map_err(&at)?),
+                class,
+            )
+        };
+        cases.push(Case {
+            id,
+            hand: true,
+            body,
+            expect_refused,
+            props,
+            repeat,
+            receiver_class,
+        });
+    }
+    Ok(cases)
+}
+
+// ---- the generator (spec 5.2) ------------------------------------------------------------------
+
+/// The hard values, each with the value class it belongs to. The order is fixed.
+const NUMBERS: [(&str, u16); 15] = [
+    ("1", V_INDEX),
+    ("0", V_INDEX),
+    ("-0", V_FINITE_FLOAT),
+    ("0.5", V_FINITE_FLOAT),
+    ("-0.5", V_FINITE_FLOAT),
+    ("2.5", V_FINITE_FLOAT),
+    ("-1", V_INT),
+    ("NaN", V_NONFINITE),
+    ("Infinity", V_NONFINITE),
+    ("-Infinity", V_NONFINITE),
+    ("9007199254740991", V_INT),
+    ("9007199254740993", V_FINITE_FLOAT),
+    ("-9007199254740991", V_INT),
+    ("1e21", V_FINITE_FLOAT),
+    ("5e-324", V_FINITE_FLOAT),
+];
+const STRINGS: [&str; 7] = [
+    "\"abc\"",
+    "\"\"",
+    "\"\\ud83d\\ude04\"",
+    "\"\\ud800\"",
+    "\"\\udc00\"",
+    "\" \\t\\n\\u00a0\\ufeff\"",
+    "\"\\u00df\"",
+];
+const BOOLEANS: [&str; 2] = ["true", "false"];
+const ARRAYS: [&str; 4] = ["[1, 2, 3]", "[]", "[undefined]", "[1, , 3]"];
+const OBJECTS: [&str; 2] = ["{\"a\": 1}", "{}"];
+const BIGINTS: [&str; 4] = ["1n", "0n", "-1n", "18446744073709551616n"];
+const MAPS: [&str; 2] = ["new Map([[1, 2]])", "new Map()"];
+
+/// The hard values of a set of value classes, in the fixed order. A class set that names
+/// "anything" (`any`, `defined`) gets the first two of each family (spec 5.2, the `any` row).
+fn hard_values(classes: u16) -> Vec<String> {
+    let mut out: Vec<(String, u16)> = Vec::new();
+    let any = classes & (1 << 13) != 0;
+    let take = |n: usize| if any { n } else { usize::MAX };
+    for (t, c) in NUMBERS.iter().take(take(2)) {
+        out.push((t.to_string(), *c));
+    }
+    for t in STRINGS.iter().take(take(2)) {
+        out.push((t.to_string(), V_STR));
+    }
+    for t in BOOLEANS.iter().take(take(2)) {
+        out.push((t.to_string(), V_BOOL));
+    }
+    for t in ARRAYS.iter().take(take(2)) {
+        out.push((t.to_string(), V_ARRAY));
+    }
+    for t in OBJECTS.iter().take(take(2)) {
+        out.push((t.to_string(), V_OBJECT));
+    }
+    for t in BIGINTS.iter().take(take(2)) {
+        out.push((t.to_string(), V_BIGINT));
+    }
+    for t in MAPS.iter().take(take(2)) {
+        out.push((t.to_string(), V_MAP));
+    }
+    out.push(("undefined".to_string(), V_UNDEF));
+    out.push(("null".to_string(), V_NULL));
+    let mut seen: Vec<String> = Vec::new();
+    out.into_iter()
+        .filter(|(_, c)| classes & c != 0)
+        .map(|(t, _)| t)
+        .filter(|t| {
+            let new = !seen.contains(t);
+            seen.push(t.clone());
+            new
+        })
+        .collect()
+}
+
+/// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
+/// values, the others stay at the first value of their type. No randomness; at most 64.
+fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
+    if matches!(row.js, Js::Op(_)) || row.status != Status::Verified {
+        return Ok(Vec::new());
+    }
+    let (min, max) = row.min_max();
+    // The positions that vary: all of them up to the row's maximum (at most 3).
+    let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
+    let first = |classes: u16| {
+        hard_values(classes)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "undefined".to_string())
+    };
+    let mut out: Vec<Case> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut push = |label: String, expr: String, out: &mut Vec<Case>| {
+        if out.len() < MAX_CASES && !seen.contains(&expr) {
+            seen.push(expr.clone());
+            out.push(Case {
+                id: label,
+                hand: false,
+                body: Body::Expr(expr),
+                expect_refused: false,
+                props: Vec::new(),
+                repeat: DEFAULT_REPEAT,
+                receiver_class: None,
+            });
+        }
+    };
+    // A method's receiver: each type in `protos` the generator knows, else `any`.
+    let receiver_values: Vec<String> = if let Js::Method(_) = row.js {
+        let classes = if row.protos.is_empty() {
+            row.guard.receiver_values()
+        } else {
+            row.protos
+                .iter()
+                .filter_map(|p| proto_class(p))
+                .fold(0, |a, b| a | b)
+        };
+        hard_values(classes)
+    } else {
+        Vec::new()
+    };
+    let ordinary_receiver = receiver_values
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "undefined".to_string());
+    let ordinary: Vec<String> = (0..positions)
+        .map(|i| first(row.guard.arg_values(i)))
+        .collect();
+    for (k, value) in receiver_values.iter().enumerate() {
+        let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
+        push(
+            format!("gen.recv.{k}"),
+            call_expr(row, Some(value), &args)?,
+            &mut out,
+        );
+    }
+    for p in 0..positions {
+        for (k, value) in hard_values(row.guard.arg_values(p)).iter().enumerate() {
+            let mut args: Vec<String> = ordinary.iter().take(p).cloned().collect();
+            args.push(value.clone());
+            while args.len() < min {
+                args.push(ordinary[args.len()].clone());
+            }
+            push(
+                format!("gen.arg{p}.{k}"),
+                call_expr(row, Some(&ordinary_receiver), &args)?,
+                &mut out,
+            );
+        }
+    }
+    // The arity edge: the fewest arguments the row accepts, all ordinary.
+    let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
+    push(
+        "gen.min-arity".to_string(),
+        call_expr(row, Some(&ordinary_receiver), &args)?,
+        &mut out,
+    );
+    Ok(out)
+}
+
+// ---- the property check (spec 5.3) -------------------------------------------------------------
+
+/// One element of a canonical array of answers.
+#[derive(Debug, PartialEq)]
+enum Item {
+    Num(f64),
+    Str(Vec<u16>),
+    Other(String),
+}
+
+/// The elements of a canonical array text, or `None` when the text is not an array.
+fn canon_items(text: &str) -> Option<Vec<Item>> {
+    let inner = text.strip_prefix('[')?.strip_suffix(']')?;
+    let b = inner.as_bytes();
+    let mut items = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'"' {
+            let mut units: Vec<u16> = Vec::new();
+            i += 1;
+            while i < b.len() && b[i] != b'"' {
+                if b[i] == b'\\' {
+                    i += 1;
+                    match b.get(i)? {
+                        b'n' => units.push(10),
+                        b'r' => units.push(13),
+                        b't' => units.push(9),
+                        b'"' => units.push(0x22),
+                        b'\\' => units.push(0x5c),
+                        b'u' => {
+                            let hex = std::str::from_utf8(b.get(i + 1..i + 5)?).ok()?;
+                            units.push(u16::from_str_radix(hex, 16).ok()?);
+                            i += 4;
+                        }
+                        _ => return None,
+                    }
+                } else {
+                    units.push(u16::from(b[i]));
+                }
+                i += 1;
+            }
+            i += 1;
+            items.push(Item::Str(units));
+        } else {
+            let start = i;
+            while i < b.len() && b[i] != b',' {
+                i += 1;
+            }
+            let t = &inner[start..i];
+            let t = t.strip_prefix("float:").unwrap_or(t);
+            items.push(match t.parse::<f64>() {
+                Ok(n) if !t.is_empty() => Item::Num(n),
+                _ => Item::Other(t.to_string()),
+            });
+        }
+        if b.get(i) == Some(&b',') {
+            i += 1;
+        }
+    }
+    Some(items)
+}
+
+/// Why `text` (a canonical array of answers) does not have the properties, or `None` when it does.
+fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option<String> {
+    let Some(items) = canon_items(text) else {
+        return Some(format!("not an array of answers: {text}"));
+    };
+    if items.len() != repeat {
+        return Some(format!("{} answers, {repeat} expected", items.len()));
+    }
+    for prop in props {
+        match prop {
+            Prop::Type(t) => {
+                let ok = items.iter().all(|i| {
+                    matches!(
+                        (t.as_str(), i),
+                        ("number", Item::Num(_)) | ("string", Item::Str(_))
+                    ) || matches!(i, Item::Other(o) if o == t)
+                });
+                if !ok {
+                    return Some(format!("an answer is not of type {t}"));
+                }
+            }
+            Prop::Range(lo, hi) => {
+                for i in &items {
+                    match i {
+                        Item::Num(n) if *n >= *lo && *n < *hi => {}
+                        other => return Some(format!("{other:?} is not in [{lo}, {hi})")),
+                    }
+                }
+            }
+            Prop::Integer => {
+                for i in &items {
+                    match i {
+                        Item::Num(n) if n.fract() == 0.0 => {}
+                        other => return Some(format!("{other:?} is not an integer")),
+                    }
+                }
+            }
+            Prop::Length(n) => {
+                for i in &items {
+                    match i {
+                        Item::Str(u) if u.len() == *n => {}
+                        other => return Some(format!("{other:?} is not {n} units long")),
+                    }
+                }
+            }
+            Prop::UnitsIn(alphabet) => {
+                let allowed: Vec<u16> = alphabet.encode_utf16().collect();
+                for i in &items {
+                    match i {
+                        Item::Str(u) if u.iter().all(|x| allowed.contains(x)) => {}
+                        other => return Some(format!("{other:?} leaves the alphabet")),
+                    }
+                }
+            }
+            Prop::NearWallClockMs(ms) => {
+                for i in &items {
+                    match i {
+                        Item::Num(n) if (n - now_ms).abs() <= *ms => {}
+                        other => {
+                            return Some(format!("{other:?} is not within {ms} ms of the clock"));
+                        }
+                    }
+                }
+            }
+            Prop::Distinct => {
+                for (a, x) in items.iter().enumerate() {
+                    if items[a + 1..].contains(x) {
+                        return Some("two answers are equal".to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+// ---- running both sides ------------------------------------------------------------------------
+
+/// Where Node's answers come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeSource {
+    /// Run Node now; compare to the recording if there is one (a stale recording fails).
+    Live,
+    /// Run Node now and write the recording.
+    Record,
+    /// Read the recording only (`cargo test`, no Node needed).
+    Recorded,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tools {
+    pub node: String,
+    pub python: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    pub case: String,
+    pub reason: String,
+    pub node: Option<String>,
+    pub python: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Outcome {
+    pub id: String,
+    pub cases: usize,
+    pub matched: usize,
+    pub refused: usize,
+    pub failures: Vec<Failure>,
+}
+
+impl Outcome {
+    pub fn ok(&self) -> bool {
+        self.failures.is_empty()
+    }
+}
+
+static WORK: AtomicUsize = AtomicUsize::new(0);
+
+/// Both sides run with the same environment (as `scripts/corpus/diff.py`): no colour variables,
+/// a pinned locale, UTC.
+fn base_command(program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    for k in [
+        "NO_COLOR",
+        "NODE_DISABLE_COLORS",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "PYTHONPATH",
+    ] {
+        cmd.env_remove(k);
+    }
+    cmd.env("FORCE_COLOR", "1")
+        .env("TERM", "xterm")
+        .env("LANG", "C.UTF-8")
+        .env("LC_ALL", "C.UTF-8")
+        .env("TZ", "UTC");
+    cmd
+}
+
+fn parse_lines(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for line in text.split('\n') {
+        if let Some((k, v)) = line.split_once('\t') {
+            out.insert(k.to_string(), v.to_string());
+        }
+    }
+    out
+}
+
+/// `node --version` is exactly `v26.13.0` (spec 5.3 step 2), else the message of an exit 2.
+pub fn check_node(node: &str) -> Result<(), String> {
+    let out = Command::new(node)
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("crabpot: dict verify: cannot run {node}: {e}"))?;
+    let got = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if got != format!("v{NODE}") {
+        return Err(format!(
+            "crabpot: dict verify: {node} is Node {got}; the proofs are pinned to v{NODE}"
+        ));
+    }
+    Ok(())
+}
+
+/// The interpreter runs.
+pub fn check_python(python: &str) -> Result<(), String> {
+    let out = Command::new(python)
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("crabpot: dict verify: cannot run {python}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("crabpot: dict verify: {python} --version failed"));
+    }
+    Ok(())
+}
+
+/// The path of a row's recording: `<proof>` with `.jsonl` replaced by `.node.jsonl`.
+fn recording_path(proof: &Path) -> PathBuf {
+    let name = proof.file_name().unwrap_or_default().to_string_lossy();
+    let stem = name.strip_suffix(".jsonl").unwrap_or(&name);
+    proof.with_file_name(format!("{stem}.node.jsonl"))
+}
+
+fn read_recording(
+    path: &Path,
+    flags: &[String],
+) -> Result<Option<BTreeMap<String, String>>, String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(None);
+    };
+    let mut lines = text.lines();
+    let header = Json::parse(lines.next().unwrap_or(""))
+        .map_err(|e| format!("{}: header: {e}", path.display()))?;
+    match header.get("node") {
+        Some(Json::Str(v)) if v == NODE => {}
+        other => {
+            return Err(format!(
+                "{}: recorded with Node {other:?}, not {NODE}",
+                path.display()
+            ));
+        }
+    }
+    let recorded_flags: Vec<String> = match header.get("flags") {
+        Some(Json::Arr(list)) => list
+            .iter()
+            .filter_map(|f| match f {
+                Json::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    if recorded_flags != flags {
+        return Err(format!(
+            "{}: recorded with flags {recorded_flags:?}, the row says {flags:?}",
+            path.display()
+        ));
+    }
+    let mut out = BTreeMap::new();
+    for line in lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v = Json::parse(line).map_err(|e| format!("{}: {e}", path.display()))?;
+        let id = match v.get("id") {
+            Some(Json::Str(s)) => s.clone(),
+            _ => return Err(format!("{}: a line has no `id`", path.display())),
+        };
+        let canon = match v.get("canon") {
+            Some(Json::Str(s)) => s.clone(),
+            _ => String::new(),
+        };
+        out.insert(id, canon);
+    }
+    Ok(Some(out))
+}
+
+fn write_recording(
+    path: &Path,
+    flags: &[String],
+    cases: &[Case],
+    node: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let flags_json: Vec<String> = flags.iter().map(|f| json_str(f)).collect();
+    let mut text = format!(
+        "{{\"node\": {}, \"flags\": [{}]}}\n",
+        json_str(NODE),
+        flags_json.join(", ")
+    );
+    for (n, c) in cases.iter().enumerate() {
+        let canon = node.get(&format!("c{n}")).cloned().unwrap_or_default();
+        if c.props.is_empty() {
+            text.push_str(&format!(
+                "{{\"id\": {}, \"canon\": {}}}\n",
+                json_str(&c.id),
+                json_str(&canon)
+            ));
+        } else {
+            text.push_str(&format!(
+                "{{\"id\": {}, \"property\": true}}\n",
+                json_str(&c.id)
+            ));
+        }
+    }
+    std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// The TypeScript module of these cases: one function per case, `c<N>`.
+fn program_text(cases: &[Case], blank: &[bool], header: &str) -> (String, Vec<(usize, usize)>) {
+    // J105-DX4: an adapter proof's import line comes first (`Setup::header`).
+    let mut text = header.to_string();
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut line = 1 + header.matches('\n').count();
+    for (n, c) in cases.iter().enumerate() {
+        let chunk = if blank[n] {
+            String::new()
+        } else {
+            match &c.body {
+                Body::Expr(e) if c.props.is_empty() => {
+                    format!("export function c{n}() {{ return {e}; }}")
+                }
+                Body::Expr(e) => format!(
+                    "export function c{n}() {{ const out: unknown[] = []; for (let i = 0; i < {}; i++) {{ out.push({e}); }} return out; }}",
+                    c.repeat
+                ),
+                Body::Program(b) => format!(
+                    "export function c{n}() {{\nlet result: unknown;\n{b}\nreturn result;\n}}"
+                ),
+            }
+        };
+        let span = chunk.matches('\n').count() + 1;
+        lines.push((line, line + span - 1));
+        line += span;
+        text.push_str(&chunk);
+        text.push('\n');
+    }
+    (text, lines)
+}
+
+fn plan_json(parent: Option<&Path>, package: &str, file: Option<&Path>, count: usize) -> String {
+    let mut cases = Vec::new();
+    for n in 0..count {
+        cases.push(match file {
+            Some(f) => format!(
+                "{{\"key\": \"c{n}\", \"file\": {}, \"call\": \"c{n}\", \"args\": []}}",
+                json_str(&f.to_string_lossy())
+            ),
+            None => format!("{{\"key\": \"c{n}\", \"module\": \"cases\", \"call\": \"c{n}\"}}"),
+        });
+    }
+    match parent {
+        Some(p) => format!(
+            "{{\"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
+            json_str(&p.to_string_lossy()),
+            json_str(package),
+            cases.join(", ")
+        ),
+        None => format!("{{\"cases\": [{}]}}", cases.join(", ")),
+    }
+}
+
+fn run_node(
+    tools: &Tools,
+    flags: &[String],
+    work: &Path,
+    source: &str,
+    count: usize,
+) -> Result<BTreeMap<String, String>, String> {
+    let file = work.join("cases.ts");
+    std::fs::write(&file, source).map_err(|e| e.to_string())?;
+    std::fs::write(work.join("node_driver.mjs"), NODE_DRIVER).map_err(|e| e.to_string())?;
+    let plan = work.join("plan-node.json");
+    std::fs::write(&plan, plan_json(None, "", Some(&file), count)).map_err(|e| e.to_string())?;
+    let out = base_command(&tools.node)
+        .args(flags)
+        .arg(work.join("node_driver.mjs"))
+        .arg(&plan)
+        .env("NODE_NO_WARNINGS", "1")
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+    if !out.status.success() {
+        return Err(format!(
+            "node failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+                .chars()
+                .take(2000)
+                .collect::<String>()
+        ));
+    }
+    Ok(parse_lines(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// J105-DX3b: the one adapter row of a proof compile. The compiler declares no adapter of its own
+/// (`adapters.rs`), and a Buffer exists in a program only through one, so the two Buffer rows
+/// (`.subarray`, `.equals`) need `Buffer.from` to be proven at all. It supplies receivers only: what
+/// is proven is the row's helper on the bytes it is given, against Node's own Buffer.
+const PROOF_ADAPTER_PY: &str = "def _dict_proof_buffer_from(value):\n    \"\"\"Buffer.from(text | bytes list): a bytearray, as the shim of a host makes it (UTF-8 text, no lone surrogates).\"\"\"\n    if isinstance(value, str):\n        return bytearray(value.encode(\"utf-8\"))\n    return bytearray(value)\n";
+
+fn proof_host() -> crate::Host {
+    let mut host = crate::Host::default();
+    host.adapters.rows.push(crate::adapters::Adapter {
+        module: None,
+        name: "Buffer.from".to_string(),
+        py_name: "_dict_proof_buffer_from".to_string(),
+        kind: crate::adapters::AdapterKind::Function,
+        contract: None,
+        promise: false,
+        why: "proof receivers only: a Buffer made from UTF-8 text or a list of bytes, as Node's Buffer.from makes one".to_string(),
+    });
+    host
+}
+
+/// Compile the cases; a case the compiler refuses (a line it names) is blanked and noted, the rest
+/// compiled again. Answers the compiled modules and the refused cases' messages.
+/// J105-DX4: what a row's proof compiles and runs with. A core row: the one proof adapter
+/// (`proof_host`), the core dictionary, generated cases. A host `[[meaning]]` row: the same, with the
+/// host's effective dictionary (host > core), so the case compiles to what a compile with the host
+/// file writes. A host `[[adapter]]` row with a `proof`: the host's adapters and adapter module, the
+/// adapter's import line first, hand-written cases only (an adapter declares no types to generate
+/// from: it is not a dictionary row, spec 4.1).
+#[derive(Clone, Debug)]
+pub struct Setup {
+    pub host: crate::Host,
+    pub adapters_py: String,
+    pub header: String,
+    pub generated: bool,
+}
+
+impl Setup {
+    pub fn core() -> Setup {
+        Setup {
+            host: proof_host(),
+            adapters_py: PROOF_ADAPTER_PY.to_string(),
+            header: String::new(),
+            generated: true,
+        }
+    }
+
+    /// A host `[[meaning]]` row's: the core setup over the host's effective dictionary.
+    pub fn host_rows(layer: &dictionary::HostLayer) -> Setup {
+        let mut setup = Setup::core();
+        setup.host.dictionary = Some(layer.clone());
+        setup
+    }
+}
+
+fn compile_cases(
+    cases: &[Case],
+    setup: &Setup,
+) -> Result<(Vec<crate::Compiled>, BTreeMap<usize, String>), String> {
+    let mut blank = vec![false; cases.len()];
+    let mut refused: BTreeMap<usize, String> = BTreeMap::new();
+    let options = crate::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        package_root: Some("pkg".to_string()),
+        host: setup.host.clone().into(),
+        ..crate::Options::default()
+    };
+    loop {
+        let (text, spans) = program_text(cases, &blank, &setup.header);
+        match crate::compile_modules(&[("pkg/cases.ts", &text)], &options) {
+            Ok(modules) => return Ok((modules, refused)),
+            Err(lines) => {
+                let mut progress = false;
+                for l in &lines {
+                    let Some(rest) = l.strip_prefix("pkg/cases.ts:") else {
+                        return Err(format!("compile failed: {l}"));
+                    };
+                    let line: usize = rest
+                        .split(':')
+                        .next()
+                        .and_then(|n| n.parse().ok())
+                        .ok_or_else(|| format!("compile failed: {l}"))?;
+                    let at = spans
+                        .iter()
+                        .position(|&(a, b)| a <= line && line <= b)
+                        .ok_or_else(|| format!("compile failed outside a case: {l}"))?;
+                    if !blank[at] {
+                        blank[at] = true;
+                        refused.insert(at, l.clone());
+                        progress = true;
+                    }
+                }
+                if !progress {
+                    return Err(format!("compile failed: {}", lines.join("; ")));
+                }
+            }
+        }
+    }
+}
+
+fn run_python(
+    tools: &Tools,
+    work: &Path,
+    modules: &[crate::Compiled],
+    count: usize,
+    setup: &Setup,
+) -> Result<[BTreeMap<String, String>; 2], String> {
+    let pkg = work.join("pk");
+    std::fs::create_dir_all(&pkg).map_err(|e| e.to_string())?;
+    std::fs::write(pkg.join("__init__.py"), "").map_err(|e| e.to_string())?;
+    let host = crate::Host::default();
+    // J105-DXX (DXR M4): the core and each submodule it imports on first use (J105-HP3).
+    for (file, text) in crate::runtime_files("_crabpot_runtime", None, &host) {
+        std::fs::write(pkg.join(file), text).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(pkg.join("_crabpot_adapters.py"), &setup.adapters_py)
+        .map_err(|e| e.to_string())?;
+    for m in modules {
+        let target = pkg.join(&m.file);
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&target, &m.code).map_err(|e| e.to_string())?;
+        if let Some(side) = &m.sidecar {
+            let name = Path::new(&m.sidecar_file).file_name().unwrap_or_default();
+            std::fs::write(target.with_file_name(name), side).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(work.join("py_driver.py"), PY_DRIVER).map_err(|e| e.to_string())?;
+    let plan = work.join("plan-py.json");
+    std::fs::write(&plan, plan_json(Some(work), "pk", None, count)).map_err(|e| e.to_string())?;
+    let mut both = [BTreeMap::new(), BTreeMap::new()];
+    for (slot, seed) in SEEDS.iter().enumerate() {
+        let out = base_command(&tools.python)
+            .args(["-P", "-B", "-s"])
+            .arg(work.join("py_driver.py"))
+            .arg(&plan)
+            .env("PYTHONHASHSEED", seed.to_string())
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .current_dir(work)
+            .output()
+            .map_err(|e| format!("cannot run {}: {e}", tools.python))?;
+        if !out.status.success() {
+            return Err(format!(
+                "python driver failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+                    .chars()
+                    .take(2000)
+                    .collect::<String>()
+            ));
+        }
+        both[slot] = parse_lines(&String::from_utf8_lossy(&out.stdout));
+    }
+    Ok(both)
+}
+
+/// Python stopped with crabpot's loud refusal (`... is outside the subset`).
+fn is_refusal(text: &str) -> bool {
+    text.starts_with("throw(\"TypeError\",") && text.contains("outside the subset")
+}
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+/// Verify one row (spec 5.3). `dict_dir` is the checkout's `dictionary/`. An `Err` is a setup
+/// failure (exit 2); a row that does not pass is an `Outcome` with failures (exit 1).
+pub fn verify_row(
+    row: &Meaning,
+    dict_dir: &Path,
+    tools: &Tools,
+    source: NodeSource,
+) -> Result<Outcome, String> {
+    verify_row_with(row, dict_dir, tools, source, &Setup::core())
+}
+
+/// `verify_row` with a `Setup` (J105-DX4: host rows; `dict_dir` is then the config file's directory).
+pub fn verify_row_with(
+    row: &Meaning,
+    dict_dir: &Path,
+    tools: &Tools,
+    source: NodeSource,
+    setup: &Setup,
+) -> Result<Outcome, String> {
+    let mut outcome = Outcome {
+        id: row.id.clone(),
+        ..Outcome::default()
+    };
+    let fail = |outcome: &mut Outcome, case: &str, reason: String| {
+        outcome.failures.push(Failure {
+            case: case.to_string(),
+            reason,
+            node: None,
+            python: None,
+        });
+    };
+    let Some(proof_rel) = &row.proof else {
+        fail(&mut outcome, "-", "the row has no `proof`".to_string());
+        return Ok(outcome);
+    };
+    let proof_path = dict_dir.join(proof_rel);
+    let Ok(proof_text) = std::fs::read_to_string(&proof_path) else {
+        fail(
+            &mut outcome,
+            "-",
+            format!("missing proof file {}", proof_path.display()),
+        );
+        return Ok(outcome);
+    };
+    let hand = match parse_proof(row, &proof_text) {
+        Ok(h) => h,
+        Err(e) => {
+            fail(&mut outcome, "-", format!("{}: {e}", proof_path.display()));
+            return Ok(outcome);
+        }
+    };
+    let mut cases = hand;
+    // A nondeterministic row (a hand case with `property`) is proven by its properties alone: a
+    // generated case would compare two runs of the clock, or of the random source, value for value.
+    let nondeterministic = cases.iter().any(|c| !c.props.is_empty());
+    let generated = if nondeterministic || !setup.generated {
+        Vec::new()
+    } else {
+        generate(row)?
+    };
+    cases.extend(generated);
+    outcome.cases = cases.len();
+
+    // The row passes only with enough hand-written cases (spec 5.3).
+    let hands: Vec<&Case> = cases.iter().filter(|c| c.hand).collect();
+    if hands.len() < MIN_HAND {
+        fail(
+            &mut outcome,
+            "-",
+            format!(
+                "{} hand-written cases, at least {MIN_HAND} are needed",
+                hands.len()
+            ),
+        );
+    }
+    for proto in &row.protos {
+        if let Some(class) = proto_class(proto)
+            && !hands
+                .iter()
+                .any(|c| c.receiver_class.is_some_and(|k| k & class != 0))
+        {
+            fail(
+                &mut outcome,
+                "-",
+                format!("no hand-written case has a {proto} receiver"),
+            );
+        }
+    }
+
+    // Node's answers.
+    let recording = recording_path(&proof_path);
+    let recorded = read_recording(&recording, &row.node_flags);
+    let work = std::env::temp_dir().join(format!(
+        "crabpot-dict-verify-{}-{}",
+        std::process::id(),
+        WORK.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).map_err(|e| format!("cannot create {}: {e}", work.display()))?;
+    let result = (|| -> Result<Outcome, String> {
+        let node: BTreeMap<String, String> = match source {
+            NodeSource::Recorded => match &recorded {
+                Ok(Some(map)) => {
+                    let mut by_key = BTreeMap::new();
+                    for (n, c) in cases.iter().enumerate() {
+                        match map.get(&c.id) {
+                            Some(t) => {
+                                by_key.insert(format!("c{n}"), t.clone());
+                            }
+                            None => fail(
+                                &mut outcome,
+                                &c.id,
+                                "the recording has no answer for this case (stale: run dict verify --record-node)"
+                                    .to_string(),
+                            ),
+                        }
+                    }
+                    by_key
+                }
+                Ok(None) => {
+                    fail(
+                        &mut outcome,
+                        "-",
+                        format!("missing recording {}", recording.display()),
+                    );
+                    return Ok(outcome.clone());
+                }
+                Err(e) => {
+                    fail(&mut outcome, "-", e.clone());
+                    return Ok(outcome.clone());
+                }
+            },
+            NodeSource::Live | NodeSource::Record => {
+                let (all, _) = program_text(&cases, &vec![false; cases.len()], &setup.header);
+                let live = run_node(tools, &row.node_flags, &work, &all, cases.len())?;
+                if source == NodeSource::Record {
+                    write_recording(&recording, &row.node_flags, &cases, &live)?;
+                } else {
+                    match &recorded {
+                        Ok(Some(map)) => {
+                            for (n, c) in cases.iter().enumerate() {
+                                if !c.props.is_empty() {
+                                    continue;
+                                }
+                                let now = live.get(&format!("c{n}"));
+                                if map.get(&c.id) != now {
+                                    outcome.failures.push(Failure {
+                                        case: c.id.clone(),
+                                        // J105-DXX (DXR m4): the recorded answer is not
+                                        // Python's, so it is named in the reason.
+                                        reason: format!(
+                                            "stale recording: it differs from Node's answer now (recorded: {})",
+                                            map.get(&c.id).map_or("none", String::as_str)
+                                        ),
+                                        node: now.cloned(),
+                                        python: None,
+                                    });
+                                }
+                            }
+                        }
+                        Ok(None) => fail(
+                            &mut outcome,
+                            "-",
+                            format!("missing recording {}", recording.display()),
+                        ),
+                        Err(e) => fail(&mut outcome, "-", e.clone()),
+                    }
+                }
+                live
+            }
+        };
+
+        // Python's answers.
+        let (modules, compile_refused) = compile_cases(&cases, setup)?;
+        let py = run_python(tools, &work, &modules, cases.len(), setup)?;
+        let wall = now_ms();
+        for (n, c) in cases.iter().enumerate() {
+            let key = format!("c{n}");
+            let Some(node_text) = node.get(&key) else {
+                continue; // already reported (stale recording)
+            };
+            let refused_at_compile = compile_refused.get(&n);
+            let (p0, p1) = (py[0].get(&key), py[1].get(&key));
+            let python_text: String = match (refused_at_compile, p0) {
+                (Some(m), _) => format!("<refused at compile time: {m}>"),
+                (None, Some(t)) => t.clone(),
+                (None, None) => {
+                    fail(&mut outcome, &c.id, "Python printed no answer".to_string());
+                    continue;
+                }
+            };
+            if refused_at_compile.is_none() && c.props.is_empty() && p0 != p1 {
+                outcome.failures.push(Failure {
+                    case: c.id.clone(),
+                    reason: "seed-dependent: the two hash seeds answered differently".to_string(),
+                    node: Some(node_text.clone()),
+                    python: Some(format!(
+                        "seed 0: {}; seed 4242: {}",
+                        p0.map_or("-", String::as_str),
+                        p1.map_or("-", String::as_str)
+                    )),
+                });
+                continue;
+            }
+            if !c.props.is_empty() {
+                // Nondeterministic row: properties, not values; Node's values are not recorded.
+                let side = |text: &str, who: &str, outcome: &mut Outcome| {
+                    if let Some(why) = check_props(&c.props, text, c.repeat, wall) {
+                        outcome.failures.push(Failure {
+                            case: c.id.clone(),
+                            reason: format!("property ({who}): {why}"),
+                            node: None,
+                            python: None,
+                        });
+                        false
+                    } else {
+                        true
+                    }
+                };
+                let node_ok =
+                    source == NodeSource::Recorded || side(node_text, "node", &mut outcome);
+                if refused_at_compile.is_some() {
+                    outcome.refused += 1;
+                } else if side(&python_text, "python", &mut outcome) && node_ok {
+                    outcome.matched += 1;
+                }
+                continue;
+            }
+            let verdict = if refused_at_compile.is_some() || is_refusal(&python_text) {
+                if python_text == *node_text {
+                    "match"
+                } else {
+                    "refused"
+                }
+            } else if python_text == *node_text {
+                "match"
+            } else {
+                "mismatch"
+            };
+            match verdict {
+                "match" => {
+                    if c.expect_refused {
+                        outcome.failures.push(Failure {
+                            case: c.id.clone(),
+                            reason: "expected a refusal, Python answered as Node does".to_string(),
+                            node: Some(node_text.clone()),
+                            python: Some(python_text.clone()),
+                        });
+                    } else {
+                        outcome.matched += 1;
+                    }
+                }
+                "refused" => {
+                    outcome.refused += 1;
+                    if c.hand && !c.expect_refused {
+                        outcome.failures.push(Failure {
+                            case: c.id.clone(),
+                            reason: "a hand-written case was refused; it must match (or say \"expect\": \"refused\")"
+                                .to_string(),
+                            node: Some(node_text.clone()),
+                            python: Some(python_text.clone()),
+                        });
+                    }
+                }
+                _ => outcome.failures.push(Failure {
+                    case: c.id.clone(),
+                    reason: "mismatch".to_string(),
+                    node: Some(node_text.clone()),
+                    python: Some(python_text.clone()),
+                }),
+            }
+        }
+        Ok(outcome.clone())
+    })();
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}
+
+// ---- the command -------------------------------------------------------------------------------
+
+fn sha(text: &[u8]) -> String {
+    Sha256::digest(text)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The checkout's `dictionary/` files hash to what this binary embeds (spec 5.4), else the message.
+pub fn check_checkout(dir: &Path) -> Result<(), String> {
+    for (file, text) in CORE_FILES {
+        let disk = std::fs::read(dir.join(file)).map_err(|e| {
+            format!(
+                "crabpot: dict verify: cannot read {}: {e}",
+                dir.join(file).display()
+            )
+        })?;
+        if sha(&disk) != sha(text.as_bytes()) {
+            return Err(format!(
+                "crabpot: dict verify: {} does not match the dictionary this binary embeds (sha256 {} on disk, {} embedded); build crabpot from this checkout",
+                dir.join(file).display(),
+                &sha(&disk)[..12],
+                &sha(text.as_bytes())[..12]
+            ));
+        }
+    }
+    Ok(())
+}
+
+// ---- the `[[names]]` lists (spec 5.6) ---------------------------------------------------------
+
+/// Node's side of 5.6, run once for every list: the problems of each list, one tab-separated line
+/// per list (`index`, the problems joined with `,`, how many of Node's own names the list leaves out).
+/// A `builtin-methods` name must be an own function of its prototype (`constructor` counts); an
+/// `object-prototype` list must be `Object.prototype`'s own names plus `__proto__`; a
+/// `reserved-globals` name must be a property of `globalThis`.
+const NAMES_SCRIPT: &str = r#"
+const lists = JSON.parse(process.argv[1]);
+const protos = {
+  String: [String.prototype], Array: [Array.prototype], 'Map/Set': [Map.prototype, Set.prototype],
+  RegExp: [RegExp.prototype], Number: [Number.prototype], Function: [Function.prototype],
+  Object: [Object.prototype], Buffer: [Buffer.prototype],
+};
+const functions = (o) => Object.getOwnPropertyNames(o).filter((n) => {
+  const d = Object.getOwnPropertyDescriptor(o, n);
+  return d !== undefined && typeof d.value === 'function';
+});
+lists.forEach((l, i) => {
+  let bad = [];
+  let left = 0;
+  if (l.kind === 'builtin-methods') {
+    const have = new Set((protos[l.proto] || []).flatMap(functions));
+    bad = l.names.filter((n) => !have.has(n));
+    left = [...have].filter((n) => !l.names.includes(n)).length;
+    if (!protos[l.proto]) bad = ['unknown prototype ' + l.proto];
+  } else if (l.kind === 'object-prototype') {
+    const have = new Set([...Object.getOwnPropertyNames(Object.prototype), '__proto__']);
+    bad = [...l.names.filter((n) => !have.has(n)).map((n) => 'not on Object.prototype: ' + n),
+           ...[...have].filter((n) => !l.names.includes(n)).map((n) => 'missing: ' + n)];
+  } else {
+    bad = l.names.filter((n) => !(n in globalThis)).map((n) => 'not a global: ' + n);
+  }
+  console.log([i, bad.join(','), left].join('\t'));
+});
+"#;
+
+/// The names of the runtime's `_JS_OBJECT_PROTO_NAMES`, read from its text.
+fn runtime_object_proto_names() -> Result<Vec<String>, String> {
+    let marker = "_JS_OBJECT_PROTO_NAMES: _Final = frozenset(";
+    let start = crate::RUNTIME
+        .find(marker)
+        .ok_or("the runtime has no _JS_OBJECT_PROTO_NAMES")?;
+    let end = start
+        + crate::RUNTIME[start..]
+            .find("\n)\n")
+            .ok_or("cannot read _JS_OBJECT_PROTO_NAMES")?;
+    Ok(crate::RUNTIME[start..end]
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
+        .map(str::to_string)
+        .collect())
+}
+
+fn names_id(list: &dictionary::Names) -> String {
+    let kind = match list.kind {
+        NamesKind::BuiltinMethods => "builtin-methods",
+        NamesKind::ObjectPrototype => "object-prototype",
+        NamesKind::ReservedGlobals => "reserved-globals",
+    };
+    match &list.proto {
+        Some(p) => format!("names:{kind}:{p}"),
+        None => format!("names:{kind}"),
+    }
+}
+
+/// Check every core `[[names]]` list against Node (spec 5.6). One outcome per list: `cases` is the
+/// list's length, `matched` the names found.
+pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
+    let lists = &dictionary::core().names;
+    let mut spec = Vec::new();
+    for l in lists {
+        let kind = match l.kind {
+            NamesKind::BuiltinMethods => "builtin-methods",
+            NamesKind::ObjectPrototype => "object-prototype",
+            NamesKind::ReservedGlobals => "reserved-globals",
+        };
+        let names: Vec<String> = l.names.iter().map(|n| json_str(n)).collect();
+        spec.push(format!(
+            "{{\"kind\": {}, \"proto\": {}, \"names\": [{}]}}",
+            json_str(kind),
+            json_str(l.proto.as_deref().unwrap_or("")),
+            names.join(", ")
+        ));
+    }
+    let out = base_command(&tools.node)
+        .arg("-e")
+        .arg(NAMES_SCRIPT)
+        .arg(format!("[{}]", spec.join(", ")))
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+    if !out.status.success() {
+        return Err(format!(
+            "node failed on the names lists: {}",
+            String::from_utf8_lossy(&out.stderr)
+                .chars()
+                .take(1000)
+                .collect::<String>()
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut outcomes = Vec::new();
+    for (i, l) in lists.iter().enumerate() {
+        let line = text
+            .lines()
+            .find(|row| row.split('\t').next() == Some(&i.to_string()))
+            .ok_or_else(|| format!("node printed nothing for the names list {i}"))?;
+        let mut parts = line.split('\t');
+        let (_, bad, left) = (
+            parts.next(),
+            parts.next().unwrap_or(""),
+            parts.next().unwrap_or("0"),
+        );
+        let mut outcome = Outcome {
+            id: names_id(l),
+            cases: l.names.len(),
+            ..Outcome::default()
+        };
+        // The number of Node's own functions this list leaves out is information, not a failure
+        // (spec 5.6: a list holds the names the lowering refuses to read as values).
+        outcome.refused = left.parse().unwrap_or(0);
+        for problem in bad.split(',').filter(|p| !p.is_empty()) {
+            outcome.failures.push(Failure {
+                case: problem.to_string(),
+                reason: "the list disagrees with Node".to_string(),
+                node: None,
+                python: None,
+            });
+        }
+        if l.kind == NamesKind::ObjectPrototype {
+            let runtime = runtime_object_proto_names()?;
+            let mut want: Vec<&str> = l.names.iter().map(String::as_str).collect();
+            want.sort_unstable();
+            let mut have: Vec<&str> = runtime.iter().map(String::as_str).collect();
+            have.sort_unstable();
+            if want != have {
+                outcome.failures.push(Failure {
+                    case: "_JS_OBJECT_PROTO_NAMES".to_string(),
+                    reason: "the list differs from the runtime's _JS_OBJECT_PROTO_NAMES"
+                        .to_string(),
+                    node: Some(want.join(",")),
+                    python: Some(have.join(",")),
+                });
+            }
+        }
+        outcome.matched = l.names.len().saturating_sub(outcome.failures.len());
+        outcomes.push(outcome);
+    }
+    Ok(outcomes)
+}
+
+/// The report: the lines of 5.4 and the JSON.
+pub fn render(outcomes: &[Outcome], names: &[Outcome]) -> (String, String) {
+    let mut text = String::new();
+    let mut rows = Vec::new();
+    let failed = outcomes.iter().filter(|o| !o.ok()).count();
+    for o in outcomes {
+        if o.ok() {
+            text.push_str(&format!(
+                "ok {} {} cases ({} match, {} refused)\n",
+                o.id, o.cases, o.matched, o.refused
+            ));
+        } else {
+            for f in &o.failures {
+                text.push_str(&format!("FAIL {} {}: {}\n", o.id, f.case, f.reason));
+                if let Some(n) = &f.node {
+                    text.push_str(&format!("  node:   {n}\n"));
+                }
+                if let Some(p) = &f.python {
+                    text.push_str(&format!("  python: {p}\n"));
+                }
+            }
+        }
+        let failures: Vec<String> = o
+            .failures
+            .iter()
+            .map(|f| {
+                let opt =
+                    |v: &Option<String>| v.as_ref().map_or("null".to_string(), |s| json_str(s));
+                format!(
+                    "{{\"case\": {}, \"reason\": {}, \"node\": {}, \"python\": {}}}",
+                    json_str(&f.case),
+                    json_str(&f.reason),
+                    opt(&f.node),
+                    opt(&f.python)
+                )
+            })
+            .collect();
+        rows.push(format!(
+            "{{\"id\": {}, \"ok\": {}, \"cases\": {}, \"match\": {}, \"refused\": {}, \"failures\": [{}]}}",
+            json_str(&o.id),
+            o.ok(),
+            o.cases,
+            o.matched,
+            o.refused,
+            failures.join(", ")
+        ));
+    }
+    for o in names {
+        if o.ok() {
+            text.push_str(&format!(
+                "ok {} {} names (Node's own functions the list leaves out: {})\n",
+                o.id, o.cases, o.refused
+            ));
+        } else {
+            for f in &o.failures {
+                text.push_str(&format!("FAIL {} {}: {}\n", o.id, f.case, f.reason));
+                if let Some(n) = &f.node {
+                    text.push_str(&format!("  list:    {n}\n"));
+                }
+                if let Some(p) = &f.python {
+                    text.push_str(&format!("  runtime: {p}\n"));
+                }
+            }
+        }
+    }
+    let names_failed = names.iter().filter(|o| !o.ok()).count();
+    if !names.is_empty() {
+        text.push_str(&format!(
+            "dict verify: {} names lists, {names_failed} failed\n",
+            names.len()
+        ));
+    }
+    text.push_str(&format!(
+        "dict verify: {} rows, {failed} failed\n",
+        outcomes.len()
+    ));
+    let json = format!(
+        "{{\"rows\": [{}], \"total\": {}, \"failed\": {failed}, \"names\": {}, \"names_failed\": {names_failed}}}\n",
+        rows.join(", "),
+        outcomes.len(),
+        names.len()
+    );
+    (text, json)
+}
+
+/// J105-DX4: one host row `dict verify --config` runs: the row (an adapter's as `adapter_meaning`
+/// makes it), its setup, its name in the stamp and its canonical TOML.
+pub type HostCheck = (Meaning, Setup, String, String);
+
+/// J105-DX4: what `dict verify --config` runs for `host` (the file named `shown`): every verified
+/// `[[meaning]]` row and every `[[adapter]]` row with a `proof`, in file order.
+pub fn host_checks(host: &crate::Host, shown: &str) -> Result<Vec<HostCheck>, String> {
+    let mut work: Vec<HostCheck> = Vec::new();
+    if let Some(layer) = &host.dictionary {
+        let setup = Setup::host_rows(layer);
+        for r in &layer.rows {
+            if r.meaning.status == Status::Verified {
+                work.push((
+                    r.meaning.clone(),
+                    setup.clone(),
+                    r.meaning.id.clone(),
+                    r.canonical.clone(),
+                ));
+            }
+        }
+    }
+    for a in &host.adapter_proofs {
+        let local = a.name.clone();
+        let header = match &a.module {
+            Some(m) => format!("import {{ {local} }} from {};\n", json_str(m)),
+            None => String::new(),
+        };
+        let setup = Setup {
+            host: host.clone(),
+            adapters_py: host
+                .adapters_module("._crabpot_runtime")
+                .unwrap_or_default(),
+            header,
+            generated: false,
+        };
+        let row = dictionary::adapter_meaning(&a.label, &local, &a.proof, shown)
+            .map_err(|e| format!("crabpot: dict verify: {}: {e}", a.label))?;
+        work.push((row, setup, a.label.clone(), a.canonical.clone()));
+    }
+    Ok(work)
+}
+
+/// J105-DX4: verify a host file's rows (spec 5.4 `--config`): every verified `[[meaning]]` row (over
+/// the host's effective dictionary) and every `[[adapter]]` row with a `proof`, or those `--row`
+/// names (a meaning row's id, an adapter's label). Each that passes gets its stamp,
+/// `<proof>.verified`; one that fails loses it. `Err((2, message))` is a setup failure.
+fn verify_config(
+    path: &Path,
+    rows: &[String],
+    tools: &Tools,
+    source: NodeSource,
+    jobs: usize,
+) -> Result<Vec<Outcome>, (u8, String)> {
+    let shown = path.display().to_string();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| (2, format!("crabpot: dict verify: cannot read {shown}: {e}")))?;
+    let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let host = crate::Host::parse_named(&text, &base, &shown, false).map_err(|e| {
+        if e.starts_with("crabpot: ") {
+            (2, e)
+        } else {
+            (2, format!("crabpot: {shown}: {e}"))
+        }
+    })?;
+    check_node(&tools.node)
+        .and_then(|()| check_python(&tools.python))
+        .map_err(|e| (2, e))?;
+    let mut work = host_checks(&host, &shown).map_err(|e| (2, e))?;
+    if !rows.is_empty() {
+        for id in rows {
+            if !work.iter().any(|w| w.2 == *id) {
+                return Err((
+                    2,
+                    format!("crabpot: dict verify: no host row `{id}` in {shown}"),
+                ));
+            }
+        }
+        work.retain(|w| rows.contains(&w.2));
+    }
+    let next = AtomicUsize::new(0);
+    let results: std::sync::Mutex<Vec<Option<Result<Outcome, String>>>> =
+        std::sync::Mutex::new((0..work.len()).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.min(work.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    if n >= work.len() {
+                        break;
+                    }
+                    let (row, setup, _, _) = &work[n];
+                    let r = verify_row_with(row, &base, tools, source, setup);
+                    results.lock().unwrap()[n] = Some(r);
+                }
+            });
+        }
+    });
+    let mut outcomes = Vec::new();
+    for (r, (row, _, name, canonical)) in results.into_inner().unwrap().into_iter().zip(&work) {
+        let outcome = match r {
+            Some(Ok(o)) => o,
+            Some(Err(e)) => return Err((2, format!("crabpot: dict verify: {e}"))),
+            None => unreachable!("every row was verified"),
+        };
+        let proof = row.proof.as_deref().unwrap_or("");
+        let stamp = dictionary::stamp_path(&base, proof);
+        if outcome.ok() {
+            let proof_bytes = std::fs::read(base.join(proof)).map_err(|e| {
+                (
+                    2,
+                    format!(
+                        "crabpot: dict verify: cannot read {}: {e}",
+                        base.join(proof).display()
+                    ),
+                )
+            })?;
+            std::fs::write(
+                &stamp,
+                dictionary::stamp_text(name, canonical, &proof_bytes),
+            )
+            .map_err(|e| {
+                (
+                    2,
+                    format!(
+                        "crabpot: dict verify: cannot write {}: {e}",
+                        stamp.display()
+                    ),
+                )
+            })?;
+        } else {
+            let _ = std::fs::remove_file(&stamp);
+        }
+        outcomes.push(outcome);
+    }
+    Ok(outcomes)
+}
+
+/// `crabpot dict verify ...` (`args` are the arguments after `dict verify`).
+pub fn run(args: &[String]) -> ExitCode {
+    let usage = |msg: &str| {
+        eprintln!("crabpot: dict verify: {msg}\n{USAGE}");
+        ExitCode::from(2)
+    };
+    let mut rows: Vec<String> = Vec::new();
+    let mut config: Option<String> = None;
+    let mut record = false;
+    let mut names_too = false;
+    let mut core_too = false;
+    let mut node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
+    let mut python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let mut jobs = 4usize;
+    let mut json: Option<String> = None;
+    let mut dir: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let value = |i: usize| args.get(i + 1).cloned();
+        match args[i].as_str() {
+            "--row" | "--config" | "--node" | "--python" | "--jobs" | "--json" | "--dictionary" => {
+                let Some(v) = value(i) else {
+                    return usage(&format!("{} needs a value", args[i]));
+                };
+                match args[i].as_str() {
+                    "--row" => rows.push(v),
+                    "--config" => config = Some(v),
+                    "--node" => node = v,
+                    "--python" => python = v,
+                    "--jobs" => match v.parse::<usize>() {
+                        Ok(n) if n >= 1 => jobs = n,
+                        _ => return usage("--jobs needs a positive number"),
+                    },
+                    "--json" => json = Some(v),
+                    _ => dir = Some(v),
+                }
+                i += 1;
+            }
+            "--core" => core_too = true,
+            "--names" => names_too = true,
+            "--record-node" => record = true,
+            other => return usage(&format!("unexpected argument {other}")),
+        }
+        i += 1;
+    }
+    if let Err(err) = dictionary::check_core() {
+        eprintln!("{err}");
+        return ExitCode::from(2);
+    }
+    let tools = Tools {
+        node: node.clone(),
+        python: python.clone(),
+    };
+    let source = if record {
+        NodeSource::Record
+    } else {
+        NodeSource::Live
+    };
+    // J105-DX4: `--config FILE` verifies the host's rows (its `[[meaning]]` rows and every
+    // `[[adapter]]` row with a `proof`) and writes the stamp of each that passes (spec 5.4); with
+    // `--core` the core rows too (that needs a checkout), else no checkout is needed.
+    let host_part = match &config {
+        None => None,
+        Some(path) => match verify_config(Path::new(path), &rows, &tools, source, jobs) {
+            Ok(o) => Some(o),
+            Err((code, e)) => {
+                eprintln!("{e}");
+                return ExitCode::from(code);
+            }
+        },
+    };
+    if let Some(outcomes) = &host_part
+        && !core_too
+    {
+        let (text, data) = render(outcomes, &[]);
+        print!("{text}");
+        if let Some(path) = json
+            && let Err(e) = std::fs::write(&path, data)
+        {
+            eprintln!("crabpot: dict verify: cannot write {path}: {e}");
+            return ExitCode::from(2);
+        }
+        return if outcomes.iter().all(Outcome::ok) {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
+    }
+    let rows: Vec<String> = if config.is_some() { Vec::new() } else { rows };
+    let dict_dir = PathBuf::from(dir.unwrap_or_else(|| "dictionary".to_string()));
+    if !dict_dir.is_dir() {
+        return usage(&format!(
+            "no dictionary directory at {} (run it from a crabpot checkout, or pass --dictionary DIR)",
+            dict_dir.display()
+        ));
+    }
+    if let Err(e) = check_checkout(&dict_dir) {
+        eprintln!("{e}");
+        return ExitCode::from(2);
+    }
+    if let Err(e) = check_node(&node).and_then(|()| check_python(&python)) {
+        eprintln!("{e}");
+        return ExitCode::from(2);
+    }
+    let all: Vec<&Meaning> = dictionary::core()
+        .meanings
+        .iter()
+        .filter(|m| m.status == Status::Verified)
+        .collect();
+    let selected: Vec<&Meaning> = if rows.is_empty() {
+        all
+    } else {
+        let mut picked = Vec::new();
+        for id in &rows {
+            match all.iter().find(|m| m.id == *id) {
+                Some(m) => picked.push(*m),
+                None => return usage(&format!("no verified core row `{id}`")),
+            }
+        }
+        picked
+    };
+    let next = AtomicUsize::new(0);
+    let results: std::sync::Mutex<Vec<Option<Result<Outcome, String>>>> =
+        std::sync::Mutex::new((0..selected.len()).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.min(selected.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    if n >= selected.len() {
+                        break;
+                    }
+                    let r = verify_row(selected[n], &dict_dir, &tools, source);
+                    results.lock().unwrap()[n] = Some(r);
+                }
+            });
+        }
+    });
+    let mut outcomes = host_part.unwrap_or_default();
+    for r in results.into_inner().unwrap() {
+        match r {
+            Some(Ok(o)) => outcomes.push(o),
+            Some(Err(e)) => {
+                eprintln!("crabpot: dict verify: {e}");
+                return ExitCode::from(2);
+            }
+            None => unreachable!("every row was verified"),
+        }
+    }
+    // Spec 5.6: the `[[names]]` lists are verified too, in a full run (no `--row`) or with `--names`.
+    let names = if rows.is_empty() || names_too {
+        match verify_names(&tools) {
+            Ok(n) => n,
+            Err(e) => {
+                eprintln!("crabpot: dict verify: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let (text, data) = render(&outcomes, &names);
+    print!("{text}");
+    if let Some(path) = json
+        && let Err(e) = std::fs::write(&path, data)
+    {
+        eprintln!("crabpot: dict verify: cannot write {path}: {e}");
+        return ExitCode::from(2);
+    }
+    if outcomes.iter().all(Outcome::ok) && names.iter().all(Outcome::ok) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_reads_and_writes_what_a_proof_line_holds() {
+        let v = Json::parse(
+            r#"{"id": "a", "args": [1, -0.5, "x\u00e9\ud83d\ude04", null, true, {"$": "NaN"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(v.get("id"), Some(&Json::Str("a".into())));
+        let Some(Json::Arr(args)) = v.get("args") else {
+            panic!("args")
+        };
+        assert_eq!(args[2], Json::Str("x\u{e9}\u{1f604}".into()));
+        assert_eq!(json_str("a\"b\\\n\u{1}"), r#""a\"b\\\n\u0001""#);
+        assert!(Json::parse(r#"{"a": 1,}"#).is_err());
+        assert!(Json::parse(r#"{"a": 1, "a": 2}"#).is_err());
+        assert!(Json::parse(r#""\ud800""#).unwrap_err().contains("units"));
+    }
+
+    #[test]
+    fn typed_values_become_typescript() {
+        let ts = |t: &str| ts_literal(&Json::parse(t).unwrap()).unwrap();
+        assert_eq!(ts(r#"{"$": "-0"}"#), "-0");
+        assert_eq!(ts(r#"{"$": "bigint", "v": "-12"}"#), "-12n");
+        assert_eq!(ts(r#"{"$": "units", "v": [55296, 97]}"#), "\"\\ud800a\"");
+        assert_eq!(ts(r#"[1, {"$": "hole"}, 3]"#), "[1, , 3]");
+        assert_eq!(ts(r#"[1, {"$": "hole"}]"#), "[1, ,]");
+        assert_eq!(
+            ts(r#"{"$": "map", "v": [[1, "a"], [{"$": "NaN"}, 2]]}"#),
+            "new Map([[1, \"a\"], [NaN, 2]])"
+        );
+        assert_eq!(ts(r#"{"$": "set", "v": []}"#), "new Set([])");
+        assert_eq!(ts("9007199254740993"), "9007199254740993");
+        assert_eq!(ts(r#""\ud83d\ude04""#), "\"\\ud83d\\ude04\"");
+        assert!(ts_literal(&Json::parse(r#"{"$": "hole"}"#).unwrap()).is_err());
+        assert!(ts_literal(&Json::parse(r#"{"$": "wat"}"#).unwrap()).is_err());
+    }
+
+    #[test]
+    fn the_generator_is_deterministic_and_bounded() {
+        let row = dictionary::core().static_call("Math", "round").unwrap();
+        let a = generate(row).unwrap();
+        let b = generate(row).unwrap();
+        let ids = |v: &[Case]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&a), ids(&b));
+        assert!(!a.is_empty() && a.len() <= MAX_CASES);
+        // an unguarded argument is `any`: the first two of each family, undefined, null
+        let texts: Vec<String> = a
+            .iter()
+            .filter_map(|c| match &c.body {
+                Body::Expr(e) => Some(e.clone()),
+                Body::Program(_) => None,
+            })
+            .collect();
+        for needle in [
+            "Math.round(1)",
+            "Math.round(\"abc\")",
+            "Math.round(undefined)",
+            "Math.round(null)",
+            "Math.round(0n)",
+        ] {
+            assert!(texts.iter().any(|t| t == needle), "{needle} in {texts:?}");
+        }
+    }
+
+    #[test]
+    fn typed_arguments_get_their_whole_list() {
+        let numbers = hard_values(
+            dictionary::V_INDEX
+                | dictionary::V_INT
+                | dictionary::V_FINITE_FLOAT
+                | dictionary::V_NONFINITE,
+        );
+        assert_eq!(numbers.len(), 15);
+        assert!(numbers.contains(&"-0".to_string()) && numbers.contains(&"NaN".to_string()));
+        let finite =
+            hard_values(dictionary::V_INDEX | dictionary::V_INT | dictionary::V_FINITE_FLOAT);
+        assert!(!finite.contains(&"NaN".to_string()) && finite.contains(&"-0".to_string()));
+        let index = hard_values(dictionary::V_INDEX);
+        assert_eq!(index, vec!["1".to_string(), "0".to_string()]);
+        assert_eq!(hard_values(dictionary::V_STR).len(), 7);
+    }
+
+    #[test]
+    fn properties_are_checked_on_a_canonical_array() {
+        let props = [
+            Prop::Type("number".into()),
+            Prop::Range(0.0, 1.0),
+            Prop::Distinct,
+        ];
+        assert_eq!(check_props(&props, "[0.25,0.5,0.75]", 3, 0.0), None);
+        assert!(
+            check_props(&props, "[0.25,0.25,0.75]", 3, 0.0)
+                .unwrap()
+                .contains("equal")
+        );
+        assert!(
+            check_props(&props, "[0.25,1,0.75]", 3, 0.0)
+                .unwrap()
+                .contains("not in")
+        );
+        assert!(
+            check_props(&props, "[0.25]", 3, 0.0)
+                .unwrap()
+                .contains("answers")
+        );
+        let len = [Prop::Length(2), Prop::UnitsIn("ab".into())];
+        assert_eq!(check_props(&len, "[\"ab\",\"ba\"]", 2, 0.0), None);
+        assert!(check_props(&len, "[\"ab\",\"bc\"]", 2, 0.0).is_some());
+        assert_eq!(check_props(&[Prop::Integer], "[1,float:2.0]", 2, 0.0), None);
+        assert_eq!(
+            check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1005]", 2, 1000.0),
+            None
+        );
+        assert!(check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1500]", 2, 1000.0).is_some());
+    }
+
+    #[test]
+    fn a_proof_file_is_read_strictly() {
+        let row = dictionary::core().static_call("Math", "floor").unwrap();
+        let ok = parse_proof(row, "{\"id\": \"a\", \"args\": [1]}\n\n{\"id\": \"b\", \"expect\": \"refused\", \"args\": []}\n").unwrap();
+        assert_eq!(ok.len(), 2);
+        assert!(ok[1].expect_refused);
+        for (text, needle) in [
+            ("{\"args\": [1]}", "needs an `id`"),
+            ("{\"id\": \"a\", \"arg\": [1]}", "unknown key"),
+            ("{\"id\": \"a\"}\n{\"id\": \"a\"}", "used twice"),
+            ("{\"id\": \"a\", \"expect\": \"fine\"}", "expect"),
+            ("{\"id\": \"a\", \"args\": 1}", "list"),
+            ("not json", "byte"),
+        ] {
+            let err = parse_proof(row, text).unwrap_err();
+            assert!(err.contains(needle), "{text}: {err}");
+        }
+    }
+
+    #[test]
+    fn the_embedded_drivers_are_the_corpus_harness_files() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/corpus");
+        assert_eq!(
+            NODE_DRIVER,
+            std::fs::read_to_string(root.join("node_driver.mjs")).unwrap()
+        );
+        assert_eq!(
+            PY_DRIVER,
+            std::fs::read_to_string(root.join("py_driver.py")).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_refusal_is_the_loud_type_error() {
+        assert!(is_refusal(
+            "throw(\"TypeError\",\"crabpot: String() of X is outside the subset\")"
+        ));
+        assert!(!is_refusal("throw(\"TypeError\",\"x is not a function\")"));
+        assert!(!is_refusal("1"));
+    }
+}

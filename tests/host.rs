@@ -203,3 +203,482 @@ fn a_malformed_host_file_is_refused_with_its_reason() {
     let err = crabpot::Host::parse("generater = \"x\"\n", &base).unwrap_err();
     assert!(err.contains("generater"), "{err}");
 }
+
+// ---- J105-DX4: the dictionary's host layer (docs/compiler/dictionary.md sections 4, 5.4, 6) ----
+
+/// A scratch copy of `tests/fixtures/host_dictionary/` without stamps.
+fn layer_copy(name: &str) -> PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let to = scratch(name);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    for rel in ["crabpot.toml", "adapters.py"] {
+        std::fs::copy(from.join(rel), to.join(rel)).unwrap();
+    }
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    to
+}
+
+/// Write every row's stamp as a passing `crabpot dict verify --config` writes it.
+fn stamp_all(dir: &Path) {
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, dir, "crabpot.toml", false).unwrap();
+    for (row, _, name, canonical) in
+        crabpot::dictverify::host_checks(&host, "crabpot.toml").unwrap()
+    {
+        let proof = row.proof.unwrap();
+        let bytes = std::fs::read(dir.join(&proof)).unwrap();
+        std::fs::write(
+            crabpot::dictionary::stamp_path(dir, &proof),
+            crabpot::dictionary::stamp_text(&name, &canonical, &bytes),
+        )
+        .unwrap();
+    }
+}
+
+const LAYER_APP: &str = "import { extname } from \"node:path\";\nexport const a = Math.max(1, 2);\nexport const b = Math.sign(-3);\nexport const c = extname(\"x.ts\");\n";
+const THREE: &str = "export const a = Math.max(1, 2, 3);\n";
+
+#[test]
+fn host_rows_load_with_their_stamps_and_take_precedence_over_core_rows() {
+    let dir = layer_copy("layer");
+    let config = dir.join("crabpot.toml");
+    // Section 6: without its stamp a verified host row stops the load.
+    let err = crabpot::Host::load(&config).unwrap_err();
+    assert_eq!(
+        err,
+        format!(
+            "crabpot: dictionary: {}: row math.max has no passing proof for this crabpot (run crabpot dict verify --config {})",
+            config.display(),
+            config.display()
+        )
+    );
+    stamp_all(&dir);
+    let host = Arc::new(crabpot::Host::load(&config).unwrap_or_else(|e| panic!("{e}")));
+    let layer = host.dictionary.as_ref().unwrap();
+    assert_eq!(layer.rows.len(), 1);
+    // Host > core: the host's `math.max` replaced the core row of that id.
+    let max = layer.dictionary.static_call("Math", "max").unwrap();
+    assert_eq!(
+        (max.file.as_str(), max.arity),
+        (config.to_str().unwrap(), Some((2, 2)))
+    );
+    assert_eq!(host.adapter_proofs.len(), 2);
+    let py = crabpot::compile(LAYER_APP, "src/app.ts", &options(host.clone())).unwrap();
+    assert!(py.contains("b: _JsAny = math_sign(-3)"), "{py}");
+    assert!(py.contains("c: _JsAny = ext_name(\"x.ts\")"), "{py}");
+    // The lowering reads the host's row: three arguments are outside its arity ...
+    assert_eq!(
+        crabpot::compile(THREE, "src/three.ts", &options(host)).unwrap_err(),
+        ["src/three.ts:1:18: unsupported argument count for Math.max: Math.max(1, 2, 3)"]
+    );
+    // ... and only while that compile runs: the core row answers again after it.
+    crabpot::compile(THREE, "src/three.ts", &options(Arc::default())).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_stale_stamp_stops_the_compile() {
+    let dir = layer_copy("stale");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    stamp_all(&dir);
+    crabpot::Host::load(&config).unwrap();
+    let stale = |what: &str| {
+        format!(
+            "crabpot: dictionary: {}: {what} has no passing proof for this crabpot (run crabpot dict verify --config {})",
+            config.display(),
+            config.display()
+        )
+    };
+    // The row edited after its proof passed.
+    std::fs::write(
+        &config,
+        text.replace("arity    = [2, 2]", "arity    = [2, 3]"),
+    )
+    .unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("row math.max")
+    );
+    // The proof file edited after it passed.
+    std::fs::write(&config, &text).unwrap();
+    crabpot::Host::load(&config).unwrap();
+    let proof = dir.join("proofs/math.max.jsonl");
+    let cases = std::fs::read_to_string(&proof).unwrap();
+    std::fs::write(
+        &proof,
+        format!("{cases}{{\"id\": \"more\", \"args\": [5, 4]}}\n"),
+    )
+    .unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("row math.max")
+    );
+    std::fs::write(&proof, &cases).unwrap();
+    // An adapter row with a proof, edited after it passed.
+    std::fs::write(
+        &config,
+        text.replace("py_name = \"ext_name\"", "py_name = \"ext_name2\""),
+    )
+    .unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("adapter extname of node:path")
+    );
+    // A stamp of another crabpot or runtime: the stamp names both.
+    std::fs::write(&config, &text).unwrap();
+    let stamp = crabpot::dictionary::stamp_path(&dir, "proofs/math.max.jsonl");
+    let written = std::fs::read_to_string(&stamp).unwrap();
+    // J105-DXX (DXR M4): the runtime's sha covers its submodules (`_regex.py`), not the core alone.
+    let sha = crabpot::runtime_sha256();
+    assert_ne!(
+        sha,
+        crabpot::dictionary::sha256_hex(crabpot::RUNTIME.as_bytes())
+    );
+    assert!(written.contains(&sha), "{written}");
+    std::fs::write(&stamp, written.replace(&sha, &"0".repeat(64))).unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("row math.max")
+    );
+    // J105-DXX (DXR m2): a stamp of another core dictionary (same crabpot version).
+    let core = crabpot::dictionary::core_sha256();
+    assert!(written.contains(&core), "{written}");
+    std::fs::write(&stamp, written.replace(&core, &"0".repeat(64))).unwrap();
+    assert_eq!(
+        crabpot::Host::load(&config).unwrap_err(),
+        stale("row math.max")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-DXX (DXR B2): an adapter's stamp covers the adapter's Python, so the adapter module edited
+/// after `dict verify` stops the load and the compile (exit 2, the section 6 text): the edited code
+/// is not the code the proof ran.
+#[test]
+fn an_adapter_module_edited_after_its_proof_stops_the_compile() {
+    let dir = layer_copy("edited-adapter");
+    let config = dir.join("crabpot.toml");
+    stamp_all(&dir);
+    crabpot::Host::load(&config).unwrap();
+    let module = dir.join("adapters.py");
+    let source = std::fs::read_to_string(&module).unwrap();
+    std::fs::write(&module, source.replace("return -1", "return -7")).unwrap();
+    let text = format!(
+        "crabpot: dictionary: {}: adapter Math.sign (a global) has no passing proof for this crabpot (run crabpot dict verify --config {})",
+        config.display(),
+        config.display()
+    );
+    assert_eq!(crabpot::Host::load(&config).unwrap_err(), text);
+    let app = dir.join("app.ts");
+    std::fs::write(&app, "export const b = String(Math.sign(-3));\n").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg(&app)
+        .arg("-o")
+        .arg(dir.join("app.py"))
+        .arg("--config")
+        .arg(&config)
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&run.stderr).contains(&text),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_host_layer_refuses_what_section_4_3_refuses() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let row = |id: &str, js: &str, extra: &str| {
+        format!(
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\npy = \"_js_max\"\narity = [0, \"inf\"]\nreturns = \"number\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n{extra}"
+        )
+    };
+    let refuse = |id: &str, js: &str, extra: &str| {
+        format!(
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\narity = [0, \"inf\"]\nstatus = \"refuse\"\nwhy = \"w\"\n{extra}"
+        )
+    };
+    let adapter = |name: &str, extra: &str| {
+        format!(
+            "adapter_source = \"adapters.py\"\n[[adapter]]\nname = \"{name}\"\npy_name = \"math_sign\"\nkind = \"function\"\nwhy = \"w\"\n{extra}"
+        )
+    };
+    let e = |what: &str| format!("crabpot: dictionary: --config: {what}");
+    let cases = [
+        // Rule 1: two host rows with one id.
+        (
+            format!("{}{}", row("h.sign", "Math.sign", ""), row("h.sign", "Math.sign", "when = { arity = [1, 1] }\n")),
+            e("row h.sign is declared twice (--config, --config)"),
+        ),
+        // Rule 2: a core row's id without override = true.
+        (
+            row("math.round", "Math.round", ""),
+            e("row math.round replaces the core row math.round without override = true and a proof"),
+        ),
+        // Rule 2: override = true without a proof.
+        (
+            refuse("math.round", "Math.round", "override = true\n"),
+            e("row math.round replaces the core row math.round without override = true and a proof"),
+        ),
+        (
+            refuse("h.sign", "Math.sign", "override = true\n"),
+            e("row h.sign: override = true needs its own proof"),
+        ),
+        // Rule 4: an ambiguous guard pair (they overlap at two arguments, neither is more specific).
+        (
+            format!(
+                "{}{}",
+                row("h.sign.a", "Math.sign", "when = { arity = [1, 2] }\n"),
+                row("h.sign.b", "Math.sign", "when = { arity = [2, 3] }\n")
+            ),
+            e("rows h.sign.a and h.sign.b both apply to Math.sign when = { arity = [1, 2] } (make one guard more specific)"),
+        ),
+        // Rule 3: another id for a core row's phrase, without override ...
+        (
+            row("h.round", "Math.round", ""),
+            e("row h.round overlaps the core row math.round (both apply to Math.round when = {}): set override = true with a more specific guard, or narrow it"),
+        ),
+        // ... or with override but a guard no more specific than the core row's.
+        (
+            row("h.round", "Math.round", "override = true\n"),
+            e("row h.round overlaps the core row math.round (both apply to Math.round when = {}): set override = true with a more specific guard, or narrow it"),
+        ),
+        // Rule 5: a binop row without proven operand types.
+        (
+            "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n".to_string(),
+            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types"),
+        ),
+        (
+            row("h.sign", "Math.sign", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),
+            e("row h.sign: node \"25.0.0\": a host row's proof runs on \"26.13.0\""),
+        ),
+        // Spec 4.1 point 2: a global adapter that a core row also means.
+        (
+            adapter("Math.round", ""),
+            e("adapter Math.round (a global) means the core row math.round without override = true and a proof"),
+        ),
+        (
+            adapter("Math.sign", "proof = \"proofs/Math.sign.jsonl\"\n"),
+            "adapter Math.sign (a global): a proof needs node = \"26.13.0\" (the Node it ran on)".to_string(),
+        ),
+        (
+            adapter("Math.sign", "node = \"26.13.0\"\n"),
+            "adapter Math.sign (a global): node names the Node a proof ran on; there is no proof".to_string(),
+        ),
+        (
+            adapter("Math.sign", "override = true\n"),
+            "adapter Math.sign (a global): override = true is for a global adapter that a core row also means".to_string(),
+        ),
+        (
+            "adapter_source = \"adapters.py\"\n[[adapter]]\nmodule = \"src/x.ts\"\nname = \"f\"\npy_name = \"f\"\nkind = \"function\"\nwhy = \"w\"\nproof = \"proofs/Math.sign.jsonl\"\nnode = \"26.13.0\"\n".to_string(),
+            "adapter f of src/x.ts: a proof runs Node on the module itself: only a global or a node: adapter can carry one".to_string(),
+        ),
+    ];
+    for (text, want) in cases {
+        assert_eq!(
+            crabpot::Host::parse(&text, &base).unwrap_err(),
+            want,
+            "{text}"
+        );
+    }
+    // J105-DXX (DXR M2): a refuse row and a guarded row would load and be ignored by the lowering
+    // (it selects only unguarded verified rows): each is refused at load, loudly.
+    let unselected = |id: &str, what: &str| {
+        e(&format!(
+            "row {id}: {what} of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)"
+        ))
+    };
+    assert_eq!(
+        crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap_err(),
+        unselected("h.frob", "a status = \"refuse\" row")
+    );
+    assert_eq!(
+        crabpot::Host::parse(
+            &row("h.sign", "Math.sign", "when = { arity = [1, 1] }\n"),
+            &base
+        )
+        .unwrap_err(),
+        unselected("h.sign", "a guarded row")
+    );
+    // An unproven adapter loads as before.
+    crabpot::Host::parse(&adapter("Math.sign", ""), &base).unwrap();
+}
+
+/// Spec 5.5 for the host layer: the Python half of every host row's proof against Node's recording
+/// (no Node needed).
+#[test]
+fn host_rows_agree_with_their_recordings() {
+    let dir = layer_copy("recorded");
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    let checks = crabpot::dictverify::host_checks(&host, "crabpot.toml").unwrap();
+    assert_eq!(checks.len(), 3);
+    for (row, setup, name, _) in &checks {
+        let outcome = crabpot::dictverify::verify_row_with(
+            row,
+            &dir,
+            &tools,
+            crabpot::dictverify::NodeSource::Recorded,
+            setup,
+        )
+        .unwrap();
+        assert!(outcome.ok(), "{name}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 7, "{name}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-DXX (DXR M1): a global function adapter with `override = true` over a core row of a bare
+/// global (`parseInt`) is refused at load: a bare global's call runs the core helper, never the
+/// adapter, so its proof would prove code that does not run (the fixture's adapter is wrong on
+/// purpose, +1000, and passed `dict verify` before).
+#[test]
+fn an_override_adapter_of_a_bare_global_is_refused_at_load() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_override_global");
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let err = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap_err();
+    assert_eq!(
+        err,
+        "crabpot: dictionary: crabpot.toml: adapter parseInt (a global) overrides the core row global.parseInt, but this crabpot calls a bare global's core helper, not its adapter: not selected by this crabpot yet"
+    );
+}
+
+/// Spec 5.4: `dict verify --config` against a live Node writes each passing row's stamp, which a
+/// compile then accepts. Skipped, loudly, where `node` is not Node v26.13.0 (the corpus gate runs it).
+#[test]
+fn dict_verify_config_writes_the_stamps() {
+    let node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
+    match Command::new(&node).arg("--version").output() {
+        Ok(out) if String::from_utf8_lossy(&out.stdout).trim() == "v26.13.0" => {}
+        _ => {
+            eprintln!("skipped: {node} is not Node v26.13.0");
+            return;
+        }
+    }
+    let dir = layer_copy("verify");
+    let config = dir.join("crabpot.toml");
+    let out = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .args(["dict", "verify", "--config"])
+        .arg(&config)
+        .args(["--node", &node])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.ends_with("dict verify: 3 rows, 0 failed\n"),
+        "{stdout}"
+    );
+    let host = crabpot::Host::load(&config).unwrap_or_else(|e| panic!("{e}"));
+    crabpot::compile(LAYER_APP, "src/app.ts", &options(Arc::new(host))).unwrap();
+    // A failing proof takes the stamp away.
+    let proof = dir.join("proofs/Math.sign.jsonl");
+    let cases = std::fs::read_to_string(&proof).unwrap();
+    std::fs::write(
+        &proof,
+        format!("{cases}{{\"id\": \"string\", \"args\": [\"-4\"]}}\n"),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .args(["dict", "verify", "--config"])
+        .arg(&config)
+        .args(["--node", &node, "--row", "adapter Math.sign (a global)"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(!crabpot::dictionary::stamp_path(&dir, "proofs/Math.sign.jsonl").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- J105-DX4: `[[facade]]` rows (spec 4.4; ported from the K2a patch) ----
+
+const FACADE_ROWS: &str = "adapter_source = \"adapters.py\"\n[[adapter]]\nmodule = \"node:path\"\nname = \"extname\"\npy_name = \"ext_name\"\nkind = \"function\"\nwhy = \"w\"\n";
+const FACADE: &str = "[[facade]]\nmodule = \"src/pathfacade.ts\"\nof = \"node:path\"\nwhy = \"every export of pathfacade.ts is the node:path function of the same name\"\n";
+const FACADE_APP: &str = "import { extname } from './pathfacade.js';\nimport * as p from './pathfacade.js';\nexport const a = extname('x.ts');\nexport const b = p.extname('y.md');\n";
+
+#[test]
+fn an_import_from_a_facade_is_an_import_from_the_module_it_stands_for() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let with = crabpot::Host::parse(&format!("{FACADE_ROWS}{FACADE}"), &base).unwrap();
+    assert_eq!(
+        with.adapters.facades,
+        [("src/pathfacade.ts".to_string(), "node:path".to_string())]
+    );
+    let py = crabpot::compile(FACADE_APP, "src/app.ts", &options(Arc::new(with))).unwrap();
+    assert!(py.contains("a: _JsAny = ext_name(\"x.ts\")"), "{py}");
+    assert!(py.contains("b: _JsAny = ext_name(\"y.md\")"), "{py}");
+    // Without the row, the facade is a module neither compiled nor adapted: refused, as before.
+    let without = crabpot::Host::parse(FACADE_ROWS, &base).unwrap();
+    let lines =
+        crabpot::compile(FACADE_APP, "src/app.ts", &options(Arc::new(without))).unwrap_err();
+    assert_eq!(
+        lines,
+        [
+            "src/app.ts:1:10: unsupported import of extname from ./pathfacade.js: no compiled module and no declared adapter: extname",
+            "src/app.ts:2:8: unsupported namespace import: * as p",
+            "src/app.ts:4:18: unsupported builtin call p.extname: p.extname('y.md')",
+        ]
+    );
+}
+
+#[test]
+fn a_facade_row_is_refused_with_its_reason() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_dictionary");
+    let cases = [
+        (
+            FACADE.replace(
+                "every export of pathfacade.ts is the node:path function of the same name",
+                " ",
+            ),
+            "facade src/pathfacade.ts of node:path: no why; every row says why it is faithful",
+        ),
+        (
+            format!("{FACADE}{FACADE}"),
+            "facade src/pathfacade.ts of node:path: declared twice",
+        ),
+        (
+            FACADE.replace("of = \"node:path\"", "of = \"node:url\""),
+            "facade src/pathfacade.ts of node:url: no adapter row of node:url",
+        ),
+        // A facade cannot stand for a core row's meaning (spec 4.4): a core row has no module, so
+        // a facade "of" a builtin namespace has no adapter row to stand for ...
+        (
+            FACADE.replace("of = \"node:path\"", "of = \"Math\""),
+            "facade src/pathfacade.ts of Math: no adapter row of Math",
+        ),
+    ];
+    for (facade, want) in cases {
+        let text = format!("{FACADE_ROWS}{facade}");
+        assert_eq!(
+            crabpot::Host::parse(&text, &base).unwrap_err(),
+            want,
+            "{text}"
+        );
+    }
+    // ... and a facade row has no `override` (nor `id`): its keys are module, of and why.
+    let err = crabpot::Host::parse(&format!("{FACADE_ROWS}{FACADE}override = true\n"), &base)
+        .unwrap_err();
+    assert!(err.contains("unknown field `override`"), "{err}");
+}

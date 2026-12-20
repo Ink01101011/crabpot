@@ -1,0 +1,7 @@
+# Fixture of src/dictionary.rs: a proto outside the list
+
+[[names]]
+kind  = "builtin-methods"
+proto = "Symbol"
+node  = "26.13.0"
+names = ["description"]

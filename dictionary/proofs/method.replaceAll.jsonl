@@ -1,0 +1,8 @@
+{"id": "all", "receiver": "aXbX", "args": ["X", "-"]}
+{"id": "empty-pattern", "receiver": "abc", "args": ["", "-"], "note": "between every unit and at both ends"}
+{"id": "dollar-amp", "receiver": "abc", "args": ["b", "$&$&"]}
+{"id": "overlap", "receiver": "aaa", "args": ["aa", "b"]}
+{"id": "miss", "receiver": "abc", "args": ["x", "y"]}
+{"id": "dollar-dollar", "receiver": "abc", "args": ["b", "$$"]}
+{"id": "function-replacer", "program": "result = 'abab'.replaceAll('b', (m: string) => m + m);"}
+{"id": "global-regex", "program": "result = 'a1b2'.replaceAll(/\\d/g, '#');"}

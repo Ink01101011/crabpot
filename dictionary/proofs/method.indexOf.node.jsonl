@@ -1,0 +1,57 @@
+{"node": "26.13.0", "flags": []}
+{"id": "hit", "canon": "2"}
+{"id": "from", "canon": "3"}
+{"id": "empty-needle", "canon": "0"}
+{"id": "empty-needle-past-end", "canon": "5"}
+{"id": "miss", "canon": "-1"}
+{"id": "negative-from", "canon": "2"}
+{"id": "trail-surrogate", "canon": "1"}
+{"id": "nan-needle", "canon": "1"}
+{"id": "nan-from", "canon": "2"}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.indexOf is not a function\")"}
+{"id": "gen.recv.2", "canon": "-1"}
+{"id": "gen.recv.3", "canon": "-1"}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.indexOf is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.indexOf is not a function\")"}
+{"id": "gen.recv.6", "canon": "0"}
+{"id": "gen.recv.7", "canon": "-1"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.indexOf is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.indexOf is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).indexOf is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).indexOf is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).indexOf is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).indexOf is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'indexOf')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'indexOf')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"1.indexOf is not a function\")"}

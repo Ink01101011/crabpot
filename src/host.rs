@@ -48,7 +48,18 @@
 //! name = "onRequest"                   # a host callback: an async arrow or a kept function the
 //! param = 2                            # host awaits on its own loop (`async def` in Python)
 //! why = "the host awaits the handler on its own loop while it serves other requests"
+//!
+//! [[meaning]]                          # J105-DX4: a row of the dictionary's host layer
+//! id = "math.max"                      # (docs/compiler/dictionary.md sections 2 and 4): the same
+//! js = "Math.max"                      # schema as a core row, `proof` relative to this file, and
+//! # ...                                # `override = true` to replace or narrow a core row; it
+//! override = true                      # loads only with the stamp `crabpot dict verify --config`
+//!                                      # writes (`<proof>.verified`, section 6)
 //! ```
+//!
+//! An `[[adapter]]` row may carry `proof = "file.jsonl"` and `node = "26.13.0"` (a function of a
+//! global or of a `node:` module): `dict verify --config` runs it, and the row then loads only with
+//! its stamp. A global adapter that a core row also means needs `override = true` and a proof.
 //!
 //! Without a file the host is empty: no adapter, so every import of a module that is not compiled
 //! in the same call is refused.
@@ -152,6 +163,11 @@ pub struct Host {
     pub async_boundary: Vec<AsyncRow>,
     /// J103-UM3: the registration adapters' callback parameters (`[[async_callback]]`).
     pub async_callback: Vec<CallbackRow>,
+    /// J105-DX4: the host layer of the meaning dictionary (`[[meaning]]` rows,
+    /// docs/compiler/dictionary.md section 4), `None` when the file has none.
+    pub dictionary: Option<crate::dictionary::HostLayer>,
+    /// J105-DX4: the `[[adapter]]` rows that carry a `proof`.
+    pub adapter_proofs: Vec<AdapterProof>,
 }
 
 impl Default for Host {
@@ -166,6 +182,8 @@ impl Default for Host {
             async_kept: Vec::new(),
             async_boundary: Vec::new(),
             async_callback: Vec::new(),
+            dictionary: None,
+            adapter_proofs: Vec::new(),
         }
     }
 }
@@ -188,6 +206,20 @@ struct FileHost {
     async_boundary: Vec<FileAsyncRow>,
     #[serde(default)]
     async_callback: Vec<FileCallbackRow>,
+    /// J105-DX4: host `[[meaning]]` rows, read by `dictionary::host_layer` (spec 2.1).
+    #[serde(default)]
+    meaning: Vec<toml::Value>,
+    /// J105-DX4 (K2a patch `host.rs` hunk 2): `[[facade]]` rows (spec 4.4).
+    #[serde(default)]
+    facade: Vec<FileFacade>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileFacade {
+    module: String,
+    of: String,
+    why: String,
 }
 
 #[derive(Deserialize)]
@@ -236,6 +268,27 @@ struct FileAdapter {
     contract: Option<String>,
     promise: Option<bool>,
     why: String,
+    /// J105-DX4 (spec 4.1): the adapter's proof cases, relative to the host file, and the Node
+    /// version they ran on; `override` for a global adapter a core row also means.
+    proof: Option<String>,
+    node: Option<String>,
+    #[serde(rename = "override")]
+    override_: Option<bool>,
+}
+
+/// J105-DX4 (spec 4.1 point 1): an `[[adapter]]` row that carries a `proof`. `dict verify --config`
+/// runs it and writes its stamp; a compile loads the row only with a matching stamp (spec 6).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdapterProof {
+    /// `adapter <name> of <module>` / `adapter <name> (a global)`: the row's name in messages and
+    /// in its stamp.
+    pub label: String,
+    pub module: Option<String>,
+    pub name: String,
+    /// Relative to the host file's directory.
+    pub proof: String,
+    /// The row's canonical TOML (`dictionary::canonical_toml`), what its stamp hashes.
+    pub canonical: String,
 }
 
 impl Host {
@@ -245,13 +298,36 @@ impl Host {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
         let base = path.parent().unwrap_or(Path::new("."));
-        Host::parse(&text, base).map_err(|e| format!("{shown}: {e}"))
+        Host::parse_named(&text, base, &shown.to_string(), true).map_err(|e| {
+            // J105-DX4: a dictionary load error names the file itself (spec 4.3).
+            if e.starts_with("crabpot: ") {
+                e
+            } else {
+                format!("{shown}: {e}")
+            }
+        })
     }
 
     /// Parse a host file's text; `base` is the directory its relative paths start from.
     pub fn parse(text: &str, base: &Path) -> Result<Host, String> {
+        Host::parse_named(text, base, "--config", true)
+    }
+
+    /// J105-DX4: parse a host file's text, `file` naming it in dictionary messages. `stamps`: a
+    /// verified host row loads only with a matching `<proof>.verified` (spec 6); false only for
+    /// `crabpot dict verify --config`, which writes the stamps.
+    pub fn parse_named(text: &str, base: &Path, file: &str, stamps: bool) -> Result<Host, String> {
+        let file_text = file;
         let file: FileHost = toml::from_str(text).map_err(|e| e.to_string().trim().to_string())?;
         let mut host = Host::default();
+        if !file.meaning.is_empty() {
+            host.dictionary = Some(crate::dictionary::host_layer(
+                file_text,
+                &file.meaning,
+                base,
+                stamps,
+            )?);
+        }
         if let Some(generator) = file.generator {
             host.generator = generator;
         }
@@ -294,8 +370,13 @@ impl Host {
                 why: r.why,
             });
         }
+        // J105-DX4: each adapter row as written, for the canonical TOML a proof's stamp hashes.
+        let raw_adapters: Vec<toml::Value> = toml::from_str::<toml::Table>(text)
+            .ok()
+            .and_then(|t| t.get("adapter").and_then(|a| a.as_array()).cloned())
+            .unwrap_or_default();
         let mut seen: HashSet<(Option<String>, String)> = HashSet::new();
-        for a in file.adapter {
+        for (index, a) in file.adapter.into_iter().enumerate() {
             let label = match &a.module {
                 Some(m) => format!("adapter {} of {m}", a.name),
                 None => format!("adapter {} (a global)", a.name),
@@ -337,6 +418,91 @@ impl Host {
             if promise && kind != AdapterKind::Function {
                 return Err(format!("{label}: promise = true needs kind function"));
             }
+            // J105-DX4 (spec 4.1): `proof` and `node` go together; a proof calls the function.
+            // J105-DXX (DXR B2): with the sha256 of the adapter module's bytes, so a stamp names
+            // the Python its proof ran, and an edit of that module makes the stamp stale.
+            let canonical = format!(
+                "{} adapter_source_sha256={}",
+                raw_adapters
+                    .get(index)
+                    .map(crate::dictionary::canonical_toml)
+                    .unwrap_or_default(),
+                crate::dictionary::sha256_hex(
+                    host.adapter_source.as_deref().unwrap_or("").as_bytes()
+                )
+            );
+            let overrides = a.override_.unwrap_or(false);
+            match (&a.proof, a.node.as_deref()) {
+                (None, None) => {}
+                (Some(_), Some(crate::dictionary::NODE)) => {}
+                (Some(_), _) => {
+                    return Err(format!(
+                        "{label}: a proof needs node = \"{}\" (the Node it ran on)",
+                        crate::dictionary::NODE
+                    ));
+                }
+                (None, Some(_)) => {
+                    return Err(format!(
+                        "{label}: node names the Node a proof ran on; there is no proof"
+                    ));
+                }
+            }
+            if a.proof.is_some() {
+                if kind != AdapterKind::Function || promise {
+                    return Err(format!(
+                        "{label}: a proof calls the function: kind function, no promise"
+                    ));
+                }
+                if a.module.as_deref().is_some_and(|m| !m.starts_with("node:")) {
+                    return Err(format!(
+                        "{label}: a proof runs Node on the module itself: only a global or a node: adapter can carry one"
+                    ));
+                }
+            }
+            // Spec 4.1 point 2: a global adapter that a core row also means is a host row of the
+            // dictionary: `override = true` and a passing proof.
+            if a.module.is_none() {
+                let core = crate::dictionary::core();
+                if let Some(row) = core.meanings.iter().find(|m| m.js_text == a.name) {
+                    if !overrides || a.proof.is_none() {
+                        return Err(format!(
+                            "crabpot: dictionary: {file_text}: adapter {} (a global) means the core row {} without override = true and a proof",
+                            a.name, row.id
+                        ));
+                    }
+                    // J105-DXX (DXR M1): a call of a bare global name never reaches a global
+                    // adapter (only `Obj.method` adapters win over a core row), so the core helper
+                    // would run where the host's proven adapter is meant: refused until it does.
+                    if !a.name.contains('.') {
+                        return Err(format!(
+                            "crabpot: dictionary: {file_text}: adapter {} (a global) overrides the core row {}, but this crabpot calls a bare global's core helper, not its adapter: not selected by this crabpot yet",
+                            a.name, row.id
+                        ));
+                    }
+                } else if overrides {
+                    return Err(format!(
+                        "{label}: override = true is for a global adapter that a core row also means"
+                    ));
+                }
+            } else if overrides {
+                return Err(format!(
+                    "{label}: override = true is for a global adapter that a core row also means"
+                ));
+            }
+            if let Some(proof) = &a.proof {
+                if stamps && !crate::dictionary::stamp_matches(base, proof, &label, &canonical) {
+                    return Err(format!(
+                        "crabpot: dictionary: {file_text}: {label} has no passing proof for this crabpot (run crabpot dict verify --config {file_text})"
+                    ));
+                }
+                host.adapter_proofs.push(AdapterProof {
+                    label: label.clone(),
+                    module: a.module.clone(),
+                    name: a.name.clone(),
+                    proof: proof.clone(),
+                    canonical,
+                });
+            }
             host.adapters.rows.push(Adapter {
                 module: a.module,
                 name: a.name,
@@ -346,6 +512,28 @@ impl Host {
                 promise,
                 why: a.why,
             });
+        }
+        // J105-DX4 (K2a patch `host.rs` hunk 3, spec 4.4): a facade names one module, says why,
+        // and stands for a module with adapter rows in this file.
+        for f in file.facade {
+            let label = format!("facade {} of {}", f.module, f.of);
+            if f.why.trim().is_empty() {
+                return Err(format!(
+                    "{label}: no why; every row says why it is faithful"
+                ));
+            }
+            if host.adapters.facades.iter().any(|(m, _)| *m == f.module) {
+                return Err(format!("{label}: declared twice"));
+            }
+            if !host
+                .adapters
+                .rows
+                .iter()
+                .any(|a| a.module.as_deref() == Some(f.of.as_str()))
+            {
+                return Err(format!("{label}: no adapter row of {}", f.of));
+            }
+            host.adapters.facades.push((f.module, f.of));
         }
         if !host.adapters.rows.is_empty() && host.adapter_source.is_none() {
             return Err("adapter rows need an adapter_source".to_string());

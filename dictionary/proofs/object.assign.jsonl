@@ -1,0 +1,9 @@
+{"id": "two", "program": "result = Object.assign({a: 1}, {b: 2});"}
+{"id": "overwrite", "program": "result = Object.assign({a: 1}, {a: 2});"}
+{"id": "null-sources", "program": "result = Object.assign({}, null, undefined, {a: 1});"}
+{"id": "only-target", "program": "result = Object.assign({a: 1});"}
+{"id": "array-target", "program": "result = Object.assign([1, 2], [3]);", "expect": "refused", "note": "Node: [3, 2]; the subset stops loudly"}
+{"id": "string-source", "program": "result = Object.assign({}, 'ab');", "expect": "refused", "note": "Node: {0:'a',1:'b'}; the subset stops loudly"}
+{"id": "returns-target", "program": "const t = {a: 1}; result = Object.assign(t, {b: 2}) === t;"}
+{"id": "null-target", "args": [null], "expect": "refused", "note": "Node: TypeError; the subset stops loudly"}
+{"id": "later-wins", "program": "result = Object.assign({}, {a: 1}, {a: 2}, {a: 3});"}

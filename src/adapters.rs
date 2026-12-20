@@ -75,12 +75,28 @@ impl Adapter {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AdapterTable {
     pub rows: Vec<Adapter>,
+    /// J105-DX4 (from J103-K2, K2a patch `adapters.rs` hunk 1): the host's `[[facade]]` rows, (the
+    /// facade module's path, the module whose rows it stands for). An import from the first is an
+    /// import from the second.
+    pub facades: Vec<(String, String)>,
 }
 
 impl AdapterTable {
     /// The adapter for `name` imported from `module` (a normalised `.ts` path), if one is declared.
     pub fn import(&self, module: &str, name: &str) -> Option<Adapter> {
+        let module = self.facade(module).unwrap_or(module);
         self.rows.iter().find(|a| a.is(Some(module), name)).cloned()
+    }
+
+    /// J105-DX4 (K2a patch `adapters.rs` hunk 1): the module `module` is a facade of (`[[facade]]`:
+    /// a module of the host's own that is not compiled and exports another module's names, each
+    /// the same function to the Python half), if it is one. `module` is a resolved path; a row's
+    /// `module` is the end of it (`host::path_ends`).
+    pub fn facade(&self, module: &str) -> Option<&str> {
+        self.facades
+            .iter()
+            .find(|(m, _)| crate::host::path_ends(module, m))
+            .map(|(_, of)| of.as_str())
     }
 
     /// J103-UM5: the adapter for `name` of a module whose path ends with `module`, as a compiled

@@ -1,0 +1,8 @@
+{"id": "double", "program": "result = [1, 2, 3].map((x: number) => x * 2);"}
+{"id": "empty", "program": "result = ([] as number[]).map((x: number) => x);"}
+{"id": "index-arg", "program": "result = ['a', 'b'].map((x: string, i: number) => x + i);"}
+{"id": "undefined-results", "program": "result = [1, 2].map((x: number) => undefined);"}
+{"id": "float-results", "program": "result = [1, 2].map((x: number) => x / 4);"}
+{"id": "array-arg", "program": "result = [1, 2].map((x: number, i: number, a: number[]) => a.length);"}
+{"id": "callback-by-name", "program": "result = [1, 2].map(String);", "expect": "refused", "note": "a callback that is not an inline arrow is refused at compile time"}
+{"id": "two-args-arrow", "program": "result = [10, 20].map((x: number, i: number) => x + i);"}

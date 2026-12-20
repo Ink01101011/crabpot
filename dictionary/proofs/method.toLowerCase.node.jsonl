@@ -1,0 +1,25 @@
+{"node": "26.13.0", "flags": []}
+{"id": "ascii", "canon": "\"abc xyz\""}
+{"id": "sharp-s", "canon": "\"\\u00df\""}
+{"id": "dotted-capital-i", "canon": "\"i\\u0307\""}
+{"id": "final-sigma", "canon": "\"\\u03b1\\u03c2\""}
+{"id": "astral", "canon": "\"\\ud83d\\ude04\""}
+{"id": "lone-surrogate", "canon": "\"\\ud800\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "deseret", "canon": "\"\\ud801\\udc28\""}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.toLowerCase is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.toLowerCase is not a function\")"}
+{"id": "gen.recv.2", "canon": "\"abc\""}
+{"id": "gen.recv.3", "canon": "\"\""}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.toLowerCase is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.toLowerCase is not a function\")"}
+{"id": "gen.recv.6", "canon": "throw(\"TypeError\",\"[1,2,3].toLowerCase is not a function\")"}
+{"id": "gen.recv.7", "canon": "throw(\"TypeError\",\"[].toLowerCase is not a function\")"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.toLowerCase is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.toLowerCase is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).toLowerCase is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).toLowerCase is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).toLowerCase is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).toLowerCase is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLowerCase')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'toLowerCase')\")"}

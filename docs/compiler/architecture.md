@@ -7,6 +7,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 | `src/main.rs`, `src/cli.rs` | executable, arguments, input/output, exit status |
 | `src/lib.rs` | parse, compile and coordinate modules |
 | `src/lower.rs`, `src/types.rs` | AST lowering and conservative type facts |
+| `src/dictionary.rs`, `dictionary/` | the meaning dictionary: what a builtin JS phrase means and which runtime helper says it, as embedded TOML rows (`docs/compiler/dictionary.md`) |
 | `src/pyfmt.rs` | emitted Python formatting |
 | `src/host.rs`, `src/adapters.rs` | optional generic host contract |
 | `python/crabpot/runtime.py`, `python/crabpot/_regex.py` | standard-library Python helpers embedded by default: the core and its lazily imported submodules (below) |

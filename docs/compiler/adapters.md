@@ -16,7 +16,7 @@ cargo run --locked -- --emit-adapters generated/_crabpot_adapters.py --config ex
 python3 -c 'from generated.app import make; print(make(20))'
 ```
 
-Expected output: `41`. The consumer owns adapter correctness. See `src/host.rs` for every configuration key and `tests/host.rs` for executable examples including refusal of an undeclared global. CrabPot verifies declarations, not external behavioral equivalence.
+Expected output: `41`. The consumer owns adapter correctness. See `src/host.rs` for every configuration key and `tests/host.rs` for executable examples including refusal of an undeclared global. CrabPot verifies declarations, not external behavioral equivalence, unless a row carries a proof: an `[[adapter]]` row may name `proof = "file.jsonl"` and `node = "26.13.0"`, and then `crabpot dict verify --config FILE` runs its cases on Node and on the compiled Python and stamps it, and a compile loads the row only with that stamp ([dictionary.md](dictionary.md) sections 4.1 and 5.4c; `tests/fixtures/host_dictionary/` is an example). Without a proof an adapter row loads as before.
 
 ## Host subclasses of the runtime's `Map` and `Set` (J105-HP1, CPR F2)
 

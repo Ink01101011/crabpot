@@ -1,0 +1,10 @@
+{"id": "int", "args": [1]}
+{"id": "string", "args": ["s"]}
+{"id": "null-arg", "args": [null]}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "-0 survives"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "9"}]}
+{"id": "nested", "args": [{"a": 1, "b": [true, {"c": "x"}]}]}
+{"id": "array-with-undefined", "args": [[1, {"$": "undefined"}, 3]], "note": "an undefined element is not a hole"}
+{"id": "empty", "args": [[]]}

@@ -1,0 +1,14 @@
+{"id": "radix-16", "receiver": 255, "args": [16]}
+{"id": "radix-2-neg", "receiver": -255, "args": [2]}
+{"id": "default-number", "receiver": 255, "args": []}
+{"id": "fraction-radix", "receiver": 0.5, "args": [2]}
+{"id": "string", "receiver": "str", "args": []}
+{"id": "boolean", "receiver": true, "args": []}
+{"id": "bigint-radix", "receiver": {"$": "bigint", "v": "255"}, "args": [2]}
+{"id": "array", "receiver": [1, [2, 3]], "args": []}
+{"id": "object", "receiver": {}, "args": []}
+{"id": "nan-radix", "program": "const x = Number('x'); result = x.toString(16);"}
+{"id": "nan-literal", "receiver": {"$": "NaN"}, "args": [16], "expect": "refused", "note": "a literal NaN receiver is refused at compile time"}
+{"id": "bad-radix", "receiver": 255, "args": [37], "note": "RangeError"}
+{"id": "big-number", "receiver": 1e+21, "args": []}
+{"id": "neg-zero", "receiver": {"$": "-0"}, "args": []}

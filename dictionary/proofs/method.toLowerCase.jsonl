@@ -1,0 +1,8 @@
+{"id": "ascii", "receiver": "ABC xyz", "args": []}
+{"id": "sharp-s", "receiver": "ß", "args": []}
+{"id": "dotted-capital-i", "receiver": "İ", "args": [], "note": "lowercases to two code points"}
+{"id": "final-sigma", "receiver": "ΑΣ", "args": [], "note": "context-sensitive final sigma"}
+{"id": "astral", "receiver": "😄", "args": []}
+{"id": "lone-surrogate", "receiver": {"$": "units", "v": [55296]}, "args": []}
+{"id": "empty", "receiver": "", "args": []}
+{"id": "deseret", "receiver": "𐐀", "args": [], "note": "an astral capital: the table is by code point"}

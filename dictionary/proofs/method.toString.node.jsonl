@@ -1,0 +1,47 @@
+{"node": "26.13.0", "flags": []}
+{"id": "radix-16", "canon": "\"ff\""}
+{"id": "radix-2-neg", "canon": "\"-11111111\""}
+{"id": "default-number", "canon": "\"255\""}
+{"id": "fraction-radix", "canon": "\"0.1\""}
+{"id": "string", "canon": "\"str\""}
+{"id": "boolean", "canon": "\"true\""}
+{"id": "bigint-radix", "canon": "\"11111111\""}
+{"id": "array", "canon": "\"1,2,3\""}
+{"id": "object", "canon": "\"[object Object]\""}
+{"id": "nan-radix", "canon": "\"NaN\""}
+{"id": "nan-literal", "canon": "\"NaN\""}
+{"id": "bad-radix", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "big-number", "canon": "\"1e+21\""}
+{"id": "neg-zero", "canon": "\"0\""}
+{"id": "gen.recv.0", "canon": "\"1\""}
+{"id": "gen.recv.1", "canon": "\"0\""}
+{"id": "gen.recv.2", "canon": "\"abc\""}
+{"id": "gen.recv.3", "canon": "\"\""}
+{"id": "gen.recv.4", "canon": "\"true\""}
+{"id": "gen.recv.5", "canon": "\"false\""}
+{"id": "gen.recv.6", "canon": "\"1,2,3\""}
+{"id": "gen.recv.7", "canon": "\"\""}
+{"id": "gen.recv.8", "canon": "\"[object Object]\""}
+{"id": "gen.recv.9", "canon": "\"[object Object]\""}
+{"id": "gen.recv.10", "canon": "\"1\""}
+{"id": "gen.recv.11", "canon": "\"0\""}
+{"id": "gen.recv.12", "canon": "\"[object Map]\""}
+{"id": "gen.recv.13", "canon": "\"[object Map]\""}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toString')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'toString')\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
+{"id": "gen.arg0.14", "canon": "\"1\""}
+{"id": "gen.arg0.15", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}

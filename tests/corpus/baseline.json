@@ -18,10 +18,10 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 335404,
-  "shipped": 215331,
+  "runtime": 336206,
+  "shipped": 215944,
   "submodule_max": 123706,
-  "total": 459110
+  "total": 459912
  },
  "corpus": {
   "as_is": {
@@ -453,6 +453,10 @@
    "python": "refused",
    "min_scenarios": 20
   }
+ },
+ "dictionary": {
+  "rows": 92,
+  "failed": 0
  },
  "known": {
   "cargo_test_python_3_12_13": {

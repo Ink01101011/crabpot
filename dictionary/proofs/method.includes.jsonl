@@ -1,0 +1,8 @@
+{"id": "hit", "receiver": "hello", "args": ["ell"]}
+{"id": "miss", "receiver": "hello", "args": ["x"]}
+{"id": "empty-needle", "receiver": "hello", "args": [""]}
+{"id": "nan-arg", "receiver": "NaN is a string", "args": [{"$": "NaN"}], "note": "the argument is converted with ToString: 'NaN'"}
+{"id": "number-arg", "receiver": "a1b", "args": [1], "note": "ToString(1) is '1'"}
+{"id": "lone-lead-surrogate", "receiver": "😄a", "args": [{"$": "units", "v": [55357]}], "note": "matches by code unit"}
+{"id": "empty-receiver", "receiver": "", "args": [""]}
+{"id": "longer-needle", "receiver": "ab", "args": ["abc"]}

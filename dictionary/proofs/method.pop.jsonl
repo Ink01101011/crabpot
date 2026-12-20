@@ -1,0 +1,7 @@
+{"id": "some", "receiver": [1, 2, 3], "args": []}
+{"id": "one", "receiver": [7], "args": []}
+{"id": "empty", "receiver": [], "args": []}
+{"id": "undefined-last", "receiver": [1, {"$": "undefined"}], "args": []}
+{"id": "nested", "receiver": [[1, 2]], "args": []}
+{"id": "mutates", "program": "const a = [1, 2, 3]; const x = a.pop(); result = [x, a];"}
+{"id": "empty-mutates", "program": "const a: number[] = []; const x = a.pop(); result = [x, a.length];"}

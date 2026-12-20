@@ -1,0 +1,40 @@
+{"node": "26.13.0", "flags": []}
+{"id": "number", "canon": "1"}
+{"id": "object", "canon": "{\"a\":[1,2]}"}
+{"id": "null", "canon": "null"}
+{"id": "string", "canon": "\"s\""}
+{"id": "whitespace", "canon": "1"}
+{"id": "neg-zero", "canon": "-0"}
+{"id": "exponent", "canon": "1000"}
+{"id": "huge", "canon": "Infinity"}
+{"id": "duplicate-key", "canon": "{\"a\":2}"}
+{"id": "proto-key", "canon": "{\"__proto__\":1}"}
+{"id": "empty", "canon": "throw(\"SyntaxError\",\"Unexpected end of JSON input\")"}
+{"id": "truncated", "canon": "throw(\"SyntaxError\",\"Expected property name or '}' in JSON at position 1 (line 1 column 2)\")"}
+{"id": "trailing-comma", "canon": "throw(\"SyntaxError\",\"Unexpected token ']', \\\"[1,]\\\" is not valid JSON\")"}
+{"id": "leading-zero", "canon": "throw(\"SyntaxError\",\"Unexpected number in JSON at position 1 (line 1 column 2)\")"}
+{"id": "nan-word", "canon": "throw(\"SyntaxError\",\"\\\"NaN\\\" is not valid JSON\")"}
+{"id": "bom", "canon": "throw(\"SyntaxError\",\"Unexpected token '\\ufeff', \\\"\\ufeff1\\\" is not valid JSON\")"}
+{"id": "error-name-empty", "canon": "\"SyntaxError\""}
+{"id": "error-name-truncated", "canon": "\"SyntaxError\""}
+{"id": "error-name-trailing-comma", "canon": "\"SyntaxError\""}
+{"id": "error-is-syntax-error", "canon": "true"}
+{"id": "escape", "canon": "\"\\u00e9\\ud83d\\ude04\""}
+{"id": "lone-surrogate-escape", "canon": "\"\\ud800\""}
+{"id": "big-int-digits", "canon": "9007199254740992"}
+{"id": "gen.arg0.0", "canon": "1"}
+{"id": "gen.arg0.1", "canon": "0"}
+{"id": "gen.arg0.2", "canon": "throw(\"SyntaxError\",\"Unexpected token 'a', \\\"abc\\\" is not valid JSON\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"SyntaxError\",\"Unexpected end of JSON input\")"}
+{"id": "gen.arg0.4", "canon": "true"}
+{"id": "gen.arg0.5", "canon": "false"}
+{"id": "gen.arg0.6", "canon": "throw(\"SyntaxError\",\"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"SyntaxError\",\"Unexpected end of JSON input\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"SyntaxError\",\"\\\"[object Object]\\\" is not valid JSON\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"SyntaxError\",\"\\\"[object Object]\\\" is not valid JSON\")"}
+{"id": "gen.arg0.10", "canon": "1"}
+{"id": "gen.arg0.11", "canon": "0"}
+{"id": "gen.arg0.12", "canon": "throw(\"SyntaxError\",\"Unexpected token 'o', \\\"[object Map]\\\" is not valid JSON\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"SyntaxError\",\"Unexpected token 'o', \\\"[object Map]\\\" is not valid JSON\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"SyntaxError\",\"\\\"undefined\\\" is not valid JSON\")"}
+{"id": "gen.arg0.15", "canon": "null"}

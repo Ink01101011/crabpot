@@ -29,6 +29,19 @@ pub fn run(args: Vec<String>) -> ExitCode {
         println!("crabpot {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    // J105-DX3a: `crabpot dict verify` (docs/compiler/dictionary.md section 5.4).
+    if args.first().map(String::as_str) == Some("dict") {
+        return match args.get(1).map(String::as_str) {
+            Some("verify") => crate::dictverify::run(&args[2..]),
+            _ => {
+                eprintln!(
+                    "crabpot: dict: expected `verify`\n{}",
+                    crate::dictverify::USAGE
+                );
+                ExitCode::from(2)
+            }
+        };
+    }
     let mut inputs: Vec<String> = Vec::new();
     let mut output: Option<String> = None;
     let mut out_dir: Option<String> = None;
@@ -97,9 +110,18 @@ pub fn run(args: Vec<String>) -> ExitCode {
         i += 1;
     }
 
+    // J105-DX2: the embedded core dictionary (`dictionary/`) loads before anything is compiled.
+    if let Err(err) = crate::dictionary::check_core() {
+        eprintln!("{err}");
+        return ExitCode::from(2);
+    }
     if let Some(path) = &config {
         match crate::Host::load(Path::new(path)) {
             Ok(host) => options.host = std::sync::Arc::new(host),
+            Err(err) if err.starts_with("crabpot: ") => {
+                eprintln!("{err}");
+                return ExitCode::from(2);
+            }
             Err(err) => {
                 eprintln!("crabpot: {err}");
                 return ExitCode::from(2);

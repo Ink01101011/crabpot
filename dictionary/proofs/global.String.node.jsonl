@@ -1,0 +1,29 @@
+{"node": "26.13.0", "flags": []}
+{"id": "int", "canon": "\"1\""}
+{"id": "neg-zero", "canon": "\"0\""}
+{"id": "huge", "canon": "\"1e+21\""}
+{"id": "small", "canon": "\"5e-324\""}
+{"id": "nan", "canon": "\"NaN\""}
+{"id": "null-arg", "canon": "\"null\""}
+{"id": "undefined-arg", "canon": "\"undefined\""}
+{"id": "boolean", "canon": "\"true\""}
+{"id": "nested-array", "canon": "\"1,2,3\""}
+{"id": "array-with-null", "canon": "\",,1\""}
+{"id": "object", "canon": "\"[object Object]\""}
+{"id": "bigint", "canon": "\"7\""}
+{"id": "gen.arg0.0", "canon": "\"1\""}
+{"id": "gen.arg0.1", "canon": "\"0\""}
+{"id": "gen.arg0.2", "canon": "\"abc\""}
+{"id": "gen.arg0.3", "canon": "\"\""}
+{"id": "gen.arg0.4", "canon": "\"true\""}
+{"id": "gen.arg0.5", "canon": "\"false\""}
+{"id": "gen.arg0.6", "canon": "\"1,2,3\""}
+{"id": "gen.arg0.7", "canon": "\"\""}
+{"id": "gen.arg0.8", "canon": "\"[object Object]\""}
+{"id": "gen.arg0.9", "canon": "\"[object Object]\""}
+{"id": "gen.arg0.10", "canon": "\"1\""}
+{"id": "gen.arg0.11", "canon": "\"0\""}
+{"id": "gen.arg0.12", "canon": "\"[object Map]\""}
+{"id": "gen.arg0.13", "canon": "\"[object Map]\""}
+{"id": "gen.arg0.14", "canon": "\"undefined\""}
+{"id": "gen.arg0.15", "canon": "\"null\""}

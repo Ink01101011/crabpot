@@ -1,0 +1,8 @@
+{"id": "hit", "receiver": "hello", "args": ["llo"]}
+{"id": "miss", "receiver": "hello", "args": ["x"]}
+{"id": "end-position", "receiver": "hello", "args": ["he", 2]}
+{"id": "empty-needle", "receiver": "hello", "args": [""]}
+{"id": "big-end-position", "receiver": "hello", "args": ["llo", 99], "note": "end position is clamped to the length"}
+{"id": "negative-end-position", "receiver": "hello", "args": ["h", -1], "note": "clamped to 0: only the empty string ends there"}
+{"id": "undefined-end-position", "receiver": "hello", "args": ["lo", {"$": "undefined"}], "note": "undefined is the length"}
+{"id": "lone-trail-surrogate", "receiver": "😄", "args": [{"$": "units", "v": [56836]}]}

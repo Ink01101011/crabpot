@@ -1,0 +1,14 @@
+# Fixture of src/dictionary.rs: emit = value without literal guards
+
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1] }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS_FN"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase"

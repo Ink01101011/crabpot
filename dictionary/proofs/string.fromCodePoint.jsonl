@@ -1,0 +1,11 @@
+{"id": "one", "args": [65]}
+{"id": "astral", "args": [128516]}
+{"id": "two", "args": [65, 66]}
+{"id": "none", "args": []}
+{"id": "max", "args": [1114111]}
+{"id": "lone-surrogate", "args": [55296]}
+{"id": "string-arg", "args": ["65"]}
+{"id": "negative", "args": [-1], "note": "RangeError"}
+{"id": "fraction", "args": [1.5], "note": "RangeError"}
+{"id": "past-max", "args": [1114112], "note": "RangeError"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "RangeError"}

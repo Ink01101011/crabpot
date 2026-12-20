@@ -1,0 +1,7 @@
+{"id": "half", "args": [2.5], "note": "rounds toward -Infinity"}
+{"id": "neg-half", "args": [-0.5], "note": "floor of a negative fraction is -1"}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "-0 stays -0"}
+{"id": "string-arg", "args": ["2.5"], "note": "ToNumber of a string"}
+{"id": "huge", "args": [1e+21], "note": "an integral double beyond 2**53 stays a float"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "null-arg", "args": [null], "note": "ToNumber(null) is 0"}

@@ -1,0 +1,6 @@
+{"id": "some", "receiver": [1, 2, 3], "args": []}
+{"id": "empty", "receiver": [], "args": []}
+{"id": "one", "receiver": [1], "args": []}
+{"id": "mixed", "receiver": [1, "a", null, {"$": "undefined"}], "args": []}
+{"id": "in-place", "program": "const a = [1, 2, 3]; const b = a.reverse(); result = [a === b, a];"}
+{"id": "nested", "receiver": [[1, 2], [3]], "args": []}

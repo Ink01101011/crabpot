@@ -7,7 +7,7 @@
 //!    negative, else `0` (before: the general path's `_js_double_out(float(l) * float(r))`).
 //! 2. `_js_div`: two ints in the exact range, the divisor positive and dividing the dividend: the
 //!    quotient `left // right`.
-//! 3. `_js_abs`: a float, or an int in the exact range: `abs(value)`.
+//! 3. `_js_abs`: a float, or an int in the exact range: `abs(value)` (J105-DX3a: through `_js_double_out`, so `abs(-0)` is the int 0).
 //! 4. `_js_m_slice`: a plain `list` with an int start and an int or absent end: the list slice.
 //!
 //! Pinned EQUAL TO THE GENERAL PATH over seeded and edge values: the shipped runtime against the
@@ -42,8 +42,8 @@ const FAST: [(&str, &str, &str); 4] = [
     ),
     (
         "abs",
-        "    if kind is float or (kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX):\n        return abs(value)\n",
-        "    if False:\n        return abs(value)\n",
+        "    if kind is float or (kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX):\n        return _js_double_out(abs(value))\n",
+        "    if False:\n        return _js_double_out(abs(value))\n",
     ),
     (
         "slice",

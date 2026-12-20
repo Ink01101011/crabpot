@@ -1,0 +1,8 @@
+{"id": "hit", "receiver": "hello", "args": ["he"]}
+{"id": "miss", "receiver": "hello", "args": ["el"]}
+{"id": "position", "receiver": "hello", "args": ["el", 1]}
+{"id": "empty-needle-big-position", "receiver": "hello", "args": ["", 99], "note": "position is clamped to the length"}
+{"id": "negative-position", "receiver": "hello", "args": ["h", -5], "note": "position is clamped to 0"}
+{"id": "nan-position", "receiver": "hello", "args": ["he", {"$": "NaN"}], "note": "NaN is 0"}
+{"id": "lone-lead-surrogate", "receiver": "😄", "args": [{"$": "units", "v": [55357]}]}
+{"id": "longer-needle", "receiver": "ab", "args": ["abc"]}

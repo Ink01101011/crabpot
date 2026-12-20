@@ -1,0 +1,88 @@
+# Fixture of src/dictionary.rs's unit tests: valid rows (the spec's section 2.5 examples, with a test
+# runtime that defines their helpers).
+
+[[meaning]]
+id      = "math.round"
+js      = "Math.round"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.round.jsonl"
+status  = "verified"
+why     = "round half up toward +Infinity, -0 and NaN kept; Python's round() is banker's"
+
+[[meaning]]
+id      = "method.split"
+js      = ".split"
+protos  = ["String"]
+py      = "_js_m_split"
+arity   = [1, 1]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/method.split.jsonl"
+status  = "verified"
+why     = "split by UTF-16 code unit"
+
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = "return this" }] }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS_FN"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase Function('return this') is a function answering the global object"
+
+[[meaning]]
+id         = "global.Function.new"
+js         = "Function"
+when       = { position = "new" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.new.jsonl"
+status     = "verified"
+warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError, as Node with the flag"
+
+[[meaning]]
+id         = "global.Function.call"
+js         = "Function"
+when       = { position = "call" }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.call.jsonl"
+status     = "verified"
+why        = "throws EvalError, as Node with the flag"
+
+[[meaning]]
+id      = "op.loose-eq.same-string"
+js      = "op:=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS == compares them as === does"
+
+[[names]]
+kind  = "object-prototype"
+node  = "26.13.0"
+names = ["__proto__", "toString"]
+
+[[names]]
+kind  = "builtin-methods"
+proto = "String"
+node  = "26.13.0"
+names = ["split"]

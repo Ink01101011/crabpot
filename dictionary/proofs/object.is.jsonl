@@ -1,0 +1,10 @@
+{"id": "nan", "args": [{"$": "NaN"}, {"$": "NaN"}]}
+{"id": "zeros", "args": [0, {"$": "-0"}]}
+{"id": "neg-zeros", "args": [{"$": "-0"}, {"$": "-0"}]}
+{"id": "equal", "args": [1, 1]}
+{"id": "number-vs-string", "args": [1, "1"]}
+{"id": "strings", "args": ["a", "a"]}
+{"id": "null-undefined", "args": [null, {"$": "undefined"}]}
+{"id": "objects", "args": [{}, {}]}
+{"id": "same-object", "program": "const o = {}; result = Object.is(o, o);"}
+{"id": "bigints", "args": [{"$": "bigint", "v": "1"}, {"$": "bigint", "v": "1"}]}

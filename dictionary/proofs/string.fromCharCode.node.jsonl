@@ -1,0 +1,44 @@
+{"node": "26.13.0", "flags": []}
+{"id": "one", "canon": "\"A\""}
+{"id": "wraps", "canon": "\"\\uf604\""}
+{"id": "two", "canon": "\"AB\""}
+{"id": "none", "canon": "\"\""}
+{"id": "negative", "canon": "\"\\uffff\""}
+{"id": "fraction", "canon": "\"A\""}
+{"id": "nan", "canon": "\"\\u0000\""}
+{"id": "string-arg", "canon": "\"B\""}
+{"id": "surrogate-pair", "canon": "\"\\ud83d\\ude04\""}
+{"id": "65601", "canon": "\"A\""}
+{"id": "gen.arg0.0", "canon": "\"\\u0001\""}
+{"id": "gen.arg0.1", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.2", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.3", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.4", "canon": "\"\\u0001\""}
+{"id": "gen.arg0.5", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.6", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.7", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.8", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.9", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.13", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.14", "canon": "\"\\u0000\""}
+{"id": "gen.arg0.15", "canon": "\"\\u0000\""}
+{"id": "gen.arg1.0", "canon": "\"\\u0001\\u0001\""}
+{"id": "gen.arg1.1", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.2", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.3", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.4", "canon": "\"\\u0001\\u0001\""}
+{"id": "gen.arg1.5", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.6", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.7", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.8", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.9", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.13", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.14", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.arg1.15", "canon": "\"\\u0001\\u0000\""}
+{"id": "gen.min-arity", "canon": "\"\""}

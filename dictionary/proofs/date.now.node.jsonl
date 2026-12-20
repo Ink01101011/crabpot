@@ -1,0 +1,6 @@
+{"node": "26.13.0", "flags": []}
+{"id": "type", "property": true}
+{"id": "integer", "property": true}
+{"id": "near-clock", "property": true}
+{"id": "range", "property": true}
+{"id": "all", "property": true}

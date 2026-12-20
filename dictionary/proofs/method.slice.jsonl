@@ -1,0 +1,10 @@
+{"id": "both", "receiver": "hello", "args": [1, 3]}
+{"id": "negative-start", "receiver": "hello", "args": [-3]}
+{"id": "no-args", "receiver": "hello", "args": []}
+{"id": "negative-end", "receiver": "hello", "args": [2, -1]}
+{"id": "start-after-end", "receiver": "hello", "args": [3, 1]}
+{"id": "astral-middle", "receiver": "😄", "args": [1], "note": "a lone trail surrogate"}
+{"id": "nan-start", "receiver": "hello", "args": [{"$": "NaN"}, 2]}
+{"id": "undefined-start", "receiver": "hello", "args": [{"$": "undefined"}, 2]}
+{"id": "infinity-end", "receiver": "hello", "args": [1, {"$": "Infinity"}]}
+{"id": "fraction", "receiver": "hello", "args": [1.9, 3.9], "note": "ToIntegerOrInfinity truncates"}

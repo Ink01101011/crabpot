@@ -1,0 +1,17 @@
+{"id": "map-receiver", "receiver": {"$": "map", "v": [[1, "a"], [2, "b"]]}, "args": [], "note": "a Map walks live: an iterator"}
+{"id": "set-receiver", "receiver": {"$": "set", "v": [5, 6]}, "args": [], "note": "a Set walks live: an iterator"}
+{"id": "array", "program": "result = [...['a', 'b'].keys()];"}
+{"id": "empty", "program": "result = [...([] as number[]).keys()];"}
+{"id": "for-of", "program": "let s = 0; for (const i of [5, 5, 5].keys()) { s += i; } result = s;"}
+{"id": "array-from", "program": "result = Array.from([7, 8].keys());"}
+{"id": "map-keys", "program": "result = [...new Map([['k', 1]]).keys()];"}
+{"id": "set-keys", "program": "result = [...new Set([5, 6]).keys()];"}
+{"id": "array-receiver", "receiver": [1, 2], "args": [], "note": "J105-DXX: an array's keys() is a live Array Iterator too"}
+{"id": "is-array", "program": "result = Array.isArray([1, 2].keys());"}
+{"id": "for-twice", "program": "const k = [1, 2, 3].keys(); let s = ''; for (const x of k) { s += 'a' + x; } for (const x of k) { s += 'b' + x; } result = s;"}
+{"id": "live-push", "program": "const a = [1, 2, 3]; const k = a.keys(); a.push(4); result = [...k];"}
+{"id": "holey", "program": "result = [...new Array<number>(2).keys()];"}
+{"id": "next-done", "program": "const it = [1].keys(); it.next(); const r = it.next(); result = [r.done, r.value];"}
+{"id": "string-of", "program": "result = String([1, 2].keys());", "expect": "refused"}
+{"id": "length", "program": "const v: any = [1, 2].keys(); result = v.length;", "expect": "refused"}
+{"id": "object-keys", "program": "result = Object.keys([1, 2].keys()).length;", "expect": "refused"}

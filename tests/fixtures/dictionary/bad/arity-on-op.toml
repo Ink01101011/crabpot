@@ -1,0 +1,14 @@
+# Fixture of src/dictionary.rs: arity on an op: row
+
+[[meaning]]
+id      = "op.loose-eq.same-string"
+js      = "op:=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+arity   = [2, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings"

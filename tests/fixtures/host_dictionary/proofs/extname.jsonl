@@ -1,0 +1,7 @@
+{"id": "one-dot", "args": ["a.txt"]}
+{"id": "two-dots", "args": ["a.b.c"]}
+{"id": "none", "args": ["abc"]}
+{"id": "leading-dot", "args": [".profile"]}
+{"id": "trailing-dot", "args": ["a."]}
+{"id": "directory-dot", "args": ["a.d/b"]}
+{"id": "trailing-slash", "args": ["a/b.c/"]}

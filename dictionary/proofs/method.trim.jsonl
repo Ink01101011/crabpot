@@ -1,0 +1,8 @@
+{"id": "whitespace", "receiver": " \t\n ﻿ x  ", "args": []}
+{"id": "nothing", "receiver": "abc", "args": []}
+{"id": "empty", "receiver": "", "args": []}
+{"id": "zero-width-space", "receiver": "​ x​", "args": [], "note": "U+200B is not whitespace"}
+{"id": "mongolian-vowel-separator", "receiver": "᠎ a", "args": [], "note": "U+180E is not whitespace"}
+{"id": "ideographic-space", "receiver": "　x　", "args": []}
+{"id": "only-whitespace", "receiver": "  \n ", "args": []}
+{"id": "inner-space-kept", "receiver": " a b ", "args": []}
