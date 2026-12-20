@@ -55,3 +55,30 @@ fn t35_integer_like_keys_answer_in_nodes_order() {
     let got = b3_support::run("t35", &[("src/t35.ts", INTEGER_KEYS)], "t35");
     assert_eq!(got, INTEGER_KEYS_NODE);
 }
+
+const UNDERSCORE: &str = include_str!("fixtures/ma3/t36_underscore_members.ts");
+const UNDERSCORE_NODE: &str = include_str!("fixtures/ma3/t36_underscore_members.node.txt");
+
+/// Class members named `_x` (fields with and without initializers, a method, a getter's backing
+/// fields): reads, writes through `this` and through an untyped receiver, `Object.keys`, spread
+/// and `in` answer as Node.
+#[test]
+fn t36_underscore_members_are_own_members() {
+    let got = b3_support::run("t36", &[("src/t36.ts", UNDERSCORE)], "t36");
+    assert_eq!(got, UNDERSCORE_NODE);
+}
+
+/// What the runtime or Python reserves stays refused: a `_js` prefix (any case) and a `__` prefix
+/// (Python mangles `self.__x` in a class body).
+#[test]
+fn reserved_member_names_stay_refused() {
+    for (name, member) in [("a", "_jsTag"), ("b", "_JS"), ("c", "__secret")] {
+        let src = format!(
+            "export class K {{\n  {member} = 1;\n}}\nexport function probe(): number {{ return new K().{member}; }}\n"
+        );
+        b3_support::refused(
+            &[(&format!("src/{name}.ts"), &src)],
+            &format!("class member named {member}"),
+        );
+    }
+}

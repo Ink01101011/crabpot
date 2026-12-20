@@ -792,7 +792,7 @@ def _js_put(obj, key, value):
         return
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
-        if key.startswith("_") or key in _JS_OBJECT_PROTO_NAMES:
+        if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
         accessor = getattr(type(obj), key, None)
         if type(accessor) is property and accessor.fset is None:
@@ -3240,7 +3240,7 @@ _JS_OBJECT_CLASS: type = _JsObject
 
 def _js_object_get(obj, key):
     own = obj.__dict__
-    if key in own and not key.startswith("_"):
+    if key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own")):
         if key in type(obj)._js_held:
             raise _js_held_read(obj, key)
         return own[key]
@@ -3817,8 +3817,10 @@ def _js_own_property_names(value):
                 if cls is _JsError:
                     break
                 hidden -= cls.__dict__.get("_js_own", frozenset())
-            return [key for key in value.__dict__ if not key.startswith("_") and key not in hidden]
-        return [key for key in value.__dict__ if not key.startswith("_")]
+            own = _js_class_names(type(value), "_js_own")
+            return [key for key in value.__dict__ if (key[:1] != "_" or key in own) and key not in hidden]
+        own = _js_class_names(type(value), "_js_own")
+        return [key for key in value.__dict__ if key[:1] != "_" or key in own]
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     # DR-T12F1: a RegExp's own `lastIndex` is not enumerable, so it has no own keys.

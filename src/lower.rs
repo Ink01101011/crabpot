@@ -14123,15 +14123,22 @@ impl<'s> Lowerer<'s> {
     }
 
     /// A class member's name, which is also its Python attribute: a plain identifier that is not a
-    /// Python keyword, not `_`-prefixed (the runtime's own attributes are), and for an Error
-    /// subclass not one of the attributes Python's exceptions already carry.
+    /// Python keyword, not one the runtime or Python reserves, and for an Error subclass not one of
+    /// the attributes Python's exceptions already carry.
+    ///
+    /// J105-MA3: a `_`-prefixed member (`_meta`) is its own attribute too. The runtime's own
+    /// attributes all start `_js` (any case: `_js_name`, `_js_own`, `_js_frozen`, ...), and the
+    /// runtime shows a `_`-prefixed instance attribute to JS only when the class lists it in
+    /// `_js_own` (`_js_object_get`, `_js_put`, `_js_own_property_names`, `_js_in`). A `__`-prefix
+    /// stays refused: Python mangles `self.__x` inside a class body.
     fn member_name(&mut self, key: &PropertyKey<'_>, span: Span, is_error: bool) -> Option<String> {
         let Some(name) = property_key_name(key) else {
             self.refuse(span, "class member key");
             return None;
         };
         if is_py_keyword(&name)
-            || name.starts_with('_')
+            || name.starts_with("__")
+            || name.to_ascii_lowercase().starts_with("_js")
             || (is_error && matches!(name.as_str(), "args" | "with_traceback" | "add_note"))
         {
             let construct = format!("class member named {name}");

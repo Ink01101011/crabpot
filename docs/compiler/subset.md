@@ -638,13 +638,20 @@ seeded inputs, malformed ones included.
 | `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
-decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `abstract`, `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
+decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
 class declared above extending one), in a class that extends `Error` a constructor whose first
 statement is not `super(...)`, a second or nested `super(...)`, `this` in `super`'s arguments and a
 `return` of a value (J103-U4: a constructor that opens with `super(...)` is accepted; any `super`
-elsewhere and any `new.target` but `new.target.name` in a constructor stay refused), a member whose name is a Python keyword or starts with `_` (the
-runtime's own attributes do), and on an Error subclass a member named `args`, `with_traceback` or
+elsewhere and any `new.target` but `new.target.name` in a constructor stay refused), a member whose name is a Python keyword, starts with `_js` in any case (the
+runtime's own attributes do) or with `__` (Python mangles `self.__x` in a class body), and on an Error subclass a member named `args`, `with_traceback` or
 `add_note` (Python's exceptions carry those).
+
+J105-MA3: an `abstract` class compiles as an ordinary class (TypeScript alone forbids `new` of
+it); its abstract methods and properties are type-only and emit nothing (fixture
+`ma3/t34_abstract_class`). A member named `_x` (any other `_` prefix) is its own Python attribute:
+the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance attribute to JS
+reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
+`ma3/t36_underscore_members`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
