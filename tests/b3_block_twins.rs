@@ -1,0 +1,79 @@
+//! J105-CP1: a name declared in two blocks of one function. Python gives the function one binding
+//! per name, JS one per block: a write is checked against the declaration it reaches in JS, a
+//! thunk (`&&`, `||`, `??`) reads the binding that stands, and a closure over a block's `const`
+//! binds its own copy. What one Python binding cannot answer as Node stays refused.
+mod b3_support;
+
+const TWINS: &str = include_str!("fixtures/b3/t23_block_twins.ts");
+const TWINS_NODE: &str = include_str!("fixtures/b3/t23_block_twins.node.txt");
+const CAPTURE: &str = include_str!("fixtures/b3/t24_block_capture.ts");
+const CAPTURE_NODE: &str = include_str!("fixtures/b3/t24_block_capture.node.txt");
+
+/// A `let` twin of a `const` (sibling blocks, two loops, a block `const` before the function's own
+/// `let`, a block `let` before the function's own `const`, switch case blocks) is assigned as Node
+/// assigns it.
+#[test]
+fn t23_a_let_twin_of_a_const_is_assigned() {
+    let got = b3_support::run("t23", &[("src/t23.ts", TWINS)], "t23");
+    assert_eq!(got, TWINS_NODE);
+}
+
+/// A thunk reads a block binding whose name is declared again; a closure over a block `const`
+/// (stored and called after the function's own `let` of the name is assigned, in a case block,
+/// nested) answers the `const`'s value.
+#[test]
+fn t24_thunks_and_closures_over_a_block_const() {
+    let got = b3_support::run("t24", &[("src/t24.ts", CAPTURE)], "t24");
+    assert_eq!(got, CAPTURE_NODE);
+}
+
+/// The closure binds the block `const` as a keyword-only default, after `*_js_extra`.
+#[test]
+fn t24_the_closure_binds_the_const_as_a_default() {
+    let modules =
+        crabpot::compile_modules(&[("src/t24.ts", CAPTURE)], &b3_support::options()).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("*_js_extra, label=label)"), "{code}");
+}
+
+fn wrap(body: &str) -> String {
+    format!(
+        "export function probe(): string {{\n  const n = 1;\n  const fs: Array<() => number> = [];\n  {body}\n  return String(fs.length);\n}}\n"
+    )
+}
+
+const REDECLARED: &str =
+    "closure over a block-scoped binding whose name is declared again in this function";
+
+/// A write to the `const` itself stays refused, whatever its twins are.
+#[test]
+fn a_write_to_the_const_twin_stays_refused() {
+    let cases = [
+        "if (n > 0) { const w = 1;\n  // @ts-ignore\n  w = 2; fs.push(() => w); } else { let w = 0; w++; }",
+        "if (n > 0) { let w = 1; w++; }\n  const w = 2;\n  // @ts-ignore\n  w += 1;",
+        "for (const x of [1]) {\n  // @ts-ignore\n  x++; }\n  for (let x = 0; x < 1; x++) { fs.push(() => 0); }",
+        "if (n > 0) { const w = 1; const g = (): void => {\n  // @ts-ignore\n  w = 3; }; g(); }\n  let w = 0; w++;",
+    ];
+    for (i, body) in cases.iter().enumerate() {
+        let name = format!("src/w{i}.ts");
+        b3_support::refused(&[(&name, &wrap(body))], "const binding `");
+    }
+}
+
+/// What a keyword default cannot bind stays refused: a closure over a block `let`, one that
+/// assigns the binding, one made before the `const`'s declaration ends, and one over a `const`
+/// declared directly in a `switch` case (a jump may enter the case past it).
+#[test]
+fn closures_a_default_cannot_bind_stay_refused() {
+    let cases = [
+        "if (n > 0) { let y = 1; fs.push(() => y); }\n  let y = 2; y += 1;",
+        "if (n > 0) { const z = 1; fs.push(() => z); }\n  let z = 2; fs.push(() => z);",
+        "if (n > 0) { let y = 1; const f = (): void => { y = 2; }; f(); }\n  { const y = 0; fs.push(() => y); }",
+        "if (n > 0) { const g = (): number => x; const x = 1; fs.push(g); }\n  let x = 2; x++;",
+        "switch (n) { case 0: const x = 1; fs.push(() => x); break; default: }\n  { let x = 3; x++; }",
+    ];
+    for (i, body) in cases.iter().enumerate() {
+        let name = format!("src/r{i}.ts");
+        b3_support::refused(&[(&name, &wrap(body))], REDECLARED);
+    }
+}
