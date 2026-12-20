@@ -10,6 +10,13 @@ on:
       - 'dictionary/**'
       - 'tests/corpus/**'
       - 'scripts/corpus/**'
+      - 'scripts/adlc-b3-closure.py'
+      - 'scripts/dr-r16/**'
+      - 'tests/fixtures/b3_closure/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'docs/corpus/README.md'
+      - '.github/workflows/ci.yml'
 permissions:
   contents: read
 jobs:

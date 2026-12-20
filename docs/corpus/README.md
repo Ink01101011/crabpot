@@ -154,6 +154,12 @@ bantamkit modules that read `.pattern`) are listed under `known` in the baseline
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
 insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
 
+**G7b reads ex-workflow at its own pins, not the member pin.** G7 compiles ex-workflow at the member pin (`96f2ac0`, in
+`members/ex-workflow.toml`). G7b's B3 part (`scripts/adlc-b3-closure.py`) reads ex-workflow at `1a3b711` (and ex-flow and
+exsorted at their tags `1.1.1` and `1.2.3`), and its R16 part (`scripts/dr-r16/run.sh`) reads it at `4c787ac`: both are older
+pinned, read-only `git archive` snapshots written before the member existed. Moving them is a deliberate re-pin in the PR that
+re-bases those scripts; the gate does not do it silently.
+
 **G6 (`member_bantamkit.py`).** The bantamkit member is staged with its committed `runtime-py/src/bantamkit/_generated/` (the
 reference, in the manifest) and compiled with the five commands of `members/bantamkit.toml`: 69 modules, the two module flags
 of the bantamkit switch. Every module is imported in ONE fresh interpreter as `_generated.<module>` (only the generated
