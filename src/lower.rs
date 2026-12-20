@@ -10,6 +10,7 @@ use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
+use crate::dictionary::{self, Returns};
 use crate::pyfmt::{is_py_keyword, py_name, py_number, py_str, py_str_utf16};
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
@@ -409,123 +410,6 @@ enum Ret {
     Any,
 }
 
-/// Methods the subset accepts, with the argument counts each takes and which argument (if any)
-/// is a callback that must be an inline arrow.
-const METHODS: &[(&str, usize, usize, Option<usize>, Ret)] = &[
-    // name, min args, max args, callback index, what it returns
-    ("has", 1, 1, None, Ret::Bool),
-    ("get", 1, 1, None, Ret::Any),
-    ("set", 2, 2, None, Ret::Any),
-    ("add", 1, 1, None, Ret::Any),
-    ("includes", 1, 1, None, Ret::Bool),
-    // J103-U6 (B1a): an optional position (`endsWith`: an optional end).
-    ("startsWith", 1, 2, None, Ret::Bool),
-    ("split", 1, 1, None, Ret::List),
-    ("test", 1, 1, None, Ret::Bool),
-    ("every", 1, 1, Some(0), Ret::Bool),
-    ("some", 1, 1, Some(0), Ret::Bool),
-    ("find", 1, 1, Some(0), Ret::Any),
-    ("map", 1, 1, Some(0), Ret::List),
-    ("push", 1, usize::MAX, None, Ret::Any),
-    ("slice", 0, 2, None, Ret::Any),
-    ("join", 0, 1, None, Ret::Str),
-    ("sort", 0, 1, Some(0), Ret::List),
-    ("entries", 0, 0, None, Ret::List),
-    // J86 (the fact-file codec).
-    ("codePointAt", 0, 1, None, Ret::Any),
-    ("indexOf", 1, 2, None, Ret::Num),
-    ("lastIndexOf", 1, 2, None, Ret::Num),
-    ("padStart", 1, 2, None, Ret::Str),
-    ("padEnd", 1, 2, None, Ret::Str),
-    ("repeat", 1, 1, None, Ret::Str),
-    ("toLowerCase", 0, 0, None, Ret::Str),
-    ("toUpperCase", 0, 0, None, Ret::Str),
-    ("replace", 2, 2, None, Ret::Str),
-    ("exec", 1, 1, None, Ret::Match),
-    ("reverse", 0, 0, None, Ret::List),
-    ("pop", 0, 0, None, Ret::Any),
-    ("filter", 1, 1, Some(0), Ret::List),
-    ("toString", 0, 1, None, Ret::Str),
-    // J87-3 (#316 G1: jobbudget).
-    ("splice", 1, usize::MAX, None, Ret::List),
-    ("reduce", 1, 2, Some(0), Ret::Any),
-    // J88-2 (#316 G2: eventlog, tokenledger, storage/logsegment).
-    ("endsWith", 1, 2, None, Ret::Bool),
-    ("trim", 0, 0, None, Ret::Str),
-    ("values", 0, 0, None, Ret::List),
-    ("subarray", 0, 2, None, Ret::Any),
-    // J89-2 (#316 G3: memory/usage, memory/retrieval).
-    ("toFixed", 0, 1, None, Ret::Str),
-    ("match", 1, 1, None, Ret::Any),
-    ("charCodeAt", 0, 1, None, Ret::Num),
-    // J89-4a (#316 G3 U2: memory/store).
-    ("forEach", 1, 1, Some(0), Ret::Any),
-    ("keys", 0, 0, None, Ret::List),
-    ("copyWithin", 2, 3, None, Ret::List),
-    // J90-2 (#316 G4: storage/hotindex).
-    ("delete", 1, 1, None, Ret::Bool),
-    // J90-3 (#316 G4: storage/retention): `Buffer.prototype.equals`.
-    ("equals", 1, 1, None, Ret::Bool),
-    // J93-3 (#316 G5: shiftworkcore): `Array.prototype.flatMap`, depth 1.
-    ("flatMap", 1, 1, Some(0), Ret::List),
-    // J95-4 (#316 G7: touch/repo, G7-4): `String.prototype.normalize`, NFC only (the runtime
-    // refuses any other form); Node's answer where CPython's Unicode tables are older.
-    ("normalize", 0, 1, None, Ret::Str),
-    // J103-U6 (B3): `unshift` (the new length), `Map` / `Set` `clear`, `matchAll` of a `g` regex
-    // (only as a for-of's iterable or an array spread: `call`), `replaceAll` of a string by a
-    // string, `toExponential()` with no digits argument.
-    ("unshift", 0, usize::MAX, None, Ret::Num),
-    ("clear", 0, 0, None, Ret::Any),
-    ("matchAll", 1, 1, None, Ret::List),
-    ("replaceAll", 2, 2, None, Ret::Str),
-    ("toExponential", 0, 0, None, Ret::Str),
-    // ADLC B3 (#27): `at` (arrays and strings), `findIndex`, `flat`.
-    ("at", 0, 1, None, Ret::Any),
-    ("findIndex", 1, 1, Some(0), Ret::Num),
-    ("flat", 0, 1, None, Ret::List),
-    // ADLC B3 (#27, owner ruling 2026-12-18): ASCII by ICU's root collation, other text refused at
-    // run time; locales and options arguments are refused (max 1 argument).
-    ("localeCompare", 1, 1, None, Ret::Num),
-    // ADLC DR (#48, DR-T11): `s.search(re)`, a regex literal's or a dynamic RegExp's first match
-    // index (`@@search`: `lastIndex` is saved, set to 0 and put back).
-    ("search", 1, 1, None, Ret::Num),
-];
-
-/// J86-R finding 3: every method a builtin prototype the subset can reach carries (String, Array,
-/// Map, Set, RegExp, Number, Function, Object.prototype), whether or not `METHODS` can call it. A
-/// member with one of these names, or a name a compiled or adapter class declares as a method, is
-/// CALLABLE, and may only be named as the callee of a direct call: read as a value it is a function
-/// in JS (`this` unbound on a later call, identical on every read) and something else in Python (a
-/// fresh bound method, or `undefined`). crabpot has no type checker, so the name decides, on every
-/// receiver: a refusal is the side that cannot be wrong. `length` and `size` are data, not here.
-#[rustfmt::skip]
-const JS_METHOD_NAMES: &[&str] = &[
-    // String.prototype (Annex B's HTML methods included: they are functions in Node too).
-    "anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat",
-    "endsWith", "fixed", "fontcolor", "fontsize", "includes", "indexOf", "isWellFormed",
-    "italics", "lastIndexOf", "link", "localeCompare", "match", "matchAll", "normalize", "padEnd",
-    "padStart", "repeat", "replace", "replaceAll", "search", "slice", "small", "split",
-    "startsWith", "strike", "sub", "substr", "substring", "sup", "toLocaleLowerCase",
-    "toLocaleUpperCase", "toLowerCase", "toUpperCase", "toWellFormed", "trim", "trimEnd",
-    "trimLeft", "trimRight", "trimStart",
-    // Array.prototype.
-    "copyWithin", "entries", "every", "fill", "filter", "find", "findIndex", "findLast",
-    "findLastIndex", "flat", "flatMap", "forEach", "join", "keys", "map", "pop", "push", "reduce",
-    "reduceRight", "reverse", "shift", "some", "sort", "splice", "toReversed", "toSorted",
-    "toSpliced", "unshift", "values", "with",
-    // Map.prototype and Set.prototype.
-    "add", "clear", "delete", "difference", "get", "has", "intersection", "isDisjointFrom",
-    "isSubsetOf", "isSupersetOf", "set", "symmetricDifference", "union",
-    // RegExp.prototype, Number.prototype, Function.prototype.
-    "compile", "exec", "test", "toExponential", "toFixed", "toPrecision", "apply", "bind", "call",
-    // Object.prototype.
-    "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "constructor",
-    "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString",
-    "valueOf",
-    // J90-3: Buffer.prototype's `equals` (a Uint8Array method the subset now calls).
-    "equals",
-];
-
 /// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
 /// still holds of the answer (not `own`: the binding reaches the same list).
 fn sorted_in_place(receiver: &Py, result: Py) -> Py {
@@ -552,31 +436,13 @@ fn element_param(receiver: &Py) -> Fact {
     }
 }
 
-/// J103-U3: the runtime's `_JS_OBJECT_PROTO_NAMES`: the names a plain object inherits from
-/// `Object.prototype`. `_js_get` refuses a read of one a `dict` does not own (`_js_inherited`), so a
-/// dict-proven read keeps `_js_get` for these keys.
-const OBJECT_PROTO_NAMES: &[&str] = &[
-    "__proto__",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-    "constructor",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "toLocaleString",
-    "toString",
-    "valueOf",
-];
-
 /// J103-U3: `obj.key` / `obj['key']` of a value proven `type(obj) is dict` (`types::Fact::dict_`),
 /// `key` a literal that names no `Object.prototype` member: the dict's own value or `undefined`,
 /// which is `_js_get`'s first branch for exactly that pair (`dict`, `str`). A receiver that is a
 /// name is read as `(o["k"] if "k" in o else _JS_UNDEFINED)` (no method call: under mypyc the
 /// generic `.get` costs more than the two lookups), anything else as `o.get("k", _JS_UNDEFINED)`.
 fn dict_read(object: &Py, key: &str) -> Option<Py> {
-    if !object.is_dict || object.top || OBJECT_PROTO_NAMES.contains(&key) {
+    if !object.is_dict || object.top || is_object_proto_name(key) {
         return None;
     }
     let k = py_str(key);
@@ -686,153 +552,51 @@ const ASYNC_BINDING_REFUSAL: &str =
 const INLINE_ASYNC_REFUSAL: &str =
     "async member of an object type written inside a function (declare the type at module level)";
 
-/// Static calls on a builtin namespace: object, method, helper, min args, max args, returns.
-const STATIC_CALLS: &[(&str, &str, &str, usize, usize, Ret)] = &[
-    ("Array", "isArray", "_js_is_array", 1, 1, Ret::Bool),
-    (
-        "Number",
-        "isInteger",
-        "_js_number_is_integer",
-        1,
-        1,
-        Ret::Bool,
-    ),
-    ("JSON", "stringify", "_js_json_stringify", 1, 1, Ret::Any),
-    // J86 (the fact-file codec).
-    ("Number", "isNaN", "_js_number_is_nan", 1, 1, Ret::Bool),
-    ("Math", "floor", "_js_floor", 1, 1, Ret::Num),
-    ("Math", "abs", "_js_abs", 1, 1, Ret::Num),
-    ("Math", "max", "_js_max", 0, usize::MAX, Ret::Num),
-    ("Math", "min", "_js_min", 0, usize::MAX, Ret::Num),
-    ("Object", "keys", "_js_object_keys", 1, 1, Ret::Any),
-    ("Object", "entries", "_js_object_entries", 1, 1, Ret::Any),
-    // ADLC B3 (#27): `Object.values`, in `Object.keys` order.
-    ("Object", "values", "_js_object_values", 1, 1, Ret::Any),
-    ("Object", "freeze", "_js_freeze", 1, 1, Ret::Any),
-    // ADLC B3 (#27), R2.2: `Object.isFrozen` of an object, an array or a primitive.
-    ("Object", "isFrozen", "_js_is_frozen", 1, 1, Ret::Bool),
-    (
-        "Object",
-        "getPrototypeOf",
-        "_js_get_prototype_of",
-        1,
-        1,
-        Ret::Any,
-    ),
-    (
-        "String",
-        "fromCodePoint",
-        "_js_from_code_point",
-        0,
-        usize::MAX,
-        Ret::Str,
-    ),
-    // J87-3 (#316 G1: pricing, jobbudget).
-    ("JSON", "parse", "_js_json_parse", 1, 1, Ret::Any),
-    (
-        "Number",
-        "isFinite",
-        "_js_number_is_finite",
-        1,
-        1,
-        Ret::Bool,
-    ),
-    ("Math", "trunc", "_js_trunc", 1, 1, Ret::Num),
-    // ADLC B3 (#27): `Math.round`, and `Date.parse` of an ISO date-time string.
-    ("Math", "round", "_js_round", 1, 1, Ret::Num),
-    ("Date", "parse", "_js_date_parse", 1, 1, Ret::Num),
-    // J87-3F (#316 G1: own-key price lookups).
-    ("Object", "hasOwn", "_js_object_has_own", 2, 2, Ret::Bool),
-    (
-        "Object",
-        "fromEntries",
-        "_js_object_from_entries",
-        1,
-        1,
-        Ret::Any,
-    ),
-    // J88-2 (#316 G2). `JSON.stringify` with a replacer or a space goes to its own helper.
-    ("Date", "now", "_js_now", 0, 0, Ret::Num),
-    (
-        "Object",
-        "assign",
-        "_js_object_assign",
-        1,
-        usize::MAX,
-        Ret::Any,
-    ),
-    // J103-U6 (B2): deterministic builtin functions, each its runtime helper.
-    (
-        "String",
-        "fromCharCode",
-        "_js_from_char_code",
-        0,
-        usize::MAX,
-        Ret::Str,
-    ),
-    (
-        "Number",
-        "isSafeInteger",
-        "_js_number_is_safe_integer",
-        1,
-        1,
-        Ret::Bool,
-    ),
-    ("Object", "is", "_js_object_is", 2, 2, Ret::Bool),
-    // J103-UX2 (e4, audit B2e): `Array.from(items, mapFn?)`.
-    ("Array", "from", "_js_array_from", 1, 2, Ret::Any),
-    // `Number.parseInt` is the global `parseInt` itself (the same function object in JS).
-    ("Number", "parseInt", "_js_parse_int", 1, 2, Ret::Num),
-    ("Math", "fround", "_js_fround", 1, 1, Ret::Num),
-];
-
-/// Global functions (J86): name, helper, min args, max args, returns.
-const GLOBAL_CALLS: &[(&str, &str, usize, usize, Ret)] = &[
-    ("BigInt", "_js_bigint", 1, 1, Ret::Any),
-    ("Number", "_js_number", 0, 1, Ret::Num),
-    ("String", "_js_str", 1, 1, Ret::Str),
-    ("parseInt", "_js_parse_int", 1, 2, Ret::Num),
-    // ADLC B3 (#27), R2.22: `structuredClone(value)`; an options argument is refused.
-    ("structuredClone", "_js_structured_clone", 1, 1, Ret::Any),
-];
-
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
 fn is_mapped_global(name: &str) -> bool {
-    GLOBAL_CALLS.iter().any(|(n, ..)| *n == name)
-        || STATIC_CALLS.iter().any(|(o, ..)| *o == name)
-        || matches!(
-            name,
-            "globalThis"
-                | "undefined"
-                | "NaN"
-                | "Infinity"
-                | "Map"
-                | "Set"
-                | "WeakMap"
-                | "WeakSet"
-                | "Date"
-                | "Error"
-                | "TypeError"
-                | "RangeError"
-                | "SyntaxError"
-                | "Promise"
-                | "RegExp"
-                | "Symbol"
-                | "Boolean"
-                | "isNaN"
-                | "isFinite"
-                | "parseFloat"
-                | "Atomics"
-                | "Float64Array"
-                | "Buffer"
-                | "console"
-                | "process"
-                | "setTimeout"
-                | "clearTimeout"
-                | "queueMicrotask"
-        )
+    // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
+    // of the core dictionary (`dictionary/ecma/global.toml`).
+    let d = dictionary::core();
+    d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name)
+}
+
+/// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
+/// has no fact yet.
+fn ret_of(returns: Option<Returns>) -> Ret {
+    match returns {
+        Some(Returns::Boolean) => Ret::Bool,
+        Some(Returns::String) => Ret::Str,
+        Some(Returns::Number) => Ret::Num,
+        Some(Returns::Array) => Ret::List,
+        Some(Returns::Match) => Ret::Match,
+        Some(Returns::Any | Returns::Function) | None => Ret::Any,
+    }
+}
+
+/// J86-R finding 3 (J105-DX2: the core dictionary's `builtin-methods` lists, formerly
+/// `JS_METHOD_NAMES`): every method a builtin prototype the subset can reach carries (String,
+/// Array, Map, Set, RegExp, Number, Function, Object.prototype), whether or not `METHODS` can call
+/// it. A member with one of these names, or a name a compiled or adapter class declares as a
+/// method, is CALLABLE, and may only be named as the callee of a direct call: read as a value it is
+/// a function in JS (`this` unbound on a later call, identical on every read) and something else in
+/// Python (a fresh bound method, or `undefined`). crabpot has no type checker, so the name decides,
+/// on every receiver: a refusal is the side that cannot be wrong. `length` and `size` are data, not
+/// here.
+fn is_js_method_name(name: &str) -> bool {
+    dictionary::core().is_builtin_method_name(name)
+}
+
+/// J105-DX2: `name` has an unguarded method row (the former `METHODS`).
+fn is_method_row(name: &str) -> bool {
+    dictionary::core().method(name).is_some()
+}
+
+/// J103-U3: the runtime's `_JS_OBJECT_PROTO_NAMES` (J105-DX2: the core dictionary's
+/// `object-prototype` list): the names a plain object inherits from `Object.prototype`.
+fn is_object_proto_name(name: &str) -> bool {
+    dictionary::core().is_object_proto_name(name)
 }
 
 fn returned(ret: Ret, code: String) -> Py {
@@ -2477,8 +2241,8 @@ impl<'s> Lowerer<'s> {
             .is_some_and(|props| props.contains(name));
         declared
             && !(method_too
-                && (JS_METHOD_NAMES.contains(&name)
-                    || METHODS.iter().any(|(m, ..)| *m == name)
+                && (is_js_method_name(name)
+                    || is_method_row(name)
                     || self.ctx.sync_methods.contains(name)))
     }
 
@@ -2615,7 +2379,7 @@ impl<'s> Lowerer<'s> {
     /// does (a builtin prototype's, or a class's through `_js_object_get`). Never a name a plain
     /// object inherits (`Object.prototype`'s) or a function's (`apply`, `bind`, `call`).
     fn record_read(&mut self, object: &Expression<'_>, name: &str) -> bool {
-        if OBJECT_PROTO_NAMES.contains(&name) || matches!(name, "apply" | "bind" | "call") {
+        if is_object_proto_name(name) || matches!(name, "apply" | "bind" | "call") {
             return false;
         }
         if matches!(strip_parens(object), Expression::ThisExpression(_)) {
@@ -9450,10 +9214,10 @@ impl<'s> Lowerer<'s> {
                             && !self.is_local("Math")
                             && !self.scopes.iter().any(|s| s.contains("Math"))
                             && !self.globals.contains_key("Math")
-                            && let Some((_, _, helper, 1, 1, _)) =
-                                STATIC_CALLS.iter().find(|(o, method, ..)| {
-                                    *o == "Math" && *method == m.property.name.as_str()
-                                }) =>
+                            && let Some(helper) = dictionary::core()
+                                .static_call("Math", m.property.name.as_str())
+                                .filter(|row| row.min_max() == (1, 1))
+                                .map(|row| row.helper()) =>
                     {
                         out.push(Py::new(
                             format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
@@ -10982,9 +10746,10 @@ impl<'s> Lowerer<'s> {
                     ));
                 }
                 if !self.is_local(name)
-                    && let Some(&(_, helper, min, max, ret)) =
-                        GLOBAL_CALLS.iter().find(|(n, ..)| *n == name)
+                    && let Some(row) = dictionary::core().global_call(name)
                 {
+                    let (helper, (min, max), ret) =
+                        (row.helper(), row.min_max(), ret_of(row.returns));
                     if c.arguments.len() < min || c.arguments.len() > max {
                         let construct = format!("argument count for {name}()");
                         return self.refuse(c.span, construct);
@@ -11280,7 +11045,7 @@ impl<'s> Lowerer<'s> {
                     };
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
-                let builtin = METHODS.iter().find(|(name, ..)| *name == method);
+                let builtin = dictionary::core().method(method);
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
                 // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
@@ -11299,7 +11064,7 @@ impl<'s> Lowerer<'s> {
                     };
                     return returned(ret, code);
                 }
-                let Some(&(_, min, max, callback, ret)) = builtin else {
+                let Some(row) = builtin else {
                     if class_method {
                         // J86: a method a compiled class (or an adapter class) declares.
                         let receiver = self.expr(&m.object);
@@ -11321,7 +11086,7 @@ impl<'s> Lowerer<'s> {
                     }
                     // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
                     // property holding a function, checked when the call runs.
-                    if !JS_METHOD_NAMES.contains(&method) {
+                    if !is_js_method_name(method) {
                         let Some(text) = callee_text(&c.callee) else {
                             return self.refuse(
                                 c.span,
@@ -11345,6 +11110,8 @@ impl<'s> Lowerer<'s> {
                     let construct = format!("builtin method .{method}");
                     return self.refuse(c.span, construct);
                 };
+                let ((min, max), callback, ret) =
+                    (row.min_max(), row.callback, ret_of(row.returns));
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
                 if !class_method && (c.arguments.len() < min || c.arguments.len() > max) {
@@ -12305,13 +12072,11 @@ impl<'s> Lowerer<'s> {
             };
             return Py::atom(format!("_js_json_stringify_with({})", args.join(", ")));
         }
-        let Some(&(_, _, helper, min, max, ret)) = STATIC_CALLS
-            .iter()
-            .find(|(o, m, ..)| *o == object && *m == method)
-        else {
+        let Some(row) = dictionary::core().static_call(object, method) else {
             let construct = format!("builtin call {object}.{method}");
             return self.refuse(c.span, construct);
         };
+        let (helper, (min, max), ret) = (row.helper(), row.min_max(), ret_of(row.returns));
         if c.arguments.len() < min || c.arguments.len() > max {
             let construct = format!("argument count for {object}.{method}");
             return self.refuse(c.span, construct);
@@ -12348,7 +12113,8 @@ impl<'s> Lowerer<'s> {
         // J103-UX3 (review 2, M3): `Array.from(items, mapFn)`'s mapFn is a callback as `.map`'s
         // is: an inline arrow or a module function by name, called with as many of (value,
         // index) as it declares (JS ignores the rest); any other value is refused, as there.
-        let callback = (object == "Array" && method == "from").then_some(1);
+        // J105-DX2: the row's `callback` (`array.from`: 1).
+        let callback = row.callback;
         let Some(args) = self.args_py(&c.arguments, callback, false) else {
             return Py::atom("None");
         };
@@ -13892,7 +13658,8 @@ impl<'s> Lowerer<'s> {
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
     /// Whether `object.name` names a method (J86-R finding 3). On `this` the class decides
-    /// exactly; on any other receiver the name does (`JS_METHOD_NAMES`, `METHODS`, every class).
+    /// exactly; on any other receiver the name does (the dictionary's `builtin-methods` lists and
+    /// method rows, every class).
     fn is_method_name(&self, object: &Expression<'_>, name: &str) -> bool {
         if let Expression::ThisExpression(_) = strip(object) {
             return self
@@ -13900,8 +13667,8 @@ impl<'s> Lowerer<'s> {
                 .as_ref()
                 .is_some_and(|class| class.methods.contains(name));
         }
-        JS_METHOD_NAMES.contains(&name)
-            || METHODS.iter().any(|(m, ..)| *m == name)
+        is_js_method_name(name)
+            || is_method_row(name)
             || match &self.ctx.read_methods {
                 // J103-U5 (row 4): scoped to the classes that can reach this module by import.
                 Some(names) => names.contains(name),
@@ -15203,7 +14970,7 @@ fn sync_wrapper(def_line: &str, kept: &str, public: &str, indent: &str) -> Vec<S
 /// J103-UM4: a builtin (an array's, a string's, a Map's, ...) declares a method `name`, so a call
 /// `x.name(...)` on a receiver the compiler cannot type may be the builtin's.
 pub fn is_builtin_method(name: &str) -> bool {
-    JS_METHOD_NAMES.contains(&name) || METHODS.iter().any(|(m, ..)| *m == name)
+    is_js_method_name(name) || is_method_row(name)
 }
 
 /// J103-UM4: a method of a top-level class of a module, for the method rows of `[[async_kept]]` /
@@ -18442,94 +18209,5 @@ mod tests {
         );
         assert_eq!(translate_regex("\u{1F600}").unwrap(), "\\ud83d\\ude00");
         assert_eq!(translate_regex("[\u{1F600}]").unwrap(), "[\\ud83d\\ude00]");
-    }
-
-    /// J105-DX2 (row 3): the generated `dictionary/ecma/*.toml` say what the five tables say (this
-    /// test goes with the tables when the readers switch to the dictionary).
-    #[test]
-    fn dictionary_equals_tables() {
-        use super::is_mapped_global;
-        use super::{
-            GLOBAL_CALLS, JS_METHOD_NAMES, METHODS, OBJECT_PROTO_NAMES, Ret, STATIC_CALLS,
-        };
-        use crate::dictionary::{self, Returns};
-        let d = dictionary::core();
-        let ret = |r: Ret| match r {
-            Ret::Bool => Returns::Boolean,
-            Ret::Str => Returns::String,
-            Ret::Num => Returns::Number,
-            Ret::List => Returns::Array,
-            Ret::Match => Returns::Match,
-            Ret::Any => Returns::Any,
-        };
-        for &(name, min, max, callback, r) in METHODS {
-            let row = d.method(name).unwrap();
-            assert_eq!(
-                (row.helper(), row.min_max(), row.callback, row.returns),
-                (
-                    format!("_js_m_{name}").as_str(),
-                    (min, max),
-                    callback,
-                    Some(ret(r))
-                )
-            );
-        }
-        for &(o, m, helper, min, max, r) in STATIC_CALLS {
-            let row = d.static_call(o, m).unwrap();
-            let callback = (o == "Array" && m == "from").then_some(1);
-            assert_eq!(
-                (row.helper(), row.min_max(), row.callback, row.returns),
-                (helper, (min, max), callback, Some(ret(r)))
-            );
-        }
-        for &(name, helper, min, max, r) in GLOBAL_CALLS {
-            let row = d.global_call(name).unwrap();
-            assert_eq!(
-                (row.helper(), row.min_max(), row.callback, row.returns),
-                (helper, (min, max), None, Some(ret(r)))
-            );
-        }
-        let rows = METHODS.len() + STATIC_CALLS.len() + GLOBAL_CALLS.len();
-        assert_eq!(d.meanings.len(), rows);
-        let builtin: Vec<&str> = d
-            .names
-            .iter()
-            .filter(|l| l.kind == dictionary::NamesKind::BuiltinMethods)
-            .flat_map(|l| l.names.iter().map(String::as_str))
-            .collect();
-        let mut a = builtin.clone();
-        let mut b = JS_METHOD_NAMES.to_vec();
-        a.sort_unstable();
-        b.sort_unstable();
-        assert_eq!(a, b);
-        let proto: Vec<&str> = d
-            .names
-            .iter()
-            .filter(|l| l.kind == dictionary::NamesKind::ObjectPrototype)
-            .flat_map(|l| l.names.iter().map(String::as_str))
-            .collect();
-        assert_eq!(proto, OBJECT_PROTO_NAMES);
-        for name in [
-            "",
-            "x",
-            "Function",
-            "globalThis",
-            "Math",
-            "JSON",
-            "parseInt",
-            "eval",
-        ] {
-            let from_dictionary =
-                d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name);
-            assert_eq!(from_dictionary, is_mapped_global(name), "{name}");
-        }
-        for name in d.names.iter().flat_map(|l| l.names.iter()) {
-            if d.names
-                .iter()
-                .any(|l| l.kind == dictionary::NamesKind::ReservedGlobals && l.names.contains(name))
-            {
-                assert!(is_mapped_global(name), "{name}");
-            }
-        }
     }
 }
