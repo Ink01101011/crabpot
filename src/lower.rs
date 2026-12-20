@@ -1190,11 +1190,17 @@ pub struct Lowerer<'s> {
     /// What `declare_pattern` counted since the last `push_scope`: name -> (declarations, one in a
     /// nested non-loop block).
     decl_tally: HashMap<String, (u32, bool)>,
-    /// ADLC B3 (#27): per name, whether any declaration of it in the function being collected is a
-    /// `const` (a write to the name is then refused, so a `let` twin in another block is refused too).
-    decl_const: HashMap<String, bool>,
-    /// ADLC B3 (#27): the `const` names of each scope in `scopes`: assigning one throws in JS.
-    scope_const: Vec<HashSet<String>>,
+    /// ADLC B3 (#27), J105-CP1: per name, each declaration of it in the function being collected:
+    /// the source range of the block it is scoped to and whether it is a `const`.
+    decl_sites: HashMap<String, Vec<DeclSite>>,
+    /// ADLC B3 (#27), J105-CP1: per scope in `scopes`, the declarations of each name declared
+    /// `const` at least once there. A write resolves to the innermost one whose block holds it:
+    /// assigning a `const` throws in JS; its `let` twin in another block is assigned as usual.
+    scope_const: Vec<HashMap<String, Vec<DeclSite>>>,
+    /// J105-CP1: the source ranges of the blocks being collected, innermost last.
+    collect_ranges: Vec<(u32, u32, bool)>,
+    /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
+    collect_decl_end: u32,
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
@@ -1438,6 +1444,10 @@ pub struct Lowerer<'s> {
     /// and the generator-expression variables its body reads, which it binds as defaults
     /// (`lambda u=u: ...`, `open_lambda` / `lambda_binds`).
     lambda_caps: Vec<(usize, BTreeSet<String>)>,
+    /// J105-CP1: per entry of `lambda_caps`, where that lambda starts, or `None` for a thunk its
+    /// helper calls at once, before the expression that holds it ends (the right side of `&&`,
+    /// `||`, `??`).
+    lambda_start: Vec<Option<u32>>,
     /// ADLC B3 (#27), R2.9: the loops being lowered in the current function, innermost last.
     loops: Vec<LoopFrame>,
     /// ADLC B3 (#27), R2.9: the nested functions being lowered, innermost last.
@@ -1603,14 +1613,46 @@ struct LoopFrame {
     captures: Vec<(String, Span)>,
 }
 
+/// ADLC B3 (#27), J105-CP1: one declaration of a name in a function: the source range of the
+/// block (or `for` / `switch`) it is scoped to, how deep that block is, whether it is a `const`.
+/// Python gives a function one binding per name; JS one per block, so a write is checked against
+/// the declaration it reaches in JS (`resolve`).
+#[derive(Clone, Copy, Debug)]
+struct DeclSite {
+    start: u32,
+    end: u32,
+    depth: usize,
+    konst: bool,
+    /// The end of the declaring statement (a closure that starts before it may run in the TDZ).
+    decl_end: u32,
+    /// Declared directly in a `switch` body, whose cases a jump may enter past the declaration.
+    in_switch: bool,
+}
+
+impl DeclSite {
+    /// The declaration a reference at `at` reaches: the innermost whose block holds it. Blocks
+    /// nest or are disjoint and a name is never declared again in a block nested inside one that
+    /// declares it (`shadowed binding`), so at most one per depth holds `at`.
+    fn resolve(sites: &[DeclSite], at: u32) -> Option<&DeclSite> {
+        sites
+            .iter()
+            .filter(|site| site.start <= at && at < site.end)
+            .max_by_key(|site| site.depth)
+    }
+}
+
 /// ADLC B3 (#27), R2.9: a nested function being lowered: the index of its own scope, how many
 /// catch bindings were in force, the names it reads and assigns that belong to an enclosing scope.
+/// J105-CP1: where it starts, and the `const` bindings of a block it binds as keyword-only
+/// defaults (`check_block_capture`).
 struct DefFrame {
     scope: usize,
     catches: usize,
     reads: BTreeSet<String>,
     assigns: BTreeSet<String>,
     catch_read: bool,
+    start: u32,
+    binds: BTreeSet<String>,
 }
 
 /// J87: which function body a lowering is emitting.
@@ -1648,7 +1690,9 @@ impl<'s> Lowerer<'s> {
             scopes: Vec::new(),
             scope_redecl: Vec::new(),
             decl_tally: HashMap::new(),
-            decl_const: HashMap::new(),
+            decl_sites: HashMap::new(),
+            collect_ranges: Vec::new(),
+            collect_decl_end: 0,
             scope_const: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
@@ -1748,6 +1792,7 @@ impl<'s> Lowerer<'s> {
             chain_subst: Vec::new(),
             genexp_scopes: Vec::new(),
             lambda_caps: Vec::new(),
+            lambda_start: Vec::new(),
             loops: Vec::new(),
             def_frames: Vec::new(),
             hot_tmp: 0,
@@ -1817,10 +1862,9 @@ impl<'s> Lowerer<'s> {
         self.scopes.push(locals);
         self.scope_owner.push(owner);
         self.scope_const.push(
-            std::mem::take(&mut self.decl_const)
+            std::mem::take(&mut self.decl_sites)
                 .into_iter()
-                .filter(|(_, c)| *c)
-                .map(|(n, _)| n)
+                .filter(|(_, sites)| sites.iter().any(|site| site.konst))
                 .collect(),
         );
         let tally = std::mem::take(&mut self.decl_tally);
@@ -1836,14 +1880,54 @@ impl<'s> Lowerer<'s> {
     /// ADLC B3 (#27): Python has function scope, JS block scope. A closure over a binding of a
     /// nested block would read a later redeclaration of the same name in the function (`{ let y; f
     /// = () => y }  let y = 2`), so such a closure is refused at compile time.
-    fn check_block_capture(&mut self, name: &str, at: usize, span: Span) {
-        let closure = self.def_frames.iter().any(|f| at < f.scope)
-            || self.lambda_caps.iter().any(|(opened, _)| at < *opened);
-        if closure && self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
+    ///
+    /// J105-CP1: a thunk called at once (`open_thunk`) is no closure: it reads the binding that
+    /// stands now, as a plain read does. A closure that reads (`read`) a block's `const`, made
+    /// after its declaration and in its block, binds it as a keyword-only default (`y=y`), its own
+    /// copy, which is what the `const` holds whenever JS calls it; a `switch` case's own `const` is
+    /// excluded (a jump may enter the case past it).
+    fn check_block_capture(&mut self, name: &str, at: usize, span: Span, read: bool) {
+        let mut starts: Vec<u32> = self
+            .def_frames
+            .iter()
+            .filter(|f| at < f.scope)
+            .map(|f| f.start)
+            .collect();
+        starts.extend(
+            self.lambda_caps
+                .iter()
+                .zip(&self.lambda_start)
+                .filter_map(|((opened, _), start)| start.filter(|_| at < *opened)),
+        );
+        if starts.is_empty() || !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
+            return;
+        }
+        let site = self
+            .scope_const
+            .get(at)
+            .and_then(|c| c.get(name))
+            .and_then(|sites| DeclSite::resolve(sites, span.start).copied());
+        let bindable = read
+            && site.is_some_and(|site| {
+                site.konst && !site.in_switch && starts.iter().all(|s| site.decl_end <= *s)
+            });
+        if !bindable {
             self.refuse(
                 span,
                 "closure over a block-scoped binding whose name is declared again in this function",
             );
+            return;
+        }
+        let py = py_name(name, false, false);
+        for frame in &mut self.def_frames {
+            if at < frame.scope {
+                frame.binds.insert(py.clone());
+            }
+        }
+        for ((opened, caps), start) in self.lambda_caps.iter_mut().zip(&self.lambda_start) {
+            if start.is_some() && at < *opened {
+                caps.insert(py.clone());
+            }
         }
     }
 
@@ -1873,8 +1957,17 @@ impl<'s> Lowerer<'s> {
         lines.into_iter().map(|l| format!("{extra}{l}")).collect()
     }
 
-    fn open_lambda(&mut self) {
+    fn open_lambda(&mut self, start: u32) {
         self.lambda_caps.push((self.scopes.len(), BTreeSet::new()));
+        self.lambda_start.push(Some(start));
+    }
+
+    /// J105-CP1: a lambda `_js_and` / `_js_or` / `_js_coalesce` calls at once, if at all, while
+    /// the expression is evaluated: a name it reads is read where it stands, as a plain read is
+    /// (`check_block_capture`).
+    fn open_thunk(&mut self) {
+        self.lambda_caps.push((self.scopes.len(), BTreeSet::new()));
+        self.lambda_start.push(None);
     }
 
     /// J93-PF: the defaults the lambda `open_lambda` opened binds: `["u=u"]`, or none.
@@ -1883,6 +1976,7 @@ impl<'s> Lowerer<'s> {
             .lambda_caps
             .pop()
             .expect("open_lambda before lambda_binds");
+        self.lambda_start.pop();
         caps.into_iter().map(|py| format!("{py}={py}")).collect()
     }
 
@@ -3640,11 +3734,17 @@ impl<'s> Lowerer<'s> {
         stack: &mut Vec<HashSet<String>>,
         all: &mut HashSet<String>,
     ) {
+        let range = match (stmts.first(), stmts.last()) {
+            (Some(first), Some(last)) => (first.span().start, last.span().end, false),
+            _ => (0, 0, false),
+        };
+        self.collect_ranges.push(range);
         stack.push(HashSet::new());
         for s in stmts {
             self.collect_stmt(s, stack, all);
         }
         stack.pop();
+        self.collect_ranges.pop();
     }
 
     fn collect_nested(
@@ -3667,6 +3767,7 @@ impl<'s> Lowerer<'s> {
     ) {
         match s {
             Statement::VariableDeclaration(v) => {
+                self.collect_decl_end = v.span.end;
                 for d in &v.declarations {
                     self.declare_pattern(
                         &d.id,
@@ -3695,8 +3796,10 @@ impl<'s> Lowerer<'s> {
             }
             Statement::ForStatement(f) => {
                 self.collect_loops += 1;
+                self.collect_ranges.push((f.span.start, f.span.end, false));
                 stack.push(HashSet::new());
                 if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
+                    self.collect_decl_end = v.span.end;
                     for d in &v.declarations {
                         self.declare_pattern(
                             &d.id,
@@ -3708,6 +3811,7 @@ impl<'s> Lowerer<'s> {
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_ranges.pop();
                 self.collect_loops -= 1;
             }
             Statement::TryStatement(t) => {
@@ -3727,6 +3831,7 @@ impl<'s> Lowerer<'s> {
             }
             // A switch body is one block scope, whatever case a declaration sits under.
             Statement::SwitchStatement(sw) => {
+                self.collect_ranges.push((sw.span.start, sw.span.end, true));
                 stack.push(HashSet::new());
                 for case in &sw.cases {
                     for s in &case.consequent {
@@ -3734,12 +3839,15 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 stack.pop();
+                self.collect_ranges.pop();
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
                 self.collect_loops += 1;
+                self.collect_ranges.push((f.span.start, f.span.end, false));
                 stack.push(HashSet::new());
                 if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                    self.collect_decl_end = v.span.end;
                     for d in &v.declarations {
                         self.declare_pattern(
                             &d.id,
@@ -3751,6 +3859,7 @@ impl<'s> Lowerer<'s> {
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
+                self.collect_ranges.pop();
                 self.collect_loops -= 1;
             }
             _ => {}
@@ -3795,7 +3904,22 @@ impl<'s> Lowerer<'s> {
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
-                *self.decl_const.entry(name.clone()).or_insert(false) |= konst;
+                let (start, end, in_switch) =
+                    self.collect_ranges
+                        .last()
+                        .copied()
+                        .unwrap_or((0, u32::MAX, false));
+                self.decl_sites
+                    .entry(name.clone())
+                    .or_default()
+                    .push(DeclSite {
+                        start,
+                        end,
+                        depth: stack.len(),
+                        konst,
+                        decl_end: self.collect_decl_end,
+                        in_switch,
+                    });
                 stack
                     .last_mut()
                     .expect("a block is open")
@@ -3846,7 +3970,7 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
-            self.check_block_capture(name, at, span);
+            self.check_block_capture(name, at, span, true);
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = py_name(name, false, false);
@@ -9039,7 +9163,7 @@ impl<'s> Lowerer<'s> {
         // (Python evaluates the test first, then only the branch taken).
         let inline = has_assign(&l.right);
         if !inline {
-            self.open_lambda();
+            self.open_thunk();
         }
         let right = self.expr(&l.right);
         let binds = if inline {
@@ -9450,7 +9574,7 @@ impl<'s> Lowerer<'s> {
         }
         // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
         let element = self.sort_elem.take().unwrap_or_default();
-        self.open_lambda();
+        self.open_lambda(a.span.start);
         self.push_scope(scope, a.span.start);
         if let Some((name, _)) = &rest {
             self.bind_decl(
@@ -12094,7 +12218,7 @@ impl<'s> Lowerer<'s> {
         self.claim(id.name.as_str(), &py, id.span);
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
-        self.open_lambda();
+        self.open_lambda(arrow.span.start);
         self.push_scope(scope, arrow.span.start);
         // J103-U3: an element of the receiver (`element_param`).
         self.bind(id.name.as_str(), element);
@@ -13996,6 +14120,8 @@ impl<'s> Lowerer<'s> {
             reads: BTreeSet::new(),
             assigns: BTreeSet::new(),
             catch_read: false,
+            start: a.span.start,
+            binds: BTreeSet::new(),
         });
         // ADLC B3 (#27), R2.9: its own loops are its own.
         let saved_loops = std::mem::take(&mut self.loops);
@@ -14052,11 +14178,18 @@ impl<'s> Lowerer<'s> {
         self.pop_scope();
         self.loops = saved_loops;
         let frame = self.def_frames.pop().expect("pushed above");
-        let binds = if in_loop {
+        let mut binds = if in_loop {
             self.loop_binds(a.span, &frame)
         } else {
             Vec::new()
         };
+        // J105-CP1: the block `const`s it binds (`check_block_capture`), once each.
+        for py in &frame.binds {
+            let bind = format!("{py}={py}");
+            if !binds.contains(&bind) {
+                binds.push(bind);
+            }
+        }
         let params = join_params(&names);
         // Use the reserved prefix so a source parameter named `_` cannot collide. ADLC B3 (#27),
         // R2.14: a rest parameter (`*name`) is the catch-all itself; the loop bindings follow it
@@ -14146,14 +14279,12 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
-        if self
-            .scope_const
-            .get(index)
-            .is_some_and(|c| c.contains(name))
+        if let Some(sites) = self.scope_const.get(index).and_then(|c| c.get(name))
+            && DeclSite::resolve(sites, span.start).is_none_or(|site| site.konst)
         {
             return self.refuse(span, format!("assignment to the const binding `{name}`"));
         }
-        self.check_block_capture(name, index, span);
+        self.check_block_capture(name, index, span, false);
         if let Some((start, nonlocals)) = self.defs.last_mut()
             && index < *start
         {
