@@ -10,13 +10,17 @@
 //!   `arith`, `**` through `_js_pow`, the shifts and bitwise operators through their int32/uint32
 //!   helpers (or the BigInt helpers for a proven BigInt operand). No bare Python operator meets an
 //!   operand that is not proven.
+//! - **A logical assignment short-circuits**: `??=`, `||=` and `&&=` read the target once, and
+//!   neither evaluate the right side nor write (no setter, no frozen-object TypeError) when the
+//!   target is kept.
 //!
 //! TS's non-null `!` on a member target (`x[k]! += 1`, `o.k! = v`) is erased (`place`). A name
 //! under `!` (`x! = v`) and every other target keep their refusals.
 
 use oxc_ast::ast::*;
+use oxc_span::GetSpan;
 
-use super::{Lowerer, Py, Ret, arith, big_bitwise, len_idx, pad, py_str, returned, strip};
+use super::{ATOM, Lowerer, Py, Ret, arith, big_bitwise, len_idx, pad, py_str, returned, strip};
 
 /// An assignment target with TS's non-null `!` (and parentheses) erased from a member target.
 pub(super) enum Place<'b, 'a> {
@@ -76,6 +80,24 @@ pub(super) fn compound_op(op: AssignmentOperator) -> Option<BinaryOperator> {
         A::BitwiseAnd => B::BitwiseAnd,
         A::Assign | A::LogicalOr | A::LogicalAnd | A::LogicalNullish => return None,
     })
+}
+
+pub(super) fn is_logical(op: AssignmentOperator) -> bool {
+    matches!(
+        op,
+        AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd
+    )
+}
+
+/// The test under which a logical assignment writes, on the target's value `v`.
+fn writes_when(op: AssignmentOperator, v: &str) -> String {
+    match op {
+        AssignmentOperator::LogicalNullish => format!("_js_is_nullish({v})"),
+        AssignmentOperator::LogicalOr => format!("not _js_truthy({v})"),
+        _ => format!("_js_truthy({v})"),
+    }
 }
 
 /// `left <op> right` from lowered operands, for every binary operator a compound assignment has:
@@ -259,5 +281,86 @@ impl Lowerer<'_> {
             held.object, held.key, value.code
         ));
         true
+    }
+
+    /// `x ??= v`, `x ||= v`, `x &&= v` as a statement: the target read once, and written (the right
+    /// side evaluated) only under the test. A local name, `this.k`, or a member with any receiver
+    /// and key; anything else is refused as the target it is.
+    pub(super) fn logical_assign_stmt(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let q = pad(indent + 1);
+        let place = place(&a.left);
+        if let Place::Name(id) = place {
+            let name = id.name.as_str();
+            let target = self.local_target(name, id.span);
+            let right = self.expr(&a.right);
+            self.check_carried(name, &right);
+            self.bind(name, right.fact());
+            out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
+            out.push(format!("{q}{} = {}", target.code, right.code));
+            return;
+        }
+        if let Place::Static(m) = place
+            && matches!(strip(&m.object), Expression::ThisExpression(_))
+        {
+            let target = self.this_member(m.property.name.as_str(), m.span);
+            let right = self.expr(&a.right);
+            out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
+            out.push(format!("{q}{} = {}", target.code, right.code));
+            return;
+        }
+        let Some((object, key, name)) = self.member_parts(&place) else {
+            self.refuse(a.left.span(), "assignment target");
+            return;
+        };
+        let held = self
+            .hold_member(object, key, name, &p, Some(out))
+            .expect("a statement holds in lines");
+        let current = format!("_js_get({}, {})", held.object_again, held.key_again);
+        let right = self.expr(&a.right);
+        out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+        out.push(format!(
+            "{q}_js_put({}, {}, {})",
+            held.object, held.key, right.code
+        ));
+    }
+
+    /// A logical assignment to a member used as a value (`(o.k ??= v)`): the target read once (a
+    /// walrus), the write (`_js_set`, `_js_put` answering its value) under the test. `None` for any
+    /// other operator, a target this does not write, or where a walrus cannot stand.
+    pub(super) fn member_assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Option<Py> {
+        let place = place(&a.left);
+        let (object, key, name) = self.member_parts(&place)?;
+        if !is_logical(a.operator) {
+            return None;
+        }
+        let held = self.hold_member(object, key, name, "", None)?;
+        // A logical form: the target's value read once (a walrus), the write under the test.
+        self.hot_tmp += 1;
+        let v = format!("_js_u{}", self.hot_tmp);
+        let read = format!("({v} := _js_get({}, {}))", held.object, held.key);
+        let right = self.expr(&a.right);
+        let write = format!(
+            "_js_set({}, {}, {})",
+            held.object_again, held.key_again, right.code
+        );
+        let code = match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+            _ => format!("({write} if _js_truthy({read}) else {v})"),
+        };
+        Some(Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            ..Py::default()
+        })
     }
 }

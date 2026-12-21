@@ -66,3 +66,34 @@ fn compound_assignment_holds_receiver_and_key() {
     has_line(&c, "    _js_put(o, \"y\", _js_ushr(_js_get(o, \"y\"), 1))");
     has_line(&c, "    n = _js_bor(n, 0)");
 }
+
+const LOGICAL: &str = include_str!("fixtures/op2/t02_logical.ts");
+const LOGICAL_NODE: &str = include_str!("fixtures/op2/t02_logical.node.txt");
+
+/// `??=`, `||=`, `&&=` answer as Node on locals, members and elements, as statements and as
+/// values: the right side only when taken, no write (no frozen-object TypeError) when kept, and a
+/// module-level `let` filled on first use.
+#[test]
+fn logical_assignment_answers_as_node() {
+    let got = b3_support::run("op2-t02", &[("src/t02.ts", LOGICAL)], "t02");
+    assert_eq!(got, LOGICAL_NODE);
+}
+
+/// A logical assignment statement is an `if` around the write; as a value, a conditional
+/// expression that reads the target once.
+#[test]
+fn logical_assignment_writes_under_the_test() {
+    let c = code(
+        "export function a(o: Record<string, unknown>, x: unknown, k: string): unknown {\n  x ??= 1;\n  o.k ||= 2;\n  o[k] &&= 3;\n  return (o.j ??= 4);\n}\n",
+    );
+    has_line(&c, "    if _js_is_nullish(x):");
+    has_line(&c, "        x = 1");
+    has_line(&c, "    if not _js_truthy(_js_get(o, \"k\")):");
+    has_line(&c, "        _js_put(o, \"k\", 2)");
+    has_line(&c, "    if _js_truthy(_js_get(o, k)):");
+    has_line(&c, "        _js_put(o, k, 3)");
+    has_line(
+        &c,
+        "    return (_js_u1 if not _js_is_nullish((_js_u1 := _js_get(o, \"j\"))) else _js_set(o, \"j\", 4))",
+    );
+}

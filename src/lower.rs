@@ -22,7 +22,7 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 mod rows;
 mod temps;
 
-use temps::{Place, combine, compound_op, place, simple_place};
+use temps::{Place, combine, compound_op, is_logical, place, simple_place};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {
@@ -5955,10 +5955,19 @@ impl<'s> Lowerer<'s> {
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
-            return self.refuse(a.span, REFUSAL);
+            // J105-OP2: a logical assignment to a member target (`(o.k ??= v)`), `!` erased.
+            return match self.member_assign_expr(a) {
+                Some(value) => value,
+                None => self.refuse(a.span, REFUSAL),
+            };
         };
         let name = id.name.as_str();
-        if !(self.walrus_ok() && self.is_scoped(name)) {
+        // J105-OP2: a module-level `let` assigned in a function (declared `global` there, as the
+        // statement form does: `local_target`); a walrus honours the declaration.
+        let module_let = !self.is_scoped(name)
+            && self.module_lets.contains(name)
+            && (!self.def_globals.is_empty() || !self.global_writes.is_empty());
+        if !(self.walrus_ok() && (self.is_scoped(name) || module_let)) {
             return self.refuse(a.span, REFUSAL);
         }
         // J103-CX: a binding annotated Promise-callable may be assigned one.
@@ -7697,16 +7706,12 @@ impl<'s> Lowerer<'s> {
                 self.mark_names(&a.right, false);
             }
         }
-        // J105-OP2: every compound operator (`combine`).
-        let op = match a.operator {
-            AssignmentOperator::LogicalNullish
-            | AssignmentOperator::LogicalOr
-            | AssignmentOperator::LogicalAnd => {
-                self.refuse(a.span, "compound assignment operator");
-                return;
-            }
-            other => compound_op(other),
-        };
+        // J105-OP2: every compound operator (`combine`); the logical forms short-circuit.
+        if is_logical(a.operator) {
+            self.logical_assign_stmt(a, indent, out);
+            return;
+        }
+        let op = compound_op(a.operator);
         // J105-OP2: TS's non-null `!` on a member target is erased (`place`).
         match place(&a.left) {
             Place::Name(id) => {

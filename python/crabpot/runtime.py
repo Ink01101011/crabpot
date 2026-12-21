@@ -825,6 +825,13 @@ _JS_REGEXP_PROPS: _Final = frozenset(
 )
 
 
+def _js_set(obj, key, value):
+    """`obj[key] = value` used as a value (J105-OP2): `_js_put`, answering the value assigned (never
+    a re-read of the property)."""
+    _js_put(obj, key, value)
+    return value
+
+
 def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
