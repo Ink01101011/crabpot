@@ -199,6 +199,60 @@ def _js_strict_eq(left, right):
     return left is right
 
 
+def _js_loose_eq(left, right):
+    """`left == right`, IsLooselyEqual: `null == undefined` and nothing else is; a number against
+    a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
+    false where it is none); an object against a primitive through ToPrimitive (hint default); two
+    objects by identity."""
+    # J105-OP1: the exact types first, each the answer of the general path below.
+    kind_l, kind_r = type(left), type(right)
+    if kind_l is str and kind_r is str:
+        return left == right
+    if (kind_l is int or kind_l is float) and (kind_r is int or kind_r is float):
+        return _js_num(left) == _js_num(right)
+    nullish_l = left is None or left is _JS_UNDEFINED
+    nullish_r = right is None or right is _JS_UNDEFINED
+    if nullish_l or nullish_r:
+        return nullish_l and nullish_r
+    prim_l, prim_r = _js_is_primitive(left), _js_is_primitive(right)
+    if not prim_l and not prim_r:
+        return left is right
+    if isinstance(left, bool):
+        return _js_loose_eq(int(left), right)
+    if isinstance(right, bool):
+        return _js_loose_eq(left, int(right))
+    if not prim_l:
+        return _js_loose_eq(_js_to_primitive(left, "default"), right)
+    if not prim_r:
+        return _js_loose_eq(left, _js_to_primitive(right, "default"))
+    big_l, big_r = isinstance(left, _JsBigInt), isinstance(right, _JsBigInt)
+    if big_l and big_r:
+        return left.value == right.value
+    if big_l or big_r:
+        big, other = (left, right) if big_l else (right, left)
+        if isinstance(other, str):
+            text = other.strip(_JS_WHITESPACE)
+            if text == "":
+                return big.value == 0
+            if not _JS_BIGINT_TEXT.match(text):
+                return False
+            if text[:2].lower() in ("0x", "0o", "0b"):
+                return big.value == int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
+            return big.value == int(text)
+        other = _js_num(other)
+        if other != other or other in (_js_math.inf, -_js_math.inf):
+            return False
+        return big.value == other
+    if isinstance(left, str) and isinstance(right, str):
+        return left == right
+    return _js_num(_js_to_number(left)) == _js_num(_js_to_number(right))
+
+
+def _js_loose_ne(left, right):
+    """`left != right`: not IsLooselyEqual."""
+    return not _js_loose_eq(left, right)
+
+
 def _js_is_number(value):
     # J103-D7: the exact types first, each the `isinstance` test's answer.
     kind = type(value)

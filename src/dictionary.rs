@@ -94,6 +94,10 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/object.toml"),
     ),
     (
+        "ecma/operator.toml",
+        include_str!("../dictionary/ecma/operator.toml"),
+    ),
+    (
         "ecma/regexp.toml",
         include_str!("../dictionary/ecma/regexp.toml"),
     ),

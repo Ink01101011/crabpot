@@ -1,0 +1,98 @@
+# J105-OP1: operator meanings (docs/compiler/dictionary.md 2.2 `op:`, 2.3 `binop`, 3). Operands are
+# `args[0]` (left) and `args[1]` (right); a unary operator's operand is `args[0]`. A `binop` row is
+# allowed only where both operands are proven one primitive type and its proof shows the languages
+# agree there; every other site goes through a runtime helper.
+
+# ---- loose equality: == and != (IsLooselyEqual) -------------------------------------------------
+
+[[meaning]]
+id      = "op.loose-eq"
+js      = "op:=="
+py      = "_js_loose_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.jsonl"
+status  = "verified"
+why     = "IsLooselyEqual: null == undefined only; number vs string or boolean by ToNumber; BigInt by exact value; an object vs a primitive through ToPrimitive; two objects by identity"
+
+[[meaning]]
+id      = "op.loose-eq.same-string"
+js      = "op:=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS == compares them as === does, which is Python == on the same code units"
+
+[[meaning]]
+id      = "op.loose-eq.same-number"
+js      = "op:=="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS == is IEEE equality (NaN unequal, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.loose-eq.same-boolean"
+js      = "op:=="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans compare by value in both languages"
+
+[[meaning]]
+id      = "op.loose-ne"
+js      = "op:!="
+py      = "_js_loose_ne"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.jsonl"
+status  = "verified"
+why     = "the negation of IsLooselyEqual: true exactly where == is false (NaN != NaN, null != 0, [] != '' is false)"
+
+[[meaning]]
+id      = "op.loose-ne.same-string"
+js      = "op:!="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS != is Python != on the same code units"
+
+[[meaning]]
+id      = "op.loose-ne.same-number"
+js      = "op:!="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS != is IEEE inequality (NaN != NaN), as Python != of two doubles"
+
+[[meaning]]
+id      = "op.loose-ne.same-boolean"
+js      = "op:!="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans compare by value in both languages"

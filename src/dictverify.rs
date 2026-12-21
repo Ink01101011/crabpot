@@ -1726,7 +1726,18 @@ pub fn verify_row_with(
                     );
                     continue;
                 }
-                if !c.guard_off && !here {
+                // J105-OP1: a generated case of an unguarded row that a more specific row of the
+                // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
+                // compares its answer with Node's; it is not this row's to select.
+                let shadowed = !c.hand
+                    && !row.guarded
+                    && !chosen.is_empty()
+                    && chosen.iter().all(|id| {
+                        crate::dictionary::core()
+                            .rows_of(&row.js_text)
+                            .any(|r| r.id == *id && r.id != row.id && r.guarded)
+                    });
+                if !c.guard_off && !here && !shadowed {
                     fail(
                         &mut outcome,
                         &c.id,
