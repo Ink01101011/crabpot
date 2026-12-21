@@ -196,7 +196,7 @@ p74: a class-field arrow reads the instance, `2`).
 | `(0, o.m)(x)` | `this` undefined (p18: `false`) | `_js_call_value(<o.m read>, "(0 , o.m)", x)` |
 | `o?.m(x)`, `o.m?.(x)`, `o?.[k]?.(x)` | `this` is `o`; short-circuit to `undefined` (p18) | the optional form of `_js_call_method` |
 | `fn.call(t, x)` | `this` is `t`, unboxed in strict code (p24: `object:null,number:5,undefined:undefined,string:s,boolean:true`) | `_js_fn_call(fn, t, x)` |
-| `fn.apply(t, a)` | CreateListFromArrayLike: holes are `undefined`, `null`/`undefined`/missing are no arguments, an array-like `{length: 2, 0: 'x'}` reads its indices (p25) | `_js_fn_apply(fn, t, a)`; a primitive `a` is V8's `TypeError: CreateListFromArrayLike called on non-object` |
+| `fn.apply(t, a)` | CreateListFromArrayLike: holes are `undefined`, `null`/`undefined`/missing are no arguments, an array-like `{length: 2, 0: 'x'}` reads its indices (p25) | `_js_fn_apply(fn, t, a)`; a primitive `a` is V8's `TypeError: CreateListFromArrayLike called on non-object` (p84) |
 | `fn.bind(t, ...p)(x)` | first `this` wins over a later `bind` and `.call` (p26: `first:1:2`, p75: `b`) | `_JsBound(fn, t, p)` |
 | `arr.map(fn, t)` and every callback method with a `thisArg` | `this` is `t` (p16: `true,true,[2,3],true`); without it `undefined`; an arrow ignores it | the runtime's callback slot passes `_js_this=t` iff `fn` is in `_JS_THIS_FNS` |
 | a class getter/setter `o.x` | `this` is `o` (p30) | today's (Python properties): unchanged |
@@ -216,7 +216,8 @@ function`.
 member call `this.m()` is `_js_call_method(_js_this, "m", "this.m")`: the general paths. `_js_get`
 already raises V8's `Cannot read properties of undefined (reading 'x')` for a nullish receiver
 (runtime.py 687); FM3 makes `_js_put` raise V8's `Cannot set properties of undefined (setting 'x')`
-/ `... of null ...` (Node v26.13.0's text, run by FM1) where it does not yet. So a plain call of a
+/ `... of null ...` (p85: `TypeError: Cannot set properties of undefined (setting 'x')|TypeError: Cannot set properties
+of null (setting 'x')`) where it does not yet. So a plain call of a
 function that reads `this` answers exactly as Node does, with no check of its own.
 
 ### 3.4 Builtin callbacks
@@ -355,7 +356,9 @@ sidecar, `src/fnsrc.rs` and `_js_function_source`). FM keeps it: a function expr
 function and an object-literal method that FM2 compiles get sidecar entries like declarations do;
 a function without an entry (a bound function, a mypyc nested function, a stale sidecar) keeps
 DR20's uncatchable refusal. A bound function's `String()` is `function () { [native code] }` in
-Node: refused (no entry), not guessed. This replaces the brief's "refuse": the exact answer exists
+Node, a builtin's `function parseInt() { [native code] }` (p83): FM3/FM4 may write these fixed
+texts for a `_JsBound` and a builtin value with a face; anything else without an entry is refused,
+not guessed. This replaces the brief's "refuse": the exact answer exists
 already.
 
 ### 5.5 `arguments`
@@ -581,4 +584,131 @@ form outside this table keeps today's refusal `a call whose callee V8 words diff
 
 Section 3.2: `[1, , 3]` passes `undefined` for the hole, `{ length: 2, 0: 'x' }` passes `'x',
 undefined`, `null` and a missing argument pass nothing (p25). A string or number as the second
-argument is V8's `TypeError: CreateListFromArrayLike called on non-object`.
+argument is V8's `TypeError: CreateListFromArrayLike called on non-object` (p84).
+
+---
+
+## 10. Performance plan
+
+### 10.1 What each call form costs
+
+MEASURED (`J105-FM1-scripts/tools/bench_calls.py`, `bench-calls.txt`): ns per call, best of 7 runs
+of 1,000,000 calls, the empty loop's time subtracted, the runtime's own `_js_get` /
+`_js_call_member` / `_js_loosen` imported from `722b5ed`; two interleaved rounds per Python (round
+2 below; round 1 within 10% except where noted). The machine carried a foreign load (load average
+5-8 during the run), so differences under about 5 ns are noise.
+
+| Form | 3.10.20 | 3.12.13 | 3.15.2 |
+|---|---|---|---|
+| plain `def` call `f(x)` (today) | 19.4 | 7.7 | 8.4 |
+| this-taking `def`, plain call `m(x)` (default `_js_this`) | 21.9 | 12.8 | 13.8 |
+| this-taking `def`, `m(x, _js_this=o)` | 22.5 | 12.7 | 13.8 |
+| positional-`this` body called directly `m(U, x)` (rejected design) | 24.3 | 10.8 | 8.7 |
+| `_JsFunction` wrapper, plain call `F(x)` (rejected design) | 79.9 | 74.7 | 82.4 |
+| today's `_js_call_member(o, 'm', t)(x)` | 335.3 | 233.2 | 253.1 |
+| `_js_call_method` (sketch), plain `def` value | 88.1 | 58.3 | 73.3 |
+| `_js_call_method` (sketch), this-taking `def` | 111.7 | 80.1 | 102.1 |
+| `_JsBound` call `b(x)` | 106.8 | 90.7 | 100.5 |
+| `functools.partial` call (for comparison) | 18.3 | 18.8 | 22.3 |
+| `.call`: `_js_fn_call(F, o, x)` | 93.1 | 65.2 | 74.2 |
+| `.call` on a plain `def` | 132.9 (round 1: 70.8) | 43.5 | 51.2 |
+| callback via `_js_loosen` (3 arguments to a 1-parameter `def`) | 283.6 | 232.3 | 217.7 |
+| callback via today's per-site `lambda` | 47.9 | 32.7 | 43.5 |
+
+Readings:
+- The keyword `_js_this` costs 2-6 ns per call over a plain `def` and nothing for code that does
+  not read `this`; the wrapper design costs 55-70 ns per plain call. Hence section 2.1.
+- `_js_call_method`, the one new general path, is cheaper than today's `_js_call_member` (which
+  builds the bound callable and calls it), so a member call of an unknown callee gets faster, not
+  slower.
+- `_js_loosen` costs about 220-280 ns per call (it re-reads `__code__` per call in
+  `_js_call_loose`). A function value of unknown arity passed to a builtin pays it per element.
+  FM2 must compute the cut once per slot in `_js_loosen` (a closure over the computed size; ESTIMATE
+  under 60 ns per call) and keep the per-site `lambda` wherever the function is proven.
+- `_JsBound` costs about 90-107 ns per call; kleur's 26 `bind`s are each called once per chained
+  style, so this is not a hot path in any candidate.
+
+### 10.2 The budget FM4 holds
+
+- A function that reads neither `this` nor `arguments` and is only called directly: the same
+  Python text as today (G6: bantamkit's 71 outputs change only by a class the driver rules on, as
+  MSX2 did), and the same speed.
+- B3 closure (`scripts/adlc-b3-closure.py`) and DR-R16 (`scripts/dr-r16/run.sh`): interleaved best
+  of 7 at FM2's start SHA and at FM4's final SHA, on 3.10.20, 3.12.13 and 3.15.2: within noise. A
+  difference above noise is a finding for FMR with the numbers, as MSR's 3.10 live-binding cost
+  was.
+- FM4 re-runs `bench_calls.py` against the real helpers (not the sketches above) and reports the
+  table again; a real helper more than 20% slower than its sketch row is a finding.
+
+---
+
+## 11. Runtime placement and size
+
+MEASURED at `722b5ed` (`gate.py`'s `sizes()`, `sizes-722b5ed.json`): core `runtime.py` 337,084 B,
+shipped core 216,102, largest submodule 131,126 (`_regex.py`), total 490,751. Limits: core
+455,000, shipped 309,000, each submodule 150,000, total 650,000.
+
+ESTIMATE of FM's helpers (bytes of Python source, from the sketches in `bench_calls.py` and the
+size of today's comparable helpers, e.g. `_js_call_member` + `_js_call_value` are about 1.6 KB):
+
+| Helper | Where | ESTIMATE |
+|---|---|---|
+| `_JS_THIS_FNS`, `_js_this_fn`, `_JS_FN_FACE`, `_js_fn_face`, `name`/`length` in `_js_get`'s function branch | core (read on every reflective read) | 1.5 KB |
+| `_js_call_method` (and its optional form), `_js_put`'s nullish text | core (every unknown member call) | 2 KB |
+| `_js_loosen` cut computed once | core (replaces today's) | 0.3 KB |
+| `_JsBound`, `_js_fn_call`, `_js_fn_apply`, `_js_fn_bind` | new lazy submodule `_function.py` | 3.5 KB |
+| `_JsMethodValue`, `_js_method_of`, the method-value cache and its nullish-`this` texts | `_function.py` | 4 KB |
+| `_js_object_tag`, `_js_instanceof_builtin`, `_js_constructor_of` for builtins, `_js_new` | `_function.py` | 3.5 KB |
+| builtin value objects and their faces (value rows' helpers) | `_function.py`, rows in `dictionary/ecma/*.toml` | 3 KB |
+| `arguments` (`*_js_args` reads, `callee` text) | core | 0.7 KB |
+| **total** | core ~4.5 KB, `_function.py` ~14 KB | **~18.5 KB (range 13-28)** |
+
+So after FM the core is about 341.6 KB of 455,000 and the total about 509 KB of 650,000 on top of
+`722b5ed`; P5's whole-job estimate for FM was 20 KB and stands. `_function.py` follows HP3's
+recipe (its file, one `_JS_SUBMODULES` line with prefixes the core never uses otherwise, e.g.
+`("_js_fx_", "_JsFx", "_JS_FX_")`, so the helpers above are spelled with those prefixes; one
+`RUNTIME_SUBMODULES` line in `src/lib.rs`; the core's `TYPE_CHECKING` import; the G6 `new_files`
+entry; `tests/runtime_split.rs`). Each FM unit reports its measured byte delta per file; a row that
+would cross a limit stops on that row.
+
+---
+
+## 12. Unit split
+
+P5's default is confirmed, with these amendments (the driver amends the briefs):
+
+| Unit | Takes (sections) | Lines at 722b5ed |
+|---|---|---|
+| FM2 | functions as values without `this`: function expressions (5.1, 8.3), non-arrow callbacks (3.4) and `_js_loosen`'s cut (10.1), nested and in-loop functions (8.1, 8.2), methods read as values and the field-vs-method rule (6), computed callees, IIFEs and V8's callee text (9.1, 9.3), the face table (2.2), **plus**: the defaulted-parameter defect (5.2, p03), strict `arguments` (5.5), `new.target` in functions (5.6), the C06b compile-time sentences for prototype assignments and expandos (1.2, so events does not turn into run-time stops), and the `NAMED` rows for `global arguments` and `expression: new.target` | 227 |
+| FM3 | `this` (3), `.call`/`.apply`/`.bind` and `_JsBound` (3.2, 5.1), object-literal methods, detached methods (3.6), module-level `this` (4.3), `_js_put`'s nullish text (3.3), `Object.prototype.toString.call` (7.3), the `thisArg` arity lines (`.forEach(fn, t)`, counted under `argument count` today), the C06b sentence for constructor bodies, sloppy mode staying refused (4.2) | 97 |
+| FM4 | builtins and builtin statics as values (7.1), the builtin-valued local's facts (`O.keys`, 7.1), `x.constructor` and `new (x.constructor)` (7.2), `instanceof` builtins (7.3), symbol-keyed calls (9.2), the measurements (10.2), G1 projection | 85 |
+| after 0.2.0 | prototype model (C06b), expandos, sloppy mode, wrapper objects, `instanceof Promise` (C11) | 63 + 48 + 3 |
+| not FM | `argument count` rows (VR3, DX), `Function` (VR2 eval-class), `Reflect`/`globalThis`/`Proxy` (C12b) | 6 + 7 + 6 |
+
+Moved from P5's default, and why:
+- `arguments` and `new.target` to FM2 (P5 left them unassigned): the ruling makes them exact where
+  reproducible, and both are function-body features FM2 is already lowering.
+- The prototype-assignment and expando refusals to FM2: FM2's function expressions are what
+  unmask them (events' 8 lines), so FM2 must not leave them to fail at run time.
+- `Object.prototype.toString.call` stays FM3 (as P5 had it), and FM3 owns `_js_object_tag`; FM4's
+  `instanceof` uses the same class table, so FM4 reads FM3's helper.
+
+---
+
+## 13. Owner questions (each with a recommended default)
+
+1. **Sloppy-mode CommonJS.** Keep MS's whole-module refusal in 0.2.0 (no corpus line needs it,
+   MEASURED), with the per-form plan of 4.2 for later. *Default: yes.*
+2. **`arguments`.** Compile the five reproducible strict forms of 5.5 in FM2 and refuse the rest.
+   *Default: yes* (small, exact; only events uses it today).
+3. **Expandos.** After 0.2.0 (the ruling), with a compile-time C06b refusal where the target is
+   proven a function. *Default: as ruled.*
+4. **A detached compiled-class method whose first step is not a `this` read** (3.6 case 3): a loud
+   stop rather than V8's exact error, so that method bodies keep `self.x`. *Default: yes.*
+5. **The face table changes bantamkit's G6 bytes** if a bantamkit function escapes as a value
+   (FM2 measures). *Default:* a narrow G6 class under the MSX2 ruling, proposed by FM2 and added
+   only on the driver's note.
+6. **Builtin method values with a receiver of another class** (`Array.prototype.slice.call(arrayLike)`,
+   6.2): a loud stop in 0.2.0 except the `Object.prototype` methods and `arguments`. *Default: yes.*
+7. **Function `toString`**: keep DR20's exact sidecar texts and add entries for the functions FM
+   compiles (5.4), instead of the brief's "refuse". *Default: yes.*
