@@ -130,3 +130,26 @@ fn a_host_operator_row_is_selected_where_its_guard_holds() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+const TRUTHY: &str = include_str!("fixtures/op1/t03_truthy.ts");
+const TRUTHY_NODE: &str = include_str!("fixtures/op1/t03_truthy.node.txt");
+
+/// ToBoolean in `if`, `?:`, `!` and `while`, of proven and unproven values, answers as Node.
+#[test]
+fn truthiness_answers_as_node() {
+    let got = b3_support::run("op1-t03", &[("src/t03.ts", TRUTHY)], "t03");
+    assert_eq!(got, TRUTHY_NODE);
+}
+
+/// The `op:truthy` row is written by the lowering's own code: today's text for a proven boolean,
+/// string and number, `_js_truthy` for the rest.
+#[test]
+fn truthiness_keeps_its_text() {
+    let c = code(
+        "export function a(b: boolean, s: string, n: number, x: unknown): boolean[] {\n  return [!b, !s, !n, !x];\n}\n",
+    );
+    has_line(
+        &c,
+        "    return [not b, not s != \"\", not (n != 0 and n == n), not _js_truthy(x)]",
+    );
+}

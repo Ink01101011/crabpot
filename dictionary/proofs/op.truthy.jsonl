@@ -1,0 +1,14 @@
+{"id": "zero", "args": [0]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "empty", "args": [""]}
+{"id": "space", "args": [" "]}
+{"id": "zero-text", "args": ["0"]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "empty-array", "args": [[]]}
+{"id": "empty-object", "args": [{}]}
+{"id": "zero-bigint", "args": [{"$": "bigint", "v": "0"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "2"}]}
+{"id": "unproven-nan", "program": "const xs: unknown[] = []; xs.push(NaN, -0, '', 'x'); result = xs.map((v) => (v ? 1 : 0));"}
+{"id": "not", "program": "const xs: unknown[] = []; xs.push(0, [], null); result = xs.map((v) => !v);"}
