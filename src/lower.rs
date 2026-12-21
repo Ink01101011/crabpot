@@ -10153,10 +10153,14 @@ impl<'s> Lowerer<'s> {
                 let value = js_num(self.expr(&u.argument));
                 // J91-1: the negation of a non-zero int literal below 2**53 is a safe int.
                 let is_int = value.is_int;
+                // J105-FX1 row 3: and of a literal Python spells as a float (`0.5`, `1e+21`) a
+                // float (`-0.5`), as J89-3 proves the literal itself: `n * -0.5` is native as
+                // `n * 0.5` is.
                 Py {
                     is_num: true,
                     is_double: true,
                     is_int,
+                    is_f64: value.is_f64,
                     pure: value.pure,
                     ..Py::new(format!("-{}", value.at(UNARY)), UNARY)
                 }

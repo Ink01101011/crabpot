@@ -191,3 +191,33 @@ fn a_class_line_is_not_a_read_of_its_own_name() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Row 3 (GEX's note): a negative float literal is a proven float, as its positive is. `unary`
+/// dropped `is_f64` for `-0.5`, so `n * -0.5` with `n` a proven number took the general
+/// `_js_mul(n, -0.5)` where `n * 0.5` took J89-3's native product. Its answers are Node's either
+/// way (the -0 cases too); what changes is the text. At 5dba4ba the typed bodies were
+/// `_js_mul(n, -0.5)`, `_js_num(n - -0.25)` and `_js_div(n, -0.5)`.
+#[test]
+fn a_negative_float_literal_is_a_proven_float() {
+    let src = fixture!("r3_neg_literal.ts");
+    agrees(
+        "r3_neg_literal",
+        src,
+        "probe",
+        fixture!("r3_neg_literal.node.txt"),
+    );
+    let modules =
+        crabpot::compile_modules(&[("src/r3_neg_literal.ts", src)], &b3_support::options())
+            .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let code = &modules[0].code;
+    for line in [
+        "    return n * -0.5",
+        "    return n - -0.25",
+        "    return n / -0.5",
+    ] {
+        assert!(
+            code.lines().any(|l| l == line),
+            "no line {line:?} in:\n{code}"
+        );
+    }
+}
