@@ -3086,11 +3086,17 @@ def _js_double_to_radix(value, radix):
     return text
 
 
-def _js_m_toString(receiver, radix=_JS_UNDEFINED):
+def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
-    or BigInt in a radix 2..36, a string as itself."""
+    or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
+    `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
+    argument past `radix` is ignored, as JS ignores it."""
     if isinstance(receiver, _JS_OBJECT_CLASS):
-        return _js_object_to_string(receiver)
+        method = _js_own_callable(receiver, "toString")
+        if method is None:
+            return _js_object_to_string(receiver)
+        args = [] if radix is _JS_UNDEFINED and not rest else [radix, *rest]
+        return _js_call_loose(method, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
@@ -3420,17 +3426,46 @@ async def _js_kept_value(value):
     return value
 
 
+_JS_DISPATCH_ARITY: dict = {}
+
+
+def _js_builtin_arity(builtin):
+    """J105-FX1 (GEX i5): how many arguments after the receiver the helper `builtin` takes; a
+    helper with a rest parameter, or one whose parameters Python does not show, takes them all."""
+    code = getattr(builtin, "__code__", None)
+    if code is not None:
+        return 1 << 30 if code.co_flags & 4 else max(code.co_argcount - 1, 0)
+    try:
+        import inspect
+
+        params = list(inspect.signature(builtin).parameters.values())
+    except (TypeError, ValueError):
+        return 1 << 30
+    if any(p.kind is p.VAR_POSITIONAL for p in params):
+        return 1 << 30
+    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return max(sum(1 for p in params if p.kind in positional) - 1, 0)
+
+
 def _js_dispatch(receiver, name, builtin, *args):
     """`receiver.name(...args)` where a compiled class and a builtin both declare `name`: an
     instance of such a class runs its own method, anything else the builtin, as JS's lookup
-    would."""
-    if type(receiver) is list:
-        # J86-5: a list is never a `_JsObject`, so it always takes the builtin.
-        return builtin(receiver, *args)
-    if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
-        type(receiver), "_js_own_methods"
+    would. J105-FX1 (GEX i5): the builtin gets only the arguments its method declares; JS ignores
+    the rest (`["x", "y"].join(1, 2)` is `x1y`), where the helper would raise."""
+    # J86-5: a list is never a `_JsObject`, so it always takes the builtin.
+    if type(receiver) is not list and (
+        isinstance(receiver, _JS_OBJECT_CLASS)
+        and name in _js_class_names(type(receiver), "_js_own_methods")
     ):
-        return getattr(receiver, name)(*args)
+        # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
+        # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+        return _js_call_loose(getattr(receiver, name), args)
+    if args:
+        size = _JS_DISPATCH_ARITY.get(builtin)
+        if size is None:
+            size = _JS_DISPATCH_ARITY[builtin] = _js_builtin_arity(builtin)
+        if len(args) > size:
+            args = args[:size]
     return builtin(receiver, *args)
 
 

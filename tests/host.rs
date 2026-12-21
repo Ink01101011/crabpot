@@ -939,14 +939,15 @@ fn a_guarded_row_wrong_where_its_guard_holds_fails_verify() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Every case must have selected the row under test (a literal `-1.5` is not a proven float, so the
-/// core row answered it), and a `"guard": false` case must not have (J105-GER B1, m2).
+/// Every case must have selected the row under test (a whole literal `2` is not a proven float, so
+/// the core row answered it), and a `"guard": false` case must not have (J105-GER B1, m2). (The case
+/// was `-1.5` until J105-FX1 row 3 made a negative float literal a proven float.)
 #[test]
 fn a_case_that_does_not_select_the_row_fails_verify() {
     let dir = wrong_copy("select");
     let proof = dir.join("proofs/v.number.float.jsonl");
     let mut text = std::fs::read_to_string(&proof).unwrap();
-    text.push_str("{\"id\": \"neg-literal\", \"args\": [-1.5]}\n");
+    text.push_str("{\"id\": \"neg-literal\", \"args\": [2]}\n");
     text.push_str("{\"id\": \"lie\", \"args\": [2.5], \"guard\": false}\n");
     std::fs::write(&proof, text).unwrap();
     let outcomes = verify_recorded(&dir);

@@ -368,7 +368,7 @@ returns), so nothing reads it.
 |---|---|---|
 | `str` | `type(v) is str` | a string literal or template; `+` of two strings; `typeof`; a method whose result is always a string (`join`, `slice` of a string, ...); a `string` parameter in a typed body; a narrowing |
 | `num` | a plain `int` within +-2^53, or a `float` (what `_js_num` leaves unchanged) | a number literal; `+ - * / %` of two numbers (rounded by `_js_num`); `.length` of a proven string or list; `indexOf`; `Math.*`; a `number` parameter in a typed body |
-| `f64` (J89-3) | `type(v) is float` (so also `num`) | a literal Python spells as a float (`0.75`, `1e+21`, `-0.0`); a Float64Array element read in a proven loop copy; `+ - * /` of two proven numbers one of which is a float |
+| `f64` (J89-3) | `type(v) is float` (so also `num`) | a literal Python spells as a float (`0.75`, `1e+21`, `-0.0`) and its negation (`-0.5`, J105-FX1); a Float64Array element read in a proven loop copy; `+ - * /` of two proven numbers one of which is a float |
 | `bool` | `type(v) is bool` | a comparison, `!`, a method or builtin that always returns a boolean; a `boolean` parameter in a typed body |
 | `list` | a Python `list` | an array literal; `split`, `map`, `filter`, `sort`, `reverse`, `entries`; an array or tuple parameter in a typed body |
 | `map` (J91-1) | `type(v) is _JsMap` | `new Map(...)` of the builtin; `new Map(Object.entries(x))` |
@@ -489,6 +489,7 @@ it red).
 | `o.k`, `o["k"]` (J103-U3) | `o`: `dict`, `k` not one of `_JS_OBJECT_PROTO_NAMES` | `(o["k"] if "k" in o else _JS_UNDEFINED)` (a name), `<o>.get("k", _JS_UNDEFINED)` | `_js_get` |
 | `BigInt(Math.trunc(x))` (J103-U3) | `x` a name, `f64` and `finite` | `_JsBigInt(int(x))`, `big` | `_js_bigint(_js_trunc(x))` |
 | `a / b` (J89-3) | both `num`, one `f64` | `a / b if b else _js_div(a, b)` (a name or literal `b`), else `_js_fdiv(a, b)`: Python's `/` but a zero divisor's JS answer | `_js_div` |
+| `return v`, an arrow's body `v` (J105-FX1) | `v` `f64` (not a literal), in a body a Python caller may run (not a typed twin, nor the one typed body of a function only proven compiled calls reach) | `_js_double_out(v)`: the int-when-exact spelling every general helper answers (`86400000 * y` is `31557600000`, not `31557600000.0`), a `num` that is no longer `f64`; a guarded entry hands back its typed body's `f64` answer the same way. Inside the function, and in a typed twin, the float stands, so the arithmetic and its loops are unchanged | the float as it is |
 | a `str` binding indexed or `.length`-ed | a parameter or declared local never assigned again | its UTF-16 view `_jsu_<name> = _js_code_units(<name>)` beside the binding; `len(_jsu_s)`, `_jsu_s[i] if type(i) is int and 0 <= i < len(_jsu_s) else _js_str_at(s, i)`, `_js_units_at` / `_js_units_index_of` / `_js_units_slice` | the `_js_str_*` helpers |
 
 Known limits: a binding's facts are met over the whole function, so one unproven assignment
@@ -878,6 +879,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
   (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
   its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
+  J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
+  (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
+  (fixtures `fx1/r6_*`).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name
@@ -2174,6 +2178,7 @@ on any C14 line.
 | `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
 | `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
+| `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
 
 ## Supported behaviour that was once a limit (history)
 

@@ -3377,8 +3377,11 @@ impl<'s> Lowerer<'s> {
             // Its own item, up to the line that binds it, that line read from its value on.
             let mut head: Vec<String> = items[*at][..*line].to_vec();
             let bind = &items[*at][*line];
+            // J105-FX1 row 7: a class line (`class ｌｅｎ(_JsObject):`) reads its bases, not its
+            // own name; read whole, the name counted as a read before the declaration.
             head.push(
                 bind.strip_prefix(&format!("{py} = "))
+                    .or_else(|| bind.strip_prefix(&format!("class {py}")))
                     .unwrap_or(bind)
                     .to_string(),
             );
@@ -3834,6 +3837,14 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FX1 row 5: `f64_out` where the value leaves a body a Python caller may run: every body
+    /// but a typed one (a typed twin, or the one typed body of a function only proven compiled
+    /// calls reach), whose callers read its proven float as such, so the fast arithmetic around a
+    /// call of it (`s += half(i)` in a loop) stays native.
+    fn f64_out(&self, value: Py) -> Py {
+        if self.typed { value } else { f64_out(value) }
+    }
+
     fn is_wrapped(&self, name: &str) -> bool {
         self.sigs
             .get(name)
@@ -4047,7 +4058,25 @@ impl<'s> Lowerer<'s> {
                 .filter_map(|(fact, name)| fact.as_ref().map(|f| types::guard_test(f, name)))
                 .collect();
             out.push(format!("    if {}:", tests.join(" and ")));
-            out.push(format!("        return {typed}({})", bare.join(", ")));
+            // J105-FX1 row 5: the typed body answers its proven float as it is; the guarded
+            // entry, which a Python caller runs, hands it back int-when-exact (`f64_out`).
+            let twin_f64 = match &ret {
+                Key::Ret { name, .. } => self
+                    .lookup(&Key::Ret {
+                        name: name.clone(),
+                        typed: true,
+                    })
+                    .is_some_and(|f| f.f64),
+                _ => false,
+            };
+            if twin_f64 {
+                out.push(format!(
+                    "        return _js_double_out({typed}({}))",
+                    bare.join(", ")
+                ));
+            } else {
+                out.push(format!("        return {typed}({})", bare.join(", ")));
+            }
         }
         self.rest_param_line(params, 1, out);
         self.param_defaults(params, &names, 1, out);
@@ -4079,6 +4108,7 @@ impl<'s> Lowerer<'s> {
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
                 let value = self.expr(expr);
+                let value = self.f64_out(value);
                 out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
@@ -5386,6 +5416,7 @@ impl<'s> Lowerer<'s> {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
                     let value = self.expr(arg);
+                    let value = self.f64_out(value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
                     out.push(format!("{p}return {}", value.code));
@@ -10122,10 +10153,14 @@ impl<'s> Lowerer<'s> {
                 let value = js_num(self.expr(&u.argument));
                 // J91-1: the negation of a non-zero int literal below 2**53 is a safe int.
                 let is_int = value.is_int;
+                // J105-FX1 row 3: and of a literal Python spells as a float (`0.5`, `1e+21`) a
+                // float (`-0.5`), as J89-3 proves the literal itself: `n * -0.5` is native as
+                // `n * 0.5` is.
                 Py {
                     is_num: true,
                     is_double: true,
                     is_int,
+                    is_f64: value.is_f64,
                     pure: value.pure,
                     ..Py::new(format!("-{}", value.at(UNARY)), UNARY)
                 }
@@ -12564,10 +12599,12 @@ impl<'s> Lowerer<'s> {
                     _ => None,
                 };
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-                if class_method && method != "toString" {
+                if class_method {
                     // J86: a compiled class also declares this name, so the receiver decides, as
                     // JS's prototype lookup does: the instance's method, else the builtin.
-                    // (`_js_m_toString` dispatches to an instance itself.)
+                    // J105-FX1 (GEX i2): `toString` too. `_js_m_toString` called an instance's own
+                    // `toString` with no argument (`x.toString(16)` was `Kundefined`), and its
+                    // answer is the method's, not always a string, so the site claims no `str`.
                     let mut all = vec![receiver.code, py_str(method), format!("_js_m_{method}")];
                     all.extend(args);
                     let dispatched = Py::atom(format!("_js_dispatch({})", all.join(", ")));
@@ -15493,6 +15530,7 @@ impl<'s> Lowerer<'s> {
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
                 let value = self.expr(expr);
+                let value = self.f64_out(value);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
@@ -18471,6 +18509,29 @@ fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
         pure: left.pure && right.pure,
         ..Py::new(code, prec)
     })
+}
+
+/// J105-FX1 row 5: a value `f64_arith` proves a float, back in the number model's int-when-exact
+/// spelling where it leaves a function (`return`, an arrow's expression body). Inside a function
+/// the native float stands, so the fast arithmetic and its loops are unchanged; a caller (a Python
+/// host above all: `86400000 * y` was `31557600000.0` where Node answers `31557600000`) reads the
+/// value every general helper would have answered (`_js_double_out`: an integral finite value
+/// within 2^53 an `int`, -0 a float). A literal is spelled as it stands: one Python spells as a
+/// float is not integral (`0.75`), -0, or past 2^53 (`1e+21`), and `_js_double_out` keeps each.
+/// The answer is a proven number, no longer a proven float.
+fn f64_out(value: Py) -> Py {
+    if !value.is_f64 || value.top || value.code.parse::<f64>().is_ok() {
+        return value;
+    }
+    Py {
+        is_num: true,
+        is_double: true,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        ..Py::atom(format!("_js_double_out({})", value.code))
+    }
 }
 
 fn is_lead(unit: u16) -> bool {

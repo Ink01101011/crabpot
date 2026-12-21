@@ -38,6 +38,7 @@ __all__ = [
     "_JsRegExpProgram",
     "_JS_REGEXP_PROGRAMS",
     "_JS_REGEXP_PROGRAM_ENTRIES",
+    "_JS_REGEXP_PROGRAMS_LOCK",
     "_js_regexp_program",
     "_js_regexp_memo",
     "_JsRegExpRefusal",
@@ -195,6 +196,12 @@ _JS_REGEXP_PROGRAMS: dict = {}
 _JS_REGEXP_PROGRAM_ENTRIES: _Final = 512
 
 
+# J105-FX1 (the cache note of J105-RXX): one thread at a time evicts and inserts. Two threads that
+# both found the cache full picked the same oldest key, and the second `del` raised KeyError (or the
+# bound was passed). A read (`get`) takes no lock: it is one dict operation.
+_JS_REGEXP_PROGRAMS_LOCK: _Final = __import__("_thread").allocate_lock()
+
+
 def _js_regexp_program(source, flags, force_engine=False):
     """DR1: the shared program of `(source, flags)` (`flags` as `_js_regexp_flags` answers them):
     parsed once (a `SyntaxError` for an invalid pattern, a refusal for what DR4 defers), then planned
@@ -214,9 +221,15 @@ def _js_regexp_program(source, flags, force_engine=False):
     engine = _js_re_compile(ast, flags, wide) if fast is None else None
     program = _JsRegExpProgram(source, flags, ast, fast, engine)
     if not force_engine:
-        if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
-            del _JS_REGEXP_PROGRAMS[next(iter(_JS_REGEXP_PROGRAMS))]
-        _JS_REGEXP_PROGRAMS[key] = program
+        with _JS_REGEXP_PROGRAMS_LOCK:
+            # A racing thread may have built and cached the same key first: that program is the
+            # shared one, and the key is not inserted twice.
+            cached = _JS_REGEXP_PROGRAMS.get(key)
+            if cached is not None:
+                return cached
+            if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
+                del _JS_REGEXP_PROGRAMS[next(iter(_JS_REGEXP_PROGRAMS))]
+            _JS_REGEXP_PROGRAMS[key] = program
     return program
 
 

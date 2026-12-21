@@ -83,6 +83,11 @@ import_order = true
 files = 18
 
 [[class]]
+name = "class-tostring"
+reason = "J105-FX1 row 1 (GEX i2): in a module where a compiled class declares `toString`, `x.toString(...)` dispatches as every other name a class declares does (`_js_dispatch(x, \"toString\", _js_m_toString, ...)`: an instance's own method gets the call's arguments, where `_js_m_toString` called it with none). Its answer is the method's, so the site claims no `str`, and factfile's one concatenation of `safe_dump_mapping`'s answer is `_js_add` (pyyaml 5 lines, factfile 1)."
+files = 2
+
+[[class]]
 name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
@@ -330,3 +335,15 @@ class = "regex-engine"
 kind = "pair"
 removed = 'return _js_cat(_js_re_replace(body, _JS_RE_7, "") + "\n\n" if body != "" else "", heading) + "\n\n" + _js_list_join(lines, "\n")'
 added = 'return _js_add(_js_add(_js_add(_js_add(_js_dispatch(body, "replace", _js_m_replace, _js_regexp_fresh(_JS_REP_7), ""), "\n\n") if body != "" else "", heading), "\n\n"), _js_list_join(lines, "\n"))'
+
+[[rule]]
+class = "class-tostring"
+kind = "rewrite"
+pattern = '_js_dispatch\((\w+), "toString", _js_m_toString'
+repl = '_js_m_toString(\1'
+
+[[rule]]
+class = "class-tostring"
+kind = "pair"
+removed = 'return _js_add(_js_add("---\n" + front + "---\n\n", py_strip(_js_get(fact, "body"))), "\n")'
+added = 'return _js_add(_js_add(_js_add(_js_add("---\n", front), "---\n\n"), py_strip(_js_get(fact, "body"))), "\n")'
