@@ -3377,8 +3377,11 @@ impl<'s> Lowerer<'s> {
             // Its own item, up to the line that binds it, that line read from its value on.
             let mut head: Vec<String> = items[*at][..*line].to_vec();
             let bind = &items[*at][*line];
+            // J105-FX1 row 7: a class line (`class ｌｅｎ(_JsObject):`) reads its bases, not its
+            // own name; read whole, the name counted as a read before the declaration.
             head.push(
                 bind.strip_prefix(&format!("{py} = "))
+                    .or_else(|| bind.strip_prefix(&format!("class {py}")))
                     .unwrap_or(bind)
                     .to_string(),
             );
