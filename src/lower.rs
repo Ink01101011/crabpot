@@ -8181,7 +8181,7 @@ impl<'s> Lowerer<'s> {
     fn condition(&mut self, e: &Expression<'_>) -> String {
         self.allow_async_read(e);
         let value = self.peek(e);
-        truthy(value).code
+        self.truthy(value, e).code
     }
 
     // ---------------------------------------------------------------- expressions
@@ -9074,7 +9074,7 @@ impl<'s> Lowerer<'s> {
                 }
                 self.allow_async_read(&c.test);
                 let test = self.expr(&c.test);
-                let test = truthy(test);
+                let test = self.truthy(test, &c.test);
                 // J90-P: each branch under what the test being true (false) proves.
                 let depth = self.narrow.len();
                 self.narrow_on(&c.test, true);
@@ -9717,19 +9717,54 @@ impl<'s> Lowerer<'s> {
             }
             Op::Equality | Op::Inequality => {
                 let negate = b.operator == Op::Inequality;
-                let other = if is_nullish_literal(&b.right) {
-                    &b.left
+                let op = if negate { "!=" } else { "==" };
+                // J105-OP1: `x == null` (`undefined`) keeps its own code, the `op:==` row's meaning
+                // written by the lowering (`_js_is_nullish`); the operand is only peeked (J87).
+                let nullish = if is_nullish_literal(&b.right) {
+                    Some((&b.left, &b.right, true))
                 } else if is_nullish_literal(&b.left) {
-                    &b.right
+                    Some((&b.right, &b.left, false))
                 } else {
-                    return self.refuse(b.span, "loose equality other than == null");
+                    None
                 };
-                let value = self.peek(other);
-                let test = format!("_js_is_nullish({})", value.code);
-                if negate {
-                    Py::boolean(format!("not {test}"), NOT)
-                } else {
-                    Py::boolean(test, ATOM)
+                if let Some((other, literal, left_first)) = nullish {
+                    let value = self.peek(other);
+                    let lit = Py::atom("None");
+                    let operands = if left_first {
+                        [(&value, Some(other)), (&lit, Some(literal))]
+                    } else {
+                        [(&lit, Some(literal)), (&value, Some(other))]
+                    };
+                    match self.pick_op(op, &operands, b.span) {
+                        rows::OpPick::None | rows::OpPick::Base(_) => {}
+                        rows::OpPick::Row(row) => {
+                            let lit = self.expr(literal);
+                            let both = if left_first {
+                                vec![value, lit]
+                            } else {
+                                vec![lit, value]
+                            };
+                            return self.write_op(row, both, b.span);
+                        }
+                    }
+                    let test = format!("_js_is_nullish({})", value.code);
+                    return if negate {
+                        Py::boolean(format!("not {test}"), NOT)
+                    } else {
+                        Py::boolean(test, ATOM)
+                    };
+                }
+                // J105-OP1: any other `==` / `!=` is the dictionary's `op:==` / `op:!=` row: two
+                // proven operands of one primitive type compare natively (`emit = "binop"`), the
+                // rest through IsLooselyEqual (`_js_loose_eq`, `_js_loose_ne`).
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
+                match self.pick_op(op, &operands, b.span) {
+                    rows::OpPick::None => self.refuse(b.span, "loose equality other than == null"),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        self.write_op(row, vec![left, right], b.span)
+                    }
                 }
             }
             Op::LessThan | Op::LessEqualThan | Op::GreaterThan | Op::GreaterEqualThan => {
@@ -10109,11 +10144,23 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-OP1: ToBoolean of a tested value (`op:truthy`). The operator's unguarded row is the
+    /// lowering's own code (`truthy`: a proven boolean, string or number named once natively, else
+    /// `_js_truthy`), so today's text stays; a more specific row (a host override) is written by
+    /// the dictionary, and a `refuse` row refuses the test.
+    fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
+        match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
+            rows::OpPick::None | rows::OpPick::Base(_) => truthy(value),
+            rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
+        }
+    }
+
     fn unary(&mut self, u: &UnaryExpression<'_>) -> Py {
         match u.operator {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
-                let value = truthy(self.peek(&u.argument));
+                let value = self.peek(&u.argument);
+                let value = self.truthy(value, &u.argument);
                 Py::boolean(format!("not {}", value.at(NOT)), NOT)
             }
             UnaryOperator::UnaryNegation => {
@@ -10205,9 +10252,25 @@ impl<'s> Lowerer<'s> {
                 }
                 _ => self.refuse(u.span, "delete of anything but a member"),
             },
-            other => {
-                let construct = format!("operator {}", other.as_str());
-                self.refuse(u.span, construct)
+            // J105-OP1: `+x` (ToNumber, `op:unary+`) and `void x` (`x` evaluated, then
+            // `undefined`, `op:void`) are the dictionary's operator rows; with none holding, the
+            // site is refused as before (`operator +`, `operator void`).
+            UnaryOperator::UnaryPlus | UnaryOperator::Void => {
+                let op = if u.operator == UnaryOperator::Void {
+                    "void"
+                } else {
+                    "unary+"
+                };
+                let value = self.expr(&u.argument);
+                match self.pick_op(op, &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => {
+                        let construct = format!("operator {}", u.operator.as_str());
+                        self.refuse(u.span, construct)
+                    }
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        self.write_op(row, vec![value], u.span)
+                    }
+                }
             }
         }
     }
@@ -18944,6 +19007,8 @@ fn has_assign(e: &Expression<'_>) -> bool {
     }
 }
 
+/// ToBoolean as the lowering writes it: the `op:truthy` row's meaning, with a proven boolean, string
+/// or number named once tested natively (both languages agree there) and `_js_truthy` otherwise.
 fn truthy(value: Py) -> Py {
     if value.is_bool {
         value
