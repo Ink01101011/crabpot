@@ -1,0 +1,23 @@
+{"id": "null-zero", "args": [null, 0], "note": "null == 0 is false"}
+{"id": "null-undefined", "args": [null, {"$": "undefined"}]}
+{"id": "empty-zero", "args": ["", 0]}
+{"id": "zero-false", "args": ["0", false]}
+{"id": "ws-zero", "args": [" \t\n", 0]}
+{"id": "nan-nan", "program": "const xs: unknown[] = []; xs.push(NaN); const n = xs[0]; result = n == n;"}
+{"id": "array-empty", "program": "const a: unknown = []; result = a == '';"}
+{"id": "array-zero-false", "program": "const a: unknown = [0]; result = a == false;"}
+{"id": "array-text", "program": "const a: unknown = [1, 2]; result = a == '1,2';"}
+{"id": "object-text", "program": "const o: unknown = {}; result = o == '[object Object]';"}
+{"id": "object-null", "program": "const o: unknown = {}; result = o == null;"}
+{"id": "two-objects", "program": "const o: unknown = {}; const p: unknown = {}; result = [o == p, o == o];"}
+{"id": "bigint-one", "args": [{"$": "bigint", "v": "1"}, 1]}
+{"id": "bigint-text", "args": [{"$": "bigint", "v": "1"}, "1"]}
+{"id": "bigint-bad-text", "args": [{"$": "bigint", "v": "1"}, "1.5"]}
+{"id": "bigint-hex", "args": [{"$": "bigint", "v": "16"}, " 0x10 "]}
+{"id": "bigint-inf", "args": [{"$": "bigint", "v": "1"}, {"$": "Infinity"}]}
+{"id": "bigint-true", "args": [{"$": "bigint", "v": "1"}, true]}
+{"id": "exp-text", "args": ["1e3", 1000]}
+{"id": "hex-text", "args": ["0x10", 16]}
+{"id": "undefined-false", "args": [{"$": "undefined"}, false]}
+{"id": "neg-zero", "args": [{"$": "-0"}, "0"]}
+{"id": "true-one-text", "args": [true, "1"]}

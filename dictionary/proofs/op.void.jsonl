@@ -1,0 +1,6 @@
+{"id": "zero", "args": [0]}
+{"id": "text", "args": ["abc"]}
+{"id": "null", "args": [null]}
+{"id": "object", "args": [{"a": 1}]}
+{"id": "effect", "program": "const xs: number[] = []; const v = void xs.push(1); result = [v === undefined, xs.length];"}
+{"id": "typeof", "program": "result = typeof void 0;"}

@@ -1,0 +1,37 @@
+{"node": "26.13.0", "flags": []}
+{"id": "empty", "canon": "0"}
+{"id": "padded", "canon": "12"}
+{"id": "underscore", "canon": "NaN"}
+{"id": "binary", "canon": "3"}
+{"id": "neg-zero-text", "canon": "-0"}
+{"id": "hex", "canon": "16"}
+{"id": "exp", "canon": "1000"}
+{"id": "fraction", "canon": "0.5"}
+{"id": "infinity-text", "canon": "-Infinity"}
+{"id": "junk", "canon": "NaN"}
+{"id": "empty-array", "canon": "0"}
+{"id": "one-array", "canon": "5"}
+{"id": "two-array", "canon": "NaN"}
+{"id": "object", "canon": "NaN"}
+{"id": "null", "canon": "0"}
+{"id": "undefined", "canon": "NaN"}
+{"id": "true", "canon": "1"}
+{"id": "bigint", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "float", "canon": "2.5"}
+{"id": "neg-zero", "canon": "-0"}
+{"id": "gen.arg0.0", "canon": "1"}
+{"id": "gen.arg0.1", "canon": "0"}
+{"id": "gen.arg0.2", "canon": "NaN"}
+{"id": "gen.arg0.3", "canon": "0"}
+{"id": "gen.arg0.4", "canon": "1"}
+{"id": "gen.arg0.5", "canon": "0"}
+{"id": "gen.arg0.6", "canon": "NaN"}
+{"id": "gen.arg0.7", "canon": "0"}
+{"id": "gen.arg0.8", "canon": "NaN"}
+{"id": "gen.arg0.9", "canon": "NaN"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "NaN"}
+{"id": "gen.arg0.13", "canon": "NaN"}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "0"}

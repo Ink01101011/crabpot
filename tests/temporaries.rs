@@ -1,0 +1,191 @@
+//! J105-OP2: assignments that need temporaries (`src/lower/temps.rs`). Each fixture under
+//! `tests/fixtures/op2/` returns a JSON text from `probe()`; the `.node.txt` beside it is Node
+//! v26.13.0's answer (the fixture run as written). The compiled-text tests pin the lowering, and
+//! the refusal tests what stays refused.
+mod b3_support;
+
+fn code(src: &str) -> String {
+    let modules = crabpot::compile_modules(&[("src/app.ts", src)], &b3_support::options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    modules[0].code.clone()
+}
+
+fn has_line(code: &str, line: &str) {
+    assert!(code.lines().any(|l| l == line), "{line}\n{code}");
+}
+
+/// TS's non-null `!` on a member target is erased, for every assignment kind; a name under `!`
+/// stays refused.
+#[test]
+fn non_null_member_targets() {
+    let c = code(
+        "export function a(o: Record<string, number>, xs: number[], i: number, phase: string | undefined): void {\n  o[\"k\"]! += 1;\n  o.j! = 2;\n  xs[i]!++;\n  o[phase!]! -= 1;\n}\n",
+    );
+    has_line(&c, "    _js_put(o, \"k\", _js_add(_js_get(o, \"k\"), 1))");
+    has_line(&c, "    _js_put(o, \"j\", 2)");
+    has_line(&c, "    _js_update_at(xs, i, 1, False)");
+    has_line(
+        &c,
+        "    _js_put(o, phase, _js_num(_js_num(_js_get(o, phase)) - 1))",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(x: number | undefined): number {\n  x! = 3;\n  return x;\n}\n",
+        )],
+        "assignment target: x!",
+    );
+}
+
+const COMPOUND: &str = include_str!("fixtures/op2/t01_compound.ts");
+const COMPOUND_NODE: &str = include_str!("fixtures/op2/t01_compound.node.txt");
+
+/// Every compound operator answers as Node: `%` takes the dividend's sign, `/` by zero, `**` with
+/// NaN, -0 and overflow, int32/uint32 wrapping of the shifts and bitwise operators, BigInts and
+/// their RangeErrors; a member's receiver and key evaluated once, before the right side.
+#[test]
+fn compound_assignment_answers_as_node() {
+    let got = b3_support::run("op2-t01", &[("src/t01.ts", COMPOUND)], "t01");
+    assert_eq!(got, COMPOUND_NODE);
+}
+
+/// `o.k op= v` / `o[k] op= v` with any receiver and key: a temporary for each that is not a name
+/// or a literal, then one `_js_put` of the operator's helper.
+#[test]
+fn compound_assignment_holds_receiver_and_key() {
+    let c = code(
+        "export function a(o: Record<string, number>, f: () => Record<string, number>, k: () => string, n: number): void {\n  o[k()] %= n;\n  f().x **= 2;\n  o.y >>>= 1;\n  n |= 0;\n}\n",
+    );
+    has_line(&c, "    _js_t3 = k()");
+    has_line(&c, "    _js_put(o, _js_t3, _js_mod(_js_get(o, _js_t3), n))");
+    has_line(&c, "    _js_t4 = f()");
+    has_line(
+        &c,
+        "    _js_put(_js_t4, \"x\", _js_pow(_js_get(_js_t4, \"x\"), 2))",
+    );
+    has_line(&c, "    _js_put(o, \"y\", _js_ushr(_js_get(o, \"y\"), 1))");
+    has_line(&c, "    n = _js_bor(n, 0)");
+}
+
+const LOGICAL: &str = include_str!("fixtures/op2/t02_logical.ts");
+const LOGICAL_NODE: &str = include_str!("fixtures/op2/t02_logical.node.txt");
+
+/// `??=`, `||=`, `&&=` answer as Node on locals, members and elements, as statements and as
+/// values: the right side only when taken, no write (no frozen-object TypeError) when kept, and a
+/// module-level `let` filled on first use.
+#[test]
+fn logical_assignment_answers_as_node() {
+    let got = b3_support::run("op2-t02", &[("src/t02.ts", LOGICAL)], "t02");
+    assert_eq!(got, LOGICAL_NODE);
+}
+
+/// A logical assignment statement is an `if` around the write; as a value, a conditional
+/// expression that reads the target once.
+#[test]
+fn logical_assignment_writes_under_the_test() {
+    let c = code(
+        "export function a(o: Record<string, unknown>, x: unknown, k: string): unknown {\n  x ??= 1;\n  o.k ||= 2;\n  o[k] &&= 3;\n  return (o.j ??= 4);\n}\n",
+    );
+    has_line(&c, "    if _js_is_nullish(x):");
+    has_line(&c, "        x = 1");
+    has_line(&c, "    if not _js_truthy(_js_get(o, \"k\")):");
+    has_line(&c, "        _js_put(o, \"k\", 2)");
+    has_line(&c, "    if _js_truthy(_js_get(o, k)):");
+    has_line(&c, "        _js_put(o, k, 3)");
+    has_line(
+        &c,
+        "    return (_js_u1 if not _js_is_nullish((_js_u1 := _js_get(o, \"j\"))) else _js_set(o, \"j\", 4))",
+    );
+}
+
+const ASSIGN_EXPR: &str = include_str!("fixtures/op2/t03_assign_expr.ts");
+const ASSIGN_EXPR_NODE: &str = include_str!("fixtures/op2/t03_assign_expr.node.txt");
+
+/// Assignment as a value answers as Node: `while ((m = re.exec(s)))`, `out[k] = []` as a
+/// receiver, chains through members (targets evaluated left to right, written right to left), a
+/// compound member assignment's value, and `x[k]! op= v` targets.
+#[test]
+fn assignment_as_a_value_answers_as_node() {
+    let got = b3_support::run("op2-t03", &[("src/t03.ts", ASSIGN_EXPR)], "t03");
+    assert_eq!(got, ASSIGN_EXPR_NODE);
+}
+
+/// A member chain is the outer write of the inner one's value (`_js_set`); TS's `!` on a member
+/// target is erased.
+#[test]
+fn member_chains_and_non_null_targets() {
+    let c = code(
+        "export function a(t: Record<string, boolean>, xs: number[], i: number, o: Record<string, number>): void {\n  t.open = t.glob = true;\n  xs[i] = xs[i + 1] = 9;\n  o[\"k\"]! += 1;\n  o.j! = 2;\n}\n",
+    );
+    has_line(&c, "    _js_put(t, \"open\", _js_set(t, \"glob\", True))");
+    has_line(&c, "    _js_put(xs, i, _js_set(xs, _js_add(i, 1), 9))");
+    has_line(&c, "    _js_put(o, \"k\", _js_add(_js_get(o, \"k\"), 1))");
+    has_line(&c, "    _js_put(o, \"j\", 2)");
+}
+
+const UPDATE: &str = include_str!("fixtures/op2/t04_update.ts");
+const UPDATE_NODE: &str = include_str!("fixtures/op2/t04_update.node.txt");
+
+/// `++` / `--` as a value answers as Node: `a[i++] = i`, `i = i++ + ++i`, loop tests, ToNumeric
+/// of the old value, members and elements with any receiver, a module-level `let`.
+#[test]
+fn update_as_a_value_answers_as_node() {
+    let got = b3_support::run("op2-t04", &[("src/t04.ts", UPDATE)], "t04");
+    assert_eq!(got, UPDATE_NODE);
+}
+
+const GETTER: &str = include_str!("fixtures/op2/t05_getter.ts");
+const GETTER_NODE: &str = include_str!("fixtures/op2/t05_getter.node.txt");
+
+/// A write to a getter-only class property throws TypeError through every assignment form; a kept
+/// logical assignment writes nothing.
+#[test]
+fn getter_only_property_writes_answer_as_node() {
+    let got = b3_support::run("op2-t05", &[("src/t05.ts", GETTER)], "t05");
+    assert_eq!(got, GETTER_NODE);
+}
+
+/// What stays refused: a walrus where it would bind another scope (a callback), a name under
+/// `!`, and a setter (where it is defined).
+#[test]
+fn temporaries_refuse_where_they_cannot_stand() {
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] ??= 0));\n}\n",
+        )],
+        "assignment inside an expression: o[k] ??= 0",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] += 1));\n}\n",
+        )],
+        "assignment inside an expression: o[k] += 1",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(x: number | undefined): number {\n  x! = 3;\n  return x;\n}\n",
+        )],
+        "assignment target: x!",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "class B {\n  v = 0;\n  set k(x: number) {\n    this.v = x;\n  }\n}\nexport function f(b: B): void {\n  b.k += 1;\n}\n",
+        )],
+        "setter",
+    );
+}
+
+const LIFTED: &str = include_str!("fixtures/op2/t06_lifted.ts");
+const LIFTED_NODE: &str = include_str!("fixtures/op2/t06_lifted.node.txt");
+
+/// Forms earlier units pinned as refusals (`b3_comma`, `b3_prop_update`, `radix_constructs`,
+/// `j103_u6`, `b3_assign_expr`) answer as Node now.
+#[test]
+fn formerly_refused_forms_answer_as_node() {
+    let got = b3_support::run("op2-t06", &[("src/t06.ts", LIFTED)], "t06");
+    assert_eq!(got, LIFTED_NODE);
+}

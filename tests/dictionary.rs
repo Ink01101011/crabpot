@@ -70,6 +70,7 @@ fn appendix_a_counts() {
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 2),
         ("ecma/buffer.toml", 2),
+        ("ecma/operator.toml", OP_ROWS),
     ]
     .into_iter()
     .collect();
@@ -78,7 +79,11 @@ fn appendix_a_counts() {
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 57);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 30);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 5);
+    assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
+
+/// J105-OP1: the operator rows of `ecma/operator.toml`.
+const OP_ROWS: usize = 11;
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
@@ -95,7 +100,13 @@ fn every_row_has_the_keys_the_spec_requires() {
                 )
             }
             Js::Global(g) => assert_eq!((group, name), ("global", g.as_str()), "{id}"),
-            Js::Op(_) => panic!("{id}: no op: row before job OP"),
+            // J105-OP1: operator rows are `op.<name>[.<guard>]`, guarded or not, without arity.
+            Js::Op(_) => {
+                assert_eq!(group, "op", "{id}");
+                assert_eq!(row.status, Status::Verified, "{id}");
+                assert!(row.arity.is_none() && row.returns.is_some(), "{id}");
+                continue;
+            }
         }
         assert!(!row.guarded, "{id}: the migrated rows are unguarded");
         assert_eq!(row.status, Status::Verified, "{id}");
@@ -137,6 +148,10 @@ fn runtime_defines(name: &str) -> bool {
 fn every_py_is_defined_by_the_runtime() {
     for row in &dictionary::core().meanings {
         if let Some(py) = &row.py {
+            // J105-OP1: a `binop` row's `py` is a Python operator (spec 2.3), not a runtime name.
+            if row.emit == dictionary::Emit::Binop {
+                continue;
+            }
             assert!(runtime_defines(py), "{}: {py}", row.id);
         }
     }
@@ -291,5 +306,5 @@ fn every_verified_row_is_proven() {
             row.id
         );
     }
-    assert_eq!(seen, 92);
+    assert_eq!(seen, 92 + OP_ROWS);
 }

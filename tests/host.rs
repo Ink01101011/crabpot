@@ -490,16 +490,26 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             "{text}"
         );
     }
-    // J105-DXX (DXR M2) and J105-GE1: an `op:` row would load and be ignored by the lowering (job
-    // OP consults operator rows), so it is refused at load, loudly; a refuse row and a guarded row
-    // are selected at their sites now (`Dictionary::select`) and load.
+    // J105-OP1: the lowering consults operator rows (`op:==`, ...), so an `op:` host row loads past
+    // rules 1 to 4 (J105-DXX had refused it at load); its stamp is what the load rule checks. An
+    // operator the lowering does not consult is a schema error.
     assert_eq!(
         crabpot::Host::parse(
-            "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\", \"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n",
+            "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"boolean\", \"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\noverride = true\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
-        e("row h.eq: an op: row of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)")
+        e("row h.eq has no passing proof for this crabpot (run crabpot dict verify --config --config)")
+    );
+    assert_eq!(
+        crabpot::Host::parse(
+            "[[meaning]]\nid = \"h.mod\"\njs = \"op:%\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
+            &base
+        )
+        .unwrap_err(),
+        e(
+            "row h.mod: js \"op:%\": the lowering consults only the operators == != unary+ void truthy"
+        )
     );
     let host = crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap();
     assert_eq!(host.dictionary.unwrap().rows.len(), 1);

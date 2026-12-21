@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::{Lowerer, Py, py_str, ret_of, returned, strip};
+use super::{ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, ret_of, returned, strip};
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
     V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
@@ -469,6 +469,121 @@ impl Lowerer<'_> {
             .collect();
         out.sort_by_key(|(span, _)| (span.start, span.end));
         out
+    }
+}
+
+/// J105-OP1: what an operator site's row is (`Lowerer::pick_op`).
+pub(super) enum OpPick {
+    /// No row of the operator holds here: the lowering refuses, or keeps its own code, as before.
+    None,
+    /// The operator's unguarded verified row holds and nothing more specific does: where the
+    /// lowering has its own code for the operator (truthiness, `== null`), that code writes it.
+    Base(&'static Meaning),
+    /// Another row holds (a guarded row, a `refuse` row, a host override): `write_op` writes it.
+    Row(&'static Meaning),
+}
+
+impl Lowerer<'_> {
+    /// J105-OP1: choose the row of `op:<op>` for an operator site whose operands are already lowered
+    /// (left to right, as JS evaluates them). Each operand's proven fact and, when it is written as
+    /// one, its literal make the `Site` (spec 3: `args` are `[left, right]`, or `[operand]`). The
+    /// chosen row is recorded for `dict verify`'s selection check.
+    pub(super) fn pick_op(
+        &mut self,
+        op: &str,
+        operands: &[(&Py, Option<&Expression<'_>>)],
+        span: Span,
+    ) -> OpPick {
+        let d = dictionary::active();
+        let js = format!("op:{op}");
+        let mut site = Site {
+            position: Position::Call,
+            receiver: V_ALL,
+            args: Vec::new(),
+            spread: false,
+        };
+        for (py, e) in operands {
+            let lit = e.and_then(literal);
+            let mut values = values_of(&py.fact());
+            if let Some((kind, _)) = &lit {
+                values &= kind.values();
+            }
+            site.args.push(ArgSite {
+                values,
+                literal: lit,
+            });
+        }
+        let Some(row) = d.select(&js, &site) else {
+            return OpPick::None;
+        };
+        self.rows.selected.push((span, row.id.clone()));
+        if row.status == Status::Verified && !row.guarded {
+            if let Some(warn) = &row.warn {
+                self.rows.warnings.push((span, warn.clone()));
+            }
+            return OpPick::Base(row);
+        }
+        OpPick::Row(row)
+    }
+
+    /// J105-OP1: write an operator site with `row` (spec 2.3): `emit = "binop"` is `left <py>
+    /// right`, `"call"` is `py(operands...)`, `"value"` is the loanword after the operand is
+    /// evaluated (`(operand, py)[1]`, or the loanword alone when the operand has no effect). A
+    /// `refuse` row refuses the site with its text.
+    pub(super) fn write_op(&mut self, row: &'static Meaning, operands: Vec<Py>, span: Span) -> Py {
+        if row.status == Status::Refuse {
+            return self.refuse(span, row.why.clone());
+        }
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((span, warn.clone()));
+        }
+        let optimistic = operands.iter().any(|o| o.top);
+        let py = row.helper();
+        let (code, prec) = match row.emit {
+            Emit::Binop => {
+                let prec = match py {
+                    "+" | "-" => ADD,
+                    "*" => MUL,
+                    _ => CMP,
+                };
+                // Two proven numbers compare (or add) as doubles: an int past 2**53 is read as the
+                // double JS holds (`js_num`), as `===` of two numbers does.
+                let numbers = operands.iter().all(|o| o.is_num);
+                let mut parts = operands
+                    .into_iter()
+                    .map(|o| if numbers { js_num(o) } else { o });
+                let (l, r) = (parts.next(), parts.next());
+                match (l, r) {
+                    // Python chains comparisons (`a == b == c`), so a comparison's left operand
+                    // is parenthesized as its right one is.
+                    (Some(l), Some(r)) => {
+                        let left = if prec == CMP { prec + 1 } else { prec };
+                        (format!("{} {py} {}", l.at(left), r.at(prec + 1)), prec)
+                    }
+                    _ => unreachable!("the loader allows binop only with two proven operands"),
+                }
+            }
+            Emit::Call => {
+                let all: Vec<String> = operands.into_iter().map(|o| o.code).collect();
+                (format!("{py}({})", all.join(", ")), ATOM)
+            }
+            Emit::Value => match operands.into_iter().next() {
+                Some(o) if !o.pure => (format!("({}, {py})[1]", o.code), ATOM),
+                _ => (py.to_string(), ATOM),
+            },
+        };
+        let result = match row.returns {
+            Some(Returns::Boolean) => Py::boolean(code, prec),
+            other => Py {
+                prec,
+                ..returned(ret_of(other), code)
+            },
+        };
+        if optimistic {
+            result.with_fact(None)
+        } else {
+            result
+        }
     }
 }
 

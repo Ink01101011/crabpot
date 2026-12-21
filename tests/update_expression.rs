@@ -165,30 +165,16 @@ export function probe(value: unknown): string {
 
 #[test]
 fn unsupported_update_shapes_stay_refused() {
-    // A property, a value read twice in one statement, a lambda / callback, a binding not proven
-    // a number, and a loop header: each still fails closed.
-    refused(
-        "export function f(g: () => {n: number}): number { return g().n++; }",
-        "update expression (++/--)",
-    );
-    refused(
-        "export function f(o: { a: number[] }): number[] { o.a[0]++; return o.a; }",
-        "update of anything but a local name or an element of a local",
-    );
-    refused(
-        "export function f(xs: number[], ys: number[]): number[] { let i = 0; xs[i] = ys[i++]; return xs; }",
-        "update expression (++/--)",
-    );
+    // J105-OP2: a property or call receiver (`g().n++`, `o.a[0]++`), a value read again in its
+    // statement (`xs[i] = ys[i++]`) and a loop test (`while (xs[i++] > 0)`) are accepted
+    // (`tests/fixtures/op2/t04_update.ts`, `t06_lifted.ts`). A lambda (the right side of `&&`) and a
+    // callback, where `:=` would bind another scope, still fail closed.
     refused(
         "export function f(x: boolean): number { let i = 0; const y = x && i++; return i; }",
         "update expression (++/--)",
     );
     refused(
         "export function f(xs: number[]): number[] { let i = 0; return xs.map((x) => x + i++); }",
-        "update expression (++/--)",
-    );
-    refused(
-        "export function f(xs: number[]): number { let i = 0; while (xs[i++] > 0) {} return i; }",
         "update expression (++/--)",
     );
 }

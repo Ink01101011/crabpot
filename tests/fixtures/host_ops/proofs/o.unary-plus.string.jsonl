@@ -1,0 +1,7 @@
+{"id": "empty", "args": [""]}
+{"id": "padded", "args": [" 12 "]}
+{"id": "underscore", "args": ["1_000"]}
+{"id": "binary", "args": ["0b11"]}
+{"id": "neg-zero", "args": ["-0"]}
+{"id": "digits", "args": ["123456789012345"]}
+{"id": "number", "args": [5], "guard": false, "note": "a number: the core row answers"}

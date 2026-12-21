@@ -199,6 +199,71 @@ def _js_strict_eq(left, right):
     return left is right
 
 
+def _js_loose_eq(left, right):
+    """`left == right`, IsLooselyEqual: `null == undefined` and nothing else is; a number against
+    a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
+    false where it is none); an object against a primitive through ToPrimitive (hint default); two
+    objects by identity."""
+    # J105-OP1: the exact types first, each the answer of the general path below.
+    kind_l, kind_r = type(left), type(right)
+    if kind_l is str and kind_r is str:
+        return left == right
+    if (kind_l is int or kind_l is float) and (kind_r is int or kind_r is float):
+        return _js_num(left) == _js_num(right)
+    nullish_l = left is None or left is _JS_UNDEFINED
+    nullish_r = right is None or right is _JS_UNDEFINED
+    if nullish_l or nullish_r:
+        return nullish_l and nullish_r
+    prim_l, prim_r = _js_is_primitive(left), _js_is_primitive(right)
+    if not prim_l and not prim_r:
+        return left is right
+    if isinstance(left, bool):
+        return _js_loose_eq(int(left), right)
+    if isinstance(right, bool):
+        return _js_loose_eq(left, int(right))
+    if not prim_l:
+        return _js_loose_eq(_js_to_primitive(left, "default"), right)
+    if not prim_r:
+        return _js_loose_eq(left, _js_to_primitive(right, "default"))
+    big_l, big_r = isinstance(left, _JsBigInt), isinstance(right, _JsBigInt)
+    if big_l and big_r:
+        return left.value == right.value
+    if big_l or big_r:
+        big, other = (left, right) if big_l else (right, left)
+        if isinstance(other, str):
+            text = other.strip(_JS_WHITESPACE)
+            if text == "":
+                return big.value == 0
+            if not _JS_BIGINT_TEXT.match(text):
+                return False
+            if text[:2].lower() in ("0x", "0o", "0b"):
+                return big.value == int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
+            return big.value == int(text)
+        other = _js_num(other)
+        if other != other or other in (_js_math.inf, -_js_math.inf):
+            return False
+        return big.value == other
+    if isinstance(left, str) and isinstance(right, str):
+        return left == right
+    return _js_num(_js_to_number(left)) == _js_num(_js_to_number(right))
+
+
+def _js_loose_ne(left, right):
+    """`left != right`: not IsLooselyEqual."""
+    return not _js_loose_eq(left, right)
+
+
+def _js_pos(value):
+    """Unary `+`: ToNumber after ToPrimitive (hint number); a BigInt is JS's TypeError. An integral
+    double within 2^53 is answered as an int (crabpot's spelling), -0 stays a float."""
+    kind = type(value)
+    if kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
+        return value
+    if kind is not float:
+        value = _js_to_number(_js_to_primitive(value))
+    return _js_double_out(value) if isinstance(value, float) else value
+
+
 def _js_is_number(value):
     # J103-D7: the exact types first, each the `isinstance` test's answer.
     kind = type(value)
@@ -758,6 +823,13 @@ _JS_REGEXP_PROPS: _Final = frozenset(
         "lastIndex",
     }
 )
+
+
+def _js_set(obj, key, value):
+    """`obj[key] = value` used as a value (J105-OP2): `_js_put`, answering the value assigned (never
+    a re-read of the property)."""
+    _js_put(obj, key, value)
+    return value
 
 
 def _js_put(obj, key, value):
@@ -2739,6 +2811,42 @@ def _js_mod(left, right):
         return _js_double_out(a)
     return _js_double_out(_js_math.fmod(a, b))
 
+
+def _js_pow(base, exponent):
+    """`base ** exponent` (J105-OP2, `**=`): Number::exponentiate on doubles (a NaN exponent, `±1 **
+    ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
+    and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
+    wider than V8's limit are its RangeErrors)."""
+    base, exponent = _js_to_numeric(base), _js_to_numeric(exponent)
+    if isinstance(base, _JsBigInt) or isinstance(exponent, _JsBigInt):
+        a, b = _js_bigint_operands(base, exponent)
+        if b < 0:
+            raise _JsRangeError("Exponent must be positive")
+        if abs(a) > 1 and b > 0 and (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS:
+            raise _JsRangeError("Maximum BigInt size exceeded")
+        power = a**b
+        if power.bit_length() > _JS_BIG_MAX_BITS:
+            raise _JsRangeError("Maximum BigInt size exceeded")
+        return _JsBigInt(power)
+    x, y = _js_float_pair(base, exponent)
+    if y != y:
+        return _js_math.nan
+    if y == 0:
+        return 1
+    if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
+        return _js_math.nan
+    odd = y.is_integer() and abs(y) < 2**53 and int(y) % 2 == 1
+    if x == 0:
+        negative = odd and _js_math.copysign(1.0, x) < 0
+        if y > 0:
+            return -0.0 if negative else 0
+        return -_js_math.inf if negative else _js_math.inf
+    try:
+        return _js_double_out(_js_math.pow(x, y))
+    except OverflowError:
+        return -_js_math.inf if x < 0 and odd else _js_math.inf
+    except ValueError:
+        return _js_math.nan
 
 def _js_neg(value):
     """Unary `-`: `-0` is a float (an int has no negative zero); a BigInt negates exactly."""

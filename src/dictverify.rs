@@ -526,8 +526,26 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
         }
         Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
         Js::Global(g) => Ok(format!("{g}({list})")),
-        Js::Op(_) => Err("an `op:` row is not verified by this command yet (job OP)".to_string()),
+        Js::Op(op) => op_expr(op, args),
     }
+}
+
+/// J105-OP1: the expression of an `op:` row on its operands (spec 2.2: `args[0]` left, `args[1]`
+/// right; a unary operator's operand is `args[0]`). `truthy` is ToBoolean read through `?:`.
+fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
+    let n = crate::dictionary::operands_of(op).ok_or(format!("op:{op} is not an operator"))?;
+    if args.len() != n {
+        return Err(format!(
+            "an op:{op} case has {n} operand(s) in `args`, not {}",
+            args.len()
+        ));
+    }
+    Ok(match op {
+        "==" | "!=" => format!("({}) {op} ({})", args[0], args[1]),
+        "unary+" => format!("+({})", args[0]),
+        "void" => format!("void ({})", args[0]),
+        _ => format!("(({}) ? true : false)", args[0]),
+    })
 }
 
 /// J105-GE1: a case's body: a `statement` row's call stands as a statement (its answer is
@@ -796,7 +814,7 @@ fn proven_form(text: &str) -> String {
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
 /// values, the others stay at the first value of their type. No randomness; at most 64.
 fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
-    if matches!(row.js, Js::Op(_)) || row.status != Status::Verified {
+    if row.status != Status::Verified {
         return Ok(Vec::new());
     }
     let (min, max) = row.min_max();
@@ -1708,7 +1726,18 @@ pub fn verify_row_with(
                     );
                     continue;
                 }
-                if !c.guard_off && !here {
+                // J105-OP1: a generated case of an unguarded row that a more specific row of the
+                // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
+                // compares its answer with Node's; it is not this row's to select.
+                let shadowed = !c.hand
+                    && !row.guarded
+                    && !chosen.is_empty()
+                    && chosen.iter().all(|id| {
+                        crate::dictionary::core()
+                            .rows_of(&row.js_text)
+                            .any(|r| r.id == *id && r.id != row.id && r.guarded)
+                    });
+                if !c.guard_off && !here && !shadowed {
                     fail(
                         &mut outcome,
                         &c.id,

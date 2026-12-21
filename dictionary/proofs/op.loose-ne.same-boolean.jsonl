@@ -1,0 +1,6 @@
+{"id": "tt", "args": [true, true]}
+{"id": "tf", "args": [true, false]}
+{"id": "ff", "args": [false, false]}
+{"id": "ft", "args": [false, true]}
+{"id": "computed", "program": "const a = 1 < 2; const b = 2 < 1; result = [a != b, a != a];"}
+{"id": "bool-number", "args": [true, 1], "guard": false}

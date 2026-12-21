@@ -1,0 +1,16 @@
+# J105-OP1: an operator row of the host layer (docs/compiler/dictionary.md 2.2 `op:`, 4.3): `+s` of
+# a proven string narrows the core `op.unary-plus` row (override = true, its own proof, recorded
+# from Node v26.13.0) and is written with `Number`'s helper, which agrees with `+` on every string.
+# The stamp (`<proof>.verified`) is not kept in the repository: `tests/operators.rs` writes it.
+
+[[meaning]]
+id       = "o.unary-plus.string"
+js       = "op:unary+"
+when     = { args = ["string"] }
+py       = "_js_number"
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/o.unary-plus.string.jsonl"
+status   = "verified"
+override = true
+why      = "+s of a proven string is StringToNumber, which Number(s) also is"

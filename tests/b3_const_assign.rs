@@ -26,13 +26,8 @@ fn assignment_to_a_const_is_refused() {
     for (i, body) in forms.iter().enumerate() {
         let source = wrap(&format!("  {body}"));
         let name = format!("src/c{i}.ts");
-        // Logical assignment is refused outright, const or not.
-        let expected = if body.contains("||=") || body.contains("&&=") || body.contains("??=") {
-            "unsupported compound assignment"
-        } else {
-            "const binding `"
-        };
-        b3_support::refused(&[(&name, &source)], expected);
+        // J105-OP2: logical assignment is accepted, so a const target is refused as such.
+        b3_support::refused(&[(&name, &source)], "const binding `");
     }
 }
 

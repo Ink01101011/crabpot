@@ -1,0 +1,137 @@
+# J105-OP1: operator meanings (docs/compiler/dictionary.md 2.2 `op:`, 2.3 `binop`, 3). Operands are
+# `args[0]` (left) and `args[1]` (right); a unary operator's operand is `args[0]`. A `binop` row is
+# allowed only where both operands are proven one primitive type and its proof shows the languages
+# agree there; every other site goes through a runtime helper.
+
+# ---- loose equality: == and != (IsLooselyEqual) -------------------------------------------------
+
+[[meaning]]
+id      = "op.loose-eq"
+js      = "op:=="
+py      = "_js_loose_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.jsonl"
+status  = "verified"
+why     = "IsLooselyEqual: null == undefined only; number vs string or boolean by ToNumber; BigInt by exact value; an object vs a primitive through ToPrimitive; two objects by identity"
+
+[[meaning]]
+id      = "op.loose-eq.same-string"
+js      = "op:=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS == compares them as === does, which is Python == on the same code units"
+
+[[meaning]]
+id      = "op.loose-eq.same-number"
+js      = "op:=="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS == is IEEE equality (NaN unequal, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.loose-eq.same-boolean"
+js      = "op:=="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans compare by value in both languages"
+
+[[meaning]]
+id      = "op.loose-ne"
+js      = "op:!="
+py      = "_js_loose_ne"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.jsonl"
+status  = "verified"
+why     = "the negation of IsLooselyEqual: true exactly where == is false (NaN != NaN, null != 0, [] != '' is false)"
+
+[[meaning]]
+id      = "op.loose-ne.same-string"
+js      = "op:!="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS != is Python != on the same code units"
+
+[[meaning]]
+id      = "op.loose-ne.same-number"
+js      = "op:!="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS != is IEEE inequality (NaN != NaN), as Python != of two doubles"
+
+[[meaning]]
+id      = "op.loose-ne.same-boolean"
+js      = "op:!="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans compare by value in both languages"
+
+# ---- unary + (ToNumber) and void ---------------------------------------------------------------
+
+[[meaning]]
+id      = "op.unary-plus"
+js      = "op:unary+"
+py      = "_js_pos"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.unary-plus.jsonl"
+status  = "verified"
+why     = "ToNumber after ToPrimitive (hint number): '' is 0, ' 12 ' is 12, '0b11' is 3, '1_000' NaN, [] 0, {} NaN; a BigInt is a TypeError"
+
+[[meaning]]
+id      = "op.void"
+js      = "op:void"
+emit    = "value"
+py      = "_JS_UNDEFINED"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.void.jsonl"
+status  = "verified"
+why     = "the operand is evaluated (its effects kept), then the answer is undefined"
+
+# ---- truthiness (ToBoolean) --------------------------------------------------------------------
+# The lowering writes this row's meaning itself (`lower.rs` `truthy`): a proven boolean as it is, a
+# proven string as `s != ""`, a proven number named once as `n != 0 and n == n` (both languages
+# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. A more
+# specific row (a host override) is written by the dictionary.
+
+[[meaning]]
+id      = "op.truthy"
+js      = "op:truthy"
+py      = "_js_truthy"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.truthy.jsonl"
+status  = "verified"
+why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are falsy; every object ([] and {} too) truthy, a BigInt falsy only as 0n"

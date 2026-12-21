@@ -1,0 +1,20 @@
+{"id": "empty", "args": [""]}
+{"id": "padded", "args": [" 12 "]}
+{"id": "underscore", "args": ["1_000"]}
+{"id": "binary", "args": ["0b11"]}
+{"id": "neg-zero-text", "args": ["-0"]}
+{"id": "hex", "args": ["0x10"]}
+{"id": "exp", "args": ["1e3"]}
+{"id": "fraction", "args": [".5"]}
+{"id": "infinity-text", "args": ["-Infinity"]}
+{"id": "junk", "args": ["12px"]}
+{"id": "empty-array", "program": "const a: unknown = []; result = +a;"}
+{"id": "one-array", "program": "const a: unknown = [5]; result = +a;"}
+{"id": "two-array", "program": "const a: unknown = [5, 6]; result = +a;"}
+{"id": "object", "program": "const o: unknown = {}; result = +o;"}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "true", "args": [true]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError: Cannot convert a BigInt value to a number"}
+{"id": "float", "args": [2.5]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}

@@ -92,7 +92,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `.name` | `.split` | A call of the method `name` on any receiver (`x.split(...)`). The compiler cannot type every receiver, so a method row is keyed by name, as `METHODS` is today; the helper dispatches on the receiver at run time and refuses any receiver it does not model. A receiver-specific meaning is the same `js` with a `when.receiver` guard. |
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
-| `op:<operator>` | `op:==`, `op:+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). Parsed and checked by the v1 loader; consulted by the lowering only once OP lands. |
+| `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
 | `node:<module>.<name>`, `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using them is a load error in 0.2.0. |
 
 ### 2.3 `emit`
@@ -779,6 +779,37 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   `tests/fixtures/host_guards/` (host rows with Node v26.13.0 recordings, `tests/host.rs`).
   J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
   `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
+
+### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
+
+- **The operators** (`src/dictionary.rs` `OPERATORS`): `==` and `!=` (two operands), `unary+`, `void`
+  and `truthy` (one). An `op:` row of another operator, or with more `when.args` than its operator
+  has operands, is a load error (`js "op:%": the lowering consults only the operators == != unary+
+  void truthy`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
+  The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
+- **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
+  right; their proven facts and literals make the `Site`, and the most specific row holding there
+  is chosen and recorded for the selection check. `emit = "binop"` writes `left <py> right` (two
+  proven numbers through `js_num`; a comparison's left operand parenthesized, Python chains
+  comparisons), `"call"` writes `py(operands...)`, `"value"` writes `(operand, py)[1]` or the
+  loanword alone when the operand is pure. With no row holding, the site is refused with today's
+  text (`loose equality other than == null`, `operator +`, `operator void`).
+- **The lowering's own code for an unguarded row** (as `Pick::Base`, 5.4d): `x == null` /
+  `x != null` keep `_js_is_nullish` (the `op:==` row's meaning on a null literal), and `op:truthy`
+  is the lowering's `truthy`: a proven boolean as it is, a proven string `s != ""`, a proven number
+  named once `n != 0 and n == n`, else `_js_truthy`. Section 2.3 has no emit form for these (an
+  identity, a comparison with a constant), so they stay code; a more specific (host) row is written
+  by the dictionary. The `&&` / `||` helpers (`_js_and`, `_js_or`, the walrus forms) test with
+  `_js_truthy` directly and do not consult the row.
+- **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
+  `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
+  (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).
+- **`dict verify`**: an `op:` case is `(a) == (b)`, `(a) != (b)`, `+(a)`, `void (a)` or
+  `((a) ? true : false)`. A generated case of an unguarded row that a more specific row of the same
+  phrase answers (two generated numbers at `op:==` select the binop row) still compares with Node
+  and does not fail the selection check; a hand case must select its row.
+- **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
+  722b5ed), so it has no row.
 
 ### 5.5 Where it runs
 

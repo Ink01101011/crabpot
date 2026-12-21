@@ -28,6 +28,23 @@ const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 /// The operators an `emit = "binop"` row may write (spec 2.3).
 const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
 
+/// J105-OP1: the operators the lowering consults (`op:<operator>`, spec 2.2) and how many operands
+/// each takes. `unary+` is the prefix `+x` (spec 3: a unary operator's operand is `args[0]`),
+/// `truthy` is ToBoolean wherever a value is tested (`if`, `!`, `?:`, a loop's test).
+pub const OPERATORS: &[(&str, usize)] = &[
+    ("==", 2),
+    ("!=", 2),
+    ("unary+", 1),
+    ("void", 1),
+    ("truthy", 1),
+];
+
+/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one the lowering
+/// does not consult.
+pub fn operands_of(op: &str) -> Option<usize> {
+    OPERATORS.iter().find(|(o, _)| *o == op).map(|(_, n)| *n)
+}
+
 /// The prototypes a `builtin-methods` list may name (spec 2.6).
 const PROTOS: &[&str] = &[
     "String", "Array", "Map/Set", "RegExp", "Number", "Function", "Object", "Buffer",
@@ -75,6 +92,10 @@ pub const CORE_FILES: &[(&str, &str)] = &[
     (
         "ecma/object.toml",
         include_str!("../dictionary/ecma/object.toml"),
+    ),
+    (
+        "ecma/operator.toml",
+        include_str!("../dictionary/ecma/operator.toml"),
     ),
     (
         "ecma/regexp.toml",
@@ -369,8 +390,14 @@ pub struct Meaning {
 }
 
 impl Meaning {
-    /// `min`, `max` of a method, static or global row (every such row has an `arity`).
+    /// `min`, `max` of a method, static or global row (every such row has an `arity`); J105-OP1:
+    /// an `op:` row's operand count, both ways.
     pub fn min_max(&self) -> (usize, usize) {
+        if let Js::Op(op) = &self.js
+            && let Some(n) = operands_of(op)
+        {
+            return (n, n);
+        }
         self.arity.unwrap_or((0, usize::MAX))
     }
 
@@ -415,7 +442,7 @@ impl Dictionary {
     pub fn select(&self, js: &str, site: &Site) -> Option<&Meaning> {
         let holding: Vec<&Meaning> = self
             .rows_of(js)
-            .filter(|row| !matches!(row.js, Js::Op(_)) && row.guard.holds(site))
+            .filter(|row| row.guard.holds(site))
             .collect();
         holding
             .iter()
@@ -427,7 +454,8 @@ impl Dictionary {
             .copied()
     }
 
-    /// J105-GE1: every row of the phrase `js` (`.name`, `Ns.name`, `name`), in load order.
+    /// J105-GE1: every row of the phrase `js` (`.name`, `Ns.name`, `name`; J105-OP1: `op:<operator>`),
+    /// in load order.
     pub fn rows_of(&self, js: &str) -> impl Iterator<Item = &Meaning> {
         self.by_js
             .get(js)
@@ -573,6 +601,14 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if op.is_empty() || op.chars().any(char::is_whitespace) {
             return Err(format!("js {js:?}: an op: row names one operator"));
         }
+        // J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
+        if operands_of(op).is_none() {
+            let known: Vec<&str> = OPERATORS.iter().map(|(o, _)| *o).collect();
+            return Err(format!(
+                "js {js:?}: the lowering consults only the operators {}",
+                known.join(" ")
+            ));
+        }
         return Ok(Js::Op(op.to_string()));
     }
     if let Some(name) = js.strip_prefix('.') {
@@ -643,6 +679,15 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         shown.push(format!("receiver = {:?}", t.name()));
     }
     if let Some(args) = &raw.args {
+        if let Js::Op(o) = js
+            && args.len() > operands_of(o).unwrap_or(0)
+        {
+            return Err(format!(
+                "when.args names {} operands; op:{o} takes {}",
+                args.len(),
+                operands_of(o).unwrap_or(0)
+            ));
+        }
         for (i, t) in args.iter().enumerate() {
             guard.args.entry(i).or_insert((V_ALL, None)).0 &= t.values();
         }
@@ -1402,18 +1447,8 @@ pub fn host_layer(
             }
         }
     }
-    // J105-DXX (DXR M2): an `op:` host row would load and be ignored without a word (the lowering
-    // consults operator rows only once job OP lands), so it is refused at load. J105-GE1: guarded
-    // and `status = "refuse"` host rows are selected at their sites (`Dictionary::select`) and load.
-    for r in &rows {
-        let m = &r.meaning;
-        if matches!(m.js, Js::Op(_)) {
-            return Err(err(format!(
-                "row {}: an op: row of the host layer is not selected by this crabpot yet; the lowering would ignore it (remove the row, or leave it out of the host file until the guard evaluator and host refusals land)",
-                m.id
-            )));
-        }
-    }
+    // J105-DXX (DXR M2) refused an `op:` host row at load while the lowering ignored it. J105-OP1:
+    // the lowering consults operator rows (`lower/rows.rs` `pick_op`), so they load as any other row.
     // Section 6: the load rule.
     if stamps {
         for r in &rows {

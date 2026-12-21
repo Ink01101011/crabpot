@@ -72,23 +72,22 @@ fn edges_answer_as_node() {
 }
 
 #[test]
-fn computed_or_call_receivers_and_logical_assignment_stay_refused() {
+fn this_elements_and_callback_values_stay_refused() {
+    // J105-OP2: a call or computed receiver (`f().n++`, `a[i].n++`, `f().n += 1`) and `a.n ??= 1`
+    // are accepted (`tests/fixtures/op2/t06_lifted.ts`). Still refused: an element of `this`, and a
+    // compound assignment used as a value inside a callback (its walrus would bind the lambda).
     for (body, needle) in [
         (
-            "function f(): { n: number } { return { n: 1 }; }\nexport function probe(): number { return f().n++; }\n",
-            "update expression (++/--)",
-        ),
-        (
-            "export function probe(a: { n: number }[], i: number): void { a[i].n++; }\n",
+            "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\nexport function probe(): number { return new C().v; }\n",
             "update of anything but a local name",
         ),
         (
-            "function f(): { n: number } { return { n: 1 }; }\nexport function probe(): void { f().n += 1; }\n",
+            "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\nexport function probe(): number { return new C().v; }\n",
             "compound assignment to a property of anything but a local",
         ),
         (
-            "export function probe(a: { n?: number }): void { a.n ??= 1; }\n",
-            "compound assignment operator",
+            "export function probe(o: { n: number }): number { return [1].map((k) => (o.n += k))[0]; }\n",
+            "assignment inside an expression",
         ),
     ] {
         b3_support::refused(&[("src/t10r.ts", body)], needle);
