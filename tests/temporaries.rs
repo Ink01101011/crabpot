@@ -36,3 +36,33 @@ fn non_null_member_targets() {
         "assignment target: x!",
     );
 }
+
+const COMPOUND: &str = include_str!("fixtures/op2/t01_compound.ts");
+const COMPOUND_NODE: &str = include_str!("fixtures/op2/t01_compound.node.txt");
+
+/// Every compound operator answers as Node: `%` takes the dividend's sign, `/` by zero, `**` with
+/// NaN, -0 and overflow, int32/uint32 wrapping of the shifts and bitwise operators, BigInts and
+/// their RangeErrors; a member's receiver and key evaluated once, before the right side.
+#[test]
+fn compound_assignment_answers_as_node() {
+    let got = b3_support::run("op2-t01", &[("src/t01.ts", COMPOUND)], "t01");
+    assert_eq!(got, COMPOUND_NODE);
+}
+
+/// `o.k op= v` / `o[k] op= v` with any receiver and key: a temporary for each that is not a name
+/// or a literal, then one `_js_put` of the operator's helper.
+#[test]
+fn compound_assignment_holds_receiver_and_key() {
+    let c = code(
+        "export function a(o: Record<string, number>, f: () => Record<string, number>, k: () => string, n: number): void {\n  o[k()] %= n;\n  f().x **= 2;\n  o.y >>>= 1;\n  n |= 0;\n}\n",
+    );
+    has_line(&c, "    _js_t3 = k()");
+    has_line(&c, "    _js_put(o, _js_t3, _js_mod(_js_get(o, _js_t3), n))");
+    has_line(&c, "    _js_t4 = f()");
+    has_line(
+        &c,
+        "    _js_put(_js_t4, \"x\", _js_pow(_js_get(_js_t4, \"x\"), 2))",
+    );
+    has_line(&c, "    _js_put(o, \"y\", _js_ushr(_js_get(o, \"y\"), 1))");
+    has_line(&c, "    n = _js_bor(n, 0)");
+}

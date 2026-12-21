@@ -22,7 +22,7 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 mod rows;
 mod temps;
 
-use temps::{Place, place, simple_place};
+use temps::{Place, combine, compound_op, place, simple_place};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {
@@ -5965,16 +5965,8 @@ impl<'s> Lowerer<'s> {
         if a.operator == AssignmentOperator::Assign && self.async_locals.contains(name) {
             self.allow_async_read(&a.right);
         }
-        let op = match a.operator {
-            AssignmentOperator::Assign
-            | AssignmentOperator::LogicalNullish
-            | AssignmentOperator::LogicalOr
-            | AssignmentOperator::LogicalAnd => None,
-            AssignmentOperator::Addition => Some(BinaryOperator::Addition),
-            AssignmentOperator::Subtraction => Some(BinaryOperator::Subtraction),
-            AssignmentOperator::Multiplication => Some(BinaryOperator::Multiplication),
-            _ => return self.refuse(a.span, "compound assignment operator"),
-        };
+        // J105-OP2: every compound operator (`combine`).
+        let op = compound_op(a.operator);
         let target = self.local_target(name, id.span);
         let x = target.code.clone();
         let combined = match a.operator {
@@ -6001,7 +5993,7 @@ impl<'s> Lowerer<'s> {
             }
             _ => {
                 let right = self.expr(&a.right);
-                arith(op.expect("compound operator"), target, right)
+                combine(op.expect("compound operator"), target, right)
             }
         };
         self.check_carried(name, &combined);
@@ -7705,15 +7697,15 @@ impl<'s> Lowerer<'s> {
                 self.mark_names(&a.right, false);
             }
         }
+        // J105-OP2: every compound operator (`combine`).
         let op = match a.operator {
-            AssignmentOperator::Assign => None,
-            AssignmentOperator::Addition => Some(BinaryOperator::Addition),
-            AssignmentOperator::Subtraction => Some(BinaryOperator::Subtraction),
-            AssignmentOperator::Multiplication => Some(BinaryOperator::Multiplication),
-            _ => {
+            AssignmentOperator::LogicalNullish
+            | AssignmentOperator::LogicalOr
+            | AssignmentOperator::LogicalAnd => {
                 self.refuse(a.span, "compound assignment operator");
                 return;
             }
+            other => compound_op(other),
         };
         // J105-OP2: TS's non-null `!` on a member target is erased (`place`).
         match place(&a.left) {
@@ -7780,31 +7772,16 @@ impl<'s> Lowerer<'s> {
                 self.refuse(a.span, "assignment of a non-number to lastIndex");
             }
             Place::Static(m) => {
-                if op.is_some() {
-                    // J88-2: `o.k op= v` on a local object: read, combine, put back.
-                    if !self.pure_chain(&m.object) {
+                if let Some(op) = op {
+                    // J88-2: `o.k op= v`: read, combine, put back. J105-OP2: any receiver (held in
+                    // a temporary unless it is a name: a getter in a chain counts its reads), every
+                    // compound operator.
+                    if !self.compound_member_stmt(a, op, indent, out) {
                         self.refuse(
                             a.span,
                             "compound assignment to a property of anything but a local",
                         );
-                        return;
                     }
-                    let mut object = self.expr(&m.object);
-                    // The receiver chain runs once (a getter in it counts its reads): a name is
-                    // read as often as it likes, anything longer is held in a temporary.
-                    if !matches!(strip(&m.object), Expression::Identifier(_)) {
-                        self.tmp += 1;
-                        let t = format!("_js_t{}", self.tmp);
-                        out.push(format!("{p}{t} = {}", object.code));
-                        object = Py::atom(t);
-                    }
-                    let key = py_str(m.property.name.as_str());
-                    let current = Py::atom(format!("_js_get({}, {key})", object.code));
-                    let value = self.assigned_value(op, current, &a.right);
-                    out.push(format!(
-                        "{p}_js_put({}, {key}, {})",
-                        object.code, value.code
-                    ));
                     return;
                 }
                 let object = self.expr(&m.object);
@@ -7850,29 +7827,15 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("{p}_js_ta_put({py}, {}, {})", key.code, value.code));
             }
             Place::Computed(m) => {
-                if op.is_some() {
-                    // J88-2: `o[k] op= v` with a local object and a local or literal key.
-                    let local = |e: &Expression<'_>, this: &Self| matches!(strip(e), Expression::Identifier(id) if this.is_scoped(id.name.as_str()));
-                    let simple_key = local(&m.expression, self)
-                        || matches!(
-                            strip(&m.expression),
-                            Expression::StringLiteral(_) | Expression::NumericLiteral(_)
-                        );
-                    if !local(&m.object, self) || !simple_key {
+                if let Some(op) = op {
+                    // J88-2: `o[k] op= v`. J105-OP2: any receiver and key (each held in a
+                    // temporary unless it is a name or a literal), every compound operator.
+                    if !self.compound_member_stmt(a, op, indent, out) {
                         self.refuse(
                             a.span,
                             "compound assignment to a property of anything but a local",
                         );
-                        return;
                     }
-                    let object = self.expr(&m.object);
-                    let key = self.expr(&m.expression);
-                    let current = Py::atom(format!("_js_get({}, {})", object.code, key.code));
-                    let value = self.assigned_value(op, current, &a.right);
-                    out.push(format!(
-                        "{p}_js_put({}, {}, {})",
-                        object.code, key.code, value.code
-                    ));
                     return;
                 }
                 // J89-3: in the proven copy of a counted loop, a fresh array its guard checked long
@@ -15757,7 +15720,7 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(right);
         match op {
             None => value,
-            Some(op) => arith(op, target, value),
+            Some(op) => combine(op, target, value),
         }
     }
 

@@ -2805,6 +2805,42 @@ def _js_mod(left, right):
     return _js_double_out(_js_math.fmod(a, b))
 
 
+def _js_pow(base, exponent):
+    """`base ** exponent` (J105-OP2, `**=`): Number::exponentiate on doubles (a NaN exponent, `±1 **
+    ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
+    and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
+    wider than V8's limit are its RangeErrors)."""
+    base, exponent = _js_to_numeric(base), _js_to_numeric(exponent)
+    if isinstance(base, _JsBigInt) or isinstance(exponent, _JsBigInt):
+        a, b = _js_bigint_operands(base, exponent)
+        if b < 0:
+            raise _JsRangeError("Exponent must be positive")
+        if abs(a) > 1 and b > 0 and (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS:
+            raise _JsRangeError("Maximum BigInt size exceeded")
+        power = a**b
+        if power.bit_length() > _JS_BIG_MAX_BITS:
+            raise _JsRangeError("Maximum BigInt size exceeded")
+        return _JsBigInt(power)
+    x, y = _js_float_pair(base, exponent)
+    if y != y:
+        return _js_math.nan
+    if y == 0:
+        return 1
+    if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
+        return _js_math.nan
+    odd = y.is_integer() and abs(y) < 2**53 and int(y) % 2 == 1
+    if x == 0:
+        negative = odd and _js_math.copysign(1.0, x) < 0
+        if y > 0:
+            return -0.0 if negative else 0
+        return -_js_math.inf if negative else _js_math.inf
+    try:
+        return _js_double_out(_js_math.pow(x, y))
+    except OverflowError:
+        return -_js_math.inf if x < 0 and odd else _js_math.inf
+    except ValueError:
+        return _js_math.nan
+
 def _js_neg(value):
     """Unary `-`: `-0` is a float (an int has no negative zero); a BigInt negates exactly."""
     if type(value) is int and value and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
