@@ -489,6 +489,7 @@ it red).
 | `o.k`, `o["k"]` (J103-U3) | `o`: `dict`, `k` not one of `_JS_OBJECT_PROTO_NAMES` | `(o["k"] if "k" in o else _JS_UNDEFINED)` (a name), `<o>.get("k", _JS_UNDEFINED)` | `_js_get` |
 | `BigInt(Math.trunc(x))` (J103-U3) | `x` a name, `f64` and `finite` | `_JsBigInt(int(x))`, `big` | `_js_bigint(_js_trunc(x))` |
 | `a / b` (J89-3) | both `num`, one `f64` | `a / b if b else _js_div(a, b)` (a name or literal `b`), else `_js_fdiv(a, b)`: Python's `/` but a zero divisor's JS answer | `_js_div` |
+| `return v`, an arrow's body `v` (J105-FX1) | `v` `f64` (not a literal), in a body a Python caller may run (not a typed twin, nor the one typed body of a function only proven compiled calls reach) | `_js_double_out(v)`: the int-when-exact spelling every general helper answers (`86400000 * y` is `31557600000`, not `31557600000.0`), a `num` that is no longer `f64`; a guarded entry hands back its typed body's `f64` answer the same way. Inside the function, and in a typed twin, the float stands, so the arithmetic and its loops are unchanged | the float as it is |
 | a `str` binding indexed or `.length`-ed | a parameter or declared local never assigned again | its UTF-16 view `_jsu_<name> = _js_code_units(<name>)` beside the binding; `len(_jsu_s)`, `_jsu_s[i] if type(i) is int and 0 <= i < len(_jsu_s) else _js_str_at(s, i)`, `_js_units_at` / `_js_units_index_of` / `_js_units_slice` | the `_js_str_*` helpers |
 
 Known limits: a binding's facts are met over the whole function, so one unproven assignment

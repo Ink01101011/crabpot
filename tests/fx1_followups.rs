@@ -71,3 +71,40 @@ fn a_dispatched_builtin_ignores_extra_arguments() {
         fixture!("r2_dispatch_args.probeJoin.node.txt"),
     );
 }
+
+/// Row 5 (OP1's `f64_arith` note, silent in raw values): `n * y`, `y` a proven float, is J89-3's
+/// native float product, so a function that returned it handed its caller `31557600000.0` where
+/// Node answers `31557600000` (the number model spells an integral value within 2^53 as an `int`).
+/// ms's parse has this shape (`return n * y`). Printing was already right (`probe`); the raw value
+/// a Python caller reads is what changed: at 5dba4ba `raw`, `one_year`, `fifty_three_years`,
+/// `one_month` and `half_of_four` each printed a trailing `.0` (`closure` and `fraction` pin
+/// what already answered).
+#[test]
+fn a_returned_float_product_is_an_int_when_exact() {
+    let src = fixture!("r5_f64.ts");
+    agrees("r5_f64", src, "probe", fixture!("r5_f64.node.txt"));
+    let mut wrong = Vec::new();
+    for (function, node) in [
+        ("raw", fixture!("r5_f64.raw.node.txt")),
+        ("one_year", fixture!("r5_f64.oneYear.node.txt")),
+        (
+            "fifty_three_years",
+            fixture!("r5_f64.fiftyThreeYears.node.txt"),
+        ),
+        ("one_month", fixture!("r5_f64.oneMonth.node.txt")),
+        ("half_of_four", fixture!("r5_f64.halfOfFour.node.txt")),
+        ("closure", fixture!("r5_f64.closure.node.txt")),
+        ("fraction", fixture!("r5_f64.fraction.node.txt")),
+    ] {
+        let run = b3_support::try_run_entry(
+            &format!("r5_f64-{function}"),
+            &[("src/r5_f64.ts", src)],
+            "r5_f64",
+            function,
+        );
+        if run.as_deref() != Ok(node) {
+            wrong.push(format!("{function}: {run:?} is not Node's {node:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
