@@ -253,6 +253,17 @@ def _js_loose_ne(left, right):
     return not _js_loose_eq(left, right)
 
 
+def _js_pos(value):
+    """Unary `+`: ToNumber after ToPrimitive (hint number); a BigInt is JS's TypeError. An integral
+    double within 2^53 is answered as an int (crabpot's spelling), -0 stays a float."""
+    kind = type(value)
+    if kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
+        return value
+    if kind is not float:
+        value = _js_to_number(_js_to_primitive(value))
+    return _js_double_out(value) if isinstance(value, float) else value
+
+
 def _js_is_number(value):
     # J103-D7: the exact types first, each the `isinstance` test's answer.
     kind = type(value)

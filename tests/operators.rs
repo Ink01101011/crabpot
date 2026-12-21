@@ -38,3 +38,95 @@ fn loose_equality_writes_binop_rows_helpers_and_the_null_test() {
         "    return [_js_loose_eq(x, y), _js_loose_ne(x, y), _js_is_nullish(x), not _js_is_nullish(x)]",
     );
 }
+
+const PLUS_VOID: &str = include_str!("fixtures/op1/t02_plus_void.ts");
+const PLUS_VOID_NODE: &str = include_str!("fixtures/op1/t02_plus_void.node.txt");
+
+/// `+x` answers as Node (strings, arrays, objects, null, undefined, booleans, -0, a BigInt's
+/// TypeError, a class's `valueOf` and `toString` called in Node's order and count), `void x`
+/// evaluates `x` then answers `undefined`, and the answers print as Node prints them.
+#[test]
+fn unary_plus_and_void_answer_as_node() {
+    let got = b3_support::run("op1-t02", &[("src/t02.ts", PLUS_VOID)], "t02");
+    assert_eq!(got, PLUS_VOID_NODE);
+}
+
+/// `+x` is `_js_pos`, `void x` the operand then `_JS_UNDEFINED` (the loanword alone when the
+/// operand has no effect).
+#[test]
+fn unary_plus_and_void_write_their_rows() {
+    let c = code(
+        "export function a(x: unknown, xs: number[]): unknown[] {\n  return [+x, void 0, void xs.push(1)];\n}\n",
+    );
+    has_line(
+        &c,
+        "    return [_js_pos(x), _JS_UNDEFINED, (_js_m_push(xs, 1), _JS_UNDEFINED)[1]]",
+    );
+}
+
+/// A scratch copy of `tests/fixtures/host_ops/`, its row stamped as `dict verify --config` stamps it.
+fn host_ops_copy(name: &str) -> std::path::PathBuf {
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/host_ops");
+    let to = std::env::temp_dir().join(format!("crabpot-op1-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&to);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+    }
+    let text = std::fs::read_to_string(to.join("crabpot.toml")).unwrap();
+    let host = crabpot::Host::parse_named(&text, &to, "crabpot.toml", false).unwrap();
+    for (row, _, name, canonical) in
+        crabpot::dictverify::host_checks(&host, "crabpot.toml").unwrap()
+    {
+        let proof = row.proof.unwrap();
+        let bytes = std::fs::read(to.join(&proof)).unwrap();
+        std::fs::write(
+            crabpot::dictionary::stamp_path(&to, &proof),
+            crabpot::dictionary::stamp_text(&name, &canonical, &bytes),
+        )
+        .unwrap();
+    }
+    to
+}
+
+/// J105-OP1 row 1: an `op:` row of the host layer loads (J105-DXX refused it at load) and is
+/// selected where its guard holds, the core row elsewhere; its proof agrees with Node's recording.
+#[test]
+fn a_host_operator_row_is_selected_where_its_guard_holds() {
+    let dir = host_ops_copy("host");
+    let host = std::sync::Arc::new(
+        crabpot::Host::load(&dir.join("crabpot.toml")).unwrap_or_else(|e| panic!("{e}")),
+    );
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        host,
+        ..crabpot::Options::default()
+    };
+    let src = "export function a(s: string, x: unknown): number[] {\n  return [+s, +x];\n}\n";
+    let out = crabpot::compile_modules(&[("src/app.ts", src)], &options)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .remove(0);
+    has_line(&out.code, "    return [_js_number(s), _js_pos(x)]");
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    let parsed = crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false).unwrap();
+    let tools = crabpot::dictverify::Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    };
+    for (row, setup, name, _) in crabpot::dictverify::host_checks(&parsed, "crabpot.toml").unwrap()
+    {
+        let outcome = crabpot::dictverify::verify_row_with(
+            &row,
+            &dir,
+            &tools,
+            crabpot::dictverify::NodeSource::Recorded,
+            &setup,
+        )
+        .unwrap();
+        assert!(outcome.ok(), "{name}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 7, "{name}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

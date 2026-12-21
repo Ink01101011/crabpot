@@ -83,7 +83,7 @@ fn appendix_a_counts() {
 }
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 8;
+const OP_ROWS: usize = 10;
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
