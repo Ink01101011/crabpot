@@ -106,6 +106,12 @@ NAMED = [
      "an exported or default class, or a class imported under another name, whose Python name (in NFKC) is a Python "
      "builtin (`len`, `ｌｅｎ`, `sum`): the class keeps its spelling, so it would shadow the builtin the generated "
      "code calls in its module"),
+    # J105-FX1 row 8 (NKR c): a refusal older than 0.2.0 that had no row, so it read as C14.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^class name that is a Python keyword",
+     "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
+     "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
+     "binding gets"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}
