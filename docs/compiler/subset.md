@@ -864,7 +864,11 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   local or parameter too, not only a module-level name) that would shadow a builtin the runtime
   support or a generated body calls (`len` -> `len_`, `type` -> `type_`): since J87 a function
   body itself spells `type(x) is str` in its guarded entry, so a parameter named `type` made the
-  guard call the string.
+  guard call the string. J105-NKX (NKR B1): so does `self` (and `ｓｅｌｆ`, which Python reads as
+  `self`), the name every emitted method binds its instance to: a method's local or parameter
+  `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
+  (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
+  its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name
