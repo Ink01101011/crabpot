@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "answers-the-global-object", "canon": "true"}
+{"id": "typeof-the-function", "canon": "\"function\""}
+{"id": "typeof-the-answer", "canon": "\"object\""}
+{"id": "same-object-each-call", "canon": "true"}
+{"id": "answer-is-not-nullish", "canon": "[false,false,false]"}
+{"id": "passed-around", "canon": "true"}
+{"id": "called-in-place", "canon": "true"}
+{"id": "property-read", "canon": "\"function\""}
+{"id": "string-of-the-answer", "canon": "\"[object global]\""}
+{"id": "off-shadowed-name", "canon": "\"return this\""}
+{"id": "two-evaluations-differ", "canon": "false"}
+{"id": "set-of-two", "canon": "2"}
+{"id": "extra-args", "canon": "true"}
+{"id": "gen.min-arity", "canon": "<function>"}

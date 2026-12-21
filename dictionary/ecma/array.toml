@@ -269,6 +269,20 @@ proof   = "proofs/array.from.jsonl"
 status  = "verified"
 why     = "Array.from over an array, a string (by code point), a Set, a Map and {length}, with and without a mapping arrow (which sees the index); an array-like object with integer-like keys is refused at compile time."
 
+# J105-VR3: `.fill`, for an array and (through `_binary`) a Uint8Array or Uint32Array.
+[[meaning]]
+id      = "method.fill"
+js      = ".fill"
+when    = { spread = false }
+protos  = ["Array", "Uint8Array", "Uint32Array"]
+py      = "_js_m_fill"
+arity   = [0, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.fill.jsonl"
+status  = "verified"
+why     = "fill(value, start, end) in place, the receiver answered: bounds as slice (negative from the end, NaN 0, fractions truncate, clamped), a hole filled, a frozen array throws; a typed array converts the value once (ToUint8/ToUint32: 300 is 44, -1 is 255)."
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"

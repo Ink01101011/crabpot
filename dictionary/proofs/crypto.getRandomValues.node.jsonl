@@ -1,0 +1,30 @@
+{"node": "26.13.0", "flags": []}
+{"id": "same-view-u8", "canon": "[true,64,true,true]"}
+{"id": "same-view-u32", "canon": "[true,16,true,true]"}
+{"id": "subarray-only", "canon": "[true,true,true]"}
+{"id": "limit-ok", "canon": "[65536,16384,0]"}
+{"id": "quota", "canon": "[\"QuotaExceededError\",\"The requested length exceeds 65,536 bytes\",22,true,null,null,\"QuotaExceededError: The requested length exceeds 65,536 bytes\"]"}
+{"id": "quota-u32", "canon": "\"QuotaExceededError: The requested length exceeds 65,536 bytes\""}
+{"id": "dataview", "canon": "[\"TypeMismatchError\",\"The data argument must be an integer-type TypedArray\",17]"}
+{"id": "buffer", "canon": "[true,16]"}
+{"id": "not-a-view", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "arraybuffer", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "quota-error-own-keys", "canon": "[[],{}]"}
+{"id": "mismatch-error-own-keys", "canon": "[[],{}]"}
+{"id": "off-spread", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Failed to execute 'getRandomValues' on 'Crypto': 1st argument is not an ArrayBufferView.\")"}

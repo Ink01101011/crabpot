@@ -1,0 +1,77 @@
+{"node": "26.13.0", "flags": []}
+{"id": "whole-buffer", "canon": "[4,0,4]"}
+{"id": "offset-and-length", "canon": "[2,1,true]"}
+{"id": "offset-to-end", "canon": "[0,4]"}
+{"id": "string-offset", "canon": "2"}
+{"id": "fraction-offset", "canon": "1"}
+{"id": "negative-offset", "canon": "throw(\"RangeError\",\"Start offset -1 is outside the bounds of the buffer\")"}
+{"id": "infinite-offset", "canon": "throw(\"RangeError\",\"Start offset -Infinity is outside the bounds of the buffer\")"}
+{"id": "offset-past-end", "canon": "throw(\"RangeError\",\"Start offset 5 is outside the bounds of the buffer\")"}
+{"id": "length-past-end", "canon": "throw(\"RangeError\",\"Invalid DataView length 4\")"}
+{"id": "negative-length", "canon": "throw(\"RangeError\",\"Invalid DataView length -2\")"}
+{"id": "infinite-length", "canon": "throw(\"RangeError\",\"Invalid DataView length Infinity\")"}
+{"id": "not-a-buffer-array", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "not-a-buffer-typed", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "no-argument", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "int8-reads", "canon": "[0,127,-128,-1,128,255]"}
+{"id": "wide-reads", "canon": "[4294901244,-66052,4244504319,-50462977,-2,65022,65020]"}
+{"id": "writes", "canon": "[[undefined,undefined,undefined,undefined,undefined],Uint8Array[1,2,2,1,254,255,255,255]]"}
+{"id": "write-conversions", "canon": "Uint8Array[1,0,253,0]"}
+{"id": "view-window", "canon": "[Uint8Array[0,0,171,205,0,0],205]"}
+{"id": "offset-conversions", "canon": "[5,6,5,6]"}
+{"id": "get-out-of-bounds", "canon": "[\"RangeError: Offset is outside the bounds of the DataView\",\"RangeError: Offset is outside the bounds of the DataView\",\"RangeError: Offset is outside the bounds of the DataView\",\"RangeError: Offset is outside the bounds of the DataView\",\"RangeError: Offset is outside the bounds of the DataView\"]"}
+{"id": "set-converts-after-index", "canon": "[[\"Offset is outside the bounds of the DataView\",\"Offset is outside the bounds of the DataView\"],[\"valueOf\"]]"}
+{"id": "bigint-value", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "conversions", "canon": "[\"[object DataView]\",\"{}\",[],\"object\"]"}
+{"id": "float-getter-refused", "canon": "0"}
+{"id": "off-call-form", "canon": "\"Constructor DataView requires 'new'\""}
+{"id": "off-spread", "canon": "4"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.0", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.1", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.2", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.3", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.4", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.5", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.6", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.7", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.8", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.9", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.12", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.13", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.14", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.arg2.15", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"First argument to DataView constructor must be an ArrayBuffer\")"}

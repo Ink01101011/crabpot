@@ -128,10 +128,10 @@ fn compiler_rows_hold_the_baseline() {
 fn a_baseline_that_claims_too_much_fails_and_unmasked_needs_update() {
     let dir = scratch("red");
     let original = std::fs::read_to_string(root().join("tests/corpus/baseline.json")).unwrap();
-    // (1) the baseline says `ms` compiles; it does not
+    // (1) the baseline says `semver` compiles; it does not (J105-VR1: `ms` compiles now, so it cannot be the example)
     let claimed = original.replacen(
-        "\"name\": \"ms\",\n   \"files\": 1,\n   \"loc\": 244,\n   \"compiles\": false",
-        "\"name\": \"ms\",\n   \"files\": 1,\n   \"loc\": 244,\n   \"compiles\": true",
+        "\"name\": \"semver\",\n   \"files\": 48,\n   \"loc\": 2917,\n   \"compiles\": false",
+        "\"name\": \"semver\",\n   \"files\": 48,\n   \"loc\": 2917,\n   \"compiles\": true",
         1,
     );
     assert_ne!(
@@ -144,7 +144,7 @@ fn a_baseline_that_claims_too_much_fails_and_unmasked_needs_update() {
     let log = text(&out);
     assert!(!out.status.success(), "{log}");
     assert!(
-        log.contains("package ms compiled in the baseline and does not now"),
+        log.contains("package semver compiled in the baseline and does not now"),
         "{log}"
     );
     // (2) the baseline has 100 fewer refusal lines (the rename device): a rise, which needs --unmasked

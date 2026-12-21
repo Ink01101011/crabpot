@@ -1,0 +1,34 @@
+{"id": "padded", "args": ["YQ=="]}
+{"id": "unpadded", "args": ["YQ"], "note": "padding is optional"}
+{"id": "empty", "args": [""]}
+{"id": "one-equal-throws", "args": ["YQ="], "note": "'=' with a length that is not a multiple of 4"}
+{"id": "single-char-throws", "args": ["Y"], "note": "its own message: not correctly encoded"}
+{"id": "three-equals-throws", "args": ["Y==="]}
+{"id": "five-chars-with-padding-throws", "args": ["YQ==="]}
+{"id": "whitespace-dropped", "args": [" Y Q = = \n"], "note": "ASCII whitespace anywhere, even inside the padding"}
+{"id": "tab-newline-formfeed-return", "args": ["\tYW\nJj\f\r"]}
+{"id": "vertical-tab-throws", "args": ["YQ==\u000b"], "note": "\\v is not ASCII whitespace for atob"}
+{"id": "nbsp-throws", "args": [" YQ=="]}
+{"id": "all-high-bytes", "args": ["+/+/"]}
+{"id": "ff", "args": ["/w=="]}
+{"id": "leftover-bits-dropped", "args": ["Zh=="], "note": "Node does not require zero padding bits"}
+{"id": "data-after-padding-throws", "args": ["Zg==Zg=="]}
+{"id": "equals-first-throws", "args": ["=Zg="]}
+{"id": "only-equals-throws", "args": ["===="]}
+{"id": "url-safe-throws", "args": ["Y-_/"]}
+{"id": "bad-char-throws", "args": ["a$b="]}
+{"id": "latin1-char-throws", "args": ["é"]}
+{"id": "astral-throws", "args": ["😄"]}
+{"id": "lone-surrogate-throws", "args": [{"$": "units", "v": [55296]}]}
+{"id": "nul-bytes", "args": ["AAAA"]}
+{"id": "number-argument", "args": [42], "note": "ToString first: '42' is two characters"}
+{"id": "null-argument", "args": [null], "note": "'null' decodes"}
+{"id": "undefined-argument", "args": [{"$": "undefined"}], "note": "'undefined' has 9 characters: 1 mod 4"}
+{"id": "negative-zero-argument", "args": [{"$": "-0"}]}
+{"id": "error-shape", "program": "try { atob('YQ='); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, String(e), e instanceof Error, (e as { code: number }).code, (e as Error).constructor.name]; }", "note": "a DOMException: name InvalidCharacterError, code 5"}
+{"id": "error-shape-length", "program": "try { atob('Y'); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "error-stack-refused", "program": "try { atob('Y'); result = 'no error'; } catch (e) { result = typeof (e as Error).stack; }", "expect": "refused"}
+{"id": "one-char-and-padding-throws-its-own-message", "args": ["F=="], "note": "probe: Node says 'not correctly encoded', not 'Invalid character'"}
+{"id": "only-padding-throws", "args": ["="]}
+{"id": "error-own-keys", "program": "try { atob('Y'); result = 'none'; } catch (e) { result = [Object.keys(e as object), { ...(e as object) }]; }", "note": "the DOMException's message, name and toString are not own enumerable properties"}
+{"id": "off-spread", "program": "const a = ['YQ==']; result = atob(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

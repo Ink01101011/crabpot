@@ -1,0 +1,19 @@
+{"id": "number", "args": [12], "note": "true"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "false"}
+{"id": "infinity", "args": [{"$": "Infinity"}], "note": "false"}
+{"id": "negative-infinity", "args": [{"$": "-Infinity"}], "note": "false"}
+{"id": "numeric-string", "args": ["12"], "note": "true: not Number.isFinite"}
+{"id": "infinity-string", "args": ["Infinity"], "note": "false"}
+{"id": "empty-string", "args": [""], "note": "true: 0"}
+{"id": "word", "args": ["abc"], "note": "false"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "false"}
+{"id": "null", "args": [null], "note": "true"}
+{"id": "false", "args": [false], "note": "true"}
+{"id": "empty-array", "args": [[]], "note": "true"}
+{"id": "empty-object", "args": [{}], "note": "false"}
+{"id": "huge", "args": [1.7976931348623157e+308], "note": "true: the largest double"}
+{"id": "exponent-overflow-string", "args": ["1e400"], "note": "ToNumber gives Infinity: false"}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "true"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [56320]}], "note": "false"}
+{"id": "off-spread", "program": "const a = [1]; result = isFinite(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

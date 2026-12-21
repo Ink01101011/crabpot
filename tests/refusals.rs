@@ -108,14 +108,15 @@ fn labelled_break_and_continue() {
 
 #[test]
 fn unsupported_builtin_calls() {
-    // J88-2 lowered `Object.assign` and `.trim`; their neighbours stay refused.
+    // J88-2 lowered `Object.assign` and `.trim`; their neighbours stay refused (J105-VR1 lowered
+    // `.trimEnd`; its alias `.trimLeft` stays refused).
     assert_refused(
         "export function f(x: object): object {\n  return Object.create(x);\n}\n",
         "t.ts:2:10: unsupported builtin call Object.create: Object.create(x)",
     );
     assert_refused(
-        "export function f(s: string): string {\n  return s.trimEnd();\n}\n",
-        "t.ts:2:10: unsupported builtin method .trimEnd: s.trimEnd()",
+        "export function f(s: string): string {\n  return s.trimLeft();\n}\n",
+        "t.ts:2:10: unsupported builtin method .trimLeft: s.trimLeft()",
     );
     assert_refused(
         "export function f(): number {\n  return Math.log(1.5);\n}\n",

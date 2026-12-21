@@ -1,0 +1,41 @@
+{"node": "26.13.0", "flags": []}
+{"id": "abc", "canon": "\"YWJj\""}
+{"id": "padded-one", "canon": "\"YQ==\""}
+{"id": "padded-two", "canon": "\"YWI=\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "latin1-max", "canon": "\"/w==\""}
+{"id": "latin1-mix", "canon": "\"Yf9igA==\""}
+{"id": "nul", "canon": "\"AA==\""}
+{"id": "first-above-latin1-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "euro-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "astral-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "lone-surrogate-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "late-bad-char-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "number-argument", "canon": "\"NDI=\""}
+{"id": "negative-zero-argument", "canon": "\"MA==\""}
+{"id": "big-number-argument", "canon": "\"MWUrMjE=\""}
+{"id": "boolean-argument", "canon": "\"dHJ1ZQ==\""}
+{"id": "null-argument", "canon": "\"bnVsbA==\""}
+{"id": "undefined-argument", "canon": "\"dW5kZWZpbmVk\""}
+{"id": "array-argument", "canon": "\"MSwy\""}
+{"id": "object-argument", "canon": "\"W29iamVjdCBPYmplY3Rd\""}
+{"id": "round-trip", "canon": "\"hello\\u00ff\\u0000\""}
+{"id": "error-shape", "canon": "[\"InvalidCharacterError\",\"Invalid character\",\"InvalidCharacterError: Invalid character\",true,5,\"DOMException\"]"}
+{"id": "error-own-keys", "canon": "[[],{}]"}
+{"id": "off-spread", "canon": "\"YQ==\""}
+{"id": "gen.arg0.0", "canon": "\"MQ==\""}
+{"id": "gen.arg0.1", "canon": "\"MA==\""}
+{"id": "gen.arg0.2", "canon": "\"YWJj\""}
+{"id": "gen.arg0.3", "canon": "\"\""}
+{"id": "gen.arg0.4", "canon": "\"dHJ1ZQ==\""}
+{"id": "gen.arg0.5", "canon": "\"ZmFsc2U=\""}
+{"id": "gen.arg0.6", "canon": "\"MSwyLDM=\""}
+{"id": "gen.arg0.7", "canon": "\"\""}
+{"id": "gen.arg0.8", "canon": "\"W29iamVjdCBPYmplY3Rd\""}
+{"id": "gen.arg0.9", "canon": "\"W29iamVjdCBPYmplY3Rd\""}
+{"id": "gen.arg0.10", "canon": "\"MQ==\""}
+{"id": "gen.arg0.11", "canon": "\"MA==\""}
+{"id": "gen.arg0.12", "canon": "\"W29iamVjdCBNYXBd\""}
+{"id": "gen.arg0.13", "canon": "\"W29iamVjdCBNYXBd\""}
+{"id": "gen.arg0.14", "canon": "\"dW5kZWZpbmVk\""}
+{"id": "gen.arg0.15", "canon": "\"bnVsbA==\""}

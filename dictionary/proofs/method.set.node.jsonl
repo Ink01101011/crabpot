@@ -6,6 +6,23 @@
 {"id": "nan-key", "canon": "[1,2]"}
 {"id": "object-key", "canon": "1"}
 {"id": "undefined-value", "canon": "[true,undefined]"}
+{"id": "map-missing-value", "canon": "[true,undefined,1]"}
+{"id": "u8-from-array", "canon": "[Uint8Array[1,0,255,0],undefined]"}
+{"id": "u8-at-offset", "canon": "Uint8Array[0,0,9,8]"}
+{"id": "u8-offset-forms", "canon": "[Uint8Array[0,0,9,0],Uint8Array[0,9,0,0],Uint8Array[9,0,0,0]]"}
+{"id": "u8-too-long", "canon": "[\"RangeError\",\"offset is out of bounds\"]"}
+{"id": "u8-offset-past-room", "canon": "[\"RangeError\",\"offset is out of bounds\"]"}
+{"id": "u8-negative-offset", "canon": "[\"RangeError\",\"offset is out of bounds\"]"}
+{"id": "u8-infinite-offset", "canon": "[\"RangeError\",\"offset is out of bounds\"]"}
+{"id": "u8-from-typed", "canon": "Uint8Array[0,0,1,0]"}
+{"id": "u8-overlapping-view", "canon": "Uint8Array[1,1,2,3]"}
+{"id": "u8-from-string-and-number", "canon": "[Uint8Array[1,2,0],Uint8Array[0,0]]"}
+{"id": "u8-from-array-like", "canon": "Uint8Array[0,7,9]"}
+{"id": "u8-null-source", "canon": "[\"TypeError\",\"Cannot convert undefined or null to object\"]"}
+{"id": "u8-bigint-element", "canon": "[\"TypeError\",\"Cannot convert a BigInt value to a number\"]"}
+{"id": "u32-md5-shape", "canon": "Uint32Array[1,2,0,64]"}
+{"id": "u8-sha1-shape", "canon": "Uint8Array[1,2,3,9,0]"}
+{"id": "u8-then-other-uses", "canon": "[[0,1,2],[0,1,2],3,1,[0,1,2],\"{\\\"0\\\":0,\\\"1\\\":1,\\\"2\\\":2}\",\"0,1,2\"]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.set is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".set is not a function\")"}
@@ -18,8 +35,8 @@
 {"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.set is not a function\")"}
 {"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).set is not a function\")"}
 {"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).set is not a function\")"}
-{"id": "gen.recv.12", "canon": "Map[[1,1]]"}
-{"id": "gen.recv.13", "canon": "Map[[1,1]]"}
+{"id": "gen.recv.12", "canon": "Map[[1,undefined]]"}
+{"id": "gen.recv.13", "canon": "Map[[1,undefined]]"}
 {"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'set')\")"}
 {"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'set')\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
@@ -37,6 +54,7 @@
 {"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}

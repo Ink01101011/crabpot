@@ -1,0 +1,26 @@
+{"id": "first", "receiver": "hello", "args": [0], "note": "h"}
+{"id": "middle", "receiver": "hello", "args": [2], "note": "l"}
+{"id": "last", "receiver": "hello", "args": [4], "note": "o"}
+{"id": "past-end", "receiver": "hello", "args": [5], "note": "the empty string, not undefined"}
+{"id": "negative", "receiver": "hello", "args": [-1], "note": "the empty string: no counting from the end"}
+{"id": "no-args", "receiver": "hello", "args": [], "note": "index 0: h"}
+{"id": "undefined-index", "receiver": "hello", "args": [{"$": "undefined"}], "note": "h"}
+{"id": "null-index", "receiver": "hello", "args": [null], "note": "h"}
+{"id": "nan-index", "receiver": "hello", "args": [{"$": "NaN"}], "note": "h"}
+{"id": "infinity-index", "receiver": "hello", "args": [{"$": "Infinity"}], "note": "empty"}
+{"id": "negative-infinity-index", "receiver": "hello", "args": [{"$": "-Infinity"}], "note": "empty"}
+{"id": "negative-zero", "receiver": "hello", "args": [{"$": "-0"}], "note": "h"}
+{"id": "fraction", "receiver": "hello", "args": [1.9], "note": "truncated: e"}
+{"id": "negative-fraction", "receiver": "hello", "args": [-0.5], "note": "truncates to 0: h"}
+{"id": "string-index", "receiver": "hello", "args": ["1"], "note": "e"}
+{"id": "bad-string-index", "receiver": "hello", "args": ["x"], "note": "NaN is 0: h"}
+{"id": "boolean-index", "receiver": "hello", "args": [true], "note": "e"}
+{"id": "huge-index", "receiver": "hello", "args": [1e+21], "note": "empty"}
+{"id": "astral-lead", "receiver": "😄", "args": [0], "note": "a lone lead surrogate"}
+{"id": "astral-trail", "receiver": "😄", "args": [1], "note": "a lone trail surrogate"}
+{"id": "astral-past", "receiver": "😄", "args": [2], "note": "empty: the length is 2"}
+{"id": "astral-neighbour", "receiver": "a😄b", "args": [3], "note": "b"}
+{"id": "lone-surrogate-receiver", "receiver": {"$": "units", "v": [56320, 97]}, "args": [0]}
+{"id": "empty-receiver", "receiver": "", "args": [0], "note": "empty"}
+{"id": "bigint-index", "receiver": "hello", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "off-spread", "program": "const s = 'abc'; const a = [1]; result = s.charAt(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

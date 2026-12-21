@@ -1,0 +1,43 @@
+{"id": "length", "args": [4]}
+{"id": "no-argument", "args": [], "note": "ToIndex(undefined) is 0"}
+{"id": "string-length", "args": ["3"], "note": "a primitive is a length: ToIndex('3') is 3"}
+{"id": "nan-string-length", "args": ["x"], "note": "ToIndex('x') is 0"}
+{"id": "null-length", "args": [null]}
+{"id": "boolean-length", "args": [true]}
+{"id": "fraction-length", "args": [1.5], "note": "truncated: one element"}
+{"id": "negative-fraction-above-minus-one", "args": [-0.5], "note": "ToIntegerOrInfinity(-0.5) is -0, so length 0"}
+{"id": "negative-length", "args": [-1], "note": "V8: RangeError 'Invalid typed array length: -1'"}
+{"id": "negative-fraction-length", "args": [-1.5], "note": "V8 prints the argument as given, -1.5"}
+{"id": "past-2-53", "args": [9007199254740992]}
+{"id": "infinite-length", "args": [{"$": "Infinity"}]}
+{"id": "huge-length", "args": [1e21], "note": "V8 prints 1e+21"}
+{"id": "bigint-length", "args": [{"$": "bigint", "v": "1"}], "note": "ToNumber of a BigInt throws"}
+{"id": "from-array-wraps", "args": [[256, -1, 1.7, {"$": "NaN"}, {"$": "-0"}, {"$": "Infinity"}, 255.9, -255.9, 1e21]], "note": "ToUint8 of each element"}
+{"id": "from-array-strings", "args": [["0x10", " 12 ", "", "a", "300", true, null, {"$": "undefined"}]], "note": "ToNumber of each, then ToUint8"}
+{"id": "from-nested-array", "args": [[[5], [1, 2]]], "note": "ToPrimitive of an element array: '5' is 5, '1,2' is NaN"}
+{"id": "from-array-bigint", "args": [[{"$": "bigint", "v": "1"}]]}
+{"id": "element-writes-wrap", "program": "const u = new Uint8Array(6); u[0] = 256; u[1] = -1; u[2] = 1.7; u[3] = NaN; u[4] = 511; u[5] = '7'; result = u;"}
+{"id": "out-of-range", "program": "const u = new Uint8Array(2); u[5] = 7; u[-1] = 7; result = [u[5], u[-1], u.length, Object.keys(u), u];", "note": "a read past the end is undefined, a write past it is dropped"}
+{"id": "canonical-numeric-keys", "program": "const u = new Uint8Array(3); u['1'] = 3; u['1.5'] = 4; u['-0'] = 5; u[-0] = 6; result = [u, u['1.5'], u['-0'], u['2']];", "note": "'1.5' and '-0' are numeric keys that name no element; the number -0 is the key '0'"}
+{"id": "write-converts-before-range", "program": "const u = new Uint8Array(1); let r: unknown = 'none'; try { u[5] = 1n as unknown as number; } catch (e) { r = (e as Error).message; } result = r;", "note": "the value is converted even when the index is out of range: a BigInt throws"}
+{"id": "write-object-value", "program": "const u = new Uint8Array(2); u[0] = [5] as unknown as number; u[1] = {} as unknown as number; result = u;", "note": "ToPrimitive: [5] is '5', {} is NaN"}
+{"id": "copy-of-typed-array", "program": "const a = Uint32Array.of(256, 4294967295, 7); const b = new Uint8Array(a); a[2] = 9; result = [b, a];", "note": "a copy, each element converted by ToUint8"}
+{"id": "from-set", "program": "result = new Uint8Array(new Set([1, 300, 1]));"}
+{"id": "view-shares-the-buffer", "program": "const u = new Uint8Array(4); const v = new Uint8Array(u.buffer, 1, 2); v[0] = 9; u[2] = 8; result = [u, v, v.byteOffset, v.byteLength, v.length, v.buffer === u.buffer];"}
+{"id": "view-to-the-end", "program": "const u = Uint8Array.of(1, 2, 3, 4); const v = new Uint8Array(u.buffer, 1); result = [v, v.length, new Uint8Array(u.buffer, 4).length];"}
+{"id": "view-offset-past-end", "program": "result = new Uint8Array(new Uint8Array(8).buffer, 9);"}
+{"id": "view-length-past-end", "program": "result = new Uint8Array(new Uint8Array(8).buffer, 2, 7);"}
+{"id": "view-negative-offset", "program": "result = new Uint8Array(new Uint8Array(8).buffer, -1);"}
+{"id": "view-negative-length", "program": "result = new Uint8Array(new Uint8Array(8).buffer, 1, -1);"}
+{"id": "view-string-offset", "program": "result = [new Uint8Array(new Uint8Array(8).buffer, '2').byteOffset, new Uint8Array(new Uint8Array(8).buffer, 1.5).byteOffset];"}
+{"id": "view-offset-as-given", "program": "result = new Uint8Array(new Uint8Array(8).buffer, '-1.50');", "note": "V8 prints the argument as given"}
+{"id": "properties", "program": "const u = new Uint8Array(3); result = [u.length, u.byteLength, u.byteOffset, u.BYTES_PER_ELEMENT, u.buffer.byteLength, typeof u, Array.isArray(u), u === u];"}
+{"id": "conversions", "program": "const u = new Uint8Array([1, 2, 255]); result = [String(u), `${u}`, u + '', JSON.stringify(u), JSON.stringify({ a: u }), Object.keys(u), Object.values(u), Object.entries(u)];"}
+{"id": "empty-conversions", "program": "const u = new Uint8Array(0); result = [String(u), JSON.stringify(u), Object.keys(u), u.length, !!u];"}
+{"id": "iteration", "program": "const u = new Uint8Array([1, 2, 3]); const seen: number[] = []; for (const x of u) { seen.push(x); if (x === 1) u[2] = 9; } const [p, q] = u; result = [seen, [...u], Array.from(u), Array.from(u, (x: number, i: number) => x + i), p, q, Math.max(...u), [...new Set(u)]];", "note": "for-of reads each element when it reaches it"}
+{"id": "map-refused", "program": "result = new Uint8Array(2).map((x: number) => x + 1);", "expect": "refused", "note": "Node answers a Uint8Array; the list comprehension the lowering writes would answer an array, so _js_array refuses it"}
+{"id": "named-property-write-refused", "program": "const u = new Uint8Array(2) as unknown as { foo: number }; u.foo = 1; result = u.foo;", "expect": "refused", "note": "Node keeps an ordinary property on the object"}
+{"id": "length-write-refused", "program": "const u = new Uint8Array(2) as unknown as { length: number }; let r: unknown = 'none'; try { u.length = 5; } catch (e) { r = (e as Error).name; } result = r;", "expect": "refused", "note": "Node: TypeError, length has only a getter"}
+{"id": "past-the-limit-refused", "args": [268435457], "expect": "refused", "note": "the subset stops past 2**28 bytes; Node allocates it"}
+{"id": "off-call-form", "program": "let r: unknown = 'none'; try { r = (Uint8Array as unknown as (n: number) => unknown)(2); } catch (e) { r = (e as Error).message; } result = r;", "guard": false, "expect": "refused", "note": "Uint8Array without new: Node's TypeError; the compiler refuses the read of the global"}
+{"id": "off-spread", "program": "const a = [2]; result = new Uint8Array(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

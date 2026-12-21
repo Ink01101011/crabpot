@@ -1,0 +1,13 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"object\""}
+{"id": "identity", "canon": "true"}
+{"id": "not-undefined", "canon": "[false,false,false]"}
+{"id": "bound-and-passed", "canon": "true"}
+{"id": "strict-inequality", "canon": "true"}
+{"id": "property-read", "canon": "\"function\""}
+{"id": "string-conversion", "canon": "\"[object global]\""}
+{"id": "in-operator", "canon": "true"}
+{"id": "object-keys", "canon": "true"}
+{"id": "json", "canon": "throw(\"TypeError\",\"Converting circular structure to JSON\\n    --> starting at object with constructor 'global'\\n    --- property 'global' closes the circle\")"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "<globalThis>"}

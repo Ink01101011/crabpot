@@ -1,0 +1,15 @@
+{"id": "array", "args": [[1, 256, -1]]}
+{"id": "string-by-code-point", "args": ["ab"], "note": "each character is ToNumber'd: NaN, so 0"}
+{"id": "digit-string", "args": ["129"], "note": "'1', '2', '9'"}
+{"id": "empty", "args": [[]]}
+{"id": "number-has-no-length", "args": [5]}
+{"id": "null-throws", "args": [null]}
+{"id": "undefined-throws", "args": [{"$": "undefined"}]}
+{"id": "array-like", "args": [{"length": 2, "0": 3}]}
+{"id": "with-map-function", "program": "result = Uint8Array.from('ab', (s: string) => s.charCodeAt(0));", "note": "what nanoid does with its alphabet"}
+{"id": "map-sees-index", "program": "result = Uint8Array.from([5, 6], (v: number, i: number) => v * 100 + i);", "note": "ToUint8 after the map: 500 is 244, 601 is 89"}
+{"id": "from-set", "program": "result = Uint8Array.from(new Set([1, 2, 1]));"}
+{"id": "from-typed", "program": "result = Uint8Array.from(Uint32Array.of(258, 7));"}
+{"id": "map-order", "program": "const seen: number[] = []; const u = Uint8Array.from([3, 4], (v: number, i: number) => { seen.push(v, i); return v; }); result = [u, seen];"}
+{"id": "map-not-a-function-refused", "program": "result = Uint8Array.from([1], 5 as unknown as (v: number) => number);", "expect": "refused", "note": "Node: TypeError 'number 5 is not a function'"}
+{"id": "off-spread", "program": "const a: any[] = [[1, 2]]; result = Uint8Array.from(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

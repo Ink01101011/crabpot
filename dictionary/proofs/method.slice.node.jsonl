@@ -9,6 +9,12 @@
 {"id": "undefined-start", "canon": "\"he\""}
 {"id": "infinity-end", "canon": "\"ello\""}
 {"id": "fraction", "canon": "\"el\""}
+{"id": "u8-copy", "canon": "[Uint8Array[1,2,3,4],Uint8Array[9,3],0,2,false]"}
+{"id": "u8-no-args", "canon": "[Uint8Array[1,2],false]"}
+{"id": "u8-negative", "canon": "[Uint8Array[2,3],Uint8Array[]]"}
+{"id": "arraybuffer-copy", "canon": "[Uint8Array[1,2,3,4],Uint8Array[9,3],2]"}
+{"id": "arraybuffer-bounds", "canon": "[1,0,4,2,3]"}
+{"id": "u32-slice", "canon": "Uint32Array[4294967295,3]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.slice is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.slice is not a function\")"}
 {"id": "gen.recv.2", "canon": "\"abc\""}

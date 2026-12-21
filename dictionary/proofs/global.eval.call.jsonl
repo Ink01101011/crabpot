@@ -1,0 +1,13 @@
+{"id": "sum", "args": ["1+1"]}
+{"id": "statement-list", "args": ["var x = 2; x * 21"]}
+{"id": "no-argument", "args": []}
+{"id": "non-string", "args": [42], "note": "eval(42) throws under the flag"}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "null-arg", "args": [null]}
+{"id": "empty-string", "args": [""]}
+{"id": "object-arg", "args": [{"a": 1}]}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}]}
+{"id": "effects-then-throw", "program": "const log: string[] = []; try { eval((log.push('a'), '1')); log.push('no'); } catch (e) { log.push(String(e)); } result = log;"}
+{"id": "catch-class", "program": "try { eval('1'); result = 'no error'; } catch (e) { result = [e instanceof Error, (e as Error).name, (e as Error).message, String(e)]; }"}
+{"id": "off-read-as-value", "program": "const e = eval; result = typeof e;", "guard": false, "expect": "refused", "note": "eval read as a value: the refuse row global.eval.value"}
+{"id": "off-spread", "program": "const a = ['1']; result = eval(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

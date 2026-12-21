@@ -1,0 +1,48 @@
+{"node": "26.13.0", "flags": []}
+{"id": "array", "canon": "Uint8Array[1,0,255]"}
+{"id": "string-by-code-point", "canon": "Uint8Array[0,0]"}
+{"id": "digit-string", "canon": "Uint8Array[1,2,9]"}
+{"id": "empty", "canon": "Uint8Array[]"}
+{"id": "number-has-no-length", "canon": "Uint8Array[]"}
+{"id": "null-throws", "canon": "throw(\"TypeError\",\"object null is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "undefined-throws", "canon": "throw(\"TypeError\",\"undefined is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "array-like", "canon": "Uint8Array[3,0]"}
+{"id": "with-map-function", "canon": "Uint8Array[97,98]"}
+{"id": "map-sees-index", "canon": "Uint8Array[244,89]"}
+{"id": "from-set", "canon": "Uint8Array[1,2]"}
+{"id": "from-typed", "canon": "Uint8Array[2,7]"}
+{"id": "map-order", "canon": "[Uint8Array[3,4],[3,0,4,1]]"}
+{"id": "map-not-a-function-refused", "canon": "throw(\"TypeError\",\"number 5 is not a function\")"}
+{"id": "off-spread", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.1", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.2", "canon": "Uint8Array[0,0,0]"}
+{"id": "gen.arg0.3", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.4", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.5", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.6", "canon": "Uint8Array[1,2,3]"}
+{"id": "gen.arg0.7", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.8", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.9", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.10", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.11", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.12", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.13", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"undefined is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"object null is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"number 1 is not a function\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"number 0 is not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"string \\\"abc\\\" is not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"string \\\"\\\" is not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"boolean true is not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"boolean false is not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"bigint is not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"bigint is not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"object is not a function\")"}
+{"id": "gen.arg1.14", "canon": "Uint8Array[]"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"object null is not a function\")"}

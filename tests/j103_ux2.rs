@@ -420,9 +420,10 @@ fn j103_ux2_e4_twins_stay_refused() {
         (
             &[(
                 "t",
-                "export function f(): Uint8Array {\n  return Uint8Array.from([1, 2], (x) => x * 2);\n}\n",
+                // J105-VR3: Uint8Array.from is a row now; Int8Array.from (no row) stays the twin.
+                "export function f(): Int8Array {\n  return Int8Array.from([1, 2], (x) => x * 2);\n}\n",
             )],
-            "src/t.ts:2:10: unsupported builtin call Uint8Array.from: Uint8Array.from([1, 2], (x) => x * 2)",
+            "src/t.ts:2:10: unsupported builtin call Int8Array.from: Int8Array.from([1, 2], (x) => x * 2)",
         ),
         (
             &[(

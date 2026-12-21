@@ -1,0 +1,26 @@
+{"id": "zero", "args": [0], "note": "32"}
+{"id": "one", "args": [1], "note": "31"}
+{"id": "minus-one", "args": [-1], "note": "0"}
+{"id": "two-pow-31", "args": [2147483648], "note": "0"}
+{"id": "two-pow-31-minus-one", "args": [2147483647], "note": "1"}
+{"id": "two-pow-32", "args": [4294967296], "note": "wraps to 0: 32"}
+{"id": "two-pow-32-plus-one", "args": [4294967297], "note": "31"}
+{"id": "fraction", "args": [1.9], "note": "truncates to 1: 31"}
+{"id": "half", "args": [0.5], "note": "32"}
+{"id": "negative-fraction", "args": [-0.5], "note": "32"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "32"}
+{"id": "infinity", "args": [{"$": "Infinity"}], "note": "32"}
+{"id": "negative-infinity", "args": [{"$": "-Infinity"}], "note": "32"}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "32"}
+{"id": "string", "args": ["8"], "note": "28"}
+{"id": "bad-string", "args": ["x"], "note": "32"}
+{"id": "null", "args": [null], "note": "32"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "32"}
+{"id": "true", "args": [true], "note": "31"}
+{"id": "huge", "args": [1e+21]}
+{"id": "beyond-2-53", "args": [9007199254740993]}
+{"id": "empty-array", "args": [[]], "note": "32"}
+{"id": "object", "args": [{}], "note": "32"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "small-positive", "args": [5e-324], "note": "32"}
+{"id": "off-spread", "program": "const a = [1]; result = Math.clz32(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

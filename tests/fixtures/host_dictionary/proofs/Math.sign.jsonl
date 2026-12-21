@@ -1,7 +1,0 @@
-{"id": "positive", "args": [3]}
-{"id": "negative", "args": [-2.5]}
-{"id": "zero", "args": [0]}
-{"id": "neg-zero", "args": [{"$": "-0"}]}
-{"id": "nan", "args": [{"$": "NaN"}]}
-{"id": "infinity", "args": [{"$": "-Infinity"}]}
-{"id": "tiny", "args": [5e-324]}

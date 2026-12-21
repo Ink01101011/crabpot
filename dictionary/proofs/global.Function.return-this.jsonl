@@ -1,0 +1,13 @@
+{"id": "answers-the-global-object", "program": "const f = Function('return this'); result = f() === globalThis;", "note": "Node WITHOUT the flag: the fixed phrase builds the function that answers the global object"}
+{"id": "typeof-the-function", "program": "const f = Function('return this'); result = typeof f;"}
+{"id": "typeof-the-answer", "program": "const f = Function('return this'); const g = f(); result = typeof g;"}
+{"id": "same-object-each-call", "program": "const f = Function('return this'); result = f() === f();"}
+{"id": "answer-is-not-nullish", "program": "const f = Function('return this'); const g = f(); result = [g === undefined, g === null, g == null];"}
+{"id": "passed-around", "program": "const f = Function('return this'); const id = (x: unknown): unknown => x; result = id(f()) === f();"}
+{"id": "called-in-place", "program": "result = Function('return this')() === globalThis;", "expect": "refused", "note": "a call of a call is a call of a computed callee, refused by the lowering"}
+{"id": "property-read", "program": "const f = Function('return this'); const g = f() as { Array: unknown }; result = typeof g.Array;", "expect": "refused", "note": "Node: 'function'; the subset models no attribute of the global object"}
+{"id": "string-of-the-answer", "program": "const f = Function('return this'); result = String(f());", "expect": "refused", "note": "Node: '[object global]'"}
+{"id": "off-shadowed-name", "program": "const Function = (s: string): string => s; result = Function('return this');", "guard": false, "note": "a binding of the name never reaches a global row"}
+{"id": "two-evaluations-differ", "program": "result = Function('return this') === Function('return this');", "note": "each evaluation makes a new function"}
+{"id": "set-of-two", "program": "result = new Set([Function('return this'), Function('return this')]).size;"}
+{"id": "extra-args", "program": "const f: any = Function('return this'); result = f(1, 2) === globalThis;", "note": "the made function accepts and ignores extra arguments"}

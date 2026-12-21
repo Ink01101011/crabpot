@@ -1,0 +1,11 @@
+{"id": "typed", "program": "result = [ArrayBuffer.isView(new Uint8Array(1)), ArrayBuffer.isView(Uint32Array.of(1))];"}
+{"id": "dataview", "program": "result = ArrayBuffer.isView(new DataView(new ArrayBuffer(1)));"}
+{"id": "buffer", "program": "result = ArrayBuffer.isView(new ArrayBuffer(1));"}
+{"id": "node-buffer", "program": "result = ArrayBuffer.isView(Buffer.from('ab'));", "note": "a Buffer is a Uint8Array in Node"}
+{"id": "others", "args": [[1]]}
+{"id": "object", "args": [{"a": 1}]}
+{"id": "string", "args": ["ab"]}
+{"id": "none", "args": []}
+{"id": "null", "args": [null]}
+{"id": "subarray", "program": "result = ArrayBuffer.isView(new Uint8Array(4).subarray(1));"}
+{"id": "off-spread", "program": "const a: any[] = [new Uint8Array(1)]; result = ArrayBuffer.isView(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

@@ -1,0 +1,20 @@
+{"id": "number-nan", "args": [{"$": "NaN"}], "note": "true"}
+{"id": "number", "args": [1.5], "note": "false"}
+{"id": "empty-string", "args": [""], "note": "ToNumber('') is 0: false"}
+{"id": "blank-string", "args": [" "], "note": "false"}
+{"id": "bad-hex", "args": ["0x1g"], "note": "true"}
+{"id": "good-hex", "args": ["0x1f"], "note": "false"}
+{"id": "word", "args": ["abc"], "note": "true"}
+{"id": "infinity-string", "args": ["Infinity"], "note": "false: Infinity is not NaN"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "true"}
+{"id": "null", "args": [null], "note": "ToNumber(null) is 0: false"}
+{"id": "true", "args": [true], "note": "false"}
+{"id": "empty-array", "args": [[]], "note": "[] is '' is 0: false"}
+{"id": "one-array", "args": [[7]], "note": "false"}
+{"id": "two-array", "args": [[1, 2]], "note": "'1,2' is NaN: true"}
+{"id": "empty-object", "args": [{}], "note": "'[object Object]': true"}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "false"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError: Cannot convert a BigInt value to a number"}
+{"id": "nbsp-string", "args": ["\u00a05\u2028"], "note": "JS whitespace both sides: false"}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}], "note": "true"}
+{"id": "off-spread", "program": "const a = [1]; result = isNaN(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

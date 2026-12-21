@@ -196,8 +196,7 @@ It is more specific than the eval-class `Function` row below, so it wins where b
 id      = "global.Function.return-this"
 js      = "Function"
 when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = "return this" }] }
-emit    = "value"
-py      = "_JS_GLOBAL_THIS_FN"
+py      = "_js_function_return_this"
 arity   = [1, 1]
 returns = "function"
 node    = "26.13.0"
@@ -645,6 +644,53 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **The harness** (`scripts/corpus/py_driver.py`) prints a Map or Set iterator as `Iterator{}`, a prototype stand-in as
   Node prints that prototype, a dict in OrdinaryOwnPropertyKeys order, and an error whose message the subset refuses as a
   refusal.
+
+### 5.4b2 What J105-VR1 added (the number, string and Math rows)
+
+13 verified core rows, 105 in all (`appendix_a_counts` in `tests/dictionary.rs` pins the per-file counts): `global.parseFloat`, `global.isNaN`, `global.isFinite` (`global.toml`);
+`method.substring`, `method.substr`, `method.charAt`, `method.trimStart`, `method.trimEnd` (`string.toml`); `math.ceil`, `math.pow`, `math.clz32`, `math.sign`, `math.random` (`math.toml`).
+
+- **`global.parseFloat` declares `returns = "any"`, not the `number` of section 2.5.** The answer is always a number, but a `number` fact lets the lowering write `n * y` as a native `*` when `y` is
+  a proven float (J89-3, `f64_arith`), and that product is an integral float (`1 * 31557600000.0`), which the corpus harness reads as a leak (4 of `ms`'s 33 cases). `any` keeps `_js_mul`. Back to
+  `number` once the lowering spells an integral f64 result as an int at a return (job OP).
+- **`math.random` is a nondeterministic row**: its proof has only `property` cases (`type`, `range [0, 1]`, `distinct`); both sides must satisfy them.
+- **`math.pow`** follows JS where C differs, takes V8's `x * x` and `sqrt(x)` for the exponents 2 and 0.5 and the platform's `pow` for the rest; see `subset.md`, *Known limits*, for what was and was not measured.
+- Helpers return an int where the answer is integral within 2^53 (`_js_double_out`); `Math.ceil('0')` and `Math.sign('00')` are the int 0, not a float `0.0`.
+- The host-layer fixture (`tests/fixtures/host_dictionary`) used `Math.sign` as "a global no core row means"; it is `Math.expm1` now.
+
+### 5.4b3 What J105-VR2 added (the eval class, the global object, the Error constructors, console, atob and btoa)
+
+22 verified core rows and one refuse row (`global.toml` holds them all, 31 rows in the file now):
+
+- **Eval class.** `global.Function.new`, `global.Function.call`, `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
+  `global.eval.value` is the refuse row. Its `why` starts `global Function and eval read as a value ...` on purpose: the corpus table classes a refusal by its text, and the spec's own sentence
+  (`eval read as a value ...`) lands in C14, which the gate does not allow (`tests/corpus_classify.rs`). `EvalError` is a runtime class now (`_JsEvalError`).
+- **The fixed phrase and the global object.** `global.Function.return-this` (proven WITHOUT the flag) and `global.globalThis.value`. Side by side, as the note after 2.5 asks: the phrase's recording
+  (`proofs/global.Function.return-this.node.jsonl`, header `flags: []`) is plain Node's answer; every other eval-class recording has the flag in its header. The subset's global object is
+  one opaque value (`_JS_GLOBAL_THIS`); the harness canonicalisers (`scripts/corpus/node_driver.mjs` and `py_driver.py`) both print it `<globalThis>`. A call of the phrase in one expression
+  (`Function('return this')()`) is a call of a computed callee: refused by the lowering, not by a row.
+- **Error constructors.** `global.<Name>.call` for the seven, `global.<Name>.new` for `SyntaxError`, `EvalError`, `ReferenceError`, `URIError` (`new Error`, `new TypeError`, `new RangeError` are the
+  lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). Helpers `_js_make_*`.
+- **console.** `console.log`, `.info`, `.error`, `.warn`. The proof harness compares answers, and these answer `undefined`; what they print is pinned by `tests/vr2_console.rs` against Node's
+  recorded stdout and stderr (`tests/fixtures/vr2/`).
+- **atob / btoa.** `global.atob`, `global.btoa`; the error is `_JsInvalidCharacterError` (`constructor.name` `DOMException`, `name` `InvalidCharacterError`, `code` 5).
+- **A `"guard": false` case of a position row** is a program that uses the other form of the phrase (`new X(...)` for a call row) or a local binding of the name.
+
+### 5.4b4 What J105-VR3 added (typed arrays, ArrayBuffer, DataView, crypto: C12a core)
+
+14 verified core rows, all in `buffer.toml` (13 rows there now) and `array.toml` (`method.fill`), helpers in the lazily loaded `_binary` submodule
+(`docs/compiler/architecture.md`, "`_binary`"):
+
+- **Typed arrays.** `global.Uint8Array.new`, `global.Uint32Array.new` (position `new`), `uint8array.from`, `uint32array.from`, `uint8array.of`, `uint32array.of`, and `method.fill` (an
+  array's too). `method.set` takes one argument as well (arity `[1, 2]`: `typed.set(source, offset)`); `method.slice` and `method.subarray` gained typed-array cases. Every answer is
+  `"any"` to the compiler, so no list fast path is taken for a typed array.
+- **ArrayBuffer and DataView.** `global.ArrayBuffer.new`, `global.DataView.new`, `arraybuffer.isView`. A DataView's `getInt8` and the other integer accessors are called where they are read
+  (`_js_call_member` asks the value), so they need no rows; `ArrayBuffer.prototype.slice` is `method.slice`.
+- **crypto.** `global.crypto.value` (`emit = "value"`, `_JS_BIN_CRYPTO`; `globalThis.crypto` is read in `_js_get`) and `crypto.getRandomValues`, proven by properties (the same view, its
+  length, every value in range, not all zero) since the bytes are random; the errors (`QuotaExceededError`, `TypeMismatchError`) are exact.
+- **The harness** prints a typed array `Uint8Array[1,2]`, an ArrayBuffer `ArrayBuffer{}`, a DataView `DataView[]` and crypto `Crypto{}` on both sides, as `node_driver.mjs` does.
+- **Moved proofs.** `array.isArray`'s `typed-array` case answers now (it expected a refusal); `tests/radix_constructs.rs`' fill-with-a-range refusal is `method.fill`'s `array-holes-range` case;
+  the refusal twins of `tests/dictionary_guards.rs` and `tests/j103_ux2.rs` are `Int8Array` now.
 
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 

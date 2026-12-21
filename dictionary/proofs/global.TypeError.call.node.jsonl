@@ -1,0 +1,43 @@
+{"node": "26.13.0", "flags": []}
+{"id": "message", "canon": "Error(\"TypeError\",\"boom\")"}
+{"id": "no-argument", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "undefined-message", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "null-message", "canon": "Error(\"TypeError\",\"null\")"}
+{"id": "number-message", "canon": "Error(\"TypeError\",\"42\")"}
+{"id": "negative-zero-message", "canon": "Error(\"TypeError\",\"0\")"}
+{"id": "nan-message", "canon": "Error(\"TypeError\",\"NaN\")"}
+{"id": "boolean-message", "canon": "Error(\"TypeError\",\"true\")"}
+{"id": "empty-message", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "astral-message", "canon": "Error(\"TypeError\",\"\\ud83d\\ude04\")"}
+{"id": "lone-surrogate-message", "canon": "Error(\"TypeError\",\"\\ud800\")"}
+{"id": "array-message", "canon": "Error(\"TypeError\",\"1,2,3\")"}
+{"id": "object-message", "canon": "Error(\"TypeError\",\"[object Object]\")"}
+{"id": "fields", "canon": "[\"TypeError\",\"m\",\"TypeError: m\",true,\"TypeError\",\"m\",\"TypeError: m\",true,true,true]"}
+{"id": "fields-no-message", "canon": "[\"TypeError\",\"\",\"TypeError\",true]"}
+{"id": "undefined-null-messages", "canon": "[\"\",\"null\",\"TypeError\",\"TypeError\"]"}
+{"id": "thrown-and-caught", "canon": "[\"TypeError\",\"x\",\"TypeError: x\",true]"}
+{"id": "caught-twice-same-object", "canon": "true"}
+{"id": "error-is-not-a-string", "canon": "[\"object\",true,false]"}
+{"id": "stack-read", "canon": "\"string\""}
+{"id": "cause-argument", "canon": "\"s\""}
+{"id": "message-write", "canon": "\"TypeError: t\""}
+{"id": "instanceof-itself-and-siblings", "canon": "[true,true,true,false,false]"}
+{"id": "off-other-form", "canon": "[\"TypeError\",\"m\",\"TypeError: m\",true]"}
+{"id": "off-spread", "canon": "\"m\""}
+{"id": "gen.arg0.0", "canon": "Error(\"TypeError\",\"1\")"}
+{"id": "gen.arg0.1", "canon": "Error(\"TypeError\",\"0\")"}
+{"id": "gen.arg0.2", "canon": "Error(\"TypeError\",\"abc\")"}
+{"id": "gen.arg0.3", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "gen.arg0.4", "canon": "Error(\"TypeError\",\"true\")"}
+{"id": "gen.arg0.5", "canon": "Error(\"TypeError\",\"false\")"}
+{"id": "gen.arg0.6", "canon": "Error(\"TypeError\",\"1,2,3\")"}
+{"id": "gen.arg0.7", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "gen.arg0.8", "canon": "Error(\"TypeError\",\"[object Object]\")"}
+{"id": "gen.arg0.9", "canon": "Error(\"TypeError\",\"[object Object]\")"}
+{"id": "gen.arg0.10", "canon": "Error(\"TypeError\",\"1\")"}
+{"id": "gen.arg0.11", "canon": "Error(\"TypeError\",\"0\")"}
+{"id": "gen.arg0.12", "canon": "Error(\"TypeError\",\"[object Map]\")"}
+{"id": "gen.arg0.13", "canon": "Error(\"TypeError\",\"[object Map]\")"}
+{"id": "gen.arg0.14", "canon": "Error(\"TypeError\",\"\")"}
+{"id": "gen.arg0.15", "canon": "Error(\"TypeError\",\"null\")"}
+{"id": "gen.min-arity", "canon": "Error(\"TypeError\",\"\")"}

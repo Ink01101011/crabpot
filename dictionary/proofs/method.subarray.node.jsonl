@@ -9,6 +9,10 @@
 {"id": "byte-value", "canon": "20"}
 {"id": "past-end", "canon": "\"bc\""}
 {"id": "nan-start", "canon": "\"ab\""}
+{"id": "u8-shares-memory", "canon": "[Uint8Array[1,9,8,4],Uint8Array[9,8],1,2,true]"}
+{"id": "u8-no-args", "canon": "[4,false]"}
+{"id": "u8-start-after-end", "canon": "[0,Uint8Array[2,3]]"}
+{"id": "u32-view", "canon": "[2,4,8,Uint32Array[0,0,5,0]]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.subarray is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.subarray is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".subarray is not a function\")"}

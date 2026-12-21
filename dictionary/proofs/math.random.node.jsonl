@@ -1,0 +1,7 @@
+{"node": "26.13.0", "flags": []}
+{"id": "type", "property": true}
+{"id": "range", "property": true}
+{"id": "distinct", "property": true}
+{"id": "all", "property": true}
+{"id": "all-short", "property": true}
+{"id": "off-spread", "canon": "\"number\""}

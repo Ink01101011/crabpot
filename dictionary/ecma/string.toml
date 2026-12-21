@@ -44,7 +44,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.slice.jsonl"
 status  = "verified"
-why     = "String.prototype.slice: negative bounds count from the end, NaN is 0, fractions truncate, start after end gives the empty string, an astral character can be cut between its units."
+why     = "String.prototype.slice: negative bounds count from the end, NaN is 0, fractions truncate, start after end gives the empty string, an astral character can be cut between its units. J105-VR3: a typed array's slice is a copy of the same kind (writes to it do not reach the original), and an ArrayBuffer's a new buffer holding a copy of those bytes."
 
 [[meaning]]
 id      = "method.codePointAt"
@@ -276,6 +276,66 @@ node    = "26.13.0"
 proof   = "proofs/string.fromCharCode.jsonl"
 status  = "verified"
 why     = "String.fromCharCode: each argument is ToUint16'd (wrapping modulo 2^16, fractions truncated, NaN is 0), surrogate halves join into a pair, no arguments give the empty string."
+
+[[meaning]]
+id      = "method.substring"
+js      = ".substring"
+when    = { spread = false }
+py      = "_js_m_substring"
+arity   = [0, 2]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.substring.jsonl"
+status  = "verified"
+why     = "String.prototype.substring: both bounds are ToIntegerOrInfinity (NaN is 0) clamped into 0..length, the smaller is the start (substring(3, 1) is substring(1, 3)), a negative bound is 0 and not counted from the end; an astral character can be cut between its two units."
+
+[[meaning]]
+id      = "method.substr"
+js      = ".substr"
+when    = { spread = false }
+py      = "_js_m_substr"
+arity   = [0, 2]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.substr.jsonl"
+status  = "verified"
+why     = "String.prototype.substr (Annex B): a negative start counts from the end (clamped to 0), the length is ToIntegerOrInfinity clamped to what is left (a length of 0 or less is the empty string, a missing one reads to the end), NaN is 0; an astral character can be cut between its two units."
+
+[[meaning]]
+id      = "method.charAt"
+js      = ".charAt"
+when    = { spread = false }
+py      = "_js_m_charAt"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.charAt.jsonl"
+status  = "verified"
+why     = "String.prototype.charAt: the UTF-16 code unit at the index as a one-unit string (half of an astral character is a lone surrogate); outside the string, or a negative or infinite index, the answer is the empty string, not undefined; NaN and a missing index are 0."
+
+[[meaning]]
+id      = "method.trimStart"
+js      = ".trimStart"
+when    = { spread = false }
+py      = "_js_m_trimStart"
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.trimStart.jsonl"
+status  = "verified"
+why     = "String.prototype.trimStart removes exactly JS whitespace and line terminators from the front (U+FEFF, U+00A0, U+2028 and U+3000 are; U+200B and U+180E are not) and keeps the end."
+
+[[meaning]]
+id      = "method.trimEnd"
+js      = ".trimEnd"
+when    = { spread = false }
+py      = "_js_m_trimEnd"
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.trimEnd.jsonl"
+status  = "verified"
+why     = "String.prototype.trimEnd removes exactly JS whitespace and line terminators from the end (U+FEFF, U+00A0, U+2028 and U+3000 are; U+200B and U+180E are not) and keeps the front."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]

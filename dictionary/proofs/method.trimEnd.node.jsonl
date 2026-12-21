@@ -1,0 +1,38 @@
+{"node": "26.13.0", "flags": []}
+{"id": "both-sides", "canon": "\" \\t\\n x\""}
+{"id": "nothing", "canon": "\"abc\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "only-whitespace", "canon": "\"\""}
+{"id": "inner-kept", "canon": "\" a b\""}
+{"id": "bom", "canon": "\"\\ufeffx\""}
+{"id": "line-separator", "canon": "\"\\u2028x\""}
+{"id": "paragraph-separator", "canon": "\"\\u2029x\""}
+{"id": "no-break-space", "canon": "\"\\u00a0x\""}
+{"id": "ideographic-space", "canon": "\"\\u3000x\""}
+{"id": "unicode-spaces", "canon": "\"\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u202f\\u205fx\""}
+{"id": "ascii-controls", "canon": "\"\\t\\n\\u000b\\u000c\\rx\""}
+{"id": "mongolian-vowel-separator", "canon": "\"\\u180ex\\u180e\""}
+{"id": "zero-width-space", "canon": "\"\\u200bx\\u200b\""}
+{"id": "next-line", "canon": "\"\\u0085x\\u0085\""}
+{"id": "file-separator", "canon": "\"\\u001cx\\u001c\""}
+{"id": "zero-width-no-break", "canon": "\"\\u2060x\\u2060\""}
+{"id": "astral-kept", "canon": "\" \\ud83d\\ude04\""}
+{"id": "lone-lead-surrogate", "canon": "\" \\ud800\""}
+{"id": "lone-trail-surrogate", "canon": "\" \\udc00\""}
+{"id": "off-spread", "canon": "\"abc\""}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.trimEnd is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.trimEnd is not a function\")"}
+{"id": "gen.recv.2", "canon": "\"abc\""}
+{"id": "gen.recv.3", "canon": "\"\""}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.trimEnd is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.trimEnd is not a function\")"}
+{"id": "gen.recv.6", "canon": "throw(\"TypeError\",\"[1,2,3].trimEnd is not a function\")"}
+{"id": "gen.recv.7", "canon": "throw(\"TypeError\",\"[].trimEnd is not a function\")"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.trimEnd is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.trimEnd is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).trimEnd is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).trimEnd is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).trimEnd is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).trimEnd is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'trimEnd')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'trimEnd')\")"}

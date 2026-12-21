@@ -44,6 +44,7 @@ pub const RUNTIME_PACKAGE: &str = "crabpot_runtime";
 pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_regex", include_str!("../python/crabpot/_regex.py")),
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
+    ("_binary", include_str!("../python/crabpot/_binary.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.

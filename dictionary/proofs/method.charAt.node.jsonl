@@ -1,0 +1,59 @@
+{"node": "26.13.0", "flags": []}
+{"id": "first", "canon": "\"h\""}
+{"id": "middle", "canon": "\"l\""}
+{"id": "last", "canon": "\"o\""}
+{"id": "past-end", "canon": "\"\""}
+{"id": "negative", "canon": "\"\""}
+{"id": "no-args", "canon": "\"h\""}
+{"id": "undefined-index", "canon": "\"h\""}
+{"id": "null-index", "canon": "\"h\""}
+{"id": "nan-index", "canon": "\"h\""}
+{"id": "infinity-index", "canon": "\"\""}
+{"id": "negative-infinity-index", "canon": "\"\""}
+{"id": "negative-zero", "canon": "\"h\""}
+{"id": "fraction", "canon": "\"e\""}
+{"id": "negative-fraction", "canon": "\"h\""}
+{"id": "string-index", "canon": "\"e\""}
+{"id": "bad-string-index", "canon": "\"h\""}
+{"id": "boolean-index", "canon": "\"e\""}
+{"id": "huge-index", "canon": "\"\""}
+{"id": "astral-lead", "canon": "\"\\ud83d\""}
+{"id": "astral-trail", "canon": "\"\\ude04\""}
+{"id": "astral-past", "canon": "\"\""}
+{"id": "astral-neighbour", "canon": "\"b\""}
+{"id": "lone-surrogate-receiver", "canon": "\"\\udc00\""}
+{"id": "empty-receiver", "canon": "\"\""}
+{"id": "bigint-index", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "off-spread", "canon": "\"b\""}
+{"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.charAt is not a function\")"}
+{"id": "gen.recv.2", "canon": "\"a\""}
+{"id": "gen.recv.3", "canon": "\"\""}
+{"id": "gen.recv.4", "canon": "throw(\"TypeError\",\"true.charAt is not a function\")"}
+{"id": "gen.recv.5", "canon": "throw(\"TypeError\",\"false.charAt is not a function\")"}
+{"id": "gen.recv.6", "canon": "throw(\"TypeError\",\"[1,2,3].charAt is not a function\")"}
+{"id": "gen.recv.7", "canon": "throw(\"TypeError\",\"[].charAt is not a function\")"}
+{"id": "gen.recv.8", "canon": "throw(\"TypeError\",\"{(intermediate value)}.charAt is not a function\")"}
+{"id": "gen.recv.9", "canon": "throw(\"TypeError\",\"{}.charAt is not a function\")"}
+{"id": "gen.recv.10", "canon": "throw(\"TypeError\",\"(intermediate value).charAt is not a function\")"}
+{"id": "gen.recv.11", "canon": "throw(\"TypeError\",\"(intermediate value).charAt is not a function\")"}
+{"id": "gen.recv.12", "canon": "throw(\"TypeError\",\"(intermediate value).charAt is not a function\")"}
+{"id": "gen.recv.13", "canon": "throw(\"TypeError\",\"(intermediate value).charAt is not a function\")"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'charAt')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'charAt')\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.charAt is not a function\")"}

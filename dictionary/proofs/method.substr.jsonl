@@ -1,0 +1,30 @@
+{"id": "start-length", "receiver": "hello", "args": [1, 3], "note": "ell"}
+{"id": "negative-start", "receiver": "hello", "args": [-3], "note": "llo"}
+{"id": "negative-start-length", "receiver": "hello", "args": [-3, 2], "note": "ll"}
+{"id": "start-before-front", "receiver": "hello", "args": [-99, 2], "note": "he"}
+{"id": "negative-length", "receiver": "hello", "args": [1, -1], "note": "empty"}
+{"id": "zero-length", "receiver": "hello", "args": [1, 0], "note": "empty"}
+{"id": "length-beyond", "receiver": "hello", "args": [3, 99], "note": "lo"}
+{"id": "start-beyond", "receiver": "hello", "args": [9, 2], "note": "empty"}
+{"id": "no-length", "receiver": "hello", "args": [2], "note": "llo"}
+{"id": "no-args", "receiver": "hello", "args": [], "note": "the whole string"}
+{"id": "undefined-length", "receiver": "hello", "args": [1, {"$": "undefined"}], "note": "to the end: ello"}
+{"id": "null-length", "receiver": "hello", "args": [1, null], "note": "0: empty"}
+{"id": "nan-start", "receiver": "hello", "args": [{"$": "NaN"}, 2], "note": "he"}
+{"id": "nan-length", "receiver": "hello", "args": [1, {"$": "NaN"}], "note": "0: empty"}
+{"id": "infinity-start", "receiver": "hello", "args": [{"$": "Infinity"}, 2], "note": "empty"}
+{"id": "negative-infinity-start", "receiver": "hello", "args": [{"$": "-Infinity"}, 2], "note": "he"}
+{"id": "infinity-length", "receiver": "hello", "args": [1, {"$": "Infinity"}], "note": "ello"}
+{"id": "negative-infinity-length", "receiver": "hello", "args": [1, {"$": "-Infinity"}], "note": "empty"}
+{"id": "fraction", "receiver": "hello", "args": [1.9, 2.9], "note": "el"}
+{"id": "negative-fraction-start", "receiver": "hello", "args": [-1.5, 3], "note": "o"}
+{"id": "string-bounds", "receiver": "hello", "args": ["1", "2"], "note": "el"}
+{"id": "negative-zero", "receiver": "hello", "args": [{"$": "-0"}, 2], "note": "he"}
+{"id": "big-number", "receiver": "hello", "args": [1e+21, 2], "note": "empty"}
+{"id": "astral-split", "receiver": "😄", "args": [1], "note": "a lone trail surrogate"}
+{"id": "astral-first-half", "receiver": "😄", "args": [0, 1], "note": "a lone lead surrogate"}
+{"id": "astral-from-end", "receiver": "a😄", "args": [-2], "note": "the pair"}
+{"id": "lone-surrogate-receiver", "receiver": {"$": "units", "v": [97, 56320]}, "args": [1, 1]}
+{"id": "empty-receiver", "receiver": "", "args": [0, 5]}
+{"id": "bigint-length", "receiver": "hello", "args": [0, {"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "off-spread", "program": "const s = 'abc'; const a = [1]; result = s.substr(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

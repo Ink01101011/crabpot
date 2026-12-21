@@ -1,0 +1,51 @@
+{"node": "26.13.0", "flags": []}
+{"id": "padded", "canon": "\"a\""}
+{"id": "unpadded", "canon": "\"a\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "one-equal-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "single-char-throws", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "three-equals-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "five-chars-with-padding-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "whitespace-dropped", "canon": "\"a\""}
+{"id": "tab-newline-formfeed-return", "canon": "\"abc\""}
+{"id": "vertical-tab-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "nbsp-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "all-high-bytes", "canon": "\"\\u00fb\\u00ff\\u00bf\""}
+{"id": "ff", "canon": "\"\\u00ff\""}
+{"id": "leftover-bits-dropped", "canon": "\"f\""}
+{"id": "data-after-padding-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "equals-first-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "only-equals-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "url-safe-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "bad-char-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "latin1-char-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "astral-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "lone-surrogate-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "nul-bytes", "canon": "\"\\u0000\\u0000\\u0000\""}
+{"id": "number-argument", "canon": "\"\\u00e3\""}
+{"id": "null-argument", "canon": "\"\\u009e\\u00e9e\""}
+{"id": "undefined-argument", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "negative-zero-argument", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "error-shape", "canon": "[\"InvalidCharacterError\",\"Invalid character\",\"InvalidCharacterError: Invalid character\",true,5,\"DOMException\"]"}
+{"id": "error-shape-length", "canon": "[\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\"]"}
+{"id": "error-stack-refused", "canon": "\"string\""}
+{"id": "one-char-and-padding-throws-its-own-message", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "only-padding-throws", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "error-own-keys", "canon": "[[],{}]"}
+{"id": "off-spread", "canon": "\"a\""}
+{"id": "gen.arg0.0", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.2", "canon": "\"i\\u00b7\""}
+{"id": "gen.arg0.3", "canon": "\"\""}
+{"id": "gen.arg0.4", "canon": "\"\\u00b6\\u00bb\\u009e\""}
+{"id": "gen.arg0.5", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "gen.arg0.7", "canon": "\"\""}
+{"id": "gen.arg0.8", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"InvalidCharacterError\",\"Invalid character\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"InvalidCharacterError\",\"The string to be decoded is not correctly encoded.\")"}
+{"id": "gen.arg0.15", "canon": "\"\\u009e\\u00e9e\""}

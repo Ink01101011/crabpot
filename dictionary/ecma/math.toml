@@ -78,3 +78,63 @@ node    = "26.13.0"
 proof   = "proofs/math.fround.jsonl"
 status  = "verified"
 why     = "Rounds to the nearest float32 and back: beyond float32 is Infinity, below it 0, -0 and NaN come back unchanged."
+
+[[meaning]]
+id      = "math.ceil"
+js      = "Math.ceil"
+when    = { spread = false }
+py      = "_js_ceil"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.ceil.jsonl"
+status  = "verified"
+why     = "Rounds toward +Infinity; NaN, the infinities and -0 come back unchanged, a result in (-1, 0) is -0 (Math.ceil(-0.5)), the argument goes through ToNumber, and an integral answer within +-2^53 is an int."
+
+[[meaning]]
+id      = "math.pow"
+js      = "Math.pow"
+when    = { spread = false }
+py      = "_js_math_pow"
+arity   = [2, 2]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.pow.jsonl"
+status  = "verified"
+why     = "Both arguments go through ToNumber; an exponent of 0 is 1 even for a NaN base, a NaN exponent or base is NaN, (+-1) ** +-Infinity is NaN, 0 ** -1 is Infinity, (-8) ** (1/3) is NaN, overflow is +-Infinity; x ** 2 is x * x and x ** 0.5 is sqrt(x) as V8 answers them."
+
+[[meaning]]
+id      = "math.clz32"
+js      = "Math.clz32"
+when    = { spread = false }
+py      = "_js_clz32"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.clz32.jsonl"
+status  = "verified"
+why     = "The leading zero bits of ToUint32 of the argument: 0 is 32, 1 is 31, -1 and 2^32 + 1 follow the modulo-2^32 wrap, NaN and the infinities are 0 so 32; a BigInt is a TypeError."
+
+[[meaning]]
+id      = "math.sign"
+js      = "Math.sign"
+when    = { spread = false }
+py      = "_js_sign"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.sign.jsonl"
+status  = "verified"
+why     = "1, -1, or the ToNumber of the argument itself for 0, -0 and NaN (Math.sign(-0) is -0); the infinities are +-1."
+
+[[meaning]]
+id      = "math.random"
+js      = "Math.random"
+when    = { spread = false }
+py      = "_js_random"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.random.jsonl"
+status  = "verified"
+why     = "Math.random is a nondeterministic row: its answer is a number in [0, 1) and a fresh one each call, checked as properties on Node's and on Python's answers (it never repeats over the run)."
