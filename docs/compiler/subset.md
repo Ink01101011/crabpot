@@ -858,13 +858,20 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 - A module-level **non-exported** name is `_` + `snake_case(name)`: `readNodes` -> `_read_nodes`.
 - J86: a class keeps its name (`PyScalar`), with `_` when it is not exported (`_Emitter`); its
   members keep their JS spelling (`self.bestWidth`, `def writeIndent(self)`), because a
-  reflective read looks them up by that spelling.
+  reflective read looks them up by that spelling. J105-NKX (NKR B2): so an exported or default
+  class, or a class imported under another name, that Python reads as a builtin (`len`, `ｌｅｎ`,
+  `sum`) is refused, `class name that shadows a Python builtin`: it would shadow the builtin in
+  its module, silently (`xs.length ? ...` read the class, always truthy).
 - A local or parameter is `snake_case(name)`: `nodeId` -> `node_id`.
 - A Python keyword gets a trailing `_` (`lambda` -> `lambda_`); so does any name (J89-2: a
   local or parameter too, not only a module-level name) that would shadow a builtin the runtime
   support or a generated body calls (`len` -> `len_`, `type` -> `type_`): since J87 a function
   body itself spells `type(x) is str` in its guarded entry, so a parameter named `type` made the
-  guard call the string.
+  guard call the string. J105-NKX (NKR B1): so does `self` (and `ｓｅｌｆ`, which Python reads as
+  `self`), the name every emitted method binds its instance to: a method's local or parameter
+  `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
+  (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
+  its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name
@@ -2161,6 +2168,7 @@ on any C14 line.
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
 | `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
 | `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
+| `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 
 ## Supported behaviour that was once a limit (history)

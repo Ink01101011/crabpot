@@ -100,6 +100,12 @@ NAMED = [
      r"^var of a name a parameter or a block declaration binds",
      "a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per "
      "function, the two bindings would be one"),
+    # J105-NKX (NKR B2): a refusal 0.2.0 adds, named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^class name that shadows a Python builtin",
+     "an exported or default class, or a class imported under another name, whose Python name (in NFKC) is a Python "
+     "builtin (`len`, `ｌｅｎ`, `sum`): the class keeps its spelling, so it would shadow the builtin the generated "
+     "code calls in its module"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

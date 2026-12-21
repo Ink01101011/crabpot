@@ -52,6 +52,13 @@ const RUNTIME_BUILTINS: &[&str] = &[
     "ValueError",
 ];
 
+/// J105-NKX (NKR B1): names the emitted code binds itself, so a source name that Python reads as one
+/// (`py_key`) gets a trailing `_` too. Every emitted method binds its instance as `self`, so a
+/// method's local or parameter `self` (or `ｓｅｌｆ`, which Python reads as `self`) replaced the
+/// instance, and a module-level `self` was hidden inside every method. No emitted code binds `cls`
+/// (a static method is a `@staticmethod`), so `cls` stays free.
+const RESERVED: &[&str] = &["self"];
+
 /// `camelCase` / `PascalCase` to `snake_case`. An all-caps name (`MAX_WIDTH`) is kept as written;
 /// an acronym run stays one word (`parseJSONValue` -> `parse_json_value`).
 pub fn snake_case(name: &str) -> String {
@@ -289,7 +296,10 @@ pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
     }
     let _ = module_level;
     let key = py_key(&out);
-    if KEYWORDS.contains(&key.as_str()) || RUNTIME_BUILTINS.contains(&key.as_str()) {
+    if KEYWORDS.contains(&key.as_str())
+        || RUNTIME_BUILTINS.contains(&key.as_str())
+        || RESERVED.contains(&key.as_str())
+    {
         out.push('_');
     }
     out
