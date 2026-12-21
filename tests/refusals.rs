@@ -125,10 +125,7 @@ fn unsupported_builtin_calls() {
 
 #[test]
 fn other_refusals() {
-    assert_refused(
-        "export function f(a: any): boolean {\n  return a == 1;\n}\n",
-        "t.ts:2:10: unsupported loose equality other than == null: a == 1",
-    );
+    // J105-OP1: `a == 1` compiles now (the `op:==` row, `tests/operators.rs`).
     assert_refused(
         // J87-3 / ADLC B3 (#27): member reads, method calls and optional calls after optional
         // links are accepted (`a?.b.c`, `a?.b?.join(",")`, `a?.()`, `tests/optional_chain.rs`,
