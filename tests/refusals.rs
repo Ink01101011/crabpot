@@ -305,10 +305,14 @@ fn g1_refusals() {
         "export function f(n: number): number {\n  let s = 0;\n  for (let i = 0; i < n; i += 1) {\n    if (i === 2) continue x;\n    s += i;\n  }\n  return s;\n}\n",
         "t.ts:4:18: unsupported labelled continue: continue x;",
     );
-    assert_refused(
+    // J105-MS1 compiles an expression init (`for (i = 1; ...)`, fixture `ms1/p30`).
+    if let Err(lines) = crabpot::compile(
         "export function f(n: number): number {\n  let i = 0;\n  for (i = 1; i < n; i += 1) {}\n  return i;\n}\n",
-        "t.ts:3:8: unsupported C-style for loop init other than a let declaration: i = 1",
-    );
+        "t.ts",
+        &crabpot::Options::default(),
+    ) {
+        panic!("refused: {lines:?}");
+    }
     // ADLC B3 (#27), R2.14: `Math.max(...x)` iterates `x` as JS does (`_js_spread_args`); a spread
     // into a builtin of fixed arity is still refused.
     assert_refused(
@@ -357,16 +361,16 @@ fn g2_refusals() {
 
 #[test]
 fn g3_refusals() {
-    // J89-2: a module-level `let` needs an initializer, and only a module function may assign it
-    // (a closure would need `global` inside a nested def).
-    assert_refused(
+    // J89-2 refused a module-level `let` without an initializer and a closure's write to one;
+    // J105-MS1 compiles both (`let n;` is undefined; the closure's `def` declares it `global`).
+    for source in [
         "export let n: number;\nexport function f(): number {\n  return 1;\n}\n",
-        "t.ts:1:12: unsupported module-level let without initializer: n: number",
-    );
-    assert_refused(
         "export let n = 0;\nexport function f(): void {\n  const g = (): void => {\n    n = 1;\n  };\n  g();\n}\n",
-        "t.ts:4:5: unsupported assignment to a module-level name: n",
-    );
+    ] {
+        if let Err(lines) = crabpot::compile(source, "t.ts", &crabpot::Options::default()) {
+            panic!("refused: {lines:?}");
+        }
+    }
     // `x++` as a loop update is lowered for a local name only.
     assert_refused(
         "export function f(g: () => { n: number }): void {\n  for (; g().n < 3; g().n++) {}\n}\n",

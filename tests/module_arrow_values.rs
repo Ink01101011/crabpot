@@ -108,12 +108,20 @@ fn module_level_arrow_values_run_as_node_runs_them() {
 
 #[test]
 fn a_module_level_function_binding_keeps_its_rules() {
-    // `const f = () => ...` stays a module function; `let f = () => ...` stays refused.
-    let lines = refused(&[("src/m.ts", "export let f = (x: number) => x;\n")]);
+    // `const f = () => ...` stays a module function; J105-MS1: `let f = () => ...` is a module
+    // binding whose value is the arrow (`tests/ms1_module_state.rs`, p16), no `def f`.
+    let modules = crabpot::compile_modules(
+        &[("src/m.ts", "export let f = (x: number) => x;\n")],
+        &options(),
+    )
+    .unwrap_or_else(|lines| panic!("refused: {lines:?}"));
+    assert!(!modules[0].code.contains("def f("), "{}", modules[0].code);
+    // A destructuring module `let` stays refused.
+    let lines = refused(&[("src/m.ts", "export let { a } = { a: 1 };\n")]);
     assert!(
         lines
             .iter()
-            .any(|l| l.contains("module-level let bound to a function")),
+            .any(|l| l.contains("destructuring declaration")),
         "{lines:?}"
     );
 }

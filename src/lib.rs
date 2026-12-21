@@ -4,6 +4,7 @@
 //! compile-time refusal with a source location, never a best-effort translation.
 
 pub mod adapters;
+pub mod cjs;
 pub mod cli;
 pub mod dictionary;
 pub mod dictverify;
@@ -261,7 +262,20 @@ pub struct Options {
     /// and compiles to the Python package `<name>` beside the root's modules (the package layout
     /// only). Empty: a bare specifier names no compiled module.
     pub packages: Vec<Package>,
+    /// J105-MS2 (C01): each module's nearest `package.json` as the CLI found it on disk (`None`:
+    /// none up to the file system's root), which decides whether a `.js` file is CommonJS. A
+    /// module not listed here takes the nearest `package.json` given among the sources (a
+    /// source named `package.json` is that directory's, not a module), else none.
+    pub module_scopes: Vec<(String, Option<cjs::Scope>)>,
+    /// J105-MSX (MSR B2): whether a file exists at a path, spelled as the sources' paths are
+    /// (the CLI looks on disk). `require('./x')` walks Node's CommonJS order against it, so a
+    /// `x.json`, `x.node` or uncompiled `x` that Node loads first is refused, never passed over
+    /// for a later candidate (`cjs::resolve_require`). `None`: only the call's modules exist.
+    pub exists: Option<FileExists>,
 }
+
+/// J105-MSX: [`Options::exists`].
+pub type FileExists = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// One compiled module (J86).
 pub struct Compiled {
@@ -317,14 +331,14 @@ impl Layout {
     }
 }
 
-/// J105-MA1: the refusal of a `.cjs` module source (a C01 sentence: CommonJS, job MS).
-const CJS_FILE: &str = "global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)";
-
 /// J105-MA1 (Finding 0): how a module source is parsed: a `.js` or `.mjs` file as a JavaScript
 /// module (so TypeScript-only syntax in it is a syntax error, as Node gives), anything else as
 /// TypeScript.
 pub fn source_type(display_path: &str) -> SourceType {
-    if display_path.ends_with(".js") || display_path.ends_with(".mjs") {
+    if display_path.ends_with(".js")
+        || display_path.ends_with(".mjs")
+        || display_path.ends_with(".cjs")
+    {
         SourceType::mjs()
     } else {
         SourceType::ts()
@@ -364,19 +378,15 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         display_path.strip_prefix(&format!("{root}/"))
     };
     // J105-MA1 (Finding 0): a JavaScript module (`.js`, `.mjs`) is a module source as a `.ts`
-    // one is. A `.cjs` file is CommonJS, which the subset does not compile yet (job MS).
-    if below.is_some_and(|b| b.ends_with(".cjs")) {
-        return Err(format!(
-            "{display_path}:1:1: unsupported {CJS_FILE}: {display_path}"
-        ));
-    }
+    // one is. J105-MS2: a `.cjs` one too (CommonJS, `cjs.rs`).
     let Some(below) = below.and_then(|b| {
         b.strip_suffix(".ts")
             .or_else(|| b.strip_suffix(".mjs"))
+            .or_else(|| b.strip_suffix(".cjs"))
             .or_else(|| b.strip_suffix(".js"))
     }) else {
         return Err(format!(
-            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js or .mjs file below the package root {root}"
+            "{display_path}:1:1: unsupported module name: {display_path} is not a .ts, .js, .mjs or .cjs file below the package root {root}"
         ));
     };
     let mut dotted = Vec::new();
@@ -686,16 +696,84 @@ pub fn compile_modules(
                 .to_string(),
         ]);
     }
-    let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
+    // J105-MS2 (C01): a source named `package.json` is its directory's package scope, not a
+    // module; each module's kind (ES module or CommonJS) is decided as Node 26 decides it.
+    let is_scope = |p: &str| p == "package.json" || p.ends_with("/package.json");
+    let scope_files: Vec<cjs::Scope> = sources
+        .iter()
+        .filter(|(p, _)| is_scope(p))
+        .map(|(p, text)| cjs::Scope {
+            dir: p
+                .strip_suffix("package.json")
+                .unwrap_or_default()
+                .trim_end_matches('/')
+                .to_string(),
+            text: text.to_string(),
+        })
+        .collect();
+    let module_sources: Vec<(&str, &str)> = sources
+        .iter()
+        .filter(|(p, _)| !is_scope(p))
+        .copied()
+        .collect();
+    let sources = &module_sources[..];
     let mut errors = Vec::new();
+    let scope_of = |path: &str| -> Option<cjs::Scope> {
+        match options.module_scopes.iter().find(|(m, _)| m == path) {
+            Some((_, scope)) => scope.clone(),
+            None => cjs::nearest_scope(path, &scope_files).cloned(),
+        }
+    };
+    let mut kinds: HashMap<String, cjs::ModuleKind> = HashMap::new();
+    for (display_path, source) in sources {
+        let scope = scope_of(display_path);
+        let parses_as_script = || {
+            let allocator = Allocator::default();
+            let parsed = Parser::new(&allocator, source, SourceType::cjs()).parse();
+            !parsed.fatal_error && parsed.diagnostics.is_empty()
+        };
+        match cjs::module_kind(display_path, scope.as_ref(), &parses_as_script) {
+            Ok(kind) => {
+                kinds.insert(display_path.to_string(), kind);
+            }
+            Err(line) => errors.push(line),
+        }
+    }
+    // A directory whose own `package.json` names a `"main"`: `require('./dir')` is not its
+    // `index.js` (`cjs::resolve_require`).
+    // J105-MSX: one on disk whose text the call was not given may name one: refused too.
+    let on_disk = |path: &str| options.exists.as_ref().is_some_and(|f| f(path));
+    let has_main = |dir: &str| -> bool {
+        let mut given = scope_files
+            .iter()
+            .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
+            .filter(|s| s.dir == dir)
+            .peekable();
+        if given.peek().is_none() {
+            return on_disk(&format!("{dir}/package.json"));
+        }
+        given.any(|s| cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
+    };
+    let is_cjs = |path: &str| kinds.get(path) == Some(&cjs::ModuleKind::Cjs);
+    let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut programs = Vec::new();
     let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
     for ((display_path, source), allocator) in sources.iter().zip(&allocators) {
+        let kind = kinds
+            .get(*display_path)
+            .copied()
+            .unwrap_or(cjs::ModuleKind::Esm);
+        // J105-MS2: a CommonJS module is parsed as Node parses it, a script (its syntax errors
+        // are Node's), then rewritten as a module (`cjs::rewrite`) and parsed again.
+        let first_type = match kind {
+            cjs::ModuleKind::Cjs => SourceType::cjs(),
+            cjs::ModuleKind::Esm => source_type(display_path),
+        };
         // ADLC DR (#48, DR8.3): oxc validates every regex literal, so a literal Node rejects is a
         // compile-time syntax error.
         // The regex check is made per literal (`regex_literal_diagnostics`), not by the parse, so
         // that one deeply nested literal does not switch the check off for the others.
-        let parsed = Parser::new(allocator, source, source_type(display_path))
+        let parsed = Parser::new(allocator, source, first_type)
             .with_options(ParseOptions {
                 parse_regular_expression: false,
                 ..ParseOptions::default()
@@ -738,16 +816,60 @@ pub fn compile_modules(
             }
             continue;
         }
+        // J105-MS2 (C01): a CommonJS module's forms, rewritten as module forms (`cjs.rs`).
+        let mut cjs_info = None;
+        let (base_text, base_program, base_tokens) = if kind == cjs::ModuleKind::Cjs {
+            let (text, info) = cjs::rewrite(
+                display_path,
+                source,
+                &parsed.program,
+                &parsed.tokens,
+                &options.packages,
+                &|m| sources.iter().any(|(p, _)| *p == m),
+                &on_disk,
+                &has_main,
+                &is_cjs,
+            );
+            cjs_info = Some(info);
+            let text: &str = allocator.alloc_str(text.as_deref().unwrap_or(source));
+            let again = Parser::new(allocator, text, SourceType::mjs())
+                .with_options(ParseOptions {
+                    parse_regular_expression: false,
+                    ..ParseOptions::default()
+                })
+                .with_config(oxc_parser::config::TokensParserConfig)
+                .parse();
+            if again.fatal_error || !again.diagnostics.is_empty() {
+                let why = again.diagnostics.first().map_or_else(
+                    || "the parser gave up".to_string(),
+                    |d| d.message.to_string(),
+                );
+                errors.push(format!(
+                    "{display_path}:1:1: unsupported global module (a CommonJS module the compiler cannot read as a module: {why}): {display_path}"
+                ));
+                programs.push(again.program);
+                continue;
+            }
+            (text, again.program, again.tokens)
+        } else {
+            (*source, parsed.program, parsed.tokens)
+        };
         // J105-MA1 (C02): the ESM forms compiled by a same-length rewrite (`esm.rs`), parsed
         // again; the source itself stays what diagnostics and function texts are read from.
-        let desugar = esm::desugar(
+        let mut desugar = esm::desugar(
             display_path,
-            source,
-            &parsed.program,
-            &parsed.tokens,
+            base_text,
+            &base_program,
+            &base_tokens,
             &options.packages,
             &|m| sources.iter().any(|(p, _)| *p == m),
         );
+        if let Some(info) = cjs_info {
+            if info.default_name.is_some() {
+                desugar.default_name = info.default_name.clone();
+            }
+            desugar.cjs = Some(info);
+        }
         let program = match &desugar.text {
             Some(text) => {
                 let text = allocator.alloc_str(text);
@@ -764,7 +886,7 @@ pub fn compile_modules(
                 }
                 again.program
             }
-            None => parsed.program,
+            None => base_program,
         };
         desugared.insert(display_path.to_string(), desugar);
         programs.push(program);
@@ -907,6 +1029,15 @@ pub fn compile_modules(
         {
             names.insert(ns.clone(), (pyfmt::py_name(ns, true, false), false));
         }
+        // J105-MS2 (C01): a CommonJS module's `module.exports`, when it is the binding
+        // `module$exports` (`cjs.rs`, the dynamic form), is what it exports as `default`.
+        let cjs = desugared.get(*display_path).and_then(|d| d.cjs.clone());
+        if cjs.as_ref().is_some_and(|c| c.dynamic) {
+            names.insert(
+                "default".to_string(),
+                (lower::MODULE_EXPORTS_PY.to_string(), false),
+            );
+        }
         // J103-UM5: the exported functions kept async, each under its private Python name.
         let kept_exports: HashMap<String, String> = async_rows
             .get(*display_path)
@@ -948,6 +1079,8 @@ pub fn compile_modules(
                 fn_decls: HashMap::new(),
                 default_of,
                 aliases: lower::export_aliases(program),
+                live: HashSet::new(),
+                cjs: cjs.is_some(),
             },
         );
     }
@@ -1085,10 +1218,18 @@ pub fn compile_modules(
     // imports that lead back to it (a cycle): those are written after its body.
     let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        edges.insert(
-            display_path.to_string(),
-            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages),
-        );
+        let mut targets =
+            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages);
+        // J105-MS2: the modules a CommonJS module's requires inside a statement load.
+        if let Some(c) = desugared.get(*display_path).and_then(|d| d.cjs.as_ref()) {
+            targets.extend(
+                c.targets
+                    .iter()
+                    .filter(|t| ctx.modules.contains_key(*t))
+                    .cloned(),
+            );
+        }
+        edges.insert(display_path.to_string(), targets);
     }
     let reaches = |from: &str, to: &str| -> bool {
         let mut seen: HashSet<&str> = HashSet::new();
@@ -1165,94 +1306,127 @@ pub fn compile_modules(
         .map(|r| r.name.as_str())
         .collect();
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
-    for _ in 0..MAX_COMPILE_ROUNDS {
-        settled.clear();
-        let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
-        for ((display_path, source), program) in sources.iter().zip(&programs) {
-            let cyclic_imports: HashSet<String> = edges
-                .get(*display_path)
-                .map(|targets| {
-                    targets
-                        .iter()
-                        .filter(|t| reaches(t, display_path))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let mut module_ctx = lower::ModuleCtx {
-                path: display_path.to_string(),
-                cyclic_imports,
-                esm: desugared.get(*display_path).cloned().unwrap_or_default(),
-                ..ctx.clone()
-            };
-            // ADLC B3 (#27): imports start from this module's package in the package layout.
-            if let Some(layout) = layouts.get(*display_path) {
-                let package = layout.package();
-                module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
-                module_ctx.package = Some(package);
-            }
-            if let Some(private) = private_methods.get(*display_path) {
-                module_ctx.class_methods.extend(private.iter().cloned());
-            }
-            module_ctx.read_methods = read_methods.get(*display_path).cloned();
-            // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
-            module_ctx.rebound = options
-                .host
-                .rebound
-                .iter()
-                .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                .map(|r| r.name.clone())
-                .collect();
-            // J103-UM1: the functions of this module kept async or crossing into one.
-            if let Some(rows) = async_rows.get(*display_path) {
-                module_ctx.kept_fns = rows.kept.clone();
-                module_ctx.boundary_fns = rows.boundary.clone();
-                module_ctx.kept_public = rows.public.clone();
-            }
-            // J103-U4: the classes of this module a `[[python_args]]` row names.
-            module_ctx.python_args = options
-                .host
-                .python_args
-                .iter()
-                .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                .map(|r| (r.name.clone(), r.doc.clone()))
-                .collect();
-            // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
-            // under the facts the last one left standing, until a round observes exactly what it
-            // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
-            let mut assume = types::Assume::default();
-            let mut rounds = 0;
-            let (lowerer, body) = loop {
-                let mut lowerer =
-                    lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
-                let body = lowerer.program(program);
-                let next = lowerer.next_assume();
-                rounds += 1;
-                if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
-                    break (lowerer, body);
+    // J105-MS1 (C03): a second pass when a module imports a `let`/`var` its module assigns: the
+    // first finds which ones are assigned (`Lowerer::let_writes`), the second reads each through
+    // its module object (`ModuleExports::live`). Writes are the declaring module's own, so they
+    // do not depend on how an importer reads: two passes settle.
+    for _pass in 0..2 {
+        for _ in 0..MAX_COMPILE_ROUNDS {
+            settled.clear();
+            let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
+            for ((display_path, source), program) in sources.iter().zip(&programs) {
+                let cyclic_imports: HashSet<String> = edges
+                    .get(*display_path)
+                    .map(|targets| {
+                        targets
+                            .iter()
+                            .filter(|t| reaches(t, display_path))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut module_ctx = lower::ModuleCtx {
+                    path: display_path.to_string(),
+                    cyclic_imports,
+                    esm: desugared.get(*display_path).cloned().unwrap_or_default(),
+                    ..ctx.clone()
+                };
+                // ADLC B3 (#27): imports start from this module's package in the package layout.
+                if let Some(layout) = layouts.get(*display_path) {
+                    let package = layout.package();
+                    module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                    module_ctx.package = Some(package);
                 }
-                assume = next;
-            };
-            proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
-            settled.push((lowerer, body, rounds));
+                if let Some(private) = private_methods.get(*display_path) {
+                    module_ctx.class_methods.extend(private.iter().cloned());
+                }
+                module_ctx.read_methods = read_methods.get(*display_path).cloned();
+                // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
+                module_ctx.rebound = options
+                    .host
+                    .rebound
+                    .iter()
+                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                    .map(|r| r.name.clone())
+                    .collect();
+                // J103-UM1: the functions of this module kept async or crossing into one.
+                if let Some(rows) = async_rows.get(*display_path) {
+                    module_ctx.kept_fns = rows.kept.clone();
+                    module_ctx.boundary_fns = rows.boundary.clone();
+                    module_ctx.kept_public = rows.public.clone();
+                }
+                // J103-U4: the classes of this module a `[[python_args]]` row names.
+                module_ctx.python_args = options
+                    .host
+                    .python_args
+                    .iter()
+                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                    .map(|r| (r.name.clone(), r.doc.clone()))
+                    .collect();
+                // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
+                // under the facts the last one left standing, until a round observes exactly what it
+                // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
+                let mut assume = types::Assume::default();
+                let mut rounds = 0;
+                let (lowerer, body) = loop {
+                    let mut lowerer =
+                        lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
+                    let body = lowerer.program(program);
+                    let next = lowerer.next_assume();
+                    rounds += 1;
+                    if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
+                        break (lowerer, body);
+                    }
+                    assume = next;
+                };
+                proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                settled.push((lowerer, body, rounds));
+            }
+            let same = ctx
+                .modules
+                .iter()
+                .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
+            if same {
+                break;
+            }
+            for (path, m) in ctx.modules.iter_mut() {
+                m.rets = proved.remove(path).unwrap_or_default();
+            }
         }
-        let same = ctx
-            .modules
+
+        // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
+        // import copies it once, which is its live value only when its module assigns it nowhere
+        // after its declaration. Every assignment to it is a module function's `global` write
+        // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
+        // `let` its module writes is refused here, where it stands.
+        let let_writes: HashMap<String, BTreeSet<String>> = sources
             .iter()
-            .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
-        if same {
+            .zip(&settled)
+            .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
+            .collect();
+        let stale = settled.iter().any(|(lowerer, _, _)| {
+            lowerer.let_imports.iter().any(|(origin, name, _)| {
+                let_writes.get(origin).is_some_and(|w| w.contains(name))
+                    && !ctx
+                        .modules
+                        .get(origin)
+                        .is_some_and(|m| m.live.contains(name))
+            })
+        });
+        if !stale {
             break;
         }
         for (path, m) in ctx.modules.iter_mut() {
-            m.rets = proved.remove(path).unwrap_or_default();
+            if let Some(writes) = let_writes.get(path) {
+                m.live = m
+                    .lets
+                    .iter()
+                    .filter(|n| writes.contains(*n))
+                    .cloned()
+                    .collect();
+            }
         }
     }
-
-    // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
-    // import copies it once, which is its live value only when its module assigns it nowhere
-    // after its declaration. Every assignment to it is a module function's `global` write
-    // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
-    // `let` its module writes is refused here, where it stands.
     let let_writes: HashMap<String, BTreeSet<String>> = sources
         .iter()
         .zip(&settled)
@@ -1471,8 +1645,53 @@ fn emit(
         }
     }
     // J86: imports from the other compiled modules and from the adapter module.
-    for (module, names) in &lowerer.imports {
-        let mut names: Vec<&str> = names.iter().map(String::as_str).collect();
+    // J105-MSX (MSR B1): the compiled modules in the order their imports stand in the source
+    // (`Lowerer::import_order`), as Node evaluates them; a live binding's module object on a line
+    // of its own where its first import stands. The rest (the adapter module's, which runs no
+    // code of the call) come first, sorted, where the sorted order wrote them before.
+    let own_line: HashSet<(&str, &str)> = lowerer
+        .import_order
+        .iter()
+        .filter_map(|(m, e)| e.as_deref().map(|e| (m.as_str(), e)))
+        .collect();
+    let mut written: HashSet<&str> = HashSet::new();
+    let mut lines: Vec<(&str, Vec<&str>)> = Vec::new();
+    let ordered: HashSet<&str> = lowerer
+        .import_order
+        .iter()
+        .map(|(m, _)| m.as_str())
+        .collect();
+    let slots = lowerer
+        .imports
+        .keys()
+        .filter(|m| !ordered.contains(m.as_str()))
+        .map(|m| (m.as_str(), None))
+        .chain(
+            lowerer
+                .import_order
+                .iter()
+                .map(|(m, e)| (m.as_str(), e.as_deref())),
+        );
+    for (module, entry) in slots {
+        let Some(names) = lowerer.imports.get(module) else {
+            continue;
+        };
+        match entry {
+            Some(entry) => lines.push((module, vec![entry])),
+            None if written.insert(module) => {
+                let names: Vec<&str> = names
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|n| !own_line.contains(&(module, *n)))
+                    .collect();
+                if !names.is_empty() {
+                    lines.push((module, names));
+                }
+            }
+            None => {}
+        }
+    }
+    for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
         let names: Vec<String> = names
             .into_iter()

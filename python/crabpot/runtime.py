@@ -3723,6 +3723,12 @@ class _JsSyntaxError(_JsError, ValueError):
 _JS_SYNTAX_ERROR_CLASS: type = _JsSyntaxError
 
 
+@_mypyc_attr(native_class=False)
+class _JsReferenceError(_JsError, NameError):
+    _js_name = "ReferenceError"
+    name = "ReferenceError"
+
+
 def _js_throw(value):
     """`throw value`: an Error (any Python exception) is raised as itself; throwing anything else
     is outside the subset."""
@@ -4549,6 +4555,15 @@ def _js_catch(error):
         return error
     if type(error) is TypeError and str(error).startswith("Cannot read properties of "):
         return error
+    if type(error) is NameError:
+        # J105-MS1: a module binding read in its temporal dead zone (unbound in Python): Node's
+        # ReferenceError, when the module that read it lists it in its `_JS_TDZ_NAMES`.
+        tb = error.__traceback__
+        while tb is not None and tb.tb_next is not None:
+            tb = tb.tb_next
+        names = tb.tb_frame.f_globals.get("_JS_TDZ_NAMES") if tb is not None else None
+        if names and error.name in names:
+            return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
     raise error
 
 

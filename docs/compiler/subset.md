@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS (`.cjs`, `require`, `module.exports`; job MS) | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, sloppy mode; J105-MS2) | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -148,7 +148,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `class C { ... }` / `class E extends Error {}` (J86) | `class C(_JsObject)` / `class E(_JsError)` | Classes below |
 | `const f = (...) => ...` (module level) | `def _f(...):` (`return <expr>` for an expression body) | same as a function |
 | `const X = <expr>` (module level) | `X = <expr>` | evaluated once, in source order |
-| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts; a closure may read it but not assign it, and it needs an initializer. J105-MA3: another compiled module may import or re-export it (`from .m import X`, a copy of the binding) when its module assigns it nowhere after its declaration, the copy then being the live value (fixture `ma3/t38`); an import or re-export of one that a function of its module assigns is refused after the compile, as C03 module state (`module-level let X imported from m, which that module assigns`) |
+| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts. J105-MS1: a closure or an object-literal method assigns it too (its nested `def` declares `global X`); `let X;` is `X = _JS_UNDEFINED` where it stands; `let X = () => ...` binds the arrow as a value (a module function may assign another; no typed signature); a read of a `let` that module-time code may reach before its declaration runs (any item before it, or its own initializer, through every function it calls, as J105-MA2 hoists by) is listed in the module's `_JS_TDZ_NAMES`, so the Python `NameError` of that read is Node's `ReferenceError: Cannot access 'X' before initialization` where a JS `catch` sees it (`_js_catch`); such a `let` that a reachable function assigns is refused (`module-level binding X that a function may assign before its declaration runs`: Python would bind it, Node throws) (fixtures `ms1/p16`, `p17`, `p21`, `p23`, `p24`). A module `const` read in its dead zone stays Python's `NameError` (loud; fixture `ms1/p25` is not a test). J105-MSX (MSR B3): a module-level `let`, `const` (a `const` arrow too) or class whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`sum`, `format`, `open`, `Warning`, ...; `pyfmt::is_py_builtin`), and that module-time code may read in its dead zone, is refused (`module-level binding X read before its declaration runs, whose Python name X is a Python builtin (...)`): the unbound Python global would find the builtin, not raise (fixtures `ms2/x13`-`x19`). Refusing rather than respelling keeps every exported spelling as it is. Known loud differences (J105-MSX, MSR m4; Python raises, a JS `catch` does not see it): a dead-zone read of a module-level class (`NameError: name '_A' is not defined`, MSR probe q23) and of a function's own `let` from a closure (`NameError: cannot access free variable ...`, probe q27) are Python's `NameError`, not Node's `ReferenceError`, as a module `const`'s is: only a module `let` is in `_JS_TDZ_NAMES`. J105-MA3: another compiled module may import or re-export it (`from .m import X`, a copy of the binding) when its module assigns it nowhere after its declaration, the copy then being the live value (fixture `ma3/t38`). J105-MS1 (row 5): one its module assigns (a module `let` or `var` a function or statement writes, `ModuleExports::live`, found by a first pass of the whole compile, `lib.rs`) is read through its module object at every read (`from . import m as _jsm_m`, then `_jsm_m.X`: the binding's current value, an ES live binding; about 1 ns more per read than a global, `J105-MS1-scripts/bench_live.py`), directly, renamed, through any chain of re-exports and as a namespace member; a module that re-exports it (`export { X } from`, `export *`, `import { X }; export { X }`) binds no copy and serves it from `__getattr__` (`_JS_LIVE`). Still refused: a renamed re-export of one (`module-level let X imported from m, which that module assigns`), a namespace object holding one read as a value, a module-time read when the module is in an import cycle (`module-level use of _jsm_m, imported in an import cycle`), and a write to an imported binding (`assignment to a module-level name`; Node throws `TypeError: Assignment to constant variable.`) (fixtures `ms1/p11`-`p15`, `p32`-`p35`) |
 | `interface`, `type` alias, `import type`, `export type` | erased | type-only |
 
 ### Statements (inside a function)
@@ -168,6 +168,10 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `[a, b] = e` (J86) | `a, b = _js_destructure(e, 2)` | as the declaration |
 | `o.k = e`, `o[k] = e` (statement) | `_js_put(o, "k", e)` | sets a key on a plain object (`__proto__` is refused at run time: JS would set the prototype); on a class instance (J86) the attribute, a TypeError on a frozen one |
 | `xs.length = n`, `xs.length -= k`, `xs.length--` on an array (ADLC B3, #27, X5) | `_js_put(xs, "length", n)` | `n` converted by ToNumber (a primitive; an object is outside the subset) must be a whole number in [0, 2^32 - 1], else `RangeError: Invalid array length`; a shorter length cuts the array in place (aliases see it), the same one changes nothing, a longer one adds holes: exact on an array `new Array(n)` made, outside the subset at run time on any other; a frozen array keeps its `TypeError` |
+| an `if`, `while`, `do-while`, C-style `for`, `for-of`, `try`, `switch`, block, `throw` or expression statement at module level (J105-MS1, C03) | `def _js_top<n>():` holding the statement as a function body, called at once where the statement stands (`_js_top<n>()`) | it runs in source order with the module's other items (a function it calls is hoisted above it, J105-MA2; a `let` is not); its block-scoped bindings are that function's locals, with every rule a function body's have (R2.9 for closures in loops); a module `let` or `var` it assigns is declared `global` there; a read of an import in a cycle is refused as a module initializer's is; a host callback in it is outside a function (J103-UM3's refusal); in a CommonJS module, `exports.x = ...` and `module.exports... = ...` are such statements (J105-MS2) (fixtures `ms1/p01`, `p02`, `p05`, `p09`, `p10`, `p18`, `p26`) |
+| `var X = <expr>` / `var X;` (module level, J105-MS1) | `X = _JS_UNDEFINED` for every module `var` before the module's first item (JS hoists it), then `X = <expr>` where each declaration with a value stands (`var X;` emits nothing there); a module `let` in every other respect | read before its assignment it is `undefined` (also through `typeof`); a `var` declared again is the same binding; a `var` of the name of a module function, class, `let` or `const` is refused (`var that redeclares a module-level name`: a SyntaxError in an ES module) (fixture `ms1/p22`, `ms1/p03`) |
+| `var x = e` / `var x;` inside a function (J105-MS1, C03; also a `for (var i = ...; ...)` head) | the function's one Python local, `x = _JS_UNDEFINED` at the body's start, then `x = e` where each declaration with a value stands (`var x;` emits nothing) | function-scoped as Python's locals are: visible after its block, `catch` or `switch`; one binding shared by every closure and every loop iteration (closures made in a loop all see the final value: no R2.9 copy); redeclaration is the same binding; it proves no type fact. A `var` in a module-level statement is the module's `var`. Refused: a `var` of a parameter's name or of a name a block declaration of the function binds (`var of a name a parameter or a block declaration binds`), a destructuring `var`, a `for (var x of ...)` head (fixtures `ms1/p07`, `p08`, `p19`, `p20`, `p27`-`p29`) |
+| `for (x = e; test; update)` (J105-MS1) | `x = e` (the expression statement) before the loop | the init runs once, as JS runs it (fixture `ms1/p30`) |
 | `xs[i] = e` on an array (J89-2) | `_js_put(xs, i, e)` | an index inside the array, or exactly its length (an append); a write past the end (a hole) or a non-index key on an array is outside the subset at run time |
 | `this.x = e` (J86) | `self.x = e` | a declared member; a TypeError once `Object.freeze(this)` ran |
 | `i++;`, `++i;`, `i--;`, `--i;` (ADLC B3, #27; `i` a local) | `i = _js_inc(i)` / `_js_dec(i)` (`_js_num(i + 1)` when `i` is proven a number), as the C-style `for` update | ToNumeric then plus or minus one; afterwards `i` is proven a number at most (never still an index: `i--` may leave `[0, 2**53)`), and nothing when it was not proven a number (it may be a BigInt); an update of anything but a local name or an element of a local (next row) is refused |
@@ -725,9 +729,60 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   it is a syntax error, as in Node). A specifier that names a compiled JavaScript module as written
   (`./x.js`, `./x.mjs`) is that module, as Node resolves it; otherwise `./x.js` keeps the TypeScript
   convention (`x.ts`). A bare package name with no `index.ts` is its `index.js` (Node's default
-  `main`). An untyped JavaScript binding has no type facts (as `any`). A `.cjs` file is refused with
-  `global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet)`
-  (class C01, job MS), as are `require` and `module.exports` in a `.js` file.
+  `main`). An untyped JavaScript binding has no type facts (as `any`). J105-MS2: a `.cjs` file, and
+  a `.js` file that Node 26 loads as CommonJS, compile as the static CommonJS below.
+- J105-MS2 (C01, static CommonJS, `src/cjs.rs`, fixtures `tests/fixtures/ms2`):
+  - **Which `.js` is CommonJS**, as Node v26.13.0 decides: `.cjs` is, `.mjs` is not; a `.js` file
+    follows the nearest `package.json` above it (`"type": "commonjs"` / `"module"`; the CLI reads it
+    from disk, the library takes a source named `package.json`); with no `"type"` or no
+    `package.json`, syntax detection: a file that parses as a CommonJS script is CommonJS, one that
+    parses only as a module is an ES module. A `package.json` that is not JSON is refused:
+    `global module (the nearest package.json, <path>, is not JSON: <why>; Node refuses to load the module)`.
+    A `.ts` file is compiled as an ES module, as tsc compiles it. J105-MSX2 (MSR i2, probe r19): under
+    `"type": "commonjs"` Node v26.13.0 runs the `.ts` file itself (type stripping) as CommonJS, so an
+    ES import of its names throws (`does not provide an export named`), where the compile's ES module
+    would answer: refused (C01), `global module (a .ts file under "type": "commonjs" (the nearest
+    package.json, <path>): Node runs it as CommonJS, the subset compiles a .ts file as an ES module)`;
+    fixtures `ms2/x22` and, for the CLI, which now reads a `.ts` file's nearest `package.json` from disk
+    too, `x24`. Under `"type": "module"`, no `"type"` or no `package.json`, a `.ts` file
+    compiles as before (`ms2/x23`).
+  - **`const|let|var X = require('<literal>')`** (one declarator, on one line) of a compiled CommonJS
+    module of the call (resolved as Node's CommonJS does, against the files on disk: the file,
+    `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
+    `index.js`, `index.json`, `index.node`; J105-MSX: the first that exists is the one Node loads,
+    so when it is not a compiled module, such as a `.json` file, an addon or a directory whose
+    `package.json` names a `main`, the require is refused (`global require: require`), never bound
+    to a later candidate; the CLI looks on disk, the library takes `Options::exists`): an import of its `module.exports`
+    written where the statement stands, so the module runs there, once (Python's module cache), and
+    `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
+    `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
+  - **`module.exports = E`** as a module's only CommonJS export is its `default` (an importer keeps
+    what it knows of a class, function or `const` `E`). Any other use of `exports` /
+    `module.exports` (`exports.x = v`, `module.exports.x = v`, `exports = module.exports = {}`,
+    `const x = exports.k = v`, reassigning `exports` alone, reads in functions): both are module
+    bindings of one fresh object from the module's start; a require hands it over as it is then (a
+    cycle sees the partial object, as in Node).
+  - **Module-level `const { a, b: c } = x`** (`x` a name; no rest, default, computed or nested
+    pattern): `x` read once, V8's TypeError on `null` / `undefined`, each property read as `x.a`.
+  - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
+    module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
+    `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
+  - Refused (C01 sentences): a module without a `'use strict'` directive (`global module (a CommonJS
+    module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)`);
+    a module that binds `require`, `module` or `exports` itself; a require of a module in an import
+    cycle before a `module.exports = <declared name>` (`global require (a require of a module in an
+    import cycle before this module assigns module.exports, where Node hands the cycle a partial
+    exports object)`); a named or namespace import of a CommonJS module (`global module (an import of
+    <x> from the CommonJS module <spec>: ...)`, `global module (a namespace import of the CommonJS
+    module <spec>: ...)`) or one in an import cycle; a CommonJS module that does not parse as a
+    module (`global module (a CommonJS module the compiler cannot read as a module: ...)`); a `.ts`
+    file under `"type": "commonjs"` (`global module (a .ts file under "type": "commonjs" ...)`, above).
+    `require(expr)`, `require` read as a value, a require inside a function, inside another
+    expression, of a module that is not compiled or of an ES module, `module.id` and other `module`
+    members, `__filename`, `__dirname` and top-level `this` keep their `global require` /
+    `global module` / `this outside a class` refusals.
+  - A cycle that reads a `module.exports = <expression>` before it is assigned (Node reads the
+    partial `{}`) stops at run time with Python's `ImportError` (fixture `p11`), never another value.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source
@@ -1282,7 +1337,7 @@ own errors):
 | Refused | Sentence |
 |---|---|
 | an async arrow handed to a registration adapter at a parameter no row names | `async arrow function handed to a registration adapter at a parameter no async_callback row names` |
-| a host callback inside a callback argument (a `.map` arrow, say), where it cannot be defined before its statement | `host callback inside a callback argument or outside a function (register it in a function body)` (a module-level registration is refused as a `top-level statement`) |
+| a host callback inside a callback argument (a `.map` arrow, say), where it cannot be defined before its statement | `host callback inside a callback argument or outside a function (register it in a function body)` (J105-MS1: also a registration in a module-level statement, which J105-MA3's line called a `top-level statement`) |
 | a callback parameter handed anything else: a sync arrow, an erased async function, an alias | `host callback that is not an async arrow, an async arrow held in a const or a kept async function (the host awaits what it is handed)` |
 | an async arrow held for a callback read anywhere else (aliased, handed to an erased function) | `async arrow held for a host callback read anywhere but as a host callback, the callee of await or a Promise-callable argument of a kept call in a kept body` |
 | a kept body handing a Promise-callable binding to anything but a kept call, or storing it in a member | `Promise-callable binding handed on from a kept function to anything but a kept call (an erased callee would call it without awaiting the coroutine)` |
@@ -1982,17 +2037,17 @@ labelled statements / `break label` / `continue label`, any builtin or method no
 above (`Object.create`, `Math.log`, `Math.pow`, `s.trimEnd()`,
 `Uint8Array.from`, `s.shift()`, ...; J89-2: `Math.log`, `Math.log1p` and `Math.pow` stay refused because
 V8's last bit is not a function of the input across platforms, so a port of CPython's arithmetic
-calls `pysem`'s adapters instead), `var`, nested `function` declarations, function expressions, an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
+calls `pysem`'s adapters instead), `var` other than as *Statements* lists it (J105-MS1), nested `function` declarations, function expressions, an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
 arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback that is neither an
 inline arrow nor a module function or adapter named directly,
 destructuring with defaults (other than in an object pattern's declaration, ADLC B3), rest elements and nesting (ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), loose equality `==` other than against
 `null`/`undefined`, `**` other than of two integer literals with an exact result (J87-3), `void`, `delete`, unary `+`, `++`/`--` of anything but
 a local name, or used as a value other than as the Expressions table allows (ADLC B3, #27), typed arrays (`Float64Array`, `DataView`), compound assignment
 other than `+=` `-=` `*=` on a local, `this.x` or a property of a local (J88-2), assignment inside an expression (other than a chain of `=`
-between locals), assignment to a `const` binding by any form, a closure's included (ADLC B3, #27: JS throws a `TypeError`; the refusal names the binding; J105-CP1: a `let` of the same name in another block is not that binding and is assigned), a closure over a block-scoped binding whose name is declared again in the function other than the block `const`s J105-CP1 binds as defaults, assignment to a module-level name other than a module `let` from a module
-function (J89-2), a module-level `let` without an initializer, the comma operator outside the forms the *ADLC B3* section lists, `switch` fallthrough between non-empty cases, a
+between locals), assignment to a `const` binding by any form, a closure's included (ADLC B3, #27: JS throws a `TypeError`; the refusal names the binding; J105-CP1: a `let` of the same name in another block is not that binding and is assigned), a closure over a block-scoped binding whose name is declared again in the function other than the block `const`s J105-CP1 binds as defaults, assignment to a module-level name other than a module `let` or `var` from a module
+function or a closure (J89-2, J105-MS1), the comma operator outside the forms the *ADLC B3* section lists, `switch` fallthrough between non-empty cases, a
 `break` that does not end its case, a `default` that is not the last case, a labelled `do-while` (ADLC B3, #27, accepts the rest), a C-style
-`for` whose init is not a `let` declaration or whose update is not an assignment (J87-3; J89-4a
+`for` whose init is not a `let` or `var` declaration or an expression (J105-MS1) or whose update is not an assignment (J87-3; J89-4a
 lowers a `continue`), `for-in`, `for await`, a write of a non-number to a regex's `lastIndex` (ADLC DR, #48: a number is stored, as Node does),
 computed or integer-like object keys, getters/setters and object-literal methods that name `this`, `super` or `arguments` (ADLC B3, #27, accepts the others), tagged
 templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, `s.split(re, limit)`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
@@ -2097,14 +2152,16 @@ on any C14 line.
 
 | Refusal | Class | Reason |
 |---|---|---|
-| `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile |
+| `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile. J105-MS1 compiles both at module level (`_js_top<n>`) |
 | `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class; the prototype model is after 0.2.0 |
 | `class: class extends <expr> {}` | C06b | a class expression that extends an expression: `extends <expr>` is the prototype model, after 0.2.0 |
 | `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5): kept refused |
 | `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF) |
 | `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
-| `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS) |
+| `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
 | `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
+| `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
+| `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 
 ## Supported behaviour that was once a limit (history)
 

@@ -50,6 +50,8 @@ pub struct Desugar {
     /// by `lib.rs` once the module's Python name is known): distinct in every module, so that
     /// modules re-exporting several defaults never bind one name twice.
     pub default_py: Option<String>,
+    /// J105-MS2 (C01): the module is CommonJS (`cjs::rewrite`); what that rewrite found.
+    pub cjs: Option<crate::cjs::CjsInfo>,
 }
 
 impl Desugar {
@@ -63,7 +65,7 @@ impl Desugar {
 
 /// The fresh names `export default <expression>` may take, each at most 5 bytes so that
 /// `const <name> = ` fits in the 14 bytes `export default` takes at least.
-const FRESH: [&str; 11] = [
+pub(crate) const FRESH: [&str; 11] = [
     "_dflt", "_dfl0", "_dfl1", "_dfl2", "_dfl3", "_dfl4", "_dfl5", "_dfl6", "_dfl7", "_dfl8",
     "_dfl9",
 ];
@@ -71,7 +73,7 @@ const FRESH: [&str; 11] = [
 /// Overwrite `bytes[start..end]` with `with`, padded with spaces; line breaks inside the range
 /// are kept where they are (so every line and column after it is unchanged). False when `with`
 /// does not fit before the first line break.
-fn overwrite(bytes: &mut [u8], start: usize, end: usize, with: &str) -> bool {
+pub(crate) fn overwrite(bytes: &mut [u8], start: usize, end: usize, with: &str) -> bool {
     let first_break = bytes[start..end]
         .iter()
         .position(|b| *b == b'\n' || *b == b'\r')
@@ -261,7 +263,7 @@ fn is_plain_name(name: &str) -> bool {
 }
 
 /// The classes, functions and `const`s a module declares at its top level.
-fn top_level_names(program: &Program<'_>) -> BTreeSet<String> {
+pub(crate) fn top_level_names(program: &Program<'_>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for stmt in &program.body {
         let decl = match stmt {
@@ -299,7 +301,7 @@ fn top_level_names(program: &Program<'_>) -> BTreeSet<String> {
 /// parameters, `for` heads, destructuring, variable, function, class, enum and namespace names.
 /// A namespace import whose name is in this set may be shadowed somewhere, so its `ns.x` is not
 /// rewritten (the lowering reads the namespace object, and refuses a local that shadows it).
-fn bound_names(program: &Program<'_>) -> BTreeSet<String> {
+pub(crate) fn bound_names(program: &Program<'_>) -> BTreeSet<String> {
     let mut walk = Bound::default();
     walk.stmts(&program.body);
     walk.names

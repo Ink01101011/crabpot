@@ -199,6 +199,24 @@ pub fn run(args: Vec<String>) -> ExitCode {
     for input in &inputs {
         let shown = package_path(Path::new(input), &roots)
             .unwrap_or_else(|| display_path(Path::new(input)));
+        // J105-MS2 (C01): the nearest package.json above the input, which decides whether a
+        // `.js` file is CommonJS (Node's package scope: the search ends at the first one found,
+        // and does not go above a `node_modules` directory). J105-MSX2: also of a `.ts` file, which
+        // is refused under `"type": "commonjs"` (`cjs::module_kind`).
+        if shown.ends_with(".js") || shown.ends_with(".ts") {
+            // Its directory spelled as the input's path is (`levels` up from the input's own),
+            // or as `display_path` spells a directory above it.
+            let scope = nearest_package_json(Path::new(input)).map(|(dir, levels, text)| {
+                let parts: Vec<&str> = shown.split('/').collect();
+                let dir = if levels < parts.len() {
+                    parts[..parts.len() - 1 - levels].join("/")
+                } else {
+                    display_path(&dir)
+                };
+                crate::cjs::Scope { dir, text }
+            });
+            options.module_scopes.push((shown.clone(), scope));
+        }
         match std::fs::read_to_string(input) {
             Ok(source) => sources.push((shown, source)),
             Err(err) => {
@@ -207,6 +225,11 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
         }
     }
+    // J105-MSX (MSR B2): `require` walks Node's order against the files on disk.
+    let bases = disk_bases(&inputs, &sources);
+    options.exists = Some(std::sync::Arc::new(move |shown: &str| {
+        on_disk(&bases, shown).is_some_and(|path| path.is_file())
+    }));
     let pairs: Vec<(&str, &str)> = sources
         .iter()
         .map(|(path, source)| (path.as_str(), source.as_str()))
@@ -334,6 +357,66 @@ fn packages(args: &[String]) -> Result<(Vec<crate::Package>, Roots), String> {
         list[at].exports.push((sub.to_string(), below));
     }
     Ok((list, roots))
+}
+
+/// J105-MSX (MSR B2): for each input, the part of its printed path above the file system's
+/// spelling of it (`""`, or a mapped package's `NAME`) and the directory that part stands for,
+/// so that a path spelled as the inputs' are can be looked up on disk (`on_disk`).
+fn disk_bases(inputs: &[String], sources: &[(String, String)]) -> Vec<(String, PathBuf)> {
+    let mut bases: Vec<(String, PathBuf)> = Vec::new();
+    for (input, (shown, _)) in inputs.iter().zip(sources) {
+        let Ok(mut real) = Path::new(input).canonicalize() else {
+            continue;
+        };
+        let mut parts: Vec<&str> = shown.split('/').collect();
+        while let (Some(last), Some(name)) = (parts.last(), real.file_name()) {
+            if name.to_string_lossy() != *last {
+                break;
+            }
+            parts.pop();
+            real.pop();
+        }
+        let base = (parts.join("/"), real);
+        if !bases.contains(&base) {
+            bases.push(base);
+        }
+    }
+    bases
+}
+
+/// J105-MSX: the file a path spelled as the inputs' are names on disk (`disk_bases`), if any.
+fn on_disk(bases: &[(String, PathBuf)], shown: &str) -> Option<PathBuf> {
+    bases
+        .iter()
+        .filter_map(|(prefix, dir)| {
+            let below = if prefix.is_empty() {
+                shown
+            } else {
+                shown.strip_prefix(prefix.as_str())?.strip_prefix('/')?
+            };
+            Some((prefix.len(), dir.join(below)))
+        })
+        .max_by_key(|(len, _)| *len)
+        .map(|(_, path)| path)
+}
+
+/// J105-MS2: the directory of the nearest `package.json` above `input` (Node's package scope
+/// lookup), how many levels above the input's own directory it is, and its text; `None` when
+/// there is none up to the root or a `node_modules` directory.
+fn nearest_package_json(input: &Path) -> Option<(PathBuf, usize, String)> {
+    let absolute = input.canonicalize().ok()?;
+    for (levels, dir) in absolute.ancestors().skip(1).enumerate() {
+        let candidate = dir.join("package.json");
+        if candidate.is_file() {
+            // Unreadable: the text "" is not JSON, so the module is refused as Node refuses it.
+            let text = std::fs::read_to_string(&candidate).unwrap_or_default();
+            return Some((dir.to_path_buf(), levels, text));
+        }
+        if dir.file_name().is_some_and(|n| n == "node_modules") {
+            return None;
+        }
+    }
+    None
 }
 
 /// ADLC B3 (#27): an input below a mapped package's directory, printed `NAME/<path below it>`.

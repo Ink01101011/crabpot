@@ -122,12 +122,16 @@ fn an_mjs_package_answers_as_node() {
     assert_eq!(run("mjs_package"), node("mjs_package"));
 }
 
-/// A `.cjs` file is CommonJS: refused with a C01 sentence until job MS.
+/// A `.cjs` file is CommonJS (J105-MS2 compiles it, `tests/ms2_commonjs.rs`); this one has no
+/// 'use strict' directive, and sloppy mode stays refused.
 #[test]
 fn a_cjs_file_is_refused_as_commonjs() {
     assert_refused(
         "cjs_refused",
-        "cjs_refused/util.cjs:1:1: unsupported global module (a .cjs file is CommonJS, whose require, module and exports are not compiled yet): cjs_refused/util.cjs",
+        &format!(
+            "cjs_refused/util.cjs:1:1: unsupported {}: ",
+            crabpot::cjs::SLOPPY
+        ),
     );
 }
 

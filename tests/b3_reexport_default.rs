@@ -140,8 +140,10 @@ fn an_explicit_re_export_beats_export_star_and_ambiguous_star_names_drop() {
 
 #[test]
 fn a_reassigned_let_is_never_re_exported_as_a_snapshot() {
+    // J105-MA3 refused a re-export of a `let` its module assigns; J105-MS1 serves it from the
+    // module object (`r`'s `__getattr__`, no copy), so the re-export under its own name compiles.
     let c = "export let count = 0;\nexport function bump(): void { count = count + 1; }\n";
-    b3_support::refused(
+    let modules = crabpot::compile_modules(
         &[
             ("src/c.ts", c),
             ("src/r.ts", "export { count, bump } from './c';\n"),
@@ -150,10 +152,15 @@ fn a_reassigned_let_is_never_re_exported_as_a_snapshot() {
                 "import { count } from './r';\nexport const a = count;\n",
             ),
         ],
-        // J105-MA3: a `let` is offered to importers; one its module assigns is refused where it
-        // is imported or re-exported.
-        "src/r.ts:1:10: unsupported module-level let count imported from src/c.ts, which that module assigns",
+        &b3_support::options(),
+    )
+    .unwrap_or_else(|lines| panic!("refused: {lines:?}"));
+    assert!(
+        modules
+            .iter()
+            .any(|m| m.code.contains("def __getattr__(name):"))
     );
+    // A renamed re-export of one stays refused.
     b3_support::refused(
         &[
             (

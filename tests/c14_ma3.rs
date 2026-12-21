@@ -129,24 +129,29 @@ fn t38_an_exported_let_its_module_never_assigns_is_imported() {
     assert_eq!(got, LETS_NODE);
 }
 
-/// An import of a `let` its module assigns (a live binding a Python import would copy once)
-/// stays refused, as a C03 module-state line, directly and through an indirect export.
+/// J105-MA3 refused an import of a `let` its module assigns (a Python import would copy it once);
+/// J105-MS1 reads it through its module object (`tests/ms1_module_state.rs`, row 5), directly and
+/// through an indirect export.
 #[test]
-fn an_import_of_a_let_its_module_assigns_stays_refused() {
+fn an_import_of_a_let_its_module_assigns_is_live() {
     let state = "export let count = 0;\nexport function bump(): void {\n  count += 1;\n}\n";
     let main = "import { count, bump } from \"./state.ts\";\nexport function probe(): number {\n  bump();\n  return count;\n}\n";
-    b3_support::refused(
+    let got = b3_support::run(
+        "ma3live1",
         &[("src/state.ts", state), ("src/main.ts", main)],
-        "src/main.ts:1:10: unsupported module-level let count imported from src/state.ts, which that module assigns",
+        "main",
     );
+    assert_eq!(got, "1\n");
     let hub = "import { count } from \"./state.ts\";\nexport { count };\n";
-    let via = "import { count } from \"./hub.ts\";\nexport function probe(): number {\n  return count;\n}\n";
-    b3_support::refused(
+    let via = "import { count } from \"./hub.ts\";\nimport { bump } from \"./state.ts\";\nexport function probe(): number {\n  bump();\n  return count;\n}\n";
+    let got = b3_support::run(
+        "ma3live2",
         &[
             ("src/state.ts", state),
             ("src/hub.ts", hub),
             ("src/via.ts", via),
         ],
-        "unsupported module-level let count imported from src/state.ts",
+        "via",
     );
+    assert_eq!(got, "1\n");
 }
