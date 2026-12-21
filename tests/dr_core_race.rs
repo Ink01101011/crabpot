@@ -253,3 +253,105 @@ fn threads_racing_the_regex_engine_never_read_another_subject() {
         );
     }
 }
+
+/// J105-FX1 row 4 (the cache note of J105-RXX): `_js_regexp_program` keeps at most 512 programs and
+/// drops the oldest insertion. Two threads that both found the cache full both picked the same
+/// oldest key, and the second `del` raised `KeyError` (or the bound was passed, 513 entries left).
+/// Each run fills the cache to 511, then 8 threads (`sys.setswitchinterval(1e-6)`) each build 40 new
+/// programs at once. Every call answers the program of its own source, nothing raises, and the cache
+/// ends within its bound. At 5dba4ba every Python raised `KeyError` here.
+const PROGRAM_CACHE_RACE: &str = r#"
+import importlib, sys, threading
+sys.path.insert(0, sys.argv[1])
+sys.setswitchinterval(1e-6)
+runs = int(sys.argv[2])
+wrong = 0
+errors = {}
+for run in range(runs):
+    sys.modules.pop("_crabpot_runtime", None)
+    rt = importlib.import_module("_crabpot_runtime")
+    for i in range(511):
+        rt._js_regexp_program("p%d" % i, "")
+    barrier = threading.Barrier(8)
+    def go(k):
+        barrier.wait()
+        try:
+            for j in range(40):
+                src = "t%d_%d_%d" % (run, k, j)
+                if rt._js_regexp_program(src, "").source != src:
+                    raise AssertionError(src)
+        except Exception as e:
+            key = type(e).__name__
+            errors[key] = errors.get(key, 0) + 1
+    ts = [threading.Thread(target=go, args=(k,)) for k in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    if len(rt._JS_REGEXP_PROGRAMS) > rt._JS_REGEXP_PROGRAM_ENTRIES:
+        wrong += 1
+print("python %d.%d.%d" % sys.version_info[:3])
+print("wrong", wrong)
+print("errors", sorted(errors.items()))
+"#;
+
+#[test]
+fn threads_racing_past_the_regex_program_cache_bound_never_raise() {
+    let mut pythons: Vec<(&str, OsString)> = vec![(
+        "the running Python",
+        std::env::var_os("CRABPOT_PYTHON").unwrap_or_else(|| "python3".into()),
+    )];
+    match floor_python() {
+        Some(floor) => pythons.push(("the floor", floor)),
+        None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
+            "*** SKIPPED the floor leg of the program cache race test: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+        ),
+        None => panic!(
+            "the program cache race test needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+        ),
+    }
+    let dir = std::env::temp_dir().join(format!("crabpot-program-race-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    let children: Vec<_> = pythons
+        .iter()
+        .map(|(_, python)| {
+            Command::new(python)
+                .arg("-I")
+                .arg("-c")
+                .arg(PROGRAM_CACHE_RACE)
+                .arg(&dir)
+                .arg("20")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap_or_else(|error| panic!("{python:?} runs: {error}"))
+        })
+        .collect();
+    let outputs: Vec<_> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    for ((role, python), out) in pythons.iter().zip(&outputs) {
+        assert!(
+            out.status.success(),
+            "{role} {python:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let mut lines = text.lines();
+        let version = lines.next().unwrap_or_default();
+        if *role == "the floor" {
+            assert!(
+                version.starts_with("python 3.10."),
+                "the floor {python:?} is {version}, not a Python 3.10"
+            );
+        }
+        let rest: Vec<&str> = lines.collect();
+        assert_eq!(
+            rest,
+            ["wrong 0", "errors []"],
+            "{role} ({version}): racing past the program cache bound raised or passed the bound"
+        );
+    }
+}
