@@ -50,3 +50,24 @@ fn a_class_to_string_keeps_its_arguments() {
         fixture!("r1_tostring.probeError.node.txt"),
     );
 }
+
+/// Row 2 (GEX i5, loud): a dispatched site (`_js_dispatch`) passes the builtin helper every
+/// argument the call wrote, and a helper takes only the ones its method declares, where JS ignores
+/// the rest. At 5dba4ba `k.join(1, 2)` with an array receiver raised `_js_m_join() takes from 1 to
+/// 2 positional arguments but 3 were given`; Node answers `x1y`.
+#[test]
+fn a_dispatched_builtin_ignores_extra_arguments() {
+    let src = fixture!("r2_dispatch_args.ts");
+    agrees(
+        "r2_dispatch_args",
+        src,
+        "probe",
+        fixture!("r2_dispatch_args.node.txt"),
+    );
+    agrees(
+        "r2_dispatch_args",
+        src,
+        "probe_join",
+        fixture!("r2_dispatch_args.probeJoin.node.txt"),
+    );
+}
