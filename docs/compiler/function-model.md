@@ -292,3 +292,293 @@ ESM: `undefined` (p33: `undefined,undefined`). A strict CommonJS module: `module
 object as `exports` (p81: `true,true,object`). FM3 compiles both: `_JS_UNDEFINED` in an ES module,
 MS's exports binding in a CommonJS module (`this` at the top level is MS's
 `this outside a class` refusal today). A function's `this` is never the module's.
+
+---
+
+## 5. Function properties
+
+### 5.1 `name`
+
+Node v26.13.0 (p01, p02, p04, p05, p07, p47, p73):
+
+| Form | `name` |
+|---|---|
+| `const f = function () {}` | `f` |
+| `const g = function inner() {}` | `inner` |
+| `const h = () => 0`, `function decl() {}` | `h`, `decl` |
+| `{ a: function () {}, b() {}, c: () => 0, ['d' + 1]: function () {} }` | `a`, `b`, `c`, `d1` |
+| `let late; late = function () {}` | `late` |
+| `const [q = function () {}] = []` | `q` |
+| `export default function () {}` | `default` |
+| `export default function named() {}`; `const arrow = () => 2; export default arrow` | `named`, `arrow` |
+| an anonymous function in an array literal or passed as an argument | `''` |
+| `foo.bind(null, 1)`; that bound again | `bound foo`; `bound bound foo`; `(() => 0).bind(null)` is `bound ` |
+| a compiled-class method `k.m`; static `K.s`; the class `K` | `m`, `s`, `K` |
+| builtins: `String`, `Array.isArray`, `'x'.slice`, `Object.keys`, `Set` | `String`, `isArray`, `slice`, `keys`, `Set` |
+| a getter, a setter (via a descriptor, p06) | `get x`, `set x` (C12b: refused) |
+
+The compiler computes the name with ECMAScript's NamedEvaluation rules from the syntax (the binding,
+the property key, `default`, the assignment target), writes it as a literal where the function is
+proven, and puts it in the face table otherwise (section 2.2). A computed key is named only when
+the key is a compile-time constant (`'d' + 1`); any other computed key's function name is a
+run-time loud stop when read (`crabpot: reading 'name' of a function is outside the subset`).
+Today a read of `d.name` where `d` is an imported default function raises that stop (p73, LOUD at
+`722b5ed`): FM2 answers it from the exporter's face entry.
+
+### 5.2 `length`
+
+The number of parameters before the first one with a default or the rest parameter; a destructured
+parameter counts (p03: `function (x, y)` 2, `(x, y = 1, z)` 1, `(x, ...r)` 1, `({x}, [y])` 2,
+`(x = 1, y)` 0, `(u, v, w) => 0` 3). TypeScript's `x?: T` is an ordinary parameter for `length`.
+The compiler counts it from the syntax; it never reads `co_argcount` (an optional TypeScript
+parameter is emitted with a default, so Python's count would differ). Bound: `max(0, target length
+- partial arguments)` (p05: `2`, `1`).
+
+**A defect found here (LOUD today):** `function b(x, y = 1, z)` compiles to Python that does not
+parse (`SyntaxError: parameter without a default follows parameter with a default`, 3.12.13 and
+3.15.2; `non-default argument follows default argument`, 3.10.20; probe p03 at `c7323ae` and
+`722b5ed`). Node calls `z` `undefined` when it is not passed, so every parameter after the first
+default gets `= _JS_UNDEFINED`. FM2 row 1 fixes it.
+
+### 5.3 `prototype`
+
+`typeof f.prototype` is `object` for a function declaration or expression, `undefined` for an arrow
+and a method (p60: `object,undefined,undefined,true`). Reading it is the prototype model: it stays
+the run-time stop `crabpot: reading 'prototype' of a function is outside the subset` (p60, LOUD
+today), and a compile-time `F.prototype` read where `F` is proven a function is refused with the
+C06b sentence of section 1.2.
+
+### 5.4 `toString()` and `String(f)`
+
+The source text (p61: `function add(a, b) { return a + b; }|() => 1`, MATCH today through DR20's
+sidecar, `src/fnsrc.rs` and `_js_function_source`). FM keeps it: a function expression, a nested
+function and an object-literal method that FM2 compiles get sidecar entries like declarations do;
+a function without an entry (a bound function, a mypyc nested function, a stale sidecar) keeps
+DR20's uncatchable refusal. A bound function's `String()` is `function () { [native code] }` in
+Node: refused (no entry), not guessed. This replaces the brief's "refuse": the exact answer exists
+already.
+
+### 5.5 `arguments`
+
+Strict `arguments` is an array-like that is not mapped to the parameters (p63: `1,1`), has the
+passed count as `length` (p15: a callback sees `3,3`; p62: `3,1:b:3,3,object,b`), and an arrow
+reads its enclosing function's (p62). `arguments.callee` throws `TypeError: 'caller', 'callee', and
+'arguments' properties may not be accessed on strict mode functions or the arguments objects for
+calls to them` (p79). FM2 compiles exactly the forms Node's answer is reproducible for with a plain
+tuple: a function that reads `arguments` gets `*_js_args` after its declared parameters (the
+declared ones are rebound from it), and `arguments.length`, `arguments[i]`, `...arguments`,
+`Array.from(arguments)` and `Array.prototype.slice.call(arguments, ...)` read the tuple;
+`arguments.callee` raises the text above. Every other use (passed on, `typeof arguments`,
+`JSON.stringify(arguments)`, a write) is refused, `arguments read as a value` (C06). MEASURED: no
+G1 candidate reads `arguments`; events has 5 lines. The function's `length` is unchanged by
+`*_js_args` (counted from the syntax, 5.2).
+
+### 5.6 `new.target`
+
+In a function called without `new` it is `undefined` (p64: `true`). A non-class function can never
+be called with `new` in the subset (section 1.2), so FM2 writes `_JS_UNDEFINED` for it in a
+function; in a class constructor today's `new.target.name` rule stays. Today the form prints
+`expression: new.target` (C14 once unmasked): FM2 removes that refusal for functions.
+
+### 5.7 Expandos
+
+`visit.SKIP = 'skip'` on a function (p65: `skip,2,SKIP`) is a run-time stop today
+(`crabpot: property assignment on a non-object is outside the subset`, LOUD at `722b5ed`). After
+0.2.0 (ruling). Measured need: 34 source lines, in picomatch, yaml, lodash, uuid and events, none in
+a G1 candidate (`expandos-dd41886.txt`). FM2 adds the compile-time C06b sentence where the target
+is proven a function.
+
+---
+
+## 6. Methods read as values
+
+### 6.1 Field or method: the rule
+
+A member read `x.k` that is not a call is decided from the receiver's **proven type**, in this order:
+
+1. The type has an own property `k` that is not a method (a TypeScript interface or object type
+   field, a record/index signature, a compiled class's field, a key of a proven object literal):
+   a property read, today's `_js_get` / attribute read. ex-workflow's `ev?.at`, `events[0]?.at`,
+   `t?.at` (an event whose `at` is a string field) and `input["split"]` (a `Record`) are this case:
+   today's `method .at read as a value` refusals are false (p38: `b,a,none,2`).
+2. The type is a compiled class with a method `k`: the method value `_js_method_of(K, "k")`
+   (section 2.3, 3.6).
+3. The type is a builtin (array, string, Map, Set, RegExp, number) and `k` is a method of its
+   prototype: the builtin method value (6.2).
+4. Unknown (an untyped JavaScript value, `any`): `_js_get(x, "k")`, which answers an own property
+   if there is one, else a builtin or class method value, else `undefined` (p37: `{at: '2025'}` gives
+   `2025`, `[1]` gives a function, `undefined` short-circuits under `?.`, a string gives a function,
+   `{at: 0}` gives `0`). Today `_js_get` raises `crabpot: reading the method 'at' as a value is
+   outside the subset` for an array or string receiver (`_js_method_value`, runtime.py 3182); FM2
+   makes it return the method value.
+
+A plain object's inherited names (`toString`, `hasOwnProperty`, `constructor`, ...: the
+`object-prototype` names list) keep today's `crabpot: reading the inherited 'k' is outside the
+subset`, except `Object.prototype.toString` / `hasOwnProperty` / `propertyIsEnumerable` read as
+values through `Object.prototype.<name>` (FM4, section 7.3).
+
+### 6.2 A builtin method value
+
+One `_JsMethodValue(proto, name, helper, length)` per prototype and name, cached. Called with a
+`this` (a member call on another receiver, `.call`, a bound `this`): the method's row helper with
+`this` as its receiver, when `this` is of the prototype's own class (an array for
+`Array.prototype.at`); a receiver of another class (an array-like `{length, 0: ...}` handed to
+`Array.prototype.slice`) runs ECMAScript's generic algorithm in Node, which crabpot does not
+model: a loud stop, `crabpot: Array.prototype.slice called on a <kind> is outside the subset`,
+except the `Object.prototype` methods, which are defined for every value (section 7.3).
+
+Called plainly (`this` undefined), V8's text depends on the method (p39): `[1, 2].at` then `at(0)`
+is `TypeError: Cannot convert undefined or null to object`; `'abc'.toUpperCase` then `up()` is
+`TypeError: String.prototype.toUpperCase called on null or undefined`; with a receiver,
+`at.call([5, 6], -1)` is `6` and `up.call('q')` is `Q`. So each builtin method value carries V8's
+text for a nullish `this`, recorded from Node in the method row's proof (a hand case in
+`position = "value"` form, `dictionary.md` 5.1); a method value whose row has no such recording
+stops loudly instead of guessing the text.
+
+### 6.3 Compiled-class methods
+
+`k.m` as a value is `_js_method_of(type-of-the-definition, "m")` (identity: p08 `k.m === j.m`
+`true`; name and length: p07 `function,m,2,s,K,0`). Static methods: `K.s` as a value is the
+Python function stored on the class (a `staticmethod`'s function), the same object at every read.
+Calling it later: section 3.6.
+
+---
+
+## 7. Builtins as values
+
+### 7.1 What a builtin value is
+
+`String`, `Number`, `Boolean`, `Array`, `Object`, `Date`, `RegExp`, `Map`, `Set`, the Error
+constructors, `parseInt`/`parseFloat`/`isNaN`/`isFinite`, `Math`/`JSON` (namespace objects), and,
+after VR3, `ArrayBuffer`, `DataView`, `Uint8Array`: each read as a value is the runtime object its
+`position = "value"` row names (GE: `emit = "value"`, `returns = "function"`; a TOML row, a
+helper and a proof, never a Rust table). The object is one per builtin, so identity holds
+(p41: `S === String` `true`), it is callable with JavaScript's arguments (p41:
+`String(5)` `5`, `Number('7') + 1` `8`, `Boolean('')` `false`), its `new` is the builtin's `new`
+row (`new A(2)` an array of two holes, refused today as a holey array unless proven;
+`new M([[1, 2]])`), its static members are the builtin's static rows read through it
+(`A.isArray`, `O.keys`: today `O.keys(...)` is refused as `argument count for .keys` because the
+lowering takes `O` for an unknown receiver and `.keys` for Map's method: FM4 makes a local bound
+to a builtin value carry the builtin's fact), and its `name`/`length` are Node's (p47:
+`String,isArray,0,2,1,slice,2,keys,7,Set`).
+
+Static methods read as values (`const isArr = Array.isArray`, `const max = Math.max`, p40:
+`true,false,ab,3,truefalse`) are the static rows' helpers with their faces, called with
+JavaScript's arguments; `[[1], 2].map(isArr)` passes `(value, index, array)`.
+
+A local or parameter named like a builtin is not the builtin (p67: `3,1,function`): the guard
+`is_host_global` already decides that.
+
+### 7.2 `x.constructor`, `new (x.constructor)(...)`
+
+`x.constructor === Date` / `Array` / `Object` / `RegExp` / `Map` / `Set` / a compiled class
+(p42: `true` seven times, `[].constructor === Object` `false`): `_js_constructor_of(x)` returns the
+builtin's value object for a builtin value (a list is `Array`, a plain `dict` `Object`, a
+`_JsMap` `Map`, ...) and the class for a compiled instance (today it refuses builtins, runtime.py
+5395). `new (d.constructor)(0)` (p43: `0,true,2,true`; date-fns `constructFrom/index.ts:57`) is
+the constructor value's `new`: `_js_new(ctor, *args)` dispatches to the builtin's `new` row or calls
+the compiled class. A `constructor` the compiler cannot prove is one of these (an own
+`constructor` property of a plain object) keeps C06b's refusal.
+
+### 7.3 `instanceof` and `Object.prototype.toString.call`
+
+`instanceof` a modelled builtin (p44, p46): `'s' instanceof String`, `1 instanceof Number`,
+`true instanceof Boolean`, `'s' instanceof Object` are `false`; `{}`, `[]` and an arrow are
+`instanceof Object` `true`; `null instanceof Object` `false`; a function is `instanceof Function`
+`true`; `Set`, `Map`, `Array`, `Date`, `RegExp`, `Error` test the runtime class (an Error subclass
+and a `TypeError` are `instanceof Error`). Written `_js_instanceof_builtin(x, "<Name>")`. Wrapper
+objects (`new String('s')`, p45: `true,object,true,1`) stay refused (`new String`, C12b).
+
+`Object.prototype.toString.call(v)` (p29) is `[object Undefined]`, `[object Null]`,
+`[object Number]`, `[object String]`, `[object Boolean]`, `[object Array]`, `[object Object]`,
+`[object Date]`, `[object RegExp]`, `[object Map]`, `[object Set]`, `[object Function]`,
+`[object Object]` (a class instance), `[object Error]`, `[object BigInt]`, `[object Symbol]`. FM3
+writes it as `_js_object_tag(v)` (also through the method value `Object.prototype.toString` and
+`.call`). A compiled class that defines `Symbol.toStringTag` (CM's minimal Symbol has no
+well-known symbols) and any value class not listed stop loudly. `hasOwnProperty.call(o, k)`
+(p59: `true,false,true,[2,3]`) is today's own-key test.
+
+---
+
+## 8. Hoisting and creation
+
+### 8.1 Nested function declarations
+
+A declaration in a function body is hoisted to the top of that body, callable before its line
+(p49: `16`). It reads the enclosing bindings live, so a `const` read before its initializer is
+V8's TDZ `ReferenceError: Cannot access 'k' before initialization` (p48). FM2 emits the nested
+`def` at the top of the enclosing body (before any statement) and keeps MS's TDZ guard for the
+`const`/`let` it reads; Python's closure cells give the live read.
+
+In strict code a declaration in a block is scoped to that block (p50: `1,undefined,2,undefined`):
+the `def` is emitted at the top of the block's own lowering and the name is a block binding (C09's
+per-block renaming), so reading it after the block is the unknown-global refusal it is today.
+Sloppy Annex B (p51) does not arise (section 4).
+
+### 8.2 Functions created in a loop
+
+Per-iteration `let`/`const`, `for (let ...)`: each closure sees its iteration (p53: `1,2,3` and
+`0,1,2`); `var`: one binding for the function, all closures see the last value (`3,3,3`, MS's
+`var`). A declaration in a loop body is a new function per iteration (p54: `0,10,20,false`). FM2
+uses the capture today's arrows get in loops (a default-argument or factory capture per iteration,
+the existing `function defined inside a loop` analysis decides which bindings are per-iteration),
+and removes the refusal where the analysis already proves the capture.
+
+### 8.3 Named function expressions
+
+The name is bound inside the function only, to the function itself (p52: `fact(5)` `120`,
+`typeof f` outside `undefined`); assigning it throws `TypeError: Assignment to constant
+variable.` in strict code (p52). FM2 binds the name as a local of the `def` that is the function
+itself (the `def`'s own Python name, unexported) and refuses nothing: an assignment to it is
+compiled as the TypeError (C09's const-assignment path).
+
+---
+
+## 9. Dynamic calls
+
+### 9.1 Computed callees and IIFEs
+
+`o[k](x)` with a string key is `_js_call_method(o, k, text, x)` (p55: a field holding an arrow, a
+compiled-class method and an array's `at`: `2,4,8`). An IIFE `(function () { ... })()` and
+`((x) => x * 2)(4)` are a `def` (or `lambda`) followed by its call (p56: `2,8,3`); its closure
+keeps its locals. `(0, o.m)()` and any other callee expression: its value, then
+`_js_call_value(value, text, *args)`.
+
+### 9.2 Symbol keys
+
+`sym in base ? base[sym](v) : ...` with `sym = Symbol.for(...)` (p57: `3,5,false,symbol`;
+date-fns `constructFrom/index.ts:54`): needs CM's minimal `Symbol`/`Symbol.for` and a class method
+whose key is a symbol (C04's `static or computed method` today). FM4 compiles `base[sym](v)` with
+`_js_call_method` (a symbol key reads the class's symbol-keyed method), and only when CM's `in`
+test is the minimal one; a symbol-keyed method of a class is C04's row (FM4 takes it only if CM or
+C04 has not, and says so).
+
+### 9.3 V8's `is not a function` text
+
+The callee text in V8's message is its CallPrinter rendering (p58, p82, Node v26.13.0):
+
+| Callee | Text |
+|---|---|
+| `o.a`, `o['a']`, `(o.a)` | `o.a` |
+| `o[k]` | `o[k]` |
+| `o[0]` | `o[0]` |
+| `o.n.b` | `o.n.b` |
+| `(0, o.a)` | `(0 , o.a)` |
+| `o?.a`, `o.a?.b` | `o?.a`, `o.a?.b` |
+| `o.f()` called again | `o.f(...)` |
+| `o[k + '']` | `o[(k + "")]` |
+| `o['x-y']` | `o.x-y` |
+| `new o.a()` | `o.a is not a constructor` |
+| `k()` | `k` |
+
+FM2 writes the text from the syntax by these rules (a string-literal key prints as `.key` whatever
+its characters; a binary expression in brackets is parenthesized and its string literals use
+double quotes; a call in the chain prints `(...)`; the comma operator prints `(0 , x)`). A callee
+form outside this table keeps today's refusal `a call whose callee V8 words differently in
+\`is not a function\`` (zod's 8 lines) until a probe records its text.
+
+### 9.4 `.apply` with an array-like
+
+Section 3.2: `[1, , 3]` passes `undefined` for the hole, `{ length: 2, 0: 'x' }` passes `'x',
+undefined`, `null` and a missing argument pass nothing (p25). A string or number as the second
+argument is V8's `TypeError: CreateListFromArrayLike called on non-object`.
