@@ -2999,6 +2999,12 @@ impl<'s> Lowerer<'s> {
                         if is_py_keyword(&py) {
                             self.refuse(id.span, "class name that is a Python keyword");
                         }
+                        // J105-NKX (NKR B2): an exported (or default) class keeps its spelling, so
+                        // one Python reads as a builtin (`len`, `ｌｅｎ`, `sum`) would shadow it for
+                        // the whole module, the generated bodies' own `len(xs)` too.
+                        if is_py_builtin(&py) {
+                            self.refuse(id.span, CLASS_BUILTIN_REFUSAL);
+                        }
                         self.claim(id.name.as_str(), &py, id.span);
                         if exported {
                             self.exports.push(py.clone());
@@ -13830,6 +13836,9 @@ impl<'s> Lowerer<'s> {
                 Some(adapter) => {
                     let class =
                         !matches!(adapter.kind, AdapterKind::Function | AdapterKind::Constant);
+                    if class_alias_shadows_builtin(imported, local, class) {
+                        self.refuse(span, CLASS_BUILTIN_REFUSAL);
+                    }
                     let (py, entry) =
                         renamed_py(imported, local, adapter.py_name.to_string(), class);
                     self.claim(local, &py, span);
@@ -14029,7 +14038,12 @@ impl<'s> Lowerer<'s> {
                 let alias = kept_py_name(&py_name(local, true, false));
                 (alias.clone(), format!("{k} as {alias}"))
             }
-            (None, None) => renamed_py(declared, local, py, is_class),
+            (None, None) => {
+                if class_alias_shadows_builtin(declared, local, is_class) {
+                    self.refuse(span, CLASS_BUILTIN_REFUSAL);
+                }
+                renamed_py(declared, local, py, is_class)
+            }
         };
         // J105-MS1 (C03): a `let`/`var` its module assigns is read through the module object at
         // each read (`m.x`, the binding's current value), as an ES import is a live binding.
@@ -18738,6 +18752,19 @@ fn continues_out(s: &Statement<'_>) -> bool {
         }
         _ => false,
     }
+}
+
+/// J105-NKX (NKR B2): a class binding whose Python name, as Python reads it (`py_key`), is a name of
+/// Python's `builtins` in 3.10 to 3.15 (`pyfmt::is_py_builtin`, the list J105-MSX's dead-zone
+/// refusal reads): an exported or default class (it keeps its spelling) or a class imported under
+/// another name (`import { Box as len }`, which keeps the class spelling too). It would shadow the
+/// builtin in its module, where the generated code calls `len(...)`, `format(...)`, ...
+const CLASS_BUILTIN_REFUSAL: &str = "class name that shadows a Python builtin";
+
+/// A class import bound under another name, `local`, takes `local` as its Python name (`renamed_py`):
+/// it would shadow a builtin there (`CLASS_BUILTIN_REFUSAL`).
+fn class_alias_shadows_builtin(imported: &str, local: &str, class: bool) -> bool {
+    class && imported != local && !is_py_keyword(local) && is_py_builtin(local)
 }
 
 /// A class's Python name: as written when exported, `_` + name otherwise (J86).
