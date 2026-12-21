@@ -12564,10 +12564,12 @@ impl<'s> Lowerer<'s> {
                     _ => None,
                 };
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-                if class_method && method != "toString" {
+                if class_method {
                     // J86: a compiled class also declares this name, so the receiver decides, as
                     // JS's prototype lookup does: the instance's method, else the builtin.
-                    // (`_js_m_toString` dispatches to an instance itself.)
+                    // J105-FX1 (GEX i2): `toString` too. `_js_m_toString` called an instance's own
+                    // `toString` with no argument (`x.toString(16)` was `Kundefined`), and its
+                    // answer is the method's, not always a string, so the site claims no `str`.
                     let mut all = vec![receiver.code, py_str(method), format!("_js_m_{method}")];
                     all.extend(args);
                     let dispatched = Py::atom(format!("_js_dispatch({})", all.join(", ")));

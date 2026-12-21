@@ -3086,11 +3086,17 @@ def _js_double_to_radix(value, radix):
     return text
 
 
-def _js_m_toString(receiver, radix=_JS_UNDEFINED):
+def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
-    or BigInt in a radix 2..36, a string as itself."""
+    or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
+    `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
+    argument past `radix` is ignored, as JS ignores it."""
     if isinstance(receiver, _JS_OBJECT_CLASS):
-        return _js_object_to_string(receiver)
+        method = _js_own_callable(receiver, "toString")
+        if method is None:
+            return _js_object_to_string(receiver)
+        args = [] if radix is _JS_UNDEFINED and not rest else [radix, *rest]
+        return _js_call_loose(method, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
@@ -3430,7 +3436,9 @@ def _js_dispatch(receiver, name, builtin, *args):
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
-        return getattr(receiver, name)(*args)
+        # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
+        # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+        return _js_call_loose(getattr(receiver, name), args)
     return builtin(receiver, *args)
 
 
