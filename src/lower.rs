@@ -20,6 +20,9 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
 mod rows;
+mod temps;
+
+use temps::{Place, place, simple_place};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {
@@ -6029,7 +6032,7 @@ impl<'s> Lowerer<'s> {
     /// SyntaxError. The value is impure, so no expansion reads it twice.
     fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
-        if let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument {
+        if let Place::Computed(m) = simple_place(&u.argument) {
             // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the
             // update, `o` named nowhere else in its statement (no other read sees either value).
             let alone = match (self.stmt_spans.last(), strip(&m.object)) {
@@ -6130,7 +6133,8 @@ impl<'s> Lowerer<'s> {
     /// `_js_put` (frozen guard, key order and class-instance rules included) and answers the new
     /// value (prefix) or the old one as a number. `None` for any other target.
     fn update_property(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
-        let SimpleAssignmentTarget::StaticMemberExpression(m) = &u.argument else {
+        // J105-OP2: `!` erased.
+        let Place::Static(m) = simple_place(&u.argument) else {
             return None;
         };
         if m.optional || !self.pure_chain(&m.object) {
@@ -6156,7 +6160,8 @@ impl<'s> Lowerer<'s> {
     /// (`_js_put`: an array element in range or an append, never a hole) and answers the new
     /// value (prefix) or the old one (postfix). `None` for any other target.
     fn update_element(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
-        let SimpleAssignmentTarget::ComputedMemberExpression(m) = &u.argument else {
+        // J105-OP2: `!` erased.
+        let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
         if m.optional {
@@ -7710,8 +7715,9 @@ impl<'s> Lowerer<'s> {
                 return;
             }
         };
-        match &a.left {
-            AssignmentTarget::AssignmentTargetIdentifier(id) => {
+        // J105-OP2: TS's non-null `!` on a member target is erased (`place`).
+        match place(&a.left) {
+            Place::Name(id) => {
                 let target = self.local_target(id.name.as_str(), id.span);
                 if op == Some(BinaryOperator::Addition) {
                     let one = self.is_code_point(&a.right);
@@ -7727,9 +7733,7 @@ impl<'s> Lowerer<'s> {
                 self.bind(id.name.as_str(), value.fact());
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            AssignmentTarget::StaticMemberExpression(m)
-                if matches!(strip(&m.object), Expression::ThisExpression(_)) =>
-            {
+            Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 let value = self.assigned_value(op, target.clone(), &a.right);
                 // J103-UX (review F2): in a `[[python_args]]` class's own constructor, a Python
@@ -7756,7 +7760,7 @@ impl<'s> Lowerer<'s> {
             // ToLength on it (and its `valueOf`) at every exec; the subset stores numbers only
             // (`_js_regexp_put` refuses any other at run time), so the write is refused where it
             // is written.
-            AssignmentTarget::StaticMemberExpression(m)
+            Place::Static(m)
                 if m.property.name == "lastIndex"
                     && op.is_none()
                     && matches!(
@@ -7775,7 +7779,7 @@ impl<'s> Lowerer<'s> {
             {
                 self.refuse(a.span, "assignment of a non-number to lastIndex");
             }
-            AssignmentTarget::StaticMemberExpression(m) => {
+            Place::Static(m) => {
                 if op.is_some() {
                     // J88-2: `o.k op= v` on a local object: read, combine, put back.
                     if !self.pure_chain(&m.object) {
@@ -7812,9 +7816,7 @@ impl<'s> Lowerer<'s> {
                     value.code
                 ));
             }
-            AssignmentTarget::ComputedMemberExpression(m)
-                if self.typed_array(&m.object).is_some() =>
-            {
+            Place::Computed(m) if self.typed_array(&m.object).is_some() => {
                 // J89-3: a Float64Array element stores ToNumber of the value, as a float, and only
                 // at a valid index (`_js_ta_put`); in the proven copy of a counted loop, at the loop
                 // variable, the store itself.
@@ -7847,7 +7849,7 @@ impl<'s> Lowerer<'s> {
                 let value = self.expr(&a.right);
                 out.push(format!("{p}_js_ta_put({py}, {}, {})", key.code, value.code));
             }
-            AssignmentTarget::ComputedMemberExpression(m) => {
+            Place::Computed(m) => {
                 if op.is_some() {
                     // J88-2: `o[k] op= v` with a local object and a local or literal key.
                     let local = |e: &Expression<'_>, this: &Self| matches!(strip(e), Expression::Identifier(id) if this.is_scoped(id.name.as_str()));
@@ -7900,12 +7902,14 @@ impl<'s> Lowerer<'s> {
                     None => out.push(format!("{p}{code}")),
                 }
             }
-            AssignmentTarget::ArrayAssignmentTarget(t) if op.is_none() => {
-                self.array_assignment(t, &a.right, indent, out);
-            }
-            other => {
-                self.refuse(other.span(), "assignment target");
-            }
+            Place::Other => match &a.left {
+                AssignmentTarget::ArrayAssignmentTarget(t) if op.is_none() => {
+                    self.array_assignment(t, &a.right, indent, out);
+                }
+                other => {
+                    self.refuse(other.span(), "assignment target");
+                }
+            },
         }
     }
 
