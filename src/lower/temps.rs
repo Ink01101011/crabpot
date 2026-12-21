@@ -13,6 +13,8 @@
 //! - **A logical assignment short-circuits**: `??=`, `||=` and `&&=` read the target once, and
 //!   neither evaluate the right side nor write (no setter, no frozen-object TypeError) when the
 //!   target is kept.
+//! - **An assignment used as a value is the value assigned** (`_js_set` answers it; a walrus for a
+//!   name), never a re-read of the target.
 //!
 //! TS's non-null `!` on a member target (`x[k]! += 1`, `o.k! = v`) is erased (`place`). A name
 //! under `!` (`x! = v`) and every other target keep their refusals.
@@ -330,16 +332,45 @@ impl Lowerer<'_> {
         ));
     }
 
-    /// A logical assignment to a member used as a value (`(o.k ??= v)`): the target read once (a
-    /// walrus), the write (`_js_set`, `_js_put` answering its value) under the test. `None` for any
-    /// other operator, a target this does not write, or where a walrus cannot stand.
+    /// An assignment to a member used as a value (`f(out[k] = [])`, `a.x = b.y = v`,
+    /// `(o[k] += 1)`, `(o.k ??= v)`): the value assigned, through `_js_set` (`_js_put` answering
+    /// its value). `None` for a target this does not write, or where a walrus it needs cannot
+    /// stand.
     pub(super) fn member_assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Option<Py> {
         let place = place(&a.left);
         let (object, key, name) = self.member_parts(&place)?;
-        if !is_logical(a.operator) {
-            return None;
+        let value_of = |code: String, of: Py| Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            own: false,
+            tuple: None,
+            elem: None,
+            returns: None,
+            ..of
+        };
+        if a.operator == AssignmentOperator::Assign {
+            // Evaluated as JS evaluates it: the receiver, the key, the value, then the write.
+            let o = self.expr(object);
+            let k = match key {
+                Some(k) => self.expr(k).code,
+                None => py_str(name),
+            };
+            let right = self.expr(&a.right);
+            let code = format!("_js_set({}, {k}, {})", o.code, right.code);
+            return Some(value_of(code, right));
         }
         let held = self.hold_member(object, key, name, "", None)?;
+        if let Some(op) = compound_op(a.operator) {
+            let current = Py::atom(format!(
+                "_js_get({}, {})",
+                held.object_again, held.key_again
+            ));
+            let right = self.expr(&a.right);
+            let value = combine(op, current, right);
+            let code = format!("_js_set({}, {}, {})", held.object, held.key, value.code);
+            return Some(value_of(code, value));
+        }
         // A logical form: the target's value read once (a walrus), the write under the test.
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);

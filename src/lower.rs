@@ -5001,20 +5001,6 @@ impl<'s> Lowerer<'s> {
         self.scopes.iter().any(|scope| scope.contains(name))
     }
 
-    /// ADLC B3 (#27): a pure chain: a local or module name, `this`, or a non-optional static
-    /// member of a pure chain (`this.m.hits`, `metrics.hits`). A class getter may run code (and
-    /// count its reads), so a chain is evaluated exactly once: `o.k++` passes it to one runtime
-    /// helper, `o.k op= v` stores it in a temporary first. What stays refused is any receiver that
-    /// is not such a chain (a call, a computed member).
-    fn pure_chain(&self, e: &Expression<'_>) -> bool {
-        match strip(e) {
-            Expression::Identifier(id) => self.is_local(id.name.as_str()),
-            Expression::ThisExpression(_) => true,
-            Expression::StaticMemberExpression(m) => !m.optional && self.pure_chain(&m.object),
-            _ => false,
-        }
-    }
-
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
     }
@@ -5892,10 +5878,12 @@ impl<'s> Lowerer<'s> {
     /// `((x := e) if _js_truthy(x) else x)`. The value is the right-hand side (or the unchanged
     /// `x`), never a re-read. Python binds a walrus in the enclosing function, so it is refused
     /// wherever that is not the scope JS assigns: inside a lambda, callback, comprehension or
-    /// generator expression, for a name that is not a local of the function being lowered (a
-    /// module-level `let`), and for any target but a plain identifier (member targets and
-    /// destructuring are the statement forms). The value is impure, so no expansion reads it twice,
-    /// and `local_target` records the write (nonlocal, loop closures, hoisted views, facts).
+    /// generator expression, and for a name that is neither a local of the function being lowered
+    /// nor a module-level `let` it writes (declared `global` there; J105-OP2). Every compound
+    /// operator is `combine`'s (J105-OP2). A member target is `member_assign_expr`'s (J105-OP2,
+    /// `lower/temps.rs`); destructuring is the statement form. The value is impure, so no expansion
+    /// reads it twice, and `local_target` records the write (nonlocal, loop closures, hoisted
+    /// views, facts).
     fn walrus_ok(&self) -> bool {
         self.no_walrus == 0
             && self.hot_comp == 0
@@ -5955,7 +5943,8 @@ impl<'s> Lowerer<'s> {
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
-            // J105-OP2: a logical assignment to a member target (`(o.k ??= v)`), `!` erased.
+            // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
+            // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
             return match self.member_assign_expr(a) {
                 Some(value) => value,
                 None => self.refuse(a.span, REFUSAL),
@@ -6026,32 +6015,26 @@ impl<'s> Lowerer<'s> {
     /// `i` is proven a number, else `((t := _js_to_numeric(i)), (i := _js_inc(t)))[0]` (ToNumeric
     /// once, as JS; a BigInt raises `_js_inc`'s subset error, as `i++;` does) or `(i := _js_inc(i))`.
     /// Python evaluates the walrus where JS evaluates the update, so the
-    /// order of every effect and exception is kept. Refused unless the innermost statement is an
-    /// expression, declaration, `return` or `throw` statement naming `i` nowhere else (so no other
-    /// read in it can see either value, whatever order the lowering reads operands in), and
-    /// refused inside a lambda, callback or comprehension, where `:=` binds another scope or is a
-    /// SyntaxError. The value is impure, so no expansion reads it twice.
+    /// order of every effect and exception is kept. J105-OP2: anywhere in a statement (a loop's
+    /// test included), the name read elsewhere in it too, since every other read is evaluated in
+    /// its place, left to right; refused inside a lambda, callback or comprehension, where `:=`
+    /// binds another scope or is a SyntaxError. The value is impure, so no expansion reads it
+    /// twice.
     fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
-        if let Place::Computed(m) = simple_place(&u.argument) {
-            // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the
-            // update, `o` named nowhere else in its statement (no other read sees either value).
-            let alone = match (self.stmt_spans.last(), strip(&m.object)) {
-                (Some((span, true)), Expression::Identifier(o)) => {
-                    let text = &self.src[span.start as usize..span.end as usize];
-                    word_count(text, o.name.as_str()) == 1
-                }
-                _ => false,
+        // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the update.
+        // J105-OP2: any receiver and key, each evaluated once by the call (`!` erased), wherever
+        // the call stands: Python evaluates it where JS evaluates the update.
+        if let Some(code) = self.update_element(u) {
+            return Py {
+                code,
+                prec: ATOM,
+                is_num: true,
+                pure: false,
+                ..Py::default()
             };
-            if alone && let Some(code) = self.update_element(u) {
-                return Py {
-                    code,
-                    prec: ATOM,
-                    is_num: true,
-                    pure: false,
-                    ..Py::default()
-                };
-            }
+        }
+        if matches!(simple_place(&u.argument), Place::Computed(_)) {
             return self.refuse(u.span, REFUSAL);
         }
         if let Some(code) = self.update_property(u) {
@@ -6067,19 +6050,10 @@ impl<'s> Lowerer<'s> {
             return self.refuse(u.span, REFUSAL);
         };
         let name = id.name.as_str();
-        let scoped = self.no_walrus == 0
-            && self.hot_comp == 0
-            && self.in_callback == 0
-            && self.lambda_caps.is_empty()
-            && self.genexp_scopes.is_empty();
-        let alone = match self.stmt_spans.last() {
-            Some((span, true)) => {
-                let text = &self.src[span.start as usize..span.end as usize];
-                word_count(text, name) == 1
-            }
-            _ => false,
-        };
-        if !scoped || !alone {
+        // J105-OP2: anywhere a walrus binds the scope JS assigns (`walrus_ok`), the name read
+        // elsewhere in the statement too (`i = i++ + ++i`, `a[i++] = i`): Python evaluates the
+        // walrus where JS evaluates the update, and every other read in its place, left to right.
+        if !self.walrus_ok() {
             return self.refuse(u.span, REFUSAL);
         }
         let target = self.local_target(name, id.span);
@@ -6129,16 +6103,17 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// ADLC B3 (#27): `chain.k++` / `--chain.k` / ..., `chain` a pure chain: `_js_prop_update(chain,
+    /// ADLC B3 (#27): `chain.k++` / `--chain.k` / ..., any receiver (J105-OP2; `!` erased), which
+    /// the call evaluates once: `_js_prop_update(chain,
     /// "k", ±1, prefix)` reads the property once, ToNumeric once, writes the number back with
     /// `_js_put` (frozen guard, key order and class-instance rules included) and answers the new
     /// value (prefix) or the old one as a number. `None` for any other target.
     fn update_property(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
-        // J105-OP2: `!` erased.
+        // J105-OP2: any receiver (the call evaluates it once), `!` erased.
         let Place::Static(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional || !self.pure_chain(&m.object) {
+        if m.optional {
             return None;
         }
         let object = self.expr(&m.object);
@@ -6155,26 +6130,22 @@ impl<'s> Lowerer<'s> {
         ))
     }
 
-    /// ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`, `o` a local and `k` a local or a
-    /// literal (as `o[k] += v`): `_js_update_at(o, k, ±1, prefix)` reads the element, ToNumeric
+    /// ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`, any receiver and key (J105-OP2;
+    /// `!` erased), each evaluated once by the call: `_js_update_at(o, k, ±1, prefix)` reads the
+    /// element, ToNumeric
     /// once (a BigInt is outside the subset, as for `x++`), puts the number plus or minus one back
     /// (`_js_put`: an array element in range or an append, never a hole) and answers the new
     /// value (prefix) or the old one (postfix). `None` for any other target.
     fn update_element(&mut self, u: &UpdateExpression<'_>) -> Option<String> {
-        // J105-OP2: `!` erased.
+        // J105-OP2: any receiver and key (the call evaluates each once), `!` erased; not `this[k]`
+        // nor a Float64Array's element.
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional {
-            return None;
-        }
-        let local = |e: &Expression<'_>, this: &Self| matches!(strip(e), Expression::Identifier(id) if this.is_scoped(id.name.as_str()));
-        let simple_key = local(&m.expression, self)
-            || matches!(
-                strip(&m.expression),
-                Expression::StringLiteral(_) | Expression::NumericLiteral(_)
-            );
-        if !local(&m.object, self) || !simple_key || self.typed_array(&m.object).is_some() {
+        if m.optional
+            || matches!(strip(&m.object), Expression::ThisExpression(_))
+            || self.typed_array(&m.object).is_some()
+        {
             return None;
         }
         let object = self.expr(&m.object);
@@ -7657,28 +7628,13 @@ impl<'s> Lowerer<'s> {
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
+        // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
+        // (`assign_expr`, `_js_set`), so the targets are evaluated left to right and written right
+        // to left, as JS does.
         if a.operator == AssignmentOperator::Assign
             && let Expression::AssignmentExpression(_) = &a.right
+            && let Some((targets, current)) = name_chain(a)
         {
-            let mut targets = Vec::new();
-            let mut current = a;
-            loop {
-                let AssignmentTarget::AssignmentTargetIdentifier(id) = &current.left else {
-                    self.refuse(current.span, "chained assignment to anything but a local");
-                    return;
-                };
-                targets.push(id);
-                match &current.right {
-                    Expression::AssignmentExpression(next)
-                        if next.operator == AssignmentOperator::Assign =>
-                    {
-                        current = next;
-                    }
-                    // ADLC B3 (#27): a compound assignment ends the chain; it is the value
-                    // (`assign_expr`), the targets before it take that value.
-                    _ => break,
-                }
-            }
             let value = self.expr(&current.right);
             let mut names = Vec::new();
             for id in targets {
@@ -7712,7 +7668,6 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let op = compound_op(a.operator);
-        // J105-OP2: TS's non-null `!` on a member target is erased (`place`).
         match place(&a.left) {
             Place::Name(id) => {
                 let target = self.local_target(id.name.as_str(), id.span);
@@ -18297,6 +18252,37 @@ fn js_num(value: Py) -> Py {
             ..Py::atom(format!("_js_num({})", value.code))
         }
     }
+}
+
+/// J86: `a = b = ... = v` whose every target is a name: the names, and the innermost assignment
+/// (whose right side is the value; a compound one ends the chain: it is the value, `assign_expr`).
+/// `None` when a target is not a name (J105-OP2: the chain is then the outer assignment of the
+/// inner one's value).
+fn name_chain<'b, 'a>(
+    a: &'b AssignmentExpression<'a>,
+) -> Option<(
+    Vec<&'b IdentifierReference<'a>>,
+    &'b AssignmentExpression<'a>,
+)> {
+    let mut targets = Vec::new();
+    let mut current = a;
+    loop {
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &current.left else {
+            return None;
+        };
+        targets.push(&**id);
+        match &current.right {
+            Expression::AssignmentExpression(next)
+                if next.operator == AssignmentOperator::Assign =>
+            {
+                current = next;
+            }
+            // ADLC B3 (#27): a compound assignment ends the chain; it is the value
+            // (`assign_expr`), the targets before it take that value.
+            _ => break,
+        }
+    }
+    Some((targets, current))
 }
 
 /// `left <op> right` for `+ - * / %`, from lowered operands (shared by `a op b` and `a op= b`).

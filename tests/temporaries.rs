@@ -97,3 +97,84 @@ fn logical_assignment_writes_under_the_test() {
         "    return (_js_u1 if not _js_is_nullish((_js_u1 := _js_get(o, \"j\"))) else _js_set(o, \"j\", 4))",
     );
 }
+
+const ASSIGN_EXPR: &str = include_str!("fixtures/op2/t03_assign_expr.ts");
+const ASSIGN_EXPR_NODE: &str = include_str!("fixtures/op2/t03_assign_expr.node.txt");
+
+/// Assignment as a value answers as Node: `while ((m = re.exec(s)))`, `out[k] = []` as a
+/// receiver, chains through members (targets evaluated left to right, written right to left), a
+/// compound member assignment's value, and `x[k]! op= v` targets.
+#[test]
+fn assignment_as_a_value_answers_as_node() {
+    let got = b3_support::run("op2-t03", &[("src/t03.ts", ASSIGN_EXPR)], "t03");
+    assert_eq!(got, ASSIGN_EXPR_NODE);
+}
+
+/// A member chain is the outer write of the inner one's value (`_js_set`); TS's `!` on a member
+/// target is erased.
+#[test]
+fn member_chains_and_non_null_targets() {
+    let c = code(
+        "export function a(t: Record<string, boolean>, xs: number[], i: number, o: Record<string, number>): void {\n  t.open = t.glob = true;\n  xs[i] = xs[i + 1] = 9;\n  o[\"k\"]! += 1;\n  o.j! = 2;\n}\n",
+    );
+    has_line(&c, "    _js_put(t, \"open\", _js_set(t, \"glob\", True))");
+    has_line(&c, "    _js_put(xs, i, _js_set(xs, _js_add(i, 1), 9))");
+    has_line(&c, "    _js_put(o, \"k\", _js_add(_js_get(o, \"k\"), 1))");
+    has_line(&c, "    _js_put(o, \"j\", 2)");
+}
+
+const UPDATE: &str = include_str!("fixtures/op2/t04_update.ts");
+const UPDATE_NODE: &str = include_str!("fixtures/op2/t04_update.node.txt");
+
+/// `++` / `--` as a value answers as Node: `a[i++] = i`, `i = i++ + ++i`, loop tests, ToNumeric
+/// of the old value, members and elements with any receiver, a module-level `let`.
+#[test]
+fn update_as_a_value_answers_as_node() {
+    let got = b3_support::run("op2-t04", &[("src/t04.ts", UPDATE)], "t04");
+    assert_eq!(got, UPDATE_NODE);
+}
+
+const GETTER: &str = include_str!("fixtures/op2/t05_getter.ts");
+const GETTER_NODE: &str = include_str!("fixtures/op2/t05_getter.node.txt");
+
+/// A write to a getter-only class property throws TypeError through every assignment form; a kept
+/// logical assignment writes nothing.
+#[test]
+fn getter_only_property_writes_answer_as_node() {
+    let got = b3_support::run("op2-t05", &[("src/t05.ts", GETTER)], "t05");
+    assert_eq!(got, GETTER_NODE);
+}
+
+/// What stays refused: a walrus where it would bind another scope (a callback), a name under
+/// `!`, and a setter (where it is defined).
+#[test]
+fn temporaries_refuse_where_they_cannot_stand() {
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] ??= 0));\n}\n",
+        )],
+        "assignment inside an expression: o[k] ??= 0",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] += 1));\n}\n",
+        )],
+        "assignment inside an expression: o[k] += 1",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(x: number | undefined): number {\n  x! = 3;\n  return x;\n}\n",
+        )],
+        "assignment target: x!",
+    );
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "class B {\n  v = 0;\n  set k(x: number) {\n    this.v = x;\n  }\n}\nexport function f(b: B): void {\n  b.k += 1;\n}\n",
+        )],
+        "setter",
+    );
+}

@@ -1,0 +1,1 @@
+{"matches":["1@1","22@4","333@8"],"groups":{"x":[1,3],"y":[2]},"chains":["{\"x\":7,\"z\":3}","{\"y\":7}","{\"open\":true,\"glob\":true}","3","[9,9,9]","obj a,key x,obj b,key y,val"],"asValues":["[5,10,7,11]","{\"n\":7,\"m\":11}","1","{\"k\":[\"v\"]}","obj o,key n,val"],"nonNull":["{\"plan\":2,\"build\":4,\"ship\":2}","{\"plan\":0,\"build\":1,\"ship\":1}","[1,2,1]"]}
