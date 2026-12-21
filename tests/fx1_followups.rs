@@ -108,3 +108,43 @@ fn a_returned_float_product_is_an_int_when_exact() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Row 6 (from J105-NKX, can be silent): the emitted code calls `format(n, "x")` for
+/// `n.toString(16)` on an index, and `format` was not one of the builtins a source name is kept
+/// off. A parameter `format` (x09) raised `'str' object is not callable`; an exported one-parameter
+/// `function format` (x10) raised on its arity; an exported two-parameter `format` answered its own
+/// `X` for `hexLen`, silently. Node's answers for x09 and x10 are J105-NKX's recordings, copied.
+#[test]
+fn a_source_format_does_not_shadow_the_emitted_format() {
+    let mut wrong = Vec::new();
+    let x09 = fixture!("r6_param_format.ts");
+    match b3_support::try_run(
+        "r6_param_format",
+        &[("src/r6_param_format.ts", x09)],
+        "r6_param_format",
+    ) {
+        Ok(got) if got == fixture!("r6_param_format.node.txt") => {}
+        other => wrong.push(format!("x09: {other:?}")),
+    }
+    for (dir, lib, main, node) in [
+        (
+            "r6_export_format",
+            fixture!("r6_export_format/lib.ts"),
+            fixture!("r6_export_format/main.ts"),
+            fixture!("r6_export_format/main.node.txt"),
+        ),
+        (
+            "r6_export_format2",
+            fixture!("r6_export_format2/lib.ts"),
+            fixture!("r6_export_format2/main.ts"),
+            fixture!("r6_export_format2/main.node.txt"),
+        ),
+    ] {
+        let sources = [("src/lib.ts", lib), ("src/main.ts", main)];
+        match b3_support::try_run(dir, &sources, "main") {
+            Ok(got) if got == node => {}
+            other => wrong.push(format!("{dir}: {other:?} is not Node's {node:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

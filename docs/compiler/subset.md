@@ -879,6 +879,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
   (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
   its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
+  J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
+  (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
+  (fixtures `fx1/r6_*`).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name

@@ -478,11 +478,14 @@ fn x13_a_dead_zone_let_that_spells_a_builtin_is_refused() {
     refused("x13_tdz_builtin_let", &builtin_tdz("sum"));
 }
 
-/// MSR probe s11: `format` (not one of the names the runtime mangles) likewise.
+/// MSR probe s11: `format` was not one of the names the runtime mangles, so it was refused like
+/// `sum`. J105-FX1 row 6: the emitted code calls `format` (`n.toString(16)`), so a source `format`
+/// is `format_` now, as `min`, `abs` and `sorted` are `min_`, `abs_` and `sorted_`: each `let` is
+/// an ordinary dead-zone `let`, and the probe answers as Node.
 #[test]
-fn x14_a_dead_zone_let_named_format_is_refused() {
+fn x14_a_dead_zone_let_named_format_answers_as_node() {
     assert!(node("x14_tdz_builtin_names").starts_with("ReferenceError/"));
-    refused("x14_tdz_builtin_names", &builtin_tdz("format"));
+    answers_as_node("x14_tdz_builtin_names");
 }
 
 /// An exported `const` that spells a builtin, read in its dead zone.

@@ -50,6 +50,13 @@ const RUNTIME_BUILTINS: &[&str] = &[
     "type",
     "TypeError",
     "ValueError",
+    // J105-FX1 row 6 (from J105-NKX): the emitted code calls these too. `n.toString(16)` on an
+    // index is `format(n, "x")`, so a parameter `format` raised and an exported two-parameter
+    // `format` answered its own text, silently; the module `__getattr__` raises `AttributeError`
+    // and package mode's import check `ImportError`.
+    "AttributeError",
+    "ImportError",
+    "format",
 ];
 
 /// J105-NKX (NKR B1): names the emitted code binds itself, so a source name that Python reads as one
