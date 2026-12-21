@@ -170,7 +170,7 @@ def parse_lines(text):
 
 def compile_unit(run, crabpot, work, unit, spec, programs):
     """Compile the package alone (the truth about refusal), then with the program modules. Returns a dict."""
-    info = {"slug": unit, "refusals": [], "outputs": None, "programs_ok": True}
+    info = {"slug": unit, "refusals": [], "outputs": None, "programs_ok": True, "program_ok": {}}
     started = time.monotonic()
     root = work / "py" / (spec["slug"] if spec is not None else safe(unit))
     info["root"] = root
@@ -204,18 +204,44 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
                "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime",
                "--package-root", "pkg"]
         p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
-        if p.returncode != 0:
-            info["programs_ok"] = False
-            info["program_refusals"] = [line for line in p.stderr.split("\n") if line.strip()]
-            if spec is None:
-                info["exit"] = p.returncode
-                info["refusals"] = info["program_refusals"]
-        else:
+        if p.returncode == 0:
             info["out_programs"] = out_b
             if spec is None:
                 info["out"] = out_b
+        else:
+            # J105-VRX (P1): one refused program must not mark every case refused. Compile each program on its own
+            # (with the package's modules, which compiled alone above): a case is refused only when its own program,
+            # or a module that program imports, is refused.
+            info["programs_ok"] = False
+            info["program_ok"] = {}
+            info["program_refusals"] = []
+            tail = ["--runtime-module", "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime",
+                    "--package-root", "pkg"]
+            for i, rel in enumerate(prels):
+                one = root / f"out-program-{i}"
+                one.mkdir()
+                q = subprocess.run([str(crabpot), *rels, rel, "--out-dir", one.name, *tail], cwd=root, capture_output=True, text=True)
+                info["program_ok"][rel[len("pkg/"):]] = q.returncode == 0
+                if q.returncode == 0:
+                    shutil.copytree(one, out_b, dirs_exist_ok=True)
+                else:
+                    info["program_refusals"] += [line for line in q.stderr.split("\n") if line.strip()]
+            if any(info["program_ok"].values()):
+                info["out_programs"] = out_b
+                if spec is None:
+                    info["out"] = out_b
+            if spec is None:
+                info["refusals"] = info["program_refusals"]
+                if not any(info["program_ok"].values()):
+                    info["exit"] = p.returncode
     info["seconds"] = time.monotonic() - started
     return info
+
+
+def program_refused(info, case):
+    """J105-VRX (P1): the case is a program whose own compile was refused. `program_ok` holds a verdict per program
+    only when the programs did not all compile together; a program with no entry compiled."""
+    return "program" in case and not info["program_ok"].get(case["_program_file"], True)
 
 
 def assemble(crabpot, out, parent, name):
@@ -402,7 +428,7 @@ def main(argv=None):
                 for tz in sorted({z for c in unit_cases for z in c["_tz"]}):
                     runnable = []
                     for c in unit_cases:
-                        if tz not in c["_tz"] or ("program" in c and not info["programs_ok"]):
+                        if tz not in c["_tz"] or program_refused(info, c):
                             continue
                         mod = c["_program_file"][:-3] if "program" in c else c.get("py_module") or re.sub(r"\.(ts|tsx|js|mjs|cjs)$", "", c["module"]).replace("/", ".")
                         runnable.append({"key": f"{c['id']}|{tz}", "module": mod, "call": c.get("call"),
@@ -417,7 +443,7 @@ def main(argv=None):
                 golden = read_golden(expected_dir / f"{c['_file']}.jsonl")
                 for tz in c["_tz"]:
                     key = f"{c['id']}|{tz}"
-                    refused = info["exit"] != 0 or ("program" in c and not info["programs_ok"])
+                    refused = info["exit"] != 0 or program_refused(info, c)
                     v = verdict(c, tz, node_out[(c["_file"], tz)][key], golden.get((c["id"], tz)), py.get(key), refused)
                     report_rows.append({"file": c["_file"], "package": unit, "id": c["id"], "tz": tz, "verdict": v,
                                         "node": node_out[(c["_file"], tz)][key],

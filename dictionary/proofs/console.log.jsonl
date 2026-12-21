@@ -1,0 +1,19 @@
+{"id": "string", "args": ["hello"]}
+{"id": "two-strings", "args": ["a", "b"]}
+{"id": "no-argument", "args": [], "note": "prints an empty line"}
+{"id": "mixed-primitives", "args": ["a", 1, true, null, {"$": "undefined"}]}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "prints -0"}
+{"id": "nan-and-infinities", "args": [{"$": "NaN"}, {"$": "Infinity"}, {"$": "-Infinity"}]}
+{"id": "big-number", "args": [1e+21, 5e-324, 0.1]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "123"}], "note": "prints 123n"}
+{"id": "astral", "args": ["😄"]}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}], "note": "Node writes U+FFFD"}
+{"id": "percent-alone", "args": ["100%"], "note": "one argument: no format processing"}
+{"id": "percent-in-later-argument", "args": ["a", "%s"], "note": "only the first argument is a format string"}
+{"id": "object-refused", "args": [{"a": 1}], "expect": "refused"}
+{"id": "array-refused", "args": [[1, 2]], "expect": "refused"}
+{"id": "format-specifier-refused", "args": ["%s", "x"], "expect": "refused", "note": "util.format would substitute"}
+{"id": "percent-percent-refused", "args": ["100%%", 1], "expect": "refused"}
+{"id": "function-refused", "program": "result = console.log(() => 1);", "expect": "refused"}
+{"id": "as-callback-refused", "program": "const g = console.log; result = typeof g;", "expect": "refused", "note": "read as a value: not translated"}
+{"id": "off-spread", "program": "const xs = ['a', 1]; console.log(...xs); result = 0;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time (Node prints a 1)"}

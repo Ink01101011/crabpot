@@ -1,0 +1,12 @@
+{"node": "26.13.0", "flags": []}
+{"id": "identity", "canon": "[true,true,\"object\"]"}
+{"id": "globalThis-crypto", "canon": "[true,true]"}
+{"id": "conversions", "canon": "[\"[object Crypto]\",\"{}\",[],\"{\\\"crypto\\\":{}}\"]"}
+{"id": "passed-around", "canon": "[true,true]"}
+{"id": "truthy", "canon": "\"yes\""}
+{"id": "in-array", "canon": "1"}
+{"id": "method-as-value", "canon": "\"function\""}
+{"id": "random-uuid", "canon": "36"}
+{"id": "subtle", "canon": "\"object\""}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "Crypto{}"}

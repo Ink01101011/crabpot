@@ -1,0 +1,6 @@
+{"id": "words", "args": [1, 2, 3]}
+{"id": "none", "args": []}
+{"id": "wraps", "args": [-1, 4294967301, 1.9, "7", {"$": "NaN"}, 1e21, -1.5]}
+{"id": "bigint-throws", "args": [{"$": "bigint", "v": "1"}]}
+{"id": "md5-shape", "program": "const x = Uint32Array.of(0x67452301, 0xefcdab89, -1732584194, 271733878); result = [x, x.length];", "note": "the shape of uuid's md5"}
+{"id": "off-spread", "program": "const a = [1, 2]; result = Uint32Array.of(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

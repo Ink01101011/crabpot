@@ -1,0 +1,14 @@
+{"id": "one-body", "args": ["return 1"], "note": "owner ruling: the flag makes Node throw EvalError"}
+{"id": "params-and-body", "args": ["a", "b", "return a+b"]}
+{"id": "no-argument", "args": [], "note": "Function() throws too"}
+{"id": "empty-string", "args": [""]}
+{"id": "non-string", "args": [42], "note": "ToString never runs: throws all the same"}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "null-arg", "args": [null]}
+{"id": "phrase-two-spaces", "args": ["return  this"], "note": "not the fixed phrase 'return this' (one space): the eval row answers"}
+{"id": "phrase-trailing-semicolon", "args": ["return this;"], "note": "not the fixed phrase"}
+{"id": "astral-and-lone-surrogate", "args": ["😄", {"$": "units", "v": [55296]}]}
+{"id": "effects-then-throw", "program": "const log: string[] = []; try { Function((log.push('a'), 'return 1'), (log.push('b'), 'x')); log.push('no'); } catch (e) { log.push(String(e)); } result = log;", "note": "the arguments are evaluated, left to right, before the throw"}
+{"id": "catch-class", "program": "try { Function('return 1'); result = 'no error'; } catch (e) { result = [e instanceof Error, (e as Error).name, (e as Error).message, String(e)]; }"}
+{"id": "off-new-form", "program": "try { new Function('return 1'); result = 'no error'; } catch (e) { result = String(e); }", "guard": false, "note": "the new form: the other eval-class row"}
+{"id": "off-spread", "program": "const a = ['return 1']; result = typeof Function(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

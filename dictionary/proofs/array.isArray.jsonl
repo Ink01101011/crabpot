@@ -6,4 +6,4 @@
 {"id": "undefined", "args": [{"$": "undefined"}]}
 {"id": "number", "args": [1]}
 {"id": "map", "program": "result = Array.isArray(new Map());"}
-{"id": "typed-array", "program": "result = Array.isArray(new Uint8Array(2));", "expect": "refused", "note": "new Uint8Array is refused at compile time"}
+{"id": "typed-array", "program": "result = Array.isArray(new Uint8Array(2));", "note": "J105-VR3: a typed array is no array (it was refused at compile time before)"}

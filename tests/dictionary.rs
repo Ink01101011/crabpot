@@ -24,11 +24,22 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("dictionary")
 }
 
+/// J105-VRX: the row `id` of `file` has `when = { spread = false }` and no other guard key.
+fn spread_only_guard(file: &str, id: &str) -> bool {
+    let text = CORE_FILES.iter().find(|(f, _)| *f == file).unwrap().1;
+    let doc: toml::Table = text.parse().unwrap();
+    let rows = doc["meaning"].as_array().unwrap();
+    let row = rows.iter().find(|r| r["id"].as_str() == Some(id)).unwrap();
+    let when = row.get("when").and_then(|w| w.as_table());
+    when.is_some_and(|w| w.len() == 1 && w.get("spread").and_then(|v| v.as_bool()) == Some(false))
+}
+
 #[test]
 fn the_core_dictionary_loads() {
     dictionary::check_core().unwrap();
     // The same files, loaded again from the embedded text, give the same rows.
-    let again = dictionary::load(CORE_FILES, crabpot::RUNTIME).unwrap();
+    // J105-VR3: a row's helper may live in a runtime submodule (`_binary`), so the whole runtime.
+    let again = dictionary::load(CORE_FILES, crabpot::runtime_single()).unwrap();
     assert_eq!(again.meanings.len(), dictionary::core().meanings.len());
 }
 
@@ -59,26 +70,26 @@ fn appendix_a_counts() {
         *per_file.entry(row.file.as_str()).or_default() += 1;
     }
     let expected: BTreeMap<&str, usize> = [
-        ("ecma/string.toml", 25),
-        ("ecma/array.toml", 23),
+        ("ecma/string.toml", 30),
+        ("ecma/array.toml", 24),
         ("ecma/object.toml", 11),
-        ("ecma/math.toml", 7),
+        ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 6),
-        ("ecma/global.toml", 5),
+        ("ecma/global.toml", 31),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 2),
-        ("ecma/buffer.toml", 2),
+        ("ecma/buffer.toml", 13),
         ("ecma/operator.toml", OP_ROWS),
     ]
     .into_iter()
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 57);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 30);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 5);
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 63);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 45);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 32);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -99,7 +110,15 @@ fn every_row_has_the_keys_the_spec_requires() {
                     "{id}"
                 )
             }
-            Js::Global(g) => assert_eq!((group, name), ("global", g.as_str()), "{id}"),
+            // J105-VR2: a guarded global row (`global.Function.new`, `global.Error.call`) is named
+            // `global.<name>.<position>`.
+            Js::Global(g) => {
+                assert_eq!(group, "global", "{id}");
+                assert!(
+                    name == g || (row.guarded && name.starts_with(&format!("{g}."))),
+                    "{id}"
+                );
+            }
             // J105-OP1: operator rows are `op.<name>[.<guard>]`, guarded or not, without arity.
             Js::Op(_) => {
                 assert_eq!(group, "op", "{id}");
@@ -108,7 +127,21 @@ fn every_row_has_the_keys_the_spec_requires() {
                 continue;
             }
         }
-        assert!(!row.guarded, "{id}: the migrated rows are unguarded");
+        // J105-VR2: only the position-guarded global rows (the eval class, the Error constructors) and the
+        // `spread = false` console rows are guarded, and `global.eval.value` is the one core refuse row.
+        // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
+        // is refused as a builtin call (C12) and not as `spread argument` (C14).
+        assert!(
+            !row.guarded
+                || matches!(row.js, Js::Global(_))
+                || matches!(&row.js, Js::Static(ns, _) if ns == "console")
+                || spread_only_guard(&row.file, id),
+            "{id}: the migrated rows are unguarded"
+        );
+        if row.status == Status::Refuse {
+            assert_eq!(id, "global.eval.value");
+            continue;
+        }
         assert_eq!(row.status, Status::Verified, "{id}");
         assert_eq!(row.node.as_deref(), Some(dictionary::NODE), "{id}");
         assert_eq!(
@@ -117,6 +150,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             "{id}"
         );
         assert!(row.returns.is_some() && row.arity.is_some(), "{id}");
+        assert!(row.guarded || row.node_flags.is_empty(), "{id}");
         if let Js::Method(m) = &row.js {
             assert_eq!(row.helper(), format!("_js_m_{m}"), "{id}");
         }
@@ -126,9 +160,10 @@ fn every_row_has_the_keys_the_spec_requires() {
     assert_eq!(from.callback, Some(1));
 }
 
-/// The names the runtime defines at module level, read independently of the loader.
+/// The names the runtime defines at module level, read independently of the loader (J105-VR3: the
+/// core and its submodules, as a row's helper may be a submodule's).
 fn runtime_defines(name: &str) -> bool {
-    crabpot::RUNTIME.lines().any(|line| {
+    crabpot::runtime_single().lines().any(|line| {
         let rest = line
             .strip_prefix("def ")
             .or_else(|| line.strip_prefix("async def "))
@@ -276,7 +311,7 @@ fn proven_rows_agree_with_their_recordings() {
     );
 }
 
-/// The load rule's proof half (spec 6): every verified core row (J105-DX3b: all 92 of Appendix A) has a proof file
+/// The load rule's proof half (spec 6): every verified core row (J105-DX3b: all 92 of Appendix A; J105-VR1 adds rows, each counted in `appendix_a_counts`) has a proof file
 /// with at least 5 hand-written cases, a recording made on Node 26.13.0, and a written `why`.
 #[test]
 fn every_verified_row_is_proven() {
@@ -295,8 +330,12 @@ fn every_verified_row_is_proven() {
         );
         let rec = proof.with_file_name(format!("{}.node.jsonl", row.id));
         let first = std::fs::read_to_string(&rec).unwrap_or_else(|e| panic!("{}: {e}", row.id));
+        let flags: Vec<String> = row.node_flags.iter().map(|f| format!("\"{f}\"")).collect();
         assert!(
-            first.starts_with("{\"node\": \"26.13.0\", \"flags\": []}"),
+            first.starts_with(&format!(
+                "{{\"node\": \"26.13.0\", \"flags\": [{}]}}",
+                flags.join(", ")
+            )),
             "{}: recording header",
             row.id
         );
@@ -306,5 +345,5 @@ fn every_verified_row_is_proven() {
             row.id
         );
     }
-    assert_eq!(seen, 92 + OP_ROWS);
+    assert_eq!(seen, 139 + OP_ROWS);
 }

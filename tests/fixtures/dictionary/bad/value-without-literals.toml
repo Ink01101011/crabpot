@@ -5,7 +5,7 @@ id      = "global.Function.return-this"
 js      = "Function"
 when    = { position = "call", arity = [1, 1] }
 emit    = "value"
-py      = "_JS_GLOBAL_THIS_FN"
+py      = "_JS_GLOBAL_THIS"
 arity   = [1, 1]
 returns = "function"
 node    = "26.13.0"

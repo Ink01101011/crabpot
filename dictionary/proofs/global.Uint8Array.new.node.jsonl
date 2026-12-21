@@ -1,0 +1,93 @@
+{"node": "26.13.0", "flags": []}
+{"id": "length", "canon": "Uint8Array[0,0,0,0]"}
+{"id": "no-argument", "canon": "Uint8Array[]"}
+{"id": "string-length", "canon": "Uint8Array[0,0,0]"}
+{"id": "nan-string-length", "canon": "Uint8Array[]"}
+{"id": "null-length", "canon": "Uint8Array[]"}
+{"id": "boolean-length", "canon": "Uint8Array[0]"}
+{"id": "fraction-length", "canon": "Uint8Array[0]"}
+{"id": "negative-fraction-above-minus-one", "canon": "Uint8Array[]"}
+{"id": "negative-length", "canon": "throw(\"RangeError\",\"Invalid typed array length: -1\")"}
+{"id": "negative-fraction-length", "canon": "throw(\"RangeError\",\"Invalid typed array length: -1.5\")"}
+{"id": "past-2-53", "canon": "throw(\"RangeError\",\"Invalid typed array length: 9007199254740992\")"}
+{"id": "infinite-length", "canon": "throw(\"RangeError\",\"Invalid typed array length: Infinity\")"}
+{"id": "huge-length", "canon": "throw(\"RangeError\",\"Invalid typed array length: 1e+21\")"}
+{"id": "bigint-length", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "from-array-wraps", "canon": "Uint8Array[0,255,1,0,0,0,255,1,0]"}
+{"id": "from-array-strings", "canon": "Uint8Array[16,12,0,0,44,1,0,0]"}
+{"id": "from-nested-array", "canon": "Uint8Array[5,0]"}
+{"id": "from-array-bigint", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "element-writes-wrap", "canon": "Uint8Array[0,255,1,0,255,7]"}
+{"id": "out-of-range", "canon": "[undefined,undefined,2,[\"0\",\"1\"],Uint8Array[0,0]]"}
+{"id": "canonical-numeric-keys", "canon": "[Uint8Array[6,3,0],undefined,undefined,0]"}
+{"id": "write-converts-before-range", "canon": "\"Cannot convert a BigInt value to a number\""}
+{"id": "write-object-value", "canon": "Uint8Array[5,0]"}
+{"id": "copy-of-typed-array", "canon": "[Uint8Array[0,255,7],Uint32Array[256,4294967295,9]]"}
+{"id": "from-set", "canon": "Uint8Array[1,44]"}
+{"id": "view-shares-the-buffer", "canon": "[Uint8Array[0,9,8,0],Uint8Array[9,8],1,2,2,true]"}
+{"id": "view-to-the-end", "canon": "[Uint8Array[2,3,4],3,0]"}
+{"id": "view-offset-past-end", "canon": "throw(\"RangeError\",\"Start offset 9 is outside the bounds of the buffer\")"}
+{"id": "view-length-past-end", "canon": "throw(\"RangeError\",\"Invalid typed array length: 7\")"}
+{"id": "view-negative-offset", "canon": "throw(\"RangeError\",\"Start offset -1 is outside the bounds of the buffer\")"}
+{"id": "view-negative-length", "canon": "throw(\"RangeError\",\"Invalid typed array length: -1\")"}
+{"id": "view-string-offset", "canon": "[2,1]"}
+{"id": "view-offset-as-given", "canon": "throw(\"RangeError\",\"Start offset -1.50 is outside the bounds of the buffer\")"}
+{"id": "properties", "canon": "[3,3,0,1,3,\"object\",false,true]"}
+{"id": "conversions", "canon": "[\"1,2,255\",\"1,2,255\",\"1,2,255\",\"{\\\"0\\\":1,\\\"1\\\":2,\\\"2\\\":255}\",\"{\\\"a\\\":{\\\"0\\\":1,\\\"1\\\":2,\\\"2\\\":255}}\",[\"0\",\"1\",\"2\"],[1,2,255],[[\"0\",1],[\"1\",2],[\"2\",255]]]"}
+{"id": "empty-conversions", "canon": "[\"\",\"{}\",[],0,true]"}
+{"id": "iteration", "canon": "[[1,2,9],[1,2,9],[1,2,9],[1,3,11],1,2,9,[1,2,9]]"}
+{"id": "map-refused", "canon": "Uint8Array[1,1]"}
+{"id": "named-property-write-refused", "canon": "1"}
+{"id": "length-write-refused", "canon": "\"TypeError\""}
+{"id": "past-the-limit-refused", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
+{"id": "off-call-form", "canon": "\"Constructor Uint8Array requires 'new'\""}
+{"id": "off-spread", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.1", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.2", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.3", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.4", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.5", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.6", "canon": "Uint8Array[1,2,3]"}
+{"id": "gen.arg0.7", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.8", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.9", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.13", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.14", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.15", "canon": "Uint8Array[]"}
+{"id": "gen.arg1.0", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.1", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.2", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.3", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.4", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.5", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.6", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.7", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.8", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.9", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.10", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.11", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.12", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.13", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.14", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.15", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.0", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.1", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.2", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.3", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.4", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.5", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.6", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.7", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.8", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.9", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.10", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.11", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.12", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.13", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.14", "canon": "Uint8Array[0]"}
+{"id": "gen.arg2.15", "canon": "Uint8Array[0]"}
+{"id": "gen.min-arity", "canon": "Uint8Array[]"}

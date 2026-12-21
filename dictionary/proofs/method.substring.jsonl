@@ -1,0 +1,30 @@
+{"id": "middle", "receiver": "hello", "args": [1, 3], "note": "ell"}
+{"id": "swapped", "receiver": "hello", "args": [3, 1], "note": "ell: the smaller bound is the start"}
+{"id": "negative-start", "receiver": "hello", "args": [-3, 2], "note": "a negative bound is 0, not from the end: he"}
+{"id": "negative-end", "receiver": "hello", "args": [2, -1], "note": "end 0 swaps with start 2: he"}
+{"id": "nan-start", "receiver": "hello", "args": [{"$": "NaN"}, 3], "note": "NaN is 0: hel"}
+{"id": "nan-nan", "receiver": "hello", "args": [{"$": "NaN"}, {"$": "NaN"}], "note": "empty"}
+{"id": "nan-negative", "receiver": "hello", "args": [{"$": "NaN"}, -1], "note": "empty"}
+{"id": "no-end", "receiver": "hello", "args": [2], "note": "llo"}
+{"id": "no-args", "receiver": "hello", "args": [], "note": "the whole string"}
+{"id": "undefined-end", "receiver": "hello", "args": [1, {"$": "undefined"}], "note": "ello"}
+{"id": "null-end", "receiver": "hello", "args": [1, null], "note": "ToIntegerOrInfinity(null) is 0: h"}
+{"id": "infinity-end", "receiver": "hello", "args": [1, {"$": "Infinity"}]}
+{"id": "negative-infinity-start", "receiver": "hello", "args": [{"$": "-Infinity"}, 2]}
+{"id": "beyond-length", "receiver": "hello", "args": [2, 99], "note": "llo"}
+{"id": "both-beyond", "receiver": "hello", "args": [7, 9], "note": "empty"}
+{"id": "fraction", "receiver": "hello", "args": [1.9, 3.9], "note": "truncated: ell"}
+{"id": "negative-fraction", "receiver": "hello", "args": [-0.5, 2.5], "note": "he"}
+{"id": "string-bounds", "receiver": "hello", "args": ["1", "3"], "note": "ToNumber: ell"}
+{"id": "bad-string-bound", "receiver": "hello", "args": ["x", 2], "note": "NaN is 0: he"}
+{"id": "boolean-bound", "receiver": "hello", "args": [true, 3], "note": "1: el"}
+{"id": "negative-zero", "receiver": "hello", "args": [{"$": "-0"}, 2], "note": "he"}
+{"id": "big-number", "receiver": "hello", "args": [1e+21, 0], "note": "swapped and clamped: hello"}
+{"id": "astral-split", "receiver": "😄", "args": [1], "note": "a lone trail surrogate"}
+{"id": "astral-first-half", "receiver": "😄", "args": [0, 1], "note": "a lone lead surrogate"}
+{"id": "astral-whole", "receiver": "a😄b", "args": [1, 3], "note": "the pair"}
+{"id": "astral-swapped", "receiver": "a😄b", "args": [3, 1]}
+{"id": "lone-surrogate-receiver", "receiver": {"$": "units", "v": [55296, 97]}, "args": [0, 1]}
+{"id": "empty-receiver", "receiver": "", "args": [0, 5]}
+{"id": "bigint-bound", "receiver": "hello", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError: Cannot convert a BigInt value to a number"}
+{"id": "off-spread", "program": "const s = 'abc'; const a = [1]; result = s.substring(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

@@ -46,6 +46,47 @@ proof   = "proofs/global.parseInt.jsonl"
 status  = "verified"
 why     = "The argument goes through ToString, then leading whitespace, a sign, an optional 0x and the longest digit run in the radix; no digit or a radix outside 2..36 is NaN; 1e21 reads as '1e+21' (1), -0.5 as -0."
 
+# J105-VR1: `returns = "any"`, not the "number" of spec 2.5, on purpose. The answer IS always a number, but a
+# `number` fact lets the lowering spell `n * y` as a native Python `*` when `y` is a proven float (J89-3,
+# `f64_arith`), and that product comes back as an integral float (`1 * 31557600000.0`), which the corpus
+# harness reads as a leak: 4 of ms's 33 cases (`ms('1y')`, ...) then differ from Node. "any" keeps `_js_mul`
+# (int when exact). Back to "number" when the lowering spells an integral f64 result as an int at a return.
+[[meaning]]
+id      = "global.parseFloat"
+js      = "parseFloat"
+when    = { spread = false }
+py      = "_js_parse_float"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.parseFloat.jsonl"
+status  = "verified"
+why     = "The argument goes through ToString, leading JS whitespace is skipped, then the longest decimal prefix is read ('3.5px' is 3.5, '.5', '-.5e-3', 'Infinityx' is Infinity, '0x10' is 0, '-0' is -0, '1e1000' is Infinity); no prefix is NaN."
+
+[[meaning]]
+id      = "global.isNaN"
+js      = "isNaN"
+when    = { spread = false }
+py      = "_js_global_is_nan"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/global.isNaN.jsonl"
+status  = "verified"
+why     = "ToNumber of the argument, then NaN-ness (not Number.isNaN): '' and ' ' and [] are 0 so false, 'abc' and undefined and {} are NaN so true, null is 0, a BigInt is a TypeError."
+
+[[meaning]]
+id      = "global.isFinite"
+js      = "isFinite"
+when    = { spread = false }
+py      = "_js_global_is_finite"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/global.isFinite.jsonl"
+status  = "verified"
+why     = "ToNumber of the argument, then not NaN and not an infinity (not Number.isFinite): '12' and null and '' are finite, 'abc' and undefined and 'Infinity' are not, a BigInt is a TypeError."
+
 [[meaning]]
 id      = "global.structuredClone"
 js      = "structuredClone"
@@ -56,6 +97,310 @@ node    = "26.13.0"
 proof   = "proofs/global.structuredClone.jsonl"
 status  = "verified"
 why     = "A deep copy of numbers (-0 and NaN survive), strings, booleans, null, undefined, BigInts, arrays, plain objects, Maps and Sets; the copy is a new value, not the same object."
+
+# J105-VR2: the eval-class rows (owner ruling 2026-12-20 ~21:35, docs/compiler/dictionary.md 2.5). Node runs their proofs with
+# `--disallow-code-generation-from-strings`: `new Function(...)`, `Function(...)` and `eval(...)` (direct or indirect, any
+# argument, none at all) throw an EvalError after the arguments were evaluated; nothing is ever evaluated.
+[[meaning]]
+id         = "global.Function.new"
+js         = "Function"
+when       = { position = "new", spread = false }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.new.jsonl"
+status     = "verified"
+warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id         = "global.Function.call"
+js         = "Function"
+when       = { position = "call", spread = false }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.call.jsonl"
+status     = "verified"
+warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+[[meaning]]
+id         = "global.eval.call"
+js         = "eval"
+when       = { position = "call", spread = false }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.eval.call.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+
+# The `why` starts with "global Function" on purpose: the refusal prints as `unsupported <why>` and the corpus table
+# classes it by that text (C12b, reflection / meta-object); the spec's own example text lands in C14, which the gate
+# does not allow (tests/corpus_classify.rs, dictionary_refusals_classify_by_their_text).
+[[meaning]]
+id     = "global.eval.value"
+js     = "eval"
+when   = { position = "value" }
+arity  = [0, "inf"]
+status = "refuse"
+why    = "global Function and eval read as a value (a code-generation function: only a call is translated)"
+
+# J105-VR2: `Function('return this')`, the fixed phrase (lodash's idiom for the global object), is more specific than the
+# eval-class `Function` row above and wins where both apply (spec 4.3); its proof runs Node WITHOUT the flag, because
+# Node with `--disallow-code-generation-from-strings` throws on it too. `Function('return  this')` (two spaces) or
+# `Function('return this;')` is not the phrase and takes the eval row.
+[[meaning]]
+id      = "global.Function.return-this"
+js      = "Function"
+when    = { position = "call", arity = [1, 1], spread = false, literal = [{ arg = 0, kind = "string", value = "return this" }] }
+py      = "_js_function_return_this"
+arity   = [1, 1]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Function.return-this.jsonl"
+status  = "verified"
+why     = "the fixed phrase Function('return this') is a function answering the global object"
+
+# `globalThis` read as a value is one opaque object in the subset: identity, `typeof` and being passed around work; every
+# property read and every conversion is refused loudly (`_JsGlobalThis`).
+[[meaning]]
+id      = "global.globalThis.value"
+js      = "globalThis"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.globalThis.value.jsonl"
+status  = "verified"
+why     = "the global object as one opaque value: === to itself, typeof 'object', passed around; reading any property or converting it is refused"
+
+# J105-VR2: the Error constructors, with and without `new`, one message argument (ToString of it; undefined is none).
+# `new Error`, `new TypeError` and `new RangeError` are the lowering's own (J86); the rows below cover their call
+# form and the other four constructors in both forms. A cause or any second argument is refused (arity).
+
+[[meaning]]
+id      = "global.Error.call"
+js      = "Error"
+when    = { position = "call", spread = false }
+py      = "_js_make_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Error.call.jsonl"
+status  = "verified"
+why     = "Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.TypeError.call"
+js      = "TypeError"
+when    = { position = "call", spread = false }
+py      = "_js_make_type_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.call.jsonl"
+status  = "verified"
+why     = "TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.RangeError.call"
+js      = "RangeError"
+when    = { position = "call", spread = false }
+py      = "_js_make_range_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.call.jsonl"
+status  = "verified"
+why     = "RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.SyntaxError.call"
+js      = "SyntaxError"
+when    = { position = "call", spread = false }
+py      = "_js_make_syntax_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.SyntaxError.call.jsonl"
+status  = "verified"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.SyntaxError.new"
+js      = "SyntaxError"
+when    = { position = "new", spread = false }
+py      = "_js_make_syntax_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.SyntaxError.new.jsonl"
+status  = "verified"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.EvalError.call"
+js      = "EvalError"
+when    = { position = "call", spread = false }
+py      = "_js_make_eval_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.EvalError.call.jsonl"
+status  = "verified"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.EvalError.new"
+js      = "EvalError"
+when    = { position = "new", spread = false }
+py      = "_js_make_eval_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.EvalError.new.jsonl"
+status  = "verified"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.ReferenceError.call"
+js      = "ReferenceError"
+when    = { position = "call", spread = false }
+py      = "_js_make_reference_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.ReferenceError.call.jsonl"
+status  = "verified"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.ReferenceError.new"
+js      = "ReferenceError"
+when    = { position = "new", spread = false }
+py      = "_js_make_reference_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.ReferenceError.new.jsonl"
+status  = "verified"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.URIError.call"
+js      = "URIError"
+when    = { position = "call", spread = false }
+py      = "_js_make_uri_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URIError.call.jsonl"
+status  = "verified"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.URIError.new"
+js      = "URIError"
+when    = { position = "new", spread = false }
+py      = "_js_make_uri_error"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URIError.new.jsonl"
+status  = "verified"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+
+# J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
+# proof harness compares (it compares answers), so the printed bytes are pinned by tests/vr2_console.rs against
+# tests/fixtures/vr2/console.node.*.txt, recorded from Node v26.13.0; the proofs here show the answer (undefined) and the
+# loud refusals. `spread = false`: a spread argument (`console.log(...args)`) holds no row, so it is refused as the phrase's own
+# `builtin call console.log (no dictionary row's guard holds here)` (class C12c); the unguarded rows' own text, `spread argument`,
+# is in no class of the corpus table (C14).
+[[meaning]]
+id      = "console.log"
+js      = "console.log"
+when    = { spread = false }
+py      = "_js_console_log"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.log.jsonl"
+status  = "verified"
+why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+
+[[meaning]]
+id      = "console.info"
+js      = "console.info"
+when    = { spread = false }
+py      = "_js_console_info"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.info.jsonl"
+status  = "verified"
+why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+
+[[meaning]]
+id      = "console.error"
+js      = "console.error"
+when    = { spread = false }
+py      = "_js_console_error"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.error.jsonl"
+status  = "verified"
+why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+
+[[meaning]]
+id      = "console.warn"
+js      = "console.warn"
+when    = { spread = false }
+py      = "_js_console_warn"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.warn.jsonl"
+status  = "verified"
+why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+
+# J105-VR2: atob / btoa (latin-1 only). A character above U+00FF in btoa, and a bad character, padding or length in atob, is
+# the DOMException `InvalidCharacterError` Node throws.
+[[meaning]]
+id      = "global.atob"
+js      = "atob"
+when    = { spread = false }
+py      = "_js_atob"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.atob.jsonl"
+status  = "verified"
+why     = "ToString, ASCII whitespace dropped, forgiving-base64 as Node runs it ('YQ' and 'YQ==' are 'a', 'YQ=' and 'Y' and 'Y===' throw InvalidCharacterError); the answer has one character per decoded byte"
+
+[[meaning]]
+id      = "global.btoa"
+js      = "btoa"
+when    = { spread = false }
+py      = "_js_btoa"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.btoa.jsonl"
+status  = "verified"
+why     = "ToString, then the base64 of the characters as bytes; a character above U+00FF (an astral one or a lone surrogate too) throws InvalidCharacterError"
 
 # src/lower.rs is_mapped_global's literal names at 615f25d, in its order.
 [[names]]

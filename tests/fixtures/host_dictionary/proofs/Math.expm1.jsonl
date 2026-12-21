@@ -1,0 +1,7 @@
+{"id": "zero", "args": [0]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "infinity", "args": [{"$": "Infinity"}]}
+{"id": "neg-infinity", "args": [{"$": "-Infinity"}]}
+{"id": "tiny", "args": [5e-324]}
+{"id": "tiny-negative", "args": [-5e-324]}

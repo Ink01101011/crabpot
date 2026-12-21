@@ -1,0 +1,27 @@
+{"id": "whole-buffer", "program": "const d = new DataView(new ArrayBuffer(4)); result = [d.byteLength, d.byteOffset, d.buffer.byteLength];"}
+{"id": "offset-and-length", "program": "const b = new ArrayBuffer(4); const d = new DataView(b, 1, 2); result = [d.byteLength, d.byteOffset, d.buffer === b];"}
+{"id": "offset-to-end", "program": "const d = new DataView(new ArrayBuffer(4), 4); result = [d.byteLength, d.byteOffset];"}
+{"id": "string-offset", "program": "result = new DataView(new ArrayBuffer(4), '2' as unknown as number).byteLength;"}
+{"id": "fraction-offset", "program": "result = new DataView(new ArrayBuffer(4), 1.5, 2).byteOffset;"}
+{"id": "negative-offset", "program": "result = new DataView(new ArrayBuffer(4), -1.5);", "note": "V8 prints the integer: -1"}
+{"id": "infinite-offset", "program": "result = new DataView(new ArrayBuffer(4), -Infinity);"}
+{"id": "offset-past-end", "program": "result = new DataView(new ArrayBuffer(4), 5);"}
+{"id": "length-past-end", "program": "result = new DataView(new ArrayBuffer(4), 1, 4);"}
+{"id": "negative-length", "program": "result = new DataView(new ArrayBuffer(4), 1, -2.5);"}
+{"id": "infinite-length", "program": "result = new DataView(new ArrayBuffer(4), 0, Infinity);"}
+{"id": "not-a-buffer-array", "program": "result = new DataView([1, 2] as unknown as ArrayBuffer);"}
+{"id": "not-a-buffer-typed", "program": "result = new DataView(new Uint8Array(2) as unknown as ArrayBuffer);"}
+{"id": "no-argument", "program": "result = new DataView(undefined as unknown as ArrayBuffer);"}
+{"id": "int8-reads", "program": "const d = new DataView(Uint8Array.of(0, 127, 128, 255).buffer); result = [d.getInt8(0), d.getInt8(1), d.getInt8(2), d.getInt8(3), d.getUint8(2), d.getUint8(3)];", "note": "dequal's getInt8"}
+{"id": "wide-reads", "program": "const d = new DataView(Uint8Array.of(0xff, 0xfe, 0xfd, 0xfc).buffer); result = [d.getUint32(0), d.getInt32(0), d.getUint32(0, true), d.getInt32(0, true), d.getInt16(0), d.getUint16(1, 1 as unknown as boolean), d.getUint16(2, false)];", "note": "big-endian unless the last argument is truthy"}
+{"id": "writes", "program": "const d = new DataView(new ArrayBuffer(8)); const r = [d.setUint16(0, 0x0102), d.setUint16(2, 0x0102, true), d.setInt8(4, -1), d.setUint8(5, 300), d.setInt32(4, -2, true)]; result = [r, new Uint8Array(d.buffer)];"}
+{"id": "write-conversions", "program": "const d = new DataView(new ArrayBuffer(4)); d.setUint8(0, 1.9); d.setUint8(1, NaN); d.setInt8(2, '-3' as unknown as number); d.setUint8(3, Infinity); result = new Uint8Array(d.buffer);"}
+{"id": "view-window", "program": "const b = new ArrayBuffer(6); const d = new DataView(b, 2, 2); d.setUint16(0, 0xabcd); result = [new Uint8Array(b), d.getUint8(1)];", "note": "offsets are within the view"}
+{"id": "offset-conversions", "program": "const d = new DataView(Uint8Array.of(5, 6).buffer); result = [d.getInt8(), d.getInt8('1' as unknown as number), d.getInt8(-0.5), d.getInt8(1.9)];"}
+{"id": "get-out-of-bounds", "program": "const d = new DataView(new ArrayBuffer(4)); const r: unknown[] = []; for (const f of [() => d.getInt8(-1), () => d.getInt8(4), () => d.getUint16(3), () => d.getInt8(Infinity), () => d.getUint32(1)]) { try { r.push(f()); } catch (e) { r.push((e as Error).name + ': ' + (e as Error).message); } } result = r;"}
+{"id": "set-converts-after-index", "program": "const d = new DataView(new ArrayBuffer(2)); const seen: string[] = []; const v = { valueOf(): number { seen.push('valueOf'); return 1; } } as unknown as number; const r: unknown[] = []; try { d.setInt8(4, v); } catch (e) { r.push((e as Error).message); } try { d.setInt8(-1, v); } catch (e) { r.push((e as Error).message); } result = [r, seen];", "note": "ToIndex, then ToNumber of the value, then the bounds"}
+{"id": "bigint-value", "program": "const d = new DataView(new ArrayBuffer(2)); result = d.setInt8(0, 1n as unknown as number);"}
+{"id": "conversions", "program": "const d = new DataView(new ArrayBuffer(2)); result = [String(d), JSON.stringify(d), Object.keys(d), typeof d];"}
+{"id": "float-getter-refused", "program": "result = new DataView(new ArrayBuffer(8)).getFloat64(0);", "expect": "refused", "note": "only the integer getters and setters are in the subset"}
+{"id": "off-call-form", "program": "let r: unknown = 'none'; try { r = (DataView as unknown as (b: unknown) => unknown)(new ArrayBuffer(1)); } catch (e) { r = (e as Error).message; } result = r;", "guard": false, "expect": "refused", "note": "DataView without new: the compiler refuses the read of the global"}
+{"id": "off-spread", "program": "const a: any[] = [new ArrayBuffer(4)]; result = new DataView(...a).byteLength;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

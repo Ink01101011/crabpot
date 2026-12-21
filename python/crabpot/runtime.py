@@ -421,6 +421,8 @@ def _js_str(value):
         return _js_dict_to_string(value)
     if isinstance(value, _JsRegExp):
         return _js_regexp_to_string(value)
+    if isinstance(value, _JsViewBase):
+        return value._js_text()
     if callable(value):
         return _js_function_source(value)
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
@@ -766,6 +768,12 @@ def _js_get(obj, key):
         if index is not None:
             return obj[index] if 0 <= index < len(obj) else _JS_UNDEFINED
         raise TypeError(f"crabpot: reading {key!r} of a Buffer is outside the subset")
+    if isinstance(obj, _JsViewBase):
+        # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
+        return obj._js_read(key)
+    if obj is _JS_GLOBAL_THIS and key == "crypto":
+        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here).
+        return _js_module_getattr("_JS_BIN_CRYPTO")
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
         # TypeError) or a hand-written caller passed. Its `code` is what JS reads: an fs error's is
@@ -861,6 +869,11 @@ def _js_put(obj, key, value):
         raise TypeError("crabpot: a property write on an array is outside the subset")
     if type(obj) is _JS_HOLEY_CLASS:
         _js_put_holey(obj, key, value)
+        return
+    if isinstance(obj, _JsViewBase):
+        # J105-VR3: an element of a typed array (converted as JS converts it); any other key of a
+        # `_binary` value is refused by the value itself.
+        obj._js_write(key, value)
         return
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
@@ -1374,7 +1387,7 @@ def _js_m_get(receiver, key):
     raise _js_outside("get", receiver)
 
 
-def _js_m_set(receiver, key, value):
+def _js_m_set(receiver, key, value=_JS_UNDEFINED):
     # J90-P: `_JsMap.set` inline for a `str` key (its own `_js_key`). J90-PF: and a plain int a
     # double holds exactly, also its own `_js_key` (so `set` would keep nothing in `_keys`).
     if (
@@ -1386,6 +1399,9 @@ def _js_m_set(receiver, key, value):
         return receiver
     if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.set(key, value)
+    if isinstance(receiver, _JsViewBase):
+        # J105-VR3: `typed.set(source, offset)` (`_binary`): copies into it, answers `undefined`.
+        return receiver._js_set_from(key, value)
     raise _js_outside("set", receiver)
 
 
@@ -1867,9 +1883,62 @@ def _js_m_slice(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
         return _js_from_units(
             units[_js_slice_bound(start, length, 0) : _js_slice_bound(end, length, length)]
         )
+    if isinstance(receiver, _JsViewBase):
+        # J105-VR3: a typed array or an ArrayBuffer (`_binary`): a copy.
+        return receiver._js_slice(start, end)
     items = _js_array("slice", receiver)
     length = len(items)
     return items[_js_slice_bound(start, length, 0) : _js_slice_bound(end, length, length)]
+
+
+def _js_clamp_index(value, length):
+    """ToIntegerOrInfinity of `value` (missing or NaN is 0) clamped into 0..`length`: the position
+    `substring`, `substr`'s length and `charAt` read (J105-VR1)."""
+    if type(value) is not int:
+        value = _js_to_integer(value)
+    return 0 if value < 0 else length if value > length else value
+
+
+def _js_m_substring(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
+    """`s.substring(start, end)` (J105-VR1): both bounds ToIntegerOrInfinity (NaN is 0), clamped
+    into 0..length, and the smaller one is the start, so `substring(3, 1)` is `substring(1, 3)`
+    and a negative bound is 0 (not counted from the end, unlike `slice`). Positions are UTF-16
+    code units: an astral character can be cut between its two."""
+    text = _js_string_receiver("substring", receiver)
+    ascii_ = text.isascii()
+    units = text if ascii_ else _js_code_units(text)
+    length = len(units)
+    first = _js_clamp_index(start, length)
+    last = length if end is _JS_UNDEFINED else _js_clamp_index(end, length)
+    if first > last:
+        first, last = last, first
+    return units[first:last] if ascii_ else _js_from_units(units[first:last])
+
+
+def _js_m_substr(receiver, start=_JS_UNDEFINED, length=_JS_UNDEFINED):
+    """`s.substr(start, length)` (J105-VR1, Annex B): a negative start counts from the end
+    (clamped to 0), the length is ToIntegerOrInfinity clamped into 0..(size - start) and a
+    missing one reads to the end; a length of 0 or less is the empty string. Positions are UTF-16
+    code units."""
+    text = _js_string_receiver("substr", receiver)
+    ascii_ = text.isascii()
+    units = text if ascii_ else _js_code_units(text)
+    size = len(units)
+    begin = start if type(start) is int else _js_to_integer(start)
+    begin = max(size + begin, 0) if begin < 0 else min(begin, size)
+    count = size if length is _JS_UNDEFINED else _js_clamp_index(length, size)
+    cut = units[begin : min(begin + count, size)]
+    return cut if ascii_ else _js_from_units(cut)
+
+
+def _js_m_charAt(receiver, position=_JS_UNDEFINED):
+    """`s.charAt(i)` (J105-VR1): the UTF-16 code unit at `i` as a one-unit string (half of an astral
+    character stays a lone surrogate), `''` outside the string (not `undefined`, unlike `s[i]`);
+    `i` is ToIntegerOrInfinity (missing or NaN is 0)."""
+    text = _js_string_receiver("charAt", receiver)
+    index = position if type(position) is int else _js_to_integer(position)
+    units = text if text.isascii() else _js_code_units(text)
+    return units[index] if 0 <= index < len(units) else ""
 
 
 def _js_m_join(receiver, separator=_JS_UNDEFINED):
@@ -2012,6 +2081,8 @@ def _js_json(value):
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
     if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
         return "{}"
+    if isinstance(value, _JsViewBase):
+        return value._js_json_text()
     if isinstance(value, dict):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
         parts = []
@@ -2884,6 +2955,77 @@ def _js_floor(value):
     return _js_num(_js_math.floor(value))
 
 
+def _js_random():
+    """`Math.random()` (J105-VR1): a double in [0, 1), a fresh one on every call (Python's
+    Mersenne Twister, seeded from the system as V8's generator is). Nondeterministic: a proof
+    compares properties, not values."""
+    return _js_double_out(_js_importlib.import_module("random").random())
+
+
+def _js_ceil(value):
+    """`Math.ceil` (J105-VR1): toward +Infinity; NaN, the infinities and -0 come back unchanged and
+    a result in (-1, 0) is -0 (`Math.ceil(-0.5)` is -0). An integral answer within +-2^53 is an int."""
+    kind = type(value)
+    if kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
+        return value
+    if kind is not float:
+        value = _js_math_arg(value)
+        if type(value) is int:
+            return value
+    if value != value or value in (_js_math.inf, -_js_math.inf) or value == 0:
+        return _js_double_out(value)
+    whole = _js_math.ceil(value)
+    if whole == 0 and value < 0:
+        return -0.0
+    return _js_num(whole)
+
+
+def _js_sign(value):
+    """`Math.sign` (J105-VR1): 1, -1, or the argument itself for 0, -0 and NaN."""
+    value = _js_math_arg(value)
+    if value != value or value == 0:
+        return _js_double_out(value)
+    return 1 if value > 0 else -1
+
+
+def _js_clz32(value):
+    """`Math.clz32` (J105-VR1): the leading zero bits of ToUint32 of the argument (NaN and the
+    infinities are 0, so 32; a BigInt is a TypeError)."""
+    return 32 - (_js_to_int32(value) & 0xFFFFFFFF).bit_length()
+
+
+def _js_math_pow(base, exponent):
+    """`Math.pow` (J105-VR1; not `_js_pow`, which is the `**` operator's, J105-OP2): both arguments ToNumber. Where JS and C's `pow` differ the answer is
+    JS's: an exponent of 0 (even a NaN base) is 1, a NaN exponent or base is NaN, `(+-1) ** +-Infinity`
+    is NaN (C says 1), a zero base to a negative power is +-Infinity (Python raises), a negative
+    base to a fractional power is NaN, an overflow is +-Infinity. The platform's `pow` does the rest,
+    as V8 does, except `x ** 2` (`x * x`) and `x ** 0.5` (`sqrt(x)` for x >= +0), which V8 answers
+    exactly where the platform's `pow` is off by an ulp in rare cases."""
+    base = float(_js_math_arg(base))
+    exponent = float(_js_math_arg(exponent))
+    if exponent != exponent:
+        return _js_math.nan
+    if exponent == 0:
+        return 1
+    if base != base:
+        return _js_math.nan
+    if exponent == 2:
+        return _js_double_out(base * base)
+    if exponent == 0.5 and base >= 0 and _js_math.copysign(1.0, base) > 0:
+        return _js_double_out(_js_math.sqrt(base))
+    if abs(base) == 1 and exponent in (_js_math.inf, -_js_math.inf):
+        return _js_math.nan
+    odd = exponent.is_integer() and abs(exponent) < 2**53 and int(exponent) % 2 == 1
+    if base == 0 and exponent < 0:
+        return -_js_math.inf if odd and _js_math.copysign(1.0, base) < 0 else _js_math.inf
+    try:
+        return _js_double_out(_js_math.pow(base, exponent))
+    except OverflowError:
+        return -_js_math.inf if base < 0 and odd else _js_math.inf
+    except ValueError:
+        return _js_math.nan
+
+
 def _js_abs(value):
     """`Math.abs`."""
     # J94-8P: a float, or an int in the exact range, is its own `_js_math_arg`.
@@ -2965,6 +3107,20 @@ def _js_number_is_nan(value):
     return isinstance(value, float) and value != value
 
 
+def _js_global_is_nan(value):
+    """`isNaN(value)` (J105-VR1): ToNumber of the argument first, unlike `Number.isNaN`, so `''`,
+    `' '` and `[]` are 0 (false), `'0x1g'`, `undefined` and `{}` are NaN (true) and a BigInt is a
+    TypeError."""
+    number = _js_math_arg(value)
+    return number != number
+
+
+def _js_global_is_finite(value):
+    """`isFinite(value)` (J105-VR1): ToNumber of the argument first, unlike `Number.isFinite`, so
+    `'12'` and `null` are finite, `'abc'`, `undefined` and the infinities are not."""
+    return _js_math.isfinite(_js_math_arg(value))
+
+
 _JS_DIGITS: _Final = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
@@ -3012,6 +3168,26 @@ def _js_parse_int(text, radix=_JS_UNDEFINED):
     if value == 0 and sign < 0:
         return -0.0
     return _js_num(sign * value)
+
+
+# StrDecimalLiteral's longest prefix (J105-VR1): the grammar of `_JS_DECIMAL` without its end anchor.
+_JS_DECIMAL_PREFIX: _Final = _js_re.compile(
+    r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", _js_re.ASCII
+)
+
+
+def _js_parse_float(text):
+    """`parseFloat(text)` (J105-VR1): the argument goes through ToString, JS whitespace is skipped,
+    then the longest prefix that reads as a decimal literal (a sign, `Infinity`, digits with an
+    optional fraction and exponent) is the answer; no prefix is NaN. `0x10` is 0 (no radix), `-0`
+    is -0, `1e1000` is Infinity, and an integral answer within 2^53 is an int."""
+    match = _JS_DECIMAL_PREFIX.match(_js_str(text).lstrip(_JS_WHITESPACE))
+    if match is None:
+        return _js_math.nan
+    prefix = match.group()
+    if prefix.endswith("Infinity"):
+        return -_js_math.inf if prefix[0] == "-" else _js_math.inf
+    return _js_double_out(float(prefix))
 
 
 _JS_HEX_DIGITS: _Final = "0123456789abcdefABCDEF"
@@ -3101,6 +3277,9 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_to_string(receiver, radix)
+    if isinstance(receiver, _JsViewBase):
+        # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).
+        return receiver._js_text()
     if callable(receiver):
         return _js_function_source(receiver)
     base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
@@ -3480,6 +3659,9 @@ def _js_call_member(receiver, key, text):
     the subset."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
+    if isinstance(receiver, _JsViewBase):
+        # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
+        return receiver._js_method(key)
     fn = _js_get(receiver, key)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
@@ -3867,9 +4049,228 @@ _JS_SYNTAX_ERROR_CLASS: type = _JsSyntaxError
 
 
 @_mypyc_attr(native_class=False)
+class _JsEvalError(_JsError):
+    """J105-VR2: `EvalError`, which the eval-class rows throw (`_js_code_generation_disallowed`)."""
+
+    _js_name = "EvalError"
+    name = "EvalError"
+
+
+@_mypyc_attr(native_class=False)
 class _JsReferenceError(_JsError, NameError):
     _js_name = "ReferenceError"
     name = "ReferenceError"
+
+
+@_mypyc_attr(native_class=False)
+class _JsUriError(_JsError):
+    """J105-VR2: `URIError` as `new URIError(m)` makes it."""
+
+    _js_name = "URIError"
+    name = "URIError"
+
+
+def _js_code_generation_disallowed(*_args):
+    """`new Function(...)`, `Function(...)` and `eval(...)` as Node runs them with
+    `--disallow-code-generation-from-strings` (the owner's eval-class ruling): nothing is
+    evaluated; the arguments were, so their effects happened, and then an `EvalError` is thrown,
+    whatever the arguments are (`eval(42)` and `Function()` throw too)."""
+    raise _JsEvalError("Code generation from strings disallowed for this context")
+
+
+@_mypyc_attr(native_class=False)
+class _JsGlobalThis:
+    """J105-VR2: `globalThis` (and what `Function('return this')()` answers) in the subset: one
+    opaque object. It can be passed around, compared by identity and asked its `typeof`
+    (`"object"`); a property read, `String()` of it and any other use is a loud refusal (the
+    Python-object refusal of `_js_get`, `_js_str`): the real global object's attributes are what the
+    host defines, which the subset does not model."""
+
+    __slots__ = ()
+
+
+_JS_GLOBAL_THIS: _Final = _JsGlobalThis()
+
+
+def _js_function_return_this(_source):
+    """`Function('return this')`, the fixed phrase: a NEW function on every evaluation (so two
+    evaluations are not `===`, as in Node), which takes any arguments and answers the global object."""
+
+    def anonymous(*_args):
+        return _JS_GLOBAL_THIS
+
+    return anonymous
+
+
+def _js_make_error(message=_JS_UNDEFINED):
+    """`Error(message)` and `new Error(message)`: the message is ToString of the argument, none
+    when it is `undefined`."""
+    return _JsError(message)
+
+
+def _js_make_type_error(message=_JS_UNDEFINED):
+    """`TypeError(message)` and `new TypeError(message)`, as `_js_make_error`."""
+    return _JsTypeError(message)
+
+
+def _js_make_range_error(message=_JS_UNDEFINED):
+    """`RangeError(message)` and `new RangeError(message)`, as `_js_make_error`."""
+    return _JsRangeError(message)
+
+
+def _js_make_syntax_error(message=_JS_UNDEFINED):
+    """`SyntaxError(message)` and `new SyntaxError(message)`, as `_js_make_error`."""
+    return _JsSyntaxError(message)
+
+
+def _js_make_eval_error(message=_JS_UNDEFINED):
+    """`EvalError(message)` and `new EvalError(message)`, as `_js_make_error`."""
+    return _JsEvalError(message)
+
+
+def _js_make_reference_error(message=_JS_UNDEFINED):
+    """`ReferenceError(message)` and `new ReferenceError(message)`, as `_js_make_error`."""
+    return _JsReferenceError(message)
+
+
+def _js_make_uri_error(message=_JS_UNDEFINED):
+    """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
+    return _JsUriError(message)
+
+
+@_mypyc_attr(native_class=False)
+class _JsInvalidCharacterError(_JsError):
+    """J105-VR2: the `DOMException` `atob` and `btoa` throw: `name` is `InvalidCharacterError`, its
+    constructor `DOMException`, `code` 5. It is no other DOMException: only these two functions
+    make one."""
+
+    _js_name = "DOMException"
+    _js_own = frozenset({"code"})
+    name = "InvalidCharacterError"
+    code = 5
+
+
+_JS_BASE64_VALUES: _Final = {
+    char: index
+    for index, char in enumerate(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    )
+}
+_JS_BASE64_SPACE: _Final = " \t\n\f\r"
+
+
+def _js_atob(data):
+    """`atob(data)`: ToString of the argument, ASCII whitespace (space, tab, LF, FF, CR) dropped, then
+    forgiving-base64 as Node answers it (24,000 random inputs checked against Node 26.13.0): a
+    character outside the alphabet, `=` before the end or more than two `=` is `Invalid character`;
+    a count of 1 mod 4 once the `=` are left out has its own message; `=` with a total count that is
+    not a multiple of four is `Invalid character`. The answer is a string of the decoded bytes, one
+    character each; bits left over in the last group are dropped."""
+    text = _js_str(data)
+    count = equals = 0
+    for char in text:
+        if char in _JS_BASE64_SPACE:
+            continue
+        count += 1
+        if char == "=":
+            equals += 1
+            if equals > 2:
+                raise _JsInvalidCharacterError("Invalid character")
+        elif equals or char not in _JS_BASE64_VALUES:
+            raise _JsInvalidCharacterError("Invalid character")
+    if (count - equals) % 4 == 1:
+        raise _JsInvalidCharacterError("The string to be decoded is not correctly encoded.")
+    if equals and count % 4:
+        raise _JsInvalidCharacterError("Invalid character")
+    out = []
+    bits = held = 0
+    for char in text:
+        value = _JS_BASE64_VALUES.get(char)
+        if value is None:
+            continue
+        held = (held << 6) | value
+        bits += 6
+        if bits >= 8:
+            bits -= 8
+            out.append(chr((held >> bits) & 255))
+            held &= (1 << bits) - 1
+    return "".join(out)
+
+
+def _js_btoa(data):
+    """`btoa(data)`: ToString of the argument, every character within U+0000 to U+00FF (any other,
+    an astral one and a lone surrogate included, is an `InvalidCharacterError`), then the base64
+    of those bytes."""
+    text = _js_str(data)
+    if not text.isascii() and max(text) > "\xff":
+        raise _JsInvalidCharacterError("Invalid character")
+    return _js_base64.b64encode(text.encode("latin-1")).decode("ascii")
+
+
+def _js_console_text(args):
+    """J105-VR2: the line `console.log(...args)` prints, for arguments that are all primitives:
+    each is `util.inspect`'s text (a string as it is, a number as `String()` but `-0` as `-0`, a
+    BigInt with its `n`, `true`, `false`, `null`, `undefined`), joined by one space. Anything else
+    (an object, an array, a function, a Map) is a loud refusal, and so is a first string that
+    holds a `%` when more arguments follow (`util.format`'s specifiers)."""
+    parts = []
+    for item in args:
+        if isinstance(item, str):
+            parts.append(item)
+        elif item is None or item is _JS_UNDEFINED or isinstance(item, bool):
+            parts.append(_js_str(item))
+        elif isinstance(item, (int, float)):
+            parts.append("-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_str(item))
+        elif isinstance(item, _JsBigInt):
+            parts.append(str(item.value) + "n")
+        else:
+            raise TypeError(
+                f"crabpot: console.log of a {type(item).__name__} (printing a value that is not a"
+                " primitive) is outside the subset"
+            )
+    if len(args) > 1 and isinstance(args[0], str) and "%" in args[0]:
+        raise TypeError(
+            "crabpot: console.log with a format string (a first argument holding %) and more"
+            " arguments is outside the subset"
+        )
+    return " ".join(parts)
+
+
+def _js_console_write(stream, text):
+    """Write `text` and a newline to `stream` as Node does: UTF-8, a lone surrogate as U+FFFD."""
+    text = (text + "\n").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(text)
+        stream.flush()
+        return
+    stream.flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()
+
+
+def _js_console_log(*args):
+    """`console.log(...)` of primitives: one line on stdout (`_js_console_text`)."""
+    _js_console_write(_js_sys.stdout, _js_console_text(args))
+    return _JS_UNDEFINED
+
+
+def _js_console_info(*args):
+    """`console.info(...)`: `console.log`'s line on stdout."""
+    _js_console_write(_js_sys.stdout, _js_console_text(args))
+    return _JS_UNDEFINED
+
+
+def _js_console_error(*args):
+    """`console.error(...)` of primitives: one line on stderr (`_js_console_text`)."""
+    _js_console_write(_js_sys.stderr, _js_console_text(args))
+    return _JS_UNDEFINED
+
+
+def _js_console_warn(*args):
+    """`console.warn(...)`: `console.error`'s line on stderr."""
+    _js_console_write(_js_sys.stderr, _js_console_text(args))
+    return _JS_UNDEFINED
 
 
 def _js_throw(value):
@@ -3971,6 +4372,8 @@ def _js_own_property_names(value):
     # DR-T12F1: a RegExp's own `lastIndex` is not enumerable, so it has no own keys.
     if isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsRegExp)):
         return []
+    if isinstance(value, _JsViewBase):
+        return value._js_keys()
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
@@ -4086,7 +4489,48 @@ class _JsLiveIter:
             return {"value": _JS_UNDEFINED, "done": True}
 
 
-_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter)
+@_mypyc_attr(native_class=False)
+class _JsViewBase:
+    """J105-VR3: the base of the binary-data values of the `_binary` submodule (an ArrayBuffer, a
+    typed array, a DataView) and of its `crypto` object. The core holds no binary code: its helpers
+    ask the value (`_js_read`, `_js_write`, `_js_text`, `_js_keys`, `_js_json_text`, `_js_method`
+    and the methods below), and the submodule's classes answer (docs/compiler/architecture.md,
+    "`_binary`"). A method a value lacks is refused here."""
+
+    __slots__ = ()
+
+    def _js_slice(self, start, end):
+        raise _js_outside("slice", self)
+
+    def _js_subarray(self, start, end):
+        raise _js_outside("subarray", self)
+
+    def _js_set_from(self, source, offset):
+        raise _js_outside("set", self)
+
+    def _js_fill(self, value, start, end):
+        raise _js_outside("fill", self)
+
+    def __iter__(self):
+        raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]
+
+
+@_mypyc_attr(native_class=False)
+class _JsTypedBase(_JsViewBase):
+    """J105-VR3: a typed array of `_binary`: it iterates as `for ... of` does (its `__iter__`), so
+    it is one of `_JS_ITER_TYPES`. `len()` and `[i]` are list paths the subset never takes for it;
+    if one is reached, it stops loudly, as an iterator object does."""
+
+    __slots__ = ()
+
+    def __len__(self):
+        raise TypeError("crabpot: len() of a typed array is outside the subset")
+
+    def __getitem__(self, index):
+        raise TypeError("crabpot: [i] of a typed array outside _js_get is outside the subset")
+
+
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
 # the answer depends on the stack, so a run-time refusal.
@@ -4781,13 +5225,36 @@ def _js_m_equals(receiver, other):
 
 
 def _js_m_subarray(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
-    """`buf.subarray(start, end)`: a view sharing the bytes (a `memoryview`), bounds as `slice`."""
+    """`buf.subarray(start, end)`: a view sharing the bytes (a `memoryview`), bounds as `slice`.
+    J105-VR3: a typed array's is its own (`_binary`)."""
+    if isinstance(receiver, _JsViewBase):
+        return receiver._js_subarray(start, end)
     if not isinstance(receiver, _JS_BYTES):
         raise _js_outside("subarray", receiver)
     length = len(receiver)
     lo = _js_slice_bound(start, length, 0)
     hi = _js_slice_bound(end, length, length)
     return memoryview(receiver)[lo : max(lo, hi)]
+
+
+def _js_m_fill(receiver, value=_JS_UNDEFINED, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
+    """`a.fill(value, start, end)` (J105-VR3): an array's slots from `start` to `end` (bounds as
+    `slice`: negative from the end, ToIntegerOrInfinity, clamped) set to `value`, a hole included;
+    the array itself is the answer. Each slot is written as `a[i] = value` (`_js_put`), so a frozen
+    array throws as V8 does. A typed array converts the value once, then fills (`_binary`)."""
+    if isinstance(receiver, _JsViewBase):
+        return receiver._js_fill(value, start, end)
+    items = _js_array("fill", receiver)
+    length = len(items)
+    lo = _js_slice_bound(start, length, 0)
+    hi = _js_slice_bound(end, length, length)
+    if type(items) is list and not (_JS_FROZEN and id(items) in _JS_FROZEN):
+        if lo < hi:
+            items[lo:hi] = [value] * (hi - lo)
+        return items
+    for index in range(lo, hi):
+        _js_put(items, index, value)
+    return items
 
 
 def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
@@ -4938,6 +5405,22 @@ def _js_m_trim(receiver):
     if isinstance(receiver, str):
         return receiver.strip(_JS_WHITESPACE)
     raise _js_outside("trim", receiver)
+
+
+def _js_m_trimStart(receiver):
+    """`s.trimStart()` (J105-VR1): WhiteSpace and LineTerminator off the front only
+    (`_JS_WHITESPACE`: U+FEFF and U+2028 are in it, U+180E and U+200B are not)."""
+    if isinstance(receiver, str):
+        return receiver.lstrip(_JS_WHITESPACE)
+    raise _js_outside("trimStart", receiver)
+
+
+def _js_m_trimEnd(receiver):
+    """`s.trimEnd()` (J105-VR1): WhiteSpace and LineTerminator off the end only
+    (`_JS_WHITESPACE`: U+FEFF and U+2028 are in it, U+180E and U+200B are not)."""
+    if isinstance(receiver, str):
+        return receiver.rstrip(_JS_WHITESPACE)
+    raise _js_outside("trimEnd", receiver)
 
 
 def _js_m_values(receiver):
@@ -5866,8 +6349,8 @@ class _JsHoleyArray(list):
 _JS_HOLEY_CLASS: type = _JsHoleyArray
 
 # ADLC B3 (#27): the `_js_array` methods that answer the same for a hole as for `undefined`
-# (`push` appends past every hole).
-_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "findIndex", "join"})
+# (`push` appends past every hole; J105-VR3: `fill` writes over one, through `_js_put`).
+_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "findIndex", "join", "fill"})
 
 
 def _js_array_holey(length):
@@ -8186,6 +8669,7 @@ class _JsForAwait:
 _JS_SUBMODULES: _Final = {
     "_regex": ("_js_regexp_", "_js_re_", "_JsRe", "_JS_RE_", "_js_regex_", "_JS_REGEXP_"),
     "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
+    "_binary": ("_js_bin_", "_JsBin", "_JS_BIN_"),
 }
 _JS_LOADED: dict = {}
 
@@ -8228,3 +8712,4 @@ globals()["__getattr__"] = _js_module_getattr
 if _JS_TYPE_CHECKING:
     from ._regex import *  # noqa: F403
     from ._unidata import *  # noqa: F403
+    from ._binary import *  # noqa: F403

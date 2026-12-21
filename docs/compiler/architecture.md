@@ -77,6 +77,71 @@ interpreted and 255.5 ms (255.2) compiled with mypyc, dream 13.12 ms (13.12) com
 `tests/runtime_split.rs` checks that the two agree, that `__all__` is exactly the file's names, that every name
 routes to its own submodule, and, with a made-up `_probe` submodule, that nothing else is needed.
 
+### `_binary`: binary data (J105-VR3, C12a core)
+
+**What it holds.** `python/crabpot/_binary.py`, prefixes `_js_bin_`, `_JsBin`, `_JS_BIN_` (one `_JS_SUBMODULES`
+line, one `RUNTIME_SUBMODULES` line, `if TYPE_CHECKING: from ._binary import *` in the core, and `_binary.py` in
+G6's `new_files`, as `_unidata.py` is). Its values are four classes and one object:
+
+| JS | class | storage |
+|---|---|---|
+| `ArrayBuffer` | `_JsBinArrayBuffer` | a `bytearray` of fixed length (never resized) |
+| `Uint8Array`, `Uint32Array` | `_JsBinUint8Array`, `_JsBinUint32Array` | the buffer, a byte offset, an element count; elements read and written through a `memoryview` of the buffer's bytes (`cast("I")` for 32 bits: native byte order, as V8's typed arrays use) |
+| `DataView` (minimal) | `_JsBinDataView` | the buffer, a byte offset, a byte length; `get`/`set` `Int8`, `Uint8`, `Int16`, `Uint16`, `Int32`, `Uint32` with the little-endian argument (`int.from_bytes` / `int.to_bytes`, in the spec's order: offset, value, endianness, bounds); the float and BigInt accessors are refused |
+| `crypto` | `_JS_BIN_CRYPTO` (`_JsBinCrypto`) | one object; `getRandomValues` fills from `os.urandom`; its errors are `_JsBinQuotaExceededError` and `_JsBinTypeMismatchError` |
+
+Every write to an element converts the value as JS does: ToNumber (after ToPrimitive), then ToUint8 or ToUint32
+(NaN and the infinities are 0, a fraction truncates toward zero, the rest modulo 2^8 or 2^32), so `u8[0] = 256`
+stores 0, `-1` stores 255, `1.7` stores 1. A read past the end is `undefined`, a write past it is dropped (after
+the value was converted, as V8 does). Two views over one buffer see each other's writes (`subarray`,
+`new Uint8Array(buffer, offset)`); `slice` copies.
+
+**How the core reaches it.** The core holds two empty base classes, `_JsViewBase` (all five) and `_JsTypedBase`
+(the typed arrays), and asks the value; the code lives in `_binary.py`. A program that never makes one never
+loads the file: every value is made by a dictionary row whose helper is the submodule's (`new Uint8Array` is
+`global.Uint8Array.new`, `_js_bin_uint8array_new`), and `globalThis.crypto` loads it through `_js_module_getattr`.
+
+| JS site (any receiver: every row of these values returns `"any"`) | lowered to | the core's branch |
+|---|---|---|
+| `a[i]`, `a.length`, `a.byteLength`, `.byteOffset`, `.buffer`, `.BYTES_PER_ELEMENT` | `_js_get`, `_js_len` | `_JsViewBase._js_read` |
+| `a[i] = v` | `_js_put` | `_js_write`; any key that is not an index is refused |
+| `a[i] += v`, `-=`, `*=`, `a[i]++` (an element of a local) | the lowering's read-modify-write through `_js_get` / `_js_put` | `_js_read` then `_js_write` (the probe set matched Node); `|=` and the other compound operators are refused by the lowering (job OP's ground) |
+| `for (const x of a)` | Python `for x in a` | `__iter__` of the typed arrays (each element read when reached); an ArrayBuffer or DataView refuses |
+| `[...a]`, `f(...a)`, `Array.from(a)`, `new Set(a)`, `const [x] = a` | `_js_spread_list`, `_js_spread_args`, `_js_array_from`, `_js_iterable`, `_js_destructure` | `_JsTypedBase` is one of `_JS_ITER_TYPES` |
+| `JSON.stringify(a)` | `_js_json` | `_js_json_text` (`{"0":1,"1":2}`; `{}` for a buffer or view); with a replacer or space, refused |
+| `Object.keys(a)`, `.values`, `.entries` | `_js_own_property_names` | `_js_keys` (`"0"`, `"1"`, ...; none for a buffer or view) |
+| `String(a)`, `` `${a}` ``, `a + ''`, `a.toString()` | `_js_str`, `_js_to_primitive`, `_js_m_toString` | `_js_text` (`1,2`, `[object ArrayBuffer]`, `[object DataView]`, `[object Crypto]`) |
+| `a.slice`, `.subarray`, `.set`, `.fill` | `_js_m_slice`, `_js_m_subarray`, `_js_m_set`, `_js_m_fill` (rows `method.*`) | `_js_slice`, `_js_subarray`, `_js_set_from`, `_js_fill`; the base refuses the ones a value lacks |
+| `dv.getInt8(i)` and the other DataView methods, `globalThis.crypto.getRandomValues(v)` (no row: not builtin method names) | `_js_call_member` | `_js_method`; reading one as a value (`const g = dv.getInt8`) is refused, as V8 would throw on the detached call |
+| `typeof a`, `a === b`, truthiness, `Array.isArray(a)` | `_js_typeof`, `_js_strict_eq`, `_js_truthy`, `isinstance(a, list)` | none needed: `object`, identity, `true`, `false` |
+
+**No list fast path reaches a typed array.** The lowering takes a fast path only on a proven fact, and every row
+that makes or answers one of these values declares `returns = "any"`, so the value has no fact: not `list`, not
+`str`, not `map`. The fast paths that assume a `list` (the ones found in `src/lower.rs` and in compiled probes) and why each is not
+taken:
+- `.length` as `len(x)`, `x[i]` as `x[i]`, `x[i] = v` as an item write, `for` over `range(len(x))`: need `list`;
+- the callback methods (`.map`, `.filter`, `.forEach`, `.some`, `.every`, `.find`, `.reduce`, ...) written as
+  comprehensions over `_js_array(name, x)`: `_js_array` refuses anything but a list at run time, so
+  `u8.map(...)` (which Node answers with a Uint8Array, not an array) stops loudly;
+- `[...x]` as `[*x]` and `Array.from(x)` as `list(x)`: need `list` (or `map`, below);
+- `.slice`, `.indexOf`, `.includes`, `.join`, `.concat`, `.push` and the string methods' `str` paths: need `list`
+  or `str`; the general helpers they fall back to refuse a typed array unless they have its branch (`.slice` only).
+One fact can still be met: `fill_fact` (`src/lower.rs`) reads `x.set(k, v)` with two arguments as proof that `x`
+is a Map, as it was while only a Map had `.set`. The Map paths it enables either test `type(x) is _JsMap` at run
+time (`.get`, `.has`, `.size`: a typed array stops loudly there) or iterate (`[*x]`), which a typed array answers
+as JS does; the probe set of J105-VR3 runs each after `u8.set(src, offset)` against Node. One of them differs, and
+not because of the typed array: `for (const [k, v] of u)` destructures each number, which Node refuses (`is not
+iterable`) and the subset answers `undefined`, exactly as it does for a plain array of numbers (a pre-existing
+difference of destructuring, recorded in the J105-VR3 report). Changing `fill_fact` is the lowering's lane, not this
+one.
+
+**Refused, by name.** `Buffer.allocUnsafe` (and every other `Buffer` constructor; full `Buffer` is after 0.2.0),
+the other typed arrays (`Int8Array`, `Float64Array`, `BigInt64Array`, ...), `SharedArrayBuffer`, resizable
+buffers (`new ArrayBuffer(n, options)`, by arity), `u8.map` and every other typed-array method without a branch,
+a property that is not an index on a typed array (read or write), `instanceof Uint8Array` (job FM's ground), a
+typed array to `console.log` or `structuredClone`, and allocations past 2^28 bytes (Node allocates more; the
+subset stops loudly rather than exhaust the host).
+
 
 ## Experimental downstream compatibility audit (ADLC A3, #26)
 

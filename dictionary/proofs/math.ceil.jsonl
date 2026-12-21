@@ -1,0 +1,31 @@
+{"id": "up", "args": [1.2], "note": "2"}
+{"id": "negative", "args": [-1.2], "note": "-1"}
+{"id": "half", "args": [0.5], "note": "1"}
+{"id": "integer", "args": [7]}
+{"id": "negative-half", "args": [-0.5], "note": "-0: a result in (-1, 0)"}
+{"id": "tiny-negative", "args": [-5e-324], "note": "-0"}
+{"id": "tiny-positive", "args": [5e-324], "note": "1"}
+{"id": "zero", "args": [0]}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "-0 stays"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "infinity", "args": [{"$": "Infinity"}]}
+{"id": "negative-infinity", "args": [{"$": "-Infinity"}]}
+{"id": "negative-just-above-minus-one", "args": [-0.9999999999999999], "note": "-0"}
+{"id": "minus-one-point-five", "args": [-1.5], "note": "-1"}
+{"id": "beyond-2-53", "args": [9007199254740993], "note": "reads as 2^53"}
+{"id": "huge", "args": [1e+21]}
+{"id": "max-double", "args": [1.7976931348623157e+308]}
+{"id": "below-2-53", "args": [9007199254740992.0]}
+{"id": "string", "args": ["1.2"], "note": "ToNumber: 2"}
+{"id": "bad-string", "args": ["abc"], "note": "NaN"}
+{"id": "empty-string", "args": [""], "note": "0"}
+{"id": "null", "args": [null], "note": "0"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "NaN"}
+{"id": "true", "args": [true], "note": "1"}
+{"id": "empty-array", "args": [[]], "note": "0"}
+{"id": "one-array", "args": [[1.5]], "note": "2"}
+{"id": "object", "args": [{}], "note": "NaN"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "zero-string", "args": ["0"], "note": "ToNumber gives a double 0: the answer is the int 0"}
+{"id": "integral-string", "args": ["5"], "note": "5"}
+{"id": "off-spread", "program": "const a = [1.5]; result = Math.ceil(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

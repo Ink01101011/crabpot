@@ -56,9 +56,9 @@ status = "refuse"
 why    = "builtin method .frob (refused by the host file)"
 
 [[meaning]]
-id     = "h.eval.value"
-js     = "eval"
+id     = "h.unescape.value"
+js     = "unescape"
 when   = { position = "value" }
 arity  = [0, 0]
 status = "refuse"
-why    = "global eval read as a value (only a direct call is translated)"
+why    = "global unescape read as a value (refused by the host file)"

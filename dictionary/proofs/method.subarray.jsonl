@@ -8,3 +8,7 @@
 {"id": "byte-value", "program": "result = Buffer.from([10, 20, 30]).subarray(1)[0];"}
 {"id": "past-end", "program": "result = Buffer.from('abc').subarray(1, 99).toString();"}
 {"id": "nan-start", "program": "result = Buffer.from('abc').subarray(NaN, 2).toString();"}
+{"id": "u8-shares-memory", "program": "const a = Uint8Array.of(1, 2, 3, 4); const s = a.subarray(1, 3); s[0] = 9; a[2] = 8; result = [a, s, s.byteOffset, s.length, s.buffer === a.buffer];", "note": "J105-VR3: a typed array's view shares its buffer"}
+{"id": "u8-no-args", "program": "const a = new Uint8Array(4); const s = a.subarray(); result = [s.length, s === a];"}
+{"id": "u8-start-after-end", "program": "result = [new Uint8Array(4).subarray(3, 1).length, Uint8Array.of(1, 2, 3).subarray(-2)];"}
+{"id": "u32-view", "program": "const u = new Uint32Array(4); const s = u.subarray(-3, -1); s[1] = 5; result = [s.length, s.byteOffset, s.byteLength, u];"}

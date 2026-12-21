@@ -17,12 +17,12 @@ override = true
 why      = "the core row narrowed to two arguments: the larger ToNumber'd one, NaN wins, +0 beats -0"
 
 [[adapter]]
-name    = "Math.sign"
-py_name = "math_sign"
+name    = "Math.expm1"
+py_name = "math_expm1"
 kind    = "function"
-proof   = "proofs/Math.sign.jsonl"
+proof   = "proofs/Math.expm1.jsonl"
 node    = "26.13.0"
-why     = "the sign of a number: 1, -1, or the argument itself for 0, -0 and NaN (no core row means Math.sign)"
+why     = "e to the x minus 1: exact at 0, -0, NaN, the infinities and a number so small it is its own answer (no core row means Math.expm1)"
 
 [[adapter]]
 module  = "node:path"

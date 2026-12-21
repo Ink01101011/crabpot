@@ -55,6 +55,8 @@ function canon(v, seen = []) {
     case "symbol": return "<symbol>";
     case "function": return "<function>";
   }
+  // J105-VR2: the global object, which the subset holds as one opaque value (`_JS_GLOBAL_THIS`).
+  if (v === globalThis) return "<globalThis>";
   if (seen.includes(v)) return "<cycle>";
   seen = [...seen, v];
   if (v instanceof Error) return `Error(${escape(v.name)},${escape(v.message)})`;

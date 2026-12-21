@@ -8,3 +8,9 @@
 {"id": "undefined-start", "receiver": "hello", "args": [{"$": "undefined"}, 2]}
 {"id": "infinity-end", "receiver": "hello", "args": [1, {"$": "Infinity"}]}
 {"id": "fraction", "receiver": "hello", "args": [1.9, 3.9], "note": "ToIntegerOrInfinity truncates"}
+{"id": "u8-copy", "program": "const a = Uint8Array.of(1, 2, 3, 4); const s = a.slice(1, 3); s[0] = 9; result = [a, s, s.byteOffset, s.length, s.buffer === a.buffer];", "note": "J105-VR3: a copy"}
+{"id": "u8-no-args", "program": "const a = Uint8Array.of(1, 2); const s = a.slice(); result = [s, s === a];"}
+{"id": "u8-negative", "program": "result = [Uint8Array.of(1, 2, 3, 4).slice(-3, -1), Uint8Array.of(1, 2).slice(3, 1)];"}
+{"id": "arraybuffer-copy", "program": "const b = Uint8Array.of(1, 2, 3, 4).buffer; const c = b.slice(1, 3); new Uint8Array(c)[0] = 9; result = [new Uint8Array(b), new Uint8Array(c), c.byteLength];", "note": "J105-VR3: an ArrayBuffer's slice copies its bytes"}
+{"id": "arraybuffer-bounds", "program": "const b = new ArrayBuffer(4); result = [b.slice(-1).byteLength, b.slice(3, 1).byteLength, b.slice().byteLength, b.slice(NaN, 2).byteLength, b.slice(1, Infinity).byteLength];"}
+{"id": "u32-slice", "program": "result = Uint32Array.of(1, 4294967295, 3).slice(1);"}

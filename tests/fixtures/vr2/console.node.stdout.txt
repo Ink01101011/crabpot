@@ -1,0 +1,20 @@
+hello
+a b c
+
+a 1 true null undefined
+-0 0 NaN Infinity -Infinity
+1e+21 1e-7 0.30000000000000004 123456789012345680000 5e-324
+123n -5n
+42
+true
+null
+undefined
+100%
+a %s %d
+1 %s
+😄 and é and � and � end
+tab	here newline
+next
+
+ 
+info 1

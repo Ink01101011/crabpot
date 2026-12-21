@@ -1,0 +1,42 @@
+{"node": "26.13.0", "flags": []}
+{"id": "bytes", "canon": "Uint8Array[1,2,3]"}
+{"id": "none", "canon": "Uint8Array[]"}
+{"id": "wraps", "canon": "Uint8Array[0,255,1,0,0,0,0,255,1,0]"}
+{"id": "strings-and-others", "canon": "Uint8Array[16,12,0,1,0,0,7]"}
+{"id": "bigint-throws", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "uuid-parse-shape", "canon": "Uint8Array[107,167,184,16]"}
+{"id": "uuid-division-shape", "canon": "Uint8Array[0,192,79,200]"}
+{"id": "off-spread", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "Uint8Array[1]"}
+{"id": "gen.arg0.1", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.2", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.3", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.4", "canon": "Uint8Array[1]"}
+{"id": "gen.arg0.5", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.6", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.7", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.8", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.9", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.13", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.14", "canon": "Uint8Array[0]"}
+{"id": "gen.arg0.15", "canon": "Uint8Array[0]"}
+{"id": "gen.arg1.0", "canon": "Uint8Array[1,1]"}
+{"id": "gen.arg1.1", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.2", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.3", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.4", "canon": "Uint8Array[1,1]"}
+{"id": "gen.arg1.5", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.6", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.7", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.8", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.9", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.13", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.14", "canon": "Uint8Array[1,0]"}
+{"id": "gen.arg1.15", "canon": "Uint8Array[1,0]"}
+{"id": "gen.min-arity", "canon": "Uint8Array[]"}

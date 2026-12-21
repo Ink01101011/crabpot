@@ -1,0 +1,19 @@
+{"id": "length", "args": [4]}
+{"id": "no-argument", "args": [], "note": "ToIndex(undefined) is 0"}
+{"id": "string-length", "args": ["3"]}
+{"id": "nan-string-length", "args": ["x"]}
+{"id": "fraction-length", "args": [1.5]}
+{"id": "negative-fraction-above-minus-one", "args": [-0.5]}
+{"id": "negative-length", "args": [-1], "note": "V8: RangeError 'Invalid array buffer length'"}
+{"id": "infinite-length", "args": [{"$": "Infinity"}]}
+{"id": "past-2-53", "args": [9007199254740992]}
+{"id": "bigint-length", "args": [{"$": "bigint", "v": "1"}]}
+{"id": "null-length", "args": [null]}
+{"id": "byte-length", "program": "const b = new ArrayBuffer(5); result = [b.byteLength, new Uint8Array(b), typeof b];"}
+{"id": "zero-filled-shared", "program": "const b = new ArrayBuffer(4); const u = new Uint8Array(b); const w = new Uint32Array(b); u[0] = 1; result = [w[0] === 1 || w[0] === 16777216, new Uint8Array(b, 1)];", "note": "views over one buffer share it; the first word is 1 in either byte order"}
+{"id": "conversions", "program": "const b = new ArrayBuffer(2); result = [String(b), `${b}`, JSON.stringify(b), Object.keys(b), JSON.stringify({ b })];"}
+{"id": "slice-copies", "program": "const b = new ArrayBuffer(4); new Uint8Array(b).set([1, 2, 3, 4]); const c = b.slice(1, -1); new Uint8Array(c)[0] = 9; result = [new Uint8Array(b), new Uint8Array(c), c.byteLength, b.slice(-1).byteLength, b.slice(3, 1).byteLength, b.slice().byteLength];"}
+{"id": "identity", "program": "const b = new ArrayBuffer(2); const u = new Uint8Array(b); result = [u.buffer === b, u.subarray(1).buffer === b, u.slice().buffer === b];"}
+{"id": "options-argument", "program": "result = new ArrayBuffer(2, { maxByteLength: 4 });", "expect": "refused", "note": "a second argument (a resizable buffer) is outside the subset: the arity refuses it"}
+{"id": "off-call-form", "program": "let r: unknown = 'none'; try { r = (ArrayBuffer as unknown as (n: number) => unknown)(2); } catch (e) { r = (e as Error).message; } result = r;", "guard": false, "expect": "refused", "note": "ArrayBuffer without new: the compiler refuses the read of the global"}
+{"id": "off-spread", "program": "const a = [4]; result = new ArrayBuffer(...a).byteLength;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

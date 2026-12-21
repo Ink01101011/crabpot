@@ -1,0 +1,37 @@
+{"node": "26.13.0", "flags": []}
+{"id": "length", "canon": "ArrayBuffer{}"}
+{"id": "no-argument", "canon": "ArrayBuffer{}"}
+{"id": "string-length", "canon": "ArrayBuffer{}"}
+{"id": "nan-string-length", "canon": "ArrayBuffer{}"}
+{"id": "fraction-length", "canon": "ArrayBuffer{}"}
+{"id": "negative-fraction-above-minus-one", "canon": "ArrayBuffer{}"}
+{"id": "negative-length", "canon": "throw(\"RangeError\",\"Invalid array buffer length\")"}
+{"id": "infinite-length", "canon": "throw(\"RangeError\",\"Invalid array buffer length\")"}
+{"id": "past-2-53", "canon": "throw(\"RangeError\",\"Invalid array buffer length\")"}
+{"id": "bigint-length", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "null-length", "canon": "ArrayBuffer{}"}
+{"id": "byte-length", "canon": "[5,Uint8Array[0,0,0,0,0],\"object\"]"}
+{"id": "zero-filled-shared", "canon": "[true,Uint8Array[0,0,0]]"}
+{"id": "conversions", "canon": "[\"[object ArrayBuffer]\",\"[object ArrayBuffer]\",\"{}\",[],\"{\\\"b\\\":{}}\"]"}
+{"id": "slice-copies", "canon": "[Uint8Array[1,2,3,4],Uint8Array[9,3],2,1,0,4]"}
+{"id": "identity", "canon": "[true,true,false]"}
+{"id": "options-argument", "canon": "ArrayBuffer{}"}
+{"id": "off-call-form", "canon": "\"Constructor ArrayBuffer requires 'new'\""}
+{"id": "off-spread", "canon": "4"}
+{"id": "gen.arg0.0", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.1", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.2", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.3", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.4", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.5", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.6", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.7", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.8", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.9", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.13", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.14", "canon": "ArrayBuffer{}"}
+{"id": "gen.arg0.15", "canon": "ArrayBuffer{}"}
+{"id": "gen.min-arity", "canon": "ArrayBuffer{}"}

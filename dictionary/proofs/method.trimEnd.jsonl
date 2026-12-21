@@ -1,0 +1,21 @@
+{"id": "both-sides", "receiver": " \t\n x \t\n ", "args": [], "note": "only the end is trimmed"}
+{"id": "nothing", "receiver": "abc", "args": []}
+{"id": "empty", "receiver": "", "args": []}
+{"id": "only-whitespace", "receiver": "  \n ", "args": [], "note": "empty either way"}
+{"id": "inner-kept", "receiver": " a b ", "args": []}
+{"id": "bom", "receiver": "\ufeffx\ufeff", "args": [], "note": "U+FEFF is whitespace"}
+{"id": "line-separator", "receiver": "\u2028x\u2028", "args": [], "note": "U+2028 is a line terminator"}
+{"id": "paragraph-separator", "receiver": "\u2029x\u2029", "args": []}
+{"id": "no-break-space", "receiver": "\u00a0x\u00a0", "args": []}
+{"id": "ideographic-space", "receiver": "\u3000x\u3000", "args": []}
+{"id": "unicode-spaces", "receiver": "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205fx\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f", "args": []}
+{"id": "ascii-controls", "receiver": "\t\n\u000b\f\rx\t\n\u000b\f\r", "args": []}
+{"id": "mongolian-vowel-separator", "receiver": "\u180ex\u180e", "args": [], "note": "U+180E is not whitespace"}
+{"id": "zero-width-space", "receiver": "\u200bx\u200b", "args": [], "note": "U+200B is not whitespace"}
+{"id": "next-line", "receiver": "\u0085x\u0085", "args": [], "note": "U+0085 is not whitespace"}
+{"id": "file-separator", "receiver": "\u001cx\u001c", "args": [], "note": "U+001C is not JS whitespace"}
+{"id": "zero-width-no-break", "receiver": "\u2060x\u2060", "args": [], "note": "U+2060 word joiner is not whitespace"}
+{"id": "astral-kept", "receiver": " \ud83d\ude04 ", "args": []}
+{"id": "lone-lead-surrogate", "receiver": {"$": "units", "v": [32, 55296, 32]}, "args": []}
+{"id": "lone-trail-surrogate", "receiver": {"$": "units", "v": [32, 56320, 32]}, "args": []}
+{"id": "off-spread", "program": "const s = 'abc '; const a: any[] = []; result = s.trimEnd(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

@@ -1,0 +1,6 @@
+{"id": "type", "args": [], "property": {"type": "number"}, "note": "a number"}
+{"id": "range", "args": [], "property": {"range": [0, 1]}, "note": "at least 0 and below 1"}
+{"id": "distinct", "args": [], "property": {"distinct": true}, "note": "every call answers a different value (a 53-bit double repeating in 100 calls is not expected)"}
+{"id": "all", "args": [], "property": [{"type": "number"}, {"range": [0, 1]}, {"distinct": true}], "repeat": 500, "note": "all three at once, 500 calls"}
+{"id": "all-short", "args": [], "property": [{"type": "number"}, {"range": [0, 1]}, {"distinct": true}], "repeat": 5, "note": "five calls"}
+{"id": "off-spread", "program": "const a: number[] = []; result = typeof Math.random(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

@@ -28,8 +28,7 @@ why     = "split by UTF-16 code unit"
 id      = "global.Function.return-this"
 js      = "Function"
 when    = { position = "call", arity = [1, 1], literal = [{ arg = 0, kind = "string", value = "return this" }] }
-emit    = "value"
-py      = "_JS_GLOBAL_THIS_FN"
+py      = "_js_function_return_this"
 arity   = [1, 1]
 returns = "function"
 node    = "26.13.0"

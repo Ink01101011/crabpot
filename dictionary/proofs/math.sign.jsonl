@@ -1,0 +1,27 @@
+{"id": "positive", "args": [5], "note": "1"}
+{"id": "negative", "args": [-5], "note": "-1"}
+{"id": "zero", "args": [0], "note": "0"}
+{"id": "negative-zero", "args": [{"$": "-0"}], "note": "-0"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "infinity", "args": [{"$": "Infinity"}], "note": "1"}
+{"id": "negative-infinity", "args": [{"$": "-Infinity"}], "note": "-1"}
+{"id": "tiny", "args": [5e-324], "note": "1"}
+{"id": "tiny-negative", "args": [-5e-324], "note": "-1"}
+{"id": "fraction", "args": [-0.5], "note": "-1"}
+{"id": "string", "args": ["3"], "note": "1"}
+{"id": "negative-string", "args": ["-3"], "note": "-1"}
+{"id": "negative-zero-string", "args": ["-0"], "note": "-0"}
+{"id": "padded-negative-zero-string", "args": [" -0 "], "note": "-0"}
+{"id": "empty-string", "args": [""], "note": "0"}
+{"id": "bad-string", "args": ["abc"]}
+{"id": "null", "args": [null], "note": "0"}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "true", "args": [true], "note": "1"}
+{"id": "empty-array", "args": [[]], "note": "0"}
+{"id": "negative-array", "args": [[-2]], "note": "-1"}
+{"id": "object", "args": [{}]}
+{"id": "beyond-2-53", "args": [9007199254740993]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError"}
+{"id": "zero-string", "args": ["0"], "note": "ToNumber gives a double 0: the answer is the int 0"}
+{"id": "double-zero-string", "args": ["00"], "note": "0"}
+{"id": "off-spread", "program": "const a = [-3]; result = Math.sign(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

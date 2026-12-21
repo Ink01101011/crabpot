@@ -1544,7 +1544,7 @@ mod tests {
     use super::*;
 
     /// A runtime that defines the helpers the fixtures name.
-    const RUNTIME: &str = "def _js_round(value):\n    pass\n\nasync def _js_m_split(r, s):\n    pass\n\n_JS_GLOBAL_THIS_FN: _Final = 1\n_js_code_generation_disallowed = 2\n";
+    const RUNTIME: &str = "def _js_round(value):\n    pass\n\nasync def _js_m_split(r, s):\n    pass\n\n_JS_GLOBAL_THIS: _Final = 1\n\ndef _js_function_return_this(_source):\n    pass\n\n_js_code_generation_disallowed = 2\n";
 
     fn load_one(name: &str, text: &str) -> Result<Dictionary, String> {
         load(&[(name, text)], RUNTIME)
@@ -1579,7 +1579,8 @@ mod tests {
         for n in [
             "_js_round",
             "_js_m_split",
-            "_JS_GLOBAL_THIS_FN",
+            "_JS_GLOBAL_THIS",
+            "_js_function_return_this",
             "_js_code_generation_disallowed",
         ] {
             assert!(names.contains(n), "{n}");

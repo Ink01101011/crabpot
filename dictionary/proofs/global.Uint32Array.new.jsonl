@@ -1,0 +1,23 @@
+{"id": "length", "args": [3]}
+{"id": "no-argument", "args": []}
+{"id": "negative-length", "args": [-2]}
+{"id": "string-length", "args": ["2"]}
+{"id": "from-array-wraps", "args": [[-1, 4294967296, 4294967301, 9007199254740992, -9007199254740992, 1e21, 4294967296.5, -0.5, -1.5, {"$": "NaN"}, {"$": "-Infinity"}]], "note": "ToUint32 of each"}
+{"id": "from-array-strings", "args": [["0xffffffff", "-1", "4294967296", "1e3", ""]]}
+{"id": "element-writes-wrap", "program": "const u = new Uint32Array(5); u[0] = -1; u[1] = 2 ** 32 + 5; u[2] = 1.9; u[3] = -0; u[4] = '0x10'; result = [u, Object.is(u[3], 0)];"}
+{"id": "copy-of-typed-array", "program": "result = new Uint32Array(Uint8Array.of(1, 255));"}
+{"id": "bytes-in-host-order", "program": "const u = new Uint32Array(2); u[0] = 0x01020304; u[1] = 0xffffffff; result = [new Uint8Array(u.buffer), u.byteLength, u.BYTES_PER_ELEMENT];", "note": "little endian on the hosts crabpot runs on, as V8's"}
+{"id": "view-from-bytes", "program": "const b = Uint8Array.of(1, 0, 0, 0, 0, 1, 0, 0); const u = new Uint32Array(b.buffer); const v = new Uint32Array(b.buffer, 4, 1); v[0] = 7; result = [u, v, b, v.byteOffset];"}
+{"id": "view-offset-not-a-multiple", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 1);", "note": "V8's RangeError"}
+{"id": "view-offset-six", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 6);"}
+{"id": "view-byte-length-not-a-multiple", "program": "result = new Uint32Array(new Uint8Array(6).buffer);"}
+{"id": "view-byte-length-not-a-multiple-at-offset", "program": "result = new Uint32Array(new Uint8Array(6).buffer, 4);"}
+{"id": "view-length-given-in-a-short-buffer", "program": "result = [new Uint32Array(new Uint8Array(6).buffer, 0, 1).length];"}
+{"id": "view-length-past-end", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 0, 3);"}
+{"id": "view-offset-past-end", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 12);"}
+{"id": "view-offset-at-end", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 8).length;"}
+{"id": "view-fraction-offset", "program": "result = new Uint32Array(new Uint8Array(8).buffer, 4.5).byteOffset;"}
+{"id": "conversions", "program": "const u = new Uint32Array([1, 4294967295]); result = [String(u), JSON.stringify(u), Object.keys(u), [...u], typeof u];"}
+{"id": "past-the-limit-refused", "args": [268435457], "expect": "refused", "note": "2**28 + 1 elements are past 2**28 bytes: the subset stops; Node allocates it but cannot print it (recorded as the canon throw, as for Uint8Array)"}
+{"id": "off-call-form", "program": "let r: unknown = 'none'; try { r = (Uint32Array as unknown as (n: number) => unknown)(2); } catch (e) { r = (e as Error).message; } result = r;", "guard": false, "expect": "refused"}
+{"id": "off-spread", "program": "const a = [2]; result = new Uint32Array(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

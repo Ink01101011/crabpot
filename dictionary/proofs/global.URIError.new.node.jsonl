@@ -1,0 +1,44 @@
+{"node": "26.13.0", "flags": []}
+{"id": "message", "canon": "Error(\"URIError\",\"boom\")"}
+{"id": "no-argument", "canon": "Error(\"URIError\",\"\")"}
+{"id": "undefined-message", "canon": "Error(\"URIError\",\"\")"}
+{"id": "null-message", "canon": "Error(\"URIError\",\"null\")"}
+{"id": "number-message", "canon": "Error(\"URIError\",\"42\")"}
+{"id": "negative-zero-message", "canon": "Error(\"URIError\",\"0\")"}
+{"id": "nan-message", "canon": "Error(\"URIError\",\"NaN\")"}
+{"id": "boolean-message", "canon": "Error(\"URIError\",\"true\")"}
+{"id": "empty-message", "canon": "Error(\"URIError\",\"\")"}
+{"id": "astral-message", "canon": "Error(\"URIError\",\"\\ud83d\\ude04\")"}
+{"id": "lone-surrogate-message", "canon": "Error(\"URIError\",\"\\ud800\")"}
+{"id": "array-message", "canon": "Error(\"URIError\",\"1,2,3\")"}
+{"id": "object-message", "canon": "Error(\"URIError\",\"[object Object]\")"}
+{"id": "fields", "canon": "[\"URIError\",\"m\",\"URIError: m\",true]"}
+{"id": "fields-no-message", "canon": "[\"URIError\",\"\",\"URIError\",true]"}
+{"id": "undefined-null-messages", "canon": "[\"\",\"null\",\"URIError\",\"URIError\"]"}
+{"id": "thrown-and-caught", "canon": "[\"URIError\",\"x\",\"URIError: x\",true]"}
+{"id": "caught-twice-same-object", "canon": "true"}
+{"id": "error-is-not-a-string", "canon": "[\"object\",true,false]"}
+{"id": "stack-read", "canon": "\"string\""}
+{"id": "cause-argument", "canon": "\"s\""}
+{"id": "message-write", "canon": "\"URIError: t\""}
+{"id": "instanceof-itself", "canon": "true"}
+{"id": "instanceof-others", "canon": "[true,false,false,false]"}
+{"id": "off-other-form", "canon": "[\"URIError\",\"m\",\"URIError: m\",true]"}
+{"id": "off-spread", "canon": "\"m\""}
+{"id": "gen.arg0.0", "canon": "Error(\"URIError\",\"1\")"}
+{"id": "gen.arg0.1", "canon": "Error(\"URIError\",\"0\")"}
+{"id": "gen.arg0.2", "canon": "Error(\"URIError\",\"abc\")"}
+{"id": "gen.arg0.3", "canon": "Error(\"URIError\",\"\")"}
+{"id": "gen.arg0.4", "canon": "Error(\"URIError\",\"true\")"}
+{"id": "gen.arg0.5", "canon": "Error(\"URIError\",\"false\")"}
+{"id": "gen.arg0.6", "canon": "Error(\"URIError\",\"1,2,3\")"}
+{"id": "gen.arg0.7", "canon": "Error(\"URIError\",\"\")"}
+{"id": "gen.arg0.8", "canon": "Error(\"URIError\",\"[object Object]\")"}
+{"id": "gen.arg0.9", "canon": "Error(\"URIError\",\"[object Object]\")"}
+{"id": "gen.arg0.10", "canon": "Error(\"URIError\",\"1\")"}
+{"id": "gen.arg0.11", "canon": "Error(\"URIError\",\"0\")"}
+{"id": "gen.arg0.12", "canon": "Error(\"URIError\",\"[object Map]\")"}
+{"id": "gen.arg0.13", "canon": "Error(\"URIError\",\"[object Map]\")"}
+{"id": "gen.arg0.14", "canon": "Error(\"URIError\",\"\")"}
+{"id": "gen.arg0.15", "canon": "Error(\"URIError\",\"null\")"}
+{"id": "gen.min-arity", "canon": "Error(\"URIError\",\"\")"}

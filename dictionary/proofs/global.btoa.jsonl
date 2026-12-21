@@ -1,0 +1,24 @@
+{"id": "abc", "args": ["abc"]}
+{"id": "padded-one", "args": ["a"]}
+{"id": "padded-two", "args": ["ab"]}
+{"id": "empty", "args": [""]}
+{"id": "latin1-max", "args": ["ÿ"]}
+{"id": "latin1-mix", "args": ["aÿb"]}
+{"id": "nul", "args": ["\u0000"]}
+{"id": "first-above-latin1-throws", "args": ["Ā"]}
+{"id": "euro-throws", "args": ["€"]}
+{"id": "astral-throws", "args": ["😄"]}
+{"id": "lone-surrogate-throws", "args": [{"$": "units", "v": [55296]}]}
+{"id": "late-bad-char-throws", "args": ["abc€"]}
+{"id": "number-argument", "args": [42]}
+{"id": "negative-zero-argument", "args": [{"$": "-0"}], "note": "'0'"}
+{"id": "big-number-argument", "args": [1e+21]}
+{"id": "boolean-argument", "args": [true]}
+{"id": "null-argument", "args": [null]}
+{"id": "undefined-argument", "args": [{"$": "undefined"}]}
+{"id": "array-argument", "args": [[1, 2]]}
+{"id": "object-argument", "args": [{"a": 1}]}
+{"id": "round-trip", "program": "result = atob(btoa('hello\\u00ff\\u0000'));"}
+{"id": "error-shape", "program": "try { btoa('\\u20ac'); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, String(e), e instanceof Error, (e as { code: number }).code, (e as Error).constructor.name]; }"}
+{"id": "error-own-keys", "program": "try { btoa('\\u0100'); result = 'none'; } catch (e) { result = [Object.keys(e as object), { ...(e as object) }]; }", "note": "the DOMException's message, name and toString are not own enumerable properties"}
+{"id": "off-spread", "program": "const a = ['a']; result = btoa(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

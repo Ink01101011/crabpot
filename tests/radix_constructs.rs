@@ -68,11 +68,8 @@ fn the_rest_stays_refused() {
         "export function f(): number[] { return new Array<number>(1, 2); }\n",
         "unsupported new Array",
     );
-    // `.fill` with a range is no fresh fill.
-    refused(
-        "export function f(): number[] { return new Array<number>(3).fill(0, 1); }\n",
-        "unsupported builtin method .fill",
-    );
+    // `.fill` with a range was refused here until J105-VR3's `method.fill` row, whose proof holds it
+    // (`dictionary/proofs/method.fill.jsonl`, `array-holes-range`).
     // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);
     // an update of an element of `this` stays refused.
     refused(

@@ -93,6 +93,15 @@ def canon(v, seen=()):
         return num(v)
     if isinstance(v, str):
         return escape(v)
+    if v is runtime._JS_GLOBAL_THIS:  # J105-VR2: the global object, one opaque value in the subset
+        return "<globalThis>"
+    if isinstance(v, runtime._JsViewBase):  # J105-VR3: binary data, as node_driver.mjs prints it
+        kind = v._js_kind
+        if kind in ("ArrayBuffer", "Crypto"):  # no own keys: `<constructor name>{}`
+            return kind + "{}"
+        if kind == "DataView":  # `Array.from` of a DataView is empty
+            return "DataView[]"
+        return kind + "[" + ",".join(canon(x) for x in v) + "]"
     if callable(v) and not isinstance(v, (BaseException, dict, list)) and not hasattr(v, "_js_name"):
         return "<function>"
     if id(v) in seen:

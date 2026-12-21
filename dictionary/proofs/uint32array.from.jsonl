@@ -1,0 +1,9 @@
+{"id": "array", "args": [[1, -1, 4294967296]]}
+{"id": "string", "args": ["12"]}
+{"id": "empty", "args": [[]]}
+{"id": "null-throws", "args": [null]}
+{"id": "array-like", "args": [{"length": 3, "1": -2}]}
+{"id": "with-map-function", "program": "result = Uint32Array.from([1, 2], (v: number, i: number) => v - 2 - i);", "note": "-1 and -1: 4294967295"}
+{"id": "from-typed", "program": "result = Uint32Array.from(Uint8Array.of(255, 1));"}
+{"id": "from-set", "program": "result = Uint32Array.from(new Set([2 ** 32 + 1]));"}
+{"id": "off-spread", "program": "const a: any[] = [[1, 2]]; result = Uint32Array.from(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

@@ -28,12 +28,12 @@ why     = "Map.get: SameValueZero keys (NaN, -0), object keys by identity, a mis
 id      = "method.set"
 js      = ".set"
 py      = "_js_m_set"
-arity   = [2, 2]
+arity   = [1, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.set.jsonl"
 status  = "verified"
-why     = "Map.set: answers the map itself (chainable), overwriting keeps the key's position, -0 is stored as +0, NaN is one key, any value including undefined."
+why     = "Map.set: answers the map itself (chainable), overwriting keeps the key's position, -0 is stored as +0, NaN is one key, any value including undefined (a missing value is undefined). J105-VR3: a typed array's set(source, offset) copies the source's elements converted (a typed source read whole first, so an overlapping view copies as JS does), a negative offset or too little room is Node's RangeError, and answers undefined."
 
 [[meaning]]
 id      = "method.add"

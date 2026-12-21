@@ -1,0 +1,36 @@
+{"id": "plain", "args": ["3.14"]}
+{"id": "trailing-unit", "args": ["  3.5px"], "note": "leading space skipped, 'px' ignored: 3.5"}
+{"id": "leading-dot", "args": [".5"]}
+{"id": "signed-exponent", "args": ["-.5e-3"]}
+{"id": "infinity-prefix", "args": ["Infinityx"], "note": "Infinity"}
+{"id": "signed-infinity", "args": ["-Infinity"]}
+{"id": "lower-infinity", "args": ["infinity"], "note": "NaN: the literal is case sensitive"}
+{"id": "negative-zero", "args": ["-0"], "note": "-0"}
+{"id": "overflow", "args": ["1e1000"], "note": "Infinity"}
+{"id": "hex-is-zero", "args": ["0x10"], "note": "no radix prefix: reads '0'"}
+{"id": "nbsp-prefix", "args": ["\u00a03"], "note": "U+00A0 is JS whitespace"}
+{"id": "bom-prefix", "args": ["\ufeff7"], "note": "U+FEFF is JS whitespace"}
+{"id": "mongolian-vowel-sep", "args": ["\u180e5"], "note": "U+180E is not whitespace: NaN"}
+{"id": "empty", "args": [""], "note": "NaN"}
+{"id": "no-digits", "args": ["abc"], "note": "NaN"}
+{"id": "sign-only", "args": ["-"], "note": "NaN"}
+{"id": "bare-exponent", "args": ["1e"], "note": "the exponent needs digits: 1"}
+{"id": "exponent-sign-only", "args": ["2e+"], "note": "2"}
+{"id": "second-dot", "args": ["1.5.5"], "note": "1.5"}
+{"id": "trailing-dot", "args": ["5."], "note": "5"}
+{"id": "underscore", "args": ["1_000"], "note": "1"}
+{"id": "comma", "args": ["1,5"], "note": "1"}
+{"id": "tiny", "args": ["5e-324x"]}
+{"id": "beyond-2-53", "args": ["9007199254740993"], "note": "rounds to 2^53"}
+{"id": "long-fraction", "args": ["0.1000000000000000055511151231257827"], "note": "0.1"}
+{"id": "number-argument-big", "args": [1e+21], "note": "ToString gives '1e+21': 1e21"}
+{"id": "number-argument-small", "args": [5e-07], "note": "ToString gives '5e-7'"}
+{"id": "number-argument-neg-zero", "args": [{"$": "-0"}], "note": "String(-0) is '0'"}
+{"id": "number-argument-nan", "args": [{"$": "NaN"}], "note": "'NaN': NaN"}
+{"id": "undefined-argument", "args": [{"$": "undefined"}], "note": "'undefined': NaN"}
+{"id": "null-argument", "args": [null], "note": "'null': NaN"}
+{"id": "true-argument", "args": [true], "note": "NaN"}
+{"id": "array-argument", "args": [[1, 2]], "note": "'1,2': 1"}
+{"id": "lone-lead-surrogate", "args": [{"$": "units", "v": [55296, 49]}], "note": "NaN"}
+{"id": "line-terminators", "args": ["\u2028\n\t 12"], "note": "U+2028 and the ASCII set are whitespace: 12"}
+{"id": "off-spread", "program": "const a = ['1.5']; result = parseFloat(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

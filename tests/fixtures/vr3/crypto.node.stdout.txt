@@ -1,0 +1,7 @@
+same pool [true,true,16]
+hex [32,true]
+words [64,true,true]
+subarray [65536,0,0,true]
+quota ["QuotaExceededError","The requested length exceeds 65,536 bytes",22,true]
+mismatch ["TypeMismatchError","The data argument must be an integer-type TypedArray",17]
+object ["object","[object Crypto]",[]]
