@@ -544,12 +544,14 @@ fn j103_u6_b4_bitwise_operators_answer_as_node() {
 
 #[test]
 fn j103_u6_b4_twins_stay_refused() {
+    // J105-OP2: `b >>>= 1` is accepted (`_js_ushr`, `tests/fixtures/op2/t01_compound.ts`); a name
+    // under TS's `!` stays refused as a target.
     refused(&[(
         &[(
             "t",
-            "export function f(a: number): number {\n  let b = a;\n  b >>>= 1;\n  return b;\n}\n",
+            "export function f(a: number | undefined): number {\n  a! >>>= 1;\n  return a;\n}\n",
         )],
-        "src/t.ts:3:3: unsupported compound assignment operator: b >>>= 1",
+        "src/t.ts:2:3: unsupported assignment target: a!",
     )]);
 }
 

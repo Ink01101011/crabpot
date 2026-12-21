@@ -54,16 +54,9 @@ fn refused_where_a_walrus_binds_the_wrong_scope() {
             "export function probe(): string {\n  let ys: number[] = [];\n  const a = (ys = [1, 2]).map((v) => v + 1);\n  return JSON.stringify(a);\n}\n",
             "assignment inside an expression",
         ),
-        // A module-level `let` would need `global`.
-        (
-            "let mod = 0;\nexport function probe(): string {\n  const x = (mod = 4);\n  return JSON.stringify([x]);\n}\n",
-            "assignment inside an expression",
-        ),
-        // Member and destructuring targets are statements only.
-        (
-            "export function probe(): string {\n  const o = { n: 0 };\n  const v = (o.n = 5);\n  return JSON.stringify([v, o]);\n}\n",
-            "assignment inside an expression",
-        ),
+        // J105-OP2: a module-level `let` written from a function (`global` there) and a member
+        // target are values now (`tests/temporaries.rs`); a destructuring target is a statement
+        // only.
         (
             "export function probe(): string {\n  let a = 0;\n  let b = 0;\n  const w = ([a, b] = [1, 2]);\n  return JSON.stringify([w, a, b]);\n}\n",
             "assignment inside an expression",

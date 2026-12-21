@@ -166,10 +166,7 @@ fn other_refusals() {
         "export function f(): unknown {\n  return window;\n}\n",
         "t.ts:2:10: unsupported global window: window",
     );
-    assert_refused(
-        "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
-        "t.ts:2:3: unsupported update of anything but a local name or an element of a local: g().n++",
-    );
+    // J105-OP2: `g().n++` compiles now (`tests/fixtures/op2/t06_lifted.ts`).
     // J105-MA2 (C09): a source name with the reserved `_js` prefix is spelled `_jsv...` now
     // (`tests/scopes_ma2.rs`), no longer refused.
 }
@@ -344,10 +341,10 @@ fn g2_refusals() {
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
     );
-    // A compound assignment through anything but a local object.
+    // A compound assignment to an element of `this` (J105-OP2 accepts any other receiver).
     assert_refused(
-        "export function f(g: () => { n: number }): void {\n  g().n += 1;\n}\n",
-        "t.ts:2:3: unsupported compound assignment to a property of anything but a local: g().n += 1",
+        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\n",
+        "t.ts:4:5: unsupported compound assignment to a property of anything but a local: (this as any)[k] += 1",
     );
     // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
     assert_refused(
@@ -368,9 +365,6 @@ fn g3_refusals() {
             panic!("refused: {lines:?}");
         }
     }
-    // `x++` as a loop update is lowered for a local name only.
-    assert_refused(
-        "export function f(g: () => { n: number }): void {\n  for (; g().n < 3; g().n++) {}\n}\n",
-        "t.ts:2:21: unsupported update of anything but a local name or an element of a local: g().n++",
-    );
+    // J105-OP2: a loop update of a property of a call (`g().n++`) is `_js_prop_update`, the call
+    // evaluated once per update, as `g().n++;` is anywhere else (`tests/fixtures/op2/t06_lifted.ts`).
 }

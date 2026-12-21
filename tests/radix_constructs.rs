@@ -73,15 +73,11 @@ fn the_rest_stays_refused() {
         "export function f(): number[] { return new Array<number>(3).fill(0, 1); }\n",
         "unsupported builtin method .fill",
     );
-    // A member update by name, and an element of anything but a local.
+    // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);
+    // an update of an element of `this` stays refused.
     refused(
-        "export function f(g: () => { n: number }): void {\n  g().n++;\n}\n",
-        "unsupported update of anything but a local name or an element of a local: g().n++",
-    );
-    // As a value, the array named again in its statement.
-    refused(
-        "export function f(c: number[]): number {\n  const x = c[0]++ + c[1];\n  return x;\n}\n",
-        "unsupported update expression (++/--) used as a value",
+        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\n",
+        "unsupported update of anything but a local name or an element of a local",
     );
     // A Math function taking more than one argument, and a shadowed Math.
     refused(

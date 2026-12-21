@@ -178,3 +178,14 @@ fn temporaries_refuse_where_they_cannot_stand() {
         "setter",
     );
 }
+
+const LIFTED: &str = include_str!("fixtures/op2/t06_lifted.ts");
+const LIFTED_NODE: &str = include_str!("fixtures/op2/t06_lifted.node.txt");
+
+/// Forms earlier units pinned as refusals (`b3_comma`, `b3_prop_update`, `radix_constructs`,
+/// `j103_u6`, `b3_assign_expr`) answer as Node now.
+#[test]
+fn formerly_refused_forms_answer_as_node() {
+    let got = b3_support::run("op2-t06", &[("src/t06.ts", LIFTED)], "t06");
+    assert_eq!(got, LIFTED_NODE);
+}

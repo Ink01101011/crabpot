@@ -121,10 +121,8 @@ fn refused_where_exactness_is_out_of_reach() {
             "let a = 0; const r = [1, 2, 3].filter((v) => (a++, v > 1)); return JSON.stringify(r);",
             "unsupported update expression",
         ),
-        (
-            "let a = 1; const r = a + (a++, 1); return JSON.stringify(r);",
-            "unsupported update expression",
-        ),
+        // J105-OP2: an update read again in its statement (`a + (a++, 1)`) is a value now
+        // (`tests/fixtures/op2/t06_lifted.ts`).
     ];
     for (i, (body, expected)) in cases.iter().enumerate() {
         let source = format!("export function probe(): string {{\n  {body}\n}}\n");
