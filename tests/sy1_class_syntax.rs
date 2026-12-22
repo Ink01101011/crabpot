@@ -584,7 +584,7 @@ fn field_accessor_clash_across_modules() {
 /// J105-SYX B3 (driver gate G6): only the classes whose chains clash change shape. In the fixture
 /// above, `Sub` (field `v` over `Base`'s accessor) and `Base` (field `n` under `Sub`'s getter) do;
 /// `Other` (a getter `n`) and `Plain` (a field `v`), unrelated to them, keep `self.v = 3` and a
-/// plain `property`, as before the fix (bantamkit's generated code stays byte-identical).
+/// plain `property`, as before the fix (the G6 member's generated code stays byte-identical).
 #[test]
 fn field_accessor_clash_only_along_a_chain() {
     let owned = sources("field_accessor_clash_across_modules");
