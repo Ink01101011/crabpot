@@ -224,6 +224,12 @@ fn a25_error_super_members() {
     answers_as_node("a25_error_super_members");
 }
 
+/// J105-SY2 (match): super getter chain.
+#[test]
+fn a26_super_getter_chain() {
+    answers_as_node("a26_super_getter_chain");
+}
+
 /// J105-SY2 (match): cycle enter base.
 #[test]
 fn c01_cycle_enter_base() {

@@ -1281,6 +1281,8 @@ pub struct ClassInfo {
     /// and its public getter / setter names, for a field / accessor clash along a chain.
     pub field_names: BTreeSet<String>,
     pub accessor_names: BTreeSet<String>,
+    /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
+    pub getter_names: BTreeSet<String>,
 }
 
 /// J105-CM1 (C05): the member names `text` (a class's source) assigns through `this.<name>`
@@ -1424,6 +1426,9 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         MethodDefinitionKind::Get | MethodDefinitionKind::Set
                     ) {
                         info.accessor_names.insert(name.clone());
+                    }
+                    if m.kind == MethodDefinitionKind::Get {
+                        info.getter_names.insert(name.clone());
                     }
                     if m.kind != MethodDefinitionKind::Method {
                         continue;

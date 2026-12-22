@@ -10585,10 +10585,13 @@ impl<'s> Lowerer<'s> {
         if let Expression::Super(_) = &m.object
             && let Some(class) = self.instance_super.clone()
         {
-            return Py::atom(format!(
-                "_js_cls_super_get({class}, self, {})",
-                py_str(m.property.name.as_str())
-            ));
+            let key = m.property.name.as_str();
+            // The nearest class of the base chain that has `key` has it as a getter or a method:
+            // Python's `super()` finds the same member and runs the getter on `self`.
+            if self.base_member_is_getter_or_method(key) {
+                return Py::atom(format!("super({class}, self).{key}"));
+            }
+            return Py::atom(format!("_js_cls_super_get({class}, self, {})", py_str(key)));
         }
         // J105-SY1 (row 2): `C.x` of a static field of a class this module declares (or `this.x`
         // in its static initializers): the class attribute, `undefined` before its initializer
@@ -18530,6 +18533,27 @@ impl<'s> Lowerer<'s> {
                         .is_some_and(|names| names.contains(name))
             })
         })
+    }
+
+    /// J105-SY2: the nearest class above the class being lowered (a compiled one) that names
+    /// `key` declares it as a getter or a method (not a field, not a setter alone); a name Python
+    /// would spell otherwise (a keyword, `_js` / `__` prefixed) is never one.
+    fn base_member_is_getter_or_method(&self, key: &str) -> bool {
+        let Some(cur) = self.cur_class.as_ref() else {
+            return false;
+        };
+        for k in self.class_chain(cur).iter().skip(1) {
+            let Some(info) = self.ctx.class_infos.get(k) else {
+                return false;
+            };
+            if info.getter_names.contains(key) || info.sync_methods.contains(key) {
+                return !info.fields.contains(key) && !info.field_names.contains(key);
+            }
+            if info.declared.contains(key) || info.field_names.contains(key) {
+                return false;
+            }
+        }
+        false
     }
 
     /// J105-SY2: some class on the chain from compiled class `key` up declares `method` as a
