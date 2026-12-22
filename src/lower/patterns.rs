@@ -23,12 +23,16 @@
 //! (`(t[i] if i < len(t) else _JS_UNDEFINED)`) and a rest as `t[n:]`: a list's iteration has no
 //! effect a name write could observe. Defaults are lowered as exits (`exit_expr`, FX4).
 //!
-//! An array pattern that is a property of the assignment's own object pattern is checked first
-//! (`_js_iterable_guard`): V8 words its TypeError with that pattern's source text.
+//! J105-EXX (EXR M2, m1): every object pattern is checked before it reads, worded as V8 words it
+//! by the pattern's place (`object_guard`): the assignment's own, a property of it (the key, the
+//! source text), a default (its text, applied or not), deeper (`_js_null_guard`); an object
+//! literal source prints `{(intermediate value)}`. An array pattern that is a property of the
+//! assignment's own object pattern is checked first (`_js_iterable_guard`), one with a default
+//! that is a name or a member chain by `_js_iterable_named`. Where V8's text is one the subset does
+//! not print (a call, `(a ?? b)`, an array literal), the check raises the subset's refusal at run
+//! time, only for a value that fails it.
 //!
-//! Refused, loudly: a nested object pattern with nothing before its rest or a computed first key (V8
-//! words their TypeErrors with text the subset does not model), a private member target, and as a
-//! value wherever a walrus cannot stand.
+//! Refused, loudly: a private member target, and as a value wherever a walrus cannot stand.
 
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
@@ -159,7 +163,7 @@ impl Lowerer<'_> {
             dict_read(&src, key)
                 .map_or_else(|| format!("_js_get({source}, {})", py_str(key)), |p| p.code)
         };
-        let named = printable_source(right).map_or_else(|| "None".to_string(), |t| py_str(&t));
+        let top = v8_text(right);
         let mut taken = Vec::new();
         for property in &o.properties {
             match property {
@@ -176,8 +180,12 @@ impl Lowerer<'_> {
                     let key = static_key(&p.name).expect("checked");
                     taken.push(py_str(&key));
                     let (target, default) = maybe_default(&p.binding);
-                    // An array pattern here: V8 words its TypeError by the source text.
-                    if !self.pat_target(target, default, read(&key), pat, Some(&named)) {
+                    // A nested pattern here: V8 words its TypeError by the source text.
+                    let parent = Parent {
+                        top: top.clone(),
+                        key: key_name(&p.name, false),
+                    };
+                    if !self.pat_target(target, default, read(&key), pat, Some(&parent)) {
                         return false;
                     }
                 }
@@ -191,7 +199,11 @@ impl Lowerer<'_> {
                     taken.push(key.clone());
                     let get = format!("_js_get({source}, {key})");
                     let (target, default) = maybe_default(&p.binding);
-                    if !self.pat_target(target, default, get, pat, Some(&named)) {
+                    let parent = Parent {
+                        top: top.clone(),
+                        key: key_name(&p.name, p.computed),
+                    };
+                    if !self.pat_target(target, default, get, pat, Some(&parent)) {
                         return false;
                     }
                 }
@@ -259,69 +271,13 @@ impl Lowerer<'_> {
         top: Option<&Expression<'_>>,
         pat: &mut Pat,
     ) -> bool {
-        let first = o.properties.first();
-        let first_default = first.is_some_and(|p| match p {
-            AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => p.init.is_some(),
-            AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => matches!(
-                p.binding,
-                AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_)
-            ),
-        });
-        let first_key = first.and_then(|p| match p {
-            AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
-                Some(p.binding.name.to_string())
-            }
-            AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) if !p.computed => {
-                static_key(&p.name)
-            }
-            AssignmentTargetProperty::AssignmentTargetPropertyProperty(_) => None,
-        });
-        match top {
-            Some(right) => {
-                // V8 words a first property with a default as the read it makes (`_js_get`'s
-                // sentence); the check still comes first, as JS requires an object first.
-                if first_default && let Some(key) = &first_key {
-                    pat.steps.push(Step::Eval(format!(
-                        "_js_read_guard({source}, {})",
-                        py_str(key)
-                    )));
-                } else if !first_default {
-                    let text =
-                        printable_source(right).map_or_else(|| "None".to_string(), |t| py_str(&t));
-                    let key = first_key
-                        .as_deref()
-                        .map_or_else(|| "None".to_string(), py_str);
-                    pat.steps.push(Step::Eval(format!(
-                        "_js_destructure_guard({source}, {text}, {key})"
-                    )));
-                } else {
-                    self.refuse(
-                        o.span,
-                        "destructuring whose first key is computed and defaulted",
-                    );
-                    return false;
-                }
-            }
-            None => {
-                // A nested pattern: V8's TypeError is the read of its first key.
-                let Some(key) = &first_key else {
-                    self.refuse(
-                        o.span,
-                        "destructuring of a nested object pattern whose first key is computed or missing",
-                    );
-                    return false;
-                };
-                pat.steps.push(Step::Eval(format!(
-                    "_js_read_guard({source}, {})",
-                    py_str(key)
-                )));
-            }
+        // The check first, as JS requires an object first (J105-EXX: V8's texts, EXR M2); a
+        // nested pattern's check is its caller's (`pat_target`), which knows its context.
+        let top_text = top.and_then(v8_text);
+        if top.is_some() {
+            let guard = object_guard(o, source, &Guard::Top(top_text.clone()));
+            pat.steps.push(Step::Eval(guard));
         }
-        // V8 words an array pattern that is a property of the assignment's own object pattern
-        // (no default) by this pattern's source text (`_js_iterable_guard`).
-        let named = top.map(|right| {
-            printable_source(right).map_or_else(|| "None".to_string(), |t| py_str(&t))
-        });
         let mut taken = Vec::new();
         for property in &o.properties {
             match property {
@@ -359,7 +315,13 @@ impl Lowerer<'_> {
                     taken.push(key.clone());
                     let get = format!("_js_get({source}, {key})");
                     let (target, default) = maybe_default(&p.binding);
-                    if !self.pat_target(target, default, get, pat, named.as_deref()) {
+                    // A nested pattern of the assignment's own pattern: V8 words its TypeError
+                    // with the source text and this property's key.
+                    let parent = top.map(|_| Parent {
+                        top: top_text.clone(),
+                        key: key_name(&p.name, p.computed),
+                    });
+                    if !self.pat_target(target, default, get, pat, parent.as_ref()) {
                         return false;
                     }
                 }
@@ -432,15 +394,15 @@ impl Lowerer<'_> {
     }
 
     /// One target written with `get` (its read) or, when that reads `undefined`, its default.
-    /// `named`: the target is a property of the assignment's own object pattern, whose source
-    /// text (Python code: a string or `None`) words an array pattern's TypeError.
+    /// `parent`: the target is a property of the assignment's own object pattern (its source
+    /// text and the property's key word a nested pattern's TypeError, as V8 does).
     fn pat_target(
         &mut self,
         target: &AssignmentTarget<'_>,
         default: Option<&Expression<'_>>,
         get: String,
         pat: &mut Pat,
-        named: Option<&str>,
+        parent: Option<&Parent>,
     ) -> bool {
         match target {
             AssignmentTarget::AssignmentTargetIdentifier(id) => {
@@ -448,22 +410,48 @@ impl Lowerer<'_> {
             }
             AssignmentTarget::ObjectAssignmentTarget(o) => {
                 let held = self.pat_hold(pat, get);
-                if let Some(d) = default {
-                    let d = self.exit_expr(d);
-                    pat.steps.push(Step::Default(held.clone(), d.code));
-                }
+                // J105-EXX (EXR M2): V8 words a nested pattern's TypeError by its default's text
+                // when it has one (applied or not), else by its place: a property of the
+                // assignment's own pattern, or deeper.
+                let guard = match default {
+                    Some(d) => {
+                        let text = v8_text(d);
+                        let d = self.exit_expr(d);
+                        pat.steps.push(Step::Default(held.clone(), d.code));
+                        Guard::Default(text)
+                    }
+                    None => parent.map_or(Guard::Deep, |p| Guard::Prop(p.clone())),
+                };
+                pat.steps.push(Step::Eval(object_guard(o, &held, &guard)));
                 self.object_pattern(o, &held, None, pat)
             }
             AssignmentTarget::ArrayAssignmentTarget(a) => {
                 let held = self.pat_hold(pat, get);
-                match (default, named) {
+                match (default, parent) {
                     (Some(d), _) => {
+                        // J105-EXX: V8 names a default that is a binding or a member chain
+                        // (`n is not iterable`), applied or not; a number literal's value is
+                        // worded by its kind, as the walk words it; any other default is a
+                        // run-time refusal where the value does not iterate.
+                        let named = match strip(d) {
+                            Expression::NumericLiteral(_) => None,
+                            Expression::Identifier(_) | Expression::StaticMemberExpression(_) => {
+                                Some(v8_text(d).map_or_else(|| "None".to_string(), |t| py_str(&t)))
+                            }
+                            _ => Some("None".to_string()),
+                        };
                         let d = self.exit_expr(d);
                         pat.steps.push(Step::Default(held.clone(), d.code));
+                        if let Some(text) = named {
+                            pat.steps
+                                .push(Step::Eval(format!("_js_iterable_named({held}, {text})")));
+                        }
                     }
-                    (None, Some(text)) => pat
-                        .steps
-                        .push(Step::Eval(format!("_js_iterable_guard({held}, {text})"))),
+                    (None, Some(p)) => {
+                        let text = p.top.as_deref().map_or_else(|| "None".to_string(), py_str);
+                        pat.steps
+                            .push(Step::Eval(format!("_js_iterable_guard({held}, {text})")));
+                    }
                     (None, None) => {}
                 }
                 self.array_pattern(a, &held, pat)
@@ -610,4 +598,151 @@ fn list_names(t: &ArrayAssignmentTarget<'_>) -> bool {
         .rest
         .as_ref()
         .is_none_or(|r| matches!(r.target, AssignmentTarget::AssignmentTargetIdentifier(_)))
+}
+
+/// J105-EXX: a property key as V8 prints it in a destructuring TypeError: a name (`a`, `'a b'`,
+/// a number literal in its canonical spelling, `0`, `1.5`), computed, or a spelling the subset
+/// does not model (`1e3`, `0x10`), which words nothing (a run-time refusal where it would).
+#[derive(Clone)]
+enum KeyName {
+    Name(String),
+    Computed,
+    Unknown,
+}
+
+fn key_name(key: &PropertyKey<'_>, computed: bool) -> KeyName {
+    if computed {
+        return KeyName::Computed;
+    }
+    match key {
+        PropertyKey::StaticIdentifier(id) => KeyName::Name(id.name.to_string()),
+        PropertyKey::StringLiteral(s) => s
+            .value
+            .as_str()
+            .map_or(KeyName::Unknown, |v| KeyName::Name(v.to_string())),
+        PropertyKey::NumericLiteral(n) => n
+            .raw
+            .as_ref()
+            .map(|r| r.as_str())
+            .filter(|r| canonical_number(r))
+            .map_or(KeyName::Unknown, |r| KeyName::Name(r.to_string())),
+        _ => KeyName::Unknown,
+    }
+}
+
+/// `0`, `12`, `1.5`: a decimal literal JS prints as written (no exponent, sign, leading zero,
+/// separator or trailing fractional zero, fewer than 21 integer digits).
+fn canonical_number(raw: &str) -> bool {
+    let (int, frac) = raw.split_once('.').unwrap_or((raw, ""));
+    !int.is_empty()
+        && int.len() < 21
+        && int.bytes().all(|b| b.is_ascii_digit())
+        && (int == "0" || !int.starts_with('0'))
+        && frac.bytes().all(|b| b.is_ascii_digit())
+        && (raw.contains('.') == !frac.is_empty())
+        && !frac.ends_with('0')
+}
+
+/// A canonical array index (`0`, `10`): V8 leaves such a parent key out of its sentence.
+fn is_index(key: &str) -> bool {
+    (key == "0" || (!key.starts_with('0') && !key.is_empty()))
+        && key.bytes().all(|b| b.is_ascii_digit())
+        && key.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
+}
+
+/// J105-EXX: a nested pattern that is a property of the assignment's own object pattern: the
+/// assignment's source text (`None` where the subset does not model V8's) and the property key.
+#[derive(Clone)]
+struct Parent {
+    top: Option<String>,
+    key: KeyName,
+}
+
+/// Where an object pattern sits, for V8's sentence when its value is `null` / `undefined`.
+enum Guard {
+    /// The assignment's own pattern, with its source text.
+    Top(Option<String>),
+    /// A nested pattern with a default, with the default's text.
+    Default(Option<String>),
+    /// A nested pattern of the assignment's own pattern, without a default.
+    Prop(Parent),
+    /// Deeper, or in an array pattern, without a default.
+    Deep,
+}
+
+/// J105-EXX (EXR M2): the check before an object pattern reads anything, worded as V8 words it
+/// (recorded from Node v26.13.0, `J105-EXX-scripts/v8`):
+/// - a first property that is a name with its own default: the read (`_js_read_guard`);
+/// - the assignment's own pattern, or one with a default: `Cannot destructure property '<first>'
+///   of '<text>'` (`Cannot destructure '<text>'` without a static first key);
+/// - a property of the assignment's own pattern: a static first key is the read; else `Cannot
+///   destructure property '<key>' of '<source>'`, or `Cannot destructure '<source>'` where the
+///   key is computed or an index; a rest only: `Cannot read properties of null`;
+/// - deeper: a static first key is the read; else `Cannot read properties of null`.
+fn object_guard(o: &ObjectAssignmentTarget<'_>, source: &str, at: &Guard) -> String {
+    let text = |t: &Option<String>| t.as_deref().map_or_else(|| "None".to_string(), py_str);
+    let guard = |t: &Option<String>, key: Option<&str>| {
+        format!(
+            "_js_destructure_guard({source}, {}, {})",
+            text(t),
+            key.map_or_else(|| "None".to_string(), py_str)
+        )
+    };
+    let null = format!("_js_null_guard({source})");
+    let refuse = format!("_js_destructure_guard({source}, None, None)");
+    let parent = |p: &Parent| match &p.key {
+        KeyName::Name(k) if !is_index(k) => guard(&p.top, Some(k)),
+        KeyName::Name(_) | KeyName::Computed => guard(&p.top, None),
+        KeyName::Unknown => refuse.clone(),
+    };
+    let Some(first) = o.properties.first() else {
+        return match at {
+            Guard::Top(t) | Guard::Default(t) => guard(t, None),
+            Guard::Prop(_) if o.rest.is_some() => null,
+            Guard::Prop(p) => parent(p),
+            Guard::Deep => null,
+        };
+    };
+    let (key, first_default) = match first {
+        AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
+            (KeyName::Name(p.binding.name.to_string()), p.init.is_some())
+        }
+        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => (
+            key_name(&p.name, p.computed),
+            matches!(
+                p.binding,
+                AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_)
+            ),
+        ),
+    };
+    match key {
+        KeyName::Name(k) if first_default => format!("_js_read_guard({source}, {})", py_str(&k)),
+        KeyName::Name(k) => match at {
+            Guard::Top(t) | Guard::Default(t) => guard(t, Some(&k)),
+            Guard::Prop(_) | Guard::Deep => format!("_js_read_guard({source}, {})", py_str(&k)),
+        },
+        KeyName::Computed => match at {
+            Guard::Top(t) | Guard::Default(t) => guard(t, None),
+            Guard::Prop(p) => parent(p),
+            Guard::Deep => null,
+        },
+        KeyName::Unknown => refuse,
+    }
+}
+
+/// J105-EXX: an expression's text as V8 prints it in a destructuring TypeError: an object literal
+/// is `{(intermediate value)}` (EXR m1); TypeScript's own syntax is erased first.
+fn v8_text(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::ObjectExpression(_) => Some("{(intermediate value)}".to_string()),
+        Expression::TSAsExpression(x) => v8_text(&x.expression),
+        Expression::TSSatisfiesExpression(x) => v8_text(&x.expression),
+        Expression::TSTypeAssertion(x) => v8_text(&x.expression),
+        Expression::ParenthesizedExpression(x)
+            if !matches!(x.expression, Expression::Identifier(_)) =>
+        {
+            v8_text(&x.expression)
+        }
+        _ => printable_source(e),
+    }
 }

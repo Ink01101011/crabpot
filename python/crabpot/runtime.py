@@ -4860,6 +4860,29 @@ def _js_iterable_guard(value, text):
     # Any other kind: the walk that follows refuses it, as `_js_destructure` does.
 
 
+def _js_null_guard(value):
+    """J105-EXX: a nested object pattern V8 words without a key (deeper than the assignment's own
+    pattern, or a rest only) given `null` / `undefined`: `Cannot read properties of null`."""
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
+
+
+def _js_iterable_named(value, text):
+    """J105-EXX: an array pattern with a default that is a binding or a member chain, given what
+    does not iterate: V8 names the default (`n is not iterable`), applied or not; `text` None (a
+    default whose text the subset does not model) raises the subset's refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this default, is outside the subset"
+            ) from None
+        raise _JsTypeError(f"{text} is not iterable") from None
+
+
 def _js_pattern_walk(value):
     """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
     `_js_destructure` does."""

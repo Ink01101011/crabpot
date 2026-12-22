@@ -229,21 +229,56 @@ fn object_pattern_statement_lowers_step_by_step() {
     has_line(&c, "        r = False");
 }
 
-/// Forms whose V8 TypeError the subset does not model, or that cannot bind where they stand, stay
-/// refused.
+/// A form that cannot bind where it stands stays refused (J105-EXX: the nested and the computed,
+/// defaulted object patterns compile now, `nested_pattern_texts_are_v8s`).
 #[test]
 fn unmodelled_destructuring_forms_stay_refused() {
-    for (src, why) in [
-        (
+    b3_support::refused(
+        &[(
+            "src/app.ts",
             "export function f(xs: any[]): any {\n  let a: any;\n  xs.forEach((x) => ({ a } = x));\n  return a;\n}\n",
-            "assignment inside an expression",
-        ),
-        (
-            "export function f(o: any): any {\n  let a: any;\n  ({ k: { ...a } } = o);\n  return a;\n}\n",
-            "destructuring of a nested object pattern whose first key is computed or missing",
-        ),
+        )],
+        "assignment inside an expression",
+    );
+}
+
+// ------------------------------- J105-EXX (EXR M2, m1): V8's text for a nested pattern's TypeError
+
+node_probe!(nested_pattern_texts_are_v8s, "d14_v8_nested_texts");
+
+/// A nested pattern whose V8 text the subset does not print (`get(...)`) raises the subset's
+/// refusal at run time, never a wrong sentence (Node's answers in the `.node.txt`).
+#[test]
+fn an_unprinted_source_text_is_a_run_time_refusal() {
+    let src = include_str!("fixtures/ex1/d15_v8_unmodelled_texts.ts");
+    let err = b3_support::try_run_entry(
+        "ex1-d15-unmodelled",
+        &[("src/d15_v8_unmodelled_texts.ts", src)],
+        "d15_v8_unmodelled_texts",
+        "probe",
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("crabpot: destructuring a null or undefined value of this expression is outside the subset"),
+        "{err}"
+    );
+}
+
+/// The checks each place gets: the parent's key and the source text; a default's text; deeper, the
+/// keyless read; a rest only, the keyless read.
+#[test]
+fn nested_pattern_checks_name_their_place() {
+    let c = code(
+        "export function f(box: any, n: any): any {\n  let b: any;\n  let r: any;\n  const k = \"x\";\n  ({ a: { [k]: b } } = box);\n  ({ a: { [k]: b } = n } = box);\n  ({ a: { c: { [k]: b } } } = box);\n  ({ a: { ...r } } = box);\n  ({ [k]: b = 1 } = n);\n  return [b, r];\n}\n",
+    );
+    for line in [
+        "    _js_destructure_guard(_js_t2, \"box\", \"a\")",
+        "    _js_destructure_guard(_js_t5, \"n\", None)",
+        "    _js_null_guard(_js_t9)",
+        "    _js_null_guard(_js_t12)",
+        "    _js_destructure_guard(_js_t13, \"n\", None)",
     ] {
-        b3_support::refused(&[("src/app.ts", src)], why);
+        has_line(&c, line);
     }
 }
 
