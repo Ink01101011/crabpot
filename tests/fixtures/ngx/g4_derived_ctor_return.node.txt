@@ -1,0 +1,4 @@
+d
+d
+--stderr--
+--exit 0

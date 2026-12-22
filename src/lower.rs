@@ -1329,6 +1329,11 @@ pub struct Lowerer<'s> {
     /// J103-U4: the constructor being lowered (its depth in `rets`, and whether its class extends
     /// an Error class), for `new.target.name` and a `return` of a value.
     ctor: Option<(usize, bool)>,
+    /// J105-NGX (driver gate, semver `new SemVer(version)` answering `version`): the Python name of
+    /// the base class whose constructor is being lowered, and whether a `return` of a value was
+    /// written in it (`_js_cls_ctor_return(self, value, Class)`): the class then takes the
+    /// metaclass `_JsClsNew`, whose call answers that value from `new`.
+    ctor_answers: Option<(String, bool)>,
     /// J103-UX (review F2): the constructor being lowered is a `[[python_args]]` class's: its
     /// `this.k = v` sets `k` only where a Python subclass does not define it (`_js_init_own`).
     python_args_ctor: bool,
@@ -2062,6 +2067,7 @@ impl<'s> Lowerer<'s> {
             pending_objects: Vec::new(),
             class_ctx: None,
             ctor: None,
+            ctor_answers: None,
             python_args_ctor: false,
             before_super: false,
             super_base: None,
@@ -7076,10 +7082,19 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("{p}return"));
                 } else {
                     let value = self.expr(arg);
-                    out.push(format!(
-                        "{p}return _js_cls_ctor_return(self, {})",
-                        value.code
-                    ));
+                    match &mut self.ctor_answers {
+                        Some((class, answers)) => {
+                            *answers = true;
+                            out.push(format!(
+                                "{p}return _js_cls_ctor_return(self, {}, {class})",
+                                value.code
+                            ));
+                        }
+                        None => out.push(format!(
+                            "{p}return _js_cls_ctor_return(self, {})",
+                            value.code
+                        )),
+                    }
                 }
             }
             Statement::ReturnStatement(r) => match &r.argument {
@@ -18174,6 +18189,12 @@ impl<'s> Lowerer<'s> {
         } else {
             dynamic_base.clone().unwrap_or_else(|| base.to_string())
         };
+        let head_at = out.len();
+        let head_line = if iterable {
+            format!("class {name}({header}, _JsIterable):")
+        } else {
+            format!("class {name}({header}):")
+        };
         if iterable {
             out.push(format!("class {name}({header}, _JsIterable):"));
         } else {
@@ -18403,6 +18424,10 @@ impl<'s> Lowerer<'s> {
             self.push_scope(locals, owner);
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), derived));
+            let saved_answers = std::mem::replace(
+                &mut self.ctor_answers,
+                (!derived).then(|| (name.clone(), false)),
+            );
             let saved_python_args_ctor =
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
@@ -18494,6 +18519,18 @@ impl<'s> Lowerer<'s> {
                 out.push("        pass".to_string());
             }
             self.ctor = saved_ctor;
+            // J105-NGX: a base class whose constructor returns a value answers it from `new`.
+            if let Some((_, true)) = std::mem::replace(&mut self.ctor_answers, saved_answers) {
+                // The header written above (found by its text, should a line have gone in before it).
+                let at = out
+                    .iter()
+                    .rposition(|line| *line == head_line)
+                    .unwrap_or(head_at);
+                out[at] = format!(
+                    "{}, metaclass=_JsClsNew):",
+                    &head_line[..head_line.len() - 2]
+                );
+            }
             self.python_args_ctor = saved_python_args_ctor;
             self.rets.pop();
             self.pop_scope();
