@@ -140,6 +140,8 @@ from .runtime import (  # noqa: F401
 __all__ = [
     "_JsObProp",
     "_JsObSide",
+    "_JsObClassSide",
+    "_js_ob_locked",
     "_js_ob_side",
     "_js_ob_error_side",
     "_JsObStackProp",
@@ -341,6 +343,23 @@ class _JsObSide:
         self.props = {}
         self.order = order
         self.extensible = True
+
+
+class _JsObClassSide(_JsObSide):
+    """J105-PMX (PMR B2): the side record of a compiled class's prototype object
+    (`_js_ob_class_proto`). Its instances read the Python class, not this object, so a change to
+    it (a write, a delete, a definition, freezing it, a new prototype) stops loudly."""
+
+    __slots__ = ()
+
+
+def _js_ob_locked(obj):
+    """A change to an object whose changes the model cannot carry (`_JsObClassSide`, an arguments
+    object): stops loudly."""
+    if type(obj._js_side) is _JsObClassSide:
+        name = _JS_OB_CLASS_OF[id(obj)]._js_name
+        raise TypeError(f"crabpot: changing {name}.prototype (the prototype object of a compiled class) is outside the subset")
+    _js_ob_arguments_write()
 
 
 def _js_ob_side(obj):
@@ -847,8 +866,8 @@ def _js_ob_put(obj, key, value, receiver=None):
     kind = type(obj)
     if kind is _JsObj:
         side = obj._js_side
-        if side is not None and _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj:
-            _js_ob_arguments_write()
+        if side is not None and (type(side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
+            _js_ob_locked(obj)
         if key == "__proto__" and (side is None or key not in side.props) and not dict.__contains__(obj, key):
             # J105-PM1 (object model 5.6, o35): `Object.prototype`'s `__proto__` setter, where the
             # chain reaches it: a primitive is ignored; else the prototype changes.
@@ -989,8 +1008,8 @@ def _js_ob_getattr(obj, prop):
 def _js_ob_delete(obj, key):
     """`delete obj[key]` in strict code: a configurable own property is removed (true), a
     non-configurable one throws, a missing one is true."""
-    if type(obj) is _JsObj and _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj:
-        _js_ob_arguments_write()
+    if type(obj) is _JsObj and (type(obj._js_side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
+        _js_ob_locked(obj)
     if type(key) is not _JsSymbol and type(key) is not str:
         key = _js_str(key)
     kind = type(obj)
@@ -1197,8 +1216,8 @@ def _js_ob_define(obj, key, desc, throw):
     (Object.defineProperty), else False (Reflect.defineProperty). Every receiver kind of 2.3-2.5
     and 3.7 (J105-RF2: and a proxy, whose invariant TypeErrors throw either way); any other stops
     loudly."""
-    if type(obj) is _JsObj and _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj:
-        _js_ob_arguments_write()
+    if type(obj) is _JsObj and (type(obj._js_side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
+        _js_ob_locked(obj)
     kind = type(obj)
     if isinstance(obj, _JsProxyBase):
         if obj._px_define(key, desc, throw):
@@ -1459,6 +1478,8 @@ def _js_ob_freeze(obj):
 
 
 def _js_ob_set_level(obj, side, frozen):
+    if type(side) is _JsObClassSide:
+        _js_ob_locked(obj)
     for key in list(side.order):
         prop = _js_ob_own(obj, key)
         if prop is None:
@@ -1541,7 +1562,10 @@ def _js_ob_prevent_extensions(obj=_JS_UNDEFINED, throw=True):
             raise _JsTypeError("'preventExtensions' on proxy: trap returned falsish")
         return obj
     if type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS):
-        _js_ob_side(obj).extensible = False
+        side = _js_ob_side(obj)
+        if type(side) is _JsObClassSide:
+            _js_ob_locked(obj)
+        side.extensible = False
         return obj if throw else True
     if isinstance(obj, (dict, list)) and _JS_FROZEN and id(obj) in _JS_FROZEN:
         return obj if throw else True
@@ -2614,6 +2638,8 @@ def _js_ob_set_proto(obj, proto):
     if type(obj) is _JsObj:
         if proto is obj._js_proto:
             return True
+        if type(obj._js_side) is _JsObClassSide:
+            _js_ob_locked(obj)
         if obj._js_side is not None and not obj._js_side.extensible:
             raise _JsTypeError("#<Object> is not extensible")
         walk = proto
@@ -2705,7 +2731,7 @@ def _js_ob_class_proto(klass):
     proto = _JsObj()
     _JS_OB_CLASS_PROTOS[klass] = proto
     _JS_OB_CLASS_OF[id(proto)] = klass
-    side = _js_ob_side(proto)
+    side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
     methods = _js_class_names(klass, "_js_own_methods")

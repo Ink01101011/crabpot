@@ -44,3 +44,41 @@ fn new_target_under_parent_call() {
         fixture!("new_target_method_from_ctor"),
     ]);
 }
+
+/// Runs `probe` of each one-module fixture and expects the loud stop `text` (Node answers; crabpot
+/// cannot carry the change, so it says so rather than answer differently).
+fn loud(fixtures: &[(&str, &str)], text: &str) {
+    for (name, src) in fixtures {
+        let path = format!("src/{name}.mjs");
+        match b3_support::try_run_entry(&format!("pmx-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => panic!("{name}: answered {got:?} where crabpot must stop loudly"),
+            Err(stderr) => assert!(stderr.contains(text), "{name}: not the loud stop {text:?}:\n{stderr}"),
+        }
+    }
+}
+
+macro_rules! source {
+    ($name:literal) => {
+        ($name, include_str!(concat!("fixtures/pmx/", $name, ".mjs")))
+    };
+}
+
+/// PMR B2: a compiled class's instances read the Python class, not `K.prototype`'s stand-in, so a
+/// change to that object (a write, a replaced method, a delete, a definition, freezing it, a new
+/// prototype) stops loudly. Node: `2,function,true`, `new`, `true,TypeError,false`, `true`,
+/// `true`, `2`; at the start crabpot answered the first three silently wrong (the change was lost).
+/// Reading it (PMR r60, o71) still answers as Node.
+#[test]
+fn class_prototype_change_stops_loudly() {
+    loud(
+        &[
+            source!("class_proto_write"),
+            source!("class_proto_replace"),
+            source!("class_proto_delete"),
+            source!("class_proto_define"),
+            source!("class_proto_freeze"),
+            source!("class_proto_set_proto"),
+        ],
+        "crabpot: changing K.prototype (the prototype object of a compiled class) is outside the subset",
+    );
+}
