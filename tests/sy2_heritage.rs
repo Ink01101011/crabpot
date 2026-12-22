@@ -385,3 +385,65 @@ fn q21_extends_null() {
 fn q35_static_this_plain() {
     refused("q35_static_this_plain", "new this");
 }
+
+// J105-SY2X (SY2R B1): a value returned from a base class's constructor. `this` and a primitive leave
+// `this` the answer of `new`, as in JS; an object other than `this` (which JS answers from `new` of
+// the class and of every class extending it) is refused at run time, never dropped by `super()`.
+const CTOR_RETURN: &str =
+    "a constructor's return of an object other than this is outside the subset";
+
+#[test]
+fn base_ctor_return_value_is_refused() {
+    for probe in [
+        "b1_base_ctor_return_object_shared",
+        "b1_base_ctor_return_object_literal",
+        "b1_base_ctor_return_object_method",
+        "b1_root_ctor_return_object",
+        "b1_root_ctor_return_object_uncaught",
+    ] {
+        loud(probe, CTOR_RETURN);
+    }
+}
+
+#[test]
+fn base_ctor_return_this_or_a_primitive_answers_as_node() {
+    answers_as_node("b1_base_ctor_return_this");
+    answers_as_node("b1_base_ctor_return_this_nested");
+    answers_as_node("b1_base_ctor_return_primitives");
+    answers_as_node("b1_ctor_arrow_return_is_its_own");
+}
+
+// J105-SY2X (SY2R B2): `class X extends <an Error>` names the value as V8 does, `name: message`
+// (`name` or `message` alone when the other is empty), not `#<Error>`.
+#[test]
+fn heritage_error_instance_text() {
+    for probe in [
+        "b2_heritage_error_instance",
+        "b2_heritage_error_subclass_instance",
+        "b2_heritage_type_error_instance",
+        "b2_heritage_error_empty_message",
+        "b2_heritage_error_name_changed",
+        "b2_heritage_error_empty_name",
+    ] {
+        throws_as_node(probe);
+    }
+    answers_as_node("b2_heritage_error_class");
+}
+
+/// A fixture whose module throws as it loads: Node recorded `THROW <Name>: <message>`; Python raises
+/// the runtime's `_Js<Name>` with that message.
+fn throws_as_node(probe: &str) {
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    let thrown = node
+        .trim_end()
+        .strip_prefix("THROW ")
+        .unwrap_or_else(|| panic!("{probe}: Node did not throw: {node}"));
+    let owned = sources(probe);
+    match b3_support::try_run(probe, &refs(&owned), "main") {
+        Ok(out) => panic!("{probe}: answered {out:?}, Node threw {thrown}"),
+        Err(stderr) => assert!(
+            stderr.contains(&format!("_Js{thrown}")),
+            "{probe}: {stderr}"
+        ),
+    }
+}

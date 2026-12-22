@@ -13,6 +13,7 @@ from .runtime import (  # noqa: F401
     _js_b_staticmethod,
     _js_get,
     _js_num_str,
+    _js_typeof,
     _JsTypeError,
 )
 
@@ -20,6 +21,7 @@ __all__ = [
     "_js_cls_super_get",
     "_js_cls_heritage",
     "_js_cls_super_static",
+    "_js_cls_ctor_return",
 ]
 
 
@@ -58,7 +60,7 @@ def _js_cls_super_get(cls, obj, key):
 def _js_cls_heritage(value, text):
     """`class C extends <value>` where the compiler does not know `value` as a class: a compiled class
     is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
-    plain object `#<Object>`, an instance `#<Class>`, an array `[object Array]`). A function or a
+    plain object `#<Object>`, an instance `#<Class>`, an Error `name: message`, an array `[object Array]`). A function or a
     builtin that is not a compiled class is outside the subset."""
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
         return value
@@ -70,6 +72,10 @@ def _js_cls_heritage(value, text):
         shown = "#<Object>"
     elif type(value) is list:
         shown = "[object Array]"
+    elif isinstance(value, _JS_ERROR_CLASS):
+        # J105-SY2X (SY2R B2): V8 names an Error by its `name: message` (Error.prototype.toString's
+        # text), not `#<Error>`.
+        shown = _JS_ERROR_CLASS.toString(value)
     elif isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, type) and not callable(value):
         shown = f"#<{value._js_name}>"
     else:
@@ -93,3 +99,13 @@ def _js_cls_super_static(cls, key):
             member = names[key]
             return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") else member
     return _JS_UNDEFINED
+
+
+def _js_cls_ctor_return(this, value):
+    """`return value` in the constructor of a class that extends no other (J105-SY2X, SY2R B1): `None`
+    (`__init__`'s answer, `this` stays the result of `new`) for `this` itself and for a primitive, as
+    JS ignores those; an object would be the answer of `new`, for this class and for every class that
+    extends it, which a Python constructor cannot give: outside the subset, loudly."""
+    if value is this or value is None or _js_typeof(value) not in ("object", "function"):
+        return None
+    raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")
