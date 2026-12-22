@@ -568,6 +568,9 @@ const ASYNC_BINDING_REFUSAL: &str =
 const INLINE_ASYNC_REFUSAL: &str =
     "async member of an object type written inside a function (declare the type at module level)";
 
+/// J105-NGX (NGR M1): a block binding named like an NG1 global: name, its scope's range, its function's range, span.
+type BlockShadow = (String, (u32, u32), (u32, u32), Span);
+
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
@@ -1164,7 +1167,7 @@ pub struct Lowerer<'s> {
     /// name, the source range its scope covers, the range of the Python function it is a local of, and the
     /// declaration's span. Decided at the end of the module
     /// (`block_shadow_reads`).
-    block_shadows: Vec<(String, (u32, u32), (u32, u32), Span)>,
+    block_shadows: Vec<BlockShadow>,
     /// J105-NGX (Q-NGR-1 = A): the module names `process`, so it ends with the program-entry trailer
     /// (`if __name__ == "__main__": _js_program_end()`, `lib.rs`), which applies `process.exitCode` as the exit
     /// status when the module runs as a program.
