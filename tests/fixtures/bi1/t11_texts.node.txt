@@ -1,0 +1,3 @@
+TypeError: Cannot convert Symbol(x) to a BigInt
+TypeError: Cannot convert Symbol() to a BigInt
+TypeError: Cannot convert Symbol(y) to a BigInt

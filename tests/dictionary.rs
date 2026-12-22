@@ -103,7 +103,7 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 7),
-        ("ecma/global.toml", 33),
+        ("ecma/global.toml", 36),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
@@ -119,9 +119,10 @@ fn appendix_a_counts() {
     // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
+    // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 51);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 42);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 53);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 43);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -168,7 +169,7 @@ const DATE_METHODS: &[&str] = &[
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 11;
+const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
@@ -469,8 +470,9 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
+    // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    assert_eq!(seen, 163 + OP_ROWS + DATE_METHODS.len());
+    assert_eq!(seen, 166 + OP_ROWS + DATE_METHODS.len());
 }

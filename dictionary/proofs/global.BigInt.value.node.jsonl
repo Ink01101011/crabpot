@@ -1,0 +1,17 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "identity", "canon": "true"}
+{"id": "capability-probe", "canon": "\"function\""}
+{"id": "called-through-a-binding", "canon": "\"12 16\""}
+{"id": "name-and-length", "canon": "[\"BigInt\",1]"}
+{"id": "prototype-typeof", "canon": "\"object\""}
+{"id": "prototype-value-of-read", "canon": "\"function\""}
+{"id": "constructor", "canon": "true"}
+{"id": "static-through-a-binding", "canon": "\"-1\""}
+{"id": "conversion-error", "canon": "throw(\"RangeError\",\"The number 1.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "proto-method-unbound", "canon": "throw(\"TypeError\",\"BigInt.prototype.valueOf requires that 'this' be a BigInt\")"}
+{"id": "json", "canon": "\"{}\""}
+{"id": "to-string", "canon": "\"function BigInt() { [native code] }\""}
+{"id": "unmodelled-property", "canon": "\"undefined\""}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "<function>"}

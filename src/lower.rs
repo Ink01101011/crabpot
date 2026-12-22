@@ -11592,22 +11592,41 @@ impl<'s> Lowerer<'s> {
             }
             _ => None,
         };
-        if let (Some(base), Some(power)) = (literal(&b.left), literal(&b.right))
+        let folded = if let (Some(base), Some(power)) = (literal(&b.left), literal(&b.right))
             && let Ok(power) = u32::try_from(power)
             && let Some(value) = base.checked_pow(power)
             && value <= 1u128 << 53
         {
-            return Py {
+            Some(Py {
                 is_num: true,
                 is_double: true,
                 pure: true,
                 ..Py::atom(value.to_string())
-            };
+            })
+        } else {
+            None
+        };
+        // J105-BI1: an operand proven a BigInt: `_js_pow`'s BigInt branch, exact for two BigInts
+        // (`Exponent must be positive`, `Maximum BigInt size exceeded`), JS's mixing TypeError
+        // for a BigInt and anything else, so the answer, if any, is a fresh `_JsBigInt`.
+        let left = self.expr(&b.left);
+        let right = self.expr(&b.right);
+        // J105-BIX (owner ruling 2026-12-22, lifts J87-3): every `**` is the row `op:**`; the core
+        // row (`op.pow`) is `_js_pow`, what `**=` writes (`combine`): V8's `math::pow` bit for bit
+        // (`x ** 2` is `x * x`, `x ** 0.5` is `sqrt(x + 0)`, else the host's `pow`, as Node's
+        // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
+        // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
+        let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
+        if let rows::OpPick::Row(row) = self.pick_op("**", &operands, b.span) {
+            return self.write_op(row, vec![left, right], b.span);
         }
-        self.refuse(
-            b.span,
-            "operator ** other than of two integer literals with an exact result",
-        )
+        if let Some(value) = folded {
+            return value;
+        }
+        if let Some(big) = big_bitwise("_js_pow", &left, &right) {
+            return big;
+        }
+        combine(BinaryOperator::Exponential, left, right)
     }
 
     fn template(&mut self, t: &TemplateLiteral<'_>) -> Py {
