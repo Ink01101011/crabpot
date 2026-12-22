@@ -1788,6 +1788,9 @@ pub fn runtime_names() -> Vec<&'static str> {
         } else if line.starts_with("_JS") {
             // J90-P7: `_JS_UNITS: dict = {}` binds `_JS_UNITS`.
             line.split(" = ").next().and_then(|n| n.split(':').next())
+        } else if line.starts_with("_js_b_") {
+            // J105-FX2: a builtin's alias (`_js_b_format = format`), which the emitted code reads too.
+            line.split(" = ").next()
         } else if let Some(rest) = line.strip_prefix("from typing import ") {
             rest.split(" as ")
                 .nth(1)
