@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof unescape;"}
+{"id": "replacer", "program": "result = 'a%41%u20AC%zz'.replace(/%(u[0-9a-f]{4}|[0-9a-f]{2})/gi, unescape);", "note": "qs's decoder: unescape of each match, its other arguments ignored"}
+{"id": "replacer-string", "program": "result = 'x%20y'.replace('%20', unescape);"}
+{"id": "bound", "program": "const f = unescape; result = f('%41');"}
+{"id": "truthy", "program": "result = !!unescape;"}
+{"id": "off-call", "program": "result = unescape('%41');", "guard": false, "note": "a call: global.unescape"}

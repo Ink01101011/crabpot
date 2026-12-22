@@ -1,0 +1,11 @@
+{"id": "ascii-kept", "args": ["A-Za-z0-9@*_+-./"]}
+{"id": "space-and-symbols", "args": [" ~%!#$&'()=,;:?"]}
+{"id": "latin1", "args": ["äéÿ"]}
+{"id": "bmp", "args": ["€Ā"]}
+{"id": "astral", "args": ["😀"], "note": "two %u units"}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}]}
+{"id": "number", "args": [12.5]}
+{"id": "empty", "args": [""]}
+{"id": "no-argument", "args": [], "note": "ToString(undefined)"}
+{"id": "null", "args": [null]}
+{"id": "off-spread", "program": "const a = ['x y']; result = escape(...(a as [string]));", "guard": false, "expect": "refused"}

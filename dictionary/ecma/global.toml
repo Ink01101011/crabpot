@@ -542,6 +542,30 @@ status  = "verified"
 why     = "self is not defined in Node: reading it throws ReferenceError 'self is not defined'; typeof self is 'undefined'"
 
 [[meaning]]
+id      = "global.escape"
+js      = "escape"
+when    = { spread = false }
+py      = "_js_escape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.escape.jsonl"
+status  = "verified"
+why     = "escape (Annex B): ToString, each UTF-16 code unit outside A-Za-z0-9@*_+-./ as %XX below 256 and %uXXXX above, upper-case hex"
+
+[[meaning]]
+id      = "global.unescape"
+js      = "unescape"
+when    = { spread = false }
+py      = "_js_unescape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.jsonl"
+status  = "verified"
+why     = "unescape (Annex B): ToString, %uXXXX and %XX of hex digits become that code unit, any other % stays; two halves of a pair join into one character"
+
+[[meaning]]
 id      = "console.debug"
 js      = "console.debug"
 py      = "_js_console_debug"
@@ -562,3 +586,29 @@ node    = "26.13.0"
 proof   = "proofs/console.dir.jsonl"
 status  = "verified"
 why     = "console.dir(value, options): util.inspect(value, { customInspect: false, ...options }) on stdout; depth (null: no limit), breakLength, compact, maxArrayLength and maxStringLength are followed, colors and showHidden are refused"
+
+[[meaning]]
+id      = "global.escape.value"
+js      = "escape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_escape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.escape.value.jsonl"
+status  = "verified"
+why     = "escape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
+
+[[meaning]]
+id      = "global.unescape.value"
+js      = "unescape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_unescape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.value.jsonl"
+status  = "verified"
+why     = "unescape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
