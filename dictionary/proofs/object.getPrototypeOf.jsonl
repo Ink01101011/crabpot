@@ -9,5 +9,5 @@
 {"id": "plain-object", "args": [{"a": 1}]}
 {"id": "null", "args": [null], "note": "TypeError"}
 {"id": "array-global", "program": "result = Object.getPrototypeOf([]) === Array.prototype;", "expect": "refused", "note": "Array.prototype is refused at compile time"}
-{"id": "null-proto", "program": "result = Object.getPrototypeOf(Object.create(null));", "expect": "refused", "note": "Object.create is refused at compile time"}
+{"id": "null-proto", "program": "result = Object.getPrototypeOf(Object.create(null));", "note": "Object.create(null) has no prototype (J105-RF2 row 4)"}
 {"id": "class-instance", "program": "class K { x = 1; } result = Object.getPrototypeOf(new K()) === K.prototype;", "expect": "refused", "note": "a class declared inside a case is refused at compile time"}
