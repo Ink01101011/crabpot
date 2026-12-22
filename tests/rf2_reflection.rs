@@ -71,6 +71,52 @@ node! {
     s16_weakmap_ctor_entries;
     /// Row 5: a WeakMap memo keyed by class instances.
     s17b_weakmap_memo;
+    /// Row 6 (7.1): the get trap, its receiver and a string key.
+    s20_proxy_get;
+    /// Row 6: the set trap; a falsish answer is V8's TypeError in strict code.
+    s21_proxy_set;
+    /// Row 6: the has trap and its non-configurable invariant.
+    s22_proxy_has;
+    /// Row 6: the deleteProperty trap; a falsish answer throws.
+    s23_proxy_delete;
+    /// Row 6: ownKeys, filtered by [[GetOwnProperty]] for `Object.keys`; its invariants.
+    s24_proxy_ownkeys;
+    /// Row 6: getOwnPropertyDescriptor and `Object.hasOwn`.
+    s25_proxy_gopd;
+    /// Row 6: defineProperty, reached by `p.y = 2` through OrdinarySet too.
+    s26_proxy_define;
+    /// Row 6: getPrototypeOf and its non-extensible invariant.
+    s27_proxy_getprototypeof;
+    /// Row 6: apply, `typeof` 'function', `Reflect.apply`.
+    s28_proxy_apply;
+    /// Row 6: construct through `Reflect.construct` (`new p` of a local is J105-PM1's).
+    s29b_proxy_reflect_construct;
+    /// Row 6: `Proxy.revocable`; after `revoke()` every operation but `typeof` throws.
+    s30_proxy_revocable;
+    /// Row 6 (o59): the get invariants, V8's texts.
+    s31_proxy_invariant_get;
+    /// Row 6: a non-object target or handler, a trap that is no function.
+    s32b_proxy_new_errors;
+    /// Row 6: a trap-less proxy forwards everything (for-in, spread, JSON, `in`).
+    s33_proxy_forward;
+    /// Row 6 (o58): the trap order of `JSON.stringify`.
+    s34_proxy_json_order;
+    /// Row 6: a proxy of an array: IsArray, the tag, JSON.
+    s35_proxy_array;
+    /// Row 6 (o61): zod's transparent proxy: `Reflect.set` with the proxy as receiver.
+    s36b_proxy_transparent;
+    /// Row 6: every Reflect method on a proxy.
+    s37_proxy_reflect;
+    /// Row 6: a target's getter sees the proxy as `this`.
+    s38b_proxy_receiver;
+    /// Row 6: a symbol key reaches the trap as a symbol.
+    s39_proxy_symbol_key;
+    /// Row 6: nested proxies, a proxy as a weak key, spread, entries, String.
+    s39b_proxy_nested_and_more;
+    /// Row 6: the remaining invariant texts.
+    s39c_proxy_invariants;
+    /// Row 6: the texts of a revoked proxy.
+    s39d_proxy_revoked;
 }
 
 /// Row 5 (7.3): a key Python can weakly reference (a `_JsObj`, a function) leaves the WeakMap when

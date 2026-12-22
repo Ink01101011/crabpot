@@ -15063,6 +15063,21 @@ impl<'s> Lowerer<'s> {
                 });
             }
         }
+        // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
+        if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
+            if c.arguments.len() > 2 {
+                return self.refuse(c.span, "argument count for Proxy.revocable");
+            }
+            if let Some(target) = c.arguments.first().and_then(|a| a.as_expression()) {
+                let recv = self.reflect_recv(target);
+                self.note_site(recv, c.span);
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
+        }
         // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
         if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
             if c.arguments.len() != 1 {
@@ -15354,6 +15369,19 @@ impl<'s> Lowerer<'s> {
                     )
                 }
                 "RegExp" => return self.dynamic_regex(n),
+                // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
+                // allocation site is a reflective receiver (rule P): a trap-less proxy forwards
+                // descriptors and integrity levels to it.
+                "Proxy" => {
+                    if n.arguments.len() > 2 {
+                        return self.refuse(n.span, "argument count for new Proxy");
+                    }
+                    if let Some(target) = n.arguments.first().and_then(|a| a.as_expression()) {
+                        let recv = self.reflect_recv(target);
+                        self.note_site(recv, n.span);
+                    }
+                    Some("_js_px_new".to_string())
+                }
                 // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed. J105-RF2 (object
                 // model 7.3): built from an iterable too, and `WeakRef`.
                 "WeakMap" | "WeakSet" | "WeakRef" => {

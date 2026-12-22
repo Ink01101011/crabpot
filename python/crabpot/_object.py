@@ -39,6 +39,7 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_tuple,
     _js_call_loose,
+    _js_call_this,
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
@@ -71,6 +72,7 @@ from .runtime import (  # noqa: F401
     _JsMap,
     _JsNullProto,
     _JsObj,
+    _JsProxyBase,
     _JsRegExp,
     _JsSet,
     _JsSymbol,
@@ -258,10 +260,9 @@ def _js_ob_rule_r():
 
 
 def _js_ob_call(fn, this, args):
-    """Call an accessor (or a Reflect.apply target) with `this` = `this`. No compiled function of
-    the subset reads `this` but a class method, which is never a property value, so the call
-    passes the arguments alone (J105-FM3's `_js_this` keyword joins here when it lands)."""
-    return fn(*args)
+    """Call an accessor (or a Reflect.apply target) with `this` = `this` (J105-RF2: through
+    J105-FM3's `_js_call_this`, so a getter reading `this` sees the receiver, a proxy too)."""
+    return _js_call_this(fn, this, args)
 
 
 def _js_ob_text(value):
@@ -378,6 +379,9 @@ def _js_ob_own(obj, key):
         if key == "lastIndex":
             return _JsObProp(False, obj.last_index, None, None, True, False, False)
         return None
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[GetOwnProperty]].
+        return obj._px_own(key)
     raise TypeError(f"crabpot: the own properties of {_js_ob_kind(obj)} are outside the subset")
 
 
@@ -411,6 +415,12 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
         return keys
     if isinstance(obj, dict):
         return _js_own_keys(obj) if strings else []
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[OwnPropertyKeys]], filtered as asked.
+        keys = [k for k in obj._px_own_keys() if (type(k) is str and strings) or (type(k) is _JsSymbol and symbols)]
+        if enumerable_only:
+            keys = [k for k in keys if (prop := obj._px_own(k)) is not None and prop.enumerable]
+        return keys
     if isinstance(obj, _JS_OBJECT_CLASS) and obj._js_side is not None:
         side = obj._js_side
         props = side.props
@@ -553,6 +563,8 @@ def _js_ob_get(obj, key, receiver):
     symbol key) with a getter run as `receiver`'s: own, then `Object.prototype` (no symbol there)."""
     if type(key) is not _JsSymbol and type(key) is not str:
         key = _js_str(key)
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_get(key, receiver)
     kind = type(obj)
     if kind is _JsObj or isinstance(obj, _JS_OBJECT_CLASS):
         side = obj._js_side
@@ -739,6 +751,10 @@ def _js_ob_delete(obj, key):
         raise TypeError("crabpot: delete on a class instance is outside the subset")
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
+    if isinstance(obj, _JsProxyBase):
+        if obj._px_delete(key):
+            return True
+        raise _JsTypeError(f"'deleteProperty' on proxy: trap returned falsish for property '{_js_ob_key_text(key)}'")
     raise TypeError("crabpot: delete on anything but a plain object is outside the subset")
 
 
@@ -911,8 +927,15 @@ def _js_ob_plain(prop):
 def _js_ob_define(obj, key, desc, throw):
     """[[DefineOwnProperty]](obj, key, desc): True when done; on a refusal a TypeError when `throw`
     (Object.defineProperty), else False (Reflect.defineProperty). Every receiver kind of 2.3-2.5
-    and 3.7; any other stops loudly."""
+    and 3.7 (J105-RF2: and a proxy, whose invariant TypeErrors throw either way); any other stops
+    loudly."""
     kind = type(obj)
+    if isinstance(obj, _JsProxyBase):
+        if obj._px_define(key, desc):
+            return True
+        if throw:
+            raise _JsTypeError(f"'defineProperty' on proxy: trap returned falsish for property '{_js_ob_key_text(key)}'")
+        return False
     try:
         if kind is _JsObj:
             side = obj._js_side
@@ -1205,6 +1228,14 @@ def _js_ob_prevent_extensions(obj=_JS_UNDEFINED, throw=True):
         if throw:
             return obj
         raise _JsTypeError("Reflect.preventExtensions called on non-object")
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[PreventExtensions]].
+        done = obj._px_prevent()
+        if not throw:
+            return done
+        if not done:
+            raise _JsTypeError("'preventExtensions' on proxy: trap returned falsish")
+        return obj
     if type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS):
         _js_ob_side(obj).extensible = False
         return obj if throw else True
@@ -1229,6 +1260,8 @@ def _js_ob_is_extensible(obj=_JS_UNDEFINED):
         return not (_JS_FROZEN and id(obj) in _JS_FROZEN)
     if isinstance(obj, (_JsMap, _JsSet, _JsRegExp)):
         return True
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_is_extensible()
     raise TypeError(f"crabpot: Object.isExtensible of {_js_ob_kind(obj)} is outside the subset")
 
 
@@ -1422,6 +1455,8 @@ def _js_ob_reflect_own_keys(obj=_JS_UNDEFINED):
 def _js_ob_reflect_get(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, receiver=_JS_UNDEFINED):
     _js_ob_needs_object("get", obj)
     key = _js_ob_key(key)
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_get(key, obj if receiver is _JS_UNDEFINED else receiver)
     if receiver is _JS_UNDEFINED or receiver is obj:
         return _js_ob_get(obj, key, obj) if type(key) is _JsSymbol else _js_get(obj, key)
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
@@ -1434,10 +1469,15 @@ def _js_ob_reflect_get(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, receiver=_JS_UNDEFI
 
 def _js_ob_reflect_set(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, value=_JS_UNDEFINED, receiver=_JS_UNDEFINED):
     """`Reflect.set`: `false` where a strict assignment throws for a read-only or getter-only
-    property or a non-extensible object; a receiver other than the target is outside the subset
-    (it writes the receiver, J105-RF2's proxy case)."""
+    property or a non-extensible object. J105-RF2: a proxy's [[Set]]; a proxy receiver is written
+    through its own traps (OrdinarySet, o61); any other receiver than the target is outside the
+    subset."""
     _js_ob_needs_object("set", obj)
     key = _js_ob_key(key)
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_set(key, value, obj if receiver is _JS_UNDEFINED else receiver)
+    if isinstance(receiver, _JsProxyBase):
+        return receiver._px_ordinary_set(obj, key, value, receiver)
     if receiver is not _JS_UNDEFINED and receiver is not obj:
         raise TypeError("crabpot: Reflect.set with a receiver other than the target is outside the subset")
     prop = _js_ob_own(obj, key)
@@ -1464,6 +1504,8 @@ def _js_ob_reflect_define_property(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, desc=_J
 
 def _js_ob_reflect_delete_property(obj=_JS_UNDEFINED, key=_JS_UNDEFINED):
     _js_ob_needs_object("deleteProperty", obj)
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_delete(_js_ob_key(key))
     try:
         return _js_ob_delete(obj, _js_ob_key(key))
     except _JsTypeError:
@@ -1522,6 +1564,8 @@ def _js_ob_to_length(value):
 
 def _js_ob_reflect_apply(fn=_JS_UNDEFINED, this=_JS_UNDEFINED, args=_JS_UNDEFINED):
     """`Reflect.apply(fn, this, args)`."""
+    if isinstance(fn, _JsProxyBase) and callable(fn):
+        return fn._px_call(this, _js_ob_array_like(args))
     if not _js_ob_callable(fn) or isinstance(fn, type):
         if isinstance(fn, type):
             raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
@@ -1542,7 +1586,9 @@ def _js_ob_a_type(value):
 
 def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, new_target=_JS_UNDEFINED):
     """`Reflect.construct(C, args)` of a compiled class (without a different `newTarget`); a
-    function constructor is J105-PM1's."""
+    function constructor is J105-PM1's. J105-RF2: a proxy's [[Construct]]."""
+    if isinstance(target, _JsProxyBase) and callable(target):
+        return target._px_construct(_js_ob_array_like(args), target if new_target is _JS_UNDEFINED else new_target)
     if isinstance(target, type) and _js_ob_issubclass(target) and (
         new_target is _JS_UNDEFINED or new_target is target
     ):

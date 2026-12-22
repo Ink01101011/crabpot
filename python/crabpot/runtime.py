@@ -366,7 +366,9 @@ def _js_number_is_integer(value):
 
 
 def _js_is_array(value):
-    """`Array.isArray`: a Python list, and only a list."""
+    """`Array.isArray`: a Python list, and only a list (J105-RF2: or a proxy of one, IsArray)."""
+    if isinstance(value, _JsProxyBase):
+        return value._px_is_array()
     return isinstance(value, list)
 
 
@@ -518,6 +520,8 @@ def _js_str(value):
         raise _JsTypeError("Cannot convert object to primitive value")
     if isinstance(value, dict):
         return _js_dict_to_string(value)
+    if isinstance(value, _JsProxyBase):
+        return _js_str(value._px_to_primitive("string"))
     if isinstance(value, _JsRegExp):
         return _js_regexp_to_string(value)
     if isinstance(value, _JsViewBase):
@@ -745,6 +749,9 @@ def _js_to_primitive(value, hint="number"):
     if kind is _JsSymbol:
         # J105-RF1: a symbol is a primitive (`_js_is_primitive` leaves it out for its other callers).
         return value
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): ToPrimitive through the proxy's [[Get]].
+        return value._px_to_primitive(hint)
     if hint == "number" and isinstance(value, _JsTimeBase):
         # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
         return value._js_time()
@@ -933,6 +940,9 @@ def _js_get(obj, key):
         if key in _JS_ARRAY_METHODS:
             raise _js_method_value(key)
         return _JS_UNDEFINED
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[Get]], its receiver the proxy.
+        return obj._px_get(key, obj)
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
     if isinstance(obj, _JsRegExp):
@@ -1129,6 +1139,11 @@ def _js_put(obj, key, value):
         # `_binary` value is refused by the value itself.
         obj._js_write(key, value)
         return
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[Set]]; a falsish answer throws in strict code.
+        if not obj._px_set(key, value, obj):
+            raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_proxy_key_text(key)}'")
+        return
     if type(key) is _JsSymbol or (
         type(obj) is not dict
         and (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS))
@@ -1248,6 +1263,13 @@ def _js_delete(obj, key):
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
         # J105-RF1: a side record's [[Delete]] (a non-configurable property throws).
         return _js_ob_delete(obj, key)
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[Delete]]; a falsish answer throws in strict code.
+        if not obj._px_delete(key):
+            raise _JsTypeError(
+                f"'deleteProperty' on proxy: trap returned falsish for property '{_js_proxy_key_text(key)}'"
+            )
+        return True
     if isinstance(obj, dict):
         if type(key) is _JsSymbol:
             return True
@@ -1587,12 +1609,25 @@ class _JsSet:
 _JS_BOUND_METHOD: _Final = _js_types.MethodType
 
 
+class _JsProxyBase:
+    """J105-RF2 (object model 7.1): the base of `_proxy`'s Proxy objects. The core's helpers test it
+    on their slow branches only and call the proxy's own internal methods (`_px_get`, `_px_set`,
+    `_px_has`, `_px_delete`, `_px_own`, `_px_own_keys`, `_px_define`, `_px_proto`, ...)."""
+
+    __slots__ = ("__weakref__",)
+
+
+def _js_proxy_key_text(key):
+    """A key as V8 names it in a proxy's TypeError."""
+    return _js_symbol_text(key) if type(key) is _JsSymbol else _js_str(key)
+
+
 def _js_weak_key(key):
     """ADLC B3 (#27): a value JS lets be a weak key: an object, array, Map, Set, class instance or
     function (never a primitive). A bound method is made afresh at every access in Python (JS
     answers one function), so identity could not be kept: outside the subset. J105-RF2 (object
     model 7.3, o30): a symbol that `Symbol.for` did not register is one too."""
-    if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS)):
+    if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS, _JsProxyBase)):
         return True
     if type(key) is _JsSymbol:
         return _JS_SYMBOL_REGISTRY.get(key.description) is not key
@@ -2448,6 +2483,10 @@ def _js_json(value):
         return "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1, o58): `toJSON` read first, then an array's length and
+        # elements or an object's enumerable own keys and values, each through the proxy.
+        return value._px_json()
     if (type(value) is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS):
         # J105-RF1 (object model 3.3, o18, o75): the own enumerable string keys, each read with
         # [[Get]] (a getter runs); symbol keys are skipped. A class instance answers the same way.
@@ -4402,6 +4441,12 @@ def _js_object_tag(value):
         tag = own if type(own) is str else "Object"
     elif isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
         tag = type(value).__name__[3:]
+    elif isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): IsArray / callable through the proxy, then its @@toStringTag.
+        tag = value._px_tag()
+        own = value._px_get(_JS_SYM_TO_STRING_TAG, value)
+        if type(own) is str:
+            tag = own
     elif isinstance(value, _JsBigInt):
         tag = "BigInt"
     elif type(value) is _JsSymbol:
@@ -5264,6 +5309,9 @@ def _js_get_prototype_of(value):
         return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[GetPrototypeOf]].
+        return value._px_proto()
     kind = (
         "Boolean"
         if isinstance(value, bool)
@@ -5288,6 +5336,10 @@ def _js_own_property_names(value):
         return _js_ob_keys(value)
     if isinstance(value, dict):
         return _js_own_keys(value)
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): EnumerableOwnProperties: [[OwnPropertyKeys]], then each
+        # string key's [[GetOwnProperty]] in turn.
+        return value._px_enumerable_keys()
     if isinstance(value, list):
         kind = type(value)
         if kind is list:
@@ -5409,6 +5461,9 @@ def _js_for_in_walk(value, keys):
             index = int(key)
             if index < len(value) and not (holey and _js_is_hole(value, index)):
                 yield key
+    elif isinstance(value, _JsProxyBase):
+        # J105-RF2: a proxy's keys, as [[OwnPropertyKeys]] and [[GetOwnProperty]] gave them.
+        yield from keys
     else:
         own = value.__dict__
         side = value._js_side if isinstance(value, _JS_OBJECT_CLASS) else None
@@ -5428,6 +5483,9 @@ def _js_object_entries(value):
         # `_js_get` would answer the same value), in `_js_own_keys`' order.
         keys = _js_own_keys(value)
         return list(_js_b_map(list, _js_b_zip(keys, _js_b_map(value.__getitem__, keys), strict=False)))
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): each key's [[GetOwnProperty]] and [[Get]] in turn.
+        return [[key, item] for key, item in value._px_enumerable_entries() if type(key) is str]
     return [[key, _js_get(value, key)] for key in _js_own_property_names(value)]
 
 
@@ -5438,6 +5496,8 @@ def _js_object_values(value):
     if type(value) is dict and set(_js_b_map(type, value)) <= _JS_STR_ONLY and not any(_js_b_map(str.isdigit, value)):
         # J90-P: no key is an array index, so the dict's own order is `Object.keys`' order.
         return list(value.values())
+    if isinstance(value, _JsProxyBase):
+        return [item for key, item in value._px_enumerable_entries() if type(key) is str]
     return [_js_get(value, key) for key in _js_own_property_names(value)]
 
 
@@ -5773,6 +5833,9 @@ def _js_object_has_own(obj, key):
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
         # J105-RF1: an own property of a side record (non-enumerable and symbol keys too).
         return _js_ob_has_own(obj, key if type(key) is _JsSymbol else _js_ob_key(key))
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): HasOwnProperty is the proxy's [[GetOwnProperty]].
+        return obj._px_own(key) is not None
     if type(key) is _JsSymbol:
         # J105-RF1: no other value of the subset has an own symbol-keyed property.
         return False
@@ -5840,6 +5903,12 @@ def _js_spread(value):
         if any(type(key) is _JsSymbol for key, _ in pairs):
             raise _js_ob_rule_r()
         return dict(pairs)
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1): CopyDataProperties, each enumerable own key read in turn.
+        pairs = value._px_enumerable_entries()
+        if any(type(key) is _JsSymbol for key, _ in pairs):
+            raise _js_ob_rule_r()
+        return dict(pairs)
     return {key: _js_get(value, key) for key in _js_own_property_names(value)}
 
 
@@ -5885,6 +5954,9 @@ def _js_in(key, obj):
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    if isinstance(obj, _JsProxyBase):
+        # J105-RF2 (object model 7.1): a proxy's [[HasProperty]].
+        return obj._px_has(key)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES
@@ -5970,6 +6042,8 @@ def _js_get_symbol(obj, key):
         raise _JsTypeError(
             f"Cannot read properties of {_js_str(obj)} (reading '{_js_symbol_text(key)}')"
         )
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_get(key, obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)
@@ -10149,6 +10223,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toLocale",
     ),
     "_object": ("_js_ob_", "_JsOb", "_JS_OB_"),
+    "_proxy": ("_js_px_", "_JsPx", "_JS_PX_"),
 }
 _JS_LOADED: dict = {}
 
@@ -10194,3 +10269,4 @@ if _JS_TYPE_CHECKING:
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
     from ._object import *  # noqa: F403
+    from ._proxy import *  # noqa: F403

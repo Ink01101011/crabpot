@@ -1,0 +1,1 @@
+TypeError: Cannot create proxy with a non-object as target or handler|TypeError: Cannot create proxy with a non-object as target or handler|TypeError: Cannot create proxy with a non-object as target or handler|TypeError: Cannot create proxy with a non-object as target or handler|TypeError: '1' returned for property 'get' of object '#<Object>' is not a function

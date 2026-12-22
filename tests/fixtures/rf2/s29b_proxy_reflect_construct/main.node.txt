@@ -1,0 +1,1 @@
+{"made":5}|7|TypeError: 'construct' on proxy: trap returned non-object ('1')|function

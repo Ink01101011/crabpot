@@ -1828,6 +1828,20 @@ Where an earlier table above says "refused" for a form listed here, this section
   collection timing, which no answer of the subset can observe (no size, no iteration). Refused: a second constructor argument (`argument count for new
   WeakMap`), `instanceof WeakMap` / `WeakSet` / `WeakRef` (until the globals are values: FM4), `console.log` of one, `FinalizationRegistry`. Run-time refusals:
   iteration, `clear`, other members.
+- **`new Proxy(target, handler)` and `Proxy.revocable` (J105-RF2, docs/compiler/object-model.md 7.1; `rf2_reflection`).** Every trap
+  (`get`, `set`, `has`, `deleteProperty`, `ownKeys`, `getOwnPropertyDescriptor`, `defineProperty`, `getPrototypeOf`,
+  `isExtensible`, `preventExtensions`, `apply`, `construct`) runs where JS runs it, in ECMA-262 10.5's order, with its
+  invariants checked against the target in V8's words; a handler without the trap forwards to the target. A proxy is read and
+  written by every helper (`in`, `delete`, `Object.keys` / `entries` / `values`, for-in, spread, JSON with `toJSON`, `String`,
+  `Object.prototype.toString`, `Array.isArray`, `Reflect.*`, `Object.getOwnPropertyDescriptor` / `defineProperty` /
+  `hasOwn` / `getPrototypeOf` / `isExtensible` / `preventExtensions`), `typeof` is `function` for a callable target, a proxy is
+  a weak key, and `Reflect.set(t, k, v, proxy)` writes through the proxy's own traps (zod's transparent proxy). `revoke()` makes
+  every later operation but `typeof` V8's `Cannot perform '<op>' on a proxy that has been revoked`. The target's allocation
+  site is a reflective receiver (rule P). Refused: a third constructor argument (`argument count for new Proxy`); `Proxy` read
+  as a value (`typeof Proxy`, `Proxy(...)` without `new`: `global Proxy`, FM4's value rows); `new p(...)` of a local holding a
+  proxy (`new p`, J105-PM1's `new` of a value; `Reflect.construct(p, args)` runs the trap). Known limit: a proxy of an array
+  answers `isinstance(p, list)` (the emitted `Array.isArray`) through `__class__`, so a list method the runtime calls on it
+  directly (`push`) stops loudly, and an index read also reads `length` first.
 - **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
   zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
   `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an
