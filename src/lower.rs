@@ -935,6 +935,10 @@ pub struct ModuleCtx {
     pub esm: crate::esm::Desugar,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
+    /// J105-SY1 (row 5): the generator methods (`*m() {}`) of any class in any compiled module,
+    /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
+    /// an array spread), whatever its receiver.
+    pub generator_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -1061,6 +1065,8 @@ struct ClassCtx {
     /// J105-CM1 (row 3): members of `bag` that are also methods of the class: an own value,
     /// once assigned, shadows the method (`_js_object_get`, `_js_call_value`).
     shadow: HashSet<String>,
+    /// J105-SY2: the class's code assigns `this.constructor` (its read is then no class).
+    constructor_assigned: bool,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -1423,6 +1429,29 @@ pub struct Lowerer<'s> {
     imported_methods: HashSet<String>,
     /// J89-4a: the generator functions this module declares or imports, by source name.
     generator_fns: HashSet<String>,
+    /// J105-SY1 (row 1): the names only an erased (`declare` or type-only) namespace binds.
+    ambient: HashSet<String>,
+    /// J105-SY1 (row 2): lowering a class's static field initializer or static block: the
+    /// class's Python name (`this`) and its static fields.
+    static_this: Option<(String, BTreeSet<String>)>,
+    /// J105-SYX (m2): there, the base class's Python name when it is a class this module knows
+    /// (`super.x` reads it as `C.x` would).
+    static_super: Option<String>,
+    /// J105-SY2: lowering an instance member (constructor, field, method, accessor) of a derived
+    /// class: its Python name, which `super.x` starts its lookup after (`super(C, self)`).
+    instance_super: Option<String>,
+    /// J105-SY2: lowering a static method of a derived class: its Python name and its base's
+    /// (`super.m(...)` there is `super(C, C).m(...)`, the class as `this`).
+    static_method_super: Option<(String, String)>,
+    /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
+    static_lines: Vec<String>,
+    /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
+    class_statics: HashMap<String, BTreeSet<String>>,
+    /// J105-SYX (B4): each class's static METHODS, its bases' included: `C.m` read as a value is
+    /// refused at compile time, as a method is.
+    class_static_methods: HashMap<String, BTreeSet<String>>,
+    /// J105-SY1 (rows 3-4): the private names of each class being lowered, innermost last.
+    privates: Vec<HashMap<String, Private>>,
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
@@ -2046,6 +2075,15 @@ impl<'s> Lowerer<'s> {
             try_depth: 0,
             imported_methods: HashSet::new(),
             generator_fns: HashSet::new(),
+            ambient: HashSet::new(),
+            static_this: None,
+            static_super: None,
+            instance_super: None,
+            static_method_super: None,
+            static_lines: Vec::new(),
+            class_statics: HashMap::new(),
+            class_static_methods: HashMap::new(),
+            privates: Vec::new(),
             generator_call_ok: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
@@ -3658,6 +3696,13 @@ impl<'s> Lowerer<'s> {
             {
                 self.implemented.insert(id.name.to_string());
             }
+            // J105-SY1 (row 1): the names an erased namespace binds, known before any body that
+            // reads one is lowered.
+            if let Some(Declaration::TSNamespaceDeclaration(n)) = decl
+                && (n.declare || type_only_namespace(n))
+            {
+                self.ambient.insert(n.id.name.to_string());
+            }
         }
         let mut listed: HashSet<String> = HashSet::new();
         for stmt in &program.body {
@@ -4787,6 +4832,12 @@ impl<'s> Lowerer<'s> {
             }
             Declaration::TSEnumDeclaration(e) => {
                 self.refuse(e.span, "enum");
+            }
+            // J105-SY1 (row 1): a `declare namespace` is ambient (TypeScript emits nothing for
+            // it), as is a namespace every member of which is a type: erased. A name that only
+            // an ambient namespace binds reads as Node's ReferenceError (`ambient`).
+            Declaration::TSNamespaceDeclaration(n) if n.declare || type_only_namespace(n) => {
+                self.ambient.insert(n.id.name.to_string());
             }
             other => {
                 self.refuse(other.span(), "declaration");
@@ -6101,6 +6152,11 @@ impl<'s> Lowerer<'s> {
                     "_JS_INFINITY"
                 })
             };
+        }
+        // J105-SY1 (row 1): a name only an ambient (`declare`) namespace binds: nothing exists at
+        // run time, so the read is Node's ReferenceError.
+        if self.ambient.contains(name) && !self.classes.contains_key(name) {
+            return Py::atom(format!("_js_not_defined({})", py_str(name)));
         }
         // J105-MO1 (C01): `module`, `exports` or `require` read in an ES module, which has none:
         // Node's ReferenceError, thrown where the read stands.
@@ -7450,6 +7506,11 @@ impl<'s> Lowerer<'s> {
     /// `_js_inc(x)` / `_js_dec(x)` (ToNumeric, then plus or minus one: a string `"1"` becomes 2,
     /// where `x += 1` would concatenate), or `_js_num(x + 1)` when `x` is proven a number.
     fn update_stmt(&mut self, u: &UpdateExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        // J105-SY1 (row 3): `this.#n++;`.
+        if let Some(code) = self.private_update(u, true) {
+            out.push(format!("{}{}", pad(indent), code.code));
+            return;
+        }
         if let Some(code) = self.update_element(u) {
             out.push(format!("{}{code}", pad(indent)));
             return;
@@ -7569,6 +7630,10 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        // J105-SY1 (row 3): an assignment to a private member, used as a value.
+        if let AssignmentTarget::PrivateFieldExpression(m) = &a.left {
+            return self.private_assign_value(a, m);
+        }
         // J105-EX1: a destructuring pattern used as a value: the right side's value.
         if a.operator == AssignmentOperator::Assign
             && matches!(
@@ -7675,6 +7740,10 @@ impl<'s> Lowerer<'s> {
     /// twice.
     fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
+        // J105-SY1 (row 3): `this.#n++` used as a value.
+        if let Some(value) = self.private_update(u, false) {
+            return value;
+        }
         // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the update.
         // J105-OP2: any receiver and key, each evaluated once by the call (`!` erased), wherever
         // the call stands: Python evaluates it where JS evaluates the update.
@@ -9434,6 +9503,31 @@ impl<'s> Lowerer<'s> {
     }
 
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        // J105-SY1 (row 3): a write to a private member.
+        if let AssignmentTarget::PrivateFieldExpression(m) = &a.left {
+            self.private_assign_stmt(a, m, indent, out);
+            return;
+        }
+        // J105-SY1 (row 2): `C.x = v` / `C.x += v` as a statement, `C` a class of this module
+        // and `x` one of its static fields: the class attribute, as `static_member` reads it.
+        if let AssignmentTarget::StaticMemberExpression(m) = &a.left
+            && !is_logical(a.operator)
+            && let Some((class, known)) = self.static_receiver(&m.object)
+            && known.contains(m.property.name.as_str())
+            && !matches!(m.property.name.as_str(), "name" | "length")
+        {
+            let key = m.property.name.as_str();
+            let value = match compound_op(a.operator) {
+                None => self.expr(&a.right),
+                op => self.assigned_value(op, Py::atom(static_slot_read(&class, key)), &a.right),
+            };
+            out.push(format!(
+                "{}{}",
+                pad(indent),
+                static_slot_write(&class, key, &value.code)
+            ));
+            return;
+        }
         let p = pad(indent);
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
@@ -9519,7 +9613,10 @@ impl<'s> Lowerer<'s> {
                 };
                 out.push(format!("{p}{} = {code}", target.code));
             }
-            Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
+            Place::Static(m)
+                if matches!(strip(&m.object), Expression::ThisExpression(_))
+                    && self.static_this.is_none() =>
+            {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 // J105-FX4: a field a Python caller reads as it stands.
                 let value = self.put_value(op, target.clone(), &a.right);
@@ -9685,6 +9782,7 @@ impl<'s> Lowerer<'s> {
             Place::Other => match &a.left {
                 // J105-EX1: names and holes keep `array_assignment`'s one unpacking; any other
                 // pattern (defaults, members, nesting) and every object pattern step by step.
+                // J105-SY2 (merge of EX): so do `this.#a` targets (SYX m3's temporaries there).
                 AssignmentTarget::ArrayAssignmentTarget(t)
                     if op.is_none()
                         && t.rest.is_none()
@@ -9693,6 +9791,7 @@ impl<'s> Lowerer<'s> {
                                 e,
                                 None | Some(
                                     AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_)
+                                        | AssignmentTargetMaybeDefault::PrivateFieldExpression(_)
                                 )
                             )
                         }) =>
@@ -10532,6 +10631,50 @@ impl<'s> Lowerer<'s> {
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
+        // J105-SYX (m2): `super.x` in a static initializer: the base class's `x`, through
+        // `_js_get` (a static getter runs with no `this`, as static code has none in the subset).
+        if let Expression::Super(_) = &m.object
+            && let Some(base) = self.static_super.clone()
+        {
+            return Py::atom(format!(
+                "_js_get({base}, {})",
+                py_str(m.property.name.as_str())
+            ));
+        }
+        // J105-SY2: `super.x` in an instance member of a derived class: `x` looked up from the
+        // base's prototype on, read with `this` as the receiver (a getter runs on it).
+        if let Expression::Super(_) = &m.object
+            && let Some(class) = self.instance_super.clone()
+        {
+            let key = m.property.name.as_str();
+            // The nearest class of the base chain that has `key` has it as a getter or a method:
+            // Python's `super()` finds the same member and runs the getter on `self`.
+            if self.base_member_is_getter_or_method(key) {
+                return Py::atom(format!("super({class}, self).{key}"));
+            }
+            return Py::atom(format!("_js_cls_super_get({class}, self, {})", py_str(key)));
+        }
+        // J105-SY1 (row 2): `C.x` of a static field of a class this module declares (or `this.x`
+        // in its static initializers): the class attribute, `undefined` before its initializer
+        // runs. Any other key of a class reads through `_js_get`.
+        if !m.optional
+            && let Some((class, known)) = self.static_receiver(&m.object)
+        {
+            let key = m.property.name.as_str();
+            if known.contains(key) && !matches!(key, "name" | "length") {
+                return Py::atom(static_slot_read(&class, key));
+            }
+            let static_method = match strip(&m.object) {
+                Expression::Identifier(id) => self
+                    .class_static_methods
+                    .get(id.name.as_str())
+                    .is_some_and(|names| names.contains(key)),
+                _ => false,
+            };
+            if !static_method {
+                return Py::atom(format!("_js_get({class}, {})", py_str(key)));
+            }
+        }
         // J103-UM4: a held field is read only in its class's kept methods.
         if let Some(refused) = self.held_read(m) {
             return refused;
@@ -11142,6 +11285,12 @@ impl<'s> Lowerer<'s> {
             Expression::ThisExpression(t) => {
                 if self.before_super {
                     self.refuse(t.span, "this before super(...)")
+                } else if let Some((class, _)) = &self.static_this {
+                    // J105-SY1 (row 2): in a static initializer or block, `this` is the class.
+                    Py {
+                        pure: true,
+                        ..Py::atom(class.clone())
+                    }
                 } else if self.class_ctx.is_some() {
                     Py {
                         pure: true,
@@ -11247,6 +11396,9 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
+            // J105-SY1 (rows 3-4): `o.#x` and `#x in o`.
+            Expression::PrivateFieldExpression(p) => self.private_read(p),
+            Expression::PrivateInExpression(p) => self.private_in(p),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
             Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
             Expression::AssignmentExpression(a) => self.assign_expr(a),
@@ -11673,10 +11825,6 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                     if p.computed {
-                        if p.method {
-                            self.refuse(p.span, "computed property key");
-                            continue;
-                        }
                         // ADLC B3 (#27), R2.8: `[expr]: value`. A Python dict display evaluates
                         // each key then its value, in source order; a later duplicate keeps the
                         // first position, as in JS. An integer-like key reads back in index order
@@ -11696,7 +11844,12 @@ impl<'s> Lowerer<'s> {
                             },
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
-                        let value = self.exit_expr(&p.value);
+                        // J105-SY2 (PM2 q07): `[k]() {...}`, a plain method (it names no `this`,
+                        // checked above) under a computed key, as a named one is.
+                        let value = match &p.value {
+                            Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
+                            other => self.exit_expr(other),
+                        };
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -12296,11 +12449,17 @@ impl<'s> Lowerer<'s> {
                         ..Py::atom(py_str("function"))
                     };
                 }
+                // J105-SY1 (row 1): `typeof` of a name only an ambient namespace binds (an
+                // unbound name), which JS answers without reading it.
                 // J105-MO1 (C01): `typeof module` in an ES module, which has no `module`.
                 // J105-SCX (MOR f13): `typeof x` where every binding of `x` is a block's out of
                 // reach and Node has no global `x`: an unresolvable reference, `"undefined"`.
                 if let Expression::Identifier(id) = strip(&u.argument)
-                    && (self.free_cjs_global(id.name.as_str(), id.span.start)
+                    && ((self.ambient.contains(id.name.as_str())
+                        && !self.is_scoped(id.name.as_str())
+                        && !self.globals.contains_key(id.name.as_str())
+                        && !self.classes.contains_key(id.name.as_str()))
+                        || self.free_cjs_global(id.name.as_str(), id.span.start)
                         || self.undeclared_global(id.name.as_str(), id.span.start))
                 {
                     return Py {
@@ -13955,9 +14114,39 @@ impl<'s> Lowerer<'s> {
     }
 
     fn call_inner(&mut self, c: &CallExpression<'_>) -> Py {
+        // J105-SY1 (rows 3-4): `o.#m(...)` / `o.#f(...)`.
+        if let Expression::PrivateFieldExpression(p) = strip(&c.callee) {
+            return self.private_call(c, p);
+        }
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
+        // J105-SY1 (row 5): a generator method's object is iterated where it is made, as a
+        // generator function's is (a JS `break` closes it; a Python one leaves it open).
+        // J105-SYX (M3): decided by the receiver at run time, not by the name: a call of a name
+        // some class declares `*name()` for answers as it does unless the value it answers is a
+        // generator (`_js_no_generator`), so `m.entries()` of a Map stays exact. A call whose
+        // value is discarded makes nothing run, in JS as in Python.
+        if !generator_ok
+            && !as_statement
+            && let Expression::StaticMemberExpression(m) = strip(&c.callee)
+            && self
+                .ctx
+                .generator_methods
+                .contains(m.property.name.as_str())
+        {
+            let text = self.text(strip(&c.callee).span()).to_string();
+            self.generator_call_ok = true;
+            let inner = self.call_inner(c);
+            if inner.code == "None" {
+                return inner;
+            }
+            return Py::atom(format!(
+                "_js_no_generator({}, {})",
+                inner.code,
+                py_str(&text)
+            ));
+        }
         if as_statement {
             self.rows.statements.insert(c.span.start);
         }
@@ -14252,6 +14441,60 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                // J105-SY2: `super.m(...)` in an instance member of a derived class: a method of
+                // the base chain, called on `this` (Python's `super(C, self)` walks the same MRO
+                // JS walks from the base's prototype); any other member is read, then called.
+                if let Expression::Super(_) = &m.object
+                    && let Some(class) = self.instance_super.clone()
+                {
+                    let known = self.class_ctx.as_ref().is_some_and(|ctx| {
+                        ctx.methods.contains(method) && !ctx.bag.contains(method)
+                    });
+                    let inherited = self.cur_class.as_ref().is_some_and(|key| {
+                        self.class_base_key(key)
+                            .is_some_and(|base| self.chain_has_method(&base, method))
+                    });
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    if known && inherited {
+                        return Py::atom(format!(
+                            "super({class}, self).{method}({})",
+                            args.join(", ")
+                        ));
+                    }
+                    let mut all = vec![
+                        format!("_js_cls_super_get({class}, self, {})", py_str(method)),
+                        py_str(&format!("(intermediate value).{method}")),
+                    ];
+                    all.extend(args);
+                    return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                }
+                // J105-SY2: `super.m(...)` in a static method of a derived class: a static method
+                // of the base chain, called with the class as `this`; any other member is read
+                // from the base, then called.
+                if let Expression::Super(_) = &m.object
+                    && let Some((class, _)) = self.static_method_super.clone()
+                {
+                    let known = self.base_static_method(method);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    if known {
+                        return Py::atom(format!(
+                            "super({class}, {class}).{method}({})",
+                            args.join(", ")
+                        ));
+                    }
+                    let mut all = vec![
+                        format!("_js_cls_super_static({class}, {})", py_str(method)),
+                        py_str(&format!("(intermediate value).{method}")),
+                    ];
+                    all.extend(args);
+                    return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                }
                 // J86: `this.m(...)` calls a method the class declares, directly.
                 if let Expression::ThisExpression(_) = strip(&m.object) {
                     let declared = self
@@ -17063,6 +17306,7 @@ impl<'s> Lowerer<'s> {
         self.class_decl_body(c, out);
         let lines = out.split_off(start);
         out.extend(hoist_closure_methods(lines));
+        let statics = std::mem::take(&mut self.static_lines);
         // J103-U4: a `[[python_args]]` row's docstring, set once the class exists: mypyc gives
         // every non-native class a filler `__doc__` after its body runs, so a docstring in the
         // body would hold only when interpreted.
@@ -17074,6 +17318,8 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push(format!("_js_class_doc({py}, {})", py_str(doc)));
         }
+        // J105-SY1 (row 2): the static fields and blocks, after the class exists.
+        out.extend(statics);
     }
 
     /// ADLC B3 (#27), X6: every decorator of a class, in any position (the class, a method, a
@@ -17126,6 +17372,11 @@ impl<'s> Lowerer<'s> {
         // forbids `new` of it); its abstract members are type-only and emit nothing.
         // J87-3: `extends` an Error class visible here (an adapter `ErrorClass` such as a host's
         // `AppError`, or one declared above) as well as `Error` itself.
+        let mut compiled_base: Option<String> = None;
+        // J105-SY2: a heritage the compiler does not know as a class (a call, a member, a local
+        // holding a class): its Python, checked when the class statement runs.
+        let mut dynamic_base: Option<String> = None;
+        let mut null_base = false;
         let error_base: Option<String> = match &c.heritage {
             None => None,
             Some(h) => match strip(&h.expression) {
@@ -17144,7 +17395,88 @@ impl<'s> Lowerer<'s> {
                 {
                     Some(self.classes[base.name.as_str()].clone())
                 }
+                // J105-SY2: a class compiled from this program (declared above, or imported
+                // outside a cycle), not an Error class: a Python subclass of it. Not one whose
+                // chain has an async method (a kept method's dispatch is decided per class).
+                Expression::Identifier(base)
+                    if !self.is_scoped(base.name.as_str())
+                        && self.class_key(base.name.as_str()).is_some_and(|k| {
+                            let chain = self.class_chain(&k);
+                            self.ctx.class_infos.contains_key(&k)
+                                && chain.iter().all(|c| {
+                                    self.ctx
+                                        .class_infos
+                                        .get(c)
+                                        .is_some_and(|i| i.async_methods.is_empty())
+                                })
+                                // The chain ends at a class with no heritage of a name the
+                                // program does not compile (`extends Array`, which is refused).
+                                && chain.last().and_then(|c| self.ctx.class_infos.get(c)).is_some_and(
+                                    |i| i.base.as_deref().is_none_or(|b| b.is_empty()),
+                                )
+                        })
+                        && !self
+                            .classes
+                            .get(base.name.as_str())
+                            .is_some_and(|py| self.cyclic_py.contains(py)) =>
+                {
+                    compiled_base = Some(self.classes[base.name.as_str()].clone());
+                    None
+                }
+                // J105-SY2: `extends null`: a class whose instances cannot be built (its implicit
+                // constructor's `super()` is Node's TypeError); its statics work.
+                Expression::NullLiteral(_)
+                    if c.body.body.iter().all(|e| {
+                        !matches!(e, ClassElement::MethodDefinition(m)
+                        if m.kind == MethodDefinitionKind::Constructor)
+                    }) =>
+                {
+                    null_base = true;
+                    compiled_base = Some(format!("{name}.__mro__[1]"));
+                    None
+                }
+                // J105-SY2: any other heritage that is not a global name: evaluated once, as the
+                // class statement runs, and checked to be a compiled class (V8's TypeError for a
+                // value that is no constructor).
+                other
+                    if !matches!(other, Expression::NullLiteral(_))
+                        && !matches!(other, Expression::Identifier(id)
+                            if !self.is_scoped(id.name.as_str())
+                                && !self.globals.contains_key(id.name.as_str()))
+                        && !matches!(other, Expression::Identifier(id)
+                            if !self.is_scoped(id.name.as_str())
+                                && self.classes.contains_key(id.name.as_str())) =>
+                {
+                    let saved_pre = std::mem::take(&mut self.pre);
+                    let value = self.expr(other);
+                    let pre = std::mem::replace(&mut self.pre, saved_pre);
+                    if !pre.is_empty() {
+                        self.refuse(other.span(), "extends anything but an Error class");
+                        return;
+                    }
+                    let text = self.text(other.span()).to_string();
+                    dynamic_base = Some(format!(
+                        "_js_cls_heritage({}, {})",
+                        value.code,
+                        py_str(&text)
+                    ));
+                    compiled_base = Some(format!("{name}.__mro__[1]"));
+                    None
+                }
                 other => {
+                    // J105-SY2: a base imported in an import cycle is read when the class
+                    // statement runs: the cycle is ordered as Node evaluates it (`lib.rs` lowers
+                    // it again), where the base is read through its module object (Node's
+                    // ReferenceError while its module has not initialized it).
+                    if let Expression::Identifier(base) = other
+                        && !self.ctx.ordered_cycle
+                        && self
+                            .classes
+                            .get(base.name.as_str())
+                            .is_some_and(|py| self.cyclic_py.contains(py))
+                    {
+                        self.cycle_eval_use = true;
+                    }
                     self.refuse(other.span(), "extends anything but an Error class");
                     return;
                 }
@@ -17169,6 +17501,10 @@ impl<'s> Lowerer<'s> {
         if is_error {
             self.error_classes.insert(id.name.to_string());
         }
+        // J105-SY2: a derived class (of an Error class or of a compiled one): its constructor
+        // calls `super(...)` before it reads `this`, and one it lacks forwards its arguments.
+        let derived = is_error || compiled_base.is_some();
+        let error_base = error_base.or(compiled_base.clone());
         let base = error_base.as_deref().unwrap_or("_JsObject");
 
         let mut fields: Vec<&PropertyDefinition<'_>> = Vec::new();
@@ -17178,38 +17514,149 @@ impl<'s> Lowerer<'s> {
         let mut own: BTreeSet<String> = BTreeSet::new();
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
         let mut own_getters: BTreeSet<String> = BTreeSet::new();
+        let mut declared: BTreeSet<String> = BTreeSet::new();
+        // J105-SY1 (row 2): the static fields and blocks, in source order, and the setters.
+        let mut static_inits: Vec<StaticInit<'_, '_>> = Vec::new();
+        let mut static_fields: BTreeSet<String> = BTreeSet::new();
+        let mut setters: Vec<&MethodDefinition<'_>> = Vec::new();
+        // J105-SY1 (rows 3-4): the class's private names, visible to everything lexically inside
+        // it (a nested class too), each an attribute the compiler owns (`private_scope`).
+        let scope = self.private_scope(c, id.name.as_str(), &name, error_base.as_deref());
+        self.privates.push(scope);
+        let mut private_setters: Vec<&MethodDefinition<'_>> = Vec::new();
+        let mut iterable = false;
         for element in &c.body.body {
             match element {
+                // J105-SY1 (row 3): `#x` / `#x = v` / `static #x = v`: a slot the class's own
+                // code alone reaches (`_js_p_<hash>_x`, invisible to every reflective read).
+                ClassElement::PropertyDefinition(p)
+                    if matches!(p.key, PropertyKey::PrivateIdentifier(_)) =>
+                {
+                    let Some(attr) = self.element_key(&p.key) else {
+                        continue;
+                    };
+                    if p.declare || !p.decorators.is_empty() {
+                        self.refuse(p.span, "static, computed or declared class field");
+                    } else if p.r#static {
+                        static_inits.push(StaticInit::Field(p, attr));
+                    } else {
+                        fields.push(p);
+                    }
+                }
+                // J105-SY1 (row 4): `#m() {}`, `get #x()`, `set #x(v)`, `static #m() {}`: a
+                // method of the class under a name its own code alone reaches.
+                ClassElement::MethodDefinition(m)
+                    if matches!(m.key, PropertyKey::PrivateIdentifier(_))
+                        && m.value.body.is_some() =>
+                {
+                    if self.element_key(&m.key).is_none() {
+                        continue;
+                    }
+                    match (m.r#static, m.kind) {
+                        (true, MethodDefinitionKind::Method) if !m.value.generator => {
+                            statics.push(m)
+                        }
+                        (false, MethodDefinitionKind::Method | MethodDefinitionKind::Get) => {
+                            methods.push(m)
+                        }
+                        (false, MethodDefinitionKind::Set) => private_setters.push(m),
+                        _ => {
+                            self.refuse(m.span, "static or computed method");
+                        }
+                    }
+                }
                 ClassElement::PropertyDefinition(p)
                     if p.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition => {}
                 ClassElement::MethodDefinition(m)
                     if m.r#type == MethodDefinitionType::TSAbstractMethodDefinition => {}
+                // J105-SY1 (row 1): an overload signature (a method or constructor with no body)
+                // is TypeScript only: erased; the implementation signature is the function.
+                ClassElement::MethodDefinition(m)
+                    if m.value.body.is_none() && m.decorators.is_empty() => {}
+                // J105-SY1 (row 1): a `declare` field emits nothing (no own property until a
+                // write makes one), but the member is declared: a member of the attribute bag,
+                // `undefined` before its first write, `in` only after it. A static one is erased.
+                ClassElement::PropertyDefinition(p)
+                    if p.declare && !p.computed && p.decorators.is_empty() =>
+                {
+                    if p.r#static {
+                        continue;
+                    }
+                    match property_key_name(&p.key) {
+                        Some(key) if bag_name_ok(&key, is_error) => {
+                            declared.insert(key);
+                        }
+                        _ => {
+                            self.refuse(p.span, "static, computed or declared class field");
+                        }
+                    }
+                }
                 ClassElement::PropertyDefinition(p) => {
-                    if p.r#static || p.computed || p.declare || !p.decorators.is_empty() {
+                    // J105-SY1 (row 2): a computed key the compiler proves (a string literal) is
+                    // that name; a static field is a class attribute set after the class exists.
+                    let proven_key = !p.computed || matches!(p.key, PropertyKey::StringLiteral(_));
+                    if !proven_key || p.declare || !p.decorators.is_empty() {
                         self.refuse(p.span, "static, computed or declared class field");
                         continue;
                     }
                     let Some(key) = self.member_name(&p.key, p.span, is_error) else {
                         continue;
                     };
+                    if p.r#static {
+                        // J105-SYX (B4): stored under `_js_s_<name>`, apart from the instance
+                        // members (and from `mro`, which every Python class has).
+                        if !static_fields.insert(key.clone()) {
+                            self.refuse(p.span, "static, computed or declared class field");
+                            continue;
+                        }
+                        static_inits.push(StaticInit::Field(p, key));
+                        continue;
+                    }
                     own.insert(key);
                     fields.push(p);
                 }
+                ClassElement::StaticBlock(b) => static_inits.push(StaticInit::Block(b)),
+                // J105-SY1 (row 5): `*[Symbol.iterator]() { ... }`: Python's `__iter__`, a
+                // generator, so for-of, spread, `Array.from` and destructuring of an instance
+                // iterate what it yields (the class is a `_JsIterable`).
+                ClassElement::MethodDefinition(m)
+                    if m.computed
+                        && self.is_symbol_iterator_key(&m.key)
+                        && !m.r#static
+                        && m.kind == MethodDefinitionKind::Method
+                        && m.value.generator
+                        && !m.value.r#async
+                        && m.decorators.is_empty() =>
+                {
+                    if iterable {
+                        self.refuse(m.span, "duplicate class member");
+                        continue;
+                    }
+                    iterable = true;
+                    methods.push(m);
+                }
                 ClassElement::MethodDefinition(m) => {
-                    if m.computed || !m.decorators.is_empty() {
+                    let proven_key = !m.computed || matches!(m.key, PropertyKey::StringLiteral(_));
+                    if !proven_key || !m.decorators.is_empty() {
                         self.refuse(m.span, "static or computed method");
                         continue;
                     }
                     // J88-2: a static METHOD (not a getter, not a field) is a `@staticmethod`
                     // whose body has no `this`; it is not an own member of an instance.
                     // J105-CM1 (row A): a static GETTER (`static get X() { ... }`, no parameter,
-                    // not async) is `@_js_static_get`: `C.X` runs its body at each read.
+                    // not async) is a `_js_static_accessor`: `C.X` runs its body at each read.
+                    // J105-SYX (M1): a static SETTER (one parameter, not async) with it: both are
+                    // a `_js_static_accessor` stored under `_js_s_<name>`.
                     if m.r#static {
                         let getter = m.kind == MethodDefinitionKind::Get
                             && !m.value.r#async
                             && m.value.params.items.is_empty()
                             && m.value.params.rest.is_none();
-                        if !(m.kind == MethodDefinitionKind::Method || getter)
+                        let setter = m.kind == MethodDefinitionKind::Set
+                            && !m.value.r#async
+                            && m.value.params.items.len() == 1
+                            && m.value.params.rest.is_none();
+                        if !(m.kind == MethodDefinitionKind::Method || getter || setter)
                             || m.value.generator
                             || m.value.body.is_none()
                         {
@@ -17220,7 +17667,11 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                     // J103-C1: an async method is a plain method; its calls are awaited.
-                    if m.value.generator {
+                    // J105-SY1 (row 5): a generator method is a Python generator method, called
+                    // only where a generator function may be (`ctx.generator_methods`).
+                    if m.value.generator
+                        && (m.value.r#async || m.kind != MethodDefinitionKind::Method)
+                    {
                         self.refuse(m.span, "generator method");
                         continue;
                     }
@@ -17262,8 +17713,10 @@ impl<'s> Lowerer<'s> {
                             }
                             methods.push(m);
                         }
+                        // J105-SY1 (row 2): a setter, with the getter of its name (if any) one
+                        // accessor property of the class (`property(fget, fset)`).
                         MethodDefinitionKind::Set => {
-                            self.refuse(m.span, "setter");
+                            setters.push(m);
                         }
                     }
                 }
@@ -17273,6 +17726,78 @@ impl<'s> Lowerer<'s> {
             }
         }
 
+        // J105-SY1 (row 2): each setter after every getter (its `@x.setter` needs the property);
+        // a setter alone reads `undefined`, as a JS accessor without a getter does.
+        let mut setter_only: BTreeSet<String> = BTreeSet::new();
+        let mut setter_keys: BTreeSet<String> = BTreeSet::new();
+        for m in std::mem::take(&mut setters) {
+            let Some(key) = self.member_name(&m.key, m.span, is_error) else {
+                continue;
+            };
+            if !setter_keys.insert(key.clone())
+                || (own.contains(&key) && !own_getters.contains(&key))
+            {
+                self.refuse(m.span, "duplicate class member");
+                continue;
+            }
+            if !own_getters.contains(&key) {
+                setter_only.insert(key.clone());
+            }
+            own.insert(key);
+            setters.push(m);
+        }
+        let mut real_getters = own_getters.clone();
+        own_getters.extend(setter_only.iter().cloned());
+        methods.extend(setters.iter().copied());
+        // J105-SY1 (row 4): the private accessors: a getter alone writes Node's TypeError, a
+        // setter alone reads it (`'#x' was defined without a setter / getter`).
+        let mut private_getter_only: Vec<String> = Vec::new();
+        for m in methods.iter() {
+            if m.kind == MethodDefinitionKind::Get
+                && let PropertyKey::PrivateIdentifier(id) = &m.key
+            {
+                let attr = self.element_key(&m.key).unwrap_or_default();
+                real_getters.insert(attr.clone());
+                if !private_setters.iter().any(
+                    |s| matches!(&s.key, PropertyKey::PrivateIdentifier(k) if k.name == id.name),
+                ) {
+                    private_getter_only.push(id.name.to_string());
+                }
+            }
+        }
+        methods.extend(private_setters.iter().copied());
+        // J105-SYX (B4): a static field is apart from the instance members (`_js_s_<name>`); it
+        // still may not share a name with a static method or accessor of the class, nor be
+        // `toString` / `valueOf`, which `String(C)` would call.
+        for name in static_fields.iter() {
+            if statics
+                .iter()
+                .any(|m| property_key_name(&m.key).as_deref() == Some(name.as_str()))
+                || matches!(name.as_str(), "toString" | "valueOf")
+            {
+                self.refuse(c.span, "duplicate class member");
+            }
+        }
+        // Two static members of one name (a getter and a setter pair excepted).
+        let mut static_kinds: HashMap<String, Vec<MethodDefinitionKind>> = HashMap::new();
+        for m in &statics {
+            if let Some(k) = property_key_name(&m.key) {
+                static_kinds.entry(k).or_default().push(m.kind);
+            }
+        }
+        for kinds in static_kinds.values() {
+            let pair = kinds.len() == 2
+                && kinds.contains(&MethodDefinitionKind::Get)
+                && kinds.contains(&MethodDefinitionKind::Set);
+            if kinds.len() > 1 && !pair {
+                self.refuse(c.span, "duplicate class member");
+            }
+        }
+        let static_accessors: BTreeSet<String> = statics
+            .iter()
+            .filter(|m| m.kind != MethodDefinitionKind::Method)
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
@@ -17285,15 +17810,27 @@ impl<'s> Lowerer<'s> {
         }
         // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`) and those a
         // compiled base class assigns or declares, none of them typed (`ClassInfo::assigned`).
-        let (inherited, base_callables) = match (&c.heritage, &error_base) {
+        let (inherited, base_callables, base_accessors) = match (&c.heritage, &error_base) {
             (Some(h), Some(_)) => match strip(&h.expression) {
                 Expression::Identifier(b) => self.inherited_members(b.name.as_str()),
-                _ => (BTreeSet::new(), BTreeSet::new()),
+                _ => Default::default(),
             },
-            _ => (BTreeSet::new(), BTreeSet::new()),
+            _ => Default::default(),
         };
+        // J105-SYX (M4): a write to an inherited accessor goes through `_js_put` (V8's TypeError
+        // for a getter alone), as one to an own getter does.
+        ctx.getters
+            .extend(base_accessors.iter().filter(|n| !own.contains(*n)).cloned());
+        // J105-SY2: a compiled base's methods are callable as `this.m(...)` (Python's MRO finds
+        // them as JS's prototype chain does), unless an own member of that name shadows them.
+        for name in base_callables.iter().filter(|n| !own.contains(*n)) {
+            ctx.methods.insert(name.clone());
+            ctx.members.insert(name.clone());
+        }
+        // J105-SYX (B4): only a static METHOD lives under its own name on the class.
         let static_names: BTreeSet<String> = statics
             .iter()
+            .filter(|m| m.kind == MethodDefinitionKind::Method)
             .filter_map(|m| property_key_name(&m.key))
             .collect();
         let usable = |name: &String| {
@@ -17302,7 +17839,9 @@ impl<'s> Lowerer<'s> {
                 && !base_callables.contains(name)
                 && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
         };
-        let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
+        let assigned_here = types::assigned_this_members(self.text(c.span));
+        ctx.constructor_assigned = assigned_here.contains("constructor");
+        let own_bag: BTreeSet<String> = assigned_here
             .into_iter()
             .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
             .collect();
@@ -17318,12 +17857,33 @@ impl<'s> Lowerer<'s> {
             ctx.bag.insert(name.clone());
             ctx.members.insert(name.clone());
         }
+        // J105-SY1 (row 1): the `declare` fields, members of the bag as an assigned member is.
+        let mut own_bag = own_bag;
+        for name in &declared {
+            if own.contains(name) || !usable(name) {
+                self.refuse(c.span, "duplicate class member");
+                continue;
+            }
+            ctx.bag.insert(name.clone());
+            ctx.members.insert(name.clone());
+            own_bag.insert(name.clone());
+        }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         self.strict_spans.push((c.span.start, c.span.end));
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
+        // J105-SYX (B3): the names this class's fields must DEFINE (an accessor of that name
+        // somewhere in the chain of an instance of it) and its accessors an own property of
+        // that name may shadow (a field of that name in such a chain).
+        let (define_fields, shadowed_accessors) = self.chain_clashes(&class_key);
         let saved_class = self.cur_class.replace(class_key.clone());
+        // J105-SYX (m2): an enclosing class's `super` is not this class's.
+        let outer_super = self.static_super.take();
+        let outer_instance_super = self.instance_super.take();
+        if derived {
+            self.instance_super = Some(name.clone());
+        }
 
         let set = |names: &BTreeSet<String>| -> String {
             if names.is_empty() {
@@ -17343,7 +17903,18 @@ impl<'s> Lowerer<'s> {
             kind: crate::fnsrc::FnKind::Class,
             module_level: self.scopes.is_empty() && saved.is_none(),
         });
-        out.push(format!("class {name}({base}):"));
+        // J105-SY2: a heritage known only at run time is evaluated once, here; a null one is
+        // no class at all (`_JsObject` stands for it: nothing reaches it).
+        let header = if null_base {
+            "_JsObject".to_string()
+        } else {
+            dynamic_base.clone().unwrap_or_else(|| base.to_string())
+        };
+        if iterable {
+            out.push(format!("class {name}({header}, _JsIterable):"));
+        } else {
+            out.push(format!("class {name}({header}):"));
+        }
         out.push(format!(
             "    _js_name: _ClassVar[str] = {}",
             py_str(id.name.as_str())
@@ -17356,6 +17927,54 @@ impl<'s> Lowerer<'s> {
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",
             set(&own_methods)
         ));
+        // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class;
+        // known from here on, so the class's own methods read and write them directly.
+        // J105-SYX (m1): `C.length` is the constructor's parameters before a default or a rest;
+        // the runtime reads it off the lowered `__init__`, where a TS-optional `x?` has a default
+        // too: `_js_length` says it only when the two differ.
+        if let Some(k) = constructor {
+            let items = &k.value.params.items;
+            let js = items.iter().take_while(|p| p.initializer.is_none()).count();
+            let py = items
+                .iter()
+                .take_while(|p| p.initializer.is_none() && !p.optional)
+                .count();
+            if js != py {
+                out.push(format!("    _js_length: _ClassVar[int] = {js}"));
+            }
+        }
+        // J105-SYX (B4): with the data static fields a same-module base declares (or inherits),
+        // less those the class makes an accessor or a method.
+        let mut known_statics = static_fields.clone();
+        if let Some(h) = &c.heritage
+            && let Expression::Identifier(b) = strip(&h.expression)
+            && !self.is_scoped(b.name.as_str())
+            && let Some(base_known) = self.class_statics.get(b.name.as_str())
+        {
+            for k in base_known {
+                if !static_accessors.contains(k) && !static_names.contains(k) {
+                    known_statics.insert(k.clone());
+                }
+            }
+        }
+        if !known_statics.is_empty() {
+            self.class_statics
+                .insert(id.name.to_string(), known_statics.clone());
+        }
+        let mut static_methods = static_names.clone();
+        if let Some(h) = &c.heritage
+            && let Expression::Identifier(b) = strip(&h.expression)
+            && !self.is_scoped(b.name.as_str())
+            && let Some(base_methods) = self.class_static_methods.get(b.name.as_str())
+        {
+            for k in base_methods {
+                if !static_accessors.contains(k) && !static_fields.contains(k) {
+                    static_methods.insert(k.clone());
+                }
+            }
+        }
+        self.class_static_methods
+            .insert(id.name.to_string(), static_methods);
         // J103-UX (F1): the held fields, so a read the compiler cannot see (a computed key, a
         // helper's `o[key]`, `Object.values` over the instance) is refused at run time.
         let held: BTreeSet<String> = self
@@ -17373,7 +17992,11 @@ impl<'s> Lowerer<'s> {
         }
 
         // __init__: base, then fields, then the constructor body.
-        if !fields.is_empty() || constructor.is_some() || !is_error {
+        let brand = self
+            .privates
+            .last()
+            .and_then(|scope| scope.values().find_map(|p| p.brand.clone()));
+        if !fields.is_empty() || constructor.is_some() || !is_error || brand.is_some() {
             out.push(String::new());
             let (params, locals, body): (Vec<(String, String)>, HashSet<String>, &[Statement<'_>]) =
                 match constructor {
@@ -17399,7 +18022,7 @@ impl<'s> Lowerer<'s> {
             // `super`, `new.target` or `return`s is refused, as is a second or nested `super`.
             let (prologue, opening, body): (&[Statement<'_>], &[Statement<'_>], &[Statement<'_>]) =
                 match constructor {
-                    Some(ctor) if is_error => {
+                    Some(ctor) if derived => {
                         if let Some(at) = body.iter().position(opens_with_super) {
                             let before = &body[..at];
                             let bad = before.iter().any(|st| {
@@ -17453,7 +18076,16 @@ impl<'s> Lowerer<'s> {
             } else {
                 signature.push("*_".to_string());
             }
-            if is_error && constructor.is_none() {
+            if null_base {
+                out.push("    def __init__(self, *args):".to_string());
+                out.push(format!(
+                    "        raise _JsTypeError({})",
+                    py_str(&format!(
+                        "Super constructor null of {} is not a constructor",
+                        id.name
+                    ))
+                ));
+            } else if derived && constructor.is_none() {
                 out.push("    def __init__(self, *args):".to_string());
                 out.push(format!("        {base}.__init__(self, *args)"));
             } else if forwards {
@@ -17506,7 +18138,7 @@ impl<'s> Lowerer<'s> {
             let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
             self.rets.push(None);
-            let saved_ctor = self.ctor.replace((self.rets.len(), is_error));
+            let saved_ctor = self.ctor.replace((self.rets.len(), derived));
             let saved_python_args_ctor =
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
@@ -17523,8 +18155,14 @@ impl<'s> Lowerer<'s> {
                     self.super_base = None;
                 }
             }
+            // J105-SY1 (row 4): the private methods' brand, before the fields, as JS adds it.
+            if let Some(brand) = &brand {
+                out.push(format!("        self.__dict__[{}] = True", py_str(brand)));
+            }
             for field in &fields {
-                let key = property_key_name(&field.key).expect("checked by member_name");
+                let key = self
+                    .element_key(&field.key)
+                    .expect("checked by member_name");
                 // ADLC B3 (#27): an arrow (or object method) a field initializer holds is a nested
                 // `def` written inside `__init__`, just before the field's assignment: each
                 // instance gets its own function, which closes over `self` as a constructor-body
@@ -17555,7 +18193,18 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 out.extend(pre);
-                out.push(format!("        self.{key} = {value}"));
+                // J105-SYX (B3): a field is [[DefineOwnProperty]]: where some class has an
+                // accessor of its name, the own dict, so no setter of the chain runs.
+                if !matches!(field.key, PropertyKey::PrivateIdentifier(_))
+                    && define_fields.contains(&key)
+                {
+                    out.push(format!(
+                        "        _js_define_field(self, {}, {value})",
+                        py_str(&key)
+                    ));
+                } else {
+                    out.push(format!("        self.{key} = {value}"));
+                }
             }
             self.block(body, 2, out);
             if forwards {
@@ -17576,7 +18225,7 @@ impl<'s> Lowerer<'s> {
                 && body.is_empty()
                 && opening.is_empty()
                 && !forwards
-                && !(is_error && constructor.is_none())
+                && !(derived && constructor.is_none())
             {
                 out.push("        pass".to_string());
             }
@@ -17586,8 +18235,19 @@ impl<'s> Lowerer<'s> {
             self.pop_scope();
         }
 
+        let shadowable: BTreeSet<String> = methods
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m.kind,
+                    MethodDefinitionKind::Get | MethodDefinitionKind::Set
+                ) && !matches!(m.key, PropertyKey::PrivateIdentifier(_))
+            })
+            .filter_map(|m| property_key_name(&m.key))
+            .filter(|k| shadowed_accessors.contains(k))
+            .collect();
         for m in methods {
-            let key = property_key_name(&m.key).expect("checked by member_name");
+            let key = self.element_key(&m.key).expect("checked by member_name");
             let f = &m.value;
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
@@ -17632,6 +18292,21 @@ impl<'s> Lowerer<'s> {
                 }
                 out.push("    @property".to_string());
             }
+            if m.kind == MethodDefinitionKind::Set {
+                if !real_getters.contains(&key) {
+                    out.push("    @property".to_string());
+                    out.push(format!("    def {key}(self) -> object:"));
+                    match &m.key {
+                        PropertyKey::PrivateIdentifier(id) => out.push(format!(
+                            "        raise _JsTypeError({})",
+                            py_str(&format!("'#{}' was defined without a getter", id.name))
+                        )),
+                        _ => out.push("        return _JS_UNDEFINED".to_string()),
+                    }
+                    out.push(String::new());
+                }
+                out.push(format!("    @{key}.setter"));
+            }
             let mut signature = vec!["self".to_string()];
             signature.extend(names.iter().map(|(_, py)| py.clone()));
             // J90-P7: mypyc compiles a property only with a return annotation.
@@ -17650,13 +18325,27 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
+            // J105-SY1 (row 5): a generator method's body, as a module `function*`'s.
+            let saved_generator = std::mem::replace(&mut self.in_generator, f.generator);
+            let saved_yields = std::mem::replace(&mut self.yields, 0);
+            let saved_try = std::mem::replace(&mut self.try_depth, 0);
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
-            if !ends_in_exit(statements) {
+            if f.generator {
+                if self.yields == 0 {
+                    if !ends_in_exit(statements) {
+                        out.push("        return".to_string());
+                    }
+                    out.push("        yield  # a generator method is a generator".to_string());
+                }
+            } else if !ends_in_exit(statements) {
                 out.push("        return _JS_UNDEFINED".to_string());
             }
+            self.in_generator = saved_generator;
+            self.yields = saved_yields;
+            self.try_depth = saved_try;
             // J103-UM4: a row is held to what the body does, as a function's is.
             if let Some((_, _, _, 0)) = self.async_fn
                 && mode != AsyncMode::Erased
@@ -17682,12 +18371,47 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        for id in private_getter_only {
+            let attr = self.private(&id).map(|p| p.attr).unwrap_or_default();
+            out.push(String::new());
+            out.push(format!("    @{attr}.setter"));
+            out.push(format!("    def {attr}(self, _js_value):"));
+            out.push(format!(
+                "        raise _JsTypeError({})",
+                py_str(&format!("'#{id}' was defined without a setter"))
+            ));
+        }
+        // J105-SYX (B3): an accessor some class's field may shadow with an own property defers
+        // to that own property (`_js_shadowable`), as JS's lookup finds it first.
+        for key in &shadowable {
+            out.push(String::new());
+            out.push(format!(
+                "    {key} = _js_shadowable({key}, {})",
+                py_str(key)
+            ));
+        }
         // J88-2: static methods, lowered with no class context (so `this` is refused).
         let instance_ctx = self.class_ctx.take();
+        self.instance_super = None;
+        // J105-SY2: `super.x` in a static method of a derived class: the base class's `x`.
+        let saved_static_super = std::mem::replace(
+            &mut self.static_super,
+            error_base.clone().filter(|_| derived),
+        );
+        let saved_method_super = std::mem::replace(
+            &mut self.static_method_super,
+            error_base
+                .clone()
+                .filter(|_| derived)
+                .map(|b| (name.clone(), b)),
+        );
         for m in statics {
-            let key = match self.member_name(&m.key, m.span, is_error) {
-                Some(key) => key,
-                None => continue,
+            let key = match &m.key {
+                PropertyKey::PrivateIdentifier(_) => self.element_key(&m.key),
+                _ => self.member_name(&m.key, m.span, is_error),
+            };
+            let Some(key) = key else {
+                continue;
             };
             let f = &m.value;
             let statements: &[Statement<'_>] =
@@ -17700,12 +18424,15 @@ impl<'s> Lowerer<'s> {
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             out.push(String::new());
-            if m.kind == MethodDefinitionKind::Get {
-                out.push("    @_js_static_get".to_string());
-            } else {
-                out.push("    @staticmethod".to_string());
-            }
-            out.push(format!("    def {key}({}):", join_params(&names)));
+            out.push("    @staticmethod".to_string());
+            // J105-SYX (M1): a static getter / setter is `_js_sg_<name>` / `_js_ss_<name>`, the
+            // two halves of the `_js_static_accessor` set after the class (`static_lines`).
+            let def = match m.kind {
+                MethodDefinitionKind::Get => format!("_js_sg_{key}"),
+                MethodDefinitionKind::Set => format!("_js_ss_{key}"),
+                _ => key.clone(),
+            };
+            out.push(format!("    def {def}({}):", join_params(&names)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
@@ -17716,9 +18443,99 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        self.static_super = saved_static_super;
+        self.static_method_super = saved_method_super;
+        // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
+        // (after its body, as JS runs them): `this` is the class. Written after the class
+        // statement (`class_decl`).
+        let saved_static = self
+            .static_this
+            .replace((name.clone(), known_statics.clone()));
+        let base_py = match &c.heritage {
+            Some(h) => match strip(&h.expression) {
+                Expression::Identifier(b) if !self.is_scoped(b.name.as_str()) => {
+                    self.classes.get(b.name.as_str()).cloned()
+                }
+                _ => None,
+            },
+            None => None,
+        };
+        self.static_super = base_py;
+        let mut lines = Vec::new();
+        for key in &static_accessors {
+            let half = |kind: MethodDefinitionKind, prefix: &str| {
+                if static_kinds.get(key).is_some_and(|k| k.contains(&kind)) {
+                    format!("{name}.{prefix}{key}")
+                } else {
+                    "None".to_string()
+                }
+            };
+            let accessor = format!(
+                "_js_static_accessor({}, {})",
+                half(MethodDefinitionKind::Get, "_js_sg_"),
+                half(MethodDefinitionKind::Set, "_js_ss_")
+            );
+            lines.push(static_slot_write(&name, key, &accessor));
+        }
+        for init in &static_inits {
+            match init {
+                StaticInit::Field(p, key) => {
+                    let saved_pre = std::mem::take(&mut self.pre);
+                    let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+                    let value = match &p.value {
+                        Some(init) => self.expr(init).code,
+                        None => "_JS_UNDEFINED".to_string(),
+                    };
+                    self.cur_indent = saved_indent;
+                    let pre = std::mem::replace(&mut self.pre, saved_pre);
+                    lines.extend(pre);
+                    if matches!(p.key, PropertyKey::PrivateIdentifier(_)) {
+                        lines.push(format!("{name}.{key} = {value}"));
+                    } else {
+                        lines.push(static_slot_write(&name, key, &value));
+                    }
+                }
+                StaticInit::Block(b) => self.static_block(b, &mut lines),
+            }
+        }
+        self.static_this = saved_static;
+        self.static_lines = lines;
+        self.static_super = outer_super;
+        self.instance_super = outer_instance_super;
+        self.privates.pop();
         drop(instance_ctx);
         self.class_ctx = saved;
         self.cur_class = saved_class;
+    }
+
+    /// J105-SY1 (row 2): `static { ... }`: the body of a `def _js_static<n>():` called at once,
+    /// as a module-level statement is (`module_statement`): its declarations are that function's
+    /// locals, and a module `let` it assigns is declared `global` there.
+    fn static_block(&mut self, b: &StaticBlock<'_>, out: &mut Vec<String>) {
+        let name = format!("_js_static{}", self.top_statements);
+        self.top_statements += 1;
+        let stmts = b.body.as_slice();
+        let mut locals = HashSet::new();
+        let mut stack = vec![locals.clone()];
+        self.collect_block(stmts, &mut stack, &mut locals);
+        self.push_scope(locals, b.span.start);
+        self.rets.push(None);
+        self.global_writes.push(BTreeSet::new());
+        out.push(format!("def {name}():"));
+        let def_at = out.len();
+        self.block(stmts, 1, out);
+        if out.len() == def_at {
+            out.push("    pass".to_string());
+        }
+        let writes = self.global_writes.pop().unwrap_or_default();
+        self.let_writes.extend(writes.iter().cloned());
+        if !writes.is_empty() {
+            let names: Vec<String> = writes.iter().map(|n| self.globals[n].clone()).collect();
+            out.insert(def_at, format!("    global {}", names.join(", ")));
+        }
+        self.rets.pop();
+        self.pop_scope();
+        out.push(format!("{name}()"));
     }
 
     /// A class member's name, which is also its Python attribute: a plain identifier that is not a
@@ -17757,9 +18574,13 @@ impl<'s> Lowerer<'s> {
     /// J105-CM1 (C05): what the compiled base class `name` (and its compiled bases) give a
     /// subclass: the members they assign or declare as data, and the names they answer from the
     /// class (methods, getters), which a subclass's assigned member may not shadow.
-    fn inherited_members(&self, name: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    fn inherited_members(
+        &self,
+        name: &str,
+    ) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
         let mut members = BTreeSet::new();
         let mut callables = BTreeSet::new();
+        let mut accessors = BTreeSet::new();
         let mut key = self.class_key(name);
         let mut depth = 0;
         while let Some(k) = key.take()
@@ -17771,7 +18592,16 @@ impl<'s> Lowerer<'s> {
             };
             members.extend(info.assigned.iter().cloned());
             members.extend(info.fields.iter().cloned());
-            callables.extend(info.declared.difference(&info.fields).cloned());
+            // J105-SYX (M4): a base's getter / setter is a declared member (`this.v = x` runs
+            // its setter); only its methods are callables.
+            for name in info.declared.difference(&info.fields) {
+                if info.sync_methods.contains(name) || info.async_methods.contains(name) {
+                    callables.insert(name.clone());
+                } else {
+                    members.insert(name.clone());
+                    accessors.insert(name.clone());
+                }
+            }
             if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
                 && let Some((module, _)) = k.rsplit_once('#')
             {
@@ -17779,7 +18609,114 @@ impl<'s> Lowerer<'s> {
             }
         }
         let members = members.difference(&callables).cloned().collect();
-        (members, callables)
+        (members, callables, accessors)
+    }
+
+    /// J105-SYX (B3): the base of compiled class `key`, resolved in its module.
+    fn class_base_key(&self, key: &str) -> Option<String> {
+        let info = self.ctx.class_infos.get(key)?;
+        let base = info.base.as_deref().filter(|b| !b.is_empty())?;
+        let (module, _) = key.rsplit_once('#')?;
+        self.ctx
+            .modules
+            .get(module)
+            .and_then(|m| m.class_keys.get(base).cloned())
+            .or_else(|| {
+                let local = format!("{module}#{base}");
+                self.ctx.class_infos.contains_key(&local).then_some(local)
+            })
+    }
+
+    /// J105-SY2: a static method `name` some class on the chain above the class being lowered
+    /// declares (a compiled class of this module, as `class_static_methods` lists them).
+    fn base_static_method(&self, name: &str) -> bool {
+        let Some(key) = self.cur_class.as_ref() else {
+            return false;
+        };
+        let chain = self.class_chain(key);
+        chain.iter().skip(1).any(|k| {
+            k.rsplit_once('#').is_some_and(|(module, class)| {
+                module == self.ctx.path
+                    && self
+                        .class_static_methods
+                        .get(class)
+                        .is_some_and(|names| names.contains(name))
+            })
+        })
+    }
+
+    /// J105-SY2: the nearest class above the class being lowered (a compiled one) that names
+    /// `key` declares it as a getter or a method (not a field, not a setter alone); a name Python
+    /// would spell otherwise (a keyword, `_js` / `__` prefixed) is never one.
+    fn base_member_is_getter_or_method(&self, key: &str) -> bool {
+        let Some(cur) = self.cur_class.as_ref() else {
+            return false;
+        };
+        for k in self.class_chain(cur).iter().skip(1) {
+            let Some(info) = self.ctx.class_infos.get(k) else {
+                return false;
+            };
+            if info.getter_names.contains(key) || info.sync_methods.contains(key) {
+                return !info.fields.contains(key) && !info.field_names.contains(key);
+            }
+            if info.declared.contains(key) || info.field_names.contains(key) {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// J105-SY2: some class on the chain from compiled class `key` up declares `method` as a
+    /// method (not a getter, a setter or a field).
+    fn chain_has_method(&self, key: &str, method: &str) -> bool {
+        self.class_chain(key).iter().any(|k| {
+            self.ctx.class_infos.get(k).is_some_and(|info| {
+                info.sync_methods.contains(method) && !info.fields.contains(method)
+            })
+        })
+    }
+
+    /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.
+    fn class_chain(&self, key: &str) -> Vec<String> {
+        let mut chain = vec![key.to_string()];
+        while chain.len() < 64
+            && let Some(base) = self.class_base_key(chain.last().unwrap())
+        {
+            if chain.contains(&base) {
+                break;
+            }
+            chain.push(base);
+        }
+        chain
+    }
+
+    /// J105-SYX (B3): over every chain an instance of class `key` may have (its own and its
+    /// subclasses'), the names of `key`'s fields some class there has an accessor for, and the
+    /// names of `key`'s accessors some class there has a field for.
+    fn chain_clashes(&self, key: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+        let Some(own) = self.ctx.class_infos.get(key) else {
+            return Default::default();
+        };
+        let mut fields = BTreeSet::new();
+        let mut accessors = BTreeSet::new();
+        for other in self.ctx.class_infos.keys() {
+            let chain = self.class_chain(other);
+            if !chain.iter().any(|k| k == key) {
+                continue;
+            }
+            for k in &chain {
+                if k == key {
+                    continue;
+                }
+                if let Some(info) = self.ctx.class_infos.get(k) {
+                    fields.extend(info.field_names.iter().cloned());
+                    accessors.extend(info.accessor_names.iter().cloned());
+                }
+            }
+        }
+        let define = own.field_names.intersection(&accessors).cloned().collect();
+        let shadowed = own.accessor_names.intersection(&fields).cloned().collect();
+        (define, shadowed)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
@@ -17811,6 +18748,503 @@ impl<'s> Lowerer<'s> {
             }
     }
 
+    /// J105-SY1 (rows 3-4): the private names class `c` declares, each with its attribute. A
+    /// name outside the ASCII identifiers a member may have, or declared twice (a getter and a
+    /// setter pair excepted), is refused.
+    fn private_scope(
+        &mut self,
+        c: &Class<'_>,
+        name: &str,
+        class_py: &str,
+        base: Option<&str>,
+    ) -> HashMap<String, Private> {
+        let derived = base.is_some_and(|b| b != "_JsError" && b != "_JsPyArgsError");
+        let no_builtins = Builtins {
+            number: false,
+            math: false,
+        };
+        let checked = derived
+            || c.body.body.iter().any(|element| {
+                matches!(element, ClassElement::PropertyDefinition(p)
+                    if !p.r#static && p.value.as_ref().is_some_and(|e| !pure_value(e, no_builtins)))
+            });
+        // FNV-1a over the class's module, name and position: stable from run to run.
+        let mut hash: u32 = 0x811c_9dc5;
+        for byte in format!("{}#{name}@{}", self.ctx.path, c.span.start).bytes() {
+            hash ^= u32::from(byte);
+            hash = hash.wrapping_mul(0x0100_0193);
+        }
+        let mut out: HashMap<String, Private> = HashMap::new();
+        for element in &c.body.body {
+            let (key, span, kind) = match element {
+                ClassElement::PropertyDefinition(p) => {
+                    let kind = if p.r#static {
+                        PrivateKind::StaticField
+                    } else {
+                        PrivateKind::Field
+                    };
+                    (&p.key, p.span, kind)
+                }
+                ClassElement::MethodDefinition(m) if m.value.body.is_some() => {
+                    let kind = match (m.r#static, m.kind) {
+                        (true, _) => PrivateKind::StaticMethod,
+                        (false, MethodDefinitionKind::Method) => PrivateKind::Method,
+                        _ => PrivateKind::Accessor,
+                    };
+                    (&m.key, m.span, kind)
+                }
+                _ => continue,
+            };
+            let generator =
+                matches!(element, ClassElement::MethodDefinition(m) if m.value.generator);
+            let PropertyKey::PrivateIdentifier(id) = key else {
+                continue;
+            };
+            let ok = {
+                let mut chars = id.name.chars();
+                chars
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            };
+            if !ok {
+                self.refuse(span, "class member key");
+                continue;
+            }
+            if let Some(seen) = out.get(id.name.as_str()) {
+                if !(seen.kind == PrivateKind::Accessor && kind == PrivateKind::Accessor) {
+                    self.refuse(span, "duplicate class member");
+                }
+                continue;
+            }
+            out.insert(
+                id.name.to_string(),
+                Private {
+                    attr: format!("_js_p_{hash:08x}_{}", id.name),
+                    kind,
+                    class_py: class_py.to_string(),
+                    derived,
+                    checked,
+                    generator,
+                    brand: None,
+                },
+            );
+        }
+        let methods = out
+            .values()
+            .any(|p| matches!(p.kind, PrivateKind::Method | PrivateKind::Accessor));
+        if derived && methods {
+            for private in out.values_mut() {
+                private.brand = Some(format!("_js_p_{hash:08x}_"));
+            }
+        }
+        out
+    }
+
+    /// The private name `name` as the code at hand sees it (the innermost class declaring it).
+    fn private(&self, name: &str) -> Option<Private> {
+        self.privates
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
+            .cloned()
+    }
+
+    /// A class element's Python name: its attribute for a private name, else its own name.
+    fn element_key(&self, key: &PropertyKey<'_>) -> Option<String> {
+        match key {
+            PropertyKey::PrivateIdentifier(id) => self.private(id.name.as_str()).map(|p| p.attr),
+            _ if self.is_symbol_iterator_key(key) => Some("__iter__".to_string()),
+            _ => property_key_name(key),
+        }
+    }
+
+    /// J105-SY1 (row 5): `[Symbol.iterator]`, the builtin `Symbol` (not a local of that name).
+    fn is_symbol_iterator_key(&self, key: &PropertyKey<'_>) -> bool {
+        matches!(key, PropertyKey::StaticMemberExpression(m)
+            if m.property.name == "iterator"
+                && matches!(&m.object, Expression::Identifier(s) if s.name == "Symbol")
+                && !self.is_local("Symbol"))
+    }
+
+    /// Whether `object` is `this` in an instance method, constructor or field initializer.
+    fn instance_this(&self, object: &Expression<'_>) -> bool {
+        matches!(strip(object), Expression::ThisExpression(_))
+            && self.static_this.is_none()
+            && self.class_ctx.is_some()
+            && !self.before_super
+    }
+
+    /// J105-SY1 (row 3): `o.#x` read as a value. A field of `this` is the attribute itself (a
+    /// missing one is `_JsObject.__getattr__`'s brand TypeError); any other receiver is checked
+    /// (`_js_private_get`: Node's TypeError for an object whose class did not declare `#x`). A
+    /// private method read as a value is refused, as a method read as a value is.
+    fn private_read(&mut self, p: &PrivateFieldExpression<'_>) -> Py {
+        if p.optional {
+            return self.refuse(p.span, "optional chaining");
+        }
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(p.span, "expression");
+        };
+        let this = self.instance_this(&p.object);
+        let attr = &private.attr;
+        match private.kind {
+            PrivateKind::Method | PrivateKind::StaticMethod => {
+                let construct = method_as_value(&format!("#{name}"));
+                self.refuse(p.span, construct)
+            }
+            PrivateKind::Field if this => Py::atom(format!("self.{attr}")),
+            PrivateKind::Accessor if this && private.brand.is_none() => {
+                Py::atom(format!("self.{attr}"))
+            }
+            PrivateKind::Accessor => {
+                let object = if this {
+                    "self".to_string()
+                } else {
+                    self.expr(&p.object).code
+                };
+                Py::atom(format!(
+                    "_js_private_accessor(getattr, {object}, {}, {}, {})",
+                    private.class_py,
+                    py_str(attr),
+                    private.brand_arg()
+                ))
+            }
+            PrivateKind::Field | PrivateKind::StaticField => {
+                let object = self.expr(&p.object);
+                Py::atom(format!(
+                    "_js_private_get({}, {})",
+                    object.code,
+                    py_str(attr)
+                ))
+            }
+        }
+    }
+
+    /// J105-SY1 (row 3): the write of `value` to `o.#x` (`object` is `o` lowered, `None` for an
+    /// instance's `this`). A statement form when `stmt`; else a value (the value written).
+    fn private_write(
+        &self,
+        private: &Private,
+        object: Option<&str>,
+        value: &str,
+        stmt: bool,
+    ) -> String {
+        let attr = &private.attr;
+        match (private.kind, object) {
+            (PrivateKind::Field, None) if stmt && !private.checked => {
+                format!("self.{attr} = {value}")
+            }
+            (PrivateKind::Accessor, None) if stmt && private.brand.is_none() => {
+                format!("self.{attr} = {value}")
+            }
+            (PrivateKind::Accessor, o) => format!(
+                "_js_private_accessor(setattr, {}, {}, {}, {}, {value})",
+                o.unwrap_or("self"),
+                private.class_py,
+                py_str(attr),
+                private.brand_arg()
+            ),
+            (_, o) => format!(
+                "_js_private_set({}, {}, {value})",
+                o.unwrap_or("self"),
+                py_str(attr)
+            ),
+        }
+    }
+
+    /// J105-SY1 (row 3): `o.#x = v`, `o.#x op= v`, `o.#x ??= v` (and `||=`, `&&=`) as a
+    /// statement. The receiver is evaluated once (held in a temporary unless it is `this` or a
+    /// name).
+    fn private_assign_stmt(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        p: &PrivateFieldExpression<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let pd = pad(indent);
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            self.refuse(p.span, "assignment target");
+            return;
+        };
+        if p.optional
+            || matches!(
+                private.kind,
+                PrivateKind::Method | PrivateKind::StaticMethod
+            )
+        {
+            self.refuse(p.span, "assignment target");
+            return;
+        }
+        let object = if self.instance_this(&p.object) {
+            None
+        } else {
+            let o = self.expr(&p.object);
+            if a.operator == AssignmentOperator::Assign || is_name(&o.code) {
+                Some(o.code)
+            } else {
+                self.tmp += 1;
+                let t = format!("_js_t{}", self.tmp);
+                out.push(format!("{pd}{t} = {}", o.code));
+                Some(t)
+            }
+        };
+        let read = match (&object, private.kind) {
+            (None, PrivateKind::Accessor) if private.brand.is_some() => format!(
+                "_js_private_accessor(getattr, self, {}, {}, {})",
+                private.class_py,
+                py_str(&private.attr),
+                private.brand_arg()
+            ),
+            (None, _) => format!("self.{}", private.attr),
+            (Some(o), PrivateKind::Accessor) => format!(
+                "_js_private_accessor(getattr, {o}, {}, {}, {})",
+                private.class_py,
+                py_str(&private.attr),
+                private.brand_arg()
+            ),
+            (Some(o), _) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
+        };
+        if is_logical(a.operator) {
+            let test = match a.operator {
+                AssignmentOperator::LogicalNullish => format!("_js_is_nullish({read})"),
+                AssignmentOperator::LogicalOr => format!("not _js_truthy({read})"),
+                _ => format!("_js_truthy({read})"),
+            };
+            let right = self.expr(&a.right);
+            out.push(format!("{pd}if {test}:"));
+            let write = self.private_write(&private, object.as_deref(), &right.code, true);
+            out.push(format!("{}{write}", pad(indent + 1)));
+            return;
+        }
+        let value = match compound_op(a.operator) {
+            None => self.expr(&a.right),
+            op => self.assigned_value(op, Py::atom(read), &a.right),
+        };
+        let write = self.private_write(&private, object.as_deref(), &value.code, true);
+        out.push(format!("{pd}{write}"));
+    }
+
+    /// J105-SY1 (row 3): an assignment to `o.#x` used as a value: the value written. A compound
+    /// or logical form needs a receiver read twice without effect (`this` or a name).
+    fn private_assign_value(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        p: &PrivateFieldExpression<'_>,
+    ) -> Py {
+        const REFUSAL: &str = "assignment inside an expression";
+        let Some(private) = self.private(p.field.name.as_str()) else {
+            return self.refuse(p.span, "assignment target");
+        };
+        if p.optional
+            || matches!(
+                private.kind,
+                PrivateKind::Method | PrivateKind::StaticMethod
+            )
+        {
+            return self.refuse(p.span, "assignment target");
+        }
+        let object = if self.instance_this(&p.object) {
+            None
+        } else {
+            Some(self.expr(&p.object).code)
+        };
+        if a.operator != AssignmentOperator::Assign
+            && (object.as_deref().is_some_and(|o| !is_name(o))
+                || private.kind == PrivateKind::Accessor)
+        {
+            return self.refuse(a.span, REFUSAL);
+        }
+        let read = match &object {
+            None => format!("self.{}", private.attr),
+            Some(o) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
+        };
+        let code = if is_logical(a.operator) {
+            let right = self.expr(&a.right);
+            let write = self.private_write(&private, object.as_deref(), &right.code, false);
+            match a.operator {
+                AssignmentOperator::LogicalNullish => {
+                    format!("({read} if not _js_is_nullish({read}) else {write})")
+                }
+                AssignmentOperator::LogicalOr => {
+                    format!("({read} if _js_truthy({read}) else {write})")
+                }
+                _ => format!("({write} if _js_truthy({read}) else {read})"),
+            }
+        } else {
+            let value = match compound_op(a.operator) {
+                None => self.expr(&a.right),
+                Some(op) => {
+                    let right = self.expr(&a.right);
+                    combine(op, Py::atom(read), right)
+                }
+            };
+            self.private_write(&private, object.as_deref(), &value.code, false)
+        };
+        Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            ..Py::default()
+        }
+    }
+
+    /// J105-SY1 (row 3): `o.#x++` / `--o.#x` ...: a statement (`stmt`) writes ToNumeric plus or
+    /// minus one back; a value answers the old value (postfix) or the new one (prefix), the
+    /// receiver evaluated once (`_js_private_update`).
+    fn private_update(&mut self, u: &UpdateExpression<'_>, stmt: bool) -> Option<Py> {
+        let SimpleAssignmentTarget::PrivateFieldExpression(p) = &u.argument else {
+            return None;
+        };
+        let Some(private) = self.private(p.field.name.as_str()) else {
+            return Some(self.refuse(p.span, "assignment target"));
+        };
+        if p.optional || !matches!(private.kind, PrivateKind::Field | PrivateKind::StaticField) {
+            return Some(self.refuse(p.span, "assignment target"));
+        }
+        let plus = u.operator == UpdateOperator::Increment;
+        let attr = &private.attr;
+        if stmt && self.instance_this(&p.object) && !private.derived {
+            let helper = if plus { "_js_inc" } else { "_js_dec" };
+            return Some(Py::atom(format!("self.{attr} = {helper}(self.{attr})")));
+        }
+        let object = if self.instance_this(&p.object) {
+            "self".to_string()
+        } else {
+            self.expr(&p.object).code
+        };
+        let delta = if plus { "1" } else { "-1" };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(Py {
+            code: format!(
+                "_js_private_update({object}, {}, {delta}, {prefix})",
+                py_str(attr)
+            ),
+            prec: ATOM,
+            is_num: true,
+            pure: false,
+            ..Py::default()
+        })
+    }
+
+    /// J105-SY1 (rows 3-4): `#x in o`: whether `o` carries the class's brand for `#x` (a field's
+    /// slot, an instance of the class for a method or accessor); Node's TypeError for a
+    /// primitive `o`.
+    fn private_in(&mut self, p: &PrivateInExpression<'_>) -> Py {
+        let name = p.left.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(p.span, "expression");
+        };
+        let object = self.expr(&p.right);
+        let class = match private.kind {
+            PrivateKind::Method | PrivateKind::Accessor => private.class_py.clone(),
+            _ => "None".to_string(),
+        };
+        Py {
+            is_bool: true,
+            ..Py::atom(format!(
+                "_js_private_in({}, {}, {class}, {})",
+                object.code,
+                py_str(&private.attr),
+                private.brand_arg()
+            ))
+        }
+    }
+
+    /// J105-SY1 (rows 3-4): `o.#m(...)`: a private method called directly (no dispatch: `this`'s
+    /// is the method itself; any other receiver's brand is checked); a private field or accessor
+    /// holding a function is read, then called (Node's `o[#f] is not a function` otherwise).
+    fn private_call(&mut self, c: &CallExpression<'_>, p: &PrivateFieldExpression<'_>) -> Py {
+        let generator_ok = std::mem::take(&mut self.generator_call_ok);
+        let as_statement = std::mem::take(&mut self.statement_call);
+        if c.optional || p.optional {
+            return self.refuse(c.span, "optional chaining");
+        }
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(c.span, "call of a computed callee");
+        };
+        // J105-SYX (B2): a private generator method's object, as a public one's (J89-4a).
+        if private.generator && !generator_ok && !as_statement {
+            return self.refuse(
+                c.span,
+                "generator function called anywhere but as a for-of's iterable or an array spread",
+            );
+        }
+        let attr = private.attr.clone();
+        let this = self.instance_this(&p.object);
+        let callee = match private.kind {
+            PrivateKind::Method if this && private.brand.is_none() => format!("self.{attr}"),
+            PrivateKind::Method => {
+                let object = if this {
+                    "self".to_string()
+                } else {
+                    self.expr(&p.object).code
+                };
+                format!(
+                    "_js_private_method({object}, {}, {}, {})",
+                    private.class_py,
+                    py_str(&attr),
+                    private.brand_arg()
+                )
+            }
+            PrivateKind::StaticMethod => {
+                let object = self.expr(&p.object);
+                if object.code == private.class_py {
+                    format!("{}.{attr}", private.class_py)
+                } else {
+                    format!(
+                        "_js_private_static_method({}, {}, {})",
+                        object.code,
+                        private.class_py,
+                        py_str(&attr)
+                    )
+                }
+            }
+            _ => {
+                let text = format!("{}[#{name}]", self.text(strip(&p.object).span()));
+                let value = self.private_read(p);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![value.code, py_str(&text)];
+                all.extend(args);
+                return Py::atom(format!("_js_call_value({})", all.join(", ")));
+            }
+        };
+        self.spread_call = true;
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        Py::atom(format!("{callee}({})", args.join(", ")))
+    }
+
+    /// J105-SY1 (row 2): the class (its Python name and static fields) a member read names:
+    /// `this` in a static initializer, or a class this module declares with static fields.
+    fn static_receiver(&self, object: &Expression<'_>) -> Option<(String, BTreeSet<String>)> {
+        match strip(object) {
+            Expression::ThisExpression(_) => self.static_this.clone(),
+            // J105-SYX (B4, M1): any class the module knows (its static fields known or not):
+            // what is no known static field reads through `_js_get`, which answers a static
+            // accessor, refuses a static method as a value and answers `undefined` for a name
+            // only instances have.
+            Expression::Identifier(id) if !self.is_scoped(id.name.as_str()) => {
+                let py = self.classes.get(id.name.as_str())?;
+                let known = self
+                    .class_statics
+                    .get(id.name.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                Some((py.clone(), known))
+            }
+            _ => None,
+        }
+    }
+
     fn this_member(&mut self, name: &str, span: Span) -> Py {
         let declared = self
             .class_ctx
@@ -17818,6 +19252,17 @@ impl<'s> Lowerer<'s> {
             .map(|class| class.members.contains(name));
         match declared {
             None => self.refuse(span, "this outside a class"),
+            // J105-SY2: `this.constructor` of a class instance: the class that built it (what its
+            // prototype's `constructor` answers; a class may not declare a field of that name).
+            Some(false)
+                if name == "constructor"
+                    && self
+                        .class_ctx
+                        .as_ref()
+                        .is_some_and(|class| !class.constructor_assigned) =>
+            {
+                Py::atom("type(self)")
+            }
             Some(false) => {
                 let construct = format!("this.{name} for a member the class does not declare");
                 self.refuse(span, construct)
@@ -19148,12 +20593,48 @@ impl<'s> Lowerer<'s> {
         }
         let mut names = Vec::new();
         let mut sources: Vec<Option<&str>> = Vec::new();
+        // J105-SYX (m3): `this.#a` (a private field of the class) as a target: every element is
+        // taken into a temporary, then written in order (a write that throws, the field's
+        // initializer not run yet, leaves the later targets as JS does).
+        let has_private = t.elements.iter().any(|e| {
+            matches!(
+                e,
+                Some(AssignmentTargetMaybeDefault::PrivateFieldExpression(_))
+            )
+        });
+        let mut private_writes = Vec::new();
         for element in &t.elements {
             match element {
+                Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id))
+                    if has_private =>
+                {
+                    let target = self.local_target(id.name.as_str(), id.span);
+                    self.tmp += 1;
+                    let temp = format!("_js_t{}", self.tmp);
+                    private_writes.push(format!("{} = {temp}", target.code));
+                    names.push(temp);
+                    sources.push(Some(id.name.as_str()));
+                }
                 Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) => {
                     let target = self.local_target(id.name.as_str(), id.span);
                     names.push(target.code);
                     sources.push(Some(id.name.as_str()));
+                }
+                Some(AssignmentTargetMaybeDefault::PrivateFieldExpression(p))
+                    if !p.optional && self.instance_this(&p.object) =>
+                {
+                    let Some(private) = self
+                        .private(p.field.name.as_str())
+                        .filter(|private| private.kind == PrivateKind::Field)
+                    else {
+                        self.refuse(p.span, "destructuring assignment target");
+                        return;
+                    };
+                    self.tmp += 1;
+                    let temp = format!("_js_t{}", self.tmp);
+                    private_writes.push(self.private_write(&private, None, &temp, true));
+                    names.push(temp);
+                    sources.push(None);
                 }
                 // J105-EXX (EXR B2): a hole is the reserved `_js_hole`, never Python's `_`, which
                 // is a name a source may bind (`let _ = ...`); SC's declaration and for-of
@@ -19191,6 +20672,9 @@ impl<'s> Lowerer<'s> {
             line = format!("{} = {inner}", names.join(", "));
         }
         out.push(format!("{}{line}", pad(indent)));
+        for write in private_writes {
+            out.push(format!("{}{write}", pad(indent)));
+        }
     }
 
     // ---------------------------------------------------------------- J86: switch
@@ -20938,6 +22422,136 @@ fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
         Declaration::TSNamespaceDeclaration(n) => n.declare,
         Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
         Declaration::TSImportEqualsDeclaration(_) => false,
+    }
+}
+
+/// J105-SY1 (rows 3-4): a private name of a class: the attribute that holds it and what it is.
+#[derive(Clone)]
+struct Private {
+    /// `_js_p_<hash>_<name>`: the hash (of the class's module, name and position) keeps two
+    /// classes' `#x` apart; the runtime reads the JS name back after the hash for its messages.
+    attr: String,
+    kind: PrivateKind,
+    /// The class's Python name (a method's brand check, `in`).
+    class_py: String,
+    /// The class extends a compiled class, whose constructor may run the class's code on an
+    /// instance its fields are not on yet: a write to `this.#x` checks the brand there.
+    derived: bool,
+    /// J105-SYX (B1): a plain write `this.#x = v` checks the slot exists: the class is derived,
+    /// or one of its instance field initializers runs code (a call, a `new`, a getter read) that
+    /// may write a later field before its initializer defined it (V8's TypeError).
+    checked: bool,
+    /// J105-SYX (B2): a generator method (`*#m() {}`).
+    generator: bool,
+    /// For such a class with private methods or accessors: the slot (`_js_p_<hash>_`) its
+    /// constructor writes where JS adds the methods' brand (before the fields), which a call
+    /// or an accessor checks (`None`: being an instance of the class is the brand).
+    brand: Option<String>,
+}
+
+impl Private {
+    fn brand_arg(&self) -> String {
+        self.brand.as_deref().map_or("None".to_string(), py_str)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PrivateKind {
+    Field,
+    StaticField,
+    Method,
+    StaticMethod,
+    /// `get #x()` and / or `set #x(v)`.
+    Accessor,
+}
+
+/// J105-SY1 (row 5): the names of the generator methods (`*m() {}`, not static, not private,
+/// not computed) of the classes `program` declares at its top level.
+pub fn generator_methods(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            Statement::ExportDefaultDeclaration(e) => {
+                if let ExportDefaultDeclarationKind::ClassDeclaration(c) = &e.declaration {
+                    collect_generator_methods(c, &mut out);
+                }
+                None
+            }
+            _ => stmt.as_declaration(),
+        };
+        if let Some(Declaration::ClassDeclaration(c)) = decl {
+            collect_generator_methods(c, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {
+    for element in &c.body.body {
+        // J105-SYX (B2): a string-literal computed key (`*['walk']()`) names one too.
+        if let ClassElement::MethodDefinition(m) = element
+            && m.value.generator
+            && !m.r#static
+            && (!m.computed || matches!(m.key, PropertyKey::StringLiteral(_)))
+            && let Some(name) = property_key_name(&m.key)
+        {
+            out.insert(name);
+        }
+    }
+}
+
+/// J105-SYX (B4): the class attribute a static field `key` of class `class` lives in.
+fn static_slot_read(class: &str, key: &str) -> String {
+    format!(
+        "getattr({class}, {}, _JS_UNDEFINED)",
+        py_str(&format!("_js_s_{key}"))
+    )
+}
+
+/// J105-SYX (B4): the statement writing `value` to the static field `key` of class `class`.
+fn static_slot_write(class: &str, key: &str, value: &str) -> String {
+    if is_name(key) {
+        format!("{class}._js_s_{key} = {value}")
+    } else {
+        format!(
+            "setattr({class}, {}, {value})",
+            py_str(&format!("_js_s_{key}"))
+        )
+    }
+}
+
+/// J105-SY1 (row 2): a static element run once the class exists, in source order.
+enum StaticInit<'b, 'a> {
+    /// `static x = v` (or `static x;`), with its name.
+    Field(&'b PropertyDefinition<'a>, String),
+    /// `static { ... }`.
+    Block(&'b StaticBlock<'a>),
+}
+
+/// J105-SY1 (row 1): a namespace TypeScript emits nothing for: each member a type, an
+/// interface, an ambient (`declare`) declaration or such a namespace, exported or not.
+fn type_only_namespace(n: &TSNamespaceDeclaration<'_>) -> bool {
+    fn type_only(decl: &Declaration<'_>) -> bool {
+        match decl {
+            Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_) => true,
+            Declaration::TSNamespaceDeclaration(n) => n.declare || type_only_namespace(n),
+            Declaration::VariableDeclaration(v) => v.declare,
+            Declaration::ClassDeclaration(c) => c.declare,
+            Declaration::FunctionDeclaration(f) => f.declare,
+            Declaration::TSEnumDeclaration(e) => e.declare,
+            _ => false,
+        }
+    }
+    match &n.body {
+        TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner) => {
+            inner.declare || type_only_namespace(inner)
+        }
+        TSNamespaceDeclarationBody::TSModuleBlock(block) => block.body.iter().all(|s| match s {
+            Statement::ExportDeclaration(e) => type_only(&e.declaration),
+            Statement::EmptyStatement(_) => true,
+            other => other.as_declaration().is_some_and(type_only),
+        }),
     }
 }
 

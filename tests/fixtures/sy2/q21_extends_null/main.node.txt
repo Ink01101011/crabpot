@@ -1,0 +1,1 @@
+function|true|TypeError: Super constructor null of N is not a constructor

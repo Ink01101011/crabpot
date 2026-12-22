@@ -32,8 +32,13 @@ fn keys_evaluate_in_source_order_and_stringify_as_node() {
     );
 }
 
+/// J105-SY2 (PM2 q07): a plain method under a computed key compiles (`tests/sy2_heritage.rs`,
+/// `q07_computed_method_key`); one that names `this` stays refused, as a named one does.
 #[test]
-fn a_computed_method_key_is_still_refused() {
-    let source = "export const o = { ['m'](): number { return 1; } };\n";
-    b3_support::refused(&[("src/t08m.ts", source)], "computed property key");
+fn a_computed_method_key_that_uses_this_is_still_refused() {
+    let source = "export const o = { n: 1, ['m'](): number { return this.n; } };\n";
+    b3_support::refused(
+        &[("src/t08m.ts", source)],
+        "object method that uses this, super or arguments",
+    );
 }
