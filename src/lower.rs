@@ -942,10 +942,83 @@ enum Seal {
 
 /// What an unlabelled `break` would leave: a loop (Python's `break` does the same) or a `switch`
 /// (lowered to an if-chain, so only a trailing `break` is accepted and dropped).
+/// J105-CF1: or a labelled statement that is no loop (`L: { ... break L; }`), which only a
+/// `break L` leaves.
 #[derive(Clone, Copy, PartialEq)]
 enum BreakTarget {
     Loop,
     Switch,
+    Block,
+}
+
+/// J105-CF1 (C10): one statement a `break` or `continue` may leave, innermost last (`Breaks`).
+/// `py_loop`: it is lowered as a Python loop of its own, so a Python `break` (`continue`) leaves
+/// (continues) it; a `switch` lowered as an if-chain is not one. A jump that must leave Python
+/// loops nested inside its target sets a flag (`_js_jump<n>`) and breaks the innermost; after
+/// each such loop the flag is tested (`Lowerer::stmt`, `jump_checks`): a `break` again while
+/// a loop inside the target is still left, then the target's own `break` or `continue`.
+struct JumpFrame {
+    kind: BreakTarget,
+    labels: Vec<String>,
+    py_loop: bool,
+    id: usize,
+    /// The flags of jumps to this frame, one for its `break`s and one for its `continue`s (each
+    /// set to `False` before the statement).
+    owned: Vec<(String, bool)>,
+    /// The jumps that leave this Python loop on their way out: flag, target frame id, continue.
+    crossed: Vec<(String, usize, bool)>,
+}
+
+/// J86: what an unlabelled `break` would leave, innermost last. J105-CF1: with the labels each
+/// loop, `switch` or block carries and the jumps that cross a Python loop (`JumpFrame`).
+#[derive(Default)]
+struct Breaks {
+    frames: Vec<JumpFrame>,
+    /// The labels of the loop statement being lowered (`Lowerer::stmt` sets them), which a
+    /// `Loop` frame pushed for it carries.
+    labels: Vec<String>,
+    /// The labels the next loop (`Lowerer::stmt`) or `switch` statement takes.
+    next_labels: Vec<String>,
+    /// Frames popped since the statement being lowered began (`Lowerer::stmt` drains them).
+    finished: Vec<JumpFrame>,
+    next_id: usize,
+}
+
+impl Breaks {
+    fn push(&mut self, kind: BreakTarget) {
+        let labels = if kind == BreakTarget::Loop {
+            self.labels.clone()
+        } else {
+            Vec::new()
+        };
+        self.push_frame(kind, labels, kind == BreakTarget::Loop);
+    }
+
+    fn push_frame(&mut self, kind: BreakTarget, labels: Vec<String>, py_loop: bool) {
+        self.next_id += 1;
+        self.frames.push(JumpFrame {
+            kind,
+            labels,
+            py_loop,
+            id: self.next_id,
+            owned: Vec::new(),
+            crossed: Vec::new(),
+        });
+    }
+
+    fn pop(&mut self) {
+        if let Some(frame) = self.frames.pop() {
+            self.finished.push(frame);
+        }
+    }
+
+    fn last(&self) -> Option<&BreakTarget> {
+        self.frames.last().map(|f| &f.kind)
+    }
+
+    fn contains(&self, kind: &BreakTarget) -> bool {
+        self.frames.iter().any(|f| f.kind == *kind)
+    }
 }
 
 pub struct Lowerer<'s> {
@@ -1067,8 +1140,8 @@ pub struct Lowerer<'s> {
     defs: Vec<(usize, BTreeSet<String>)>,
     /// J105-MS1: per nested `def` in `defs`, the module `let`s/`var`s it assigns (`global`).
     def_globals: Vec<BTreeSet<String>>,
-    /// J86: what an unlabelled `break` would leave, innermost last.
-    breaks: Vec<BreakTarget>,
+    /// J86: what an unlabelled `break` would leave, innermost last (J105-CF1: `Breaks`).
+    breaks: Breaks,
     /// J87: this round's assumptions (`types::Assume`), and what this round observed.
     assume: Assume,
     observed: Observed,
@@ -1632,7 +1705,7 @@ impl<'s> Lowerer<'s> {
             super_base: None,
             defs: Vec::new(),
             def_globals: Vec::new(),
-            breaks: Vec::new(),
+            breaks: Breaks::default(),
             assume,
             observed: Observed::default(),
             scope_owner: Vec::new(),
@@ -5323,7 +5396,17 @@ impl<'s> Lowerer<'s> {
                 captures: Vec::new(),
             });
         }
+        // J105-CF1: a loop carries the labels of the statement that labels it (none otherwise).
+        let labels = is_loop.then(|| {
+            let next = std::mem::take(&mut self.breaks.next_labels);
+            std::mem::replace(&mut self.breaks.labels, next)
+        });
+        let finished = self.breaks.finished.len();
         self.stmt_inner(s, indent, out);
+        if let Some(labels) = labels {
+            self.breaks.labels = labels;
+        }
+        self.jump_checks(finished, start, indent, out);
         if is_loop {
             let frame = self.loops.pop().expect("pushed above");
             for (name, end, span) in &frame.captures {
@@ -5623,22 +5706,12 @@ impl<'s> Lowerer<'s> {
             Statement::ForInStatement(f) => self.for_in(f, indent, out),
             Statement::BlockStatement(b) => self.block(&b.body, indent, out),
             Statement::BreakStatement(b) => {
-                if b.label.is_some() {
-                    self.refuse(b.span, "labelled break");
-                } else if self.breaks.last() == Some(&BreakTarget::Switch) {
-                    self.refuse(b.span, "break that does not end its switch case");
-                } else {
-                    self.unobserved_before(b.span);
-                    out.push(format!("{p}break"));
-                }
+                let label = b.label.as_ref().map(|l| l.name.as_str());
+                self.jump(label, false, b.span, indent, out);
             }
             Statement::ContinueStatement(c) => {
-                if c.label.is_some() {
-                    self.refuse(c.span, "labelled continue");
-                } else {
-                    self.unobserved_before(c.span);
-                    out.push(format!("{p}continue"));
-                }
+                let label = c.label.as_ref().map(|l| l.name.as_str());
+                self.jump(label, true, c.span, indent, out);
             }
             Statement::EmptyStatement(_) => {}
             Statement::TSTypeAliasDeclaration(_) | Statement::TSInterfaceDeclaration(_) => {}
@@ -5654,6 +5727,127 @@ impl<'s> Lowerer<'s> {
                 self.refuse(other.span(), statement_kind(other));
             }
         }
+    }
+
+    /// J105-CF1 (C10): `break` / `continue` (`label`: `break L` / `continue L`). The target is the
+    /// innermost loop or `switch` (`continue`: loop), or the statement labelled `L`. A target that
+    /// is the innermost Python loop takes Python's own `break` / `continue`; one with Python loops
+    /// nested inside it (loops of the body, a `switch` or labelled block lowered as a loop) sets a
+    /// flag of its own and breaks the innermost, and the flag is tested after each of those loops
+    /// (`jump_checks`). A target that is no Python loop (a `switch` lowered as an if-chain, whose
+    /// only `break`s are the trailing ones it drops) refuses the jump.
+    fn jump(
+        &mut self,
+        label: Option<&str>,
+        cont: bool,
+        span: Span,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let frames = &self.breaks.frames;
+        let target = match label {
+            Some(l) => frames.iter().rposition(|f| f.labels.iter().any(|x| x == l)),
+            None if cont => frames.iter().rposition(|f| f.kind == BreakTarget::Loop),
+            None => frames.iter().rposition(|f| f.kind != BreakTarget::Block),
+        };
+        let unsupported = match (label.is_some(), cont) {
+            (true, true) => "labelled continue",
+            (true, false) => "labelled break",
+            (false, true) => "continue",
+            (false, false) => "break",
+        };
+        let Some(at) = target else {
+            self.refuse(span, unsupported);
+            return;
+        };
+        if cont && frames[at].kind != BreakTarget::Loop {
+            self.refuse(span, unsupported);
+            return;
+        }
+        if !frames[at].py_loop {
+            let why = if frames[at].kind == BreakTarget::Switch {
+                "break that does not end its switch case"
+            } else {
+                unsupported
+            };
+            self.refuse(span, why);
+            return;
+        }
+        let crossed: Vec<usize> = (at + 1..frames.len())
+            .filter(|&i| frames[i].py_loop)
+            .collect();
+        self.unobserved_before(span);
+        let p = pad(indent);
+        if crossed.is_empty() {
+            out.push(format!("{p}{}", if cont { "continue" } else { "break" }));
+            return;
+        }
+        let owned = self.breaks.frames[at]
+            .owned
+            .iter()
+            .find(|(_, c)| *c == cont)
+            .map(|(flag, _)| flag.clone());
+        let flag = match owned {
+            Some(flag) => flag,
+            None => {
+                let flag = format!("_js_jump{}", self.tmp);
+                self.tmp += 1;
+                self.breaks.frames[at].owned.push((flag.clone(), cont));
+                flag
+            }
+        };
+        let id = self.breaks.frames[at].id;
+        for i in crossed {
+            let frame = &mut self.breaks.frames[i];
+            if !frame.crossed.iter().any(|(f, _, _)| *f == flag) {
+                frame.crossed.push((flag.clone(), id, cont));
+            }
+        }
+        out.push(format!("{p}{flag} = True"));
+        out.push(format!("{p}break"));
+    }
+
+    /// J105-CF1: after a statement, for the frames it pushed and popped (`Breaks::finished` past
+    /// `mark`): each flag of a jump to one of them set to `False` before the statement (`start`),
+    /// and after it, for each jump that left one of its Python loops, the flag tested: the target's
+    /// `continue` (the flag cleared) when the target is now the innermost Python loop, else a
+    /// `break` (of the target, or of the next loop the jump still leaves).
+    fn jump_checks(&mut self, mark: usize, start: usize, indent: usize, out: &mut Vec<String>) {
+        if self.breaks.finished.len() <= mark {
+            return;
+        }
+        let mine = self.breaks.finished.split_off(mark);
+        let p = pad(indent);
+        let innermost = self
+            .breaks
+            .frames
+            .iter()
+            .rev()
+            .find(|f| f.py_loop)
+            .map(|f| f.id);
+        let mut inits: Vec<String> = Vec::new();
+        let mut tested: HashSet<String> = HashSet::new();
+        for frame in &mine {
+            for (flag, _) in &frame.owned {
+                if !inits.contains(flag) {
+                    inits.push(flag.clone());
+                }
+            }
+            for (flag, target, cont) in &frame.crossed {
+                if !tested.insert(flag.clone()) {
+                    continue;
+                }
+                out.push(format!("{p}if {flag}:"));
+                if *cont && innermost == Some(*target) {
+                    out.push(format!("{p}    {flag} = False"));
+                    out.push(format!("{p}    continue"));
+                } else {
+                    out.push(format!("{p}    break"));
+                }
+            }
+        }
+        let inits = inits.into_iter().map(|flag| format!("{p}{flag} = False"));
+        out.splice(start..start, inits);
     }
 
     /// J103-U3: `dict_read`, counting a read of a name the current `split_dict` copy proves.
@@ -16113,6 +16307,8 @@ impl<'s> Lowerer<'s> {
     /// last.
     fn switch(&mut self, sw: &SwitchStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        // J105-CF1: the labels of a labelled `switch` (`L: switch ...`, `break L`).
+        let labels = std::mem::take(&mut self.breaks.next_labels);
         let discriminant = self.expr(&sw.discriminant);
         let subject = if discriminant.pure && discriminant.prec == ATOM {
             discriminant
@@ -16156,6 +16352,13 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
             }
+        }
+        // J105-CF1 (C10): a switch the if-chain cannot lower (a clause that falls through, a
+        // `default` before another clause, a `break` that does not end its clause, a `break L`
+        // of its label) is lowered by `switch_general`.
+        if !switch_is_chain(sw, &labels) {
+            self.switch_general(sw, subject, labels, indent, out);
+            return;
         }
         let mut pending: Vec<&Expression<'_>> = Vec::new();
         let mut first = true;
@@ -16203,6 +16406,145 @@ impl<'s> Lowerer<'s> {
                 indent + 1,
                 out,
             );
+        }
+    }
+
+    /// J105-CF1 (C10): a `switch` as JS runs it. The case tests are evaluated in source order (the
+    /// `default` skipped) until one is strictly equal to the discriminant, and pick the clause
+    /// that runs first (`_js_caseN`; a run of empty clauses picks the clause they fall into);
+    /// none: the `default`'s, or past the last clause. Every non-empty clause `k` then runs when
+    /// `_js_caseN <= k`, so control falls from one clause into the next, as JS's does:
+    ///
+    /// ```text
+    /// if <s === a>: _js_caseN = 0
+    /// elif <s === b or s === c>: _js_caseN = 2
+    /// else: _js_caseN = <default's clause>
+    /// if _js_caseN <= 0: <clause 0>
+    /// if _js_caseN <= 2: <clause 2>
+    /// ```
+    ///
+    /// A `break` that ends a clause (its last statement, or the last of its only block) sets
+    /// `_js_caseN` past the last clause. Any other `break` of the switch (inside an `if`, a
+    /// `try`, a block, or `break L` of its label) needs a loop to leave: the clauses then sit in
+    /// `while True:` ... `break`, a Python loop whose `break` is the switch's (`jump`, which
+    /// makes a `continue` of an enclosing loop leave it by a flag).
+    fn switch_general(
+        &mut self,
+        sw: &SwitchStatement<'_>,
+        subject: Py,
+        labels: Vec<String>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let count = sw.cases.len();
+        // The clause each clause's match runs first: itself, or the next non-empty one.
+        let mut runs = vec![count; count];
+        let mut next = count;
+        for (index, case) in sw.cases.iter().enumerate().rev() {
+            if !case.consequent.is_empty() {
+                next = index;
+            }
+            runs[index] = next;
+        }
+        // The `break`s of the switch that end their clause (dropped), and whether any other one
+        // needs the loop.
+        let tails: Vec<bool> = sw
+            .cases
+            .iter()
+            .map(|case| tail_break(&case.consequent).is_some())
+            .collect();
+        let looped = sw.cases.iter().zip(&tails).any(|(case, &tail)| {
+            let all: usize = case
+                .consequent
+                .iter()
+                .map(|s| breaks_of(s, &labels, true))
+                .sum();
+            all > usize::from(tail)
+        });
+        let index = format!("_js_case{}", self.tmp);
+        self.tmp += 1;
+        let fallback = sw
+            .cases
+            .iter()
+            .position(|case| case.test.is_none())
+            .map_or(count, |at| runs[at]);
+        let mut first = true;
+        let mut group: Vec<&Expression<'_>> = Vec::new();
+        let tests: Vec<(usize, &Expression<'_>)> = sw
+            .cases
+            .iter()
+            .enumerate()
+            .filter_map(|(at, case)| case.test.as_ref().map(|t| (runs[at], t)))
+            .collect();
+        for (at, &(run, test)) in tests.iter().enumerate() {
+            group.push(test);
+            if tests.get(at + 1).is_some_and(|&(r, _)| r == run) {
+                continue;
+            }
+            let mut parts = Vec::new();
+            for test in std::mem::take(&mut group) {
+                let value = self.expr(test);
+                parts.push(
+                    self.strict_eq_py(subject.clone(), value, test, false)
+                        .at(OR + 1),
+                );
+            }
+            let keyword = if first { "if" } else { "elif" };
+            first = false;
+            out.push(format!("{p}{keyword} {}:", parts.join(" or ")));
+            out.push(format!("{p}    {index} = {run}"));
+        }
+        if first {
+            out.push(format!("{p}{index} = {fallback}"));
+        } else {
+            out.push(format!("{p}else:"));
+            out.push(format!("{p}    {index} = {fallback}"));
+        }
+        let inner = if looped {
+            out.push(format!("{p}while True:"));
+            indent + 1
+        } else {
+            indent
+        };
+        let last = sw
+            .cases
+            .iter()
+            .rposition(|case| !case.consequent.is_empty());
+        self.breaks.push_frame(BreakTarget::Switch, labels, looped);
+        for (at, case) in sw.cases.iter().enumerate() {
+            if case.consequent.is_empty() {
+                continue;
+            }
+            out.push(format!("{}if {index} <= {at}:", pad(inner)));
+            let start = out.len();
+            match tail_break(&case.consequent).filter(|_| !looped) {
+                Some(body) => {
+                    match body {
+                        TailBreak::Statements(statements) => {
+                            for s in statements {
+                                self.stmt(s, inner + 1, out);
+                            }
+                        }
+                        TailBreak::Block(statements) => self.block(statements, inner + 1, out),
+                    }
+                    if Some(at) != last {
+                        out.push(format!("{}{index} = {count}", pad(inner + 1)));
+                    }
+                }
+                None => {
+                    for s in &case.consequent {
+                        self.stmt(s, inner + 1, out);
+                    }
+                }
+            }
+            if out.len() == start {
+                out.push(format!("{}pass", pad(inner + 1)));
+            }
+        }
+        self.breaks.pop();
+        if looped {
+            out.push(format!("{}break", pad(inner)));
         }
     }
 
@@ -18853,6 +19195,115 @@ fn super_forwards(opening: &[Statement<'_>], params: &FormalParameters<'_>) -> b
         p.initializer.is_none()
             && matches!(a.as_expression().map(strip), Some(Expression::Identifier(id)) if id.name == name.name)
     })
+}
+
+/// J105-CF1: a clause's statements without the unlabelled `break` that ends it: the clause's
+/// last statement, or the last statement of the clause's only statement, a block.
+enum TailBreak<'b, 'a> {
+    Statements(&'b [Statement<'a>]),
+    Block(&'b [Statement<'a>]),
+}
+
+fn tail_break<'b, 'a>(body: &'b [Statement<'a>]) -> Option<TailBreak<'b, 'a>> {
+    match body {
+        [rest @ .., Statement::BreakStatement(b)] if b.label.is_none() => {
+            Some(TailBreak::Statements(rest))
+        }
+        [Statement::BlockStatement(block)] => match &block.body[..] {
+            [rest @ .., Statement::BreakStatement(b)] if b.label.is_none() => {
+                // The block's own statements, scoped as the block (`block`); an empty rest has no
+                // first statement to key the block by, and no declaration either.
+                Some(if rest.is_empty() {
+                    TailBreak::Statements(rest)
+                } else {
+                    TailBreak::Block(&block.body[..block.body.len() - 1])
+                })
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// J105-CF1: how many `break`s in `s` leave the statement `s` is (part of) the body of: an
+/// unlabelled one not inside a nested loop or `switch` (when `unlabelled`), a `break L` with `L`
+/// one of `labels` at any depth. A function body is not entered (no jump leaves one).
+fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
+    let all = |stmts: &[Statement<'_>], unlabelled: bool| -> usize {
+        stmts.iter().map(|s| breaks_of(s, labels, unlabelled)).sum()
+    };
+    match s {
+        Statement::BreakStatement(b) => match &b.label {
+            Some(l) => usize::from(labels.iter().any(|x| x == l.name.as_str())),
+            None => usize::from(unlabelled),
+        },
+        Statement::BlockStatement(b) => all(&b.body, unlabelled),
+        Statement::IfStatement(i) => {
+            breaks_of(&i.consequent, labels, unlabelled)
+                + i.alternate
+                    .as_ref()
+                    .map_or(0, |a| breaks_of(a, labels, unlabelled))
+        }
+        Statement::LabeledStatement(l) => breaks_of(&l.body, labels, unlabelled),
+        Statement::TryStatement(t) => {
+            all(&t.block.body, unlabelled)
+                + t.handler
+                    .as_ref()
+                    .map_or(0, |h| all(&h.body.body, unlabelled))
+                + t.finalizer.as_ref().map_or(0, |f| all(&f.body, unlabelled))
+        }
+        Statement::WhileStatement(w) => breaks_of(&w.body, labels, false),
+        Statement::DoWhileStatement(w) => breaks_of(&w.body, labels, false),
+        Statement::ForStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::ForOfStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::ForInStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::SwitchStatement(sw) => sw
+            .cases
+            .iter()
+            .map(|case| all(&case.consequent, false))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// J105-CF1: whether `switch` (J86, ADLC B3 R2.15) lowers `sw` as an if-chain: every clause
+/// ends (`return`, `throw`, `continue`, a trailing `break` it drops, or the last clause running
+/// off its end) or is empty and groups with the next; a `default`, if any, is the last clause and
+/// not grouped; no other `break` leaves the switch (`labels`: none names it).
+fn switch_is_chain(sw: &SwitchStatement<'_>, labels: &[String]) -> bool {
+    let count = sw.cases.len();
+    let mut pending = false;
+    for (index, case) in sw.cases.iter().enumerate() {
+        let last = index + 1 == count;
+        if case.test.is_none() && (!last || pending) {
+            return false;
+        }
+        let body = &case.consequent[..];
+        if body.is_empty() {
+            if last {
+                return false;
+            }
+            pending = true;
+            continue;
+        }
+        pending = false;
+        let kept: &[Statement<'_>] = match body.last() {
+            Some(Statement::BreakStatement(b)) if b.label.is_none() => &body[..body.len() - 1],
+            Some(Statement::ContinueStatement(c)) if c.label.is_none() => body,
+            Some(Statement::BlockStatement(b)) if body.len() == 1 && block_leaves_case(&b.body) => {
+                match b.body.last() {
+                    Some(Statement::BreakStatement(_)) => &b.body[..b.body.len() - 1],
+                    _ => &b.body[..],
+                }
+            }
+            _ if last || ends_in_exit(body) => body,
+            _ => return false,
+        };
+        if kept.iter().any(|s| breaks_of(s, labels, true) > 0) {
+            return false;
+        }
+    }
+    true
 }
 
 /// A block that is a whole case body: it ends in an unlabelled `break` or in an exit.

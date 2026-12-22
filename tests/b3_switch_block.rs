@@ -28,23 +28,8 @@ fn stays_refused(name: &str, body: &str, construct: &str) {
     b3_support::refused(&[(&format!("src/{name}.ts"), &src)], construct);
 }
 
-#[test]
-fn a_clause_that_falls_through_stays_refused() {
-    stays_refused(
-        "fall",
-        "const o: string[] = []; const n = 1;\nswitch (n) { case 1: { o.push('a'); } case 2: o.push('b'); break; }",
-        "switch case that falls through",
-    );
-}
-
-#[test]
-fn a_default_that_is_not_last_stays_refused() {
-    stays_refused(
-        "deflt",
-        "let r = ''; const n = 1;\nswitch (n) { default: r = 'd'; break; case 1: r = 'one'; break; }",
-        "default that is not the last",
-    );
-}
+// J105-CF1 (C10): a clause that falls through and a `default` that is not last compile (they were
+// refused here): `tests/cf1_control_flow.rs`, fixture `cf1/p15_switch_once_refused.ts`.
 
 #[test]
 fn a_declaration_without_braces_that_another_clause_names_is_refused() {
@@ -68,14 +53,8 @@ fn a_closure_over_a_name_two_case_blocks_declare_answers_in_a_loop() {
     assert_eq!(got, CASE_LOOP_NODE);
 }
 
-#[test]
-fn a_break_that_does_not_end_the_last_clause_stays_refused() {
-    stays_refused(
-        "midbreak",
-        "const n = 1; let r = 0;\nswitch (n) { case 1: { if (r === 0) break; r = 2; } }",
-        "break that does not end its switch case",
-    );
-}
+// J105-CF1 (C10): a `break` that does not end the last clause compiles (it was refused here):
+// `tests/cf1_control_flow.rs`, fixture `cf1/p15_switch_once_refused.ts`.
 
 const REDECLARED: &str = "closure over a block-scoped binding whose name is declared again";
 

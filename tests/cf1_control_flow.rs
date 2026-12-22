@@ -89,3 +89,65 @@ fn for_in_into_a_member_or_a_pattern_stays_refused() {
         "unsupported for-in",
     );
 }
+
+// ------------------------------------------------------------------ row 2: switch
+
+node_probe!(
+    switch_falls_through_and_takes_default_anywhere,
+    "p10_switch_fallthrough"
+);
+node_probe!(
+    switch_compares_strictly_and_tests_in_order,
+    "p11_switch_equality"
+);
+node_probe!(
+    switch_break_inside_a_case_and_continue,
+    "p12_switch_break_mid"
+);
+node_probe!(switch_at_module_level, "p13_switch_module");
+node_probe!(switch_inside_loops_and_switches, "p14_switch_in_loops");
+node_probe!(switch_forms_once_refused, "p15_switch_once_refused");
+
+/// A switch that falls through picks its first clause once, then runs each clause from it on; a
+/// `break` that ends a clause skips the rest.
+#[test]
+fn switch_general_writes_the_clause_index() {
+    let c = code(
+        "export function f(x: number): string {\n  let o = '';\n  switch (x) {\n    case 1:\n      o += 'a';\n    case 2:\n    case 3:\n      o += 'b';\n      break;\n    default:\n      o += 'd';\n  }\n  return o;\n}\n",
+    );
+    for line in [
+        "    if x == 1:",
+        "        _js_case0 = 0",
+        "    elif x == 2 or x == 3:",
+        "        _js_case0 = 2",
+        "    else:",
+        "        _js_case0 = 3",
+        "    if _js_case0 <= 0:",
+        "    if _js_case0 <= 2:",
+        "        _js_case0 = 4",
+        "    if _js_case0 <= 3:",
+    ] {
+        has_line(&c, line);
+    }
+    assert!(!c.contains("while True:"), "{c}");
+}
+
+/// A `break` inside an `if` of a clause needs the loop the clauses then sit in; a `continue` of the
+/// enclosing loop leaves it by a flag.
+#[test]
+fn switch_with_a_mid_clause_break_sits_in_a_loop() {
+    let c = code(
+        "export function f(xs: number[]): number {\n  let n = 0;\n  for (const x of xs) {\n    switch (x) {\n      case 1:\n        if (n > 2) break;\n        n += 1;\n        break;\n      default:\n        continue;\n    }\n    n += 10;\n  }\n  return n;\n}\n",
+    );
+    for line in [
+        "    _js_jump1 = False",
+        "        while True:",
+        "                    break",
+        "                _js_jump1 = True",
+        "        if _js_jump1:",
+        "            _js_jump1 = False",
+        "            continue",
+    ] {
+        has_line(&c, line);
+    }
+}
