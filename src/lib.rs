@@ -866,6 +866,13 @@ pub fn compile_modules(
             &options.packages,
             &|m| sources.iter().any(|(p, _)| *p == m),
         );
+        // J105-MO1 (C01): an ES module for certain has no `module`, `exports` or `require`.
+        if kind == cjs::ModuleKind::Esm {
+            let typed_module = scope_of(display_path).is_some_and(
+                |s| matches!(cjs::package_type(&s.text), Ok(Some(t)) if t == "module"),
+            );
+            desugar.esm_free = esm::esm_for_certain(display_path, &base_program, typed_module);
+        }
         if let Some(info) = cjs_info {
             if info.default_name.is_some() {
                 desugar.default_name = info.default_name.clone();

@@ -874,6 +874,21 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `global module` / `this outside a class` refusals.
   - A cycle that reads a `module.exports = <expression>` before it is assigned (Node reads the
     partial `{}`) stops at run time with Python's `ImportError` (fixture `p11`), never another value.
+- J105-MO1 (C01, fixtures `tests/fixtures/mo1/r1_*`): **`module`, `exports` and `require` in an ES
+  module**, which Node gives no such bindings. The module must be one Node runs as an ES module for
+  certain (`esm::esm_for_certain`): a `.mjs` / `.mts` file, a `.js` file the compile reads as one
+  (above), or a `.ts` file under `"type": "module"` or with a value `import` / `export` statement
+  (type stripping removes type-only forms first, so with no `"type"` Node detects it by such a
+  statement; a `.ts` file with none is CommonJS for Node and keeps its `global module` refusal).
+  There, with no binding of the name in scope, `typeof module` (also inside `typeof x === "..."`
+  tests) is the string `"undefined"`, written as such (no read), and a read throws Node's
+  `ReferenceError: module is not defined` where it stands (`_js_not_defined`), before the rest of
+  its expression runs (`exports.x = f()` never calls `f`, `require(g())` never calls `g`), which a
+  `catch` sees as Node's. An assignment to the name stays refused. Node adds ` in ES module scope`
+  (and for `.js` files a hint naming the package.json's absolute path) to such an error's message
+  only when it escapes a module's evaluation to the loader (an uncaught crash, or a dynamic
+  `import()`, which the subset does not compile): no compiled JavaScript can observe the
+  decorated text, so the crash's printed message is the plain one.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source

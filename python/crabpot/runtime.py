@@ -4414,6 +4414,12 @@ def _js_make_reference_error(message=_JS_UNDEFINED):
     return _JsReferenceError(message)
 
 
+def _js_not_defined(name):
+    """J105-MO1: a read of `name`, a global an ES module does not have (`module`, `exports`,
+    `require`): Node's ReferenceError."""
+    raise _JsReferenceError(f"{name} is not defined")
+
+
 def _js_make_uri_error(message=_JS_UNDEFINED):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
     return _JsUriError(message)

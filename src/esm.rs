@@ -52,6 +52,10 @@ pub struct Desugar {
     pub default_py: Option<String>,
     /// J105-MS2 (C01): the module is CommonJS (`cjs::rewrite`); what that rewrite found.
     pub cjs: Option<crate::cjs::CjsInfo>,
+    /// J105-MO1 (C01): Node runs the module as an ES module for certain (`esm_for_certain`), so
+    /// `module`, `exports` and `require` are no bindings of it: `typeof` answers `"undefined"`
+    /// and a read throws Node's ReferenceError.
+    pub esm_free: bool,
 }
 
 impl Desugar {
@@ -251,6 +255,56 @@ pub fn desugar(
         out.text = Some(String::from_utf8(bytes).expect("only ASCII bytes were written"));
     }
     out
+}
+
+/// J105-MO1 (C01): whether Node v26.13.0 runs `path` as an ES module whatever loads it: a
+/// `.mjs` / `.mts` file; a `.js` file the compile reads as one (`cjs::module_kind`: its
+/// package's `"type": "module"`, or syntax detection); a `.ts` file under `"type": "module"`
+/// (`typed_module`), or one with a value `import` / `export` statement that type stripping
+/// keeps (with no `"type"`, Node detects it as an ES module by that statement; type-only forms
+/// are stripped first, so they decide nothing).
+pub fn esm_for_certain(path: &str, program: &Program<'_>, typed_module: bool) -> bool {
+    if path.ends_with(".mjs") || path.ends_with(".mts") || path.ends_with(".js") {
+        return true;
+    }
+    if !path.ends_with(".ts") {
+        return false;
+    }
+    typed_module
+        || program.body.iter().any(|stmt| match stmt {
+            Statement::ImportDeclaration(i) => {
+                !i.import_kind.is_type()
+                    && i.specifiers.as_ref().is_none_or(|s| {
+                        s.is_empty()
+                            || s.iter().any(|s| match s {
+                                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                                    !s.import_kind.is_type()
+                                }
+                                _ => true,
+                            })
+                    })
+            }
+            Statement::ExportAllDeclaration(e) => !e.export_kind.is_type(),
+            Statement::ExportFromDeclaration(e) => {
+                !e.export_kind.is_type() && e.specifiers.iter().any(|s| !s.export_kind.is_type())
+            }
+            Statement::ExportNamedDeclaration(e) => {
+                !e.export_kind.is_type()
+                    && (e.specifiers.is_empty()
+                        || e.specifiers.iter().any(|s| !s.export_kind.is_type()))
+            }
+            Statement::ExportDefaultDeclaration(e) => !matches!(
+                e.declaration,
+                ExportDefaultDeclarationKind::TSInterfaceDeclaration(_)
+            ),
+            Statement::ExportDeclaration(e) => {
+                !matches!(
+                    e.declaration,
+                    Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_)
+                ) && !e.declaration.declare()
+            }
+            _ => false,
+        })
 }
 
 /// An ASCII identifier with no escape (what `ns$x` can spell).

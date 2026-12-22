@@ -5104,8 +5104,24 @@ impl<'s> Lowerer<'s> {
                 })
             };
         }
+        // J105-MO1 (C01): `module`, `exports` or `require` read in an ES module, which has none:
+        // Node's ReferenceError, thrown where the read stands.
+        if self.free_cjs_global(name) {
+            return Py::atom(format!("_js_not_defined({})", py_str(name)));
+        }
         let construct = format!("global {name}");
         self.refuse(span, construct)
+    }
+
+    /// J105-MO1 (C01): `name` is `module`, `exports` or `require`, bound nowhere in this module,
+    /// which Node runs as an ES module for certain (`esm::esm_for_certain`): no binding at all.
+    fn free_cjs_global(&self, name: &str) -> bool {
+        matches!(name, "module" | "exports" | "require")
+            && self.ctx.esm.esm_free
+            && self.ctx.esm.cjs.is_none()
+            && !self.globals.contains_key(name)
+            && !self.is_scoped(name)
+            && !self.catch_params.iter().any(|(n, _)| n == name)
     }
 
     /// A module-level name read as a value. J87: a module function read anywhere but as a direct
@@ -10505,6 +10521,9 @@ impl<'s> Lowerer<'s> {
             if let (Expression::UnaryExpression(u), Expression::StringLiteral(name)) =
                 (strip_parens(side), strip_parens(other))
                 && u.operator == UnaryOperator::Typeof
+                // J105-MO1: `typeof module` in an ES module is the string `"undefined"` (no read).
+                && !matches!(strip(&u.argument), Expression::Identifier(id)
+                    if self.free_cjs_global(id.name.as_str()))
             {
                 let test = match name.value.as_str() {
                     Some("string") => Some("isinstance({}, str)"),
@@ -10779,6 +10798,16 @@ impl<'s> Lowerer<'s> {
                         is_str: true,
                         pure: true,
                         ..Py::atom(py_str("function"))
+                    };
+                }
+                // J105-MO1 (C01): `typeof module` in an ES module, which has no `module`.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && self.free_cjs_global(id.name.as_str())
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
                     };
                 }
                 let value = self.expr(&u.argument);
