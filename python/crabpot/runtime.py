@@ -199,6 +199,31 @@ def _js_strict_eq(left, right):
     return left is right
 
 
+def _js_big_eq_decimal(value, text):
+    """J105-OPX: `value == StringToBigInt(text)` for a signed decimal `text`, the answer `int(text)`
+    gives without its limit: Python refuses to convert more than 4,300 digits (`ValueError`), JS
+    answers. A value whose bit length cannot match the digit count is not equal (no conversion); a
+    long one that can is read in chunks."""
+    negative = text[0] == "-"
+    digits = text.lstrip("+-").lstrip("0")
+    if not digits or not value:
+        return not digits and not value
+    if (value < 0) != negative:
+        return False
+    magnitude = abs(value)
+    if len(digits) <= 4000:
+        return magnitude == int(digits)
+    # 10**(n-1) <= magnitude < 10**n: its bit length lies between those of the two powers.
+    bits = magnitude.bit_length()
+    if not (len(digits) - 1) * 3.3219280948873623 - 1 < bits < len(digits) * 3.3219280948873623 + 2:
+        return False
+    total = 0
+    for start in range(0, len(digits), 4000):
+        chunk = digits[start : start + 4000]
+        total = total * 10 ** len(chunk) + int(chunk)
+    return magnitude == total
+
+
 def _js_loose_eq(left, right):
     """`left == right`, IsLooselyEqual: `null == undefined` and nothing else is; a number against
     a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
@@ -238,7 +263,7 @@ def _js_loose_eq(left, right):
                 return False
             if text[:2].lower() in ("0x", "0o", "0b"):
                 return big.value == int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
-            return big.value == int(text)
+            return _js_big_eq_decimal(big.value, text)
         other = _js_num(other)
         if other != other or other in (_js_math.inf, -_js_math.inf):
             return False
@@ -840,6 +865,38 @@ def _js_set(obj, key, value):
     return value
 
 
+def _js_put_error(obj, key):
+    """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
+    `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`
+    for any other receiver (the write is then outside the subset)."""
+    if obj is None or obj is _JS_UNDEFINED:
+        return _JsTypeError(f"Cannot set properties of {_js_str(obj)} (setting '{_js_str(key)}')")
+    if isinstance(obj, (_JsMap, _JsSet)):
+        if key == "size" and type(key) is str:
+            return _JsTypeError(
+                f"Cannot set property size of #<{'Map' if isinstance(obj, _JsMap) else 'Set'}> which has only a getter"
+            )
+        return None
+    if isinstance(obj, str):
+        name = _js_str(key)
+        index = _js_index_key(key)
+        own = name == "length" or (
+            index is not None and _js_str(index) == name and 0 <= index < _js_len(obj)
+        )
+        if own:
+            return _JsTypeError(f"Cannot assign to read only property '{name}' of string '{obj}'")
+        return _JsTypeError(f"Cannot create property '{name}' on string '{obj}'")
+    if isinstance(obj, bool):
+        kind = "boolean"
+    elif isinstance(obj, (int, float)):
+        kind = "number"
+    elif isinstance(obj, _JsBigInt):
+        kind = "bigint"
+    else:
+        return None
+    return _JsTypeError(f"Cannot create property '{_js_str(key)}' on {kind} '{_js_str(obj)}'")
+
+
 def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
@@ -888,6 +945,9 @@ def _js_put(obj, key, value):
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
+        error = _js_put_error(obj, key)
+        if error is not None:
+            raise error
         raise TypeError("crabpot: property assignment on a non-object is outside the subset")
     if key == "__proto__":
         # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.
@@ -2815,6 +2875,17 @@ def _js_mul(left, right):
         return _js_num(left * right)
     a, b = _js_float_pair(left, right)
     return _js_double_out(a * b)
+
+
+def _js_sub(left, right):
+    """`left - right` where an operand may be any value (J105-OPX, `o.k -= v`): ToNumeric of each
+    side, left first; two BigInts exactly, a BigInt and a number JS's TypeError; else the
+    subtraction of the two doubles (a zero's sign kept, -0 - 0 is -0)."""
+    left, right = _js_to_numeric(left), _js_to_numeric(right)
+    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        a, b = _js_bigint_operands(left, right)
+        return _JsBigInt(a - b)
+    return _js_num(_js_num(left) - _js_num(right))
 
 
 def _js_div(left, right):
@@ -5584,7 +5655,7 @@ def _js_to_int32(value):
 def _js_shl(left, right):
     """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError("crabpot: << on a BigInt is outside the subset")
+        return _js_big_shl(left, right)
     n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
     return n - 0x100000000 if n >= 0x80000000 else n
 
@@ -5594,7 +5665,7 @@ def _js_sar(left, right):
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
     Int32 range is that arithmetic shift."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError("crabpot: >> on a BigInt is outside the subset")
+        return _js_big_sar(left, right)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
 
 
@@ -5603,35 +5674,45 @@ def _js_sar(left, right):
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
-def _js_bitwise_int32(op, left, right):
+def _js_bitwise_int32(left, right):
+    """The two operands as Int32, or `None` where one is a BigInt (J105-OPX: the caller answers
+    through the `_js_big_*` operator, exact for two BigInts, JS's TypeError for a mix)."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError(f"crabpot: {op} on a BigInt is outside the subset")
+        return None
     return _js_to_int32(left), _js_to_int32(right)
 
 
 def _js_band(left, right):
     """`left & right`: ToInt32 of each, their AND (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("&", left, right)
-    return a & b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_and(left, right)
+    return pair[0] & pair[1]
 
 
 def _js_bor(left, right):
     """`left | right`: ToInt32 of each, their OR (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("|", left, right)
-    return a | b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_or(left, right)
+    return pair[0] | pair[1]
 
 
 def _js_bxor(left, right):
     """`left ^ right`: ToInt32 of each, their XOR (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("^", left, right)
-    return a ^ b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_xor(left, right)
+    return pair[0] ^ pair[1]
 
 
 def _js_ushr(left, right):
     """`left >>> right`: ToUint32 of the left, the count mod 32, the zero-filling shift (an int in
     [0, 2**32))."""
-    a, b = _js_bitwise_int32(">>>", left, right)
-    return (a & 0xFFFFFFFF) >> (b & 31)
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_ushr(left, right)
+    return (pair[0] & 0xFFFFFFFF) >> (pair[1] & 31)
 
 
 def _js_bnot(value):
@@ -6296,27 +6377,30 @@ def _js_json_parse_deep(text):
 
 def _js_inc(value):
     """`x++` / `++x` as a statement: ToNumeric(x) + 1 (a string `"1"` becomes 2, never `"11"`)."""
+    value = _js_to_numeric(value)
     if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: ++ on a BigInt is outside the subset")
-    return _js_num(_js_to_number(_js_to_primitive(value)) + 1)
+        return _JsBigInt(value.value + 1)
+    return _js_num(value + 1)
 
 
 def _js_dec(value):
     """`x--` / `--x` as a statement: ToNumeric(x) - 1."""
+    value = _js_to_numeric(value)
     if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: -- on a BigInt is outside the subset")
-    return _js_num(_js_to_number(_js_to_primitive(value)) - 1)
+        return _JsBigInt(value.value - 1)
+    return _js_num(value - 1)
 
 
 def _js_prop_update(obj, key, delta, prefix):
     """ADLC B3 (#27): `o.k++` / `o.k--` / `++o.k` / `--o.k` as a value: the old value read once,
     ToNumeric'd, plus `delta` (1 or -1), written back with `_js_put`; the answer is the new
     value when `prefix`, else the old one as a number (`"5"` answers 5)."""
-    old = _js_get(obj, key)
+    old = _js_to_numeric(_js_get(obj, key))
     if isinstance(old, _JsBigInt):
-        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
-    old = _js_num(_js_to_number(_js_to_primitive(old)))
-    new = _js_num(old + delta)
+        new = _JsBigInt(old.value + delta)
+    else:
+        old = _js_num(old)
+        new = _js_num(old + delta)
     _js_put(obj, key, new)
     return new if prefix else old
 
@@ -6531,11 +6615,11 @@ def _js_update_at(obj, key, delta, prefix):
     """ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`: the element read once and
     ToNumeric once, the number plus `delta` put back (`_js_put`), and the expression's value: the
     new number (prefix) or the old one (postfix)."""
-    old = _js_get(obj, key)
+    old = _js_to_numeric(_js_get(obj, key))
     if isinstance(old, _JsBigInt):
-        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
-    old = _js_to_number(_js_to_primitive(old))
-    new = _js_num(old + delta)
+        new = _JsBigInt(old.value + delta)
+    else:
+        new = _js_num(old + delta)
     _js_put(obj, key, new)
     return new if prefix else old
 
