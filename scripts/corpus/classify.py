@@ -132,6 +132,11 @@ NAMED = [
      r"^function declaration used before a binding it reads is initialized",
      "a hoisted nested function declaration named by a statement before a `const` / `let` / `class` of its body it "
      "reads: JS reads it in its temporal dead zone (a catchable ReferenceError), Python an unbound free variable"),
+    # J105-CFX (CFR m5): a refusal CF added, named from the start.
+    ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
+     r"^(break|continue)(:|$)",
+     "a `break` or `continue` with no loop or switch to leave (a `break` in an arrow inside a loop): a JS "
+     "SyntaxError the parser lets through; never in valid source"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

@@ -163,10 +163,11 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 3
+        lines.len() == 4
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
-            && lines[2].starts_with("_binary "),
+            && lines[2].starts_with("_binary ")
+            && lines[3].starts_with("_date "),
         "{out}"
     );
 }

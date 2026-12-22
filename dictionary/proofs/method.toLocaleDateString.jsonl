@@ -1,0 +1,31 @@
+{"id": "epoch", "program": "const d = new Date(0); result = d.toLocaleDateString();"}
+{"id": "before-epoch", "program": "const d = new Date(-1); result = d.toLocaleDateString();"}
+{"id": "millennium", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString();", "note": "13:46:40: PM"}
+{"id": "leap-day", "program": "const d = new Date(1709164800000); result = d.toLocaleDateString();", "note": "midnight: 12:00:00 AM"}
+{"id": "noon", "program": "const d = new Date(1709208000000); result = d.toLocaleDateString();", "note": "12:00:00 PM"}
+{"id": "half-past-noon", "program": "const d = new Date(1709209800000); result = d.toLocaleDateString();"}
+{"id": "nan", "program": "const d = new Date(NaN); result = d.toLocaleDateString();", "note": "Invalid Date"}
+{"id": "neg-zero", "program": "const d = new Date(-0); result = d.toLocaleDateString();"}
+{"id": "y10000", "program": "const d = new Date(253402300800000); result = d.toLocaleDateString();", "note": "year 10000"}
+{"id": "neg-year", "program": "const d = new Date(-62198755200000); result = d.toLocaleDateString();", "note": "year -1: the sign and four digits"}
+{"id": "year-zero", "program": "const d = new Date(-62167219200000); result = d.toLocaleDateString();", "note": "year 0"}
+{"id": "max-time", "program": "const d = new Date(8640000000000000); result = d.toLocaleDateString();"}
+{"id": "min-time", "program": "const d = new Date(-8640000000000000); result = d.toLocaleDateString();", "note": "year -271821"}
+{"id": "epoch-ny", "program": "const d = new Date(0); result = d.toLocaleDateString();", "tz": "America/New_York", "note": "19:00 on 1969-12-31 in New York"}
+{"id": "millennium-ny", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString();", "tz": "America/New_York", "note": "EDT"}
+{"id": "winter-ny", "program": "const d = new Date(1709164800000); result = d.toLocaleDateString();", "tz": "America/New_York", "note": "EST"}
+{"id": "noon-ny", "program": "const d = new Date(1709208000000); result = d.toLocaleDateString();", "tz": "America/New_York"}
+{"id": "before-spring-ny", "program": "const d = new Date(1772953199999); result = d.toLocaleDateString();", "tz": "America/New_York"}
+{"id": "after-spring-ny", "program": "const d = new Date(1772953200000); result = d.toLocaleDateString();", "tz": "America/New_York"}
+{"id": "gap-local-ny", "program": "const d = new Date(1772947800000); result = d.toLocaleDateString();", "tz": "America/New_York"}
+{"id": "overlap-ny", "program": "const d = new Date(1793511000000); result = d.toLocaleDateString();", "tz": "America/New_York", "note": "01:30 EDT"}
+{"id": "after-overlap-ny", "program": "const d = new Date(1793514600000); result = d.toLocaleDateString();", "tz": "America/New_York", "note": "01:30 EST"}
+{"id": "nan-ny", "program": "const d = new Date(NaN); result = d.toLocaleDateString();", "tz": "America/New_York"}
+{"id": "y2040-ny", "program": "const d = new Date(2224000000000); result = d.toLocaleDateString();", "tz": "America/New_York", "expect": "refused", "note": "local time after 2037 in New York is not proven: refused"}
+{"id": "neg-year-ny", "program": "const d = new Date(-62198755200000); result = d.toLocaleDateString();", "tz": "America/New_York", "expect": "refused", "note": "before 1970: refused"}
+{"id": "tokyo", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString();", "tz": "Asia/Tokyo", "expect": "refused", "note": "a zone whose ICU name is not held: refused (Node: Japan Standard Time)"}
+{"id": "arg-locale", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString('en-US');", "expect": "refused", "note": "with arguments the subset refuses"}
+{"id": "arg-undefined", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString(undefined);", "expect": "refused"}
+{"id": "arg-options", "program": "const d = new Date(1000000000000); result = d.toLocaleDateString('en-US', { hour12: false });", "expect": "refused"}
+{"id": "plain-object", "program": "const o: any = { toLocaleDateString: () => 'x' }; result = o.toLocaleDateString();", "note": "a function held by a plain object is called"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.toLocaleDateString();", "expect": "refused"}

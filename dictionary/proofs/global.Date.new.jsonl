@@ -1,0 +1,64 @@
+{"id": "epoch", "args": [0]}
+{"id": "ms-truncates-up", "args": [1.9], "note": "TimeClip truncates toward zero: 1"}
+{"id": "ms-truncates-down", "args": [-1.9], "note": "toward zero: -1"}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "TimeClip makes -0 +0"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "an invalid Date"}
+{"id": "timeclip-edge", "args": [8640000000000000]}
+{"id": "timeclip-past", "args": [8640000000000001], "note": "past 8.64e15: invalid"}
+{"id": "timeclip-neg-edge", "args": [-8640000000000000]}
+{"id": "true", "args": [true], "note": "ToNumber(true) is 1"}
+{"id": "null", "args": [null], "note": "ToNumber(null) is 0"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "ToNumber(undefined) is NaN"}
+{"id": "iso-date-only", "args": ["2026-12-21"], "note": "a date-only form is UTC midnight"}
+{"id": "iso-date-only-ny", "args": ["2026-12-21"], "tz": "America/New_York", "note": "still UTC midnight in New York"}
+{"id": "iso-local", "args": ["2026-12-21T00:00"], "note": "a date-time without Z or an offset is local midnight"}
+{"id": "iso-local-ny", "args": ["2026-12-21T00:00"], "tz": "America/New_York", "note": "local midnight in New York is 05:00Z"}
+{"id": "iso-z", "args": ["2026-12-21T00:00:00.123Z"]}
+{"id": "iso-offset-ny", "args": ["2026-12-21T00:00+05:30"], "tz": "America/New_York", "note": "an offset is that instant in every zone"}
+{"id": "iso-bad-month", "args": ["2026-13-01T00:00Z"], "note": "out of range: invalid"}
+{"id": "legacy-string", "args": ["5"], "expect": "refused", "note": "V8's legacy parser (May 2001 local): refused, never guessed"}
+{"id": "fields", "args": [2026, 0, 1]}
+{"id": "fields-ny", "args": [2026, 0, 1], "tz": "America/New_York", "note": "local midnight, 05:00Z"}
+{"id": "all-fields", "args": [2026, 11, 21, 23, 59, 59, 999], "note": "the last ms of a day"}
+{"id": "all-fields-ny", "args": [2026, 11, 21, 23, 59, 59, 999], "tz": "America/New_York"}
+{"id": "two-digit-year", "args": [99, 0], "note": "a year 0..99 is 1900 + year: 1999"}
+{"id": "year-zero", "args": [0, 0], "note": "1900"}
+{"id": "year-100", "args": [100, 0], "note": "100 is itself"}
+{"id": "year-negative", "args": [-1, 0]}
+{"id": "day-zero", "args": [2026, 0, 0], "note": "the day before January 1: December 31"}
+{"id": "month-twelve", "args": [2026, 12], "note": "January of the next year"}
+{"id": "month-negative", "args": [2026, -1, 1], "note": "December of the year before"}
+{"id": "nan-field", "args": [2026, {"$": "NaN"}]}
+{"id": "undefined-field", "args": [2026, {"$": "undefined"}], "note": "an undefined field given is NaN, not its default"}
+{"id": "fractions", "args": [2026, 0.9, 1.5, 0.5], "note": "every field truncated toward zero"}
+{"id": "ms-fraction", "args": [2026, 0, 1, 0, 0, 0, 1.9]}
+{"id": "string-fields", "args": ["2026", "1"], "note": "fields are ToNumber"}
+{"id": "year-limit", "args": [275760, 8, 13], "note": "the last valid day, 8.64e15"}
+{"id": "v8-year-limit", "args": [1000000.9, 0, -365242500], "note": "V8's MakeDay refuses a year past 1e6 before truncation: invalid"}
+{"id": "v8-month-limit", "args": [-600000, 10000001], "note": "V8's month limit 1e7: invalid"}
+{"id": "v8-month-edge", "args": [-600000, 10000000], "note": "a month of 1e7 is still read"}
+{"id": "infinity-year", "args": [{"$": "Infinity"}, 0]}
+{"id": "copy", "program": "const a = new Date(12.5); const b = new Date(a); result = [b.getTime(), a === b];", "note": "a Date's own time value, a new object"}
+{"id": "before-1970-ny", "args": [1969, 6, 20], "tz": "America/New_York", "expect": "refused", "note": "local time before 1970 in New York is not proven"}
+{"id": "after-2037-ny", "args": [2040, 6, 1], "tz": "America/New_York", "expect": "refused", "note": "nor after 2037"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "ToNumber of a BigInt: TypeError"}
+{"id": "no-argument", "guard": false, "program": "result = typeof new Date();", "note": "new Date() with no argument is the row global.Date.new.now"}
+{"id": "gap-ny", "program": "const d = new Date(2026, 2, 8, 2, 30); result = [d.getTime(), d.getHours(), d.getMinutes(), d.getTimezoneOffset()];", "tz": "America/New_York", "note": "02:30 does not exist on 2026-03-08 in New York: V8 moves it forward to 03:30 EDT"}
+{"id": "overlap-ny", "program": "const d = new Date(2026, 10, 1, 1, 30); result = [d.getTime(), d.getHours(), d.getMinutes(), d.getTimezoneOffset()];", "tz": "America/New_York", "note": "01:30 happens twice on 2026-11-01: the earlier, EDT, wins"}
+{"id": "gap-iso-ny", "args": ["2026-03-08T02:30"], "tz": "America/New_York", "note": "a local ISO date-time in the gap"}
+{"id": "overlap-iso-ny", "args": ["2026-11-01T01:30"], "tz": "America/New_York"}
+{"id": "gap-utc", "program": "const d = new Date(2026, 2, 8, 2, 30); result = [d.getTime(), d.getHours(), d.getTimezoneOffset()];", "note": "no gap in UTC"}
+{"id": "offset-spring-ny", "program": "const a = new Date(Date.UTC(2026, 2, 8, 6, 59)); const b = new Date(Date.UTC(2026, 2, 8, 7, 0)); result = [a.getTimezoneOffset(), b.getTimezoneOffset(), a.getHours(), b.getHours()];", "tz": "America/New_York", "note": "getTimezoneOffset across the spring change: 300 then 240"}
+{"id": "offset-fall-ny", "program": "const a = new Date(Date.UTC(2026, 10, 1, 5, 59)); const b = new Date(Date.UTC(2026, 10, 1, 6, 0)); result = [a.getTimezoneOffset(), b.getTimezoneOffset(), a.getHours(), b.getHours()];", "tz": "America/New_York", "note": "across the fall change: 240 then 300, the hour 1 twice"}
+{"id": "local-fields-utc", "program": "const d = new Date(2026, 11, 21, 23, 59, 59, 999); result = [d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(), d.getTimezoneOffset()];"}
+{"id": "local-fields-ny", "program": "const d = new Date(2026, 11, 21, 23, 59, 59, 999); result = [d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(), d.getTimezoneOffset()];", "tz": "America/New_York"}
+{"id": "utc-fields-ny", "program": "const d = new Date(2026, 11, 21, 23, 59, 59, 999); result = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCDay(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()];", "tz": "America/New_York", "note": "the UTC fields of a local time: the next day"}
+{"id": "epoch-local-ny", "program": "const d = new Date(0); result = [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getDay(), d.getTimezoneOffset()];", "tz": "America/New_York", "note": "the epoch is 1969-12-31 19:00 in New York"}
+{"id": "year-1970-ny", "program": "const d = new Date(1970, 0, 1); result = [d.getTime(), d.getHours(), d.getTimezoneOffset()];", "tz": "America/New_York"}
+{"id": "year-2037-ny", "program": "const d = new Date(2037, 11, 31, 23, 59, 59, 999); result = [d.getTime(), d.getDate(), d.getTimezoneOffset()];", "tz": "America/New_York", "note": "the last local ms of the proven range"}
+{"id": "invalid-fields", "program": "const d = new Date(NaN); result = [d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours(), d.getUTCHours(), d.getTimezoneOffset(), d.getTime()];", "tz": "America/New_York", "note": "every getter of an invalid Date is NaN, needing no zone"}
+{"id": "old-utc", "program": "const d = new Date(-1, 0); result = [d.getFullYear(), d.getDay(), d.getTimezoneOffset()];", "note": "UTC local time has no range limit"}
+{"id": "value-model-utc", "program": "const d = new Date(0); const e = new Date(0); result = [String(d), `${d}`, d + 1, JSON.stringify({ d }), d instanceof Date, typeof d, +d, Number(d), isNaN(d as unknown as number), d === e, d === d, d.toString()];", "note": "ToPrimitive: string for String, a template and +, number for unary +, Number and isNaN; identity"}
+{"id": "value-model-ny", "program": "const d = new Date(2026, 6, 15); result = [String(d), d + '', JSON.stringify([d]), (d as unknown as number) < (new Date(2026, 6, 16) as unknown as number)];", "tz": "America/New_York", "note": "the zone's daylight name"}
+{"id": "invalid-text", "program": "const d = new Date(NaN); result = [String(d), JSON.stringify(d), d.toJSON(), isNaN(d as unknown as number)];", "tz": "America/New_York", "note": "Invalid Date, null"}
+{"id": "to-iso-invalid", "program": "const d = new Date(NaN); result = d.toISOString();", "note": "RangeError Invalid time value"}

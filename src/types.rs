@@ -1130,7 +1130,33 @@ fn endless(s: &Statement<'_>) -> bool {
         }
         _ => return false,
     };
-    !breaks_out(body)
+    !breaks_out(body) && !labelled_break(body)
+}
+
+/// J105-CF1: a `break L` anywhere in `s` (nested loops and switches included, function bodies
+/// not): it may leave the loop `s` is the body of.
+fn labelled_break(s: &Statement<'_>) -> bool {
+    let any = |stmts: &[Statement<'_>]| stmts.iter().any(labelled_break);
+    match s {
+        Statement::BreakStatement(b) => b.label.is_some(),
+        Statement::BlockStatement(b) => any(&b.body),
+        Statement::IfStatement(i) => {
+            labelled_break(&i.consequent) || i.alternate.as_ref().is_some_and(labelled_break)
+        }
+        Statement::LabeledStatement(l) => labelled_break(&l.body),
+        Statement::TryStatement(t) => {
+            any(&t.block.body)
+                || t.handler.as_ref().is_some_and(|h| any(&h.body.body))
+                || t.finalizer.as_ref().is_some_and(|f| any(&f.body))
+        }
+        Statement::WhileStatement(w) => labelled_break(&w.body),
+        Statement::DoWhileStatement(w) => labelled_break(&w.body),
+        Statement::ForStatement(f) => labelled_break(&f.body),
+        Statement::ForOfStatement(f) => labelled_break(&f.body),
+        Statement::ForInStatement(f) => labelled_break(&f.body),
+        Statement::SwitchStatement(sw) => sw.cases.iter().any(|case| any(&case.consequent)),
+        _ => false,
+    }
 }
 
 /// A `break` in `s` that leaves the loop `s` is the body of (not one inside a nested loop, nor

@@ -1,0 +1,75 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[1000518400000,1000518400000]"}
+{"id": "value-1", "canon": "[1001900800000,1001900800000]"}
+{"id": "value-2", "canon": "[1001987200000,1001987200000]"}
+{"id": "value-3", "canon": "[999222400000,999222400000]"}
+{"id": "value-4", "canon": "[999136000000,999136000000]"}
+{"id": "all-args", "canon": "[999308800000,999308800000]"}
+{"id": "extra-args", "canon": "[999308800000,999308800000]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[999222400000,999222400000]"}
+{"id": "fraction", "canon": "[999395200000,999395200000]"}
+{"id": "neg-fraction", "canon": "[999049600000,999049600000]"}
+{"id": "string", "canon": "[1000259200000,1000259200000]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[999222400000,999222400000]"}
+{"id": "true", "canon": "[999308800000,999308800000]"}
+{"id": "object-valueof", "canon": "[999481600000,999481600000]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date-all", "canon": "[NaN,NaN]"}
+{"id": "on-max-time", "canon": "[8639999308800000,8639999308800000]"}
+{"id": "on-min-time", "canon": "[NaN,NaN]"}
+{"id": "on-neg-year", "canon": "[-62198409600000,-62198409600000]"}
+{"id": "ny-millennium", "canon": "[1000604800000,1000604800000]"}
+{"id": "ny-all-args", "canon": "[999395200000,999395200000]"}
+{"id": "ny-overflow", "canon": "[999308800000,999308800000]"}
+{"id": "ny-nan-arg", "canon": "[NaN,NaN]"}
+{"id": "ny-on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "ny-across-spring", "canon": "[1772985600000,1772985600000]"}
+{"id": "ny-into-gap", "canon": "[1772947800000,1772947800000]"}
+{"id": "ny-into-overlap", "canon": "[1793511000000,1793511000000]"}
+{"id": "ny-from-overlap", "canon": "[1793509200000,1793509200000]"}
+{"id": "jan31-setdate-0", "canon": "[1767182400000,1767182400000]"}
+{"id": "jan31-setdate-neg", "canon": "[1764504000000,1764504000000]"}
+{"id": "jan31-setdate-60", "canon": "[1772366400000,1772366400000]"}
+{"id": "chain", "canon": "[999568000000,999568000000,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setDate is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setDate')\")"}

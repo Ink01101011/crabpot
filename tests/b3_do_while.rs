@@ -90,9 +90,11 @@ fn t17_body_closures_follow_the_loop_rules() {
     );
 }
 
-/// Labels stay refused, so `continue label` never targets a do-while.
+/// J105-CF1 (C10): a labelled do-while compiles; `continue label` from a nested loop runs its test
+/// (it was refused here; Node's answer: `tests/cf1_control_flow.rs`, fixture `cf1/p16`).
 #[test]
-fn t17_labelled_do_while_stays_refused() {
+fn t17_labelled_do_while_compiles() {
     let source = "export function probe(): string {\n  let n = 0;\n  lbl: do { n++; } while (n < 2);\n  return String(n);\n}\n";
-    b3_support::refused(&[("src/t17l.ts", source)], "labelled statement");
+    let got = b3_support::run("t17l", &[("src/t17l.ts", source)], "t17l");
+    assert_eq!(got.trim(), "2");
 }

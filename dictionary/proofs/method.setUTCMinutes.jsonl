@@ -1,0 +1,32 @@
+{"id": "value-0", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(8); result = [r, d.getTime()];"}
+{"id": "value-1", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(59); result = [r, d.getTime()];"}
+{"id": "value-2", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(60); result = [r, d.getTime()];"}
+{"id": "value-3", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(-61); result = [r, d.getTime()];"}
+{"id": "all-args", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(1, 2, 3); result = [r, d.getTime()];", "note": "every optional argument"}
+{"id": "extra-args", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(1, 2, 3, 4); result = [r, d.getTime()];", "note": "arguments past the last one the method reads are ignored"}
+{"id": "no-arg", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(); result = [r, d.getTime()];", "note": "no argument is NaN: the date becomes invalid"}
+{"id": "undefined", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(undefined); result = [r, d.getTime()];"}
+{"id": "nan", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(NaN); result = [r, d.getTime()];", "note": "a NaN argument makes the date invalid"}
+{"id": "infinity", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(Infinity); result = [r, d.getTime()];"}
+{"id": "neg-infinity", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(-Infinity); result = [r, d.getTime()];"}
+{"id": "neg-zero", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(-0); result = [r, d.getTime()];"}
+{"id": "fraction", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(2.9); result = [r, d.getTime()];", "note": "truncated toward zero"}
+{"id": "neg-fraction", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(-2.9); result = [r, d.getTime()];"}
+{"id": "string", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes('12'); result = [r, d.getTime()];", "note": "ToNumber('12')"}
+{"id": "string-bad", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes('abc'); result = [r, d.getTime()];"}
+{"id": "null", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(null); result = [r, d.getTime()];", "note": "ToNumber(null) is 0"}
+{"id": "true", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(true); result = [r, d.getTime()];"}
+{"id": "object-valueof", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes({ valueOf: () => 3 } as any); result = [r, d.getTime()];", "note": "ToNumber runs valueOf"}
+{"id": "huge", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(1e20); result = [r, d.getTime()];", "note": "far past TimeClip"}
+{"id": "on-nan-date", "program": "const d = new Date(NaN); const r = d.setUTCMinutes(5); result = [r, d.getTime()];", "note": "an invalid date stays invalid, except setFullYear"}
+{"id": "on-nan-date-all", "program": "const d = new Date(NaN); const r = d.setUTCMinutes(1, 2, 3); result = [r, d.getTime()];"}
+{"id": "on-max-time", "program": "const d = new Date(8640000000000000); const r = d.setUTCMinutes(5); result = [r, d.getTime()];", "note": "the edge of TimeClip"}
+{"id": "on-min-time", "program": "const d = new Date(-8640000000000000); const r = d.setUTCMinutes(5); result = [r, d.getTime()];"}
+{"id": "on-neg-year", "program": "const d = new Date(-62198755200000); const r = d.setUTCMinutes(5); result = [r, d.getTime()];", "note": "a negative year"}
+{"id": "ny-independent", "program": "const d = new Date(2224000000000); const r = d.setUTCMinutes(8); result = [r, d.getTime()];", "tz": "America/New_York", "note": "a UTC setter needs no zone: it answers in New York past 2037 too"}
+{"id": "ny-utc-fields", "program": "const d = new Date(1000000000000); const r = d.setUTCMinutes(8); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "dec31-minutes-61", "program": "const d = new Date(1767225599000); const r = d.setUTCMinutes(61); result = [r, d.getTime()];"}
+{"id": "chain", "program": "const d = new Date(1000000000000); d.setUTCMinutes(3); const r = d.setUTCMinutes(4); result = [r, d.getTime(), d.valueOf() === r];", "note": "the answer is the new time value"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.setUTCMinutes(1);", "expect": "refused", "note": "Node: TypeError o.setUTCMinutes is not a function; the subset refuses"}
+{"id": "plain-object", "program": "const o: any = { setUTCMinutes: (x: number) => x + 1 }; result = o.setUTCMinutes(1);", "note": "a function held by a plain object is called"}
+{"id": "b2-cancel", "program": "const d = new Date(0); const r = d.setUTCMinutes(1e14, 0, -6e18 + 1000); result = [r, d.getTime()];", "note": "J105-DTX (DTR B2): V8's doubles give 1024, exact integers -3598976"}
