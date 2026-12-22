@@ -351,6 +351,9 @@ node_probe!(
 // M2 / SY1: the shape of yaml's 5 closure lines (YAMLMap.ts:267, 333 x2, YAMLSet.ts:207, 262): a loop
 // body's `let comment` a callback clears, `() => (comment = null)`, beside a function-level flag.
 node_probe!(m2_yaml_comment_callbacks, "n38_yaml_comment_callbacks");
+// M2: the shape of semver's 3 lines it lifts (ranges/min-version.js:25, outside.js:51): a C-style
+// loop body's `let` a `forEach` callback assigns, read after the call.
+node_probe!(m2_semver_min_version_shape, "n39_semver_min_version_shape");
 
 // Merge note (driver): FM's named-function-expression name (`self_name`, J105-FM3 4a5da73, not on
 // this branch) must give way to a block binding and a catch binding of the same spelling inside
