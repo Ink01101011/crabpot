@@ -108,7 +108,7 @@ fn what_is_not_reproduced_is_refused_at_run_time() {
         ("console.log('%s', process)", false),
         ("process.emitWarning('w')", false),
         ("process.stdout.write('x')", false),
-        ("console.log(navigator.language)", false),
+        ("console.log(navigator.locks)", false),
     ]
     .iter()
     .enumerate()

@@ -356,3 +356,28 @@ fn q1_a_host_row_declares_argv_for_a_package() {
     assert!(py.contains("process_argv()"), "{py}");
     assert!(!py.contains("_JS_NODE_PROCESS"), "{py}");
 }
+
+/// Q-NGR-2 = (A): ICU's default locale, against Node v26.13.0 under 1,969 environments (every locale ICU ships as
+/// `LANG=<locale>` with and without `.UTF-8`, precedence of LC_ALL / LC_MESSAGES / LANG, odd forms): each answer
+/// is Node's or a loud refusal, never another tag; every shipped locale answers.
+#[test]
+fn q2_navigator_language_is_icus_default_locale() {
+    let matrix = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ngx/q2_locale_matrix.jsonl");
+    let code = format!(
+        "import json, sys\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
+         f = r._js_module_getattr('_js_node_default_locale')\n\
+         same = loud = 0\n\
+         for line in open({:?}):\n    env, node = json.loads(line)\n    \
+         try:\n        got = f(env)\n    except TypeError as e:\n        \
+         assert 'outside the subset' in str(e), e\n        \
+         base = env.get('LANG', '').split('.')[0]\n        \
+         assert not (len(env) == 1 and '-' not in base and base.replace('_', '-') in r._JS_NODE_LOCALES.split()), env\n        \
+         loud += 1\n        continue\n    \
+         assert got == node, (env, got, node)\n    same += 1\n\
+         print(same, loud)\n",
+        matrix.to_str().unwrap()
+    );
+    assert_eq!(runtime_python("q2", &code), "1935 34\n");
+    assert_node("q2_navigator_language");
+    assert_loud("q2_navigator_language_alias");
+}
