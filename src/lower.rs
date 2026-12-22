@@ -1744,8 +1744,12 @@ struct LoopFrame {
     /// position), and per capture of a `for (let ...;;)` head binding (name, declaration end, the
     /// function's span) the ranges of the loops between the head's loop and the function.
     assigned_at: Vec<(String, u32, u32)>,
-    head_captures: Vec<(String, u32, Span, Vec<(u32, u32)>)>,
+    head_captures: Vec<HeadCapture>,
 }
+
+/// J105-SC1: a capture of a `for (let ...;;)` head binding (name, declaration end, the function's
+/// span, the ranges of the loops between the head's loop and the function).
+type HeadCapture = (String, u32, Span, Vec<(u32, u32)>);
 
 /// ADLC B3 (#27), J105-CP1: one declaration of a name in a function: the source range of the
 /// block (or `for` / `switch`) it is scoped to, how deep that block is, whether it is a `const`.

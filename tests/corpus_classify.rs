@@ -221,7 +221,10 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ("array destructuring rest that is a pattern: [b]", "C09"),
         ("nested object pattern with no property: {}", "C09"),
         ("nested or defaulted destructuring: [a = 1]", "C09"),
-        ("assignment to `v` before its shadowing declaration: v", "C09"),
+        (
+            "assignment to `v` before its shadowing declaration: v",
+            "C09",
+        ),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
