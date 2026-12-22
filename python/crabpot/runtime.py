@@ -5095,6 +5095,9 @@ class _JsHostObject(_JsViewBase):
         raise self._js_outside("JSON.stringify")
 
     def _js_has(self, key):
+        # J105-NGX (NGR rule): every Node host object is an ordinary object whose chain reaches Object.prototype.
+        if key in _JS_OBJECT_PROTO_NAMES:
+            return True
         raise self._js_outside(f"{key!r} in")
 
     def _js_remove(self, key):

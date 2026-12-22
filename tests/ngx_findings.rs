@@ -451,3 +451,52 @@ fn l5_warnings_are_scheduled_on_the_tick_queue_when_there_is_one() {
          (node:PID) [DEP0001] DeprecationWarning: w2\n(node:PID) [X1] CustomWarning: w3\nmore\n"
     );
 }
+
+/// J105-NGR's rule (B1): every host object answers `in` for Object.prototype's names as Node; reading one off a host
+/// object is an inherited read, refused loudly.
+#[test]
+fn r_every_host_object_answers_object_prototype_names() {
+    assert_node("r_host_proto_names");
+    assert_loud("r_host_proto_read");
+}
+
+/// J105-NGR's C14 rule (M1): a refusal sentence the lowering writes must classify outside C14 ("other") under the gate
+/// rules of `scripts/corpus/classify.py`. Every literal sentence of `src/lower.rs` and `src/lower/*.rs` is classified;
+/// the ones still C14 are pinned (`c14_sentences.txt`, older than this rule), so a new C14 sentence fails here. The
+/// sentences built with `format!` that NG touches are checked by name.
+#[test]
+fn c14_no_new_lowering_sentence_reads_as_other() {
+    let root = env!("CARGO_MANIFEST_DIR");
+    let code = format!(
+        "import glob, importlib.util, os, re\nroot = {root:?}\n\
+         spec = importlib.util.spec_from_file_location('c', os.path.join(root, 'scripts/corpus/classify.py'))\n\
+         c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)\n\
+         files = [os.path.join(root, 'src/lower.rs')] + sorted(glob.glob(os.path.join(root, 'src/lower/*.rs')))\n\
+         text = ''.join(open(f, encoding='utf-8').read() for f in files)\n\
+         pat = re.compile(r'\\.refuse\\(\\s*[^,;]*?,\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,?\\s*\\)', re.S)\n\
+         consts = dict(re.findall(r'const ([A-Z_]+): &str =\\s*\"((?:[^\"\\\\]|\\\\.)*)\";', text, re.S))\n\
+         pat2 = re.compile(r'\\.refuse\\(\\s*[^,;]*?,\\s*([A-Z_]+)\\s*,?\\s*\\)', re.S)\n\
+         sents = set(m.group(1) for m in pat.finditer(text)) | set(consts[m.group(1)] for m in pat2.finditer(text) if m.group(1) in consts)\n\
+         c14 = sorted(s for s in sents if c.classify_line(f't.ts:1:1: unsupported {{s}}: x')[0].startswith('C14'))\n\
+         pinned = open(os.path.join(root, 'tests/fixtures/ngx/c14_sentences.txt'), encoding='utf-8').read().split('\\n')\n\
+         print(len(sents) > 100, [s for s in c14 if s not in pinned])\n\
+         for s in ['block-scoped binding `escape` shadows a global the compiler maps to a runtime helper (declare it at the function\\'s own level or rename it)',\n\
+                   'local binding that shadows a global the module also reads (`self`): one Python local per name per function',\n\
+                   'object literal __proto__ (a prototype link)', 'global process']:\n    \
+         print(c.classify_line(f't.ts:1:1: unsupported {{s}}: x')[0][:4])\n"
+    );
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let out = Command::new(python)
+        .args(["-I", "-c", &code])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "True []\nC09 \nC09 \nC06b\nC12c\n"
+    );
+}
