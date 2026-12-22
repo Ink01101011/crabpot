@@ -1,0 +1,9 @@
+{"id": "typeof", "program": "result = [typeof navigator, !!navigator];"}
+{"id": "user-agent", "program": "result = navigator.userAgent;", "note": "the pinned Node 26 value (owner ruling Q-P6-4)"}
+{"id": "platform", "program": "result = navigator.platform;", "note": "Node's name for the host OS: MacIntel on macOS"}
+{"id": "unknown-undefined", "program": "result = (navigator as unknown as { vendor: unknown }).vendor;"}
+{"id": "optional-chain", "program": "result = navigator?.userAgent?.includes('Cloudflare');"}
+{"id": "hardware", "program": "result = [typeof navigator.hardwareConcurrency, navigator.hardwareConcurrency > 0];"}
+{"id": "string", "program": "result = String(navigator);"}
+{"id": "language-refused", "program": "result = navigator.language;", "expect": "refused", "note": "ICU's locale"}
+{"id": "off-shadowed-name", "program": "const navigator = { userAgent: 'x' }; result = navigator.userAgent;", "guard": false, "note": "a binding of the name never reaches the global row"}

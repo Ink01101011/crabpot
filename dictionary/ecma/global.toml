@@ -465,3 +465,70 @@ node    = "26.13.0"
 proof   = "proofs/symbol.for.jsonl"
 status  = "verified"
 why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"
+
+# J105-NG1 (C12c): the Node host globals. Host values (the environment, the platform, a terminal, the process id) are
+# the running Python process's, as Node reads its own; values that name Node itself are the pinned v26.13.0's (owner
+# ruling Q-P6-4). Each is one runtime object reached through `_js_get` (`_JsHostObject`); what it does not model is a
+# loud refusal at run time.
+[[meaning]]
+id      = "global.process.value"
+js      = "process"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_PROCESS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.process.value.jsonl"
+status  = "verified"
+why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
+
+[[meaning]]
+id      = "process.emitWarning"
+js      = "process.emitWarning"
+when    = { spread = false }
+py      = "_js_process_emit_warning"
+arity   = [1, 4]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.emitWarning.jsonl"
+status  = "verified"
+why     = "process.emitWarning(warning): Node prints the warning on a later tick (process.nextTick), which a synchronous Python call does not have: the call is refused at run time, after its arguments ran; typeof process.emitWarning is 'function'"
+
+[[meaning]]
+id      = "global.navigator.value"
+js      = "navigator"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NAVIGATOR"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.navigator.value.jsonl"
+status  = "verified"
+why     = "navigator: userAgent 'Node.js/26', platform as Node maps the OS (MacIntel, Win32, Linux x86_64), hardwareConcurrency on macOS, any other name undefined; language, languages and locks (ICU's locale, a lock manager) are refused"
+
+[[meaning]]
+id      = "global.global.value"
+js      = "global"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.global.value.jsonl"
+status  = "verified"
+why     = "global is globalThis (the same opaque global object, global === globalThis); reading its properties is refused as globalThis's are"
+
+[[meaning]]
+id      = "global.self.value"
+js      = "self"
+when    = { position = "value" }
+py      = "_js_not_defined_self"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.self.value.jsonl"
+status  = "verified"
+why     = "self is not defined in Node: reading it throws ReferenceError 'self is not defined'; typeof self is 'undefined'"

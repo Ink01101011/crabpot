@@ -9233,7 +9233,13 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
-                return self.refuse(m.span, "process.env as a value: no declared adapter");
+                // J105-NG1: without a host row, the live view of the environment (`_JsProcessEnv`).
+                return Py {
+                    pure: true,
+                    no_null: true,
+                    no_undef: true,
+                    ..Py::atom("_JS_PROCESS_ENV")
+                };
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -9248,13 +9254,27 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                return self.refuse(m.span, "process.pid: no declared adapter");
+                // J105-NG1: without a host row, the running process's id.
+                return returned(Ret::Num, "_js_process_pid()".to_string());
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
                 .or_default()
                 .insert(adapter.py_name.to_string());
             return returned(Ret::Num, format!("{}()", adapter.py_name));
+        }
+        // J105-NG1: a member of `process` the core does not model (`argv`, `exitCode`, `versions`,
+        // `cwd`, ...) is refused where it is written, as `process` itself was before; the modelled
+        // ones read `_JS_PROCESS` (the row `global.process.value`).
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && self.is_host_global("process")
+            && !matches!(
+                m.property.name.as_str(),
+                "env" | "platform" | "stdout" | "stderr" | "pid" | "version" | "emitWarning"
+            )
+        {
+            return self.refuse(id.span, "global process");
         }
         // ADLC B3 (#27, B3-X1F1): `x.constructor.name` is the constructor's JS name
         // (`_js_constructor_name`); the constructor itself is read by the arm below.
@@ -10020,10 +10040,14 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J87-3: a read of the process environment (`adapters.rs`, `process.env`): a string, or
-    /// `undefined` when the variable is unset.
-    fn process_env_read(&mut self, key: String, span: Span) -> Py {
+    /// `undefined` when the variable is unset. J105-NG1: without a host row, the core's live view
+    /// of `os.environ` (`_JsProcessEnv`).
+    fn process_env_read(&mut self, key: String, _span: Span) -> Py {
         let Some(adapter) = self.ctx.adapters.global("process.env") else {
-            return self.refuse(span, "process.env read: no declared adapter");
+            return Py {
+                no_null: true,
+                ..Py::atom(format!("_js_get(_JS_PROCESS_ENV, {key})"))
+            };
         };
         self.imports
             .entry(self.ctx.adapter_module.clone())
@@ -10853,6 +10877,17 @@ impl<'s> Lowerer<'s> {
                 }
             }
             UnaryOperator::Typeof => {
+                // J105-NG1: `typeof self`, a global Node does not define: `'undefined'`, nothing read.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && id.name == "self"
+                    && self.is_host_global("self")
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
                 // ADLC B3 (#27), R2.22: `typeof structuredClone` / `typeof globalThis.structuredClone`.
                 if self.is_structured_clone(&u.argument) {
                     return Py {
