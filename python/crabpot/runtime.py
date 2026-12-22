@@ -849,9 +849,14 @@ def _js_get(obj, key):
     if isinstance(obj, _JsViewBase):
         # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
         return obj._js_read(key)
-    if obj is _JS_GLOBAL_THIS and key == "crypto":
-        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here).
-        return _js_module_getattr("_JS_BIN_CRYPTO")
+    if obj is _JS_GLOBAL_THIS and key in _JS_GLOBAL_THIS_KEYS:
+        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here). J105-NGX (NGR m4):
+        # `global.process`, `.console`, `.navigator` are the very objects the globals name (`_node` loads here);
+        # `global` and `globalThis` are the global object; `self` is not a property in Node (`undefined`).
+        name = _JS_GLOBAL_THIS_KEYS[key]
+        if name is None:
+            return _JS_UNDEFINED
+        return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_module_getattr(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
         # TypeError) or a hand-written caller passed. Its `code` is what JS reads: an fs error's is
@@ -4382,6 +4387,17 @@ class _JsGlobalThis:
 
 
 _JS_GLOBAL_THIS: _Final = _JsGlobalThis()
+# The properties of the global object the subset answers (`_js_get`): the runtime name of each value, None for
+# `undefined`.
+_JS_GLOBAL_THIS_KEYS: _Final = {
+    "crypto": "_JS_BIN_CRYPTO",
+    "process": "_JS_NODE_PROCESS",
+    "console": "_JS_NODE_CONSOLE",
+    "navigator": "_JS_NODE_NAVIGATOR",
+    "global": "_JS_GLOBAL_THIS",
+    "globalThis": "_JS_GLOBAL_THIS",
+    "self": None,
+}
 
 
 def _js_function_return_this(_source):

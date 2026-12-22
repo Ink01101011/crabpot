@@ -250,3 +250,8 @@ fn m1_block_bindings_named_like_ng1_globals_are_ordinary_scoping() {
 fn m1_m3_env_stores_to_string_and_answers_own_names() {
     assert_node("m1_m3_env_write_has_own");
 }
+
+#[test]
+fn m4_the_global_object_answers_the_node_globals_as_node() {
+    assert_node("m4_global_identity");
+}
