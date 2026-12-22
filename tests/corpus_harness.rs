@@ -225,3 +225,113 @@ fn canonical_text_tells_int_from_float_and_keeps_undefined_keys() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// J105-CS1: a package with several source dirs (`p-limit/` importing the bare name `yocto-queue`) must find each sibling
+/// dir as `node_modules/<package>` on the Node side, or its cases read `golden-stale` with a path-dependent error.
+/// Mutation checks (each turns this test red): delete the `stage_node` loop; delete its `dir != "."` guard (the root
+/// source would be copied into its own `node_modules`).
+#[test]
+fn sibling_source_dirs_are_staged_as_node_modules() {
+    let dir = scratch("siblings");
+    let src = dir.join("src");
+    std::fs::create_dir_all(src.join("a")).unwrap();
+    std::fs::create_dir_all(src.join("b")).unwrap();
+    std::fs::write(src.join("a/index.js"), "export default 1;\n").unwrap();
+    std::fs::write(
+        src.join("a/package.json"),
+        r#"{"name":"pkg-a","type":"module","main":"index.js"}"#,
+    )
+    .unwrap();
+    std::fs::write(src.join("b/index.js"), "export default 2;\n").unwrap();
+    let script = r#"
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("diff", sys.argv[1])
+d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+src, dest = Path(sys.argv[2]), Path(sys.argv[3])
+d.stage_node({"_dir": src, "package_root": ".", "source": [
+    {"dir": "a", "package": "pkg-a"}, {"dir": "b", "package": "b"}, {"dir": ".", "package": "self"}]}, dest, {})
+assert (dest / "node_modules/pkg-a/index.js").is_file(), "a renamed sibling dir is not reachable by its package name"
+assert (dest / "node_modules/b/index.js").is_file(), "a sibling dir named like its package is missing"
+assert not (dest / "node_modules/self").exists(), "the root source (dir '.') must not be copied into node_modules"
+assert not (dest / "node_modules/pkg-a/node_modules").exists(), "nothing may be copied into itself"
+print("staged")
+"#;
+    let dest = dir.join("dest");
+    let out = Command::new(python())
+        .args(["-I", "-c", script])
+        .arg(root().join("scripts/corpus/diff.py"))
+        .arg(&src)
+        .arg(&dest)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("staged"),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // The staged sibling must be importable by its bare package name from the staged tree (what Node does for p-limit).
+    let node = Command::new("node")
+        .current_dir(&dest)
+        .args([
+            "--input-type=module",
+            "-e",
+            "import a from 'pkg-a'; import b from 'b'; console.log(a + ':' + b);",
+        ])
+        .output()
+        .expect("node (v26.13.0) must be on PATH");
+    assert_eq!(
+        String::from_utf8_lossy(&node.stdout).trim(),
+        "1:2",
+        "{}",
+        String::from_utf8_lossy(&node.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// J105-CSX: every `src` citation of the corpus case files points at a real vendored line (not a lone brace, a comment or
+/// past the end of the file), so a citation cannot rot silently. Red proof: a scratch copy with one broken citation fails.
+#[test]
+fn case_src_citations_point_at_vendored_lines() {
+    let checker = root().join("scripts/corpus/checksrc.py");
+    let ok = Command::new(python())
+        .args(["-I"])
+        .arg(&checker)
+        .output()
+        .unwrap();
+    assert!(
+        ok.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ok.stdout),
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let dir = scratch("checksrc");
+    let cases = dir.join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    for entry in std::fs::read_dir(root().join("tests/corpus/cases")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, cases.join(path.file_name().unwrap())).unwrap();
+    }
+    let file = cases.join("uuid.jsonl");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("uuid/src/validate.ts:3-5"));
+    std::fs::write(
+        &file,
+        text.replacen("uuid/src/validate.ts:3-5", "uuid/src/validate.ts:500", 1),
+    )
+    .unwrap();
+    let bad = Command::new(python())
+        .args(["-I"])
+        .arg(&checker)
+        .arg("--cases-dir")
+        .arg(&cases)
+        .output()
+        .unwrap();
+    assert!(
+        !bad.status.success(),
+        "a broken citation must fail the checker"
+    );
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("PAST EOF"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
