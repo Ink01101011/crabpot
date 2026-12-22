@@ -554,6 +554,13 @@ def _js_function_source(f):
     """DR20.1: `String(f)` of a function or class is its sidecar text. A function the sidecar does
     not name (a wrapper, a helper, a mypyc nested function, a stale sidecar) or a class with a
     static `toString` or `valueOf` refuses, uncatchably."""
+    if type(f) is _JsBound:
+        # J105-FM3 (FM1 spec 5.4): V8's text for every bound function.
+        return "function () { [native code] }"
+    if type(f) is _JsMethodValue:
+        f = f._js_fn
+    if f is _js_object_proto_tostring:
+        return "function toString() { [native code] }"
     entry = _js_function_entry(f)
     if entry is not None and entry[1] is not None:
         return entry[1]
@@ -587,6 +594,15 @@ def _js_function_face(f, key):
     """J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
     sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
     keeps the loud stop."""
+    if type(f) is _JsBound or type(f) is _JsMethodValue:
+        return f._js_face(key)
+    if f is _js_object_proto_tostring:
+        return "toString" if key == "name" else 0
+    if key == "name" and isinstance(f, type) and _js_b_issubclass(f, _JS_OBJECT_CLASS):
+        # J105-FM3: a compiled class's `name` (its `length` stays loud: `__init__` keeps none).
+        name = f.__dict__.get("_js_name")
+        if isinstance(name, str):
+            return name
     entry = None if isinstance(f, type) else _js_function_entry(f)
     value = None if entry is None else entry[2] if key == "name" else entry[3]
     if value is None:
@@ -925,15 +941,22 @@ def _js_get(obj, key):
             raise _js_method_value(key)
         return _JS_UNDEFINED
     if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
-        # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
-        # as a value is refused (JS answers the function); an instance member is no static one.
+        # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs; an instance member
+        # is no static one. J105-FM3 (FM1 spec 3.6): a static method read as a value is its
+        # function as a method value that ignores `this` (a static method's body reads none: the
+        # compiler refuses one that does), the same object at every read; its `length` stays loud.
         for klass in obj.__mro__:
             member = klass.__dict__.get(key)
             if member is not None:
                 if type(member) is _js_static_get:
                     return member.fget()
                 if type(member) is _js_b_staticmethod:
-                    raise _js_method_value(key)
+                    value = _JS_METHOD_VALUES.get((klass, key, "static"))
+                    if value is None:
+                        value = _JsMethodValue(klass, key, member.__func__, "", None)
+                        value._js_static = True
+                        _JS_METHOD_VALUES[(klass, key, "static")] = value
+                    return value
                 break
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
@@ -2759,8 +2782,13 @@ def _js_call_loose(function, args):
     replacer, a `toString`) is a plain Python function of exactly its parameters. A function with a
     rest parameter, a builtin or a class gets `args` as they are."""
     inner = getattr(function, "__func__", None)
-    code = getattr(inner if inner is not None else function, "__code__", None)
-    skip = 0 if inner is None else 1
+    if inner is None and type(function) is _js_functools.partial and not function.args:
+        # J105-FM3: a function given its `this` (`_js_with_this`) declares its own parameters.
+        inner, skip = function.func, 0
+        code = getattr(inner, "__code__", None)
+    else:
+        code = getattr(inner if inner is not None else function, "__code__", None)
+        skip = 0 if inner is None else 1
     if code is not None and not code.co_flags & 4:
         size = max(code.co_argcount - skip, 0)
         if len(args) > size:
@@ -2778,10 +2806,14 @@ def _js_loosen(function, count):
     is wrapped so it sees `undefined` for a parameter the slot did not pass and loses an argument
     it did not declare."""
     inner = getattr(function, "__func__", None)
+    skip = 0 if inner is None else 1
+    if inner is None and type(function) is _js_functools.partial and not function.args:
+        # J105-FM3: a function given its `this` (`_js_with_this`) declares its own parameters.
+        inner = function.func
     code = getattr(inner if inner is not None else function, "__code__", None)
     if code is None or code.co_flags & 4:
         return function
-    size = max(code.co_argcount - (0 if inner is None else 1), 0)
+    size = max(code.co_argcount - skip, 0)
     if size == count:
         return function
     # J105-FM2 (FM1 spec 10.1): the cut is computed once per slot, not read again per call.
@@ -4000,15 +4032,21 @@ def _js_call_member(receiver, key, text):
     class instance's field), which the caller then calls with the arguments. The receiver is read
     first, so a nullish one is Node's TypeError for the read before any argument runs; a value
     that is not a function answers a callable that raises Node's `<text> is not a function` once
-    the arguments are evaluated. No `this` is passed: the subset has no function that reads one
-    (object methods using `this` are refused). A compiled class called without `new` is outside
-    the subset."""
+    the arguments are evaluated. J105-FM3: the receiver is the call's `this` (`_js_this`) for a
+    function that reads it, a bound function keeps its own. A compiled class called without `new`
+    is outside the subset."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
     fn = _js_get(receiver, key)
+    # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
+    # (a Python function first: the common case, one type test).
+    if type(fn) is _js_types.FunctionType:
+        if fn.__code__ in _JS_THIS_FNS:
+            return _js_functools.partial(fn, _js_this=receiver)
+        return fn
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
@@ -4017,7 +4055,12 @@ def _js_call_member(receiver, key, text):
             raise _JsTypeError(f"{text} is not a function")
 
         return not_callable
-    return fn
+    code = getattr(fn, "__code__", None)
+    if code is not None:
+        if code in _JS_THIS_FNS:
+            return _js_functools.partial(fn, _js_this=receiver)
+        return fn
+    return _js_with_this(fn, receiver)
 
 
 def _js_call_key(receiver, key, text):
@@ -4062,6 +4105,269 @@ def _js_call_value(fn, text, *args):
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
     return fn(*args)
+
+
+# J105-FM3 (FM1 spec 2.1): the compiled functions that read their own `this` (their `def` takes the
+# keyword-only `_js_this`): each one's code object, shared by every closure its `def` makes (the
+# function itself where it has none, a mypyc build's).
+_JS_THIS_FNS: set = set()
+
+
+def _js_this_fn(function):
+    """J105-FM3: records that the compiled `function` reads its own `this`."""
+    code = getattr(function, "__code__", None)
+    _JS_THIS_FNS.add(function if code is None else code)
+
+
+def _js_takes_this(function):
+    code = getattr(function, "__code__", None)
+    if code is None:
+        try:
+            return function in _JS_THIS_FNS
+        except TypeError:
+            return False
+    return code in _JS_THIS_FNS
+
+
+def _js_call_this(fn, this, args):
+    """J105-FM3 (FM1 spec 3.2): `fn` called with `this` and `args`: a function that reads its own
+    `this` gets it; a bound function keeps its own; any other function never reads it."""
+    if _js_takes_this(fn):
+        return fn(*args, _js_this=this)
+    if type(fn) is _JsMethodValue:
+        return fn._js_apply(this, args)
+    if isinstance(fn, type):
+        raise TypeError("crabpot: calling a class without new is outside the subset")
+    return fn(*args)
+
+
+def _js_with_this(fn, this):
+    """J105-FM3: `fn` as a callable that calls it with `this` (`_js_call_this`)."""
+    if _js_takes_this(fn):
+        return _js_functools.partial(fn, _js_this=this)
+    if type(fn) is _JsMethodValue:
+        return lambda *args: fn._js_apply(this, args)
+    return fn
+
+
+def _js_object_tag(value):
+    """J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(value)`: `[object <tag>]` with the
+    builtin tag of each value class the subset has; a value whose tag is not modelled (a typed
+    array, a Python object, a promise) stops loudly."""
+    tag = None
+    if value is _JS_UNDEFINED:
+        tag = "Undefined"
+    elif value is None:
+        tag = "Null"
+    elif isinstance(value, bool):
+        tag = "Boolean"
+    elif isinstance(value, (int, float)):
+        tag = "Number"
+    elif isinstance(value, str):
+        tag = "String"
+    elif isinstance(value, list):
+        tag = "Array"
+    elif type(value) is dict or type(value) is _JsNullProto:
+        tag = "Object"
+    elif isinstance(value, _JsBigInt):
+        tag = "BigInt"
+    elif type(value) is _JsSymbol:
+        tag = "Symbol"
+    elif isinstance(value, _JsRegExp):
+        tag = "RegExp"
+    elif isinstance(value, _JsMap):
+        tag = "Map"
+    elif isinstance(value, _JsSet):
+        tag = "Set"
+    elif isinstance(value, _JsTimeBase) and type(value).__name__ == "_JsDate":
+        tag = "Date"
+    elif isinstance(value, _JS_OBJECT_CLASS):
+        # An Error (any subclass) is `Error`; any other compiled class instance `Object`.
+        tag = "Error" if isinstance(value, BaseException) else "Object"
+    elif _js_typeof(value) == "function":
+        tag = "Function"
+    if tag is None:
+        raise TypeError(
+            f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"
+        )
+    return f"[object {tag}]"
+
+
+def _js_object_proto_tostring(*_args, _js_this=_JS_UNDEFINED):
+    """J105-FM3: `Object.prototype.toString` read as a value: called, it tags its `this`."""
+    return _js_object_tag(_js_this)
+
+
+_js_this_fn(_js_object_proto_tostring)
+
+
+def _js_opt_ref(receiver, key):
+    """J105-FM3 (FM1 spec 3.2): the callee of `receiver.key?.(...)`: `undefined` when the property
+    is null or undefined, a function that gets `receiver` as `this` when it is one, else the value
+    (the call then raises `<text> is not a function`)."""
+    fn = _js_get(receiver, key)
+    if fn is None:
+        return _JS_UNDEFINED
+    if fn is _JS_UNDEFINED or not callable(fn):
+        return fn
+    return _js_with_this(fn, receiver)
+
+
+def _js_fn_call(fn, text, this=_JS_UNDEFINED, *args):
+    """J105-FM3 (FM1 spec 3.2): `fn.call(this, ...args)`. A value that is no function reads its own
+    `call` (`_js_call_member`: V8's read error for a nullish one, `<text> is not a function`)."""
+    if _js_typeof(fn) == "function":
+        return _js_call_this(fn, this, args)
+    return _js_call_member(fn, "call", text)(this, *args)
+
+
+def _js_fn_apply(fn, text, this=_JS_UNDEFINED, items=_JS_UNDEFINED, *_rest):
+    """J105-FM3 (FM1 spec 3.2, 9.4): `fn.apply(this, items)`: the arguments are CreateListFromArrayLike
+    of `items` (nothing for `null` / `undefined`, a hole is `undefined`, an array-like object's
+    indices below its `length`); a primitive is V8's TypeError."""
+    if _js_typeof(fn) != "function":
+        return _js_call_member(fn, "apply", text)(this, items)
+    return _js_call_this(fn, this, _js_list_from_array_like(items))
+
+
+def _js_list_from_array_like(items):
+    if items is None or items is _JS_UNDEFINED:
+        return []
+    if type(items) is list:
+        return items
+    if isinstance(items, list):
+        return [_js_get(items, i) for i in range(len(items))]
+    if type(items) is dict:
+        length = _js_to_length(items.get("length", _JS_UNDEFINED))
+        if length > 1 << 24:
+            raise TypeError("crabpot: .apply with more than 2**24 arguments is outside the subset")
+        return [_js_get(items, i) for i in range(length)]
+    if _js_is_primitive(items):
+        raise _JsTypeError("CreateListFromArrayLike called on non-object")
+    raise TypeError("crabpot: .apply with arguments that are not an array is outside the subset")
+
+
+def _js_to_length(value):
+    """ToLength (an array-like's `length`): ToIntegerOrInfinity clamped to [0, 2**53 - 1]."""
+    number = _js_to_number(value)
+    if number != number or number <= 0:
+        return 0
+    if number == _js_math.inf:
+        return 2**53 - 1
+    return min(int(number), 2**53 - 1)
+
+
+def _js_fn_bind(fn, text, this=_JS_UNDEFINED, *partials):
+    """J105-FM3 (FM1 spec 3.2, 5.1): `fn.bind(this, ...partials)`: a new bound function (`bound <name>`,
+    `length` less the partial arguments); its `this` wins over any later one."""
+    if _js_typeof(fn) != "function":
+        return _js_call_member(fn, "bind", text)(this, *partials)
+    if isinstance(fn, type):
+        raise TypeError("crabpot: binding a class is outside the subset")
+    return _JsBound(fn, this, partials)
+
+
+# J105-FM3 (FM1 spec 2.3): one method value per (class that defines it, name).
+_JS_METHOD_VALUES: dict = {}
+
+
+def _js_method_of(receiver, name, first, length):
+    """J105-FM3 (FM1 spec 3.6, 6.3): `receiver.name` read as a value, `receiver` proven an instance
+    of compiled classes whose `name` is a sync method: the class's method as a value
+    (`_JsMethodValue`), the same object at every read. `first` is the property of `this` the
+    method reads before anything else (`""`: it reads no `this`; `None`: not known), `length` its
+    JS `length` (`None`: not known). An own property of that name, or a
+    receiver that is no compiled instance, reads as `_js_get` does."""
+    if receiver is None or receiver is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
+    if not isinstance(receiver, _JS_OBJECT_CLASS) or name in receiver.__dict__:
+        return _js_get(receiver, name)
+    for owner in type(receiver).__mro__:
+        fn = owner.__dict__.get(name)
+        if fn is not None:
+            break
+    else:
+        return _js_get(receiver, name)
+    if not isinstance(fn, _js_types.FunctionType):
+        return _js_get(receiver, name)
+    value = _JS_METHOD_VALUES.get((owner, name))
+    if value is None:
+        value = _JS_METHOD_VALUES[(owner, name)] = _JsMethodValue(owner, name, fn, first, length)
+    else:
+        if value._js_first is None:
+            value._js_first = first
+        if value._js_length is None:
+            value._js_length = length
+    return value
+
+
+@_mypyc_attr(native_class=False)
+class _JsMethodValue:
+    """J105-FM3 (FM1 spec 3.6): a compiled class's method read as a value. Called with an instance
+    of its class as `this` it runs; with `undefined` or `null`, where its first step is a read of
+    a property of `this`, it throws V8's read error before its body runs; with any other `this`
+    it stops loudly (its body reads `self.x`, which only an instance answers)."""
+
+    __slots__ = ("_js_owner", "_js_name", "_js_fn", "_js_first", "_js_length", "_js_static")
+
+    def __init__(self, owner, name, fn, first, length):
+        self._js_owner = owner
+        self._js_name = name
+        self._js_fn = fn
+        self._js_first = first
+        self._js_length = length
+        self._js_static = False
+
+    def __call__(self, *args):
+        return self._js_apply(_JS_UNDEFINED, args)
+
+    def _js_apply(self, this, args):
+        if self._js_static:
+            return _js_call_loose(self._js_fn, list(args))
+        if isinstance(this, self._js_owner) or self._js_first == "":
+            return _js_call_loose(self._js_fn, [this, *args])
+        if (this is None or this is _JS_UNDEFINED) and self._js_first is not None:
+            raise _JsTypeError(
+                f"Cannot read properties of {_js_str(this)} (reading '{self._js_first}')"
+            )
+        raise TypeError(
+            f"crabpot: calling the method {getattr(self._js_owner, '_js_name', '?')}.{self._js_name}"
+            " with a this that is not an instance of its class is outside the subset"
+        )
+
+    def _js_face(self, key):
+        if key == "name":
+            return self._js_name
+        if self._js_length is None:
+            raise TypeError("crabpot: reading 'length' of a function is outside the subset")
+        return self._js_length
+
+
+@_mypyc_attr(native_class=False)
+class _JsBound:
+    """J105-FM3 (FM1 spec 2.2): a bound function. Called (plainly, as a method, through `.call` or
+    `.apply`), it calls its target with its own `this` and its partial arguments first. `new` of
+    one is the prototype model (refused at compile time)."""
+
+    __slots__ = ("_js_target", "_js_this", "_js_partials")
+
+    def __init__(self, target, this, partials):
+        self._js_target = target
+        self._js_this = this
+        self._js_partials = tuple(partials)
+
+    def __call__(self, *args):
+        return _js_call_this(self._js_target, self._js_this, (*self._js_partials, *args))
+
+    def _js_face(self, key):
+        """`name` (`bound <target's name>`) or `length` (the target's, less the partials, not
+        below 0), from the target's own face."""
+        inner = _js_get(self._js_target, key)
+        if key == "name":
+            return "bound " + (inner if type(inner) is str else "")
+        if type(inner) is not int:
+            return 0
+        return max(0, inner - len(self._js_partials))
 
 
 # ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain

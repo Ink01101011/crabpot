@@ -471,15 +471,13 @@ fn data_field_named_like_a_method_reads_as_data_where_declared() {
 fn a_method_name_without_a_declared_data_field_stays_refused() {
     // B3-T4: a name no class declares as a method is data; only a typed method stays refused.
     // J105-FM2b row 1 (FM1 spec 6.1): an untyped receiver (`const o: any = new K()`) reads through
-    // `_js_get`, which stops loudly at run time on the instance's method; a receiver declared as
-    // the class stays refused here.
-    let cases = [(
-        "const o: K = new K();\n  return o.get;",
-        "method .get read as a value",
-    )];
+    // `_js_get`, which stops loudly at run time on the instance's method. J105-FM3: a receiver
+    // declared as the class reads the method as a value (FM1 spec 3.6, `tests/fm3_this.rs`); on
+    // `this` it stays refused here.
+    let cases = [("return this.get;", "method .get read as a value")];
     for (body, construct) in cases {
         let source = format!(
-            "class K {{\n  get(): number {{\n    return 1;\n  }}\n}}\nexport function probe(input: unknown): unknown {{\n  {body}\n}}\n"
+            "export class K {{\n  get(): number {{\n    return 1;\n  }}\n  probe(): unknown {{\n    {body}\n  }}\n}}\n"
         );
         let lines = crabpot::compile(&source, "refused.ts", &crabpot::Options::default())
             .err()

@@ -1449,6 +1449,17 @@ pub struct Lowerer<'s> {
     /// J105-FM2b: what `nested_def_closure` sets `arguments_fn` to for the next closure it writes:
     /// `Some(..)` for a non-arrow function, `None` for an arrow (it keeps the enclosing one's).
     next_arguments: Option<bool>,
+    /// J105-FM3 (FM1 spec 3): one entry per non-arrow function being lowered, outermost first:
+    /// whether its own body (or an arrow in it) read `this`. Such a function takes `this` as the
+    /// keyword-only parameter `_js_this`; an arrow reads the enclosing one's. `None` for a class
+    /// body, where a `this` outside an instance method (a static one's) stays refused.
+    this_frames: Vec<Option<bool>>,
+    /// J105-FM3: the lowered `thisArg` of the callback method call whose arguments are being
+    /// lowered: the callback function gets it as `this`.
+    callback_this: Option<String>,
+    /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
+    /// entry) when set.
+    next_this_fn: bool,
     /// J90-P2: the operand of `&&` being lowered cannot change an array's length (`pure_test`),
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
@@ -1630,6 +1641,8 @@ struct Sig {
     /// J105-FM2b (FM1 spec 5.5): it reads `arguments`, so its `def` takes `*_js_args`: a call
     /// passes exactly what JS passes (no padding), and a callback slot passes every argument.
     arguments: bool,
+    /// J105-FM3: its text names `this` (its `def` may take `_js_this`).
+    this: bool,
 }
 
 impl Sig {
@@ -1904,6 +1917,9 @@ impl<'s> Lowerer<'s> {
             arguments_fn: false,
             callback_sort: false,
             next_arguments: None,
+            this_frames: Vec::new(),
+            callback_this: None,
+            next_this_fn: false,
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
@@ -3271,6 +3287,14 @@ impl<'s> Lowerer<'s> {
                             sig.extra_ok = true;
                             sig.arguments = true;
                         }
+                        // J105-FM3: one that names `this` has one body, untyped (its `def` takes
+                        // `_js_this`), and is called through its value where a receiver is passed.
+                        if names_this(&self.code_text(f.span))
+                            && let Some(sig) = self.sigs.get_mut(id.name.as_str())
+                        {
+                            sig.params.iter_mut().for_each(|p| *p = None);
+                            sig.this = true;
+                        }
                         // J103-C1: an async function is a plain `def`; its calls are awaited.
                         if f.r#async {
                             self.async_fns.insert(id.name.to_string());
@@ -4043,6 +4067,7 @@ impl<'s> Lowerer<'s> {
             declared_number: returns
                 .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
             arguments: false,
+            this: false,
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -4375,6 +4400,9 @@ impl<'s> Lowerer<'s> {
         let takes_args = matches!(source, FnSource::Decl(f)
             if !f.r#async && !f.generator && own_arguments(&self.code_text(f.span)));
         let saved_arguments = std::mem::replace(&mut self.arguments_fn, takes_args);
+        // J105-FM3 (FM1 spec 3): a declaration's own `this`.
+        let saved_this = matches!(source, FnSource::Decl(_)).then(|| self.enter_this_fn());
+        let head_at = out.len();
         if takes_args {
             out.push(format!("{def} {name}(*_js_args):"));
         } else {
@@ -4515,6 +4543,20 @@ impl<'s> Lowerer<'s> {
         self.yields = saved_yields;
         self.try_depth = saved_try;
         self.arguments_fn = saved_arguments;
+        // J105-FM3 (FM1 spec 2.1): a declaration that reads its own `this` takes it keyword-only
+        // (it has one body, untyped: `Sig::this`).
+        if saved_this.is_some_and(|saved| self.leave_this_fn(saved)) {
+            // `Sig::this` gave it one untyped body; a typed one would not hand `this` on.
+            if self.typed || guard.is_some() {
+                let span = match source {
+                    FnSource::Decl(f) => f.span,
+                    FnSource::Arrow(a) => a.span,
+                };
+                self.refuse(span, "this outside a class");
+            }
+            out[head_at] = with_this_param(&out[head_at]);
+            out.push(format!("_js_this_fn({name})"));
+        }
     }
 
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
@@ -6831,10 +6873,7 @@ impl<'s> Lowerer<'s> {
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional
-            || matches!(strip(&m.object), Expression::ThisExpression(_))
-            || self.typed_array(&m.object).is_some()
-        {
+        if m.optional || self.class_this(&m.object) || self.typed_array(&m.object).is_some() {
             return None;
         }
         let object = self.expr(&m.object);
@@ -8383,7 +8422,7 @@ impl<'s> Lowerer<'s> {
                 self.bind(id.name.as_str(), value.fact());
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
+            Place::Static(m) if self.class_this(&m.object) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 let value = self.assigned_value(op, target.clone(), &a.right);
                 // J105-CM1: a write to the class's getter-only accessor is Node's strict
@@ -9481,22 +9520,20 @@ impl<'s> Lowerer<'s> {
             && let Expression::StaticMemberExpression(inner) = strip(&m.object)
             && inner.property.name == "constructor"
             && !inner.optional
-            && !matches!(strip(&inner.object), Expression::ThisExpression(_))
+            && !self.class_this(&inner.object)
         {
             let object = self.expr(&inner.object);
             return Py::atom(format!("_js_constructor_name({})", object.code));
         }
         // J88-2: `x.constructor` as a value: an own data property, else a compiled class
         // (`_js_constructor_of`); a built-in's constructor is refused at run time.
-        if m.property.name == "constructor"
-            && !matches!(strip(&m.object), Expression::ThisExpression(_))
-        {
+        if m.property.name == "constructor" && !self.class_this(&m.object) {
             let object = self.expr(&m.object);
             return Py::atom(format!("_js_constructor_of({})", object.code));
         }
         // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
         // the own value once assigned, else the method read as a value (refused at run time).
-        if let Expression::ThisExpression(_) = strip(&m.object)
+        if self.class_this(&m.object)
             && self
                 .class_ctx
                 .as_ref()
@@ -9513,21 +9550,32 @@ impl<'s> Lowerer<'s> {
         // B3-T4: a name that no compiled or adapter class defines as a method reads through
         // `_js_get`, which refuses at run time on a receiver whose JS type carries the method.
         if self.is_method_name(&m.object, m.property.name.as_str())
-            && (matches!(strip(&m.object), Expression::ThisExpression(_))
-                || self.is_class_method_name(m.property.name.as_str()))
+            && (self.class_this(&m.object) || self.is_class_method_name(m.property.name.as_str()))
             && !self.declared_data(&m.object, m.property.name.as_str())
             && !self.declared_sync(&m.object, m.property.name.as_str(), true)
             && !self.match_data(&m.object, m.property.name.as_str())
             && !self.decl_field(&m.object, m.property.name.as_str())
             && self.method_value_refused(&m.object, m.property.name.as_str())
         {
+            if let Some(first) = self.method_value_of(&m.object, m.property.name.as_str()) {
+                let object = self.expr(&m.object);
+                return Py::atom(format!(
+                    "_js_method_of({}, {}, {first})",
+                    object.code,
+                    py_str(m.property.name.as_str())
+                ));
+            }
             let construct = method_as_value(m.property.name.as_str());
             return self.refuse(m.span, construct);
         }
         // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
         // identity (`Object.getPrototypeOf(o) === Object.prototype`).
-        if let Expression::ThisExpression(_) = strip(&m.object) {
+        if self.class_this(&m.object) {
             return self.this_member(m.property.name.as_str(), m.span);
+        }
+        // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
+        if m.property.name == "toString" && self.is_object_prototype(&m.object) {
+            return Py::atom("_js_object_proto_tostring");
         }
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Object"
@@ -9983,8 +10031,21 @@ impl<'s> Lowerer<'s> {
                         pure: true,
                         ..Py::atom("self")
                     }
+                } else if let Some(frame) = self.this_frames.last_mut() {
+                    // J105-FM3 (FM1 spec 3.1): a non-arrow function's own `this`, which the call
+                    // site passes as `_js_this` (`undefined` when it passes none).
+                    match frame {
+                        Some(own) => {
+                            *own = true;
+                            Py {
+                                pure: true,
+                                ..Py::atom("_js_this")
+                            }
+                        }
+                        None => self.refuse(t.span, "this outside a class"),
+                    }
                 } else {
-                    self.refuse(t.span, "this outside a class")
+                    self.module_this(t.span)
                 }
             }
             // J103-C1: `await e` is `e`. Under the subset every async call is the operand of an
@@ -10193,7 +10254,14 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         let inner = inner?;
-        let object = self.opt_expr(inner);
+        let object = match &c.expression {
+            ChainElement::CallExpression(call) if call.optional => self.opt_callee(&call.callee),
+            _ => None,
+        };
+        let object = match object {
+            Some(object) => object,
+            None => self.opt_expr(inner),
+        };
         let name = format!("_js_c{}", self.tmp);
         self.tmp += 1;
         self.chain_subst
@@ -10213,6 +10281,58 @@ impl<'s> Lowerer<'s> {
             "_js_opt_then({}, lambda {name}: {})",
             object.code,
             rest.at(TERNARY)
+        )))
+    }
+
+    /// J105-FM3 (FM1 spec 3.2): the callee of an optional call `o.m?.(...)` / `o?.[k]?.(...)`, a
+    /// member: its value as a function that gets `o` as `this` (`_js_opt_ref`), `undefined` when
+    /// it is null or undefined (or `o` is, past a `?.`). `None` for any other callee, or a member
+    /// whose method read stays refused (`optional_call` refuses it).
+    fn opt_callee(&mut self, callee: &Expression<'_>) -> Option<Py> {
+        let (object, key) = match strip(callee) {
+            Expression::StaticMemberExpression(m) => (&m.object, None),
+            Expression::ComputedMemberExpression(m) => (&m.object, Some(&m.expression)),
+            _ => return None,
+        };
+        if self.class_this(object) || matches!(strip(object), Expression::Super(_)) {
+            return None;
+        }
+        if let Expression::StaticMemberExpression(m) = strip(callee)
+            && self.is_method_name(object, m.property.name.as_str())
+            && !self.declared_data(object, m.property.name.as_str())
+            && self.method_value_refused(object, m.property.name.as_str())
+        {
+            return None;
+        }
+        let read = |this: &mut Self, at: &str| {
+            let key = match (key, strip(callee)) {
+                (Some(e), _) => this.expr(e).code,
+                (None, Expression::StaticMemberExpression(m)) => py_str(m.property.name.as_str()),
+                (None, _) => unreachable!("a static member"),
+            };
+            format!("_js_opt_ref({at}, {key})")
+        };
+        // The last `?.` of the callee short-circuits the whole callee (`o?.w.k?.()` is
+        // `undefined` for a nullish `o`), as `opt_expr` does for a value.
+        let Some(inner) = last_optional(callee) else {
+            let receiver = self.expr(object);
+            return Some(Py::atom(read(self, &receiver.code)));
+        };
+        let outer = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        self.chain_lambdas += 1;
+        let receiver = self.expr(object);
+        let rest = read(self, &receiver.code);
+        self.chain_lambdas -= 1;
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Some(Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {rest})",
+            outer.code
         )))
     }
 
@@ -10490,10 +10610,7 @@ impl<'s> Lowerer<'s> {
                         // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
                         let plain = match &p.value {
                             Expression::FunctionExpression(f)
-                                if !f.r#async
-                                    && !f.generator
-                                    && f.this_param.is_none()
-                                    && f.body.is_some() =>
+                                if !f.r#async && !f.generator && f.body.is_some() =>
                             {
                                 Some(f)
                             }
@@ -10505,8 +10622,9 @@ impl<'s> Lowerer<'s> {
                         };
                         // R2.24: a comment that names `this` (or `super`, `arguments`,
                         // `new.target`) is not a use of it.
+                        // J105-FM3: `this` is the method's own (`_js_this`, passed by the call).
                         let text = self.code_text(f.span);
-                        if names_receiver(&text) {
+                        if names_receiver(&text.replace("this", "    ")) {
                             self.refuse(p.span, "object method that uses this, super or arguments");
                             continue;
                         }
@@ -11260,6 +11378,12 @@ impl<'s> Lowerer<'s> {
                 return None;
             };
             if callback == Some(i) {
+                // J105-FM3: a `thisArg` reaches a function that reads `this` (an arrow ignores it).
+                let this = self.callback_this.take();
+                let with_this = |code: String| match &this {
+                    Some(t) => format!("_js_with_this({code}, {t})"),
+                    None => code,
+                };
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => {
                         self.sync_slot = self.slot_sync;
@@ -11274,7 +11398,11 @@ impl<'s> Lowerer<'s> {
                         self.sync_slot = self.slot_sync;
                         let value = self.function_value(f);
                         self.sync_slot = false;
-                        out.push(value);
+                        if this.is_some() && value.code != "None" {
+                            out.push(Py::atom(with_this(value.code)));
+                        } else {
+                            out.push(value);
+                        }
                     }
                     // J88-2: a module function by name (`rows.map(dumpsLine)`): called with as
                     // many of the callback's arguments as it declares parameters, as JS binds
@@ -11300,6 +11428,10 @@ impl<'s> Lowerer<'s> {
                             || self.sigs[id.name.as_str()].arguments;
                         let mut params = args;
                         let mut pass = pass;
+                        if let Some(t) = this.as_ref().filter(|_| self.sigs[id.name.as_str()].this)
+                        {
+                            pass.push(format!("_js_this={t}"));
+                        }
                         if rest {
                             params.push("*_js_rest".to_string());
                             pass.push("*_js_rest".to_string());
@@ -11385,7 +11517,15 @@ impl<'s> Lowerer<'s> {
                             && !self.generator_fns.contains(id.name.as_str()) =>
                     {
                         let value = self.expr(e);
-                        out.push(Py::atom(format!("_js_callback({})", value.code)));
+                        out.push(Py::atom(format!("_js_callback({})", with_this(value.code))));
+                    }
+                    // J105-FM3: a call's answer (`xs.map(f.bind(t))`), checked as a function value.
+                    Expression::CallExpression(_) => {
+                        let value = self.expr(e);
+                        if value.code == "None" {
+                            return None;
+                        }
+                        out.push(Py::atom(format!("_js_callback({})", with_this(value.code))));
                     }
                     // J105-FM2b row 5 (FM1 spec 3.4, 6.1): a member read as a callback
                     // (`keys.sort(options.sort)`, `.sort(ctx.sortMapEntries)`): the property's value,
@@ -11394,10 +11534,8 @@ impl<'s> Lowerer<'s> {
                     // default order in a `sort` slot; anything else not a function is a loud stop.
                     Expression::StaticMemberExpression(m)
                         if !m.optional
-                            && !matches!(
-                                strip(&m.object),
-                                Expression::ThisExpression(_) | Expression::Super(_)
-                            )
+                            && !self.class_this(&m.object)
+                            && !matches!(strip(&m.object), Expression::Super(_))
                             && !matches!(strip(&m.object), Expression::Identifier(o)
                                 if !self.is_scoped(o.name.as_str())
                                     && !self.globals.contains_key(o.name.as_str())) =>
@@ -11406,7 +11544,7 @@ impl<'s> Lowerer<'s> {
                         let sort = if self.callback_sort { "True" } else { "False" };
                         out.push(Py::atom(format!(
                             "_js_callback_member({}, {sort})",
-                            value.code
+                            with_this(value.code)
                         )));
                     }
                     other => {
@@ -12135,7 +12273,7 @@ impl<'s> Lowerer<'s> {
                 .is_some_and(|i| i.async_methods.contains(name) || i.sync_methods.contains(name))
         };
         let mut by_name = false;
-        let roots: Vec<String> = if matches!(strip(&m.object), Expression::ThisExpression(_)) {
+        let roots: Vec<String> = if self.class_this(&m.object) {
             match &self.cur_class {
                 Some(key) => vec![key.clone()],
                 None => return Dispatch::Plain,
@@ -12204,7 +12342,7 @@ impl<'s> Lowerer<'s> {
         }
         // An adapter class row's methods count whether or not its module could be read (a kept
         // row's class too): on a receiver of no declared type, by the names its row lists.
-        if !matches!(strip(&m.object), Expression::ThisExpression(_)) && by_name {
+        if !self.class_this(&m.object) && by_name {
             for row in &self.ctx.adapters.rows {
                 if let AdapterKind::Class(methods) | AdapterKind::ImportedClass(methods) = &row.kind
                     && methods.iter().any(|x| x == name)
@@ -13106,8 +13244,17 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                // J105-FM3 (FM1 spec 3.2): `f.call(t, ...)`, `f.apply(t, a)`, `f.bind(t, ...)` of
+                // a function value (no compiled class declares a method of that name).
+                if matches!(method, "call" | "apply" | "bind")
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !self.is_class_method_name(method)
+                {
+                    return self.function_method(c, m, method);
+                }
                 // J86: `this.m(...)` calls a method the class declares, directly.
-                if let Expression::ThisExpression(_) = strip(&m.object) {
+                if self.class_this(&m.object) {
                     let declared = self
                         .class_ctx
                         .as_ref()
@@ -13249,7 +13396,7 @@ impl<'s> Lowerer<'s> {
                         .fn_objects
                         .get(object.name.as_str())
                         .and_then(|table| table.get(method))
-                    && self.sigs.contains_key(func.as_str())
+                    && self.sigs.get(func.as_str()).is_some_and(|sig| !sig.this)
                     && !self.generator_fns.contains(func.as_str())
                     && !self.is_scoped(func.as_str())
                 {
@@ -13347,8 +13494,14 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!("{helper}({})", all.join(", ")));
                     }
                     // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
-                    // property holding a function, checked when the call runs.
-                    if !is_js_method_name(method) {
+                    // property holding a function, checked when the call runs. J105-FM3: so is a
+                    // legacy HTML method of strings (`bold`, ...) on a receiver not proven a string:
+                    // no other builtin has one, and a string receiver stops loudly at the read.
+                    if !is_js_method_name(method)
+                        || (is_legacy_html_method(method)
+                            && !is_method_row(method)
+                            && !self.py_of_proven_string(&m.object))
+                    {
                         // J105-FM2b (FM1 spec 9.3): in a chain, V8 prints the callee's `?.` as
                         // written (`memo?.attach is not a function`).
                         let Some(text) =
@@ -13379,7 +13532,42 @@ impl<'s> Lowerer<'s> {
                 let ((min, max), callback, ret) = (row.min_max(), row.callback, row_ret(row));
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
-                if !class_method && (c.arguments.len() < min || c.arguments.len() > max) {
+                // J105-FM3 (FM1 spec 3.2): a callback method's `thisArg` (`xs.forEach(fn, t)`): the
+                // callback's `this` (`callback_this`). It is lowered before the callback, so it is
+                // a name or a literal, or any expression when the callback is a name or a function
+                // literal (whose evaluation observes nothing).
+                let quiet_callback = c
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .is_some_and(|f| {
+                        matches!(
+                            strip(f),
+                            Expression::Identifier(_)
+                                | Expression::FunctionExpression(_)
+                                | Expression::ArrowFunctionExpression(_)
+                        )
+                    });
+                let this_arg = (!class_method
+                    && callback == Some(0)
+                    && c.arguments.len() == max + 1
+                    && takes_this_arg(method))
+                .then(|| c.arguments.last().and_then(Argument::as_expression))
+                .flatten()
+                .filter(|t| {
+                    quiet_callback
+                        || matches!(
+                            strip(t),
+                            Expression::Identifier(_)
+                                | Expression::ThisExpression(_)
+                                | Expression::NullLiteral(_)
+                                | Expression::NumericLiteral(_)
+                                | Expression::StringLiteral(_)
+                                | Expression::BooleanLiteral(_)
+                        )
+                });
+                let call_args = &c.arguments[..c.arguments.len() - usize::from(this_arg.is_some())];
+                if !class_method && (call_args.len() < min || call_args.len() > max) {
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
@@ -13591,8 +13779,12 @@ impl<'s> Lowerer<'s> {
                 .then(|| element_param(&receiver));
                 self.slot_sync = !class_method;
                 self.callback_sort = matches!(method, "sort" | "toSorted");
-                let lowered =
-                    self.args_py(&c.arguments, callback, method == "push" || splice_spread);
+                if let Some(t) = this_arg {
+                    let t = self.expr(t);
+                    self.callback_this = Some(t.code);
+                }
+                let lowered = self.args_py(call_args, callback, method == "push" || splice_spread);
+                self.callback_this = None;
                 self.callback_sort = false;
                 self.slot_sync = false;
                 self.sort_elem = None;
@@ -13820,6 +14012,8 @@ impl<'s> Lowerer<'s> {
                     && matches!(
                         strip(seq.expressions.last().expect("two or more")),
                         Expression::Identifier(_)
+                            | Expression::StaticMemberExpression(_)
+                            | Expression::ComputedMemberExpression(_)
                     ) =>
             {
                 // V8 words the callee `(0 , f)` in `is not a function` (spec 9.3).
@@ -13849,10 +14043,8 @@ impl<'s> Lowerer<'s> {
                 if !m.optional
                     && matches!(strip(&m.expression), Expression::StringLiteral(k)
                         if k.value.as_str().is_some_and(|k| !k.is_empty()))
-                    && !matches!(
-                        strip(&m.object),
-                        Expression::ThisExpression(_) | Expression::Super(_)
-                    )
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
                     && !self.is_arguments(&m.object) =>
             {
                 let Expression::StringLiteral(key) = strip(&m.expression) else {
@@ -13877,6 +14069,43 @@ impl<'s> Lowerer<'s> {
                     py_str(&text),
                     args.join(", ")
                 ))
+            }
+            // J105-FM3 (FM1 spec 3.2, 9.1): `o[k](args)`, any key: the receiver's method or the
+            // property's function, called with the receiver as `this` (`_js_call_key`).
+            Expression::ComputedMemberExpression(m)
+                if !m.optional
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !self.is_arguments(&m.object)
+                    && callee_text(&c.callee).is_some() =>
+            {
+                let text = callee_text(&c.callee).expect("checked above");
+                let receiver = self.expr(&m.object);
+                let key = self.expr(&m.expression);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!(
+                    "_js_call_key({}, {}, {})({})",
+                    receiver.code,
+                    key.code,
+                    py_str(&text),
+                    args.join(", ")
+                ))
+            }
+            // J105-FM3 (FM1 spec 9.1): a call's answer called (`f.bind(t)(x)`, `make()(x)`): its
+            // value, with no `this`; V8 words the callee `f.bind(...)`.
+            Expression::CallExpression(_) if callee_text(&c.callee).is_some() => {
+                let text = callee_text(&c.callee).expect("checked above");
+                let callee = self.expr(&c.callee);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str(&text)];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
             other => self.refuse(other.span(), "call of a computed callee"),
         }
@@ -16103,6 +16332,8 @@ impl<'s> Lowerer<'s> {
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         let saved = self.class_ctx.replace(ctx);
+        // J105-FM3: no `this` of an enclosing function reaches the class body.
+        self.this_frames.push(None);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
         let saved_class = self.cur_class.replace(class_key.clone());
@@ -16512,6 +16743,7 @@ impl<'s> Lowerer<'s> {
             self.pop_scope();
         }
         drop(instance_ctx);
+        self.this_frames.pop();
         self.class_ctx = saved;
         self.cur_class = saved_class;
     }
@@ -16582,7 +16814,7 @@ impl<'s> Lowerer<'s> {
     /// exactly; on any other receiver the name does (the dictionary's `builtin-methods` lists and
     /// method rows, every class).
     fn is_method_name(&self, object: &Expression<'_>, name: &str) -> bool {
-        if let Expression::ThisExpression(_) = strip(object) {
+        if self.class_this(object) {
             return self
                 .class_ctx
                 .as_ref()
@@ -16606,7 +16838,7 @@ impl<'s> Lowerer<'s> {
     /// event's `at`, a token's `end`, a record's `split`, a tag's `test` holding a function) and
     /// stops loudly at run time on a class's or a builtin's method.
     fn method_value_refused(&mut self, object: &Expression<'_>, name: &str) -> bool {
-        if matches!(strip(object), Expression::ThisExpression(_)) {
+        if self.class_this(object) {
             return true;
         }
         // A name proven a string, an array or a Map (a builtin's method value is not compiled).
@@ -16637,6 +16869,197 @@ impl<'s> Lowerer<'s> {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }
+    }
+
+    /// J105-FM3 (FM1 spec 3.2): `f.call(...)`, `f.apply(...)`, `f.bind(...)`: the runtime's
+    /// `_js_fn_call` / `_js_fn_apply` / `_js_fn_bind`, given V8's text of the callee (a value that
+    /// is no function reads its own `call`, as a member call does).
+    fn function_method(
+        &mut self,
+        c: &CallExpression<'_>,
+        m: &StaticMemberExpression<'_>,
+        method: &str,
+    ) -> Py {
+        // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(v)` (date-fns' `isDate`).
+        if method == "call"
+            && c.arguments.len() == 1
+            && !matches!(c.arguments[0], Argument::SpreadElement(_))
+            && matches!(strip(&m.object), Expression::StaticMemberExpression(t)
+                if t.property.name == "toString" && self.is_object_prototype(&t.object))
+        {
+            let value = self.expr(c.arguments[0].as_expression().expect("not a spread"));
+            return returned(Ret::Str, format!("_js_object_tag({})", value.code));
+        }
+        // A function literal is a function: the text is never printed.
+        let literal = matches!(
+            strip(&m.object),
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+        );
+        let text = callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee));
+        let Some(text) = text.or_else(|| literal.then(String::new)) else {
+            return self.refuse(
+                c.span,
+                "a call whose callee V8 words differently in `is not a function`",
+            );
+        };
+        let receiver = self.expr(&m.object);
+        // J105-FM3 (FM1 spec 5.5): `f.apply(t, arguments)`, a function's own arguments: a new
+        // list of them, as `Array.from(arguments)` is.
+        if method == "apply"
+            && c.arguments.len() == 2
+            && c.arguments[1]
+                .as_expression()
+                .is_some_and(|e| self.is_arguments(e))
+            && self.arguments_fn
+            && let Some(this) = c.arguments[0].as_expression()
+        {
+            let this = self.expr(this);
+            return Py::atom(format!(
+                "_js_fn_apply({}, {}, {}, list(_js_args))",
+                receiver.code,
+                py_str(&text),
+                this.code
+            ));
+        }
+        self.spread_call = true;
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        let mut all = vec![receiver.code, py_str(&text)];
+        all.extend(args);
+        Py::atom(format!("_js_fn_{method}({})", all.join(", ")))
+    }
+
+    /// J105-FM3 (FM1 spec 3.6, 6.3): `k.m` read as a value, `k` proven an instance of compiled
+    /// classes each of which has `m` as a sync method that is not kept: the method value
+    /// (`_js_method_of`), with the property of `this` every candidate's body reads first (its
+    /// Python literal; `""` when no candidate names `this`; else `None`) and their `length`
+    /// (`None` when they differ). `None` where the read stays refused.
+    fn method_value_of(&self, object: &Expression<'_>, name: &str) -> Option<String> {
+        if self.class_this(object) {
+            return None;
+        }
+        let keys = self.decl_of(object).classes?;
+        if keys.is_empty() {
+            return None;
+        }
+        let mut firsts = BTreeSet::new();
+        let mut lengths = BTreeSet::new();
+        for key in &keys {
+            let mut at = Some(key.clone());
+            let mut depth = 0;
+            let mut found = false;
+            while let Some(k) = at.take()
+                && depth < 64
+            {
+                depth += 1;
+                let info = self.ctx.class_infos.get(&k)?;
+                if info.sync_methods.contains(name) {
+                    if self
+                        .ctx
+                        .kept_methods
+                        .contains(&(k.clone(), name.to_string()))
+                    {
+                        return None;
+                    }
+                    firsts.insert(if info.this_free.contains(name) {
+                        Some(String::new())
+                    } else {
+                        info.this_first.get(name).cloned()
+                    });
+                    lengths.insert(info.lengths.get(name).copied());
+                    found = true;
+                    break;
+                }
+                if info.declared.contains(name) || info.async_methods.contains(name) {
+                    return None;
+                }
+                if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
+                    && let Some((module, _)) = k.rsplit_once('#')
+                {
+                    at = Some(format!("{module}#{base}"));
+                }
+            }
+            if !found {
+                return None;
+            }
+        }
+        let first = match firsts.into_iter().collect::<Vec<_>>().as_slice() {
+            [Some(first)] => py_str(first),
+            _ => "None".to_string(),
+        };
+        let length = match lengths.into_iter().collect::<Vec<_>>().as_slice() {
+            [Some(length)] => length.to_string(),
+            _ => "None".to_string(),
+        };
+        Some(format!("{first}, {length}"))
+    }
+
+    /// J105-FM3: whether `e` is `Object.prototype` (the global `Object`).
+    fn is_object_prototype(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::StaticMemberExpression(p)
+            if p.property.name == "prototype"
+                && matches!(strip(&p.object), Expression::Identifier(id)
+                    if id.name == "Object" && !self.is_local("Object")))
+    }
+
+    /// J105-FM3: whether `e` is a name proven a string.
+    fn py_of_proven_string(&mut self, e: &Expression<'_>) -> bool {
+        if matches!(
+            strip(e),
+            Expression::StringLiteral(_) | Expression::TemplateLiteral(_)
+        ) {
+            return true;
+        }
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        let Some(key) = self.var_key(id.name.as_str()) else {
+            return false;
+        };
+        self.current(&key).is_some_and(|f| !f.top && f.str_)
+    }
+
+    /// J105-FM3: `this` that is a compiled class's `self` (in a class body, or an arrow in one),
+    /// as opposed to a non-arrow function's own `this` (`_js_this`) or the module's: only this one
+    /// takes the class's own paths (`self.x`, declared members, its methods).
+    fn class_this(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::ThisExpression(_)) && self.class_ctx.is_some()
+    }
+
+    /// J105-FM3: the body of a non-arrow function begins: its `this` is its own, whatever class
+    /// encloses it. Answers what `leave_this_fn` restores.
+    fn enter_this_fn(&mut self) -> (Option<ClassCtx>, bool) {
+        self.this_frames.push(Some(false));
+        (
+            self.class_ctx.take(),
+            std::mem::replace(&mut self.before_super, false),
+        )
+    }
+
+    /// J105-FM3: the body of a non-arrow function ends: whether it read its own `this`.
+    fn leave_this_fn(&mut self, saved: (Option<ClassCtx>, bool)) -> bool {
+        (self.class_ctx, self.before_super) = saved;
+        self.this_frames.pop().flatten().unwrap_or(false)
+    }
+
+    /// J105-FM3 (FM1 spec 4.3): `this` at a module's top level (or in an arrow there): `undefined`
+    /// in an ES module; in a CommonJS module of the dynamic form, the object `module.exports` and
+    /// `exports` start as (`exports`' binding, where nothing assigns `exports` or
+    /// `module.exports`). Anything else keeps its refusal.
+    fn module_this(&mut self, span: Span) -> Py {
+        match &self.ctx.esm.cjs {
+            None => Py::atom("_JS_UNDEFINED"),
+            Some(c)
+                if c.dynamic
+                    && !cjs_exports_rebound(
+                        &self.code_text(Span::new(0, self.src.len() as u32)),
+                    ) =>
+            {
+                self.resolve("exports", span)
+            }
+            Some(_) => self.refuse(span, "this outside a class"),
+        }
     }
 
     fn this_member(&mut self, name: &str, span: Span) -> Py {
@@ -16796,6 +17219,7 @@ impl<'s> Lowerer<'s> {
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
         let mut lines = Vec::new();
         self.next_arguments = Some(own_arguments(&self.code_text(f.span)));
+        self.next_this_fn = true;
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -16821,11 +17245,16 @@ impl<'s> Lowerer<'s> {
         let Some(body) = f.body.as_ref() else {
             return self.refuse(f.span, "function expression");
         };
-        if f.r#async || f.generator || f.this_param.is_some() {
+        // J105-FM3: a TypeScript `this` parameter is a type only.
+        if f.r#async || f.generator {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
-        if names_receiver_fm2(&text) && !own_arguments(&text) {
+        // J105-FM3: one that reads `this` takes it (`_js_this`); `super`, and `arguments` it does
+        // not own (or beside `this`), stay refused.
+        if word_count(&text, "super") > 0
+            || word_count(&text, "arguments") > 0 && !own_arguments(&text)
+        {
             return self.refuse(f.span, "function expression");
         }
         if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
@@ -16864,6 +17293,7 @@ impl<'s> Lowerer<'s> {
         let mut lines = Vec::new();
         let indent = self.cur_indent;
         self.next_arguments = Some(own_arguments(&text));
+        self.next_this_fn = true;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -16904,6 +17334,7 @@ impl<'s> Lowerer<'s> {
         let mut lines = Vec::new();
         let indent = self.cur_indent;
         self.next_arguments = Some(false);
+        self.next_this_fn = true;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         self.pre.extend(lines);
         Py {
@@ -16975,6 +17406,7 @@ impl<'s> Lowerer<'s> {
         let host = std::mem::take(&mut self.host_async);
         let sync = std::mem::take(&mut self.sync_slot);
         let own_args = self.next_arguments.take();
+        let this_fn = std::mem::take(&mut self.next_this_fn);
         let saved_arguments = self.arguments_fn;
         if let Some(own) = own_args {
             self.arguments_fn = own;
@@ -17000,6 +17432,7 @@ impl<'s> Lowerer<'s> {
             self.collect_block(&body.statements, &mut stack, &mut locals);
         }
         self.push_scope(locals, a.span.start);
+        let saved_this = this_fn.then(|| self.enter_this_fn());
         self.def_frames.push(DefFrame {
             scope: self.scopes.len() - 1,
             catches: self.catch_params.len(),
@@ -17063,6 +17496,7 @@ impl<'s> Lowerer<'s> {
         self.in_generator = saved_generator;
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         let globals = self.def_globals.pop().expect("pushed with defs");
+        let reads_this = saved_this.is_some_and(|saved| self.leave_this_fn(saved));
         self.rets.pop();
         self.pop_scope();
         self.loops = saved_loops;
@@ -17106,6 +17540,10 @@ impl<'s> Lowerer<'s> {
             signature.push_str(", ");
             signature.push_str(bind);
         }
+        // J105-FM3 (FM1 spec 2.1): a function that reads its own `this` takes it keyword-only.
+        if reads_this {
+            signature.push_str(", _js_this=_JS_UNDEFINED");
+        }
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
@@ -17117,6 +17555,9 @@ impl<'s> Lowerer<'s> {
             out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
         out.extend(body_out);
+        if reads_this {
+            out.push(format!("{}_js_this_fn({name})", pad(indent)));
+        }
         returns.filter(|f| !f.top)
     }
 
@@ -19968,12 +20409,12 @@ fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
 
 /// J105-FM2b (FM1 spec 5.5): a non-arrow function whose every `arguments` is its own: its text
 /// names `arguments` and holds no other non-arrow function (its own `function` keyword aside) or
-/// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`.
+/// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`. J105-FM3: it
+/// may read its `this` (`_js_this`, keyword-only after `*_js_args`).
 fn own_arguments(text: &str) -> bool {
     word_count(text, "arguments") > 0
         && word_count(text, "function") <= 1
         && word_count(text, "class") == 0
-        && word_count(text, "this") == 0
         && word_count(text, "super") == 0
 }
 
@@ -20062,7 +20503,7 @@ fn pad(indent: usize) -> String {
 /// J105-FM2 (FM1 spec 8.1): a nested function declaration FM2 hoists: a plain (not async, not
 /// generator) function with a body that names no `this`, `super`, `arguments` or `new.target`.
 fn nested_fn_ok(f: &Function<'_>) -> bool {
-    f.id.is_some() && !f.r#async && !f.generator && f.this_param.is_none() && f.body.is_some()
+    f.id.is_some() && !f.r#async && !f.generator && f.body.is_some()
 }
 
 /// J105-FM2: whether parameter `p` is spelled with `=_JS_UNDEFINED`: JS passes `undefined` for a
@@ -22713,6 +23154,179 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
         Expression::CallExpression(call) => last_optional(&call.callee),
         _ => None,
     }
+}
+
+/// J105-FM3 (FM1 spec 3.2): the callback methods whose last argument is the callback's `this`.
+fn takes_this_arg(method: &str) -> bool {
+    matches!(
+        method,
+        "every"
+            | "filter"
+            | "find"
+            | "findIndex"
+            | "findLast"
+            | "findLastIndex"
+            | "flatMap"
+            | "forEach"
+            | "map"
+            | "some"
+    )
+}
+
+/// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin
+/// prototype of the subset has.
+fn is_legacy_html_method(name: &str) -> bool {
+    matches!(
+        name,
+        "anchor"
+            | "big"
+            | "blink"
+            | "bold"
+            | "fixed"
+            | "fontcolor"
+            | "fontsize"
+            | "italics"
+            | "link"
+            | "small"
+            | "strike"
+            | "sub"
+            | "sup"
+    )
+}
+
+/// J105-FM3: whether a function's text (comments blanked) names `this` outside its string and
+/// template-literal text: it may read its own `this` (one in a nested function or class counts).
+fn names_this(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The brace depth of each `${` open: its `}` returns to the template's text.
+    let mut holes: Vec<usize> = Vec::new();
+    let mut depth = 0usize;
+    let mut i = 0;
+    // Skips a template's text from `i` (just after a backtick or a hole's `}`): to the closing
+    // backtick, or into the next `${` (pushed).
+    let template = |mut i: usize, holes: &mut Vec<usize>, depth: usize| -> usize {
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' => i += 2,
+                b'`' => return i + 1,
+                b'$' if bytes.get(i + 1) == Some(&b'{') => {
+                    holes.push(depth);
+                    return i + 2;
+                }
+                _ => i += 1,
+            }
+        }
+        i
+    };
+    while i < bytes.len() {
+        match bytes[i] {
+            q @ (b'"' | b'\'') => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != q && bytes[i] != b'\n' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'`' => {
+                i = template(i + 1, &mut holes, depth);
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' if holes.last() == Some(&depth) => {
+                holes.pop();
+                i = template(i + 1, &mut holes, depth);
+                continue;
+            }
+            b'}' => depth = depth.saturating_sub(1),
+            b't' if bytes[i..].starts_with(b"this")
+                && (i == 0 || !word(bytes[i - 1]))
+                && bytes.get(i + 4).is_none_or(|&c| !word(c)) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
+/// J105-FM3: a `def` line with the keyword-only `_js_this=_JS_UNDEFINED` added after its
+/// parameters (after a `*` parameter when there is one).
+fn with_this_param(line: &str) -> String {
+    let open = line.find('(').expect("a def line");
+    let close = balanced_close(line, open).expect("a def line closes its parameters");
+    let params = &line[open + 1..close];
+    let add = if params.trim().is_empty() {
+        "*, _js_this=_JS_UNDEFINED"
+    } else if params.split(", ").any(|p| p.starts_with('*')) {
+        ", _js_this=_JS_UNDEFINED"
+    } else {
+        ", *, _js_this=_JS_UNDEFINED"
+    };
+    format!("{}{add}{}", &line[..close], &line[close..])
+}
+
+/// J105-FM3: the index of the `)` that closes the `(` at `open` (brackets and string quotes
+/// counted).
+fn balanced_close(line: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let bytes = line.as_bytes();
+    let mut i = open;
+    while i < bytes.len() {
+        let c = bytes[i];
+        match quote {
+            Some(q) => {
+                if c == b'\\' {
+                    i += 1;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return (c == b')').then_some(i);
+                    }
+                }
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
+/// J105-FM3: whether a CommonJS source assigns `exports` or `module.exports` (rewritten
+/// `module$exports`) itself, so that neither is still the object the module's `this` is.
+fn cjs_exports_rebound(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The name ends a word that is not a member of anything (`x.exports`), or is `module`'s.
+    let open = |at: usize| at == 0 || !(word(bytes[at - 1]) || bytes[at - 1] == b'.');
+    let mut from = 0;
+    while let Some(at) = text[from..].find("exports") {
+        let start = from + at;
+        let end = start + "exports".len();
+        from = end;
+        if end < bytes.len() && word(bytes[end]) {
+            continue;
+        }
+        let head = &text[..start];
+        let target = open(start)
+            || ["module.", "module$"]
+                .iter()
+                .any(|m| head.ends_with(m) && open(start - m.len()));
+        let rest = text[end..].trim_start();
+        if target && rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>") {
+            return true;
+        }
+    }
+    false
 }
 
 /// ADLC B3 (#27), R2.7: whether the text of an object method names `this`, `super`, `arguments`

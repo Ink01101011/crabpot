@@ -44,19 +44,13 @@ fn a_field_named_like_a_method_is_the_field() {
     );
 }
 
-/// Row 1: what stays refused or stops. On `this` (FM3) and on a receiver proven an instance of a
-/// compiled class with that method, the read is refused where it is written; on a receiver that is
-/// not proven, a method a class instance or an array carries stops loudly when read (never a
-/// different answer).
+/// Row 1: what stays refused or stops. On `this` the read is refused where it is written; on a
+/// receiver that is not proven, a method a class instance or an array carries stops loudly when
+/// read (never a different answer). (On a receiver proven an instance of a compiled class with
+/// that method the read was refused here until J105-FM3 made it a method value:
+/// `tests/fm3_this.rs`.)
 #[test]
 fn a_method_read_as_a_value_still_refuses_or_stops() {
-    b3_support::refused(
-        &[(
-            "src/t.ts",
-            "class K { m(): number { return 1; } } export function f(): unknown { const k = new K(); return k.m; }",
-        )],
-        "unsupported method .m read as a value",
-    );
     b3_support::refused(
         &[(
             "src/t.ts",

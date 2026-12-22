@@ -63,19 +63,13 @@ fn a_function_expression_is_a_value() {
     );
 }
 
-/// Row 2: what stays refused, at compile time. A function expression that reads `this` is FM3's;
-/// a function expression assigned to a function's prototype or to a property of a function is the
-/// prototype model (C06b, after 1.0.0), refused where it is written, not at run time; a named function
-/// expression made in a loop that reads its own name would read a later iteration's `def`.
+/// Row 2: what stays refused, at compile time. A function expression assigned to a function's
+/// prototype or to a property of a function is the prototype model (C06b, after 1.0.0), refused
+/// where it is written, not at run time; a named function expression made in a loop that reads its
+/// own name would read a later iteration's `def`. (A function expression that reads `this` was
+/// refused here until J105-FM3 compiled it: `tests/fm3_this.rs`.)
 #[test]
 fn what_a_function_expression_still_refuses() {
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "export const o = { n: 1, f: null }; o.f = function () { return this.n };",
-        )],
-        "unsupported function expression",
-    );
     b3_support::refused(
         &[(
             "src/t.mjs",

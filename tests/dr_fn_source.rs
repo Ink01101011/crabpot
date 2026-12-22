@@ -203,6 +203,10 @@ fn strip_as_node() {
 /// Merge of main a4f632d into CF (J105-CFX2): regenerated with `generate_code_hashes`; against
 /// main the same 7 CFX2 fixtures move, each compiled diff exactly its CFX2 lines (FX3's lines
 /// unchanged beside them).
+/// J105-FM3 row 5 moved `t06_optional_call` and `t06b_optional_call_words`: only their optional
+/// calls of a member (`m?.briefContext?.(...)`, `o.z?.(...)`, `o.w[k]?.(...)`), whose callee is now
+/// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
+/// regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

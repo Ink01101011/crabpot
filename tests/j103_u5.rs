@@ -354,18 +354,9 @@ fn j103_u5_row3_declared_data_members_answer_as_node() {
 #[test]
 fn j103_u5_row3_twins_stay_refused() {
     let store = "export class Store {\n  store(): string {\n    return 'm';\n  }\n}\n";
+    // J105-FM3: `s.store` of a `Store` parameter, the class's method, is the method as a value
+    // (FM1 spec 3.6, `tests/fm3_this.rs`); it was the first case here.
     refused(&[
-        // The member is the class's method.
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\nexport function f(s: Store): unknown {\n  return s.store;\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:10: unsupported method .store read as a value (a method may only be called directly): s.store",
-        ),
         // A field typed by a function alias is no data field.
         (
             &[
