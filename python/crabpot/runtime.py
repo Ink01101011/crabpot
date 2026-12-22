@@ -3581,19 +3581,25 @@ def _js_math_arg(value):
 
 
 def _js_floor(value):
-    """`Math.floor`: NaN, the infinities and -0 come back unchanged."""
+    """`Math.floor`: NaN, the infinities and -0 come back unchanged; +0 is the int 0."""
     # J89-2: an int in the exact range is its own floor (`_js_math_arg` returns it unchanged), and
     # a float is its own ToNumber, so the general path's answer is read straight off it.
+    # J105-TF2: a float +0 (a native sum, `0.5 - 0.5`) answers the int 0, as every other integral
+    # answer within 2^53 is an int: Node's `Math.floor(0)` is 0, which a Python caller reads as `0`.
     kind = type(value)
     if kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
         return value
     if kind is float:
-        if value != value or value in (_js_math.inf, -_js_math.inf) or value == 0:
+        if value != value or value in (_js_math.inf, -_js_math.inf):
             return value
+        if value == 0:
+            return value if _js_math.copysign(1.0, value) < 0 else 0
         return _js_num(_js_math.floor(value))
     value = _js_math_arg(value)
-    if type(value) is int or value != value or value in (_js_math.inf, -_js_math.inf) or value == 0:
+    if type(value) is int or value != value or value in (_js_math.inf, -_js_math.inf):
         return value
+    if value == 0:
+        return value if _js_math.copysign(1.0, value) < 0 else 0
     return _js_num(_js_math.floor(value))
 
 
@@ -7900,7 +7906,8 @@ def _js_trunc(value):
         return value
     whole = float(_js_math.trunc(value))
     if whole == 0:
-        return _js_math.copysign(0.0, value)
+        # J105-TF2: +0 (from +0 or a fraction in (0, 1)) is the int 0; only -0 is a float.
+        return -0.0 if _js_math.copysign(1.0, value) < 0 else 0
     return _js_double_out(whole)
 
 

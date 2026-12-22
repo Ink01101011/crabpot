@@ -1431,6 +1431,12 @@ pub struct Lowerer<'s> {
     /// J105-FX4: `exit_wrap` as the expression `expr` is lowering took it (read by the
     /// conditional and the logical operators only, before anything nested is lowered).
     exit_now: bool,
+    /// J105-TF2: the exit `exit_wrap` marks is a typed body's own `return` (`own_typed_ret`),
+    /// whose proven float its typed callers and its guarded entry read as such (FX1 row 5). Every
+    /// other exit of a typed body (an element, a property, a closure's answer) is not.
+    exit_typed: bool,
+    /// J105-TF2: `exit_typed` as `expr` took it, beside `exit_now`.
+    exit_typed_now: bool,
     /// J105-FX4: the inline arrow of the `reduce` call being lowered, and whether its answer may be
     /// an integral float (`call` wraps the call's answer then, not each step).
     reduce_cb: Option<(Span, bool)>,
@@ -2135,6 +2141,8 @@ impl<'s> Lowerer<'s> {
             spread_list: false,
             exit_wrap: false,
             exit_now: false,
+            exit_typed: false,
+            exit_typed_now: false,
             exit_args: None,
             reduce_cb: None,
             spread_call: false,
@@ -5053,8 +5061,18 @@ impl<'s> Lowerer<'s> {
     /// `_js_add(a, b)` of two floats) may be integral (`1.0`) where Node answers `1`. In a typed
     /// body as well (only FX1's proven-float rule is not), so a typed twin and its guarded entry
     /// stay line for line the same where they were (J90-P2's collapse).
+    ///
+    /// J105-TF2: FX1's typed exemption holds for a typed body's own `return` only (`typed_ret`,
+    /// `own_typed_ret`). An element, a property or `Map` value, a pushed item or a closure's answer
+    /// in a typed body reaches whoever reads the container as it stands (the guarded entry hands
+    /// the container back unwrapped): `[s - 1]` was `[1.0]` where Node answers `[1]`.
     fn f64_out(&self, e: &Expression<'_>, value: Py) -> Py {
-        let value = if self.typed { value } else { f64_out(value) };
+        self.f64_out_at(e, value, false)
+    }
+
+    /// J105-TF2: `f64_out`, `typed_ret` true at a typed body's own `return` (`own_typed_ret`).
+    fn f64_out_at(&self, e: &Expression<'_>, value: Py, typed_ret: bool) -> Py {
+        let value = if typed_ret { value } else { f64_out(value) };
         if value.is_f64 || value.code.starts_with("_js_double_out(") && balanced_call(&value.code) {
             return value;
         }
@@ -5095,9 +5113,11 @@ impl<'s> Lowerer<'s> {
     /// answers a number not proven an int (`return _parse__typed(value)` in a body a Python caller
     /// runs) handed back int-when-exact the way the guarded entry hands it back (row 2): the twin's
     /// native product (`n * _y`) is `31557600000.0` where the number model answers an int.
-    fn ret_out(&self, e: &Expression<'_>, value: Py) -> Py {
+    ///
+    /// J105-TF2: `typed_ret` is `own_typed_ret` at the `return` (false at a `yield`).
+    fn ret_out(&self, e: &Expression<'_>, value: Py, typed_ret: bool) -> Py {
         if self.typed || value.is_f64 || !self.twin_float_calls.contains(&value.code) {
-            return self.f64_out(e, value);
+            return self.f64_out_at(e, value, typed_ret);
         }
         Py::new(
             format!(
@@ -5106,6 +5126,13 @@ impl<'s> Lowerer<'s> {
             ),
             TERNARY,
         )
+    }
+
+    /// J105-TF2: a `return` here is the typed body's own (not a closure's or a method's inside it):
+    /// its answer goes to the guarded entry (which hands a float back int-when-exact) or to a
+    /// typed caller, which reads a proven float as such.
+    fn own_typed_ret(&self) -> bool {
+        self.typed && matches!(self.rets.last(), Some(Some(Key::Ret { typed: true, .. })))
     }
 
     /// J105-FM2: the module is JavaScript (`.js`, `.mjs`, `.cjs`): no type checker held its calls
@@ -5474,9 +5501,11 @@ impl<'s> Lowerer<'s> {
                     .as_expression()
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
+                let own = self.own_typed_ret();
                 self.exit_wrap = true;
+                self.exit_typed = own;
                 let value = self.expr(expr);
-                let value = self.ret_out(expr, value);
+                let value = self.ret_out(expr, value, own);
                 out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
@@ -7245,7 +7274,7 @@ impl<'s> Lowerer<'s> {
                 let value = self.expr(arg);
                 // J105-FX3: a yielded value reaches the consumer (a Python caller's loop) as it
                 // stands, as a returned one does: int-when-exact the same way.
-                let value = self.ret_out(arg, value);
+                let value = self.ret_out(arg, value, false);
                 self.yields += 1;
                 out.push(format!("{p}yield {}", value.code));
             }
@@ -7328,9 +7357,11 @@ impl<'s> Lowerer<'s> {
                 Some(arg) => {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
+                    let own = self.own_typed_ret();
                     self.exit_wrap = true;
+                    self.exit_typed = own;
                     let value = self.expr(arg);
-                    let value = self.ret_out(arg, value);
+                    let value = self.ret_out(arg, value, own);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
                     // J105-FM3 (CMR M2): an async function's promise adopts a thenable returned.
@@ -10741,6 +10772,7 @@ impl<'s> Lowerer<'s> {
         // J105-FX4: an exit value's conditional or logical operator wraps its own branches; a
         // parenthesis or a type assertion passes the flag on to what it holds.
         let exit = std::mem::take(&mut self.exit_wrap);
+        let typed = std::mem::take(&mut self.exit_typed);
         if matches!(
             e,
             Expression::ParenthesizedExpression(_)
@@ -10749,12 +10781,15 @@ impl<'s> Lowerer<'s> {
                 | Expression::TSNonNullExpression(_)
         ) {
             self.exit_wrap = exit;
+            self.exit_typed = typed;
         } else {
             self.exit_now = exit;
+            self.exit_typed_now = typed;
         }
         let since = self.fact_seq;
         let value = self.expr_inner(e);
         self.exit_now = false;
+        self.exit_typed_now = false;
         self.hot(value, since)
     }
 
@@ -10764,10 +10799,17 @@ impl<'s> Lowerer<'s> {
     /// value or an array literal's element is (`f64_out`), each branch of a conditional and each
     /// operand of `||`, `&&`, `??` on its own (`flag ? s : 1`, `s || 7`).
     fn exit_expr(&mut self, e: &Expression<'_>) -> Py {
+        self.exit_expr_at(e, false)
+    }
+
+    /// J105-TF2: `exit_expr`, `typed_ret` true for a branch of a typed body's own `return`.
+    fn exit_expr_at(&mut self, e: &Expression<'_>, typed_ret: bool) -> Py {
         self.exit_wrap = true;
+        self.exit_typed = typed_ret;
         let value = self.expr(e);
         self.exit_wrap = false;
-        self.f64_out(e, value)
+        self.exit_typed = false;
+        self.f64_out_at(e, value, typed_ret)
     }
 
     /// J90-P6: guarded inline expansion of a hot helper call (RULES.md, *J90-P6 rules*). Inside a
@@ -11820,16 +11862,17 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 let exit = std::mem::take(&mut self.exit_now);
+                let typed = std::mem::take(&mut self.exit_typed_now);
                 self.allow_async_read(&c.test);
                 let test = self.expr(&c.test);
                 let test = self.truthy(test, &c.test);
                 // J90-P: each branch under what the test being true (false) proves.
                 let depth = self.narrow.len();
                 self.narrow_on(&c.test, true);
-                let yes = self.branch_out(&c.consequent, exit);
+                let yes = self.branch_out(&c.consequent, exit, typed);
                 self.narrow.truncate(depth);
                 self.narrow_on(&c.test, false);
-                let no = self.branch_out(&c.alternate, exit);
+                let no = self.branch_out(&c.alternate, exit, typed);
                 self.narrow.truncate(depth);
                 let code = Py::new(
                     format!("{} if {} else {}", yes.at(OR), test.at(OR), no.at(TERNARY)),
@@ -12993,9 +13036,9 @@ impl<'s> Lowerer<'s> {
 
     /// J105-FX4: a branch of a conditional, or an operand of a logical operator, whose value is
     /// the whole expression's: an exit value's (`exit_expr`) is one itself.
-    fn branch_out(&mut self, e: &Expression<'_>, exit: bool) -> Py {
+    fn branch_out(&mut self, e: &Expression<'_>, exit: bool, typed_ret: bool) -> Py {
         if exit {
-            self.exit_expr(e)
+            self.exit_expr_at(e, typed_ret)
         } else {
             self.expr(e)
         }
@@ -13003,7 +13046,8 @@ impl<'s> Lowerer<'s> {
 
     fn logical(&mut self, l: &LogicalExpression<'_>) -> Py {
         let exit = std::mem::take(&mut self.exit_now);
-        let left = self.branch_out(&l.left, exit);
+        let typed = std::mem::take(&mut self.exit_typed_now);
+        let left = self.branch_out(&l.left, exit, typed);
         // J90-P: the right side runs only where the left is truthy (`&&`) or falsy (`||`), so it
         // is lowered under what that proves of `const` bindings, as an `if` narrows its branches.
         let depth = self.narrow.len();
@@ -13028,7 +13072,7 @@ impl<'s> Lowerer<'s> {
         if !inline {
             self.open_thunk();
         }
-        let right = self.branch_out(&l.right, exit);
+        let right = self.branch_out(&l.right, exit, typed);
         let binds = if inline {
             Vec::new()
         } else {
@@ -21173,9 +21217,11 @@ impl<'s> Lowerer<'s> {
                 // A `def` the expression needs (a callback with a pattern parameter, an arrow
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
+                let own = self.own_typed_ret();
                 self.exit_wrap = true;
+                self.exit_typed = own;
                 let value = self.expr(expr);
-                let value = self.ret_out(expr, value);
+                let value = self.ret_out(expr, value, own);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
