@@ -380,3 +380,17 @@ fn r5_gen_method_value() {
 fn r3_float_exit() {
     answers_as_node("r3_float_exit");
 }
+
+/// J105-AS0's GeneratorExit rule: a generator method left unfinished (a for-of break, a
+/// destructuring) runs nothing more when Python closes it at collection.
+#[test]
+fn r5_dropped() {
+    answers_as_node("r5_dropped");
+}
+
+/// A yield inside try/finally stays refused: JS runs the finally at a for-of break, Python only
+/// at collection (GeneratorExit).
+#[test]
+fn r5_finally_refused() {
+    refused("r5_finally_refused", "unsupported yield: yield 1");
+}
