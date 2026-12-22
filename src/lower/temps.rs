@@ -335,6 +335,17 @@ impl Lowerer<'_> {
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
         }
+        // J105-EX1: a Float64Array element: read with `_js_ta_get`, stored converted.
+        if let Some((py, key)) = self.typed_parts(&place) {
+            let k = self
+                .typed_key(key, &p, Some(out))
+                .expect("a statement holds in lines");
+            let current = format!("_js_ta_get({py}, {})", k.1);
+            let right = self.expr(&a.right);
+            out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+            out.push(format!("{q}_js_ta_put({py}, {}, {})", k.0, right.code));
+            return;
+        }
         let Some((object, key, name)) = self.member_parts(&place) else {
             self.refuse(a.left.span(), "assignment target");
             return;
@@ -363,6 +374,9 @@ impl Lowerer<'_> {
             && matches!(strip(&m.object), Expression::ThisExpression(_))
         {
             return self.this_assign_expr(a, m);
+        }
+        if let Some((py, key)) = self.typed_parts(&place) {
+            return self.typed_assign_expr(a, py, key);
         }
         let (object, key, name) = self.member_parts(&place)?;
         let value_of = |code: String, of: Py| Py {
@@ -489,6 +503,125 @@ impl Lowerer<'_> {
             prec: ATOM,
             pure: false,
             ..Py::default()
+        })
+    }
+
+    /// J105-EX1: a Float64Array element as a target (`ta[k]`): the array's Python name and the key.
+    fn typed_parts<'b, 'a>(&self, place: &Place<'b, 'a>) -> Option<(String, &'b Expression<'a>)> {
+        let Place::Computed(m) = place else {
+            return None;
+        };
+        if m.optional {
+            return None;
+        }
+        let name = self.typed_array(&m.object)?;
+        Some((self.local_py(&name), &m.expression))
+    }
+
+    /// The key of a typed element target, evaluated once: `(first use, later uses)`; a name or a
+    /// literal is read where it stands, anything else held (a line, or a walrus; `None` where a
+    /// walrus cannot stand).
+    fn typed_key(
+        &mut self,
+        key: &Expression<'_>,
+        p: &str,
+        lines: Option<&mut Vec<String>>,
+    ) -> Option<(String, String)> {
+        let simple = matches!(
+            strip(key),
+            Expression::Identifier(_)
+                | Expression::StringLiteral(_)
+                | Expression::NumericLiteral(_)
+        );
+        if lines.is_none() && !simple && !self.walrus_ok() {
+            return None;
+        }
+        let k = self.expr(key);
+        if simple {
+            return Some((k.code.clone(), k.code));
+        }
+        Some(match lines {
+            Some(lines) => {
+                self.tmp += 1;
+                let t = format!("_js_t{}", self.tmp);
+                lines.push(format!("{p}{t} = {}", k.code));
+                (t.clone(), t)
+            }
+            None => {
+                self.hot_tmp += 1;
+                let t = format!("_js_u{}", self.hot_tmp);
+                (format!("({t} := {})", k.code), t)
+            }
+        })
+    }
+
+    /// J105-EX1: `ta[k] op= v` as a statement, `ta` a Float64Array: the element read
+    /// (`_js_ta_get`: `undefined` past the end), combined, stored converted (`_js_ta_put`: nothing
+    /// at an invalid index), the key evaluated once.
+    pub(super) fn typed_compound_stmt(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        key: &Expression<'_>,
+        py: &str,
+        op: BinaryOperator,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let (k, again) = self
+            .typed_key(key, &p, Some(out))
+            .expect("a statement holds in lines");
+        let current = Py::atom(format!("_js_ta_get({py}, {again})"));
+        let right = self.expr(&a.right);
+        let value = combine_member(op, current, right);
+        out.push(format!("{p}_js_ta_put({py}, {k}, {})", value.code));
+    }
+
+    /// J105-EX1: `ta[k] = v`, `ta[k] op= v`, `ta[k] ??= v` used as a value, `ta` a Float64Array:
+    /// `_js_ta_set` stores the converted number and answers the value assigned (`v` itself, as JS
+    /// answers it, never the stored double).
+    fn typed_assign_expr(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        py: String,
+        key: &Expression<'_>,
+    ) -> Option<Py> {
+        if a.operator == AssignmentOperator::Assign {
+            let k = self.expr(key);
+            let right = self.expr(&a.right);
+            return Some(Py {
+                pure: false,
+                ..Py::atom(format!("_js_ta_set({py}, {}, {})", k.code, right.code))
+            });
+        }
+        let (k, again) = self.typed_key(key, "", None)?;
+        if let Some(op) = compound_op(a.operator) {
+            let current = Py::atom(format!("_js_ta_get({py}, {again})"));
+            let right = self.expr(&a.right);
+            let value = combine_member(op, current, right);
+            return Some(Py {
+                pure: false,
+                ..Py::atom(format!("_js_ta_set({py}, {k}, {})", value.code))
+            });
+        }
+        if !self.walrus_ok() {
+            return None;
+        }
+        self.hot_tmp += 1;
+        let v = format!("_js_u{}", self.hot_tmp);
+        let read = format!("({v} := _js_ta_get({py}, {k}))");
+        let right = self.expr(&a.right);
+        let write = format!("_js_ta_set({py}, {again}, {})", right.code);
+        let code = match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+            _ => format!("({write} if _js_truthy({read}) else {v})"),
+        };
+        Some(Py {
+            pure: false,
+            ..Py::atom(code)
         })
     }
 }

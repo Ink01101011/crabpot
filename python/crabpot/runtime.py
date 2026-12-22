@@ -7303,6 +7303,26 @@ def _js_ta_put(array, key, value):
         array[at] = number
 
 
+def _js_ta_set(array, key, value):
+    """J105-EX1: `array[key] = value` used as a value on a Float64Array: stored as `_js_ta_put`
+    stores it; the answer is `value` itself, as JS answers an assignment."""
+    _js_ta_put(array, key, value)
+    return value
+
+
+def _js_ta_update(array, key, delta, prefix):
+    """J105-EX1: `ta[k]++` / `++ta[k]` / `ta[k]--` / `--ta[k]` on a Float64Array: the element read
+    once (`undefined` past the end, so NaN), ToNumeric, plus `delta`, stored at a valid index
+    (nothing otherwise); the new number (prefix) or the old one (postfix)."""
+    old = _js_to_numeric(_js_ta_get(array, key))
+    if isinstance(old, _JsBigInt):
+        raise _JsTypeError("Cannot convert a BigInt value to a number")
+    old = _js_num(old)
+    new = _js_num(old + delta)
+    _js_ta_put(array, key, new)
+    return new if prefix else old
+
+
 def _js_fdiv(left, right):
     """`left / right` for two numbers at least one of which is a float: IEEE division, and a zero
     divisor is `_js_div`'s answer (NaN or a signed Infinity, never Python's ZeroDivisionError)."""

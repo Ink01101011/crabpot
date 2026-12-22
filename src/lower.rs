@@ -6678,20 +6678,27 @@ impl<'s> Lowerer<'s> {
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional
-            || matches!(strip(&m.object), Expression::ThisExpression(_))
-            || self.typed_array(&m.object).is_some()
-        {
+        if m.optional || matches!(strip(&m.object), Expression::ThisExpression(_)) {
             return None;
         }
-        let object = self.expr(&m.object);
-        let key = self.expr(&m.expression);
         let delta = if u.operator == UpdateOperator::Increment {
             "1"
         } else {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        // J105-EX1: a Float64Array element: read (`undefined` past the end is NaN), ToNumeric,
+        // store the converted number at a valid index (`_js_ta_update`).
+        if let Some(name) = self.typed_array(&m.object) {
+            let py = self.local_py(&name);
+            let key = self.expr(&m.expression);
+            return Some(format!(
+                "_js_ta_update({py}, {}, {delta}, {prefix})",
+                key.code
+            ));
+        }
+        let object = self.expr(&m.object);
+        let key = self.expr(&m.expression);
         Some(format!(
             "_js_update_at({}, {}, {delta}, {prefix})",
             object.code, key.code
@@ -8315,8 +8322,9 @@ impl<'s> Lowerer<'s> {
                 // variable, the store itself.
                 let name = self.typed_array(&m.object).unwrap();
                 let py = self.local_py(&name);
-                if op.is_some() {
-                    self.refuse(a.span, "compound assignment to a Float64Array element");
+                if let Some(op) = op {
+                    // J105-EX1: read, combine, store (converted) at the key held once.
+                    self.typed_compound_stmt(a, &m.expression, &py, op, indent, out);
                     return;
                 }
                 if self.is_fast_index(&m.expression)

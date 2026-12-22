@@ -202,3 +202,27 @@ fn unmodelled_destructuring_forms_stay_refused() {
         b3_support::refused(&[("src/app.ts", src)], why);
     }
 }
+
+// ---------------------------------- row 1 (any target): a Float64Array element updated or assigned
+
+node_probe!(float64_element_updates_and_compounds, "t01_float64_updates");
+node_probe!(
+    float64_element_updates_in_a_counted_loop,
+    "t02_float64_loop"
+);
+
+/// `ta[k]++` is `_js_ta_update`, `ta[k] op= v` reads with `_js_ta_get` and stores with
+/// `_js_ta_put` (the key held once), `ta[k] = v` as a value is `_js_ta_set`.
+#[test]
+fn float64_element_writes_go_through_the_typed_helpers() {
+    let c = code(
+        "export function f(n: number): number {\n  const ta = new Float64Array(n);\n  ta[0]++;\n  ta[n - 1] += 2;\n  const v = (ta[1] = 3);\n  return ta[0] + v;\n}\n",
+    );
+    has_line(&c, "    _js_ta_update(ta, 0, 1, False)");
+    has_line(&c, "    _js_t1 = _js_num(n - 1)");
+    has_line(
+        &c,
+        "    _js_ta_put(ta, _js_t1, _js_add(_js_ta_get(ta, _js_t1), 2))",
+    );
+    has_line(&c, "    v = _js_ta_set(ta, 1, 3)");
+}
