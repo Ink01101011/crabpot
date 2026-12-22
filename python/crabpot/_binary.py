@@ -952,7 +952,7 @@ def _js_bin_utf8(text):
         return text.encode("utf-8")
     except UnicodeEncodeError:
         units = _js_code_units(text)
-        out = bytearray()
+        out = _js_b_bytearray()
         at = 0
         count = len(units)
         while at < count:
@@ -983,7 +983,7 @@ def _js_bin_hex_bytes(text):
             return _js_b_bytes.fromhex(text[: pairs * 2])
         except ValueError:
             pass
-    out = bytearray()
+    out = _js_b_bytearray()
     for index in range(pairs):
         high = text[2 * index]
         low = text[2 * index + 1]
@@ -1699,7 +1699,7 @@ def _js_bin_base64_two_pass(text, alphabet, handling):
     # :2383, `base64_length_from_binary(outlen / 3 * 3)` is `outlen / 3 * 4` with or without padding.
     safe = min(length, outlen // 3 * 4)
     done = safe == length
-    out = bytearray()
+    out = _js_b_bytearray()
     error, count = _js_bin_base64_details(text, 0, safe, alphabet, handling if done else "only-full-chunks", None, out)
     if error == _JS_BIN_B64_OK and not done:
         # :2420
