@@ -103,7 +103,7 @@ fn what_is_not_reproduced_is_refused_at_run_time() {
             "console.log(['\u{4e2d}', 'a', 'b', 'c', 'd', 'e', 'f'])",
             false,
         ),
-        ("console.log([/a/])", true),
+        ("console.log([process.env])", true),
         ("console.dir([1], { showHidden: true })", false),
         ("console.log('%s', process)", false),
         ("process.emitWarning('w')", false),

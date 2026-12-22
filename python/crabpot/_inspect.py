@@ -212,6 +212,200 @@ def _js_insp_string(ctx, value):
     return _js_insp_style(ctx, _js_insp_quote(value), "string") + trailer
 
 
+# Node's `inspect.styles.regexp.colors` (green, red, yellow, cyan, magenta), each `[open, close]`.
+_JS_INSP_REGEXP_PALETTE: _Final = (
+    ("\x1b[32m", "\x1b[39m"),
+    ("\x1b[31m", "\x1b[39m"),
+    ("\x1b[33m", "\x1b[39m"),
+    ("\x1b[36m", "\x1b[39m"),
+    ("\x1b[35m", "\x1b[39m"),
+)
+
+
+def _js_insp_regexp_colors(text):
+    """J105-NGX (NGR L6): Node's `highlightRegExp` (lib/internal/util/inspect.js, v26.13.0), a tolerant single pass
+    over `/pattern/flags` in UTF-16 code units: groups, assertions, classes, escapes, quantifiers and alternation
+    colored by nesting depth from the palette (JS's `depth % 5`: a negative depth takes the first color)."""
+    r = _js_code_units(text)
+    n = len(r)
+    out = []
+    st = [0, 0]  # i, depth
+
+    def write(piece):
+        depth = st[1]
+        idx = depth % 5 if depth >= 0 else -((-depth) % 5)
+        color = _JS_INSP_REGEXP_PALETTE[idx] if idx >= 0 else _JS_INSP_REGEXP_PALETTE[0]
+        out.append(color[0] + piece + color[1])
+
+    def write_depth(piece, inc_depth, inc_i):
+        st[1] += inc_depth
+        write(piece)
+        st[1] -= inc_depth
+        st[0] += inc_i
+
+    def write_group(start, end, decrease=1):
+        seq = ""
+        st[0] += 1
+        while st[0] < n and r[st[0]] != end:
+            seq += r[st[0]]
+            st[0] += 1
+        if st[0] < n:
+            st[1] -= decrease
+            write(start)
+            write_depth(seq, 1, 1)
+            write(end)
+            st[1] += decrease
+        else:
+            write_depth(start, 1, -len(seq))
+
+    write("/")
+    st[1] += 1
+    st[0] = 1
+    in_class = False
+    while st[0] < n:
+        i = st[0]
+        ch = r[i]
+        if in_class:
+            if ch == "\\":
+                seq = "\\"
+                st[0] += 1
+                if st[0] < n:
+                    seq += r[st[0]]
+                    st[0] += 1
+                    nxt = seq[1]
+                    if nxt == "u" and st[0] < n and r[st[0]] == "{":
+                        write_group(seq + "{", "}", 0)
+                        continue
+                    elif (nxt == "p" or nxt == "P") and st[0] < n and r[st[0]] == "{":
+                        write_group(seq + "{", "}", 0)
+                        continue
+                    elif nxt == "x":
+                        seq += r[st[0] : st[0] + 2]
+                        st[0] += 2
+                write(seq)
+            elif ch == "]":
+                st[1] -= 1
+                write("]")
+                st[0] += 1
+                in_class = False
+            elif ch == "-" and r[i - 1] != "[" and i + 1 < n and r[i + 1] != "]":
+                write_depth("-", 1, 1)
+            else:
+                write(ch)
+                st[0] += 1
+        elif ch == "[":
+            write("[")
+            st[1] += 1
+            st[0] += 1
+            in_class = True
+        elif ch == "(":
+            write("(")
+            st[1] += 1
+            st[0] += 1
+            if st[0] < n and r[st[0]] == "?":
+                st[0] += 1
+                a = r[st[0]] if st[0] < n else ""
+                if a == ":" or a == "=" or a == "!":
+                    write_depth("?" + a, -1, 1)
+                else:
+                    b = r[st[0] + 1] if st[0] + 1 < n else ""
+                    if a == "<" and (b == "=" or b == "!"):
+                        write_depth("?<" + b, -1, 2)
+                    elif a == "<":
+                        st[0] += 1
+                        start = st[0]
+                        while st[0] < n and r[st[0]] != ">":
+                            st[0] += 1
+                        name = r[start : st[0]]
+                        if st[0] < n and r[st[0]] == ">":
+                            st[1] -= 1
+                            write("?<")
+                            write_depth(name, 1, 0)
+                            write(">")
+                            st[1] += 1
+                            st[0] += 1
+                        else:
+                            write_depth("?<", -1, 0)
+                            write(name)
+                    else:
+                        write("?")
+        elif ch == ")":
+            st[1] -= 1
+            write(")")
+            st[0] += 1
+        elif ch == "\\":
+            seq = "\\"
+            st[0] += 1
+            if st[0] < n:
+                seq += r[st[0]]
+                st[0] += 1
+                nxt = seq[1]
+                if st[0] < n:
+                    if nxt == "u" and r[st[0]] == "{":
+                        write_group(seq + "{", "}", 0)
+                        continue
+                    elif nxt == "x":
+                        seq += r[st[0] : st[0] + 2]
+                        st[0] += 2
+                    elif "0" <= nxt <= "9":
+                        while st[0] < n and "0" <= r[st[0]] <= "9":
+                            seq += r[st[0]]
+                            st[0] += 1
+                    elif nxt == "k" and r[st[0]] == "<":
+                        write_group(seq + "<", ">")
+                        continue
+                    elif (nxt == "p" or nxt == "P") and r[st[0]] == "{":
+                        write_group(seq + "{", "}", 0)
+                        continue
+            write_depth(seq, 1, 0)
+        elif ch in "|+*?,^$":
+            write_depth(ch, 3, 1)
+        elif ch == "{":
+            st[0] += 1
+            digits = ""
+            while st[0] < n and "0" <= r[st[0]] <= "9":
+                digits += r[st[0]]
+                st[0] += 1
+            if digits:
+                write("{")
+                st[1] += 1
+                write_depth(digits, 1, 0)
+            if st[0] < n:
+                if r[st[0]] == ",":
+                    if not digits:
+                        write("{")
+                        st[1] += 1
+                    write(",")
+                    st[0] += 1
+                elif not digits:
+                    st[1] += 1
+                    write("{")
+                    st[1] -= 1
+                    continue
+            digits2 = ""
+            while st[0] < n and "0" <= r[st[0]] <= "9":
+                digits2 += r[st[0]]
+                st[0] += 1
+            if digits2:
+                write_depth(digits2, 1, 0)
+            if st[0] < n and r[st[0]] == "}":
+                st[1] -= 1
+                write("}")
+                st[0] += 1
+            if st[0] < n and r[st[0]] == "?":
+                write_depth("?", 3, 1)
+        elif ch == ".":
+            write_depth(ch, 2, 1)
+        elif ch == "/":
+            break
+        else:
+            write_depth(ch, 1, 1)
+    write_depth("/", -1, 1)
+    if st[0] < n:
+        write(r[st[0] :])
+    return _js_from_units("".join(out))
+
+
 def _js_insp_number(value):
     """`formatNumber`: `-0` as `-0`, else `String(value)`."""
     if value == 0 and _js_math.copysign(1.0, value) < 0:
@@ -296,9 +490,8 @@ def _js_insp_raw(ctx, value, recurse):
         style = f"{name} "
         kind = "object"
     elif type(value) is _JsRegExp:
-        if ctx.colors:
-            raise _js_insp_outside("a RegExp in color (Node's pattern highlighter)")
-        return _js_module_getattr("_js_regexp_to_string")(value)
+        text = _js_module_getattr("_js_regexp_to_string")(value)
+        return _js_insp_regexp_colors(text) if ctx.colors else text
     elif isinstance(value, _JsTimeBase) and type(value).__name__ == "_JsDate":
         time = value._js_time()
         return _js_insp_style(ctx, "Invalid Date" if time != time else _js_date_to_iso(time), "date")

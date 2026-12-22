@@ -388,3 +388,9 @@ fn q2_navigator_language_is_icus_default_locale() {
 fn l1_stdout_write_in_statement_position() {
     assert_node("l1_stdout_write");
 }
+
+/// NGR L6: a RegExp in color prints Node's highlighted pattern.
+#[test]
+fn l6_regexp_in_color_is_nodes_highlighter() {
+    assert_node("l6_regexp_color");
+}
