@@ -127,6 +127,8 @@ the ledger all 49 lines are zod's.
 | `await` (or a `.result()` resume) of a promise rejected with a value that is not an Error | the existing `throw` refusal: throwing a value that is not an Error (`subset.md`, the `throw e` row) | The same rule as a synchronous `throw 17`. `.catch(g)` and `.then(_, g)` hand any value to `g` exactly (a40, a12), because no Python `raise` is involved there. |
 | a Python coroutine or asyncio future reaching compiled code where JS sees a value (awaited, adopted by a resolve function, `instanceof Promise`) | `crabpot: a Python coroutine (or asyncio future) reached compiled code where JS expects a value: hand it a JsPromise` | JS would see a plain object, not a promise. Python's author meant a promise. Either reading is a silent guess. |
 | `process.nextTick` | (NG's `process` rows) | Its order against promise jobs depends on whether the entry is an ES module (t13: in an ES module, promise jobs run first). No corpus line uses it. |
+| top-level `await` in a module of an import cycle (J105-ASX step 2) | `top-level await in a module of an import cycle` | Node's evaluation order for a cycle that holds an async module (ECMA-262 16.2.1.5.3's cycle root and async parent list) is not modelled. |
+| an awaiting module imported before another import of a compiled module (J105-ASX step 2) | run time: `crabpot: <path> awaits at top level and <module> imports another module after it ...` | Node evaluates the later module while the awaiting one is suspended; a Python import that waits cannot (6.1). |
 
 ---
 
@@ -710,6 +712,44 @@ All of these are AS2's.
 - **`Symbol.asyncIterator`** is the well-known symbol RF maps. For a compiled class or an object
   literal it is the method AS2 looks up.
 
+### 6.1 Top-level `await` (J105-ASX step 2)
+
+In package mode a module that awaits at module level (`await`, `for await`, in any position:
+a statement, a declaration's initializer, a condition, a loop body) runs as Node runs an ES
+module with top-level await (ECMA-262 16.2.1.5.3, async module evaluation):
+
+- **The lowering.** From the first module-level statement that awaits, the module body is one
+  async evaluation: its items, in order, are the body of the generator `_js_tla_body` (every
+  module name they bind declared `global`, each `await` a `yield` that records its site in
+  `_JS_TLA`), started by `_js_p_tla_start` where they stood, synchronously up to its first
+  `await`, as an async function's body. Function declarations stay module `def`s (JS binds them
+  before the module runs). Found on the first lowering round (`Assume::tla_from`); a module
+  with none is written as before.
+- **Run as a program**, `_js_p_main(_js_tla, _JS_TLA)` runs the loop: a rejection of the
+  evaluation is reported as an uncaught exception (status 1, r54); a loop that ends with the
+  evaluation pending prints Node's `Warning: Detected unsettled top-level await at <path>:<line>`,
+  the source line and the caret, and exits with status 13 (r42). The path is the module's
+  display path as compiled (Node prints the file's absolute path).
+- **Imported by a compiled module**, the import waits: this thread's JS jobs and timers run until
+  the reaction that would start the importer runs (Node runs the importer's body in that job),
+  the jobs queued after it staying queued; so an importer of an importer waits too, and a program
+  whose entry uses no promise itself still runs the loop to its end (`_js_program_loop`). Its
+  rejection is raised from the import; never settling, a compiled program exits 13 as above.
+- **Imported by Python**, the import waits the same way (`JsPromise.result()`'s drive);
+  never settling, the import raises `JsNeverSettles`.
+- **Loud, not modelled:**
+  - a module of an import cycle (compile time: `top-level await in a module of an import
+    cycle`): Node's evaluation order for a cycle with an async module is not modelled;
+  - an awaiting module imported (directly or through modules that wait on it) before another
+    import of a compiled module (run time: `crabpot: <path> awaits at top level and <module>
+    imports another module after it ...`): Node evaluates that later module while the awaiting
+    one is suspended, which a Python import that waits cannot do. The queued JS work is dropped
+    with the stop.
+- **`_js_adopt`** (FM's erased `await` of a thenable) is never emitted in package mode, whose
+  `await` adopts a thenable in `_js_p_thenable_job` (resolving functions of `length` 1, `name`
+  `""`, as FM's `_JsAdoptFn`). Erased code (a host file's) that meets a package-mode promise runs
+  its JS work until it settles (`_js_p_adopt_erased`); a kept function returning one stops loudly.
+
 ---
 
 ## 7. Performance plan
@@ -803,7 +843,7 @@ File ownership:
 | 2 async members and Promise-callable bindings as values | `async member read as a value` 19, `Promise-callable binding read as a value` 13 | a45, a46 |
 | 3 timers, `setImmediate`, `queueMicrotask`, `Timeout`/`Immediate`, the delay warnings through NG's row | `global setTimeout` 2, `global clearTimeout` 1 | a33, a47, t01-t20, t26-t28 |
 | 4 lodash `debounce` on the timers (with FM's nested functions and `arguments`) | `global debounced` 3, `nested function declaration: function debounced()` 1 | t21-t24 |
-| 5 `for await` over everything, async generators, `Symbol.asyncIterator`; module-level `await` (no ledger line: the module body is driven to its end at import, refused when imported inside a running drive) | | g01-g10 |
+| 5 `for await` over everything, async generators, `Symbol.asyncIterator`; module-level `await` (no ledger line; J105-ASX step 2: section 6.1) | | g01-g10 |
 | 6 perf, the G6 byte check, the leftover table for zod, yaml, lodash and p-limit (one owner per line) | | t25 (p-limit) |
 
 File ownership:

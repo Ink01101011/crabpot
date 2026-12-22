@@ -1646,6 +1646,17 @@ pub struct Lowerer<'s> {
     /// J105-AS1: the module uses the promise model, so a program entry ends by running the loop
     /// (`lib.rs`, `program_trailer`).
     pub pm_used: bool,
+    /// J105-ASX: the module awaits at top level (package mode): from its first statement that
+    /// does, the body is one async evaluation (`tla_block`), which a program entry hands to
+    /// `_js_p_main` (`lib.rs`, `program_trailer`).
+    pub tla_used: bool,
+    /// J105-ASX: the module-level statement being lowered is in that async evaluation.
+    tla_active: bool,
+    /// J105-ASX: each top-level `await`'s line, column and source line (Node's warning for an
+    /// evaluation that never settles names the one it waits at).
+    tla_sites: Vec<(usize, usize, String)>,
+    /// J105-ASX: where the module-level statement being lowered starts.
+    cur_top_start: u32,
     /// J105-AS1: the next `nested_def_closure` is a package-mode async declaration's.
     next_pm_async: bool,
     /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
@@ -2250,6 +2261,10 @@ impl<'s> Lowerer<'s> {
             pm_yields: 0,
             pm_agen: None,
             pm_used: false,
+            tla_used: false,
+            tla_active: false,
+            tla_sites: Vec::new(),
+            cur_top_start: 0,
             next_pm_async: false,
             next_pm_agen: false,
             timer_args: HashSet::new(),
@@ -4167,15 +4182,29 @@ impl<'s> Lowerer<'s> {
 
         let mut items: Vec<Vec<String>> = Vec::new();
         let mut fn_items: Vec<bool> = Vec::new();
+        // J105-ASX: the items of the module's async evaluation (top-level `await`, package mode).
+        let mut tail_items: Vec<bool> = Vec::new();
+        let tla_from = self.assume.tla_from.filter(|_| self.ctx.promise_model);
         for stmt in &program.body {
             let mut out = Vec::new();
             self.cur_item = items.len();
+            self.cur_top_start = stmt.span().start;
+            self.tla_active = tla_from.is_some_and(|at| stmt.span().start >= at);
+            let saved_pm = if self.tla_active {
+                // Its module-level `await`s are `yield`s of the evaluation's generator.
+                self.pm_async.replace((0, self.lambda_caps.len()))
+            } else {
+                self.pm_async
+            };
             self.top_level(stmt, &mut out);
+            self.pm_async = saved_pm;
             if !out.is_empty() {
                 items.push(out);
                 fn_items.push(is_function_declaration(stmt));
+                tail_items.push(self.tla_active);
             }
         }
+        self.tla_active = false;
         // J105-MO1 (C02): in an ordered cycle, `__getattr__` (`_js_cycle_getattr`) serves the
         // live re-exports too: only their table is written, first after the imports.
         let ordered = self.ctx.ordered_cycle && cjs.is_none();
@@ -4223,6 +4252,7 @@ impl<'s> Lowerer<'s> {
                     .to_string(),
             ]);
             fn_items.push(false);
+            tail_items.push(false);
         }
         // J105-MO1 (C02): module-time code that reaches, through the functions it calls, a name
         // imported in a cycle: Python would run it before the cycle binds the name (a NameError
@@ -4264,6 +4294,24 @@ impl<'s> Lowerer<'s> {
                 }
             }
             rest
+        } else if self.tla_used {
+            // J105-ASX: every function declaration is bound before the module runs (JS hoists
+            // it), so one the evaluation declares stays a module `def`; the rest of the
+            // evaluation's items run in order inside its generator (`tla_block`).
+            let mut head = Vec::new();
+            let mut head_fns = Vec::new();
+            let mut tail = Vec::new();
+            for ((item, is_fn), in_tail) in items.into_iter().zip(&fn_items).zip(&tail_items) {
+                if *in_tail && !*is_fn {
+                    tail.push(item);
+                } else {
+                    head.push(item);
+                    head_fns.push(*is_fn);
+                }
+            }
+            let mut head = hoist_function_items(head, &head_fns);
+            head.push(self.tla_block(tail));
+            head
         } else {
             hoist_function_items(items, &fn_items)
         };
@@ -4848,7 +4896,19 @@ impl<'s> Lowerer<'s> {
         let def_at = out.len();
         self.in_top_statement = true;
         let saved_top_rets = std::mem::replace(&mut self.top_statement_rets, self.rets.len());
+        // J105-ASX: in the module's async evaluation its `await`s are `yield`s; a body that
+        // yields is a generator the evaluation delegates to (`yield from`).
+        let saved_pm = if self.tla_active {
+            self.pm_async
+                .replace((self.rets.len(), self.lambda_caps.len()))
+        } else {
+            self.pm_async
+        };
+        let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
         self.block(stmts, 1, out);
+        let yields = self.tla_active && self.pm_yields > 0;
+        self.pm_async = saved_pm;
+        self.pm_yields = saved_pm_yields + usize::from(yields);
         self.top_statement_rets = saved_top_rets;
         self.in_top_statement = false;
         if out.len() == def_at {
@@ -4867,7 +4927,11 @@ impl<'s> Lowerer<'s> {
         self.try_depth = saved_try;
         let body = out[at..].join("\n");
         self.module_eval_use(&body, stmt.span());
-        out.push(format!("{name}()"));
+        if yields {
+            out.push(format!("yield from {name}()"));
+        } else {
+            out.push(format!("{name}()"));
+        }
     }
 
     fn top_declaration(&mut self, decl: &Declaration<'_>, out: &mut Vec<String>) {
@@ -10492,7 +10556,16 @@ impl<'s> Lowerer<'s> {
             if matches!(self.async_fn, Some((AsyncMode::Kept, at, _, _)) if at == depth) {
                 self.for_await(f, indent, out);
             } else if self.pm_async.is_some_and(|(d, _)| d == depth) {
+                if self.tla_active && self.module_level_await() {
+                    // J105-ASX: a top-level `for await` (where Node's warning points if the
+                    // evaluation never settles inside it).
+                    let k = self.tla_site(f.span);
+                    out.push(format!("{p}_JS_TLA.at({k}, None)"));
+                    self.tla_used = true;
+                }
                 self.pm_for_await(f, indent, out);
+            } else if self.ctx.promise_model && self.module_level_await() {
+                self.top_level_await_refusal(f.span);
             } else {
                 let construct = self.keep_hint("for await");
                 self.refuse(f.span, construct);
@@ -12271,11 +12344,11 @@ impl<'s> Lowerer<'s> {
             // anything after the `await` runs, on Node as in Python.
             Expression::AwaitExpression(a) => {
                 // J105-ASX (ASR B1): in package mode a module-level statement's `await` (its
-                // `_js_top<n>` body) is refused too: the erased lowering would drop it.
+                // `_js_top<n>` body) is one too: the erased lowering would drop it.
                 if self.rets.is_empty()
                     || (self.ctx.promise_model && self.top_statement_rets == self.rets.len())
                 {
-                    return self.refuse(a.span, "await outside an async function");
+                    return self.top_level_await(a);
                 }
                 // J105-AS1: package mode: the body is a generator, `await` a `yield`.
                 if let Some(py) = self.pm_await(a) {
@@ -15049,6 +15122,115 @@ impl<'s> Lowerer<'s> {
         if bad {
             self.refuse(span, PM_AWAIT_IN_LAMBDA_REFUSAL);
         }
+    }
+
+    /// J105-ASX: `await e` at module level. In package mode the module, from the first statement
+    /// that awaits on, is one async evaluation (Node runs an ES module's body so): the first round
+    /// notes the statement and refuses (`Assume::tla_from`), the next lowers it as a `yield` of
+    /// the evaluation's generator that records where it waits (`_JS_TLA.at`). A module of an
+    /// import cycle stays refused: Node's evaluation order for a cycle that awaits is not modelled.
+    fn top_level_await(&mut self, a: &AwaitExpression<'_>) -> Py {
+        if !self.ctx.promise_model {
+            return self.refuse(a.span, "await outside an async function");
+        }
+        if self.ctx.ordered_cycle || !self.ctx.cyclic_imports.is_empty() {
+            return self.refuse(a.span, "top-level await in a module of an import cycle");
+        }
+        if !self.tla_active {
+            return self.top_level_await_refusal(a.span);
+        }
+        let open = self
+            .pm_async
+            .map_or(self.lambda_caps.len(), |(_, open)| open);
+        if self.lambda_caps.len() > open {
+            return self.refuse(a.span, PM_AWAIT_IN_LAMBDA_REFUSAL);
+        }
+        let value = self.expr(&a.argument);
+        self.pm_yields += 1;
+        self.pm_used = true;
+        self.tla_used = true;
+        let k = self.tla_site(a.span);
+        Py::atom(format!("(yield _JS_TLA.at({k}, {}))", value.code))
+    }
+
+    /// J105-ASX: lowering is at module level (outside every function): a module-level item, or
+    /// the body of a module-level statement (`_js_top<n>`).
+    fn module_level_await(&self) -> bool {
+        self.rets.is_empty() || self.top_statement_rets == self.rets.len()
+    }
+
+    /// J105-ASX: the first round's top-level `await` (or `for await`): noted, so that the next
+    /// round lowers the module from this statement on as its async evaluation; refused here.
+    fn top_level_await_refusal(&mut self, span: Span) -> Py {
+        if self.ctx.ordered_cycle || !self.ctx.cyclic_imports.is_empty() {
+            return self.refuse(span, "top-level await in a module of an import cycle");
+        }
+        let at = self.cur_top_start;
+        self.observed.tla_seen = Some(self.observed.tla_seen.map_or(at, |s| s.min(at)));
+        self.refuse(span, "await outside an async function")
+    }
+
+    /// J105-ASX: a top-level await site's index in `_JS_TLA`: its line, column and source line.
+    fn tla_site(&mut self, span: Span) -> usize {
+        let start = span.start as usize;
+        let line_start = self.src[..start].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = self.src[start..]
+            .find('\n')
+            .map_or(self.src.len(), |i| start + i);
+        let line = self.src[..start].matches('\n').count() + 1;
+        let col = self.src[line_start..start].chars().count();
+        let text = self.src[line_start..line_end]
+            .trim_end_matches('\r')
+            .to_string();
+        self.tla_sites.push((line, col, text));
+        self.tla_sites.len() - 1
+    }
+
+    /// J105-ASX: the module's async evaluation: `tail`'s items, in order, as the body of the
+    /// generator `_js_tla_body` (every module name they bind declared `global`), started by
+    /// `_js_p_tla_start` where they stood. Run as a program, the module hands its evaluation to
+    /// `_js_p_main`; imported, its import waits for the evaluation (Node's importer waits too).
+    fn tla_block(&mut self, tail: Vec<Vec<String>>) -> Vec<String> {
+        let lines: Vec<String> = tail.join(&String::new());
+        let names = tla_binds(&lines);
+        let sites: Vec<String> = self
+            .tla_sites
+            .iter()
+            .map(|(line, col, text)| format!("({line}, {col}, {})", py_str(text)))
+            .collect();
+        let mut out = vec![format!(
+            "_JS_TLA = _js_p_tla_record({}, ({}{}))",
+            py_str(&self.ctx.path),
+            sites.join(", "),
+            if sites.len() == 1 { "," } else { "" }
+        )];
+        out.push(String::new());
+        out.push(String::new());
+        out.push("def _js_tla_body():".to_string());
+        if !names.is_empty() {
+            out.push(format!("    global {}", names.join(", ")));
+        }
+        let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        for line in lines {
+            if line.is_empty() {
+                out.push(line);
+                continue;
+            }
+            // A global cannot be annotated: `x: T = v` is `x = v` here.
+            let name: String = line.chars().take_while(|&c| ident(c)).collect();
+            if !name.is_empty() && line[name.len()..].starts_with(": ") {
+                match line.find(" = ") {
+                    Some(eq) => out.push(format!("    {name}{}", &line[eq..])),
+                    None => out.push("    pass".to_string()),
+                }
+                continue;
+            }
+            out.push(format!("    {line}"));
+        }
+        out.push(String::new());
+        out.push(String::new());
+        out.push("_js_tla = _js_p_tla_start(_js_tla_body, _JS_TLA, __name__)".to_string());
+        out
     }
 
     /// J105-AS1 (async-model.md 3.2): `await e` in a package-mode async body: `(yield e)`, which
@@ -25458,6 +25640,72 @@ fn is_function_declaration(stmt: &Statement<'_>) -> bool {
 
 /// J105-MA2 (#52): the module-level names an item's lines bind (`def f(`, `async def f(`, `f = `,
 /// `f: T = `, all at column 0).
+fn tla_binds(lines: &[String]) -> Vec<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut names: Vec<String> = Vec::new();
+    let add = |name: &str, names: &mut Vec<String>| {
+        if !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && !names.iter().any(|n| n == name)
+        {
+            names.push(name.to_string());
+        }
+    };
+    for line in lines {
+        // A walrus binds the evaluation's scope wherever it stands outside a nested `def`; one
+        // inside a nested `def` binds that function's own (declaring it global here is harmless).
+        let mut rest = line.as_str();
+        while let Some(at) = rest.find(" := ") {
+            let name: String = rest[..at]
+                .chars()
+                .rev()
+                .take_while(|&c| ident(c))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            add(&name, &mut names);
+            rest = &rest[at + 4..];
+        }
+        if line.starts_with(' ') || line.starts_with('#') || line.starts_with('@') {
+            continue;
+        }
+        for head in ["async def ", "def ", "class "] {
+            if let Some(rest) = line.strip_prefix(head) {
+                let name: String = rest.chars().take_while(|&c| ident(c)).collect();
+                add(&name, &mut names);
+            }
+        }
+        if let Some(rest) = line.strip_prefix("from ")
+            && let Some((_, imported)) = rest.split_once(" import ")
+        {
+            for part in imported.trim_matches(|c| c == '(' || c == ')').split(',') {
+                let part = part.trim();
+                let name = part.rsplit(" as ").next().unwrap_or(part);
+                add(name.split_whitespace().next().unwrap_or(""), &mut names);
+            }
+            continue;
+        }
+        // `a = ...`, `a: T = ...`, `a, b = ...`, `a = b = ...`
+        let mut targets = line.as_str();
+        while let Some(eq) = targets.find(" = ") {
+            let lhs = &targets[..eq];
+            if lhs.contains('(') || lhs.contains('[') || lhs.contains('.') || lhs.contains('"') {
+                break;
+            }
+            let lhs = lhs.split(':').next().unwrap_or(lhs);
+            for name in lhs.split(',') {
+                let name = name.trim();
+                if name.chars().all(ident) {
+                    add(name, &mut names);
+                }
+            }
+            targets = &targets[eq + 3..];
+        }
+    }
+    names
+}
+
 fn item_binds(lines: &[String]) -> Vec<String> {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut names = Vec::new();

@@ -146,6 +146,18 @@ __all__ = [
     "_js_p_wait_ms",
     "_js_p_iteration",
     "_js_p_main",
+    "_js_p_fatal",
+    "_JsAsyncTla",
+    "_JsAsyncTlaReady",
+    "_JsAsyncTlaFailed",
+    "_js_p_tla_record",
+    "_js_p_tla_ready",
+    "_js_p_tla_failed",
+    "_js_p_tla_start",
+    "_js_p_adopt_erased",
+    "_js_p_compiled_main",
+    "_js_p_tla_later_import",
+    "_js_p_tla_unsettled",
     "_JsAsyncIterResult",
     "_JsAsyncForAwait",
     "_JS_P_SYNC_ITERABLE",
@@ -1565,12 +1577,16 @@ def _js_p_iteration(agent):
     return True
 
 
-def _js_p_main():
+def _js_p_main(tla=None, record=None):
     """A compiled program's entry, after its module body ran: run the loop to its end as Node does.
     An unhandled rejection prints Node's line on stderr and exits with status 1. J105-AS2: so does
     a JS exception thrown out of a callback (a timer's, an immediate's, a microtask's): Python's
-    traceback, then Node's `<name>: <message>` line."""
+    traceback, then Node's `<name>: <message>` line. J105-ASX: `tla`, the module's own async
+    evaluation (top-level `await`): its rejection ends the program as an uncaught exception, and
+    a loop that ends with it still pending prints Node's warning and exits with status 13."""
     agent = _JS_P_AGENT
+    if tla is not None:
+        _js_p_perform_then(tla, None, _js_p_tla_failed, None)
     if agent.lists:
         # Node's ES-module entry reaches its loop at least a millisecond after the module body
         # ends, so a `setTimeout(f, 0)` it made is due at the first timers phase, before the
@@ -1578,24 +1594,186 @@ def _js_p_main():
         _js_p_time.sleep(0.001)
     try:
         run_loop()
-    except JsUnhandledRejection as error:
-        _js_p_forget(_JS_P_AGENT)
-        _js_sys.stdout.flush()
+    except (JsUnhandledRejection, _JsError, _JsThrownValue, _JsAsyncTlaFailed) as error:
+        _js_p_fatal(error)
+    if tla is not None and tla.state == _JS_P_PENDING:
+        _js_p_tla_unsettled(record)
+
+
+def _js_p_fatal(error):
+    """End a compiled program on a JS error the loop met, as Node does: an unhandled rejection's
+    line, or an uncaught exception's traceback and `<name>: <message>` line; status 1."""
+    _js_p_forget(_JS_P_AGENT)
+    _js_sys.stdout.flush()
+    if type(error) is JsUnhandledRejection:
         _js_sys.stderr.write(f"{error}\n")
         _js_sys.stderr.flush()
         raise SystemExit(1) from None
-    except (_JsError, _JsThrownValue) as error:
-        _js_p_forget(_JS_P_AGENT)
-        _js_sys.stdout.flush()
+    if type(error) is _JsAsyncTlaFailed:
+        # J105-ASX: the module's evaluation rejected: its reason, uncaught.
+        error = _js_p_raisable(error.reason)
+        _js_p_traceback.print_exception(error)
+    else:
         _js_p_traceback.print_exc()
-        line = (
-            _js_p_error_line(error)
-            if isinstance(error, _JsError)
-            else f"Uncaught {_js_p_nsts(error.value)}"
+    line = (
+        _js_p_error_line(error)
+        if isinstance(error, _JsError)
+        else f"Uncaught {_js_p_nsts(error.value)}"
+    )
+    _js_sys.stderr.write(f"\n{line}\n")
+    _js_sys.stderr.flush()
+    raise SystemExit(1) from None
+
+
+# ---- top-level await (J105-ASX; ECMA-262 16.2.1.5.3 InnerModuleEvaluation, async modules)
+@_mypyc_attr(native_class=False)
+class _JsAsyncTla:
+    """A module's top-level await sites, `(line, column, source line)` each, and the one its
+    evaluation last reached: Node's warning for an evaluation that never settles names it."""
+
+    __slots__ = ("path", "sites", "k")
+
+    def __init__(self, path, sites):
+        self.path = path
+        self.sites = sites
+        self.k = 0
+
+    def at(self, k, value):
+        self.k = k
+        return value
+
+
+class _JsAsyncTlaReady(Exception):
+    """An imported module's evaluation settled: its importer's turn (never a JS value)."""
+
+
+class _JsAsyncTlaFailed(Exception):
+    """The program's own evaluation rejected (never a JS value)."""
+
+    def __init__(self, reason):
+        Exception.__init__(self, "crabpot: the module's evaluation rejected")
+        self.reason = reason
+
+
+def _js_p_tla_record(path, sites):
+    return _JsAsyncTla(path, sites)
+
+
+def _js_p_tla_ready(_value):
+    raise _JsAsyncTlaReady()
+
+
+def _js_p_tla_failed(reason):
+    raise _JsAsyncTlaFailed(reason)
+
+
+def _js_p_tla_start(body, record, name):
+    """A module that awaits at top level, from its first such statement: the generator `body`
+    runs as an async function's body does (to its first `await` at once), its promise the
+    module's evaluation. Run as a program (`__main__`), `_js_p_main` takes it. Imported, the
+    import waits for it, as a Node importer does: this thread's JS jobs and timers run until the
+    reaction that would start the importer runs (the jobs queued after it stay queued); its
+    rejection is raised from the import. A compiled program waiting on one that never settles
+    prints Node's warning and exits with status 13; a Python importer gets `JsNeverSettles`."""
+    p = _js_async(body())
+    if name == "__main__":
+        return p
+    agent = _JS_P_AGENT
+    if agent.draining:
+        raise TypeError(_JS_P_REENTRY)
+    later = _js_p_tla_later_import(name.rpartition(".")[2])
+    if later is not None:
+        # The refusal ends the program: none of the work queued so far runs after it.
+        _js_p_forget(agent)
+        raise TypeError(
+            f"crabpot: {record.path} awaits at top level and {later} imports another module after "
+            "it: Node runs that module before this one resumes, which is outside the subset"
         )
-        _js_sys.stderr.write(f"\n{line}\n")
-        _js_sys.stderr.flush()
-        raise SystemExit(1) from None
+    _js_p_perform_then(p, _js_p_tla_ready, _js_p_tla_ready, None)
+    program = _js_p_compiled_main()
+    try:
+        _js_p_checkpoint()
+        while _js_p_iteration(agent):
+            pass
+    except _JsAsyncTlaReady:
+        if p.state == _JS_P_REJECTED:
+            raise _js_p_raisable(p.value) from None
+        return p
+    except (JsUnhandledRejection, _JsError, _JsThrownValue) as error:
+        if program:
+            _js_p_fatal(error)
+        raise
+    if program:
+        _js_p_tla_unsettled(record)
+    raise JsNeverSettles(_JS_P_NEVER)
+
+
+def _js_p_adopt_erased(p):
+    """J105-ASX: `await p` in erased code (a host file's), `p` a package-mode promise: this
+    thread's JS work runs until `p` settles (`JsPromise.result()`'s drive); its value, or its
+    reason thrown as JS throws it. Erased code runs no job of its own in between, so the turns
+    Node would take are not observable there."""
+    _js_p_python_handles(p)
+    _js_p_drive(p)
+    if p.state == _JS_P_FULFILLED:
+        return p.value
+    if p.state == _JS_P_REJECTED:
+        raise _js_p_raisable(p.value)
+    raise JsNeverSettles(_JS_P_NEVER)
+
+
+def _js_p_compiled_main():
+    """The program running is a compiled module (`python -m pkg.main`): Node's exits apply."""
+    doc = getattr(_js_sys.modules.get("__main__"), "__doc__", None)
+    return type(doc) is str and doc.startswith("Generated from `") and "by crabpot" in doc
+
+
+def _js_p_tla_later_import(own):
+    """The name of a compiled module now importing (this import is one of its) that imports
+    another module after it (not the runtime, not `own`, the awaiting module), or `None`: ESM
+    evaluates that later module while this one awaits, which a Python import that waits cannot."""
+    import dis
+
+    skip = (_js_get.__module__.rpartition(".")[2], own)
+    frame = _js_sys._getframe(2)
+    while frame is not None:
+        doc = frame.f_globals.get("__doc__")
+        if (
+            frame.f_code.co_name == "<module>"
+            and type(doc) is str
+            and doc.startswith("Generated from `")
+            and "by crabpot" in doc
+        ):
+            pending = False
+            for ins in dis.get_instructions(frame.f_code):
+                if ins.offset <= frame.f_lasti:
+                    continue
+                if ins.opname == "IMPORT_NAME":
+                    target = ins.argval.rpartition(".")[2]
+                    pending = not target
+                    if target and target not in skip:
+                        return frame.f_globals.get("__name__")
+                elif ins.opname == "IMPORT_FROM" and pending:
+                    # `from . import m`: the module is the name imported.
+                    if ins.argval not in skip:
+                        return frame.f_globals.get("__name__")
+                else:
+                    pending = pending and ins.opname in ("STORE_NAME", "STORE_GLOBAL")
+        frame = frame.f_back
+    return None
+
+
+def _js_p_tla_unsettled(record):
+    """Node's exit for a module evaluation the loop left pending: its warning, status 13."""
+    _js_p_forget(_JS_P_AGENT)
+    line, col, text = record.sites[record.k] if record is not None and record.sites else (0, 0, "")
+    path = record.path if record is not None else ""
+    _js_sys.stdout.flush()
+    _js_sys.stderr.write(
+        f"Warning: Detected unsettled top-level await at {path}:{line}\n{text}\n{' ' * col}^\n\n\n\n"
+    )
+    _js_sys.stderr.flush()
+    raise SystemExit(13)
 
 
 
@@ -2223,7 +2401,7 @@ def _js_p_exit_note():
     if (
         getattr(_js_sys, "last_value", None) is not None
         and main is not None
-        and getattr(main, "_js_p_main", None) is _js_p_main
+        and (getattr(main, "_js_p_main", None) is _js_p_main or _js_p_compiled_main())
     ):
         try:
             _js_p_checkpoint()

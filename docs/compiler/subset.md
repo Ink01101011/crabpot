@@ -1352,7 +1352,8 @@ and the same exception escapes on both sides. Nothing in the subset can create o
 | an async arrow function (module `const`, callback, local) | `async arrow function (declare an async function instead)` |
 | `async function*` | `async generator function` |
 | `for await` | `for await` |
-| `await` at module level (J105-ASX, ASR B1: in package mode too, in every position: a statement, a condition, a call argument, a loop body) | `await outside an async function` |
+| `await` at module level in a host file's compile (J105-ASX step 2: in package mode it is top-level await, async-model.md 6.1) | `await outside an async function` |
+| package mode (J105-ASX step 2): top-level `await` in a module of an import cycle (Node's order for a cycle with an async module is not modelled) | `top-level await in a module of an import cycle` |
 | package mode (J105-AS2): a `for await` head that is a nested pattern (`const { a }`, `const [[a]]`, defaults, rest) | `for await with this destructuring head` (class C11) |
 | package mode: a `for await` head that is not a `const` / `let` declaration (`for await (x of xs)`) | `for await over anything but a const or let name` (class C11) |
 

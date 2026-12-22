@@ -11696,6 +11696,10 @@ def _js_adopt(value):
         return value
     then = _js_then_of(value)
     if then is None:
+        if kind.__name__ == "_JsPromise":
+            # J105-ASX: a package-mode promise reached erased code (a host file's): its JS jobs
+            # and timers run until it settles, as `JsPromise.result()` runs them for Python.
+            return _js_b_globals()["_js_p_adopt_erased"](value)
         return value
     state: list = []
     try:
@@ -11715,7 +11719,7 @@ def _js_adopt(value):
 def _js_kept_return(value):
     """J105-FM3 (CMR M2): `return value` in a kept async function: a thenable (adopted in JS
     jobs whose turns are not modelled) stops loudly; any other value is itself."""
-    if _js_then_of(value) is not None:
+    if _js_then_of(value) is not None or type(value).__name__ == "_JsPromise":
         raise TypeError(
             "crabpot: returning a thenable from a function that runs work at once is outside the subset"
         )
@@ -12191,6 +12195,14 @@ def _js_submodule(name):
         for key in module.__all__:
             names.setdefault(key, getattr(module, key))
         _JS_LOADED[name] = module
+
+
+def _js_program_loop():
+    """J105-ASX: the end of a compiled program that uses no promise itself: when a module it
+    imported loaded the promise model (an awaiting module's evaluation, a timer), the JS loop runs
+    to its end as Node's would (`_js_p_main`); otherwise there is nothing to run."""
+    if "_async" in _JS_LOADED:
+        _js_b_globals()["_js_p_main"]()
 
 
 def _js_module_getattr(name):

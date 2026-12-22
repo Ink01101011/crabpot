@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+a
+--- stderr ---
+Warning: Detected unsettled top-level await at <dir>/main.mjs:2
+await new Promise(() => {});
+^
+
+
+
+--- exit 13 ---

@@ -378,38 +378,211 @@ fn a_host_file_keeps_the_erased_emission() {
     );
 }
 
-/// J105-ASX (ASR B1): an `await` at module level is refused in package mode in every position
-/// (subset.md: `await outside an async function`): a statement, a condition, a call argument and
-/// a loop body. Until ASX it was dropped silently (ASR probes r42, r51-r55).
+/// J105-ASX (step 2): an `await` at module level in package mode is real top-level await: from
+/// the first statement that awaits, the module body runs as one async evaluation, in Node's
+/// order (ASR probes r41, r42, r51-r55: a statement, a condition, a loop body, a rejection, an
+/// evaluation that never settles (Node's warning, status 13), and `for await`, `try`, `while`).
+/// Until ASX step 1 it was dropped silently; step 1 refused it.
 #[test]
-fn top_level_await_is_refused_in_package_mode() {
+fn top_level_await_runs_as_the_module_evaluation() {
+    agree_all(&[
+        "t41_top_level_await",
+        "t42_tla_never_settles",
+        "t51_tla_stmt_timer_order",
+        "t52_tla_async_call_value",
+        "t53_tla_microtask_order",
+        "t54_tla_rejected",
+        "t55_tla_in_block",
+        "t56_tla_forms",
+    ]);
+    // An await inside an async function a module-level statement holds is the function's.
     let head = "async function f(): Promise<number> {\n  return 1;\n}\n";
-    for body in [
-        "await f();\n",
-        "if ((await f()) === 1) {\n  console.log('one');\n}\n",
-        "console.log(await f());\n",
-        "for (const x of [1, 2]) {\n  await f();\n  console.log(x);\n}\n",
-        "await new Promise(() => {});\n",
-        "try {\n  await Promise.reject(new Error('e'));\n} catch (e) {\n  console.log('c');\n}\n",
-    ] {
-        let source = format!("{head}{body}");
-        let refused =
-            crabpot::compile_modules(&[("src/main.ts", source.as_str())], &b3_support::options())
-                .err()
-                .unwrap_or_else(|| panic!("compiled:\n{body}"));
-        assert!(
-            refused
-                .iter()
-                .any(|line| line.contains("unsupported await outside an async function")),
-            "{body}: {refused:?}"
-        );
-    }
-    // An await inside an async function a module-level statement holds is lowered.
     let inner = format!(
         "{head}if (true) {{\n  const g = async () => {{\n    console.log(await f());\n  }};\n  g();\n}}\n"
     );
-    crabpot::compile_modules(&[("src/main.ts", inner.as_str())], &b3_support::options())
-        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let code = code_of(&[("src/main.ts", inner.as_str())]);
+    assert!(!code.contains("_js_tla_body"), "{code}");
+    // A module of an import cycle stays refused: Node's order for a cycle that awaits is not
+    // modelled.
+    let refused = crabpot::compile_modules(
+        &[
+            ("src/a.mjs", "import { b } from './b.mjs';\nexport const a = await Promise.resolve(1);\nexport function useB() { return b; }\n"),
+            ("src/b.mjs", "import { a } from './a.mjs';\nexport const b = 2;\nexport function useA() { return a; }\n"),
+        ],
+        &b3_support::options(),
+    )
+    .err()
+    .expect("a cycle that awaits compiled");
+    assert!(
+        refused
+            .iter()
+            .any(|l| l.contains("unsupported top-level await in a module of an import cycle")),
+        "{refused:?}"
+    );
+}
+
+const TLA_DEP: &str = "console.log('dep start');\nPromise.resolve().then(() => console.log('dep micro'));\nexport let v = 1;\nawait new Promise((r) => setTimeout(r, 2));\nv = 2;\nPromise.resolve().then(() => console.log('dep after micro'));\nconsole.log('dep end');\nexport function now() { return v; }\n";
+
+/// Runs `pkg.<entry>` of a package compiled from `sources`: (stdout, stderr, status).
+fn run_entry(name: &str, sources: &[(&str, &str)], entry: &str) -> (String, String, Option<i32>) {
+    let (dir, _) = package(name, sources);
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-m", &format!("pkg.{entry}")])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        out.status.code(),
+    )
+}
+
+/// J105-ASX (step 2): a module that imports an awaiting module waits for its evaluation, as a
+/// Node importer does (its body runs in the job after the evaluation settles: the dependency's
+/// later microtask first), also through a module that does not await itself, and the entry's
+/// loop then runs the timers left (Node's outputs, recorded with v26.13.0). A dependency that
+/// never settles ends the program as Node's does (status 13, its warning); one imported before
+/// another import stops loudly (Node would run that module before the awaiting one resumes).
+#[test]
+fn importers_wait_for_an_awaiting_module() {
+    let main = "import { v, now } from './dep.mjs';\nconsole.log('main', v, now());\nPromise.resolve().then(() => console.log('main micro'));\n";
+    let (out, err, code) = run_entry(
+        "tla-chain",
+        &[("src/dep.mjs", TLA_DEP), ("src/main.mjs", main)],
+        "main",
+    );
+    assert_eq!(
+        out, "dep start\ndep micro\ndep end\ndep after micro\nmain 2 2\nmain micro\n",
+        "{err}"
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let (out, err, code) = run_entry(
+        "tla-through",
+        &[
+            (
+                "src/b.mjs",
+                "export const b = await Promise.resolve('b');\nsetTimeout(() => console.log('b timer'), 0);\nPromise.resolve().then(() => console.log('b micro'));\n",
+            ),
+            (
+                "src/a.mjs",
+                "import { b } from './b.mjs';\nexport const a = 'a' + b;\n",
+            ),
+            (
+                "src/main.mjs",
+                "import { a } from './a.mjs';\nconsole.log('main', a);\n",
+            ),
+        ],
+        "main",
+    );
+    assert_eq!(out, "b micro\nmain ab\nb timer\n", "{err}");
+    assert_eq!(code, Some(0), "{err}");
+    let (out, err, code) = run_entry(
+        "tla-never",
+        &[
+            (
+                "src/dep.mjs",
+                "console.log('dep');\nawait new Promise(() => {});\nexport const z = 1;\n",
+            ),
+            (
+                "src/main.mjs",
+                "import { z } from './dep.mjs';\nconsole.log('never', z);\n",
+            ),
+        ],
+        "main",
+    );
+    assert_eq!(out, "dep\n", "{err}");
+    assert_eq!(code, Some(13), "{err}");
+    assert!(
+        err.starts_with("Warning: Detected unsettled top-level await at src/dep.mjs:2\nawait new Promise(() => {});\n^\n"),
+        "{err}"
+    );
+    let (out, err, code) = run_entry(
+        "tla-sibling",
+        &[
+            (
+                "src/dep.mjs",
+                "console.log('dep start');\nawait null;\nconsole.log('dep end');\nexport const d = 1;\n",
+            ),
+            ("src/c.mjs", "console.log('c runs');\nexport const c = 2;\n"),
+            (
+                "src/main.mjs",
+                "import { d } from './dep.mjs';\nimport { c } from './c.mjs';\nconsole.log('main', d, c);\n",
+            ),
+        ],
+        "main",
+    );
+    assert_eq!(out, "dep start\n", "{err}");
+    assert_eq!(code, Some(1), "{err}");
+    assert!(
+        err.contains("awaits at top level and pkg.main imports another module after it")
+            || err.contains("awaits at top level and __main__ imports another module after it"),
+        "{err}"
+    );
+    assert!(!err.contains("left unrun"), "{err}");
+}
+
+/// J105-ASX (step 2): a Python import of an awaiting module waits for its evaluation, as
+/// `JsPromise.result()` does (the JS jobs and timers run); one that never settles raises
+/// `JsNeverSettles` from the import.
+#[test]
+fn a_python_import_waits_for_the_evaluation() {
+    let (dir, _) = package(
+        "tla-host",
+        &[
+            ("src/dep.mjs", TLA_DEP),
+            (
+                "src/never.mjs",
+                "await new Promise(() => {});\nexport const z = 1;\n",
+            ),
+        ],
+    );
+    let script = "import pkg.dep as d\nprint('host', d.v)\ntry:\n    import pkg.never\nexcept Exception as e:\n    print(type(e).__name__)\n";
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "dep start\ndep micro\ndep end\ndep after micro\nhost 2\nJsNeverSettles\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// J105-ASX (step 2, `_js_adopt` reconciled): package mode never emits `_js_adopt` (its `await`
+/// is a `yield`, a thenable adopted in `_js_p_thenable_job` with the same resolving-function
+/// faces); erased code (a host file's) that meets a package-mode promise runs its JS work until it
+/// settles, where it used to answer the promise object itself; a kept function returning one stops
+/// loudly as for any thenable.
+#[test]
+fn erased_await_of_a_package_promise_drives_it() {
+    let src = "const t = { then(res: (v: number) => void) { console.log(res.length, JSON.stringify(res.name)); res(7); } };\nasync function f(): Promise<number> { const v = await t; return v; }\nf().then((v) => console.log('f', v));\n";
+    let code = code_of(&[("src/main.ts", src)]);
+    assert!(!code.contains("_js_adopt"), "{code}");
+    let (dir, _) = package("adopt", &[("src/main.ts", src)]);
+    let script = "from pkg._crabpot_runtime import _js_adopt, _js_kept_return, _js_p_resolve, _js_p_reject, _js_p_resolve as r, _JsError\nfrom pkg._crabpot_runtime import _js_async_sync\nprint(_js_adopt(_js_p_resolve(5)))\ntry:\n    _js_adopt(_js_p_reject(_JsError('no')))\nexcept _JsError as e:\n    print('threw', e.message)\ntry:\n    _js_kept_return(r(1))\nexcept TypeError as e:\n    print('kept', 'thenable' in str(e))\n";
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    let prog = Command::new(python())
+        .current_dir(&dir)
+        .args(["-m", "pkg.main"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "5\nthrew no\nkept True\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&prog.stdout), "1 \"\"\nf 7\n");
 }
 
 const HOST_CB: &str = "export async function storeOnly(cb: () => Promise<number>): Promise<string> {\n  const x = cb();\n  return typeof x;\n}\n\nexport function fireAndForget(cb: () => void): string {\n  cb();\n  return 'called';\n}\n\nexport function viaClosure(cb: () => void): string {\n  const run = () => {\n    cb();\n  };\n  run();\n  return 'ran';\n}\n\nexport function plain(cb: (n: number) => number): number {\n  return cb(2) + 1;\n}\n";
