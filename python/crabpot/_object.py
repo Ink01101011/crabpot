@@ -296,8 +296,9 @@ __all__ = [
     "_js_ob_arguments_write",
     "_js_ob_arguments",
     "_js_ob_class_extends",
-    "_JS_OB_CONSTRUCTING",
-    "_js_ob_new_target",
+    "_JS_OB_NT_FNS",
+    "_js_ob_new_target_fn",
+    "_js_ob_construct_call",
     "_JS_OB_CTOR_FNS",
     "_JS_OB_NOT_CTOR_FNS",
     "_js_ob_ctor_fn",
@@ -2858,13 +2859,11 @@ def _js_ob_construct(ctor, text, *args):
         obj = _JsObj()
         if proto is not _JS_OBJECT_PROTOTYPE and _js_ob_is_object(proto):
             obj._js_proto = proto
-        if ctor.__code__ in _JS_THIS_FNS:
-            key = id(obj)
-            _JS_OB_CONSTRUCTING[key] = (obj, ctor)
-            try:
-                result = ctor(*args, _js_this=obj)
-            finally:
-                del _JS_OB_CONSTRUCTING[key]
+        code = ctor.__code__
+        if code in _JS_OB_NT_FNS:
+            result = _js_ob_construct_call(ctor, obj, args)
+        elif code in _JS_THIS_FNS:
+            result = ctor(*args, _js_this=obj)
         else:
             result = ctor(*args)
         if result is None or result is _JS_UNDEFINED or not _js_ob_is_object(result):
@@ -2881,15 +2880,7 @@ def _js_ob_construct(ctor, text, *args):
         obj = _JsObj()
         if _js_ob_is_object(proto) and proto is not _JS_OBJECT_PROTOTYPE:
             obj._js_proto = proto
-        if _js_takes_this(ctor):
-            key = id(obj)
-            _JS_OB_CONSTRUCTING[key] = (obj, ctor)
-            try:
-                result = ctor(*args, _js_this=obj)
-            finally:
-                del _JS_OB_CONSTRUCTING[key]
-        else:
-            result = ctor(*args)
+        result = _js_ob_construct_call(ctor, obj, args)
         if result is None or result is _JS_UNDEFINED or not _js_ob_is_object(result):
             return obj
         return result
@@ -3036,15 +3027,27 @@ def _js_ob_class_extends(base, name):
 
 # ---------------------------------------------------------------- constructors (6.1, 6.5)
 
-# J105-PM2: `id(obj)` -> `(obj, ctor)` while `new ctor` runs `ctor`'s body with `obj` as `this`.
-_JS_OB_CONSTRUCTING: dict = {}
+# J105-PMX (PMR B1): code objects of compiled functions that read `new.target`: they take it as
+# the keyword-only `_js_new_target`, which only `new` passes (every other call: `undefined`).
+_JS_OB_NT_FNS: set = set()
 
 
-def _js_ob_new_target(this):
-    """`new.target` in a function: the constructor when `this` is the object `new` is building for
-    it, else `undefined` (a plain or method call)."""
-    entry = _JS_OB_CONSTRUCTING.get(id(this))
-    return _JS_UNDEFINED if entry is None or entry[0] is not this else entry[1]
+def _js_ob_new_target_fn(function):
+    """Records that the compiled `function` reads `new.target` (`_js_new_target`)."""
+    _JS_OB_NT_FNS.add(function.__code__)
+
+
+def _js_ob_construct_call(ctor, obj, args):
+    """The body of the function constructor `ctor` run by `new` with `obj` as `this` and `ctor`
+    as `new.target`, each passed only when the body reads it."""
+    code = getattr(ctor, "__code__", None)
+    if code in _JS_OB_NT_FNS:
+        if _js_takes_this(ctor):
+            return ctor(*args, _js_this=obj, _js_new_target=ctor)
+        return ctor(*args, _js_new_target=ctor)
+    if _js_takes_this(ctor):
+        return ctor(*args, _js_this=obj)
+    return ctor(*args)
 
 
 # J105-PM2: code objects of compiled functions whose source says they are no constructor.

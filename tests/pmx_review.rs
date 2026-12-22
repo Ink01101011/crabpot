@@ -32,3 +32,15 @@ fn agree(fixtures: &[(&str, &str, &str)]) {
 fn static_this_in_hoisted_method() {
     agree(&[fixture!("static_this_closure")]);
 }
+
+/// PMR B1: `new.target` is the constructor only for the call `new` made: not for
+/// `Parent.call(this)` inside a constructor, a method called from one, or `F.call(this)` inside
+/// `F` (which recursed at the start).
+#[test]
+fn new_target_under_parent_call() {
+    agree(&[
+        fixture!("new_target_parent_call"),
+        fixture!("new_target_call_inside_ctor"),
+        fixture!("new_target_method_from_ctor"),
+    ]);
+}

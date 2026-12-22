@@ -1738,6 +1738,12 @@ pub struct Lowerer<'s> {
     /// keyword-only parameter `_js_this`; an arrow reads the enclosing one's. `None` for a class
     /// body, where a `this` outside an instance method (a static one's) stays refused.
     this_frames: Vec<Option<bool>>,
+    /// J105-PMX (PMR B1, object model 6.1): one entry per non-arrow function being lowered: the
+    /// `this_frames` depth of its frame, and whether its body (or an arrow in it) read
+    /// `new.target`. Such a function takes it as the keyword-only `_js_new_target`, which only
+    /// `new` passes (`_js_ob_construct`); `new_target_read` is the answer of the one just left.
+    new_target_frames: Vec<(usize, bool)>,
+    new_target_read: bool,
     /// J105-FM3: the lowered `thisArg` of the callback method call whose arguments are being
     /// lowered: the callback function gets it as `this`.
     callback_this: Option<String>,
@@ -2392,6 +2398,8 @@ impl<'s> Lowerer<'s> {
             callback_sort: false,
             next_arguments: None,
             this_frames: Vec::new(),
+            new_target_frames: Vec::new(),
+            new_target_read: false,
             callback_this: None,
             async_ret_depth: None,
             pm_async: None,
@@ -5907,6 +5915,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3 (FM1 spec 2.1): a declaration that reads its own `this` takes it keyword-only
         // (it has one body, untyped: `Sig::this`).
         let mut reads_this = false;
+        self.new_target_read = false;
         if saved_this.is_some_and(|saved| self.leave_this_fn(saved)) {
             // `Sig::this` gave it one untyped body; a typed one would not hand `this` on.
             if self.typed || guard.is_some() {
@@ -5920,12 +5929,19 @@ impl<'s> Lowerer<'s> {
             out.push(format!("_js_this_fn({name})"));
             reads_this = true;
         }
+        // J105-PMX (PMR B1): one that reads `new.target` takes it keyword-only.
+        let reads_nt = std::mem::take(&mut self.new_target_read);
+        if reads_nt {
+            out[head_at] = with_keyword_param(&out[head_at], "_js_new_target=_JS_UNDEFINED");
+            out.push(format!("_js_ob_new_target_fn({name})"));
+        }
         // J105-PM1 (object model 6.1): a declaration `new` may construct: one that reads its own
         // `this`, or one the module uses as a constructor.
         if let FnSource::Decl(f) = source
             && !f.r#async
             && !f.generator
             && (reads_this
+                || reads_nt
                 || f.id.as_ref().is_some_and(|id| {
                     named_ctor(
                         &self.code_text(Span::new(0, self.src.len() as u32)),
@@ -12908,12 +12924,15 @@ impl<'s> Lowerer<'s> {
             // (where an arrow reads its constructor's) the refusal stays.
             Expression::NewTarget(_) if self.ctor.is_none() && !self.rets.is_empty() => {
                 // J105-PM2 (object model 6.1): since J105-PM1 a function may be called with `new`
-                // (`_js_ob_construct`): its `new.target` is the constructor when `this` is the
-                // object that `new` is building, else `undefined`. The function takes `this`.
-                match self.this_frames.last_mut() {
-                    Some(Some(own)) => {
-                        *own = true;
-                        Py::atom("_js_ob_new_target(_js_this)")
+                // (`_js_ob_construct`). J105-PMX (PMR B1): its `new.target` is the keyword-only
+                // `_js_new_target` only `new` passes (a call, `F.call(this)` inside another
+                // constructor, a method called from it: `undefined`); an arrow reads the
+                // enclosing function's. A static method's is `undefined`.
+                let depth = self.this_frames.len();
+                match self.new_target_frames.last_mut() {
+                    Some((at, read)) if *at == depth => {
+                        *read = true;
+                        Py::atom("_js_new_target")
                     }
                     _ => Py::atom("_JS_UNDEFINED"),
                 }
@@ -22036,6 +22055,7 @@ impl<'s> Lowerer<'s> {
     /// encloses it. Answers what `leave_this_fn` restores.
     fn enter_this_fn(&mut self) -> (Option<ClassCtx>, bool) {
         self.this_frames.push(Some(false));
+        self.new_target_frames.push((self.this_frames.len(), false));
         (
             self.class_ctx.take(),
             std::mem::replace(&mut self.before_super, false),
@@ -22045,6 +22065,7 @@ impl<'s> Lowerer<'s> {
     /// J105-FM3: the body of a non-arrow function ends: whether it read its own `this`.
     fn leave_this_fn(&mut self, saved: (Option<ClassCtx>, bool)) -> bool {
         (self.class_ctx, self.before_super) = saved;
+        self.new_target_read = self.new_target_frames.pop().is_some_and(|(_, read)| read);
         self.this_frames.pop().flatten().unwrap_or(false)
     }
 
@@ -23053,7 +23074,9 @@ impl<'s> Lowerer<'s> {
         self.in_generator = saved_generator;
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         let globals = self.def_globals.pop().expect("pushed with defs");
+        self.new_target_read = false;
         let reads_this = saved_this.is_some_and(|saved| self.leave_this_fn(saved));
+        let reads_nt = std::mem::take(&mut self.new_target_read);
         self.rets.pop();
         self.pop_scope();
         self.loops = saved_loops;
@@ -23112,6 +23135,10 @@ impl<'s> Lowerer<'s> {
         if reads_this {
             signature.push_str(", _js_this=_JS_UNDEFINED");
         }
+        // J105-PMX (PMR B1): and `new.target`, keyword-only too.
+        if reads_nt {
+            signature.push_str(", _js_new_target=_JS_UNDEFINED");
+        }
         let def = if is_async { "async def" } else { "def" };
         let def_at = out.len();
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
@@ -23143,10 +23170,14 @@ impl<'s> Lowerer<'s> {
         if reads_this {
             out.push(format!("{}_js_this_fn({name})", pad(indent)));
         }
+        if reads_nt {
+            out.push(format!("{}_js_ob_new_target_fn({name})", pad(indent)));
+        }
         // J105-PM1 (object model 6.1): a function declaration or expression `new` may construct.
         if let Some(js) = ctor
             && !a.is_async
             && (reads_this
+                || reads_nt
                 || !js.is_empty()
                     && named_ctor(&self.code_text(Span::new(0, self.src.len() as u32)), &js))
         {
@@ -30281,15 +30312,20 @@ fn names_this(text: &str) -> bool {
 /// J105-FM3: a `def` line with the keyword-only `_js_this=_JS_UNDEFINED` added after its
 /// parameters (after a `*` parameter when there is one).
 fn with_this_param(line: &str) -> String {
+    with_keyword_param(line, "_js_this=_JS_UNDEFINED")
+}
+
+/// J105-PMX: the `def` line with the keyword-only parameter `param` (`name=default`) added.
+fn with_keyword_param(line: &str, param: &str) -> String {
     let open = line.find('(').expect("a def line");
     let close = balanced_close(line, open).expect("a def line closes its parameters");
     let params = &line[open + 1..close];
     let add = if params.trim().is_empty() {
-        "*, _js_this=_JS_UNDEFINED"
+        format!("*, {param}")
     } else if params.split(", ").any(|p| p.starts_with('*')) {
-        ", _js_this=_JS_UNDEFINED"
+        format!(", {param}")
     } else {
-        ", *, _js_this=_JS_UNDEFINED"
+        format!(", *, {param}")
     };
     format!("{}{add}{}", &line[..close], &line[close..])
 }
