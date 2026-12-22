@@ -10060,6 +10060,14 @@ impl<'s> Lowerer<'s> {
                 ..Py::atom(value.to_string())
             };
         }
+        // J105-BI1: an operand proven a BigInt: `_js_pow`'s BigInt branch, exact for two BigInts
+        // (`Exponent must be positive`, `Maximum BigInt size exceeded`), JS's mixing TypeError
+        // for a BigInt and anything else, so the answer, if any, is a fresh `_JsBigInt`.
+        let left = self.expr(&b.left);
+        let right = self.expr(&b.right);
+        if let Some(big) = big_bitwise("_js_pow", &left, &right) {
+            return big;
+        }
         self.refuse(
             b.span,
             "operator ** other than of two integer literals with an exact result",
