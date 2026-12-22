@@ -4583,6 +4583,13 @@ def _js_call_this(fn, this, args):
     return _js_call_loose(fn, args)
 
 
+def _js_sloppy_this(this):
+    """J105-FMX: `this` in a sloppy-mode function; Node's `globalThis` or boxed primitive is a loud stop."""
+    if this is None or this is _JS_UNDEFINED or isinstance(this, (str, int, float, _JsBigInt, _JsSymbol)):
+        raise TypeError("crabpot: `this` of a sloppy-mode function called without an object receiver is outside the subset")
+    return this
+
+
 def _js_with_this(fn, this):
     """J105-FM3: `fn` as a callable that calls it with `this` (`_js_call_this`)."""
     if _js_takes_this(fn):

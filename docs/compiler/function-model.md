@@ -299,6 +299,11 @@ mapped `arguments`, the ignored name assignment) and the run-time rows stop loud
 happen (a sloppy function called without a receiver or with a primitive `this` that it reads; a
 write to a frozen object in sloppy code).
 
+J105-FMX: MO lifted the whole-module refusal (owner ruling Q-MOR-1 (A)), so the run-time rows now
+apply: `this` in a sloppy function is `_js_sloppy_this(_js_this)`, its receiver when the call
+passes an object and a loud stop otherwise (`crabpot: \`this\` of a sloppy-mode function called
+without an object receiver is outside the subset`; p31, p32, p36).
+
 ### 4.3 Module-level `this`
 
 ESM: `undefined` (p33: `undefined,undefined`). A strict CommonJS module: `module.exports`, the same

@@ -11671,6 +11671,12 @@ impl<'s> Lowerer<'s> {
                     match frame {
                         Some(own) => {
                             *own = true;
+                            // J105-FMX (function-model.md 4.2): in sloppy code a call without an
+                            // object receiver gives `globalThis` or a boxed primitive, neither
+                            // modelled: a loud stop when that happens.
+                            if self.sloppy_at(t.span.start) {
+                                return Py::atom("_js_sloppy_this(_js_this)");
+                            }
                             Py {
                                 pure: true,
                                 ..Py::atom("_js_this")

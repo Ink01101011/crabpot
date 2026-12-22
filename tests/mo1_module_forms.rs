@@ -684,3 +684,18 @@ fn r3_a_subpath_not_exported_is_refused() {
         );
     }
 }
+
+/// J105-FMX (merge of main 3264386 into FM): `this` in a sloppy function is its receiver when the
+/// call passes an object (`o.g()`, `g.call({...})`); called without one, Node gives `globalThis`
+/// (or a boxed primitive), which the subset does not model, so it stops loudly
+/// (function-model.md 4.2). Before, FM's strict `this` answered `undefined` there (FM4 probes
+/// p31, p32, p36: SILENT).
+#[test]
+fn fmx_sloppy_this_needs_an_object_receiver() {
+    answers_as_node("fmx_sloppy_this_object");
+    let got = run("fmx_sloppy_this_plain");
+    assert!(
+        got.contains("crabpot: `this` of a sloppy-mode function called without an object receiver"),
+        "{got}"
+    );
+}
