@@ -255,3 +255,54 @@ fn m1_m3_env_stores_to_string_and_answers_own_names() {
 fn m4_the_global_object_answers_the_node_globals_as_node() {
     assert_node("m4_global_identity");
 }
+
+/// Runs `code` with the emitted runtime importable as `pkg._crabpot_runtime` and returns its stdout.
+fn runtime_python(tag: &str, code: &str) -> String {
+    let dir = std::env::temp_dir().join(format!(
+        "crabpot-ngx-rt-{tag}-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(package.join("_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let out = Command::new(python)
+        .current_dir(&dir)
+        .args(["-I", "-c", code])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// m2: the hook `_binary`'s Crypto object calls for a member it does not hold (integration item for BYX):
+/// `randomUUID` called is a v4 UUID, read as a value the detached function, anything else None.
+#[test]
+fn m2_the_crypto_member_hook_answers_random_uuid() {
+    let got = runtime_python(
+        "m2",
+        "import re, sys\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
+         h = r._js_module_getattr('_js_node_crypto_member')\n\
+         u = h('randomUUID', True)()\n\
+         print(bool(re.fullmatch('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', u)))\n\
+         try:\n    h('randomUUID', False)()\nexcept Exception as e:\n    print(type(e).__name__, e)\n\
+         print(h('subtle', True), h('getRandomValues', True))\n",
+    );
+    assert_eq!(
+        got,
+        "True\n_JsTypeError Value of \"this\" must be of type Crypto\nNone None\n"
+    );
+}

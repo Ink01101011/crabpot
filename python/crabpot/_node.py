@@ -60,6 +60,7 @@ __all__ = [
     "_js_node_unescape",
     "_js_node_random_uuid",
     "_js_node_random_uuid_detached",
+    "_js_node_crypto_member",
 ]
 
 
@@ -419,3 +420,14 @@ def _js_node_random_uuid(*_args):
 def _js_node_random_uuid_detached(*_args):
     """`crypto.randomUUID` read apart from `crypto` and called: Node's ERR_INVALID_THIS."""
     raise _JsTypeError('Value of "this" must be of type Crypto')
+
+
+def _js_node_crypto_member(key, called):
+    """J105-NGX (NGR m2): the hook `_binary`'s Crypto object asks for a member it does not hold itself, so `crypto`
+    held in a variable answers as the global does: `c.randomUUID()` (`called`) is `_js_node_random_uuid`, the
+    member read as a value is the detached function (calling it is Node's ERR_INVALID_THIS). None for any other
+    member (the caller refuses it). Integration item for BYX: `_JsBinCrypto._js_method` / `_js_read` call this
+    through `_js_module_getattr("_js_node_crypto_member")` before refusing."""
+    if key == "randomUUID":
+        return _js_node_random_uuid if called else _js_node_random_uuid_detached
+    return None
