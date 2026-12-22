@@ -394,3 +394,11 @@ fn r5_dropped() {
 fn r5_finally_refused() {
     refused("r5_finally_refused", "unsupported yield: yield 1");
 }
+
+/// Static fields written by the class's own methods (plain and compound, the direct class
+/// attribute), read before their initializer ran, and written through a subclass, which then
+/// reads its own (a silent `undefined` before the fix).
+#[test]
+fn r2_static_compound() {
+    answers_as_node("r2_static_compound");
+}

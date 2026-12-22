@@ -8200,6 +8200,26 @@ impl<'s> Lowerer<'s> {
             self.private_assign_stmt(a, m, indent, out);
             return;
         }
+        // J105-SY1 (row 2): `C.x = v` / `C.x += v` as a statement, `C` a class of this module
+        // and `x` one of its static fields: the class attribute, as `static_member` reads it.
+        if let AssignmentTarget::StaticMemberExpression(m) = &a.left
+            && !is_logical(a.operator)
+            && let Some((class, known)) = self.static_receiver(&m.object)
+            && known.contains(m.property.name.as_str())
+            && is_name(m.property.name.as_str())
+        {
+            let key = m.property.name.as_str();
+            let value = match compound_op(a.operator) {
+                None => self.expr(&a.right),
+                op => self.assigned_value(
+                    op,
+                    Py::atom(format!("getattr({class}, {}, _JS_UNDEFINED)", py_str(key))),
+                    &a.right,
+                ),
+            };
+            out.push(format!("{}{class}.{key} = {}", pad(indent), value.code));
+            return;
+        }
         let p = pad(indent);
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
@@ -16008,8 +16028,11 @@ impl<'s> Lowerer<'s> {
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",
             set(&own_methods)
         ));
-        // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class.
+        // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class;
+        // known from here on, so the class's own methods read and write them directly.
         if !static_fields.is_empty() {
+            self.class_statics
+                .insert(id.name.to_string(), static_fields.clone());
             out.push(format!(
                 "    _js_statics: _ClassVar[frozenset[str]] = {}",
                 set(&static_fields)
@@ -16430,10 +16453,6 @@ impl<'s> Lowerer<'s> {
         // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
         // (after its body, as JS runs them): `this` is the class. Written after the class
         // statement (`class_decl`).
-        if !static_fields.is_empty() {
-            self.class_statics
-                .insert(id.name.to_string(), static_fields.clone());
-        }
         let saved_static = self
             .static_this
             .replace((name.clone(), static_fields.clone()));

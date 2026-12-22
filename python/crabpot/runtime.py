@@ -900,7 +900,8 @@ def _js_get(obj, key):
                     return member.fget()
                 if type(member) is _js_b_staticmethod:
                     raise _js_method_value(key)
-                if key in klass.__dict__.get("_js_statics", ()):
+                if key in _js_class_names(obj, "_js_statics"):
+                    # Its own once a write through a subclass defined it there, as JS does.
                     return member
                 break
     if not _js_is_subset_leaf(obj):
