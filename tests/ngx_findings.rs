@@ -1,0 +1,116 @@
+//! J105-NGX: the review findings of J105-NGR on the Node globals, each a fixture `tests/fixtures/ngx/<name>.ts`
+//! whose Node v26.13.0 answer is `<name>.node.txt` (stdout, `--stderr--`, stderr, `--exit <status>`), recorded in
+//! the environment its header names: `// env: K=V ...` beside PATH, HOME and LANG, `// python: <args>` for the
+//! Python side only (`-X cpu_count=2` stands for what a Node process does not read). Python runs WITHOUT `-I`, as a
+//! host program does, so a `PYTHON*` variable reaches it (J105-NGR's B4 blind spot).
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn options() -> crabpot::Options {
+    crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    }
+}
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ngx")
+}
+
+fn header<'a>(source: &'a str, key: &str) -> Vec<&'a str> {
+    let prefix = format!("// {key}: ");
+    source
+        .lines()
+        .filter_map(|line| line.strip_prefix(prefix.as_str()))
+        .flat_map(str::split_whitespace)
+        .collect()
+}
+
+/// Compiles fixture `name` (with `extra` sources beside it), runs its `probe()` and returns the recorded-form text.
+pub fn run_fixture(name: &str) -> String {
+    let source = std::fs::read_to_string(fixtures().join(format!("{name}.ts"))).unwrap();
+    let path = format!("src/{name}.ts");
+    let modules = match crabpot::compile_modules(&[(path.as_str(), source.as_str())], &options()) {
+        Ok(modules) => modules,
+        Err(lines) => return format!("REFUSED\n{}\n", lines.join("\n")),
+    };
+    let dir = std::env::temp_dir().join(format!(
+        "crabpot-ngx-{name}-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    for module in &modules {
+        std::fs::write(
+            package.join(format!("{}.py", module.py_module)),
+            &module.code,
+        )
+        .unwrap();
+    }
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(package.join("_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let mut command = Command::new(python);
+    command
+        .current_dir(&dir)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", "/tmp/ngxhome")
+        .env("LANG", "en_US.UTF-8");
+    for pair in header(&source, "env") {
+        let (key, value) = pair.split_once('=').unwrap();
+        command.env(key, value);
+    }
+    for key in header(&source, "unset") {
+        command.env_remove(key);
+    }
+    command.args(header(&source, "python"));
+    command.args([
+        "-c",
+        &format!("from pkg.{} import probe; probe()", modules[0].py_module),
+    ]);
+    let out = command.output().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    let err = match err.find("(node:") {
+        Some(at) => {
+            let end = err[at..].find(')').unwrap() + at;
+            format!("{}(node:PID{}", &err[..at], &err[end..])
+        }
+        None => err,
+    };
+    format!(
+        "{}--stderr--\n{}--exit {}\n",
+        String::from_utf8(out.stdout).unwrap(),
+        err,
+        out.status.code().unwrap_or(-1)
+    )
+}
+
+/// The fixture prints what Node printed.
+pub fn assert_node(name: &str) {
+    let expect = std::fs::read_to_string(fixtures().join(format!("{name}.node.txt"))).unwrap();
+    assert_eq!(run_fixture(name), expect, "{name}");
+}
+
+/// The fixture stops at run time with a crabpot refusal (`... is outside the subset`), status 1.
+pub fn assert_loud(name: &str) {
+    let got = run_fixture(name);
+    assert!(
+        got.contains("is outside the subset") && got.ends_with("--exit 1\n"),
+        "{name}: {got}"
+    );
+}
+
+#[test]
+fn b1_env_answers_object_prototype_names_as_node() {
+    assert_node("b1_env_proto_names");
+    assert_loud("b1_env_inherited_read");
+}

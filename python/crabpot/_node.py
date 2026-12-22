@@ -17,6 +17,7 @@ from .runtime import (  # noqa: F401
     _js_console_tty,
     _js_console_warn,
     _js_from_units,
+    _js_inherited,
     _JS_HEX_DIGITS,
     _js_json,
     _JS_OBJECT_PROTO_NAMES,
@@ -147,7 +148,13 @@ class _JsNodeEnv(_JsHostObject):
         if name is None:
             return _JS_UNDEFINED
         value = _js_os.environ.get(name)
-        return _JS_UNDEFINED if value is None else _js_node_host_text(value)
+        if value is None:
+            if name in _JS_OBJECT_PROTO_NAMES:
+                # J105-NGX (B1): Node's env interceptor falls through to Object.prototype for a name the
+                # environment does not hold (`typeof process.env.toString` is 'function'), as a plain object does.
+                raise _js_inherited(name)
+            return _JS_UNDEFINED
+        return _js_node_host_text(value)
 
     def _js_write(self, key, value):
         name = self._js_name(key)
@@ -161,7 +168,7 @@ class _JsNodeEnv(_JsHostObject):
 
     def _js_has(self, key):
         name = self._js_name(key)
-        return name is not None and name in _js_os.environ
+        return name is not None and (name in _js_os.environ or name in _JS_OBJECT_PROTO_NAMES)
 
     def _js_remove(self, key):
         name = self._js_name(key)
