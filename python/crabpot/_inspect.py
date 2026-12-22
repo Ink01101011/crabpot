@@ -312,25 +312,23 @@ def _js_insp_raw(ctx, value, recurse):
     ctx.current = recurse
     if kind == "array":
         output = _js_insp_array(ctx, value, recurse)
-    elif kind == "Set":
+    elif kind == "Set" or kind == "Map":
+        # `formatSet` / `formatMap`: `maxLength = min(max(0, maxArrayLength), size)` first (J105-NGX B2: a negative
+        # or fractional option), then the entries below it.
+        size = len(value)
+        max_length = min(max(0, ctx.max_array), size)
         output = []
         ctx.indent += 2
-        for count, item in enumerate(value):
-            if count >= ctx.max_array:
+        for count, entry in enumerate(value):
+            if count >= max_length:
                 break
-            output.append(_js_insp_value(ctx, item, recurse))
-        if len(value) > ctx.max_array:
-            output.append(_js_insp_more(len(value) - ctx.max_array))
-        ctx.indent -= 2
-    elif kind == "Map":
-        output = []
-        ctx.indent += 2
-        for count, (key, item) in enumerate(value):
-            if count >= ctx.max_array:
-                break
-            output.append(f"{_js_insp_value(ctx, key, recurse)} => {_js_insp_value(ctx, item, recurse)}")
-        if len(value) > ctx.max_array:
-            output.append(_js_insp_more(len(value) - ctx.max_array))
+            if kind == "Set":
+                output.append(_js_insp_value(ctx, entry, recurse))
+            else:
+                key, item = entry
+                output.append(f"{_js_insp_value(ctx, key, recurse)} => {_js_insp_value(ctx, item, recurse)}")
+        if size - max_length > 0:
+            output.append(_js_insp_more(size - max_length))
         ctx.indent -= 2
     elif kind == "weak":
         output = [_js_insp_style(ctx, "<items unknown>", "special")]
@@ -391,7 +389,8 @@ def _js_insp_holes(ctx, value, recurse, max_length, output, i):
 
 
 def _js_insp_more(remaining):
-    return f"... {remaining} more item{'s' if remaining > 1 else ''}"
+    """`remainingText`: the count as JS writes a number (`1.5`, never `2.0`)."""
+    return f"... {_js_num_str(remaining)} more item{'s' if remaining > 1 else ''}"
 
 
 def _js_insp_property(ctx, item, recurse, key):
