@@ -144,6 +144,7 @@ node_probe!(
 );
 node_probe!(object_rest_after_computed_keys, "d08_rest_and_keys");
 node_probe!(array_pattern_sees_its_own_writes, "d09_array_write_seen");
+node_probe!(array_rest_in_an_assignment_pattern, "d11_array_rest");
 node_probe!(
     destructuring_in_conditions_and_short_circuits,
     "d10_in_conditions_and_loops"
@@ -185,10 +186,6 @@ fn unmodelled_destructuring_forms_stay_refused() {
         (
             "export function f(o: any): any {\n  let c: any;\n  ({ d: [c] } = o);\n  return c;\n}\n",
             "array destructuring nested in an object pattern",
-        ),
-        (
-            "export function f(o: any): any {\n  let a: any;\n  let r: any;\n  [a, ...r] = o;\n  return r;\n}\n",
-            "destructuring rest element",
         ),
         (
             "export function f(xs: any[]): any {\n  let a: any;\n  xs.forEach((x) => ({ a } = x));\n  return a;\n}\n",

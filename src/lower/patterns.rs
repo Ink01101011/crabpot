@@ -15,7 +15,9 @@
 //! - A name target is `local_target`'s (const, module-level and closure rules included); a member
 //!   target is written with `_js_put` (`_js_ta_put` for a Float64Array element).
 //!
-//! Refused, loudly: an array rest element (`[a, ...r] = e`), an array pattern nested in an object
+//! `[a, ...r] = e` collects every item left (`_js_pattern_rest`).
+//!
+//! Refused, loudly: an array pattern nested in an object
 //! pattern and a nested object pattern with nothing before its rest or a computed first key (V8
 //! words their TypeErrors with text the subset does not model), a private member target, and as a
 //! value wherever a walrus cannot stand.
@@ -271,16 +273,13 @@ impl Lowerer<'_> {
         source: &str,
         pat: &mut Pat,
     ) -> bool {
-        if t.rest.is_some() {
-            self.refuse(t.span, "destructuring rest element");
-            return false;
-        }
-        let simple = t.elements.iter().all(|e| {
-            matches!(
-                e,
-                None | Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_))
-            )
-        });
+        let simple = t.rest.is_none()
+            && t.elements.iter().all(|e| {
+                matches!(
+                    e,
+                    None | Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_))
+                )
+            });
         if simple {
             // Names and holes: every item read at once, as the statement form reads them.
             let items = self.pat_hold(
@@ -307,6 +306,13 @@ impl Lowerer<'_> {
                         return false;
                     }
                 }
+            }
+        }
+        // `...rest`: a new array of every item left (its target's reference first, as JS).
+        if let Some(rest) = &t.rest {
+            let get = format!("_js_pattern_rest({walk})");
+            if !self.pat_target(&rest.target, None, get, pat, false) {
+                return false;
             }
         }
         true

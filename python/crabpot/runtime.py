@@ -4794,38 +4794,65 @@ def _js_read_guard(value, key):
         _js_get(value, key)
 
 
+class _JsPatternWalk:
+    """J105-EX1: the iterator an array assignment pattern steps one element at a time
+    (`_js_pattern_next`, `_js_pattern_rest`): an array read live by index (a write of an earlier
+    element is seen; once past its end it stays done), a string by code point, a Map, Set or
+    iterator lazily; once done, every step reads `undefined` without another call."""
+
+    __slots__ = ("items", "at", "walk")
+
+    def __init__(self, items, walk):
+        self.items = items
+        self.at = 0
+        self.walk = walk
+
+
 def _js_pattern_walk(value):
-    """J105-EX1: the items an array assignment pattern steps one at a time (`_js_pattern_next`):
-    an array read live by index (a write of an earlier element is seen; once past its end it stays
-    done), a string by code point, a Map, Set or iterator lazily; then `undefined` forever. What
-    does not iterate raises V8's TypeError as `_js_destructure` does."""
+    """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
+    `_js_destructure` does."""
     if isinstance(value, list):
-        return _js_list_walk(value)
+        return _JsPatternWalk(value, None)
     if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _js_iter_walk(iter(value))
+        return _JsPatternWalk(None, iter(value))
     _js_not_iterable(value)
     raise TypeError("crabpot: destructuring this value is outside the subset")
 
 
-def _js_list_walk(items):
-    i = 0
-    while i < len(items):
-        yield items[i]
-        i += 1
-    while True:
-        yield _JS_UNDEFINED
-
-
-def _js_iter_walk(walk):
-    for item in walk:
-        yield item
-    while True:
-        yield _JS_UNDEFINED
-
-
 def _js_pattern_next(walk):
-    """J105-EX1: the next item of `_js_pattern_walk` (one IteratorStep)."""
-    return _js_b_next(walk)
+    """J105-EX1: one IteratorStep of an array pattern: the next item, or `undefined` once done."""
+    items = walk.items
+    if items is not None:
+        at = walk.at
+        if at < len(items):
+            walk.at = at + 1
+            return items[at]
+        walk.items = None
+        return _JS_UNDEFINED
+    if walk.walk is None:
+        return _JS_UNDEFINED
+    try:
+        return _js_b_next(walk.walk)
+    except _js_b_StopIteration:
+        walk.walk = None
+        return _JS_UNDEFINED
+
+
+def _js_pattern_rest(walk):
+    """J105-EX1: `...rest` of an array pattern: a new array of every item left, stepped as JS
+    steps them (an array read live by index)."""
+    out = []
+    items = walk.items
+    if items is not None:
+        while walk.at < len(items):
+            out.append(items[walk.at])
+            walk.at += 1
+        walk.items = None
+        return out
+    if walk.walk is not None:
+        out.extend(walk.walk)
+        walk.walk = None
+    return out
 
 
 def _js_destructure_param_guard(value, key):
