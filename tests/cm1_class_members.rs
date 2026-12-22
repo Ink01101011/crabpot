@@ -152,3 +152,63 @@ fn p25_member_in_arrow_callback() {
 fn p28_member_equality() {
     answers_as_node("p28_member_equality");
 }
+
+/// Row 2: a member mentioned in a template literal only reads undefined, and is not in.
+#[test]
+fn p29_string_mention_clean() {
+    answers_as_node("p29_string_mention_clean");
+}
+
+/// Row 2: Object.assign from an instance stays refused at run time.
+#[test]
+fn p01_two_paths_order() {
+    loud("p01_two_paths_order", "Object.assign from anything but a plain object is outside the subset");
+}
+
+/// Row 2: JSON.stringify of an instance stays refused at run time.
+#[test]
+fn p03_json_members() {
+    loud("p03_json_members", "JSON.stringify of _Rec is outside the subset");
+}
+
+/// Row 2: Object.freeze(this) then a member write is the strict TypeError.
+#[test]
+fn p10_freeze_then_write() {
+    answers_as_node("p10_freeze_then_write");
+}
+
+/// Row 2: a frozen instance reads a never-assigned member as undefined.
+#[test]
+fn p27_frozen_unassigned() {
+    answers_as_node("p27_frozen_unassigned");
+}
+
+/// Row 2: keys, entries, values and spread follow each instance assignment order.
+#[test]
+fn p30_reflective_reads() {
+    answers_as_node("p30_reflective_reads");
+}
+
+/// Row 2: in is false before the first assignment and true after it, also for undefined.
+#[test]
+fn p31_in_lifecycle() {
+    answers_as_node("p31_in_lifecycle");
+}
+
+/// Row 2: underscore members are visible once assigned.
+#[test]
+fn p33_underscore_members() {
+    answers_as_node("p33_underscore_members");
+}
+
+/// Row 2: hasOwnProperty on an instance stays refused.
+#[test]
+fn p02_in_and_own() {
+    refused("p02_in_and_own", "builtin method .hasOwnProperty");
+}
+
+/// Row 2: for-in stays refused (job CF).
+#[test]
+fn p26_for_in() {
+    refused("p26_for_in", "for-in");
+}

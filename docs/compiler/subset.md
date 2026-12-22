@@ -688,7 +688,11 @@ with `this.<x> for a member the class does not declare`: a name no code of the c
 name that is not an ASCII Python identifier, a Python keyword, a `__` or `_js` name, a name
 `Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
 assignment), on an Error subclass `args` / `with_traceback` / `add_note`, and a name of a static
-method of the class (fixtures `cm1/`).
+method of the class (fixtures `cm1/`). `k in x` on an instance (`_js_in`) is true for an
+instance attribute only once it is assigned (a member assigned `undefined` is in; one never
+assigned is not), and always for a method or getter, as JS's prototype lookup answers.
+`Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
+(at run time, or by the compiler), as before; `for-in` is job CF's.
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython

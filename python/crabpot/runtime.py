@@ -4752,11 +4752,12 @@ def _js_in(key, obj):
     if isinstance(obj, dict):
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, _JS_OBJECT_CLASS):
-        return (
-            (key in obj.__dict__ and not key.startswith("_"))
-            or key in _js_class_names(type(obj), "_js_own")
-            or key in _JS_OBJECT_PROTO_NAMES
-        )
+        # J105-CM1 (C05): a member the class lists that is an instance attribute (a field, a
+        # member of the attribute bag) is in only once assigned; a method or getter always is.
+        own = _js_class_names(type(obj), "_js_own")
+        if key in obj.__dict__:
+            return key[:1] != "_" or key in own
+        return (key in own and hasattr(type(obj), key)) or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, list):
         index = _js_index_key(key)
         if index is not None:
