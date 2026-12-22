@@ -1327,6 +1327,9 @@ def selftest_sort_rows(allow, rules):
             problems.append(f"{label} is hidden: {counts}")
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
+    return problems
+
+
 HOLE_REF = """def f(rec):
     _, root = install(rec)
     return root
