@@ -172,3 +172,17 @@ fn a_callback_that_is_not_a_function_stops_loudly() {
         ),
     }
 }
+
+/// Row 6 (FM1 spec 3.5, 9.3): an IIFE is the loose `def` of its function expression called at
+/// once (missing arguments read `undefined`, extra ones are dropped, a closure it returns keeps
+/// its state); `(0, f)(args)` is `f(args)`, and a non-function there throws V8's
+/// `(0 , notFn) is not a function`. At the start SHA: `call of a computed callee`.
+#[test]
+fn iife_and_comma_callee() {
+    agrees(
+        "iife",
+        "mjs",
+        fixture!("iife.mjs"),
+        fixture!("iife.node.txt"),
+    );
+}

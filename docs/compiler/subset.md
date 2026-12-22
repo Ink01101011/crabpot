@@ -2166,6 +2166,12 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   call rows, called with as many of the callback's arguments as the builtin takes
   (`['1', '2', '3'].map(parseInt)` is `1,NaN,NaN`). `Boolean` (no row yet) and a member read
   (`options.sort`) stay refused (`callback that is not an inline arrow function`).
+- **IIFEs and `(0, f)(...)`** (FM1 spec 3.5, 9.3). `(function () { ... })(args)` is the
+  function expression's loose `def` called at once (inside a function or a module initialiser).
+  `(0, f)(args)` (literal leading operands, a name last) is `f(args)` through `_js_call_value`,
+  so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. A call of
+  any other computed callee (`o['delete'](k)`, `this.#m`, `f()()`) stays refused (`call of a
+  computed callee`).
 - **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
   makes it (an index key: reflective reads answer it first, J105-MA3).
 

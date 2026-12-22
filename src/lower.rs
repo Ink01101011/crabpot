@@ -13051,6 +13051,51 @@ impl<'s> Lowerer<'s> {
                     None => result,
                 }
             }
+            // J105-FM2 row 6 (FM1 spec 3.5): an IIFE, `(function () { ... })(args)`: the loose
+            // `def` a function expression is (`function_value`), called at once (any argument
+            // count: missing ones read `undefined`, extra ones are dropped).
+            Expression::FunctionExpression(f) => {
+                let callee = self.function_value(f);
+                if callee.code == "None" {
+                    return callee;
+                }
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!("{}({})", callee.code, args.join(", ")))
+            }
+            // J105-FM2 row 6: `(0, f)(args)` (a call with no receiver, as bundlers write it) is
+            // `f(args)` when the comma's leading operands are literals with no effect.
+            Expression::SequenceExpression(seq)
+                if seq.expressions.len() >= 2
+                    && seq.expressions[..seq.expressions.len() - 1]
+                        .iter()
+                        .all(|e| matches!(strip(e), Expression::NumericLiteral(_)))
+                    && matches!(
+                        strip(seq.expressions.last().expect("two or more")),
+                        Expression::Identifier(_)
+                    ) =>
+            {
+                // V8 words the callee `(0 , f)` in `is not a function` (spec 9.3).
+                let text = format!(
+                    "({} , {})",
+                    seq.expressions[..seq.expressions.len() - 1]
+                        .iter()
+                        .map(|e| self.code_text(e.span()))
+                        .collect::<Vec<_>>()
+                        .join(" , "),
+                    self.code_text(seq.expressions.last().expect("two or more").span())
+                );
+                let callee = self.expr(seq.expressions.last().expect("two or more"));
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str(&text)];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
             other => self.refuse(other.span(), "call of a computed callee"),
         }
     }
