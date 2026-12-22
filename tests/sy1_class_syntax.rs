@@ -408,3 +408,11 @@ fn r2_static_compound() {
 fn private_in_symbol_throws() {
     answers_as_node("private_in_symbol_throws");
 }
+
+/// SYR p12b/p12c (B7): a getter-only write on an Error instance names the builtin constructor (`Error`), whatever its subclass, name or message; any other object `#<Class>`.
+#[test]
+fn getter_only_write_names_error() {
+    answers_as_node("getter_only_write_names_error_1");
+    answers_as_node("getter_only_write_names_error_2");
+    answers_as_node("getter_only_write_names_error_3");
+}

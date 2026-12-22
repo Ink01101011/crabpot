@@ -1018,9 +1018,7 @@ def _js_put(obj, key, value):
         )
         if type(accessor) is _js_b_property and accessor.fset is None:
             # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
-            raise _JsTypeError(
-                f"Cannot set property {key} of #<{obj._js_name}> which has only a getter"
-            )
+            raise _js_getter_only(obj, key)
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
@@ -4547,6 +4545,37 @@ def _js_make_uri_error(message=_JS_UNDEFINED):
 
 
 @_mypyc_attr(native_class=False)
+def _js_receiver_text(obj):
+    """J105-SYX (B7): how V8 names an instance receiver in `Cannot set property ... which has only
+    a getter`: an Error (of any subclass, whatever its `name` or message) by its builtin
+    constructor's name, `Error`, `TypeError`, ...; any other object as `#<Class>`."""
+    if isinstance(obj, _JsError):
+        for klass in type(obj).__mro__:
+            if klass in _JS_BUILTIN_ERRORS:
+                return klass._js_name
+    return f"#<{obj._js_name}>"
+
+
+def _js_getter_only(obj, key):
+    """V8's strict-mode TypeError for a write to a getter-only accessor of an instance."""
+    return _JsTypeError(
+        f"Cannot set property {key} of {_js_receiver_text(obj)} which has only a getter"
+    )
+
+
+_JS_BUILTIN_ERRORS: _Final = frozenset(
+    {
+        _JsError,
+        _JsTypeError,
+        _JsRangeError,
+        _JsSyntaxError,
+        _JsEvalError,
+        _JsReferenceError,
+        _JsUriError,
+    }
+)
+
+
 class _JsInvalidCharacterError(_JsError):
     """J105-VR2: the `DOMException` `atob` and `btoa` throw: `name` is `InvalidCharacterError`, its
     constructor `DOMException`, `code` 5. It is no other DOMException: only these two functions
