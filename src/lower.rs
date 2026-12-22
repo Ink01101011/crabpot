@@ -3784,6 +3784,20 @@ impl<'s> Lowerer<'s> {
                 add(py, src);
             }
         }
+        // The names the imports at the mark bind (a cycle partner's and any other module's).
+        let mut imported: Vec<&String> = self
+            .imports
+            .values()
+            .chain(self.late_imports.values())
+            .flatten()
+            .collect();
+        imported.sort();
+        imported.dedup();
+        for py in imported {
+            if let Some((src, _)) = self.globals.iter().filter(|(_, p)| *p == py).min() {
+                add(py, src);
+            }
+        }
         out
     }
 
