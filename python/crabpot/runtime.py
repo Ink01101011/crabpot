@@ -4737,15 +4737,15 @@ class _JsPendingModule:
     loaded yet has initialized nothing (`names`: Python name -> JS name, Node's ReferenceError).
     The import then binds the module itself in its place."""
 
-    __slots__ = ("_js_package", "_js_ref", "_js_names")
+    __slots__ = ("_js_pkg", "_js_ref", "_js_names")
 
     def __init__(self, package, ref, names):
-        self._js_package = package
+        self._js_pkg = package
         self._js_ref = ref
         self._js_names = names
 
     def __getattr__(self, attr):
-        module = _js_loaded_module(self._js_package, self._js_ref)
+        module = _js_loaded_module(self._js_pkg, self._js_ref)
         if module is not None:
             return getattr(module, attr)
         raise _JsReferenceError(
