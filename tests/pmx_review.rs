@@ -135,3 +135,12 @@ fn get_prototype_of_root_class() {
         fixture!("proto_walk_class"),
     ]);
 }
+
+/// J105-NGX's C06b refusal of `__proto__: v` in an object literal, lifted: the key links the new
+/// object's prototype. A table that starts `{ __proto__: null, ... }` (the shape of an intrinsics
+/// table, a quote table, a regex-source table, a `plainObjects` result) inherits nothing; a string
+/// key links too; a computed key and a shorthand are own keys; a primitive value is ignored.
+#[test]
+fn proto_literal_key() {
+    agree(&[fixture!("proto_key_null_table"), fixture!("proto_key_forms")]);
+}
