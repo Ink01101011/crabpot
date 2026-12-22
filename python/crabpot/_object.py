@@ -185,6 +185,9 @@ __all__ = [
     "_js_ob_proto_value_of",
     "_js_ob_fn_proto_tostring",
     "_js_ob_hashable",
+    "_js_ob_m_member",
+    "_js_m_hasOwnProperty",
+    "_js_m_propertyIsEnumerable",
     "_JS_OB_PROTO_MEMBERS",
     "_js_ob_register_natives",
     "_js_ob_proto_member",
@@ -1545,6 +1548,37 @@ def _js_ob_hashable(value):
     except TypeError:
         return False
     return True
+
+
+def _js_ob_m_member(receiver, key, builtin, args):
+    """`receiver.<key>(...args)` for `hasOwnProperty` / `propertyIsEnumerable` (J105-RF2 rows
+    `method.hasOwnProperty`, `method.propertyIsEnumerable`): [[Get]] of `key`, then a call with
+    `receiver` as `this`. A primitive, array or plain object answers `Object.prototype`'s method at
+    once; an object with a chain of its own (a promoted or null-prototype object, a class instance, a
+    proxy, J105-PM1's constructed objects) reads it, so a method of its own or of its prototype runs
+    instead. `null` / `undefined` are V8's TypeError; a receiver without the method (V8: `<source>
+    is not a function`, worded by the call's text) stops loudly."""
+    if receiver is None or receiver is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
+    kind = type(receiver)
+    if kind is dict or kind is list or kind is str or _js_is_primitive(receiver):
+        return builtin(*args[:1], _js_this=receiver)
+    fn = _js_get(receiver, key)
+    if fn is builtin:
+        return builtin(*args[:1], _js_this=receiver)
+    if _js_typeof(fn) != "function":
+        raise TypeError(f"crabpot: .{key}() of a receiver without the method is outside the subset")
+    return _js_call_this(fn, receiver, list(args))
+
+
+def _js_m_hasOwnProperty(receiver, *args):
+    """`receiver.hasOwnProperty(key)` (`_js_ob_m_member`)."""
+    return _js_ob_m_member(receiver, "hasOwnProperty", _js_ob_proto_has_own_property, args)
+
+
+def _js_m_propertyIsEnumerable(receiver, *args):
+    """`receiver.propertyIsEnumerable(key)` (`_js_ob_m_member`)."""
+    return _js_ob_m_member(receiver, "propertyIsEnumerable", _js_ob_proto_property_is_enumerable, args)
 
 
 # The members `Object.prototype` answers as values (5.5); `constructor` (the `Object` value) is

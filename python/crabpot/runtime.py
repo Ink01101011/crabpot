@@ -10534,7 +10534,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toTimeString",
         "_js_m_toLocale",
     ),
-    "_object": ("_js_ob_", "_JsOb", "_JS_OB_"),
+    "_object": ("_js_ob_", "_JsOb", "_JS_OB_", "_js_m_hasOwnProperty", "_js_m_propertyIsEnumerable"),
     "_proxy": ("_js_px_", "_JsPx", "_JS_PX_"),
 }
 _JS_LOADED: dict = {}

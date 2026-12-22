@@ -1,0 +1,11 @@
+{"id": "plain", "program": "const o = { a: 1, b: undefined }; result = [o.hasOwnProperty('a'), o.hasOwnProperty('b'), o.hasOwnProperty('c'), o.hasOwnProperty('toString')];"}
+{"id": "array", "program": "const xs = [1, 2]; result = [xs.hasOwnProperty(0), xs.hasOwnProperty('1'), xs.hasOwnProperty(2), xs.hasOwnProperty('length'), xs.hasOwnProperty('map')];"}
+{"id": "string", "program": "const s = 'ab'; result = [s.hasOwnProperty(0), s.hasOwnProperty('length'), s.hasOwnProperty(5), s.hasOwnProperty('slice')];"}
+{"id": "number", "program": "const n = 5; result = [n.hasOwnProperty('x'), n.hasOwnProperty('toFixed'), true.hasOwnProperty('valueOf')];"}
+{"id": "key-conversion", "program": "const o: any = { '1': 'one', undefined: 'u', null: 'n' }; result = [o.hasOwnProperty(1), o.hasOwnProperty(), o.hasOwnProperty(null), o.hasOwnProperty(1.5)];"}
+{"id": "defined", "program": "const o: any = {}; Object.defineProperty(o, 'h', { value: 1, enumerable: false }); result = [o.hasOwnProperty('h'), Object.keys(o).length];"}
+{"id": "symbol-key", "program": "const s = Symbol('k'); const o: any = {}; o[s] = 1; result = [o.hasOwnProperty(s), ({}).hasOwnProperty(s)];"}
+{"id": "extra-args", "program": "const o = { a: 1 }; let n = 0; result = [o.hasOwnProperty('a', n++), n];"}
+{"id": "nullish", "program": "let r = 'none'; try { const o: any = null; o.hasOwnProperty('a'); } catch (e) { r = (e as Error).message; } result = r;"}
+{"id": "null-proto", "program": "const o: any = Object.create(null); o.a = 1; let r = 'none'; try { r = o.hasOwnProperty('a'); } catch (e) { r = (e as Error).message; } result = r;", "expect": "refused", "note": "V8 words the TypeError by the call's source text (o.hasOwnProperty is not a function): a loud stop"}
+{"id": "off-spread", "program": "const a = ['a']; result = ({ a: 1 }).hasOwnProperty(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}

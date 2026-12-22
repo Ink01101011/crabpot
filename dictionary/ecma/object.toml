@@ -261,6 +261,30 @@ proof   = "proofs/global.Object.new.jsonl"
 status  = "verified"
 why     = "new Object(value): what Object(value) answers: the object itself, a new {} for null, undefined or no argument, a primitive's wrapper (typeof 'object', a new identity each time, == its primitive)"
 
+# J105-RF2 (object model 5.5): `o.hasOwnProperty(k)` and `o.propertyIsEnumerable(k)` called directly; one row
+# each serves every receiver (J105-PM1's constructed objects included: their [[Get]] finds the method).
+[[meaning]]
+id      = "method.hasOwnProperty"
+js      = ".hasOwnProperty"
+py      = "_js_m_hasOwnProperty"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.hasOwnProperty.jsonl"
+status  = "verified"
+why     = "Object.prototype.hasOwnProperty called on its receiver: ToPropertyKey of the argument (none is 'undefined'), then an own property only (array and string indices, length, a defined non-enumerable key, a symbol key); an object whose chain holds its own hasOwnProperty (a class method, a prototype's) runs that one; null and undefined are V8's TypeError; a receiver without the method (a null-prototype object) stops loudly"
+
+[[meaning]]
+id      = "method.propertyIsEnumerable"
+js      = ".propertyIsEnumerable"
+py      = "_js_m_propertyIsEnumerable"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.propertyIsEnumerable.jsonl"
+status  = "verified"
+why     = "Object.prototype.propertyIsEnumerable called on its receiver: an own enumerable property (array and string indices yes, length no, a defined key by its flag); an object whose chain holds its own method runs that one; null and undefined are V8's TypeError; a receiver without the method stops loudly"
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"

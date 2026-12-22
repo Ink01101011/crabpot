@@ -1845,9 +1845,11 @@ Where an earlier table above says "refused" for a form listed here, this section
   builtin method value, `function () { [native code] }` for a bound function and `Function.prototype`, the source text for a
   compiled function (DR20's sidecar), V8's TypeError for a non-function. Refused: `Object.prototype.constructor` and
   `({}).constructor` (the `Object` value, FM4's), `__proto__` and the legacy accessors (J105-PM1's), the builtin constructors
-  as values (`Function.prototype.toString.call(Map)`, `getNative(root, 'Map')`: FM4's), a direct call
-  `o.hasOwnProperty(k)` (a method row), `Function.prototype()` called in place; writing, defining or deleting on a builtin
-  prototype stops loudly at run time.
+  as values (`Function.prototype.toString.call(Map)`, `getNative(root, 'Map')`: FM4's), `Function.prototype()` called in place; writing, defining or deleting on a builtin
+  prototype stops loudly at run time. `o.hasOwnProperty(k)` and `o.propertyIsEnumerable(k)` called directly are rows
+  `method.hasOwnProperty` / `method.propertyIsEnumerable` (`object.toml`): the receiver's [[Get]] of the name, so a
+  class's or a prototype's own method runs, else `Object.prototype`'s; `null` / `undefined` are V8's TypeError, a
+  receiver without the method (a null-prototype object; V8 words its TypeError by the call's text) stops loudly.
 - **`Object(value)` and `new Object(value)` (J105-RF2, docs/compiler/object-model.md 5.6; rows `global.Object.call`, `global.Object.new` in `dictionary/ecma/object.toml`).**
   ToObject: an object is returned as it is, `null`, `undefined` or no argument give a new `{}`, a string, number, boolean or
   BigInt gives a fresh wrapper object: `typeof` `object`, `===` only to itself, `==` and `String` through its primitive, a

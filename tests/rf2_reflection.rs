@@ -137,6 +137,10 @@ node! {
     s43_object_call_in;
     /// Row 2 (5.6): `new Object(value)`.
     s44_new_object;
+    /// Rows `method.hasOwnProperty` / `method.propertyIsEnumerable`: the direct calls.
+    s49_inherited_reads;
+    /// The same rows on a class instance, a class's own `hasOwnProperty`, a defined key, `null`.
+    s49c_direct_member_calls;
 }
 
 /// Row 5 (7.3): a key Python can weakly reference (a `_JsObj`, a function) leaves the WeakMap when

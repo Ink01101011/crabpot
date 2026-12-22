@@ -84,8 +84,9 @@ fn appendix_a_counts() {
     let expected: BTreeMap<&str, usize> = [
         ("ecma/string.toml", 33),
         ("ecma/array.toml", 27),
-        // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`.
-        ("ecma/object.toml", 23),
+        // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
+        // `.hasOwnProperty` and `.propertyIsEnumerable`.
+        ("ecma/object.toml", 25),
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 12),
@@ -105,7 +106,8 @@ fn appendix_a_counts() {
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position.
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 108);
+    // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 110);
     // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols)
     // and + 2 globals (`Reflect`, `Symbol` as values); J105-FM2b: + global.Boolean; J105-RF2: + 2
     // globals (`Object(v)`, `new Object(v)`).
@@ -448,5 +450,6 @@ fn every_verified_row_is_proven() {
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`).
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position.
-    assert_eq!(seen, 153 + 43 + OP_ROWS + DATE_METHODS.len());
+    // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
+    assert_eq!(seen, 153 + 45 + OP_ROWS + DATE_METHODS.len());
 }
