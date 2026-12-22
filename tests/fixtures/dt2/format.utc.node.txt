@@ -1,0 +1,121 @@
+epoch
+  toString       Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Thu Jan 01 1970
+  toTimeString   00:00:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Thu, 01 Jan 1970 00:00:00 GMT
+  toLocaleDate   1/1/1970
+  toLocaleTime   12:00:00 AM
+  toLocale       1/1/1970, 12:00:00 AM
+  string+        Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)|Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)|Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)!
+one ms before
+  toString       Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)
+  toDateString   Wed Dec 31 1969
+  toTimeString   23:59:59 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Wed, 31 Dec 1969 23:59:59 GMT
+  toLocaleDate   12/31/1969
+  toLocaleTime   11:59:59 PM
+  toLocale       12/31/1969, 11:59:59 PM
+  string+        Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)|Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)|Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)!
+midnight
+  toString       Thu Feb 29 2024 00:00:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Thu Feb 29 2024
+  toTimeString   00:00:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Thu, 29 Feb 2024 00:00:00 GMT
+  toLocaleDate   2/29/2024
+  toLocaleTime   12:00:00 AM
+  toLocale       2/29/2024, 12:00:00 AM
+  string+        Thu Feb 29 2024 00:00:00 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 00:00:00 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 00:00:00 GMT+0000 (Coordinated Universal Time)!
+noon
+  toString       Thu Feb 29 2024 12:00:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Thu Feb 29 2024
+  toTimeString   12:00:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Thu, 29 Feb 2024 12:00:00 GMT
+  toLocaleDate   2/29/2024
+  toLocaleTime   12:00:00 PM
+  toLocale       2/29/2024, 12:00:00 PM
+  string+        Thu Feb 29 2024 12:00:00 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 12:00:00 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 12:00:00 GMT+0000 (Coordinated Universal Time)!
+13:46:40
+  toString       Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Sep 09 2001
+  toTimeString   01:46:40 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 09 Sep 2001 01:46:40 GMT
+  toLocaleDate   9/9/2001
+  toLocaleTime   1:46:40 AM
+  toLocale       9/9/2001, 1:46:40 AM
+  string+        Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)|Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)|Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)!
+leap day last ms
+  toString       Thu Feb 29 2024 23:59:59 GMT+0000 (Coordinated Universal Time)
+  toDateString   Thu Feb 29 2024
+  toTimeString   23:59:59 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Thu, 29 Feb 2024 23:59:59 GMT
+  toLocaleDate   2/29/2024
+  toLocaleTime   11:59:59 PM
+  toLocale       2/29/2024, 11:59:59 PM
+  string+        Thu Feb 29 2024 23:59:59 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 23:59:59 GMT+0000 (Coordinated Universal Time)|Thu Feb 29 2024 23:59:59 GMT+0000 (Coordinated Universal Time)!
+before the spring gap
+  toString       Sun Mar 08 2026 01:59:59 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Mar 08 2026
+  toTimeString   01:59:59 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 08 Mar 2026 01:59:59 GMT
+  toLocaleDate   3/8/2026
+  toLocaleTime   1:59:59 AM
+  toLocale       3/8/2026, 1:59:59 AM
+  string+        Sun Mar 08 2026 01:59:59 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 01:59:59 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 01:59:59 GMT+0000 (Coordinated Universal Time)!
+inside the spring gap
+  toString       Sun Mar 08 2026 02:30:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Mar 08 2026
+  toTimeString   02:30:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 08 Mar 2026 02:30:00 GMT
+  toLocaleDate   3/8/2026
+  toLocaleTime   2:30:00 AM
+  toLocale       3/8/2026, 2:30:00 AM
+  string+        Sun Mar 08 2026 02:30:00 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 02:30:00 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 02:30:00 GMT+0000 (Coordinated Universal Time)!
+after the spring gap
+  toString       Sun Mar 08 2026 03:00:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Mar 08 2026
+  toTimeString   03:00:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 08 Mar 2026 03:00:00 GMT
+  toLocaleDate   3/8/2026
+  toLocaleTime   3:00:00 AM
+  toLocale       3/8/2026, 3:00:00 AM
+  string+        Sun Mar 08 2026 03:00:00 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 03:00:00 GMT+0000 (Coordinated Universal Time)|Sun Mar 08 2026 03:00:00 GMT+0000 (Coordinated Universal Time)!
+first 01:30 on the fall day
+  toString       Sun Nov 01 2026 01:30:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Nov 01 2026
+  toTimeString   01:30:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 01 Nov 2026 01:30:00 GMT
+  toLocaleDate   11/1/2026
+  toLocaleTime   1:30:00 AM
+  toLocale       11/1/2026, 1:30:00 AM
+  string+        Sun Nov 01 2026 01:30:00 GMT+0000 (Coordinated Universal Time)|Sun Nov 01 2026 01:30:00 GMT+0000 (Coordinated Universal Time)|Sun Nov 01 2026 01:30:00 GMT+0000 (Coordinated Universal Time)!
+after the overlap
+  toString       Sun Nov 01 2026 02:00:00 GMT+0000 (Coordinated Universal Time)
+  toDateString   Sun Nov 01 2026
+  toTimeString   02:00:00 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Sun, 01 Nov 2026 02:00:00 GMT
+  toLocaleDate   11/1/2026
+  toLocaleTime   2:00:00 AM
+  toLocale       11/1/2026, 2:00:00 AM
+  string+        Sun Nov 01 2026 02:00:00 GMT+0000 (Coordinated Universal Time)|Sun Nov 01 2026 02:00:00 GMT+0000 (Coordinated Universal Time)|Sun Nov 01 2026 02:00:00 GMT+0000 (Coordinated Universal Time)!
+year 2037 end
+  toString       Thu Dec 31 2037 23:59:59 GMT+0000 (Coordinated Universal Time)
+  toDateString   Thu Dec 31 2037
+  toTimeString   23:59:59 GMT+0000 (Coordinated Universal Time)
+  toUTCString    Thu, 31 Dec 2037 23:59:59 GMT
+  toLocaleDate   12/31/2037
+  toLocaleTime   11:59:59 PM
+  toLocale       12/31/2037, 11:59:59 PM
+  string+        Thu Dec 31 2037 23:59:59 GMT+0000 (Coordinated Universal Time)|Thu Dec 31 2037 23:59:59 GMT+0000 (Coordinated Universal Time)|Thu Dec 31 2037 23:59:59 GMT+0000 (Coordinated Universal Time)!
+invalid
+  toString       Invalid Date
+  toDateString   Invalid Date
+  toTimeString   Invalid Date
+  toUTCString    Invalid Date
+  toLocaleDate   Invalid Date
+  toLocaleTime   Invalid Date
+  toLocale       Invalid Date
+  string+        Invalid Date|Invalid Date|Invalid Date!
+year 10000 utc: Sat, 01 Jan 10000 00:00:00 GMT
+year -1 utc: Fri, 01 Jan -0001 00:00:00 GMT
+year 0 utc: Sat, 01 Jan 0000 00:00:00 GMT
+limits utc: Sat, 13 Sep 275760 00:00:00 GMT | Tue, 20 Apr -271821 00:00:00 GMT

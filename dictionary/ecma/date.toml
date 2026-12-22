@@ -468,3 +468,75 @@ node    = "26.13.0"
 proof   = "proofs/method.setTime.jsonl"
 status  = "verified"
 why     = "Date.prototype.setTime: sets the time value from ToNumber(v) with TimeClip (truncated toward zero, -0 is 0, past 8.64e15 or NaN is invalid, no argument is NaN), answers it; an invalid date can be set valid"
+
+[[meaning]]
+id      = "method.toUTCString"
+js      = ".toUTCString"
+py      = "_js_m_toUTCString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toUTCString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toUTCString: `Thu, 01 Jan 1970 00:00:00 GMT`, in UTC whatever the zone; a negative year as `-0001`, year 10000 as `10000`; an invalid Date is `Invalid Date`"
+
+[[meaning]]
+id      = "method.toDateString"
+js      = ".toDateString"
+py      = "_js_m_toDateString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toDateString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toDateString: the local date as `Thu Jan 01 1970` (a negative year as `-0001`), `Invalid Date` when invalid; local time in UTC or America/New_York (1970..2037), any other zone or range refused"
+
+[[meaning]]
+id      = "method.toTimeString"
+js      = ".toTimeString"
+py      = "_js_m_toTimeString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toTimeString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toTimeString: the local time as `00:00:00 GMT+0000 (Coordinated Universal Time)`, with ICU's zone name (Eastern Standard or Daylight Time in New York, 1970..2037); `Invalid Date` when invalid; a zone whose name is not held is refused, never guessed"
+
+[[meaning]]
+id      = "method.toLocaleDateString"
+js      = ".toLocaleDateString"
+py      = "_js_m_toLocaleDateString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toLocaleDateString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toLocaleDateString() with no argument in the en-US locale: `1/2/2026` in local time (year 1 - y at or below 0), `Invalid Date` when invalid; with an argument, in another locale (read from LC_ALL, LC_MESSAGES and LANG), another zone or outside 1970..2037 in New York, refused"
+
+[[meaning]]
+id      = "method.toLocaleTimeString"
+js      = ".toLocaleTimeString"
+py      = "_js_m_toLocaleTimeString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toLocaleTimeString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toLocaleTimeString() with no argument in the en-US locale: `3:04:05 PM` (12 AM at midnight, 12 PM at noon) in local time, `Invalid Date` when invalid; with an argument, in another locale, another zone or outside 1970..2037 in New York, refused"
+
+[[meaning]]
+id      = "method.toLocaleString"
+js      = ".toLocaleString"
+py      = "_js_m_toLocaleString"
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.toLocaleString.jsonl"
+status  = "verified"
+why     = "Date.prototype.toLocaleString() with no argument in the en-US locale: `1/2/2026, 3:04:05 PM` in local time, `Invalid Date` when invalid; with an argument, in another locale, another zone or outside 1970..2037 in New York, refused"

@@ -34,6 +34,7 @@ __all__ = [
     "_JS_DT_WEEKDAYS",
     "_JS_DT_MONTHS",
     "_JS_DT_SETTERS",
+    "_js_dt_en_us",
     "_js_dt_clip",
     "_js_dt_day",
     "_js_dt_make",
@@ -79,6 +80,12 @@ __all__ = [
     "_js_m_setUTCMonth",
     "_js_m_setUTCFullYear",
     "_js_m_setTime",
+    "_js_m_toUTCString",
+    "_js_m_toDateString",
+    "_js_m_toTimeString",
+    "_js_m_toLocaleDateString",
+    "_js_m_toLocaleTimeString",
+    "_js_m_toLocaleString",
     "_js_dt_new",
     "_js_dt_call",
     "_js_dt_utc",
@@ -110,6 +117,20 @@ _JS_DT_SETTERS: _Final = {
     "Month": (1, 2),
     "FullYear": (0, 3),
 }
+
+
+def _js_dt_en_us():
+    """Whether Node's default locale is en-US here: it follows the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is
+    set (none set: en-US), and that is en-US for `C`, `POSIX` and `en_US` (any case), each alone or with a plain
+    codeset (`C.UTF-8`, `en_US.UTF-8`). Anything else, `en_GB`, an empty value, `posix`, a `@modifier`, is not
+    proven: a locale-dependent answer is refused."""
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        if key in _JS_DT_ENV:
+            name, dot, codeset = _JS_DT_ENV[key].partition(".")
+            if dot and not codeset.replace("-", "").replace("_", "").isalnum():
+                return False
+            return name in ("C", "POSIX") or name.lower() == "en_us"
+    return True
 
 
 def _js_dt_clip(t):
@@ -286,6 +307,14 @@ class _JsDate(_JsTimeBase):
             return lambda *_args: None if self._t != self._t else _js_date_to_iso(self._t)
         if key == "toString":
             return lambda *_args: self._js_text()
+        if key == "toDateString":
+            return lambda *_args: self._js_text("D")
+        if key == "toTimeString":
+            return lambda *_args: self._js_text("T")
+        if key == "toUTCString":
+            return lambda *_args: self._js_utc_text()
+        if key.startswith("toLocale") and key[8:] in ("DateString", "TimeString", "String"):
+            return lambda *args: self._js_locale_text({"D": "D", "T": "T", "S": "DT"}[key[8]], args)
         raise _js_dt_outside(f"Date.prototype.{key}")
 
     def _js_offset_minutes(self):
@@ -301,23 +330,54 @@ class _JsDate(_JsTimeBase):
     def _js_write(self, key, value):
         raise _js_dt_outside(f"writing {key!r} of a Date")
 
-    def _js_text(self):
-        """`Date.prototype.toString`: `Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)`, local."""
+    def _js_calendar(self, local):
+        """(year, month 1..12, day, ms of the day, offset in ms, daylight?, weekday 0..6) of a valid Date, in local
+        time (`local`) or UTC."""
         t = self._t
-        if t != t:
-            return "Invalid Date"
-        offset, daylight = _js_dt_local(t)
-        local = t + offset
-        days, rest = divmod(local, _JS_DT_DAY)
+        offset, daylight = _js_dt_local(t) if local else (0, False)
+        days, rest = divmod(t + offset, _JS_DT_DAY)
         year, month, day = _js_civil(days)
+        return year, month, day, rest, offset, daylight, (days + 4) % 7
+
+    def _js_text(self, parts="DT"):
+        """`Date.prototype.toString` (`parts` `DT`: `Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)`),
+        `toDateString` (`D`: `Thu Jan 01 1970`) or `toTimeString` (`T`: `00:00:00 GMT+0000 (...)`), local time; an
+        invalid Date is `Invalid Date`."""
+        if self._t != self._t:
+            return "Invalid Date"
+        year, month, day, rest, offset, daylight, weekday = self._js_calendar(True)
         minutes = abs(offset) // 60_000
-        return (
-            f"{_JS_DT_WEEKDAYS[(days + 4) % 7]} {_JS_DT_MONTHS[month - 1]} {day:02d} "
-            f"{'-' if year < 0 else ''}{abs(year):04d} "
+        date = f"{_JS_DT_WEEKDAYS[weekday]} {_JS_DT_MONTHS[month - 1]} {day:02d} {'-' if year < 0 else ''}{abs(year):04d}"
+        time = (
             f"{rest // 3_600_000:02d}:{rest // 60_000 % 60:02d}:{rest // 1000 % 60:02d} "
             f"GMT{'-' if offset < 0 else '+'}{minutes // 60:02d}{minutes % 60:02d} "
             f"({_JS_DT_NAMES[_JS_DT_ENV['TZ']][daylight]})"
         )
+        return date if parts == "D" else time if parts == "T" else date + " " + time
+
+    def _js_utc_text(self):
+        """`Date.prototype.toUTCString`: `Thu, 01 Jan 1970 00:00:00 GMT` (a year below 0 as `-0001`, 10000 as is)."""
+        if self._t != self._t:
+            return "Invalid Date"
+        year, month, day, rest, _offset, _daylight, weekday = self._js_calendar(False)
+        return (
+            f"{_JS_DT_WEEKDAYS[weekday]}, {day:02d} {_JS_DT_MONTHS[month - 1]} {'-' if year < 0 else ''}{abs(year):04d} "
+            f"{rest // 3_600_000:02d}:{rest // 60_000 % 60:02d}:{rest // 1000 % 60:02d} GMT"
+        )
+
+    def _js_locale_text(self, parts, args):
+        """`toLocaleDateString()` (`D`), `toLocaleTimeString()` (`T`) or `toLocaleString()` (`DT`) in en-US, local
+        time: `1/2/2026`, `3:04:05 PM`, `1/2/2026, 3:04:05 PM` (the year as ICU's Gregorian era-less year, 1 - year at
+        or below 0). With an argument, or in any locale the process does not name en-US, outside the subset."""
+        if args or not _js_dt_en_us():
+            raise _js_dt_outside("toLocale*String with arguments or outside the en-US locale")
+        if self._t != self._t:
+            return "Invalid Date"
+        year, month, day, rest, _offset, _daylight, _weekday = self._js_calendar(True)
+        date = f"{month}/{day}/{year if year > 0 else 1 - year}"
+        hour = rest // 3_600_000
+        time = f"{hour % 12 or 12}:{rest // 60_000 % 60:02d}:{rest // 1000 % 60:02d} {'AM' if hour < 12 else 'PM'}"
+        return date if parts == "D" else time if parts == "T" else date + ", " + time
 
     def _js_keys(self):
         return []
@@ -328,7 +388,7 @@ class _JsDate(_JsTimeBase):
         return '"' + _js_date_to_iso(self._t) + '"'
 
 
-def _js_dt_other(receiver, key, args):
+def _js_dt_other(receiver, key, args, string=False):
     """`receiver.key(...args)` where `receiver` is not a Date: a nullish receiver is Node's TypeError, a function
     held under `key` is called, and anything else (JS: `... is not a function`, worded by the source text) is outside
     the subset."""
@@ -336,16 +396,16 @@ def _js_dt_other(receiver, key, args):
     if _js_typeof(fn) != "function" or getattr(fn, "__name__", "") == "not_callable":
         raise _js_dt_outside(f".{key}() of this receiver")
     answer = fn(*args)
-    if not _js_is_number(answer):
-        raise _js_dt_outside(f".{key}() of this receiver answering a non-number")  # the row says it answers a number
+    if not (isinstance(answer, str) if string else _js_is_number(answer)):
+        raise _js_dt_outside(f".{key}() of this receiver answering a non-{'string' if string else 'number'}")  # the row's type
     return answer
 
 
-def _js_dt_read(receiver, key, args):
+def _js_dt_read(receiver, key, args, string=False):
     """The Date method `key` of `receiver`, called with `args`; the call's arguments were evaluated first."""
     if isinstance(receiver, _JsDate):
         return receiver._js_method(key)(*args)
-    return _js_dt_other(receiver, key, args)
+    return _js_dt_other(receiver, key, args, string)
 
 
 def _js_m_getFullYear(receiver, *args):
@@ -490,6 +550,36 @@ def _js_m_setUTCFullYear(receiver, *args):
 def _js_m_setTime(receiver, *args):
     """`receiver.setTime(v)`: a Date's time value set from `v` (TimeClip'd); answers it."""
     return _js_dt_read(receiver, "setTime", args)
+
+
+def _js_m_toUTCString(receiver, *args):
+    """`receiver.toUTCString(...)`: a Date as `Thu, 01 Jan 1970 00:00:00 GMT`; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toUTCString", args, True)
+
+
+def _js_m_toDateString(receiver, *args):
+    """`receiver.toDateString(...)`: a Date's local date as `Thu Jan 01 1970`; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toDateString", args, True)
+
+
+def _js_m_toTimeString(receiver, *args):
+    """`receiver.toTimeString(...)`: a Date's local time as `00:00:00 GMT+0000 (Coordinated Universal Time)`; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toTimeString", args, True)
+
+
+def _js_m_toLocaleDateString(receiver, *args):
+    """`receiver.toLocaleDateString(...)`: a Date's local date in en-US, `1/2/2026`, no arguments; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toLocaleDateString", args, True)
+
+
+def _js_m_toLocaleTimeString(receiver, *args):
+    """`receiver.toLocaleTimeString(...)`: a Date's local time in en-US, `3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toLocaleTimeString", args, True)
+
+
+def _js_m_toLocaleString(receiver, *args):
+    """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
+    return _js_dt_read(receiver, "toLocaleString", args, True)
 
 
 def _js_dt_new(*args):

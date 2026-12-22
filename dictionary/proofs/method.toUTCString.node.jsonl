@@ -1,0 +1,54 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "\"Thu, 01 Jan 1970 00:00:00 GMT\""}
+{"id": "before-epoch", "canon": "\"Wed, 31 Dec 1969 23:59:59 GMT\""}
+{"id": "millennium", "canon": "\"Sun, 09 Sep 2001 01:46:40 GMT\""}
+{"id": "leap-day", "canon": "\"Thu, 29 Feb 2024 00:00:00 GMT\""}
+{"id": "noon", "canon": "\"Thu, 29 Feb 2024 12:00:00 GMT\""}
+{"id": "half-past-noon", "canon": "\"Thu, 29 Feb 2024 12:30:00 GMT\""}
+{"id": "nan", "canon": "\"Invalid Date\""}
+{"id": "neg-zero", "canon": "\"Thu, 01 Jan 1970 00:00:00 GMT\""}
+{"id": "y10000", "canon": "\"Sat, 01 Jan 10000 00:00:00 GMT\""}
+{"id": "neg-year", "canon": "\"Fri, 01 Jan -0001 00:00:00 GMT\""}
+{"id": "year-zero", "canon": "\"Sat, 01 Jan 0000 00:00:00 GMT\""}
+{"id": "max-time", "canon": "\"Sat, 13 Sep 275760 00:00:00 GMT\""}
+{"id": "min-time", "canon": "\"Tue, 20 Apr -271821 00:00:00 GMT\""}
+{"id": "ny-same", "canon": "\"Sun, 09 Sep 2001 01:46:40 GMT\""}
+{"id": "ny-y2040", "canon": "\"Fri, 22 Jun 2040 17:46:40 GMT\""}
+{"id": "ny-neg-year", "canon": "\"Fri, 01 Jan -0001 00:00:00 GMT\""}
+{"id": "tokyo-same", "canon": "\"Sun, 09 Sep 2001 01:46:40 GMT\""}
+{"id": "extra-args", "canon": "\"Sun, 09 Sep 2001 01:46:40 GMT\""}
+{"id": "plain-object", "canon": "\"x\""}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.toUTCString is not a function\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toUTCString')\")"}

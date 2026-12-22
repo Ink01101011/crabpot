@@ -33,6 +33,7 @@ fn run(
     split: bool,
     python: &str,
     tz: Option<&str>,
+    locale: &str,
     script: &str,
 ) -> (String, String, bool) {
     let modules = crabpot::compile_modules(sources, &options())
@@ -71,7 +72,10 @@ fn run(
         .unwrap();
     }
     let mut cmd = Command::new(python);
-    cmd.current_dir(&dir).args(["-I", "-c", script]);
+    // The locale the toLocale*String rows answer in is read from these (en-US for `C.UTF-8`).
+    cmd.current_dir(&dir)
+        .args(["-I", "-c", script])
+        .env("LC_ALL", locale);
     match tz {
         Some(z) => cmd.env("TZ", z),
         None => cmd.env_remove("TZ"),
@@ -91,8 +95,15 @@ fn prints_what_node_prints(name: &str, source: &str, tz: &str, node: &str) {
         format!("import sys; sys.path.insert(0, '.'); from pkg.{name} import probe; probe()");
     for python in pythons() {
         for split in [false, true] {
-            let (stdout, stderr, ok) =
-                run(name, &[(&path, source)], split, &python, Some(tz), &script);
+            let (stdout, stderr, ok) = run(
+                name,
+                &[(&path, source)],
+                split,
+                &python,
+                Some(tz),
+                "C.UTF-8",
+                &script,
+            );
             assert!(ok, "{python} split={split} TZ={tz}:\n{stderr}");
             assert_eq!(stdout, node, "{python} split={split} TZ={tz}");
         }
@@ -142,6 +153,87 @@ fn a_date_setter_is_a_dictionary_row() {
         "_js_m_setHours(d, 1, 2)",
         "_js_m_setUTCDate(d, 3)",
         "_js_m_setTime(d, 4)",
+    ] {
+        assert!(py.contains(helper), "{helper}: {py}");
+    }
+    assert!(!py.contains("_js_call_member"), "{py}");
+}
+
+#[test]
+fn formats_print_what_node_prints_in_utc() {
+    prints_what_node_prints(
+        "format",
+        include_str!("fixtures/dt2/format.ts"),
+        "UTC",
+        include_str!("fixtures/dt2/format.utc.node.txt"),
+    );
+}
+
+#[test]
+fn formats_print_what_node_prints_in_new_york() {
+    prints_what_node_prints(
+        "format",
+        include_str!("fixtures/dt2/format.ts"),
+        "America/New_York",
+        include_str!("fixtures/dt2/format.ny.node.txt"),
+    );
+}
+
+const LOCALE: &str = "export function probe(): unknown { return [new Date(0).toLocaleDateString(), new Date(0).toUTCString()]; }\n";
+
+/// The no-argument `toLocale*String` forms answer in en-US only: Node takes its locale from `LC_ALL`, `LC_MESSAGES` and
+/// `LANG`, and a process in any other locale (or with an empty value) is refused loudly where Node answers in that
+/// locale (en-GB prints `01/01/1970`). Without a locale, or with an en-US or C one, it answers. `toUTCString` needs none.
+#[test]
+fn a_locale_that_is_not_en_us_is_refused() {
+    let python = &pythons()[0];
+    let script =
+        "import sys; sys.path.insert(0, '.'); from pkg.locale import probe; print(probe())";
+    for (locale, refused) in [
+        ("en_GB.UTF-8", true),
+        ("th_TH.UTF-8", true),
+        ("", true),
+        ("posix", true),
+        ("en_US.UTF-8", false),
+        ("C", false),
+        ("POSIX", false),
+        ("C.UTF-8", false),
+    ] {
+        let (stdout, stderr, ok) = run(
+            "locale",
+            &[("src/locale.ts", LOCALE)],
+            true,
+            python,
+            Some("UTC"),
+            locale,
+            script,
+        );
+        if refused {
+            assert!(
+                !ok && stderr.contains("is outside the subset") && stdout.is_empty(),
+                "{locale:?}: {stdout}{stderr}"
+            );
+        } else {
+            assert!(ok, "{locale:?}: {stderr}");
+            assert_eq!(
+                stdout, "['1/1/1970', 'Thu, 01 Jan 1970 00:00:00 GMT']\n",
+                "{locale:?}"
+            );
+        }
+    }
+}
+
+/// A format is a dictionary row, and the call writes the helper, not the generic property call.
+#[test]
+fn a_date_format_is_a_dictionary_row() {
+    let source = "export function text(d: Date): string {\n  return d.toUTCString() + d.toDateString() + d.toTimeString() + d.toLocaleString();\n}\n";
+    let py =
+        crabpot::compile(source, "src/text.ts", &options()).unwrap_or_else(|e| panic!("{e:?}"));
+    for helper in [
+        "_js_m_toUTCString(d)",
+        "_js_m_toDateString(d)",
+        "_js_m_toTimeString(d)",
+        "_js_m_toLocaleString(d)",
     ] {
         assert!(py.contains(helper), "{helper}: {py}");
     }
