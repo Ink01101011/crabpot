@@ -19157,7 +19157,8 @@ fn top_level_bindings(program: &Program<'_>) -> HashSet<String> {
 /// module needs, proved safe to leave out. Roots are the modules no other module of the call
 /// imports; a kept module keeps every module it imports a name from (each module the name passes
 /// through as a re-export, to the one that declares it), and a root keeps everything its
-/// `export *` re-exports (its whole surface is the product). What a kept module that is not a
+/// `export *` re-exports (its whole surface is the product), as does a namespace a kept module
+/// reads (`import * as ns`, `export * as ns`: J105-MOX, MOR B3). What a kept module that is not a
 /// root reaches only through `export *` is SKIPPED when it and every module it imports,
 /// transitively, are `load_pure` and resolve: Node evaluates it, but evaluating it observes
 /// nothing, cannot throw, and no kept module reads a name of it. Anything else it reaches is
@@ -19167,8 +19168,9 @@ pub fn barrel_skips(
     programs: &[(&str, &Program<'_>)],
     packages: &[Package],
 ) -> HashSet<String> {
-    // Per module: (target or None when no compiled module, Some(names) | None for `export *`).
-    type Edge = (Option<String>, Option<Vec<String>>);
+    // Per module: (target or None when no compiled module, Some(names) | None for `export *`,
+    // whether it reads the target's namespace: `import * as ns`, `export * as ns`).
+    type Edge = (Option<String>, Option<Vec<String>>, bool);
     let known = |m: &str| modules.contains_key(m);
     let mut edges: HashMap<String, Vec<Edge>> = HashMap::new();
     let mut pure: HashMap<String, bool> = HashMap::new();
@@ -19176,6 +19178,16 @@ pub fn barrel_skips(
         let mut list = Vec::new();
         let mut resolves = true;
         for stmt in &program.body {
+            // J105-MOX (MOR B3): a namespace (`import * as ns`, `export * as ns`) holds every name
+            // the target exports, its `export *` names too: they are all kept.
+            let ns =
+                match stmt {
+                    Statement::ImportDeclaration(i) => i.specifiers.iter().flatten().any(|s| {
+                        matches!(s, ImportDeclarationSpecifier::ImportNamespaceSpecifier(_))
+                    }),
+                    Statement::ExportAllDeclaration(e) => e.exported.is_some(),
+                    _ => false,
+                };
             let (source, names): (&StringLiteral<'_>, Option<Vec<String>>) = match stmt {
                 Statement::ImportDeclaration(i) => (
                     &i.source,
@@ -19221,7 +19233,7 @@ pub fn barrel_skips(
             {
                 resolves = false;
             }
-            list.push((target, names));
+            list.push((target, names, ns));
         }
         pure.insert(path.to_string(), resolves && load_pure(program));
         edges.insert(path.to_string(), list);
@@ -19230,7 +19242,7 @@ pub fn barrel_skips(
         .iter()
         .flat_map(|(path, list)| {
             list.iter()
-                .filter_map(|(t, _)| t.as_ref())
+                .filter_map(|(t, _, _)| t.as_ref())
                 .filter(move |t| *t != path)
         })
         .collect();
@@ -19268,7 +19280,7 @@ pub fn barrel_skips(
             if out.contains(&at) {
                 continue;
             }
-            for (t, names) in edges.get(&at).into_iter().flatten() {
+            for (t, names, _) in edges.get(&at).into_iter().flatten() {
                 if let (Some(t), None) = (t, names) {
                     stack.push(t.clone());
                 }
@@ -19287,8 +19299,11 @@ pub fn barrel_skips(
                 continue;
             }
             let root = roots.contains(&at);
-            for (t, names) in edges.get(&at).into_iter().flatten() {
+            for (t, names, ns) in edges.get(&at).into_iter().flatten() {
                 let Some(t) = t else { continue };
+                if *ns {
+                    stack.extend(stars(t));
+                }
                 match names {
                     None if root => stack.extend(stars(t)),
                     None => {}
@@ -19312,7 +19327,7 @@ pub fn barrel_skips(
             if !loaded.insert(at.clone()) {
                 continue;
             }
-            for (t, _) in edges.get(&at).into_iter().flatten() {
+            for (t, _, _) in edges.get(&at).into_iter().flatten() {
                 if let Some(t) = t {
                     stack.push(t.clone());
                 }
@@ -19339,7 +19354,7 @@ pub fn barrel_skips(
                 if !pure.get(&at).copied().unwrap_or(false) {
                     return false;
                 }
-                for (t, _) in edges.get(&at).into_iter().flatten() {
+                for (t, _, _) in edges.get(&at).into_iter().flatten() {
                     match t {
                         Some(t) => stack.push(t.clone()),
                         None => return false,

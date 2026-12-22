@@ -232,6 +232,16 @@ fn r2_neighbours_stay_refused() {
     refused("r2_tag", "global Symbol");
 }
 
+/// J105-MOX (MOR B3): a namespace of a module whose names come from `export *` holds them all:
+/// with two `export *` that both provide `dup` from different modules, the unambiguous names stay
+/// (Node: `only1,only2`, `dup` in neither); the same binding through both is not ambiguous. At
+/// START the namespace was empty (`barrel_skips` left out what only a namespace reads).
+#[test]
+fn r2_star_conflict_keeps_the_unambiguous_names() {
+    answers_as_node("r2_star_conflict");
+    answers_as_node("r2_ns_of_a_barrel");
+}
+
 // ---- row 4: module-level reads in an import cycle, in Node's evaluation order
 
 /// A two-module cycle, each module as the entry: Node evaluates the one imported second first;

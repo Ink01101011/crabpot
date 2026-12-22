@@ -800,7 +800,10 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   (`lower::load_pure`, `lower::barrel_skips`): Node evaluates it, but evaluating it observes
   nothing and cannot throw, and no kept module reads a name of it, so leaving it out changes no
   answer. Kept: the roots (modules no other module of the call imports) with everything their own
-  `export *` re-exports; every module a kept module imports a name from, and each module the name
+  `export *` re-exports; every module whose namespace a kept module reads (`import * as ns`,
+  `export * as ns`), with everything its `export *` re-exports (J105-MOX, MOR B3: at START such a
+  namespace lost every name an `export *` gave it; fixtures `mo1/r2_star_conflict`,
+  `mo1/r2_ns_of_a_barrel`); every module a kept module imports a name from, and each module the name
   passes through as a re-export; anything a kept module loads that is not provably skippable. A
   load-pure module holds only functions; classes with no decorator, `extends`, static block,
   computed key or static field initialised by anything but a pure value; `const` / `let` / `var`
