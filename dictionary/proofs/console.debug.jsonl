@@ -1,0 +1,6 @@
+{"id": "string", "args": ["debug"]}
+{"id": "primitives", "args": ["a", 1, true, null]}
+{"id": "object", "args": [{"a": [1, 2]}]}
+{"id": "format", "args": ["%s:%i", "x", 4.7]}
+{"id": "no-argument", "args": []}
+{"id": "spread", "program": "const a = [1, 2]; result = console.debug(...a) as unknown;"}

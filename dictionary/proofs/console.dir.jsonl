@@ -1,0 +1,7 @@
+{"id": "object", "args": [{"a": {"b": {"c": {"d": 1}}}}]}
+{"id": "depth-null", "args": [{"a": {"b": {"c": {"d": 1}}}}, {"depth": null}]}
+{"id": "string", "args": ["str"], "note": "inspected: quoted"}
+{"id": "array-max", "args": [[1, 2, 3, 4], {"maxArrayLength": 2}]}
+{"id": "no-argument", "args": []}
+{"id": "colors", "args": [{"a": 1, "s": "x"}, {"colors": true}], "note": "Node's default styles"}
+{"id": "show-hidden-refused", "args": [[1], {"showHidden": true}], "expect": "refused"}

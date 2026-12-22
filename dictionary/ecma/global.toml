@@ -325,56 +325,51 @@ why     = "URIError(message): the message is ToString of the argument and none w
 # J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
 # proof harness compares (it compares answers), so the printed bytes are pinned by tests/vr2_console.rs against
 # tests/fixtures/vr2/console.node.*.txt, recorded from Node v26.13.0; the proofs here show the answer (undefined) and the
-# loud refusals. `spread = false`: a spread argument (`console.log(...args)`) holds no row, so it is refused as the phrase's own
-# `builtin call console.log (no dictionary row's guard holds here)` (class C12c); the unguarded rows' own text, `spread argument`,
-# is in no class of the corpus table (C14).
+# loud refusals. J105-NG1: unguarded (VR2's `spread = false` is gone): a spread argument (`console.log(...args)`) is iterated
+# as JS iterates it (`_js_spread_args`), as a row of any number of arguments takes one.
 [[meaning]]
 id      = "console.log"
 js      = "console.log"
-when    = { spread = false }
 py      = "_js_console_log"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.log.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.info"
 js      = "console.info"
-when    = { spread = false }
 py      = "_js_console_info"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.info.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.error"
 js      = "console.error"
-when    = { spread = false }
 py      = "_js_console_error"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.error.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.warn"
 js      = "console.warn"
-when    = { spread = false }
 py      = "_js_console_warn"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.warn.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 # J105-VR2: atob / btoa (latin-1 only). A character above U+00FF in btoa, and a bad character, padding or length in atob, is
 # the DOMException `InvalidCharacterError` Node throws.
@@ -509,6 +504,19 @@ status  = "verified"
 why     = "navigator: userAgent 'Node.js/26', platform as Node maps the OS (MacIntel, Win32, Linux x86_64), hardwareConcurrency on macOS, any other name undefined; language, languages and locks (ICU's locale, a lock manager) are refused"
 
 [[meaning]]
+id      = "global.console.value"
+js      = "console"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_CONSOLE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.console.value.jsonl"
+status  = "verified"
+why     = "console read as a value: typeof 'object', truthy; its log, info, debug, error, warn and dir are the functions the calls run; any other member is refused"
+
+[[meaning]]
 id      = "global.global.value"
 js      = "global"
 when    = { position = "value" }
@@ -532,3 +540,25 @@ node    = "26.13.0"
 proof   = "proofs/global.self.value.jsonl"
 status  = "verified"
 why     = "self is not defined in Node: reading it throws ReferenceError 'self is not defined'; typeof self is 'undefined'"
+
+[[meaning]]
+id      = "console.debug"
+js      = "console.debug"
+py      = "_js_console_debug"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.debug.jsonl"
+status  = "verified"
+why     = "console.debug(...args): console.log's line on stdout"
+
+[[meaning]]
+id      = "console.dir"
+js      = "console.dir"
+py      = "_js_console_dir"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.dir.jsonl"
+status  = "verified"
+why     = "console.dir(value, options): util.inspect(value, { customInspect: false, ...options }) on stdout; depth (null: no limit), breakLength, compact, maxArrayLength and maxStringLength are followed, colors and showHidden are refused"
