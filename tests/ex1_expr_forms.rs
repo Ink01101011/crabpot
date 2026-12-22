@@ -106,6 +106,24 @@ node_probe!(
     member_assignments_in_conditions_and_short_circuits,
     "m05_assignment_in_conditions"
 );
+node_probe!(
+    member_compound_and_logical_values_inside_callbacks,
+    "m06_member_writes_in_callbacks"
+);
+
+/// Inside a callback a compound member value is `_js_update_with` (the right side a lambda of the
+/// current value), a logical one `_js_logical_with` (the right side a thunk).
+#[test]
+fn member_values_inside_a_callback_take_the_thunk_helpers() {
+    let c = code(
+        "export function f(xs: string[], o: any, g: () => any): any[] {\n  const a = xs.map((x) => (g()[x] += 1));\n  const b = xs.map((x) => (o[x] ??= x));\n  return [a, b];\n}\n",
+    );
+    assert!(
+        c.contains("_js_update_with(g(), x, lambda _js_c")
+            && c.contains("_js_logical_with(o, x, \"??\", lambda: x)"),
+        "{c}"
+    );
+}
 
 /// `this.k = v` as a value is `_js_set(self, "k", v)` (the value assigned); a compound form reads
 /// `self.k` once.

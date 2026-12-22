@@ -935,6 +935,33 @@ def _js_set(obj, key, value):
     return value
 
 
+def _js_update_with(obj, key, combine):
+    """J105-EX1: `obj[key] op= v` used as a value where the lowering cannot hold a temporary (a
+    callback, a lambda): the member read once, `combine(current)` (which evaluates `v` after the
+    read), written with `_js_put`; the answer is the value assigned."""
+    value = combine(_js_get(obj, key))
+    _js_put(obj, key, value)
+    return value
+
+
+def _js_logical_with(obj, key, op, right):
+    """J105-EX1: `obj[key] ??= v` / `||=` / `&&=` used as a value where the lowering cannot hold a
+    temporary: the member read once; `right()` evaluated and written only where JS writes (not
+    nullish / falsy / truthy); the answer is the value assigned or the member kept."""
+    current = _js_get(obj, key)
+    if op == "??":
+        writes = current is None or current is _JS_UNDEFINED
+    elif op == "||":
+        writes = not _js_truthy(current)
+    else:
+        writes = _js_truthy(current)
+    if not writes:
+        return current
+    value = right()
+    _js_put(obj, key, value)
+    return value
+
+
 def _js_put_error(obj, key):
     """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
     `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`

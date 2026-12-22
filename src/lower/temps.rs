@@ -401,6 +401,16 @@ impl Lowerer<'_> {
             let code = format!("_js_set({}, {k}, {})", o.code, right.code);
             return Some(value_of(code, right));
         }
+        if !self.walrus_ok() {
+            // J105-EX1: inside a callback, a lambda or a comprehension: the helper evaluates the
+            // receiver and the key once (its arguments), reads, and calls the right side's thunk.
+            let o = self.expr(object);
+            let k = match key {
+                Some(k) => self.expr(k).code,
+                None => py_str(name),
+            };
+            return Some(self.member_with(a, o.code, k));
+        }
         let held = self.hold_member(object, key, name, "", None)?;
         if let Some(op) = compound_op(a.operator) {
             let current = Py::atom(format!(
@@ -454,9 +464,6 @@ impl Lowerer<'_> {
         if self.python_args_ctor && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len()) {
             return None;
         }
-        if is_logical(a.operator) && !self.walrus_ok() {
-            return None;
-        }
         // The declared-member check and the receiver (`self`), each as the statement has them.
         let current = self.this_member(name, m.span);
         if self.class_ctx.is_none() {
@@ -465,6 +472,9 @@ impl Lowerer<'_> {
         }
         let object = self.expr(&m.object);
         let key = py_str(name);
+        if is_logical(a.operator) && !self.walrus_ok() {
+            return Some(self.member_with(a, object.code, key));
+        }
         let value_of = |code: String, of: Py| Py {
             code,
             prec: ATOM,
@@ -623,5 +633,52 @@ impl Lowerer<'_> {
             pure: false,
             ..Py::atom(code)
         })
+    }
+
+    /// J105-EX1: a compound or logical member assignment used as a value where no walrus can
+    /// stand (a callback, a lambda, a comprehension): `_js_update_with(o, k, lambda c: <c op v>)`
+    /// or `_js_logical_with(o, k, "??", lambda: v)`. The receiver and the key are the helper's
+    /// arguments (evaluated once, in order); it reads the member once, then calls the thunk (the
+    /// right side, evaluated after the read as JS evaluates it; for a logical form only when it
+    /// writes), writes with `_js_put` and answers the value assigned (or the member kept).
+    fn member_with(&mut self, a: &AssignmentExpression<'_>, object: String, key: String) -> Py {
+        self.open_thunk();
+        let code = if let Some(op) = compound_op(a.operator) {
+            self.tmp += 1;
+            let c = format!("_js_c{}", self.tmp);
+            let right = self.expr(&a.right);
+            let value = combine_member(op, Py::atom(c.clone()), right);
+            let binds = self.lambda_binds();
+            let params = std::iter::once(c)
+                .chain(binds)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "_js_update_with({object}, {key}, lambda {params}: {})",
+                value.code
+            )
+        } else {
+            let right = self.expr(&a.right);
+            let binds = self.lambda_binds();
+            let lambda = if binds.is_empty() {
+                "lambda".to_string()
+            } else {
+                format!("lambda {}", binds.join(", "))
+            };
+            let op = match a.operator {
+                AssignmentOperator::LogicalNullish => "??",
+                AssignmentOperator::LogicalOr => "||",
+                _ => "&&",
+            };
+            format!(
+                "_js_logical_with({object}, {key}, {}, {lambda}: {})",
+                py_str(op),
+                right.code
+            )
+        };
+        Py {
+            pure: false,
+            ..Py::atom(code)
+        }
     }
 }
