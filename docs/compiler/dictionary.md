@@ -731,6 +731,24 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Proofs** run in `UTC` and `America/New_York` (`tz`): 1970..2037 in New York for the local ones, with refused cases outside; the UTC ones also run in New York past 2037.
 - `method.getFullYear` etc. are not in a `builtin-methods` list; `tests/dictionary.rs` names them (`DATE_METHODS`).
 
+### 5.4b7 What J105-NG2 added (URL and URLSearchParams, C12c `URL`)
+
+10 verified core rows in `url.toml`, helpers in the lazily loaded `_url` submodule (`docs/compiler/architecture.md`, "`_url`"):
+
+- **`global.URL.value`**, **`global.URLSearchParams.value`** (`emit = "value"`, `_JS_URL`, `_JS_URL_SEARCH_PARAMS`):
+  `typeof URL`, `URL` held or passed.
+- **`global.URL.new`** (arity `[0, 2]`), **`global.URLSearchParams.new`** (`[0, 1]`); **`global.URL.call`**,
+  **`global.URLSearchParams.call`** (Node's `Class constructor X cannot be invoked without 'new'`).
+- **`url.canParse`**, **`url.parse`** (`URL.canParse(input, base)`, `URL.parse(input, base)`), and
+  **`url.canParse.value`**, **`url.parse.value`**: the first `Ns.name` rows of position `value` (`typeof URL.canParse`,
+  `const f = URL.parse`), named `<ns>.<name>.value` as a global's value row is (`tests/dictionary.rs` names the shape).
+- **`method.has`, `method.delete`** take a second argument (arity `[1, 2]`): a URLSearchParams' value to match; a
+  Map or a Set ignores it, as JS does. `method.delete` keeps `returns = "boolean"`: a URLSearchParams' `delete`
+  answers `undefined`, which every boolean use the probes tried reads as Node does (`typeof`, `!`, `?:`, `||`,
+  `??`, `===`, `String`, template).
+- **The harness** prints a URL `URL{}` and a URLSearchParams `URLSearchParams{}` on both sides, as `node_driver.mjs`
+  does: the proofs read their answers through `href`, `toString()` and the getters.
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
