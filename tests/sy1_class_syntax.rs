@@ -504,6 +504,39 @@ fn in_operator_on_class() {
     answers_as_node("in_operator_on_class_4");
 }
 
+/// J105-SYX M5 (SYR's member-kind matrix, B3 / B4): Base (extends Error) and Sub each declare
+/// `k` as one of none, field, method, getter, setter, accessor, static; the probe constructs,
+/// reads, writes and lists. Every case answers as Node except those that read a method as a
+/// value, which stay refused by that sentence.
+#[test]
+fn member_kind_matrix_base_sub() {
+    let root = dir("matrix");
+    let mut cases: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 48, "the matrix has 7 x 7 - 1 cases");
+    let mut answered = 0;
+    for case in &cases {
+        let probe = format!("matrix/{case}");
+        let owned = sources(&probe);
+        if case.contains("method") {
+            b3_support::refused(&refs(&owned), "method .k read as a value");
+            continue;
+        }
+        let node = std::fs::read_to_string(dir(&probe).join("main.node.txt")).unwrap();
+        let name = format!("matrix_{case}");
+        assert_eq!(
+            b3_support::run(&name, &refs(&owned), "main"),
+            node,
+            "{case}"
+        );
+        answered += 1;
+    }
+    assert_eq!(answered, 35);
+}
+
 /// J105-SYX B3 (SYR p09b, p09c, p10b, p10c; new): a class field defines an own property over an accessor of the chain, which no setter sees and which reads and writes find first.
 #[test]
 fn field_shadows_accessor() {
