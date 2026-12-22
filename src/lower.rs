@@ -1094,6 +1094,8 @@ pub struct ModuleCtx {
     pub held_fields: HashMap<String, HashSet<String>>,
     /// J103-UM4: per class key, the constructor parameters stored into a held field.
     pub holder_params: HashMap<String, BTreeSet<usize>>,
+    /// J105-RF1 (object model 2.3): the unit's rule-P plan, from the last lowering pass.
+    pub reflect: std::sync::Arc<crate::reflect::Plan>,
     /// J105-AS1 (async-model.md 1.2): package mode, a compile with no host file: promises are
     /// `_JsPromise` values and every async function answers one (`_async.py`).
     pub promise_model: bool,
@@ -1238,6 +1240,15 @@ impl Breaks {
 
 pub struct Lowerer<'s> {
     src: &'s str,
+    /// J105-RFX (RFR B6): the module's text can make an object with no prototype
+    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key), so a call of an `Object.prototype` method name on a receiver
+    /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
+    /// has no such method (`n.toString is not a function`). Other modules' output does not move.
+    null_proto_text: bool,
+    /// J105-RFX (RFR B4): the module's text names `Proxy`, so `Array.isArray(x)` is a call of
+    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one), not the inline
+    /// `isinstance(x, list)`. Other modules' output does not move.
+    proxy_text: bool,
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,
@@ -1482,6 +1493,10 @@ pub struct Lowerer<'s> {
     global_writes: Vec<BTreeSet<String>>,
     /// J105-MA3: every module-level `let` a function of this module assigns (`global_writes`).
     pub let_writes: BTreeSet<String>,
+    /// J105-RF1 (object model 2.3): this module's reflective writes with a non-default effect,
+    /// and how it binds each local name (`reflect.rs`).
+    pub reflect_sites: Vec<crate::reflect::Site>,
+    pub reflect_binds: crate::reflect::Binds,
     /// J105-MA3: each module-level `let` of another compiled module this one imports: (the
     /// declaring module's path, its source name, the import's span).
     pub let_imports: Vec<(String, String, Span)>,
@@ -2174,6 +2189,15 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
+            proxy_text: src.contains("Proxy"),
+            null_proto_text: [
+                "Object.create(",
+                "setPrototypeOf(",
+                "__proto__: null",
+                "__proto__:null",
+            ]
+            .iter()
+            .any(|word| src.contains(word)),
             comments: Vec::new(),
             refusals: Vec::new(),
             regex_programs: Vec::new(),
@@ -2267,6 +2291,8 @@ impl<'s> Lowerer<'s> {
             module_builtin_decls: Vec::new(),
             global_writes: Vec::new(),
             let_writes: BTreeSet::new(),
+            reflect_sites: Vec::new(),
+            reflect_binds: crate::reflect::Binds::default(),
             let_imports: Vec::new(),
             frozen: HashSet::new(),
             types: TypeDecls::default(),
@@ -5897,6 +5923,21 @@ impl<'s> Lowerer<'s> {
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
     /// typed body, nothing anywhere else.
     fn bind_params(&mut self, params: &FormalParameters<'_>, facts: &[Option<Fact>]) {
+        // J105-RF1: a parameter is bound to whatever a caller passes (`reflect.rs`, rule P.3).
+        for p in &params.items {
+            let mut ids = Vec::new();
+            binding_ids(&p.pattern, &mut ids);
+            for (_, name) in ids {
+                self.reflect_binds.other(&name);
+            }
+        }
+        if let Some(rest) = &params.rest {
+            let mut ids = Vec::new();
+            binding_ids(&rest.rest.argument, &mut ids);
+            for (_, name) in ids {
+                self.reflect_binds.other(&name);
+            }
+        }
         let host = self.ctx.promise_model && self.rets.len() == 1;
         for (i, p) in params.items.iter().enumerate() {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
@@ -6879,6 +6920,7 @@ impl<'s> Lowerer<'s> {
             receiver: None,
             args: &[],
             span,
+            callee: None,
         };
         match self.pick(&call) {
             rows::Pick::Done(py) => py,
@@ -8542,6 +8584,7 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        self.note_assign_binds(a);
         if let Some(construct) = self.function_property_target(a) {
             return self.refuse(a.span, construct);
         }
@@ -10188,6 +10231,7 @@ impl<'s> Lowerer<'s> {
     /// `undefined` before (`block`, `module_vars`); `var x;` emits nothing. It proves nothing of
     /// the binding (a read before the assignment is `undefined`).
     fn var_assign(&mut self, v: &VariableDeclaration<'_>, indent: usize, out: &mut Vec<String>) {
+        self.note_decl_binds(v);
         let p = pad(indent);
         for d in &v.declarations {
             let BindingPattern::BindingIdentifier(id) = &d.id else {
@@ -10209,6 +10253,9 @@ impl<'s> Lowerer<'s> {
     /// `const` / `let` declarations (a statement, or the init of a C-style `for`, J87-3).
     fn var_decl(&mut self, v: &VariableDeclaration<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        if v.kind != VariableDeclarationKind::Var {
+            self.note_decl_binds(v);
+        }
         if v.kind == VariableDeclarationKind::Var {
             self.var_assign(v, indent, out);
             return;
@@ -10483,6 +10530,7 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let p = pad(indent);
+        self.note_assign_binds(a);
         // J105-FM2 (FM1 spec 1.2, 5.7): the prototype model and expandos come after 1.0.0.
         if let Some(construct) = self.function_property_target(a) {
             self.refuse(a.span, construct);
@@ -12093,20 +12141,36 @@ impl<'s> Lowerer<'s> {
         // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
         if self.is_object_prototype(&m.object) {
             // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
-            // function that reads its `this` (`.call(o, k)`); any other method of it read as a
-            // value is refused here, not stopped at run time.
+            // function that reads its `this` (`.call(o, k)`). J105-RF2 (object model 5.5):
+            // `isPrototypeOf`, `valueOf` and `toLocaleString` are values the run time answers
+            // (`_object.py`); the legacy accessors stay J105-PM1's, refused here.
             match m.property.name.as_str() {
                 "toString" => return Py::atom("_js_object_proto_tostring"),
                 "hasOwnProperty" => return Py::atom("_js_object_proto_has_own_property"),
                 "propertyIsEnumerable" => {
                     return Py::atom("_js_object_proto_property_is_enumerable");
                 }
-                name @ ("isPrototypeOf" | "valueOf" | "toLocaleString" | "__defineGetter__"
-                | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__") => {
+                name @ ("__defineGetter__" | "__defineSetter__" | "__lookupGetter__"
+                | "__lookupSetter__") => {
                     return self.refuse(m.span, format!("Object.prototype.{name} read as a value"));
                 }
                 _ => {}
             }
+        }
+        // J105-RF2 (object model 5.5, 7.2): `Function.prototype` is a callable value, and its
+        // `toString` the native-detection method value (`_object.py`).
+        if m.property.name == "toString" && self.is_function_prototype(&m.object) {
+            return Py::atom("_js_ob_fn_proto_tostring");
+        }
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Function"
+            && m.property.name == "prototype"
+            && self.is_host_global("Function")
+        {
+            return Py {
+                pure: true,
+                ..Py::atom("_JS_FUNCTION_PROTOTYPE")
+            };
         }
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Object"
@@ -13235,6 +13299,19 @@ impl<'s> Lowerer<'s> {
 
     fn object(&mut self, o: &ObjectExpression<'_>) -> Py {
         let mut items = Vec::new();
+        // J105-RF1 (object model 2.3, rule P): the literal is the runtime's `_JsObj` when the unit's
+        // plan promotes it or a computed key is written as a symbol; `pairs` is its
+        // `_js_ob_build` form, used when a key is computed or a spread copies symbol keys too.
+        // J105-RFX (merge of AS #93): a method under a symbol key too (`[Symbol.asyncIterator]()
+        // {...}`, `*[Symbol.iterator]() {...}`; SY2's computed-key method).
+        let promoted = self.ctx.reflect.promotes(&self.ctx.path, o.span.start)
+            || o.properties.iter().any(|p| {
+                matches!(p, ObjectPropertyKind::ObjectProperty(p)
+                    if p.computed
+                        && p.key.as_expression().is_some_and(|k| self.is_symbol_expr(k)))
+            });
+        let mut pairs: Vec<String> = Vec::new();
+        let mut built = false;
         // J87: what every property value is (kept only by a frozen module object).
         let mut values: Option<Fact> = None;
         let mut spread = false;
@@ -13244,6 +13321,8 @@ impl<'s> Lowerer<'s> {
                 ObjectPropertyKind::SpreadProperty(s) => {
                     let value = self.expr(&s.argument);
                     items.push(format!("**_js_spread({})", value.code));
+                    pairs.push(format!("*_js_ob_pairs({})", value.code));
+                    built = true;
                     spread = true;
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
@@ -13289,15 +13368,19 @@ impl<'s> Lowerer<'s> {
                             self.refuse(p.span, "computed property key");
                             continue;
                         };
-                        let key = match strip(key) {
+                        let (key, raw) = match strip(key) {
                             Expression::StringLiteral(s) => match s.value.as_str() {
-                                Some(text) => py_str(text),
+                                Some(text) => (py_str(text), py_str(text)),
                                 None => {
                                     self.refuse(s.span, "property key with a lone surrogate");
                                     continue;
                                 }
                             },
-                            other => format!("_js_property_key({})", self.expr(other).code),
+                            other => {
+                                let code = self.expr(other).code;
+                                built = true;
+                                (format!("_js_property_key({code})"), code)
+                            }
                         };
                         // J105-SY2 (PM2 q07): `[k]() {...}`, a plain method (it names no `this`,
                         // checked above) under a computed key, as a named one is.
@@ -13306,6 +13389,7 @@ impl<'s> Lowerer<'s> {
                             other => self.exit_expr(other),
                         };
                         items.push(format!("{key}: {}", value.code));
+                        pairs.push(format!("({raw}, {})", value.code));
                         spread = true;
                         continue;
                     }
@@ -13358,8 +13442,18 @@ impl<'s> Lowerer<'s> {
                         None => fact,
                     });
                     items.push(format!("{}: {}", py_str(&key), value.code));
+                    pairs.push(format!("({}, {})", py_str(&key), value.code));
                 }
             }
+        }
+        if promoted {
+            // No `dict_` fact: a promoted object may gain a side record, so every read of it
+            // takes `_js_get`'s path.
+            return Py::atom(if built {
+                format!("_js_ob_build({})", pairs.join(", "))
+            } else {
+                format!("_JsObj({{{}}})", items.join(", "))
+            });
         }
         // J103-U3: a dict display (a `**_js_spread` item included) is a `dict` itself.
         Py {
@@ -16332,6 +16426,7 @@ impl<'s> Lowerer<'s> {
                         receiver: None,
                         args: &c.arguments,
                         span: c.span,
+                        callee: None,
                     };
                     return match self.pick(&call) {
                         rows::Pick::Done(py) => py,
@@ -16350,6 +16445,7 @@ impl<'s> Lowerer<'s> {
                     receiver: None,
                     args: &c.arguments,
                     span: c.span,
+                    callee: None,
                 };
                 if !self.is_local(name)
                     && let Some(row) = match self.pick(&call) {
@@ -16554,7 +16650,13 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-FM3 (FM1 spec 3.2): `f.call(t, ...)`, `f.apply(t, a)`, `f.bind(t, ...)` of
                 // a function value (no compiled class declares a method of that name).
+                // J105-RF2: `Reflect.apply(f, t, args)` is the dictionary's static row, not
+                // `Function.prototype.apply` of a value named `Reflect`.
+                let reflect_apply = method == "apply"
+                    && matches!(strip(&m.object), Expression::Identifier(id)
+                        if id.name == "Reflect" && self.is_host_global("Reflect"));
                 if matches!(method, "call" | "apply" | "bind")
+                    && !reflect_apply
                     && !self.class_this(&m.object)
                     && !matches!(strip(&m.object), Expression::Super(_))
                     && !self.is_class_method_name(method)
@@ -16782,6 +16884,7 @@ impl<'s> Lowerer<'s> {
                     receiver: Some(&m.object),
                     args: &c.arguments,
                     span: c.span,
+                    callee: Some(&c.callee),
                 };
                 let builtin = match self.pick(&call) {
                     rows::Pick::Done(py) => return py,
@@ -17317,12 +17420,14 @@ impl<'s> Lowerer<'s> {
                 } else {
                     contents_fact(method, &receiver, &arg_facts)
                 };
+                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-NG2X (NG2R B1): a URLSearchParams' `sort()` and `delete()` answer
                 // `undefined`, so `.sort`'s `array` and `.delete`'s `boolean` are claimed only for
                 // a receiver proven an array (`sort`) or a Map, Set or array (`delete`: `own`).
                 let ret = receiver_ret(method, &receiver, ret);
                 let mut all = vec![receiver.code];
                 all.extend(args);
+                all.extend(text);
                 let result = returned(ret, format!("_js_m_{method}({})", all.join(", ")));
                 if optimistic {
                     return result.with_fact(None);
@@ -18003,7 +18108,237 @@ impl<'s> Lowerer<'s> {
         format!("lambda {py}, {extra}{binds}: {}", value.at(TERNARY))
     }
 
+    /// J105-RF1 (`reflect.rs`): how a declaration binds each of its names.
+    fn note_decl_binds(&mut self, v: &VariableDeclaration<'_>) {
+        for d in &v.declarations {
+            match &d.id {
+                BindingPattern::BindingIdentifier(id) => {
+                    self.note_bind(id.name.as_str(), d.init.as_ref());
+                }
+                other => {
+                    let mut ids = Vec::new();
+                    binding_ids(other, &mut ids);
+                    for (_, name) in ids {
+                        self.reflect_binds.other(&name);
+                    }
+                }
+            }
+        }
+    }
+
+    /// J105-RF1 (`reflect.rs`): an assignment to a name binds it to its right side.
+    fn note_assign_binds(&mut self, a: &AssignmentExpression<'_>) {
+        if let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left {
+            let init = (a.operator == AssignmentOperator::Assign).then_some(&a.right);
+            self.note_bind(id.name.as_str(), init);
+        }
+        // A symbol-keyed write `o[sym] = v` is a reflective write (rule P.2).
+        if let AssignmentTarget::ComputedMemberExpression(m) = &a.left
+            && self.is_symbol_expr(&m.expression)
+        {
+            let recv = self.reflect_recv(&m.object);
+            self.note_site(recv, a.span);
+        }
+    }
+
+    /// J105-RF2: `Object.create(null)` with the host `Object`.
+    fn is_object_create_null(&self, c: &CallExpression<'_>) -> bool {
+        c.arguments.len() == 1
+            && matches!(
+                c.arguments[0].as_expression().map(strip),
+                Some(Expression::NullLiteral(_))
+            )
+            && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+                if m.property.name == "create"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "Object" && self.is_host_global("Object")))
+    }
+
+    fn note_bind(&mut self, name: &str, init: Option<&Expression<'_>>) {
+        match init.map(strip) {
+            Some(Expression::ObjectExpression(o)) => self.reflect_binds.literal(name, o.span.start),
+            // J105-RF2: `Object.create(null)` is an allocation site like a literal.
+            Some(Expression::CallExpression(c)) if self.is_object_create_null(c) => {
+                self.reflect_binds.literal(name, c.span.start)
+            }
+            // A compiled class instance gets its side record at run time.
+            Some(Expression::NewExpression(_)) => {}
+            Some(e) if self.is_symbol_expr(e) => {
+                self.reflect_binds.symbols.insert(name.to_string());
+                self.reflect_binds.other(name);
+            }
+            _ => self.reflect_binds.other(name),
+        }
+    }
+
+    /// J105-RF1 (rule P.1): `e` is written as a symbol: `Symbol(...)`, `Symbol.for(...)`, a
+    /// well-known `Symbol.<name>`, or a local name bound to one of those.
+    fn is_symbol_expr(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::CallExpression(c) => match strip(&c.callee) {
+                Expression::Identifier(id) => id.name == "Symbol" && self.is_host_global("Symbol"),
+                Expression::StaticMemberExpression(m) => {
+                    m.property.name == "for"
+                        && matches!(strip(&m.object), Expression::Identifier(o)
+                            if o.name == "Symbol" && self.is_host_global("Symbol"))
+                }
+                _ => false,
+            },
+            Expression::StaticMemberExpression(m) => {
+                matches!(strip(&m.object), Expression::Identifier(o)
+                    if o.name == "Symbol" && self.is_host_global("Symbol"))
+                    && m.property.name != "prototype"
+            }
+            Expression::Identifier(id) => self.reflect_binds.symbols.contains(id.name.as_str()),
+            _ => false,
+        }
+    }
+
+    /// J105-RF1 (`reflect.rs`): what a reflective write's receiver is.
+    fn reflect_recv(&self, e: &Expression<'_>) -> crate::reflect::Recv {
+        use crate::reflect::Recv;
+        match strip(e) {
+            Expression::ThisExpression(_) if self.class_ctx.is_some() => Recv::Instance,
+            Expression::ObjectExpression(o) => Recv::Literal(o.span.start),
+            Expression::CallExpression(c) if self.is_object_create_null(c) => {
+                Recv::Literal(c.span.start)
+            }
+            Expression::NewExpression(_) => Recv::Instance,
+            Expression::Identifier(id) => {
+                let name = id.name.as_str();
+                let binds = &self.reflect_binds;
+                let unbound = !binds.literals.contains_key(name) && !binds.other.contains(name);
+                if unbound && (self.sigs.contains_key(name) || self.classes.contains_key(name)) {
+                    // A function or class: its own properties are J105-PM1's.
+                    Recv::Instance
+                } else {
+                    Recv::Name(name.to_string())
+                }
+            }
+            other => Recv::Unfollowed(self.code_text(other.span()).chars().take(60).collect()),
+        }
+    }
+
+    fn note_site(&mut self, recv: crate::reflect::Recv, span: Span) {
+        let (line, col) = crate::line_col(self.src, span.start);
+        self.reflect_sites.push(crate::reflect::Site {
+            recv,
+            at: format!("{line}:{col}"),
+        });
+    }
+
+    /// J105-RF1 (rule P.2): `Object.defineProperty` (a descriptor that is not compile-time
+    /// default), `defineProperties`, `seal`, `preventExtensions`, `setPrototypeOf` and their
+    /// `Reflect` forms note their receiver.
+    fn note_reflective_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) {
+        let reflective = matches!(
+            (object, method),
+            (
+                "Object" | "Reflect",
+                "defineProperty" | "preventExtensions" | "setPrototypeOf"
+            ) | ("Object", "defineProperties" | "seal")
+        );
+        if !reflective {
+            return;
+        }
+        let Some(recv) = c.arguments.first().and_then(|a| a.as_expression()) else {
+            return;
+        };
+        let recv = self.reflect_recv(recv);
+        self.note_site(recv, c.span);
+    }
+
+    /// J105-RF1 (object model 2.3): `Object.defineProperty(o, k, { value: v, writable: true,
+    /// enumerable: true, configurable: true })`, `k` a string or number literal (or proven one):
+    /// `_js_define_data(o, k, v)`, exactly that descriptor on any receiver, never a promotion.
+    fn define_data(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Option<Py> {
+        if object != "Object" || method != "defineProperty" || c.arguments.len() != 3 {
+            return None;
+        }
+        let args: Vec<&Expression<'_>> = c
+            .arguments
+            .iter()
+            .map(|a| a.as_expression())
+            .collect::<Option<_>>()?;
+        let Expression::ObjectExpression(d) = strip(args[2]) else {
+            return None;
+        };
+        let mut value = None;
+        let mut flags = 0;
+        for p in &d.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = p else {
+                return None;
+            };
+            if p.computed || p.method || p.kind != PropertyKind::Init {
+                return None;
+            }
+            let PropertyKey::StaticIdentifier(k) = &p.key else {
+                return None;
+            };
+            match k.name.as_str() {
+                "value" if value.is_none() => value = Some(&p.value),
+                "writable" | "enumerable" | "configurable" if matches!(strip(&p.value), Expression::BooleanLiteral(b) if b.value) =>
+                {
+                    flags += 1;
+                }
+                _ => return None,
+            }
+        }
+        let value = value?;
+        if flags != 3 {
+            return None;
+        }
+        let literal_key = matches!(
+            strip(args[1]),
+            Expression::StringLiteral(_) | Expression::NumericLiteral(_)
+        );
+        let key_fact = self.peek(args[1]);
+        if !(literal_key || key_fact.is_str || key_fact.is_num) {
+            return None;
+        }
+        let o = self.expr(args[0]);
+        let k = self.expr(args[1]);
+        let v = self.exit_expr(value);
+        Some(Py::atom(format!(
+            "_js_define_data({}, {}, {})",
+            o.code, k.code, v.code
+        )))
+    }
+
     fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
+        // J105-RF1 (object model 2.3): a reflective write's receiver noted for rule P; a
+        // compile-time default descriptor is `_js_define_data`, which never promotes.
+        if matches!(object, "Object" | "Reflect") && self.is_host_global(object) {
+            if let Some(py) = self.define_data(object, method, c) {
+                return py;
+            }
+            self.note_reflective_call(object, method, c);
+            // J105-RF2 (object model 5.4): `Object.create(null)` is a null-prototype object, a
+            // `_JsObj` with no prototype when rule P promotes the site. Any other prototype is
+            // J105-PM1's (5.2) and stays the dictionary's refusal.
+            if object == "Object" && method == "create" && self.is_object_create_null(c) {
+                return Py::atom(if self.ctx.reflect.promotes(&self.ctx.path, c.span.start) {
+                    "_js_ob_null_proto()".to_string()
+                } else {
+                    "_JsNullProto()".to_string()
+                });
+            }
+        }
+        // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
+        if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
+            if c.arguments.len() > 2 {
+                return self.refuse(c.span, "argument count for Proxy.revocable");
+            }
+            if let Some(target) = c.arguments.first().and_then(|a| a.as_expression()) {
+                let recv = self.reflect_recv(target);
+                self.note_site(recv, c.span);
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
+        }
         // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
         if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
             if c.arguments.len() != 1 {
@@ -18078,6 +18413,7 @@ impl<'s> Lowerer<'s> {
             receiver: None,
             args: &c.arguments,
             span: c.span,
+            callee: None,
         };
         let picked = match self.pick(&call) {
             rows::Pick::Done(py) => return py,
@@ -18175,7 +18511,9 @@ impl<'s> Lowerer<'s> {
         }
         let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
         // J90-P3: `Array.isArray(x)` is `_js_is_array`'s own test, inline (no call).
-        if helper == "_js_is_array" && args.len() == 1 {
+        // J105-RFX (RFR B4): not in a module that names `Proxy`: a proxy is not a `list`, and a
+        // revoked one throws (`_js_is_array`).
+        if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
             return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
         }
         // J90-P3: `Number.isInteger(x)`, `x` a name or an element read (evaluated twice, no
@@ -18339,22 +18677,38 @@ impl<'s> Lowerer<'s> {
                     )
                 }
                 "RegExp" => return self.dynamic_regex(n),
-                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
-                "WeakMap" | "WeakSet" => {
-                    if !n.arguments.is_empty() {
-                        // J105-NG1: `new WeakSet(iterable)`, its `position = "new"` row.
-                        if name == "WeakSet"
-                            && let Some(py) = self.pick_new(name, n)
-                        {
-                            return py;
-                        }
-                        return self.refuse(n.span, format!("{name} with entries"));
+                // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
+                // allocation site is a reflective receiver (rule P): a trap-less proxy forwards
+                // descriptors and integrity levels to it.
+                "Proxy" => {
+                    if n.arguments.len() > 2 {
+                        return self.refuse(n.span, "argument count for new Proxy");
+                    }
+                    if let Some(target) = n.arguments.first().and_then(|a| a.as_expression()) {
+                        let recv = self.reflect_recv(target);
+                        self.note_site(recv, n.span);
+                    }
+                    Some("_js_px_new".to_string())
+                }
+                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed. J105-RF2 (object
+                // model 7.3): built from an iterable too, and `WeakRef`.
+                "WeakMap" | "WeakSet" | "WeakRef" => {
+                    if n.arguments.len() > 1 {
+                        return self.refuse(n.span, format!("argument count for new {name}"));
+                    }
+                    // J105-NG1: `new WeakSet(iterable)`, its `position = "new"` row (merged in
+                    // J105-RFX: the row answers first, RF2's construction serves WeakMap / WeakRef).
+                    if name == "WeakSet"
+                        && n.arguments.len() == 1
+                        && let Some(py) = self.pick_new(name, n)
+                    {
+                        return py;
                     }
                     Some(
-                        if name == "WeakMap" {
-                            "_JsWeakMap"
-                        } else {
-                            "_JsWeakSet"
+                        match name {
+                            "WeakMap" => "_JsWeakMap",
+                            "WeakSet" => "_JsWeakSet",
+                            _ => "_JsWeakRef",
                         }
                         .to_string(),
                     )
@@ -21403,6 +21757,14 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-FM3: whether `e` is `Object.prototype` (the global `Object`).
+    /// J105-RF2: `Function.prototype`, `Function` the host global.
+    fn is_function_prototype(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::StaticMemberExpression(p)
+            if p.property.name == "prototype"
+                && matches!(strip(&p.object), Expression::Identifier(id)
+                    if id.name == "Function" && self.is_host_global("Function")))
+    }
+
     fn is_object_prototype(&self, e: &Expression<'_>) -> bool {
         matches!(strip(e), Expression::StaticMemberExpression(p)
             if p.property.name == "prototype"
@@ -27861,6 +28223,36 @@ fn arg_count(args: &[Argument]) -> i64 {
 /// prints `.key`), an integer literal or identifier key (`[0]`, `[k]`) and a call (`callee(...)`).
 /// `None` for every other form (literals, `||`, `?.`, ...): V8's text for those is not reproduced,
 /// so the call is refused.
+impl Lowerer<'_> {
+    /// J105-RFX (RFR B6): `_js_text="<callee>"` for a call of an `Object.prototype` method name in
+    /// a module that can make a null-prototype object, when the receiver is not proven a value
+    /// whose prototype chain has the method (a primitive, an array, a Map, a plain dict).
+    fn null_proto_text_arg(
+        &self,
+        method: &str,
+        receiver: &Py,
+        callee: &Expression<'_>,
+    ) -> Option<String> {
+        if !self.null_proto_text
+            || !matches!(
+                method,
+                "toString"
+                    | "valueOf"
+                    | "toLocaleString"
+                    | "hasOwnProperty"
+                    | "propertyIsEnumerable"
+            )
+        {
+            return None;
+        }
+        let fact = receiver.fact();
+        if fact.str_ || fact.num || fact.bool_ || fact.list || fact.map || fact.dict_ {
+            return None;
+        }
+        callee_text(callee).map(|text| format!("_js_text={}", py_str(&text)))
+    }
+}
+
 fn callee_text(e: &Expression<'_>) -> Option<String> {
     match strip(e) {
         Expression::Identifier(id) => Some(id.name.to_string()),

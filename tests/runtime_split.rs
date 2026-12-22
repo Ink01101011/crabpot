@@ -189,7 +189,7 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 9
+        lines.len() == 11
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
             && lines[2].starts_with("_binary ")
@@ -198,7 +198,9 @@ for name, prefixes in index.items():
             && lines[5].starts_with("_node ")
             && lines[6].starts_with("_url ")
             && lines[7].starts_with("_class ")
-            && lines[8].starts_with("_async "),
+            && lines[8].starts_with("_async ")
+            && lines[9].starts_with("_object ")
+            && lines[10].starts_with("_proxy "),
         "{out}"
     );
 }
@@ -444,4 +446,47 @@ fn cli_top_level_runtime_runs_a_regex_program() {
         "{stderr}"
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// J105-RFX (RFR M3a, from RF2's F-split-only gap): every name a submodule reads is bound in it (an
+/// import from the core, a definition, an assignment) or is a builtin, checked on the files
+/// `--emit-runtime` writes. A name the core has but a submodule forgot to import passes every test
+/// that runs `runtime_single()` and fails for a user at the first call.
+#[test]
+fn each_submodule_resolves_every_free_name() {
+    let dir = scratch("freenames");
+    let host = crabpot::Host::default();
+    let files = crabpot::runtime_files("_crabpot_runtime", Some("._crabpot_runtime"), &host);
+    assert!(files.len() > 2);
+    for (file, text) in &files {
+        std::fs::write(dir.join(file), text).unwrap();
+    }
+    let out = py(
+        &dir,
+        r#"
+import ast, builtins, pathlib
+for f in sorted(pathlib.Path('.').glob('_*.py')):
+    if f.name == '_crabpot_runtime.py':
+        continue
+    tree = ast.parse(f.read_text())
+    bound = set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, ast.alias):
+            bound.add((node.asname or node.name).split('.')[0])
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in bound:
+            print(f'{f.name}:{node.lineno}: {node.id}')
+print('checked')
+"#,
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(out, "checked\n", "{out}");
 }

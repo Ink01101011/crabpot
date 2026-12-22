@@ -257,10 +257,12 @@ fn r3_null_receiver() {
     answers_as_node("r3_null_receiver");
 }
 
-/// JSON.stringify of an instance with a private field stays refused at run time.
+/// JSON.stringify of an instance with a private field stayed refused at run time. J105-RFX
+/// (merge of RF1, object model 3.3): its own enumerable keys, the private field not among them,
+/// as Node answers.
 #[test]
 fn r3_json_loud() {
-    loud("r3_json_loud", "JSON.stringify of _J is outside the subset");
+    answers_as_node("r3_json_loud");
 }
 
 // ---------------------------------------------------------------- row 4: private methods

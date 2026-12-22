@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.toPrimitive;"}
+{"id": "to-string", "program": "result = Symbol.toPrimitive.toString();"}
+{"id": "description", "program": "result = Symbol.toPrimitive.description;"}
+{"id": "identity", "program": "result = Symbol.toPrimitive === Symbol.toPrimitive;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.toPrimitive) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.toPrimitive] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { toPrimitive: 'mine' }; result = Symbol.toPrimitive;", "guard": false}

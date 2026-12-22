@@ -27,7 +27,8 @@ the first time one of their names is needed (`python/crabpot/_regex.py` first: t
 loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
 the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
 (J105-VR3), `_date` (J105-DT1), `_url` (J105-NG2) and `_async` (J105-AS1) below; `_class` (J105-SY2): `super.x` and
-run-time heritage of a class that extends a compiled class; `_node` comes with the job that adds its code). A program that never needs a submodule never loads
+run-time heritage of a class that extends a compiled class; `_object` (J105-RF1: descriptors, symbol keys, Reflect) and
+`_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code). A program that never needs a submodule never loads
 it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 1,500,000 B source (owner ruling 2026-12-22 "total runtime size", was 800,000 by Q-P6-3); before GT1 unit J105-RTS ships
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
 

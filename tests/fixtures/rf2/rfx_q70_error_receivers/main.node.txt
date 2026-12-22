@@ -1,0 +1,1 @@
+{"code":7}|["code"]|7|{"value":"m","writable":true,"enumerable":false,"configurable":true}|TypeError: Cannot assign to read only property 'code' of object 'Error: m'|{"code":7}|["code","hidden","message","stack"]

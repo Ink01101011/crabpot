@@ -1,0 +1,1 @@
+{"b":2}|a|TypeError: 'deleteProperty' on proxy: trap returned falsish for property 'q'

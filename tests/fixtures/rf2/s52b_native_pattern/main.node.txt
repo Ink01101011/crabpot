@@ -1,0 +1,1 @@
+function hasOwnProperty() { [native code] }|true|true|false|true|function toString() { [native code] }|function mine(a) { return a; }|TypeError: Function.prototype.toString requires that 'this' be a Function

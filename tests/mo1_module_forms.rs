@@ -249,7 +249,8 @@ fn r2_neighbours_stay_refused() {
         "r2_default_key",
         "export * as a namespace, everything, which the module also spells as a name",
     );
-    refused("r2_tag", "global Symbol");
+    // J105-RFX (merge of RF1): `Symbol` is a value now; a namespace answers as Node does.
+    answers_as_node("r2_tag");
 }
 
 /// J105-MOX (MOR B3): a namespace of a module whose names come from `export *` holds them all:

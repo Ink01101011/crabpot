@@ -1,0 +1,24 @@
+{"node": "26.13.0", "flags": []}
+{"id": "plain", "canon": "{\"a\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"b\":{\"value\":\"x\",\"writable\":true,\"enumerable\":true,\"configurable\":true}}"}
+{"id": "hidden", "canon": "{\"a\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"h\":{\"value\":2,\"writable\":false,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "string", "canon": "{\"0\":{\"value\":\"a\",\"writable\":false,\"enumerable\":true,\"configurable\":false},\"1\":{\"value\":\"b\",\"writable\":false,\"enumerable\":true,\"configurable\":false},\"length\":{\"value\":2,\"writable\":false,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "empty", "canon": "{}"}
+{"id": "null", "canon": "\"TypeError: Cannot convert undefined or null to object\""}
+{"id": "symbol-key", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "{}"}
+{"id": "gen.arg0.1", "canon": "{}"}
+{"id": "gen.arg0.2", "canon": "{\"0\":{\"value\":\"a\",\"writable\":false,\"enumerable\":true,\"configurable\":false},\"1\":{\"value\":\"b\",\"writable\":false,\"enumerable\":true,\"configurable\":false},\"2\":{\"value\":\"c\",\"writable\":false,\"enumerable\":true,\"configurable\":false},\"length\":{\"value\":3,\"writable\":false,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "gen.arg0.3", "canon": "{\"length\":{\"value\":0,\"writable\":false,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "gen.arg0.4", "canon": "{}"}
+{"id": "gen.arg0.5", "canon": "{}"}
+{"id": "gen.arg0.6", "canon": "{\"0\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"1\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"2\":{\"value\":3,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":3,\"writable\":true,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "gen.arg0.7", "canon": "{\"length\":{\"value\":0,\"writable\":true,\"enumerable\":false,\"configurable\":false}}"}
+{"id": "gen.arg0.8", "canon": "{\"a\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}}"}
+{"id": "gen.arg0.9", "canon": "{}"}
+{"id": "gen.arg0.10", "canon": "{}"}
+{"id": "gen.arg0.11", "canon": "{}"}
+{"id": "gen.arg0.12", "canon": "{}"}
+{"id": "gen.arg0.13", "canon": "{}"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}

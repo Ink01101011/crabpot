@@ -1,0 +1,5 @@
+{"id": "same", "program": "const o = {}; result = Reflect.setPrototypeOf(o, Object.getPrototypeOf({}));"}
+{"id": "non-extensible-same", "program": "const o = Object.preventExtensions({}); result = Reflect.setPrototypeOf(o, Object.getPrototypeOf({}));"}
+{"id": "bad-proto", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.setPrototypeOf({}, 1 as any));"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.setPrototypeOf(1 as any, null));"}
+{"id": "change", "program": "result = Reflect.setPrototypeOf({}, null);", "expect": "refused"}

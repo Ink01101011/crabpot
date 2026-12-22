@@ -100,7 +100,11 @@ fn appendix_a_counts() {
         // J105-TF1: + 3 string and 3 array method rows.
         ("ecma/string.toml", 35),
         ("ecma/array.toml", 28),
-        ("ecma/object.toml", 21),
+        // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
+        // `.hasOwnProperty` and `.propertyIsEnumerable`.
+        ("ecma/object.toml", 35),
+        ("ecma/reflect.toml", 14),
+        ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
         ("ecma/number.toml", 13),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
@@ -129,14 +133,18 @@ fn appendix_a_counts() {
     // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
     // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
     // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
+    // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 111);
     // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
     // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
     // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
     // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value). Merged with J105-BY1 (+7 static, +6 global): 65 and 59.
     // Merged with J105-FM (#91: 91 and 83 from the same base): 60 + 5 + 31 = 96 and 49 + 10 + 34 = 93.
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 96);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 93);
+    // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols) and
+    // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
+    // Merged in J105-RFX.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 135);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -241,6 +249,8 @@ fn every_row_has_the_keys_the_spec_requires() {
         // `spread = false` console rows are guarded, and `global.eval.value` is the one core refuse row.
         // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
         // is refused as a builtin call (C12) and not as `spread argument` (C14).
+        // J105-RF1: a static member read as a value (`Symbol.iterator`, the 15 well-known symbols) is guarded
+        // by `position = "value"` alone, like the global value rows.
         assert!(
             !row.guarded
                 || matches!(row.js, Js::Global(_))
@@ -497,5 +507,7 @@ fn every_verified_row_is_proven() {
     // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
     // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
     // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
-    assert_eq!(seen, 232 + 15 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
+    // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
+    // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX.
+    assert_eq!(seen, 232 + 15 + 45 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
 }

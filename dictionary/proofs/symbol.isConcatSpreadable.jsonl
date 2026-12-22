@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.isConcatSpreadable;"}
+{"id": "to-string", "program": "result = Symbol.isConcatSpreadable.toString();"}
+{"id": "description", "program": "result = Symbol.isConcatSpreadable.description;"}
+{"id": "identity", "program": "result = Symbol.isConcatSpreadable === Symbol.isConcatSpreadable;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.isConcatSpreadable) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.isConcatSpreadable] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { isConcatSpreadable: 'mine' }; result = Symbol.isConcatSpreadable;", "guard": false}

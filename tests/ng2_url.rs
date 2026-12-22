@@ -8,9 +8,10 @@
 //! are the J105-NG2R findings: a `sort()` / `delete()` result on a URLSearchParams (B1), record keys
 //! equal after USVString conversion (B2), `set` by arity and Node's init algorithm (M1), every host
 //! code point, right-to-left labels, joiners and Ada's normalization (M2, m4), `sort(compare)` (m2).
-//! The Node answers the subset refuses (`REFUSED`: `JSON.stringify` of a URL error; a builtin method
-//! called on the `undefined` a `sort()` answers, `p54`) must be refused with the subset's sentence,
-//! never answered differently.
+//! The Node answers the subset refuses (`REFUSED`: a builtin method called on the `undefined` a
+//! `sort()` answers, `p54`) must be refused with the subset's sentence, never answered differently.
+//! J105-RFX (merge of RF1, object model 3.3): `JSON.stringify` of a URL error (`p01b`) reads its
+//! own enumerable keys and answers as Node does, so it left `REFUSED`.
 use std::process::Command;
 
 fn python() -> String {
@@ -18,16 +19,10 @@ fn python() -> String {
 }
 
 /// The probes the subset refuses at run time, and the sentence each raises.
-const REFUSED: [(&str, &str); 2] = [
-    (
-        "p01b",
-        "crabpot: JSON.stringify of _JsURLError is outside the subset",
-    ),
-    (
-        "p54",
-        "crabpot: .join() on _JsUndefined is outside the subset",
-    ),
-];
+const REFUSED: [(&str, &str); 1] = [(
+    "p54",
+    "crabpot: .join() on _JsUndefined is outside the subset",
+)];
 
 /// The Python side of `record.mjs`: each function's answer through the runtime's own
 /// `JSON.stringify`, or the error it raised.

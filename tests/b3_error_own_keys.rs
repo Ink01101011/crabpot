@@ -34,18 +34,22 @@ fn error_own_keys_answer_as_node() {
     assert_eq!(got, NODE);
 }
 
-/// `JSON.stringify(err)` and `Object.assign({}, err)` are `{}` in Node; the runtime refuses both,
-/// loudly (not a wrong answer).
+/// `Object.assign({}, err)` is `{}` in Node; the runtime refuses it, loudly (not a wrong answer).
 #[test]
 fn json_stringify_and_assign_from_an_error_stay_refused_at_run_time() {
-    for body in [
-        "JSON.stringify(new Error(\"m\"))",
-        "JSON.stringify(Object.assign({}, new Error(\"m\")))",
-    ] {
-        let source = format!("export function probe(): string {{\n  return {body};\n}}\n");
-        let err = b3_support::try_run("t12j", &[("src/t12j.ts", &source)], "t12j").unwrap_err();
-        assert!(err.contains("is outside the subset"), "{err}");
-    }
+    let body = "JSON.stringify(Object.assign({}, new Error(\"m\")))";
+    let source = format!("export function probe(): string {{\n  return {body};\n}}\n");
+    let err = b3_support::try_run("t12j", &[("src/t12j.ts", &source)], "t12j").unwrap_err();
+    assert!(err.contains("is outside the subset"), "{err}");
+}
+
+/// J105-RF1 (object model 3.3, o75): `JSON.stringify` of an error, as of any class instance, is
+/// its own enumerable keys (Node v26.13.0): `{}` for a plain one, an assigned `code` kept.
+#[test]
+fn json_stringify_of_an_error_answers_its_enumerable_own_keys() {
+    let source = "export function probe(): string {\n  const e: any = new Error(\"m\");\n  e.code = 5;\n  return [JSON.stringify(new Error(\"m\")), JSON.stringify(e), JSON.stringify(new TypeError(\"x\"))].join(\"|\");\n}\n";
+    let got = b3_support::run("t12k", &[("src/t12k.ts", source)], "t12k");
+    assert_eq!(got.trim_end(), r#"{}|{"code":5}|{}"#);
 }
 
 /// Built-in subclasses, a later-assigned `cause` (own, enumerable) and `stack` (kept

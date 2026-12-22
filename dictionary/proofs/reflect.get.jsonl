@@ -1,0 +1,5 @@
+{"id": "own", "program": "result = Reflect.get({ a: 1 }, 'a');"}
+{"id": "missing", "program": "result = Reflect.get({ a: 1 }, 'b') === undefined;"}
+{"id": "getter", "program": "const o: any = {}; Object.defineProperty(o, 'g', { get: () => 'v' }); result = Reflect.get(o, 'g');"}
+{"id": "array", "program": "result = Reflect.get([5, 6], 1);"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.get(1 as any, 'a'));"}

@@ -1138,7 +1138,11 @@ const ESCAPES: &[(&str, Escape)] = &[
     ),
     (
         "  const d = new SamplingDrafter(s);\n  await d.ask('w', 'w');\n  return JSON.stringify(d);\n",
-        Escape::Raises("crabpot: JSON.stringify of SamplingDrafter is outside the subset"),
+        // J105-RFX (merge of RF1, object model 3.3): JSON reads a class instance's own keys, and
+        // the member holding the kept methods' binding stops there (Node: `{"label":"sampling"}`).
+        Escape::Raises(
+            "crabpot: reading 'send' of SamplingDrafter, a member holding a Promise-callable binding for its kept methods, anywhere but in those kept methods is outside the subset",
+        ),
     ),
     // The kept method read as a value through an untyped door.
     (

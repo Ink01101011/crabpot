@@ -1,0 +1,160 @@
+# crabpot core dictionary: ecma/reflect.toml (docs/compiler/dictionary.md; docs/compiler/object-model.md 3.6).
+# J105-RF1: `Reflect`, each method the ECMA-262 algorithm with V8's texts; the methods that report a failure answer
+# false and do not throw. `Reflect` read as a value is one object whose 13 methods are non-enumerable and whose
+# @@toStringTag is 'Reflect'. Helpers in `_object.py`.
+
+[[meaning]]
+id      = "reflect.ownKeys"
+js      = "Reflect.ownKeys"
+py      = "_js_ob_reflect_own_keys"
+arity   = [0, 1]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/reflect.ownKeys.jsonl"
+status  = "verified"
+why     = "Reflect.ownKeys: every own key, array indices ascending, then the other strings and then the symbols in insertion order, the non-enumerable ones too; a primitive target throws Reflect.ownKeys called on non-object."
+
+[[meaning]]
+id      = "reflect.get"
+js      = "Reflect.get"
+py      = "_js_ob_reflect_get"
+arity   = [0, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/reflect.get.jsonl"
+status  = "verified"
+why     = "Reflect.get: the property (own, then Object.prototype's), a getter run with this = the receiver (the target when none is given); a primitive target throws."
+
+[[meaning]]
+id      = "reflect.set"
+js      = "Reflect.set"
+py      = "_js_ob_reflect_set"
+arity   = [0, 4]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.set.jsonl"
+status  = "verified"
+why     = "Reflect.set: true and written, or false where a strict assignment would throw (a read-only or getter-only property, a non-extensible object); a primitive target throws."
+
+[[meaning]]
+id      = "reflect.has"
+js      = "Reflect.has"
+py      = "_js_ob_reflect_has"
+arity   = [0, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.has.jsonl"
+status  = "verified"
+why     = "Reflect.has: the in operator (own keys, non-enumerable and symbol ones too, and Object.prototype's names); a primitive target throws."
+
+[[meaning]]
+id      = "reflect.defineProperty"
+js      = "Reflect.defineProperty"
+py      = "_js_ob_reflect_define_property"
+arity   = [0, 3]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.defineProperty.jsonl"
+status  = "verified"
+why     = "Reflect.defineProperty: Object.defineProperty answering true, or false where it would throw Cannot redefine or not extensible; a bad descriptor still throws."
+
+[[meaning]]
+id      = "reflect.deleteProperty"
+js      = "Reflect.deleteProperty"
+py      = "_js_ob_reflect_delete_property"
+arity   = [0, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.deleteProperty.jsonl"
+status  = "verified"
+why     = "Reflect.deleteProperty: true when removed or missing, false for a non-configurable property; a primitive target throws."
+
+[[meaning]]
+id      = "reflect.getOwnPropertyDescriptor"
+js      = "Reflect.getOwnPropertyDescriptor"
+py      = "_js_ob_reflect_get_own_property_descriptor"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/reflect.getOwnPropertyDescriptor.jsonl"
+status  = "verified"
+why     = "Reflect.getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor, but a primitive target throws."
+
+[[meaning]]
+id      = "reflect.getPrototypeOf"
+js      = "Reflect.getPrototypeOf"
+py      = "_js_ob_reflect_get_prototype_of"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/reflect.getPrototypeOf.jsonl"
+status  = "verified"
+why     = "Reflect.getPrototypeOf: Object.getPrototypeOf, but a primitive target throws."
+
+[[meaning]]
+id      = "reflect.setPrototypeOf"
+js      = "Reflect.setPrototypeOf"
+py      = "_js_ob_reflect_set_prototype_of"
+arity   = [0, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.setPrototypeOf.jsonl"
+status  = "verified"
+why     = "Reflect.setPrototypeOf: true when the prototype is the one it already has, false on a non-extensible object; a primitive target or a prototype that is neither an object nor null throws; any other change is outside the subset."
+
+[[meaning]]
+id      = "reflect.apply"
+js      = "Reflect.apply"
+py      = "_js_ob_reflect_apply"
+arity   = [0, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/reflect.apply.jsonl"
+status  = "verified"
+why     = "Reflect.apply: the function called with the arguments of an array-like; a non-function throws Function.prototype.apply was called on ..., a non-object argument list CreateListFromArrayLike called on non-object."
+
+[[meaning]]
+id      = "reflect.construct"
+js      = "Reflect.construct"
+py      = "_js_ob_reflect_construct"
+arity   = [0, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/reflect.construct.jsonl"
+status  = "verified"
+why     = "Reflect.construct of a compiled class with the arguments of an array-like (no other new.target); a non-function throws <value> is not a constructor."
+
+[[meaning]]
+id      = "reflect.isExtensible"
+js      = "Reflect.isExtensible"
+py      = "_js_ob_reflect_is_extensible"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.isExtensible.jsonl"
+status  = "verified"
+why     = "Reflect.isExtensible: Object.isExtensible, but a primitive target throws."
+
+[[meaning]]
+id      = "reflect.preventExtensions"
+js      = "Reflect.preventExtensions"
+py      = "_js_ob_reflect_prevent_extensions"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/reflect.preventExtensions.jsonl"
+status  = "verified"
+why     = "Reflect.preventExtensions: true once no property can be added; a primitive target throws."
+
+[[meaning]]
+id      = "global.Reflect.value"
+js      = "Reflect"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_REFLECT"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Reflect.value.jsonl"
+status  = "verified"
+why     = "Reflect as a value: one object, typeof 'object', '[object Reflect]', no enumerable own keys (JSON '{}'), its 13 methods read as values and called."

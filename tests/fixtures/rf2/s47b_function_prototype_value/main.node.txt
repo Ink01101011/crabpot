@@ -1,0 +1,1 @@
+function|undefined|true|true|true|function () { [native code] }|function () { [native code] }

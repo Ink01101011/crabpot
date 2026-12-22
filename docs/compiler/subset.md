@@ -2097,11 +2097,58 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.18, an Error subclass constructor with statements before `super(...)` (ADLC B3, #27; `b3_error_prologue`).** The statements may compute `super`'s arguments from locals or
   throw (no instance is made); they run before the class fields, which run right after `super` returns. A prologue that names `this`, `super`, `new.target`
   or `return` is refused, as is a conditional, nested, second or expression `super`, and a prologue in a class with `[[python_args]]`. No run-time refusal.
-- **R2.19, `new WeakMap()` / `new WeakSet()` (ADLC B3, #27; `b3_weak`).** No constructor arguments; `get` / `set` / `has` / `delete` and `add` / `has` / `delete` by identity;
+- **R2.19, `new WeakMap()` / `new WeakSet()` (ADLC B3, #27; `b3_weak`).** `get` / `set` / `has` / `delete` and `add` / `has` / `delete` by identity;
   a primitive key throws V8's TypeError; `has` / `get` / `delete` of a primitive answer false / `undefined` / false; `typeof` is `"object"`, `JSON.stringify` is `{}`.
-  Refused: construction of a WeakMap from an iterable, `instanceof WeakMap` / `WeakSet`. J105-NG1: `new WeakSet(iterable)` is the row `global.WeakSet.new` (each member added; a
-  primitive or a `Symbol.for` symbol is V8's TypeError `Invalid value used in weak set`; `null` / `undefined` an empty set), and `console.log` of one prints `WeakSet { <items unknown> }`. Run-time refusals: iteration, `clear`, unknown members. See
-  *Known limits* for what Node answers and this subset refuses.
+  J105-RF2 (object model 7.3; `rf2_reflection`): construction from an iterable (`new WeakMap([[k, v]])`, an entry that is no object is V8's `Iterator value x is
+  not an entry object`), a symbol key that `Symbol.for` did not register, `new WeakRef(target)` and `ref.deref()` (an invalid target is V8's
+  `WeakRef: invalid target`), `String(w)` / a template / `Object.prototype.toString.call(w)` (`[object WeakMap]`, `[object WeakSet]`, `[object WeakRef]`) and
+  `Object.keys(w)` (`[]`). A key Python can weakly reference (a promoted object, a class instance, a function) is held weakly and leaves the map when it is
+  collected; a `dict`, a `list` or a symbol cannot be (Python refuses a weak reference to one), so it is held strongly: the difference shows only through
+  collection timing, which no answer of the subset can observe (no size, no iteration). Refused: a second constructor argument (`argument count for new
+  WeakMap`), `instanceof WeakMap` / `WeakSet` / `WeakRef` (until the globals are values: FM4), `console.log` of a WeakMap or WeakRef, `FinalizationRegistry`.
+  J105-NG1: `new WeakSet(iterable)` is the row `global.WeakSet.new` (each member added; a primitive or a `Symbol.for` symbol is V8's TypeError
+  `Invalid value used in weak set`; `null` / `undefined` an empty set), and `console.log` of one prints `WeakSet { <items unknown> }`. Run-time refusals:
+  iteration, `clear`, other members. See *Known limits* for what Node answers and this subset refuses.
+- **`Object.prototype`, `Function.prototype` and native detection (J105-RF2, docs/compiler/object-model.md 5.5, 7.2; `rf2_reflection`).**
+  `Object.prototype.hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `toString`, `toLocaleString` and `valueOf` are
+  method values (`.call` / `.apply` / `.bind` as J105-FM3's), and the same values answer an inherited read off an object
+  (`({}).hasOwnProperty`, `o[k](...)`), where the inherited-name refusal stood. `Object.keys(Object.prototype)` is `[]`, its
+  names are `in` it. `Function.prototype` is a callable answering `undefined`, the prototype of every function, its own
+  prototype `Object.prototype`. `Function.prototype.toString.call(f)` is `function hasOwnProperty() { [native code] }` for a
+  builtin method value, `function () { [native code] }` for a bound function and `Function.prototype`, the source text for a
+  compiled function (DR20's sidecar), V8's TypeError for a non-function. Merged with J105-FM4 (J105-RFX): a builtin
+  constructor or function read as a value is FM4's (`Function.prototype.toString.call(Map)` is `function Map() { [native code] }`,
+  `getNative(root, 'Map')`), `Object.prototype.constructor` and `({}).constructor` are FM4's `Object` value, and one
+  table (`_JS_OBJECT_PROTO_FACES`) holds the `name`, `length` and native text of every `Object.prototype` method value.
+  Refused: `__proto__` and the legacy accessors (J105-PM1's), `Function.prototype()` called in place; writing, defining or
+  deleting on a builtin prototype stops loudly at run time. `o.hasOwnProperty(k)` and `o.propertyIsEnumerable(k)` called directly are rows
+  `method.hasOwnProperty` / `method.propertyIsEnumerable` (`object.toml`): the receiver's [[Get]] of the name, so a
+  class's or a prototype's own method runs, else `Object.prototype`'s; `null` / `undefined` are V8's TypeError, a
+  receiver without the method (a null-prototype object) is V8's TypeError worded by the call's text (J105-RFX, RFR B6)
+  in a module that can make one, else stops loudly.
+- **`Object(value)` and `new Object(value)` (J105-RF2, docs/compiler/object-model.md 5.6; rows `global.Object.call`, `global.Object.new` in `dictionary/ecma/object.toml`).**
+  ToObject: an object is returned as it is, `null`, `undefined` or no argument give a new `{}`, a string, number, boolean or
+  BigInt gives a fresh wrapper object: `typeof` `object`, `===` only to itself, `==` and `String` through its primitive, a
+  string's `length`, indices and `Object.keys` read through, `in` answers the primitive's own and prototype names (lodash's
+  `baseHasIn`), `Object.prototype.toString` its tag, JSON its primitive. Refused: `Object(symbol)` (a loud stop), `instanceof`
+  against `Number` / `String` / `Boolean` (J105-FM4's builtin constructors as values), a spread argument.
+- **`new Proxy(target, handler)` and `Proxy.revocable` (J105-RF2, docs/compiler/object-model.md 7.1; `rf2_reflection`).** Every trap
+  (`get`, `set`, `has`, `deleteProperty`, `ownKeys`, `getOwnPropertyDescriptor`, `defineProperty`, `getPrototypeOf`,
+  `isExtensible`, `preventExtensions`, `apply`, `construct`) runs where JS runs it, in ECMA-262 10.5's order, with its
+  invariants checked against the target in V8's words; a handler without the trap forwards to the target. A proxy is read and
+  written by every helper (`in`, `delete`, `Object.keys` / `entries` / `values`, for-in, spread, JSON with `toJSON`, `String`,
+  `Object.prototype.toString`, `Array.isArray`, `Reflect.*`, `Object.getOwnPropertyDescriptor` / `defineProperty` /
+  `hasOwn` / `getPrototypeOf` / `isExtensible` / `preventExtensions`), `typeof` is `function` for a callable target, a proxy is
+  a weak key, and `Reflect.set(t, k, v, proxy)` writes through the proxy's own traps (zod's transparent proxy). `revoke()` makes
+  every later operation but `typeof` V8's `Cannot perform '<op>' on a proxy that has been revoked`. The target's allocation
+  site is a reflective receiver (rule P). Refused: a third constructor argument (`argument count for new Proxy`); `Proxy` read
+  as a value (`typeof Proxy`, `Proxy(...)` without `new`: `global Proxy`, FM4's value rows); `new p(...)` of a local holding a
+  proxy (`new p`, J105-PM1's `new` of a value; `Reflect.construct(p, args)` runs the trap). A proxy of an array (J105-RFX,
+  RFR B3/B4) is not a `list` to the runtime: `Array.isArray(p)` is `_js_is_array` in a module whose text names `Proxy` (IsArray
+  through the proxy, V8's TypeError once revoked); `for-of`, spread, an array pattern, `Array.from` and `new Set(p)` take
+  Node's trap sequence (`@@iterator`, then `length` and the index per step); `p.push(...)` / `p.pop()` without a `get` trap run
+  Array.prototype's generic algorithm through the `set` / `deleteProperty` traps. Known limit (loud): any other array method on
+  a proxy, `push` / `pop` behind a `get` trap, a write past the end (a hole) and a delete of an element of the target.
 - **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
   zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
   `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an
@@ -2768,7 +2815,7 @@ The following differences are accepted limitations for 0.1.0, not completed pari
 
 Each item below is a case the compiler or the runtime refuses although Node gives an answer (a refusal, never a different answer). They are limits of the subset, found while measuring the ex-workflow closure; the closure itself reaches none of them (`docs/adlc/b3-coverage.md`).
 
-- **WeakMap / WeakSet read as ordinary objects.** `String(wm)`, a template literal or `+ ""` of one (Node: `[object WeakMap]`), `.size`, `.length` or any other property read (Node: `undefined`), `Object.keys` / `Object.entries` / spread of one (Node: `[]`) raise a run-time `TypeError`, not catchable by `try` / `catch`: a property read says `reading 'size' of a _JsWeakMap ... is outside the subset`, `String(wm)`, a template and `+ ""` say `String() of _JsWeakMap is outside the subset`, `Object.keys` says `the keys of _JsWeakSet are outside the subset`. The refusal texts name a runtime class.
+- **WeakMap / WeakSet read as ordinary objects.** J105-RF2: `String(wm)`, a template, `+ ""`, `Object.keys` and a property read (`.size`: `undefined`) answer as Node; a method read as a value (`const g = wm.get`) and an inherited `Object.prototype` name read off one raise a run-time `TypeError`, not catchable by `try` / `catch`.
 - **`Date.parse` forms.** Run-time refusal where Node answers, among the ISO shapes: lower-case `z` or `t`, `Z` on a date-only string, more than 9 fraction digits, leading or trailing whitespace, a year of 5 or 2 digits (`10000-01-01`, `99-01-01`), a signed 4-digit year (`-0001-01-01`), `T` with an offset without a colon (`2026-12-21T10:00+0530`), and a non-string argument (Node coerces it). A date-time with no `Z` or offset is local time (`TZ=UTC`, or `TZ=America/New_York` for 1970..2037). J105-DT3 answers, beyond ISO, a fixed list of shapes proven against Node in both zones (`_date.py`, `_JS_DT_FORMS`): `YYYY/M/D`, `M/D/YYYY`, `YYYY-MM-DD HH:MM[:SS[.f]]` (with `Z`, `+HH:MM` or `+HHMM`), RFC 2822 and `Date.prototype.toString` / `toDateString` (`Mon, 21 Dec 2026 10:00:00 GMT`, `Mon Dec 21 2026 10:00:00 GMT-0500 (Eastern Standard Time)`), and `Dec 21 2026` / `Dec 21, 2026` / `December 21, 2026` / `21 Dec 2026`, each optionally with a time and a zone (a weekday is ignored, as V8 does; month names in any case; four-digit years 1000..9999; month 13, day 0 or 32, hour 25 are NaN). A string with no ASCII digit (`""`, `"hello"`, `"Dec"`) is NaN (V8 never reads one; probed on 337,000 strings). Every other string with a digit that is not ISO (two-digit years, `AM`/`PM`, a named zone such as `EST`, minute 60, `Dec 21st 2026`, `20261221`, whitespace around the string) is refused at run time where V8's legacy parser answers.
 - **Date-only strings with a field out of range.** A date-only string such as `2026-13-01` is refused at run time where Node answers `NaN` (for some years Node answers a number through its legacy parser, and in a time-zone-dependent way). Date-time strings out of range answer `NaN`, as Node does.
 - **`JSON.stringify` of a URL error (J105-NG2).** Refused, as for every error value (`crabpot: JSON.stringify of _JsURLError is outside the subset`).

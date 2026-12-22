@@ -13,6 +13,7 @@ pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
+pub mod reflect;
 pub mod types;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -51,6 +52,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_url", include_str!("../python/crabpot/_url.py")),
     ("_class", include_str!("../python/crabpot/_class.py")),
     ("_async", include_str!("../python/crabpot/_async.py")),
+    ("_object", include_str!("../python/crabpot/_object.py")),
+    ("_proxy", include_str!("../python/crabpot/_proxy.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -1364,70 +1367,125 @@ pub fn compile_modules(
         .iter()
         .map(|r| r.name.as_str())
         .collect();
+    // Each module's context for a lowering, from the unit's `ctx` as it stands.
+    // J105-MO1 (C02): `ordered` is the unit's ordered import cycles (`ModuleCtx::ordered_cycle`).
+    let module_ctx_of = |ctx: &lower::ModuleCtx,
+                         display_path: &str,
+                         ordered: &HashSet<String>|
+     -> lower::ModuleCtx {
+        let cyclic_imports: HashSet<String> = edges
+            .get(display_path)
+            .map(|targets| {
+                targets
+                    .iter()
+                    .filter(|t| reaches(t, display_path))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut module_ctx = lower::ModuleCtx {
+            path: display_path.to_string(),
+            cyclic_imports,
+            ordered_cycle: ordered.contains(display_path),
+            esm: desugared.get(display_path).cloned().unwrap_or_default(),
+            ..ctx.clone()
+        };
+        // ADLC B3 (#27): imports start from this module's package in the package layout.
+        if let Some(layout) = layouts.get(display_path) {
+            let package = layout.package();
+            module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+            module_ctx.package = Some(package);
+        }
+        if let Some(private) = private_methods.get(display_path) {
+            module_ctx.class_methods.extend(private.iter().cloned());
+        }
+        module_ctx.read_methods = read_methods.get(display_path).cloned();
+        // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
+        module_ctx.rebound = options
+            .host
+            .rebound
+            .iter()
+            .filter(|r| host::path_ends(display_path, r.module.as_str()))
+            .map(|r| r.name.clone())
+            .collect();
+        // J103-UM1: the functions of this module kept async or crossing into one.
+        if let Some(rows) = async_rows.get(display_path) {
+            module_ctx.kept_fns = rows.kept.clone();
+            module_ctx.boundary_fns = rows.boundary.clone();
+            module_ctx.kept_public = rows.public.clone();
+        }
+        // J103-U4: the classes of this module a `[[python_args]]` row names.
+        module_ctx.python_args = options
+            .host
+            .python_args
+            .iter()
+            .filter(|r| host::path_ends(display_path, r.module.as_str()))
+            .map(|r| (r.name.clone(), r.doc.clone()))
+            .collect();
+        module_ctx
+    };
+    // J105-RF2 (F1 of J105-RF1): the plan's first guess. Each module whose text names a reflective
+    // write is lowered once, under the optimistic facts, only to take its notes (a site's receiver
+    // is followed within its own module, so the others add nothing to the guess); the plan
+    // they give is the one the first pass lowers with. The notes of the settled lowering decide as
+    // before (`replan` below), so a guess that is wrong costs one more pass and changes no output;
+    // a right one saves the second pass. A unit with no such module (a symbol-keyed write alone is
+    // not looked for: `Symbol` is in too many units without one) starts from the empty plan.
+    let reflective_text = |text: &str| {
+        [
+            "defineProperty",
+            "defineProperties",
+            "preventExtensions",
+            "setPrototypeOf",
+            "seal",
+            "Proxy",
+            "create(null)",
+        ]
+        .iter()
+        .any(|word| text.contains(word))
+    };
+    {
+        let notes: Vec<(&str, lower::Lowerer<'_>)> = sources
+            .iter()
+            .zip(&programs)
+            .filter(|((_, source), _)| reflective_text(source))
+            .map(|((display_path, source), program)| {
+                let mut lowerer = lower::Lowerer::with_assume(
+                    source,
+                    module_ctx_of(&ctx, display_path, &HashSet::new()),
+                    types::Assume::default(),
+                );
+                lowerer.program(program);
+                (*display_path, lowerer)
+            })
+            .collect();
+        if !notes.is_empty() {
+            ctx.reflect =
+                Arc::new(reflect::plan(notes.iter().map(|(path, l)| {
+                    (*path, &l.reflect_sites[..], &l.reflect_binds)
+                })));
+        }
+    }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
     // J105-MS1 (C03): a second pass when a module imports a `let`/`var` its module assigns: the
     // first finds which ones are assigned (`Lowerer::let_writes`), the second reads each through
     // its module object (`ModuleExports::live`). Writes are the declaring module's own, so they
     // do not depend on how an importer reads: two passes settle.
+    // J105-RF1 (object model 2.3, rule P): a pass also notes every reflective write and its receiver;
+    // when the unit's promotion plan they give differs from the one the pass was lowered with, the
+    // unit is lowered again with it. A plan only grows from the empty one (the notes do not depend
+    // on which literals are promoted), so one more pass settles it.
     // J105-MO1 (C02): the modules of an ordered import cycle (`ModuleCtx::ordered_cycle`): a
     // module whose lowering met a module-level read of a name imported in a cycle, and every
     // module of its cycle; the passes run again until no new one is found.
     let mut ordered: HashSet<String> = HashSet::new();
     loop {
-        for _pass in 0..2 {
+        for _pass in 0..3 {
             for _ in 0..MAX_COMPILE_ROUNDS {
                 settled.clear();
                 let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
                 for ((display_path, source), program) in sources.iter().zip(&programs) {
-                    let cyclic_imports: HashSet<String> = edges
-                        .get(*display_path)
-                        .map(|targets| {
-                            targets
-                                .iter()
-                                .filter(|t| reaches(t, display_path))
-                                .cloned()
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let mut module_ctx = lower::ModuleCtx {
-                        path: display_path.to_string(),
-                        cyclic_imports,
-                        ordered_cycle: ordered.contains(*display_path),
-                        esm: desugared.get(*display_path).cloned().unwrap_or_default(),
-                        ..ctx.clone()
-                    };
-                    // ADLC B3 (#27): imports start from this module's package in the package layout.
-                    if let Some(layout) = layouts.get(*display_path) {
-                        let package = layout.package();
-                        module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
-                        module_ctx.package = Some(package);
-                    }
-                    if let Some(private) = private_methods.get(*display_path) {
-                        module_ctx.class_methods.extend(private.iter().cloned());
-                    }
-                    module_ctx.read_methods = read_methods.get(*display_path).cloned();
-                    // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
-                    module_ctx.rebound = options
-                        .host
-                        .rebound
-                        .iter()
-                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                        .map(|r| r.name.clone())
-                        .collect();
-                    // J103-UM1: the functions of this module kept async or crossing into one.
-                    if let Some(rows) = async_rows.get(*display_path) {
-                        module_ctx.kept_fns = rows.kept.clone();
-                        module_ctx.boundary_fns = rows.boundary.clone();
-                        module_ctx.kept_public = rows.public.clone();
-                    }
-                    // J103-U4: the classes of this module a `[[python_args]]` row names.
-                    module_ctx.python_args = options
-                        .host
-                        .python_args
-                        .iter()
-                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                        .map(|r| (r.name.clone(), r.doc.clone()))
-                        .collect();
+                    let module_ctx = module_ctx_of(&ctx, display_path, &ordered);
                     // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
                     // under the facts the last one left standing, until a round observes exactly what it
                     // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
@@ -1478,7 +1536,18 @@ pub fn compile_modules(
                             .is_some_and(|m| m.live.contains(name))
                 })
             });
-            if !stale {
+            let plan = reflect::plan(
+                sources
+                    .iter()
+                    .zip(&settled)
+                    .map(|((path, _), (l, _, _))| (*path, &l.reflect_sites[..], &l.reflect_binds)),
+            );
+            // J105-RF2: two plans that promote every literal lower alike, whatever else they list.
+            let replan = !(plan.promote_all && ctx.reflect.promote_all) && plan != *ctx.reflect;
+            if plan != *ctx.reflect {
+                ctx.reflect = Arc::new(plan);
+            }
+            if !stale && !replan {
                 break;
             }
             for (path, m) in ctx.modules.iter_mut() {
@@ -1508,6 +1577,14 @@ pub fn compile_modules(
             break;
         }
         ordered.extend(grown);
+    }
+    // J105-RF1 (object model 2.3): the sites that put the unit on rule P.3, for TF2 to follow.
+    if std::env::var_os("CRABPOT_EXPLAIN_REFLECT").is_some() {
+        for cause in &ctx.reflect.causes {
+            eprintln!(
+                "crabpot: note: every object literal of this compile is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
+            );
+        }
     }
     let let_writes: HashMap<String, BTreeSet<String>> = sources
         .iter()

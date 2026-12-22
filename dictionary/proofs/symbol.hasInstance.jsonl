@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.hasInstance;"}
+{"id": "to-string", "program": "result = Symbol.hasInstance.toString();"}
+{"id": "description", "program": "result = Symbol.hasInstance.description;"}
+{"id": "identity", "program": "result = Symbol.hasInstance === Symbol.hasInstance;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.hasInstance) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.hasInstance] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { hasInstance: 'mine' }; result = Symbol.hasInstance;", "guard": false}

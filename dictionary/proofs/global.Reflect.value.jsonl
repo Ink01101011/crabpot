@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Reflect;"}
+{"id": "tag", "program": "result = String(Reflect);"}
+{"id": "keys", "program": "result = [Object.keys(Reflect), JSON.stringify(Reflect)];"}
+{"id": "identity", "program": "const R = typeof Reflect === 'object' ? Reflect : null; result = R === Reflect;"}
+{"id": "method-read", "program": "const R: any = Reflect; result = [typeof R.apply, R.ownKeys({ b: 1, a: 2 })];"}
+{"id": "off-shadowed-name", "program": "const Reflect = 5; result = Reflect;", "guard": false}
+{"id": "own-keys", "program": "result = Reflect.ownKeys(Reflect).length;"}

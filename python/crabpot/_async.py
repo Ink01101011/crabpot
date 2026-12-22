@@ -8,6 +8,8 @@
 
 from .runtime import (  # noqa: F401
     _JS_ITER_TYPES,
+    _JS_SYM_ASYNC_ITERATOR,
+    _JS_SYM_ITERATOR,
     _js_get,
     _js_truthy,
     _JsMap,
@@ -1835,10 +1837,14 @@ _JS_P_END: _Final = object()
 
 
 def _js_p_symbol_method(value, which):
-    """GetMethod(value, @@asyncIterator / @@iterator) for a value that is no builtin iterable: the
-    hook J105-RF's symbol keys fill (`_js_get_symbol(value, _JS_SYM_ASYNC_ITERATOR)`). Until RF's
-    symbol keys are in the runtime no value of the subset has one: `None`."""
-    return None
+    """GetMethod(value, @@asyncIterator / @@iterator) for a value that is no builtin iterable:
+    J105-RF1's symbol keys (`_js_get`'s symbol read; filled in J105-RFX). A plain dict holds no
+    symbol key; `undefined` and `null` answer `None` (no method), as GetMethod does."""
+    if type(value) is dict:
+        return None
+    key = _JS_SYM_ASYNC_ITERATOR if which == "asyncIterator" else _JS_SYM_ITERATOR
+    method = _js_get(value, key)
+    return None if method is None or method is _JS_UNDEFINED else method
 
 
 def _js_p_is_object(value):
@@ -2124,7 +2130,13 @@ class _JsAsyncGenerator(_JsViewBase):
             return self._js_return
         if key == "throw":
             return self._js_throw
+        if key is _JS_SYM_ASYNC_ITERATOR:
+            # J105-RFX: `gen[Symbol.asyncIterator]()`, %AsyncIteratorPrototype%'s `return this`.
+            return self._js_self
         raise TypeError(f"crabpot: .{key}() of an async generator is outside the subset")
+
+    def _js_self(self, *_args):
+        return self
 
     def _js_next(self, value=_JS_UNDEFINED, *_args):
         p = _JsPromise()

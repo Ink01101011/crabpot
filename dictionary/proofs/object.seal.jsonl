@@ -1,0 +1,6 @@
+{"id": "write-ok", "program": "const o: any = Object.seal({ a: 1 }); o.a = 2; result = o.a;"}
+{"id": "add", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o: any = Object.seal({ a: 1 }); result = t(() => { o.b = 1; return 'no'; });"}
+{"id": "delete", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o: any = Object.seal({ a: 1 }); result = t(() => { delete o.a; return 'no'; });"}
+{"id": "returns", "program": "const o = {}; result = Object.seal(o) === o;"}
+{"id": "primitive", "program": "result = [Object.seal(1), Object.seal('a'), Object.seal(null)];"}
+{"id": "descriptor", "program": "const d = (o: any, k: any) => { const x: any = Object.getOwnPropertyDescriptor(o, k); return x === undefined ? 'none' : Object.keys(x).map((n) => n + '=' + (typeof x[n] === 'function' ? 'fn' : String(x[n]))).join(','); }; result = d(Object.seal({ a: 1 }), 'a');"}

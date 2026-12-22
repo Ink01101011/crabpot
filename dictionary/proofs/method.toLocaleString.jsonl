@@ -28,4 +28,4 @@
 {"id": "arg-undefined", "program": "const d = new Date(1000000000000); result = d.toLocaleString(undefined);", "expect": "refused"}
 {"id": "arg-options", "program": "const d = new Date(1000000000000); result = d.toLocaleString('en-US', { hour12: false });", "expect": "refused"}
 {"id": "plain-object", "program": "const o: any = { toLocaleString: () => 'x' }; result = o.toLocaleString();", "note": "a function held by a plain object is called"}
-{"id": "not-a-date", "program": "const o: any = {}; result = o.toLocaleString();", "expect": "refused"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.toLocaleString();", "note": "an object's inherited toLocaleString is Object.prototype's (J105-RF2 row 1)"}

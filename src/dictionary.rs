@@ -100,12 +100,20 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/operator.toml"),
     ),
     (
+        "ecma/reflect.toml",
+        include_str!("../dictionary/ecma/reflect.toml"),
+    ),
+    (
         "ecma/regexp.toml",
         include_str!("../dictionary/ecma/regexp.toml"),
     ),
     (
         "ecma/string.toml",
         include_str!("../dictionary/ecma/string.toml"),
+    ),
+    (
+        "ecma/symbol.toml",
+        include_str!("../dictionary/ecma/symbol.toml"),
     ),
     ("ecma/url.toml", include_str!("../dictionary/ecma/url.toml")),
 ];

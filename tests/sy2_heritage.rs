@@ -137,13 +137,11 @@ fn a12_this_before_super() {
     );
 }
 
-/// J105-SY2 (loud): json instance.
+/// J105-SY2 (loud): json instance. J105-RFX (merge of RF, object model 3.3): a class instance's
+/// own enumerable keys, as Node answers.
 #[test]
 fn a13_json_instance() {
-    loud(
-        "a13_json_instance",
-        "JSON.stringify of _B is outside the subset",
-    );
+    answers_as_node("a13_json_instance");
 }
 
 /// J105-SY2 (match): error chain still.
@@ -197,13 +195,11 @@ fn a21_proto_objects() {
     );
 }
 
-/// J105-SY2 (loud): super tostring.
+/// J105-SY2 (loud): super tostring. J105-RFX (merge of RF2, object model 5.5): past the
+/// compiled classes, `Object.prototype.toString` run on `this`, as Node answers.
 #[test]
 fn a22_super_tostring() {
-    loud(
-        "a22_super_tostring",
-        "reading the inherited 'toString' is outside the subset",
-    );
+    answers_as_node("a22_super_tostring");
 }
 
 /// J105-SY2 (refused): kept async base.
@@ -326,7 +322,11 @@ fn q07_computed_method_key() {
 /// J105-SY2 (refused): hasinstance object rhs.
 #[test]
 fn q07_hasinstance_object_rhs() {
-    refused("q07_hasinstance_object_rhs", "global Symbol");
+    // J105-RFX (merge of RF1): `Symbol` is a value now; the right side stays refused.
+    refused(
+        "q07_hasinstance_object_rhs",
+        "instanceof anything but a compiled or Error class",
+    );
 }
 
 /// J105-SY2 (match): class instanceof plain.

@@ -18,14 +18,14 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 535305,
-  "shipped": 338797,
+  "runtime": 559518,
+  "shipped": 356908,
   "submodule_max": 131985,
-  "total": 1102304
+  "total": 1251954
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 544,
+   "refusal_lines": 415,
    "classes": {
     "C01": 2,
     "C02": 4,
@@ -36,14 +36,14 @@
     "C08": 9,
     "C11": 2,
     "C12a": 37,
-    "C12b": 177,
-    "C12c": 64,
-    "C13": 176
+    "C12b": 42,
+    "C12c": 66,
+    "C13": 180
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 903,
+   "refusal_lines": 788,
    "classes": {
     "C01": 351,
     "C02": 4,
@@ -55,9 +55,9 @@
     "C09": 11,
     "C11": 2,
     "C12a": 37,
-    "C12b": 159,
-    "C12c": 60,
-    "C13": 195
+    "C12b": 38,
+    "C12c": 62,
+    "C13": 199
    },
    "c14": 0
   }
@@ -116,8 +116,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 219,
-   "rename_refusal_lines": 219,
+   "as_is_refusal_lines": 155,
+   "rename_refusal_lines": 155,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -140,8 +140,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 46,
-   "rename_refusal_lines": 46,
+   "as_is_refusal_lines": 43,
+   "rename_refusal_lines": 43,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 109,
@@ -152,8 +152,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 37,
-   "rename_refusal_lines": 37,
+   "as_is_refusal_lines": 23,
+   "rename_refusal_lines": 23,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -193,15 +193,15 @@
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 33,
-   "cases_matched": 31
+   "cases_matched": 32
   },
   "p-limit-yocto-queue": {
    "name": "p-limit+yocto-queue",
    "files": 2,
    "loc": 238,
    "compiles": false,
-   "as_is_refusal_lines": 2,
-   "rename_refusal_lines": 2,
+   "as_is_refusal_lines": 1,
+   "rename_refusal_lines": 1,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 57,
@@ -224,8 +224,8 @@
    "files": 1,
    "loc": 497,
    "compiles": false,
-   "as_is_refusal_lines": 24,
-   "rename_refusal_lines": 26,
+   "as_is_refusal_lines": 16,
+   "rename_refusal_lines": 18,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 47,
@@ -236,8 +236,8 @@
    "files": 61,
    "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 211,
-   "rename_refusal_lines": 321,
+   "as_is_refusal_lines": 172,
+   "rename_refusal_lines": 296,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -259,8 +259,8 @@
  "g1": 6,
  "differential": {
   "counts": {
-   "match": 348,
-   "refused": 561
+   "match": 349,
+   "refused": 560
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -343,6 +343,7 @@
    "dequal:nan-same|UTC",
    "dequal:nan-vs-null|UTC",
    "dequal:nan-vs-undefined|UTC",
+   "dequal:null-prototype-dictionaries|UTC",
    "dequal:null-vs-undefined|UTC",
    "dequal:number-different|UTC",
    "dequal:number-same|UTC",
@@ -622,7 +623,7 @@
    "dequal": {
     "package": "dequal",
     "total": 33,
-    "matched": 31
+    "matched": 32
    },
    "eval-class": {
     "package": "-eval-class",
@@ -721,9 +722,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 78,
+  "outputs": 80,
   "imports": {
-   "modules": 78,
+   "modules": 80,
    "failed": 0
   },
   "identical": 5,
@@ -759,7 +760,7 @@
    "js-sub": 44,
    "maybe-float": 33,
    "regex-engine": 58,
-   "runtime-emission": 71,
+   "runtime-emission": 73,
    "sidecar": 65,
    "sort-claim": 1,
    "swap-tuple": 2,
@@ -815,7 +816,7 @@
   }
  },
  "dictionary": {
-  "rows": 309,
+  "rows": 354,
   "failed": 0
  },
  "known": {

@@ -6,8 +6,11 @@
 # reaches a Date only through `_JsTimeBase`'s methods (docs/compiler/architecture.md, "`_date`"), and a program
 # loads this file only when a row's helper here runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _JS_UNDEFINED,
     _Final,
+    _JS_UNDEFINED,
+    _JsNullProto,
+    _JsObj,
+    _JsTimeBase,
     _js_call_member,
     _js_civil,
     _js_date_parse,
@@ -22,7 +25,6 @@ from .runtime import (  # noqa: F401
     _js_to_number,
     _js_to_primitive,
     _js_typeof,
-    _JsTimeBase,
     _mypyc_attr,
 )
 
@@ -634,8 +636,11 @@ def _js_m_toLocaleTimeString(receiver, *args):
     return _js_dt_read(receiver, "toLocaleTimeString", args)
 
 
-def _js_m_toLocaleString(receiver, *args):
-    """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
+def _js_m_toLocaleString(receiver, *args, _js_text=None):
+    """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date.
+    J105-RFX (RFR B6): with `_js_text` (the callee's text), an object that is not a Date is its [[Get]]'s call."""
+    if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
+        return _js_call_member(receiver, "toLocaleString", _js_text)(*args)
     return _js_dt_read(receiver, "toLocaleString", args)
 
 

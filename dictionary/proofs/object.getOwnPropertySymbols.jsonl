@@ -1,0 +1,6 @@
+{"id": "none", "program": "result = Object.getOwnPropertySymbols({ a: 1 }).length;"}
+{"id": "two", "program": "const a = Symbol('a'); const b = Symbol('b'); const o: any = {}; o[b] = 1; o[a] = 2; result = Object.getOwnPropertySymbols(o).map((s) => s.toString());"}
+{"id": "array", "program": "result = Object.getOwnPropertySymbols([1]).length;"}
+{"id": "string", "program": "result = Object.getOwnPropertySymbols('x').length;"}
+{"id": "null", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.getOwnPropertySymbols(undefined));"}
+{"id": "hidden", "program": "const s = Symbol('s'); const o: any = {}; Object.defineProperty(o, s, { value: 1 }); result = Object.getOwnPropertySymbols(o).length;"}

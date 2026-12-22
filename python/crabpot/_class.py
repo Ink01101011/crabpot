@@ -3,6 +3,7 @@
 # prototype on, with `this` as the receiver. A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
@@ -56,7 +57,8 @@ def _js_cls_super_get(cls, obj, key):
             return ""
         if key == "toString":
             return _JS_ERROR_CLASS.toString.__get__(obj, type(obj))
-    return _js_get({}, key)
+    # J105-RFX (merge with RF2 5.5): `Object.prototype`'s method value, with `obj` as its `this`.
+    return _js_with_this(_js_get({}, key), obj)
 
 
 def _js_cls_heritage(value, text):
