@@ -8368,7 +8368,8 @@ impl<'s> Lowerer<'s> {
         } else {
             let (text, call) = match strip(&f.right) {
                 Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
-                other => (callee_text(other), "False"),
+                // J105-CFX (CFR m2): V8 prints a literal operand as its value.
+                other => (literal_text(other).or_else(|| callee_text(other)), "False"),
             };
             let text = text
                 .filter(|t| !t.contains("(...)"))
@@ -19374,6 +19375,33 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
             .sum(),
         _ => 0,
     }
+}
+
+/// J105-CFX (CFR m2): V8's text for a literal operand in `<text> is not iterable`: `true`,
+/// `false`, `null`, or a number (a `-` / `+` of one folded in) as JS prints it, for the numbers
+/// whose JS text Rust's shortest form spells the same (0, and magnitudes from 1e-6 up to 1e21);
+/// `None` for anything else.
+fn literal_text(e: &Expression<'_>) -> Option<String> {
+    let number = |e: &Expression<'_>| match strip(e) {
+        Expression::NumericLiteral(n) => Some(n.value),
+        _ => None,
+    };
+    let value = match strip(e) {
+        Expression::BooleanLiteral(b) => return Some(b.value.to_string()),
+        Expression::NullLiteral(_) => return Some("null".to_string()),
+        Expression::NumericLiteral(n) => n.value,
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::UnaryNegation => {
+            -number(&u.argument)?
+        }
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::UnaryPlus => {
+            number(&u.argument)?
+        }
+        _ => return None,
+    };
+    if value == 0.0 {
+        return Some("0".to_string());
+    }
+    (value.is_finite() && (1e-6..1e21).contains(&value.abs())).then(|| format!("{value}"))
 }
 
 /// J105-CFX (CFR B1): a literal (a string, number, bigint, boolean or `null`, or a template

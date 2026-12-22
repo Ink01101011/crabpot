@@ -157,3 +157,23 @@ fn for_in_over_an_error_class_stops_loudly() {
         "{err}"
     );
 }
+
+// ------------------------------------- row 4 (CFR m2): V8's text for a literal for-of operand
+
+node_probe!(for_of_over_a_boolean_literal_throws_as_node, "r30_4");
+node_probe!(for_of_over_a_number_literal_throws_as_node, "r30_5");
+node_probe!(
+    for_of_over_literal_operands_throws_as_node,
+    "r30b_forof_literal_operands"
+);
+
+/// A literal V8 prints in a form the subset does not reproduce (an exponent, a BigInt) keeps the
+/// run-time refusal (`None` text).
+#[test]
+fn for_of_over_other_literals_keeps_the_refusal() {
+    let c = code(
+        "export function f(): void {\n  let x: unknown;\n  for (x of 1e-7 as any) {\n  }\n  for (x of 1e21 as any) {\n  }\n  for (x of 10n as any) {\n  }\n  for (x of 5 as any) {\n  }\n}\n",
+    );
+    assert_eq!(c.matches(", None, False):").count(), 3, "{c}");
+    assert!(c.contains(", \"5\", False):"), "{c}");
+}
