@@ -1,0 +1,81 @@
+//! J105-CMX: the review findings on job CM (J105-CMR). Each fixture is a directory under
+//! `tests/fixtures/cmx/` whose `main.ts` exports `probe()`; `main.node.txt` is Node v26.13.0's
+//! answer, recorded by the reviewer running Node on the fixture as written. A fixture whose
+//! silent answer the fix turns into a refusal is pinned by its refusal sentence.
+mod b3_support;
+
+use std::path::PathBuf;
+
+fn dir(probe: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cmx")
+        .join(probe)
+}
+
+/// The fixture's modules, as `(src/<file>, text)`, sorted by file name.
+fn sources(probe: &str) -> Vec<(String, String)> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir(probe))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            (format!("src/{name}"), std::fs::read_to_string(&p).unwrap())
+        })
+        .collect()
+}
+
+fn refs(owned: &[(String, String)]) -> Vec<(&str, &str)> {
+    owned
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect()
+}
+
+#[allow(dead_code)]
+fn answers_as_node(probe: &str) {
+    let owned = sources(probe);
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    assert_eq!(
+        b3_support::run(probe, &refs(&owned), "main"),
+        node,
+        "{probe}"
+    );
+}
+
+fn refused(probe: &str, expected: &str) {
+    let owned = sources(probe);
+    b3_support::refused(&refs(&owned), expected);
+}
+
+/// B1: `stack` on an Error subclass is not a bag member (V8's own, non-enumerable `stack`):
+/// reading it before any assignment answered `undefined` where Node answers a string.
+#[test]
+fn b1_r03_error_stack_read() {
+    refused(
+        "r03_error_stack_read_in_class",
+        "this.stack for a member the class does not declare",
+    );
+}
+
+/// B1: an assigned `stack` was listed in own keys and spread; Node keeps it out.
+#[test]
+fn b1_s02_error_stack_keys() {
+    refused(
+        "s02_error_stack_keys",
+        "this.stack for a member the class does not declare",
+    );
+}
+
+/// B1: `'stack' in this` before the assignment answered false; Node answers true.
+#[test]
+fn b1_s03_error_stack_in_before() {
+    refused(
+        "s03_error_stack_in_before",
+        "this.stack for a member the class does not declare",
+    );
+}

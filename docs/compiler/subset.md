@@ -691,7 +691,8 @@ text may add a name, which then reads `undefined` as JS reads a property never a
 with `this.<x> for a member the class does not declare`: a name no code of the class assigns, a
 name that is not an ASCII Python identifier, a Python keyword, a `__` or `_js` name, a name
 `Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
-assignment), on an Error subclass `args` / `with_traceback` / `add_note`, and a name of a static
+assignment), on an Error subclass `args` / `with_traceback` / `add_note` / `stack` (V8 gives every Error an
+own, non-enumerable `stack` string from construction on: J105-CMX), and a name of a static
 method of the class (fixtures `cm1/`). `k in x` on an instance (`_js_in`) is true for an
 instance attribute only once it is assigned (a member assigned `undefined` is in; one never
 assigned is not), and always for a method or getter, as JS's prototype lookup answers.

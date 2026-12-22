@@ -617,6 +617,11 @@ fn is_object_proto_name(name: &str) -> bool {
 /// none of the attributes Python's exceptions carry on an Error subclass, and no name an object
 /// inherits from `Object.prototype` (read before its assignment, JS answers the inherited
 /// function). Any other name stays refused.
+///
+/// J105-CMX (B1): on an Error subclass `stack` is refused too. V8 gives every Error an own,
+/// non-enumerable `stack` string from construction on, so JS reads it as a string and `in` answers
+/// true before any assignment, and an assignment keeps it out of own keys and spread; a bag member
+/// is `undefined` until assigned and enumerable after.
 fn bag_name_ok(name: &str, is_error: bool) -> bool {
     let mut chars = name.chars();
     chars
@@ -626,7 +631,7 @@ fn bag_name_ok(name: &str, is_error: bool) -> bool {
         && !is_py_keyword(name)
         && !name.starts_with("__")
         && !name.to_ascii_lowercase().starts_with("_js")
-        && !(is_error && matches!(name, "args" | "with_traceback" | "add_note"))
+        && !(is_error && matches!(name, "args" | "with_traceback" | "add_note" | "stack"))
         && !is_object_proto_name(name)
 }
 
