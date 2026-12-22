@@ -505,6 +505,9 @@ def _js_str(value):
         return _js_from_units(
             ",".join("" if _js_is_nullish(item) else _js_str(item) for item in value)
         )
+    if type(value) is dict:
+        # J105-RF2: a plain object first, ahead of the checks below for the kinds RF2 added.
+        return _js_dict_to_string(value)
     if isinstance(value, _JsBigInt):
         return str(value.value)
     if isinstance(value, _JS_OBJECT_CLASS):
@@ -1118,6 +1121,12 @@ def _js_put_error(obj, key):
     return _JsTypeError(f"Cannot create property '{_js_str(key)}' on {kind} '{_js_str(obj)}'")
 
 
+def _js_proxy_put(obj, key, value):
+    """J105-RF2 (object model 7.1): a proxy's [[Set]]; a falsish answer throws in strict code."""
+    if not obj._px_set(key, value, obj):
+        raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_proxy_key_text(key)}'")
+
+
 def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
@@ -1159,11 +1168,6 @@ def _js_put(obj, key, value):
         # `_binary` value is refused by the value itself.
         obj._js_write(key, value)
         return
-    if isinstance(obj, _JsProxyBase):
-        # J105-RF2 (object model 7.1): a proxy's [[Set]]; a falsish answer throws in strict code.
-        if not obj._px_set(key, value, obj):
-            raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_proxy_key_text(key)}'")
-        return
     if type(key) is _JsSymbol or (
         type(obj) is not dict
         and (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS))
@@ -1171,6 +1175,9 @@ def _js_put(obj, key, value):
     ):
         # J105-RF1 (object model 2.4, 4.2): a side record's [[Set]], or a symbol key anywhere. A
         # plain `dict` is tested first, so its write pays one type check.
+        if isinstance(obj, _JsProxyBase):
+            _js_proxy_put(obj, key, value)
+            return
         _js_submodule("_object")
         _js_ob_put(obj, key, value)
         return
@@ -1192,6 +1199,11 @@ def _js_put(obj, key, value):
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
+        if isinstance(obj, _JsProxyBase):
+            # J105-RF2 (object model 7.1): a proxy's [[Set]], tested where only non-objects are
+            # left, so a plain or promoted object's write pays nothing for it.
+            _js_proxy_put(obj, key, value)
+            return
         error = _js_put_error(obj, key)
         if error is not None:
             raise error
@@ -2503,13 +2515,6 @@ def _js_json(value):
         return "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
-    if isinstance(value, _JsProxyBase):
-        # J105-RF2 (object model 7.1, o58): `toJSON` read first, then an array's length and
-        # elements or an object's enumerable own keys and values, each through the proxy.
-        return value._px_json()
-    if getattr(type(value), "_js_unwrap", None) is not None and not isinstance(value._js_unwrap(), _JsBigInt):
-        # J105-RF2 (object model 5.6): a String, Number or Boolean wrapper is its primitive.
-        return _js_json(value._js_unwrap())
     if (type(value) is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS):
         # J105-RF1 (object model 3.3, o18, o75): the own enumerable string keys, each read with
         # [[Get]] (a getter runs); symbol keys are skipped. A class instance answers the same way.
@@ -2531,6 +2536,13 @@ def _js_json(value):
             if part is not None:
                 parts.append(_js_json_quote(key) + ":" + part)
         return "{" + ",".join(parts) + "}"
+    if isinstance(value, _JsProxyBase):
+        # J105-RF2 (object model 7.1, o58): `toJSON` read first, then an array's length and
+        # elements or an object's enumerable own keys and values, each through the proxy.
+        return value._px_json()
+    if getattr(type(value), "_js_unwrap", None) is not None and not isinstance(value._js_unwrap(), _JsBigInt):
+        # J105-RF2 (object model 5.6): a String, Number or Boolean wrapper is its primitive.
+        return _js_json(value._js_unwrap())
     raise TypeError(f"crabpot: JSON.stringify of {type(value).__name__} is outside the subset")
 
 
@@ -5346,6 +5358,8 @@ def _js_python_object(obj, what):
 def _js_get_prototype_of(value):
     """`Object.getPrototypeOf(value)`: `Object.prototype` for a plain object, the class for a class
     instance, a distinct stand-in for every other kind of value."""
+    if type(value) is dict:
+        return _JS_OBJECT_PROTOTYPE
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     if isinstance(value, dict):
