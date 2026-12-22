@@ -4673,8 +4673,8 @@ def _js_for_in(value):
         raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
         own = getattr(value, "__dict__", {})
-        if isinstance(value, type) and issubclass(value, _JS_OBJECT_CLASS):
-            if issubclass(value, _JsError):
+        if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+            if _js_b_issubclass(value, _JsError):
                 # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
                 raise TypeError("crabpot: for-in over an Error class is outside the subset")
             # J105-CFX (CFR m1): a compiled class's methods, static methods and accessors are not
@@ -4692,7 +4692,7 @@ def _js_for_in(value):
 def _js_class_member(item):
     """J105-CFX (CFR m1): a method, static method, accessor or slot in a compiled class's `__dict__`
     (anything callable or a descriptor; mypyc's are builtin descriptors)."""
-    return callable(item) or hasattr(type(item), "__get__")
+    return callable(item) or _js_b_hasattr(type(item), "__get__")
 
 
 def _js_for_in_walk(value, keys):

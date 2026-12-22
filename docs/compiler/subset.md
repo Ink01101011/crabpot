@@ -704,7 +704,9 @@ instance attribute only once it is assigned (a member assigned `undefined` is in
 assigned is not), and always for a method or getter, as JS's prototype lookup answers; `'stack'`
 is in every Error (V8's own `stack`, J105-CMX).
 `Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
-(at run time, or by the compiler), as before; `for-in` is job CF's.
+(at run time, or by the compiler), as before. `for (k in x)` over an instance (job CF's `_js_for_in`) visits its
+assigned members in assignment order, as `Object.keys` does, never its methods (J105-CFX2 cross check, fixtures
+`cm1/p26_for_in`, `cfx2/c2_forin_inferred_members`).
 A member named like a method of the same class shadows it once assigned, as an own property
 shadows a prototype method: `this.m` reads `_js_object_get(self, "m")` (the own value, else the
 method read as a value, refused at run time), `this.m(...)` is `_js_call_value(self.m, ...)` (the

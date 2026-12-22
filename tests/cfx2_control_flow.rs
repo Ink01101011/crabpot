@@ -112,3 +112,10 @@ fn a_twin_that_differs_only_by_the_wrapper_stays_one_body() {
         "    for p in (paths if type(paths) in _JS_FOR_OF_TYPES else _js_for_of(paths, \"paths\", False)):",
     );
 }
+
+// ---------------------------------- row 3 (cross CF x CM): for-in over inferred class members
+
+node_probe!(
+    for_in_over_inferred_class_members_answers_as_node,
+    "c2_forin_inferred_members"
+);
