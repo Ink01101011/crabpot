@@ -1,0 +1,58 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "validate-zero", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-negative", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-fraction", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-nan", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-string", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-undefined", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-negative-infinity", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-bigint", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "validate-null", "tz": "UTC", "node": "throw(\"TypeError\",\"Cannot destructure property 'concurrency' of 'concurrency' as it is null.\")"}
+{"id": "validate-infinity-ok", "tz": "UTC", "node": "<function>"}
+{"id": "validate-one-ok", "tz": "UTC", "node": "<function>"}
+{"id": "options-object-concurrency", "tz": "UTC", "node": "<function>"}
+{"id": "options-object-invalid-concurrency", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\")"}
+{"id": "options-reject-on-clear-not-boolean", "tz": "UTC", "node": "throw(\"TypeError\",\"Expected `rejectOnClear` to be a boolean\")"}
+{"id": "options-reject-on-clear-true-ok", "tz": "UTC", "node": "<function>"}
+{"id": "initial-counts-and-concurrency", "tz": "UTC", "node": "[0,0,4,\"function\",\"function\"]"}
+{"id": "counts-right-after-queueing", "tz": "UTC", "node": "[[2,3],[1,2,3,4,5],0,0]"}
+{"id": "concurrency-one-keeps-order", "tz": "UTC", "node": "[[\"start0\"],[\"start0\",\"end0\",\"start1\"],[\"start0\",\"end0\",\"start1\",\"end1\",\"start2\",\"end2\"],[0,1,2]]"}
+{"id": "concurrency-two-window", "tz": "UTC", "node": "[[\"s0\",\"s1\"],[\"s0\",\"s1\",\"e1\",\"s2\"],[\"s0\",\"s1\",\"e1\",\"s2\",\"e0\",\"e2\",\"s3\",\"e3\"]]"}
+{"id": "max-active-never-exceeds-limit", "tz": "UTC", "node": "[3,0,0]"}
+{"id": "infinity-runs-all-at-once", "tz": "UTC", "node": "[6,[0,1,2,3,4,5]]"}
+{"id": "function-runs-asynchronously", "tz": "UTC", "node": "[[\"after-call\",\"task\"],1]"}
+{"id": "arguments-are-passed", "tz": "UTC", "node": "[7,\"x\",[1,2]]"}
+{"id": "returns-a-promise", "tz": "UTC", "node": "[true,5]"}
+{"id": "sync-return-value-resolves", "tz": "UTC", "node": "[\"a\",undefined,null,\"b\"]"}
+{"id": "sync-throw-becomes-rejection", "tz": "UTC", "node": "[\"RangeError\",\"boom\"]"}
+{"id": "async-rejection-propagates", "tz": "UTC", "node": "[\"TypeError\",\"bad\",0]"}
+{"id": "rejection-does-not-block-next", "tz": "UTC", "node": "[[\"second ran\",\"caught first\"],0,0]"}
+{"id": "clear-queue-drops-pending", "tz": "UTC", "node": "[2,0,[1],0]"}
+{"id": "clear-queue-keeps-running-tasks", "tz": "UTC", "node": "[2,\"a\",\"b\"]"}
+{"id": "clear-queue-reject-on-clear", "tz": "UTC", "node": "[[[\"AbortError\",\"This operation was aborted\"],[\"AbortError\",\"This operation was aborted\"],\"first\"],0]"}
+{"id": "clear-queue-empty-is-noop", "tz": "UTC", "node": "[0,0,\"ok\"]"}
+{"id": "concurrency-setter-raises-and-drains", "tz": "UTC", "node": "[[1,2],[3,0,3],[1,2,3]]"}
+{"id": "concurrency-setter-lowering", "tz": "UTC", "node": "[[3,1],[1,1]]"}
+{"id": "concurrency-setter-invalid-throws", "tz": "UTC", "node": "[\"TypeError\",\"Expected `concurrency` to be a number from 1 and up\",2]"}
+{"id": "counts-are-read-only", "tz": "UTC", "node": "[\"function\",true,\"function\",true,\"function\",\"function\",false]"}
+{"id": "map-results-in-input-order", "tz": "UTC", "node": "[10,21,32,43]"}
+{"id": "map-empty-iterable", "tz": "UTC", "node": "[]"}
+{"id": "map-over-a-set-and-a-string", "tz": "UTC", "node": "[[2,4,6],[\"a0\",\"b1\",\"c2\"]]"}
+{"id": "map-respects-concurrency", "tz": "UTC", "node": "[2,[1,2,3,4,5,6]]"}
+{"id": "map-rejects-with-first-error", "tz": "UTC", "node": "\"two\""}
+{"id": "map-iterable-throws", "tz": "UTC", "node": "\"iter\""}
+{"id": "limit-function-limits-calls", "tz": "UTC", "node": "[2,[2,4,6,8,10]]"}
+{"id": "limit-function-clear-queue", "tz": "UTC", "node": "[[1],\"function\"]"}
+{"id": "limit-function-bad-options-throws", "tz": "UTC", "node": "\"Expected `concurrency` to be a number from 1 and up\""}
+{"id": "limit-function-accepts-number", "tz": "UTC", "node": "7"}
+{"id": "queue-new-is-empty", "tz": "UTC", "node": "[0,undefined,undefined,[]]"}
+{"id": "queue-enqueue-and-size", "tz": "UTC", "node": "[3,\"a\"]"}
+{"id": "queue-fifo-order", "tz": "UTC", "node": "[[1,2,3,4,undefined],0]"}
+{"id": "queue-peek-does-not-remove", "tz": "UTC", "node": "[\"x\",\"x\",1]"}
+{"id": "queue-clear", "tz": "UTC", "node": "[0,undefined,undefined]"}
+{"id": "queue-reuse-after-empty", "tz": "UTC", "node": "[2,[2,3]]"}
+{"id": "queue-iterator-does-not-consume", "tz": "UTC", "node": "[[\"a\",\"b\"],[\"a\",\"b\"],2]"}
+{"id": "queue-drain-consumes", "tz": "UTC", "node": "[[1,2,3],0,undefined]"}
+{"id": "queue-drain-partial", "tz": "UTC", "node": "[[1,2],2,3]"}
+{"id": "queue-holds-undefined-values", "tz": "UTC", "node": "[3,undefined,null,0,0]"}
+{"id": "queue-size-is-a-getter", "tz": "UTC", "node": "[\"function\",true]"}

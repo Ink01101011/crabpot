@@ -1,0 +1,119 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "scalar-int", "tz": "UTC", "node": "42"}
+{"id": "scalar-negative-int", "tz": "UTC", "node": "-17"}
+{"id": "scalar-hex", "tz": "UTC", "node": "31"}
+{"id": "scalar-octal", "tz": "UTC", "node": "15"}
+{"id": "scalar-plain-leading-zero", "tz": "UTC", "node": "777"}
+{"id": "scalar-float", "tz": "UTC", "node": "3.14159"}
+{"id": "scalar-exponent", "tz": "UTC", "node": "1000"}
+{"id": "scalar-inf", "tz": "UTC", "node": "Infinity"}
+{"id": "scalar-neg-inf", "tz": "UTC", "node": "-Infinity"}
+{"id": "scalar-nan", "tz": "UTC", "node": "NaN"}
+{"id": "scalar-negative-zero", "tz": "UTC", "node": "-0"}
+{"id": "scalar-bool-true", "tz": "UTC", "node": "true"}
+{"id": "scalar-bool-capitalised", "tz": "UTC", "node": "false"}
+{"id": "scalar-yes-is-a-string-in-1-2", "tz": "UTC", "node": "\"yes\""}
+{"id": "scalar-yes-is-a-bool-in-1-1", "tz": "UTC", "node": "true"}
+{"id": "scalar-null-tilde", "tz": "UTC", "node": "null"}
+{"id": "scalar-empty-document", "tz": "UTC", "node": "null"}
+{"id": "scalar-underscored-number-is-string", "tz": "UTC", "node": "\"1_000\""}
+{"id": "scalar-timestamp-core-is-string", "tz": "UTC", "node": "\"2001-12-14\""}
+{"id": "scalar-timestamp-1-1-is-a-date", "tz": "UTC", "node": "Date(2001-12-14T00:00:00.000Z)"}
+{"id": "scalar-binary-tag", "tz": "UTC", "node": "Buffer[104,101,108,108,111]"}
+{"id": "scalar-tag-str-forces-string", "tz": "UTC", "node": "\"123\""}
+{"id": "scalar-tag-float-on-int-text", "tz": "UTC", "node": "\"1\""}
+{"id": "scalar-double-quoted-escapes", "tz": "UTC", "node": "\"tab\\there\\nA\\u00e9\\ud83d\\ude00\""}
+{"id": "scalar-single-quoted", "tz": "UTC", "node": "\"it's\""}
+{"id": "scalar-multiline-plain-folds", "tz": "UTC", "node": "\"one two three\""}
+{"id": "seq-flow-readme", "tz": "UTC", "node": "[true,false,\"maybe\",null]"}
+{"id": "seq-block", "tz": "UTC", "node": "[1,\"two\",3.5,null]"}
+{"id": "map-block", "tz": "UTC", "node": "{\"a\":1,\"b\":\"two\",\"c\":{\"d\":3,\"e\":[4,5]}}"}
+{"id": "map-flow", "tz": "UTC", "node": "{\"a\":1,\"b\":[2,3],\"c d\":\"x\"}"}
+{"id": "map-numeric-keys-become-strings", "tz": "UTC", "node": "{\"1\":\"a\",\"2\":\"b\"}"}
+{"id": "map-complex-key-as-map", "tz": "UTC", "node": "Map[[[\"a\",\"b\"],\"c\"]]"}
+{"id": "seq-of-maps", "tz": "UTC", "node": "[{\"name\":\"a\",\"v\":1},{\"name\":\"b\",\"v\":2}]"}
+{"id": "block-literal", "tz": "UTC", "node": "\"line one\\nline two\\n\""}
+{"id": "block-literal-strip", "tz": "UTC", "node": "\"line one\\nline two\""}
+{"id": "block-literal-keep", "tz": "UTC", "node": "\"text\\n\\n\\n\""}
+{"id": "block-folded", "tz": "UTC", "node": "\"folded text\\nnext paragraph\\n\""}
+{"id": "block-literal-indent-indicator", "tz": "UTC", "node": "[\" text\\n\"]"}
+{"id": "comments-are-ignored", "tz": "UTC", "node": "{\"a\":1,\"b\":2}"}
+{"id": "anchor-and-alias", "tz": "UTC", "node": "[\"x\",\"x\",[1,2],[1,2]]"}
+{"id": "merge-key-1-1", "tz": "UTC", "node": "{\"base\":{\"x\":1,\"q\":2},\"derived\":{\"x\":1,\"q\":3}}"}
+{"id": "merge-key-option", "tz": "UTC", "node": "{\"base\":{\"x\":1},\"derived\":{\"x\":1}}"}
+{"id": "merge-key-core-keeps-literal", "tz": "UTC", "node": "{\"a\":{\"x\":1},\"c\":{\"<<\":{\"x\":1}}}"}
+{"id": "alias-max-count", "tz": "UTC", "node": "throw(\"ReferenceError\",\"Excessive alias count indicates a resource exhaustion attack\")"}
+{"id": "multi-document-parse-throws", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Source contains multiple documents; please use YAML.parseAllDocuments() at line 2, column 1:\\n\\na: 1\\n---\\n^\\n\")"}
+{"id": "parse-all-documents", "tz": "UTC", "node": "[{\"a\":1},[2],\"plain\"]"}
+{"id": "parse-all-documents-count-with-directive", "tz": "UTC", "node": "[2,[{\"a\":1},\"b\"],\"1.2\"]"}
+{"id": "error-unclosed-flow-seq", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 9:\\n\\na: [1, 2\\n        ^\\n\")"}
+{"id": "error-duplicate-key", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Map keys must be unique at line 2, column 1:\\n\\na: 1\\na: 2\\n^\\n\")"}
+{"id": "duplicate-key-unique-keys-option-is-gone", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Map keys must be unique at line 2, column 1:\\n\\na: 1\\na: 2\\n^\\n\")"}
+{"id": "yaml-1-1-bool-key-y", "tz": "UTC", "node": "{\"true\":1,\"false\":2}"}
+{"id": "error-undefined-alias", "tz": "UTC", "node": "throw(\"ReferenceError\",\"Unresolved alias (the anchor must be set before the alias): missing\")"}
+{"id": "error-tab-indentation", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Tabs are not allowed as indentation at line 2, column 1:\\n\\na:\\n\\t- b\\n^\\n\")"}
+{"id": "error-bad-indent", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"All mapping items must start at the same column at line 3, column 1:\\n\\n  b: 1\\n c: 2\\n^\\n\")"}
+{"id": "error-unterminated-quote", "tz": "UTC", "node": "throw(\"YAMLParseError\",\"Missing closing 'quote at line 1, column 5:\\n\\n'abc\\n    ^\\n\")"}
+{"id": "document-errors-and-warnings", "tz": "UTC", "node": "[[[\"YAMLParseError\",\"DUPLICATE_KEY\",[5,6],[{\"line\":2,\"col\":1},{\"line\":2,\"col\":2}]],[\"YAMLParseError\",\"BAD_INDENT\",[16,17],[{\"line\":4,\"col\":1},{\"line\":4,\"col\":2}]]],0]"}
+{"id": "parse-error-fields", "tz": "UTC", "node": "[\"YAMLParseError\",\"BAD_INDENT\",[8,9],[{\"line\":1,\"col\":9},{\"line\":1,\"col\":10}],true]"}
+{"id": "stringify-readme-mapping", "tz": "UTC", "node": "\"number: 3\\nplain: string\\nblock: |\\n  two\\n  lines\\n\""}
+{"id": "stringify-seq-of-numbers", "tz": "UTC", "node": "\"- 1\\n- 2.5\\n- -3\\n\""}
+{"id": "stringify-nested", "tz": "UTC", "node": "\"a:\\n  - 1\\n  - b: 2\\nc:\\n  d: null\\n\""}
+{"id": "stringify-empty-collections", "tz": "UTC", "node": "\"a: []\\nb: {}\\n\""}
+{"id": "stringify-string-needs-quotes-true", "tz": "UTC", "node": "\"\\\"true\\\"\\n\""}
+{"id": "stringify-string-looks-like-number", "tz": "UTC", "node": "\"\\\"123\\\"\\n\""}
+{"id": "stringify-empty-string", "tz": "UTC", "node": "\"\\\"\\\"\\n\""}
+{"id": "stringify-string-with-colon-space", "tz": "UTC", "node": "\"\\\"a: b\\\"\\n\""}
+{"id": "stringify-string-with-hash", "tz": "UTC", "node": "\"\\\"x # y\\\"\\n\""}
+{"id": "stringify-leading-space-string", "tz": "UTC", "node": "\"\\\"  lead\\\"\\n\""}
+{"id": "stringify-string-with-quote", "tz": "UTC", "node": "\"it's\\n\""}
+{"id": "stringify-multiline-string-as-block", "tz": "UTC", "node": "\"|-\\na\\nb\\nc\\n\""}
+{"id": "stringify-unicode-and-escapes", "tz": "UTC", "node": "\"tab\\there \\u00e9 \\ud83d\\ude00\\n\""}
+{"id": "stringify-nan-inf", "tz": "UTC", "node": "\"- .nan\\n- .inf\\n- -.inf\\n\""}
+{"id": "stringify-negative-zero", "tz": "UTC", "node": "\"-0\\n\""}
+{"id": "stringify-exponent-numbers", "tz": "UTC", "node": "\"- 1e+21\\n- 1.5e-7\\n- 123456789012345680000\\n\""}
+{"id": "stringify-bool-null", "tz": "UTC", "node": "\"- true\\n- false\\n- null\\n\""}
+{"id": "stringify-undefined-value", "tz": "UTC", "node": "undefined"}
+{"id": "stringify-long-string-folds", "tz": "UTC", "node": "\"\\\"word word word word word word word word word word word word word word word word\\nword word word word word word word word word word word word word word \\\"\\n\""}
+{"id": "stringify-line-width-zero-no-fold", "tz": "UTC", "node": "\"\\\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \\\"\\n\""}
+{"id": "stringify-indent-four", "tz": "UTC", "node": "\"a:\\n    b:\\n        - 1\\n        - 2\\n\""}
+{"id": "stringify-indent-seq-false", "tz": "UTC", "node": "\"a:\\n- 1\\n- 2\\n\""}
+{"id": "stringify-default-string-type-double", "tz": "UTC", "node": "\"a: \\\"x\\\"\\nb: \\\"y z\\\"\\n\""}
+{"id": "stringify-single-quote-false", "tz": "UTC", "node": "\"a: \\\"true\\\"\\n\""}
+{"id": "stringify-flow-collections", "tz": "UTC", "node": "\"{ a: [ 1, 2 ], b: { c: 3 } }\\n\""}
+{"id": "stringify-sort-map-entries", "tz": "UTC", "node": "\"a: 2\\nb: 1\\nc: 0\\n\""}
+{"id": "stringify-key-order-preserved", "tz": "UTC", "node": "\"\\\"2\\\": 4\\n\\\"10\\\": 3\\nz: 1\\na: 2\\n\""}
+{"id": "stringify-null-key-and-value-style", "tz": "UTC", "node": "\"a: null\\n\""}
+{"id": "stringify-null-as-empty", "tz": "UTC", "node": "\"a:\\n\""}
+{"id": "stringify-space-argument", "tz": "UTC", "node": "\"a:\\n    - 1\\n\""}
+{"id": "stringify-replacer-array", "tz": "UTC", "node": "\"a: 1\\nc: 3\\n\""}
+{"id": "stringify-replacer-function", "tz": "UTC", "node": "\"a: 10\\nb: 20\\nc:\\n  - 30\\n  - 40\\n\""}
+{"id": "stringify-repeated-object-becomes-alias", "tz": "UTC", "node": "\"a: &a1\\n  x: 1\\nb: *a1\\n\""}
+{"id": "stringify-alias-duplicate-objects-false", "tz": "UTC", "node": "\"a:\\n  x: 1\\nb:\\n  x: 1\\n\""}
+{"id": "stringify-map-and-set", "tz": "UTC", "node": "\"m:\\n  k: 1\\n  2: two\\ns:\\n  - 1\\n  - a\\n\""}
+{"id": "stringify-date-core-and-1-1", "tz": "UTC", "node": "[\"2001-12-14T21:59:43.000Z\\n\",\"d: 2001-12-14T21:59:43\\n\"]"}
+{"id": "stringify-bytes-1-1", "tz": "UTC", "node": "\"!!binary |-\\naGVsbG8=\\n\""}
+{"id": "stringify-circular-reference", "tz": "UTC", "node": "\"&a1\\nself: *a1\\n\""}
+{"id": "stringify-bigint", "tz": "UTC", "node": "\"n: 12345678901234567890\\n\""}
+{"id": "roundtrip-string-0", "tz": "UTC", "node": "\"a: 1\\nb:\\n  - x\\n  - y\\n\""}
+{"id": "roundtrip-string-1", "tz": "UTC", "node": "\"- [ 1, 2 ]\\n- { a: b }\\n\""}
+{"id": "roundtrip-string-2", "tz": "UTC", "node": "\"complex: value\\n\""}
+{"id": "roundtrip-string-3", "tz": "UTC", "node": "\"key: |\\n  literal\\n  text\\nother: >\\n  folded text\\n\""}
+{"id": "roundtrip-string-4", "tz": "UTC", "node": "\"# lead\\na: 1 # trail\\n\\n# gap\\nb: 2\\n\""}
+{"id": "roundtrip-string-5", "tz": "UTC", "node": "\"- &x a\\n- *x\\n\""}
+{"id": "roundtrip-string-6", "tz": "UTC", "node": "\"'quoted': \\\"also\\\"\\nplain: x\\n\""}
+{"id": "document-create-from-value", "tz": "UTC", "node": "[\"list:\\n  - 1\\n  - two\\n  - null\\nflag: true\\n\",{\"list\":[1,\"two\",null],\"flag\":true},true]"}
+{"id": "document-to-js-reviver-and-map-as-map", "tz": "UTC", "node": "[{\"a\":2,\"b\":[3,4]},true,[\"a\",\"b\"]]"}
+{"id": "parse-with-reviver", "tz": "UTC", "node": "{\"a\":2,\"b\":[4,6]}"}
+{"id": "lexer-tokens", "tz": "UTC", "node": "[\"\\u0002\",\"\\u001f\",\"a\",\":\",\" \",\"[\",\"\\u001f\",\"1\",\",\",\" \",\"\\u001f\",\"2\",\"]\",\"\\n\"]"}
+{"id": "cst-parser-and-line-counter", "tz": "UTC", "node": "[[\"document\"],[0,5,8,14],{\"line\":2,\"col\":3}]"}
+{"id": "visit-collects-scalars", "tz": "UTC", "node": "[\"a\",1,\"b\",\"x\",\"y\"]"}
+{"id": "visit-can-remove-nodes", "tz": "UTC", "node": "\"a: 1\\nc: 3\\n\""}
+{"id": "document-get-set", "tz": "UTC", "node": "[10,true,true,\"a: 10\\nb:\\n  c: 2\\nz:\\n  - 1\\n  - 2\\n\"]"}
+{"id": "document-value-map-methods", "tz": "UTC", "node": "[true,false,false,true,3,\"b: 2\\nc: 3\\nd: 4\\n\"]"}
+{"id": "document-comment-on-a-scalar", "tz": "UTC", "node": "[\" one\",\" two\",\"a: 1 # one\\nb: 2 # two\\n\"]"}
+{"id": "document-create-alias", "tz": "UTC", "node": "[\"- &first { a: 1 }\\n- b\\n- *first\\n\",[{\"a\":1},\"b\",{\"a\":1}]]"}
+{"id": "document-value-types", "tz": "UTC", "node": "[false,Scalar{\"value\":null},\"Scalar\",\"YAMLSeq\",\"YAMLMap\"]"}
+{"id": "document-clone-is-independent", "tz": "UTC", "node": "[\"x: 1\\n\",\"x: 2\\n\"]"}
+{"id": "document-source-ranges", "tz": "UTC", "node": "[[0,15,15],[[[0,1,1],[3,4,5]],[[5,6,6],[8,14,15]]]]"}
+{"id": "type-guards", "tz": "UTC", "node": "[true,true,false,false,false]"}
