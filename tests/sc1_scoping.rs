@@ -68,14 +68,14 @@ node_probe!(
     "d19_set_live_default"
 );
 
-/// `[a, ...r] = xs` is one `_js_destructure` with `rest=True`; a default or a nested pattern is
+/// `[a, ...r] = xs` is one `_js_destructure_rest` (J105-SCX m5: the plain helper as before); a default or a nested pattern is
 /// stepped (`_js_destructure_open`), with V8's IteratorClose on a throw.
 #[test]
 fn rest_and_stepped_patterns_write_their_helpers() {
     let c = code(
         "export function f(xs: any): number {\n  const [a, ...r] = xs;\n  const [b = 1, { c }] = xs;\n  return a + r.length + b + c;\n}\n",
     );
-    has_line(&c, "    a, r = _js_destructure(xs, 1, \"xs\", rest=True)");
+    has_line(&c, "    a, r = _js_destructure_rest(xs, 1, \"xs\")");
     has_line(&c, "    _js_it0 = _js_destructure_open(xs, \"xs\")");
     has_line(&c, "    except BaseException:");
 }

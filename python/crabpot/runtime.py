@@ -4853,7 +4853,9 @@ def _js_destructure_param(value, count, after_object, rest=False):
     object; a run-time refusal for any other value and for `null` / `undefined` after an object
     pattern parameter, where V8 words it as a property read."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _js_destructure(value, count, rest=rest)
+        if rest:
+            return _js_destructure_rest(value, count)
+        return _js_destructure(value, count)
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if value is None or value is _JS_UNDEFINED:
         if not after_object:
@@ -5256,7 +5258,7 @@ _JS_SET_PROTO_NAMES: _Final = frozenset(
 )
 
 
-def _js_destructure(value, count, text=None, call=False, rest=False):
+def _js_destructure(value, count, text=None, call=False):
     """The first `count` items an array pattern reads: through the iterator, so a string gives code
     points; short input reads `undefined`. What does not iterate is V8's TypeError (J105-CFX, CFR
     r32), worded by the value's kind (`object null is not iterable (cannot read property
@@ -5264,15 +5266,9 @@ def _js_destructure(value, count, text=None, call=False, rest=False):
     member initializer and an assignment pattern; a value of any other kind is a run-time refusal.
     V8 names a declaration's bare-name initializer instead (`n is not iterable`; a call of one,
     `<text> is not a function or its return value is not iterable`): `text` / `call`, which the
-    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b).
-    J105-SC1: `rest` (a `...rest` element) appends one more item, a new array of every item the
-    iteration has left (a hole of the source reads `undefined`, as V8's iterator reads it). A
-    generator the pattern leaves before its end is closed (V8's IteratorClose calls `return`, so
-    its `finally` runs now and a later `next` is done)."""
+    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b)."""
     if isinstance(value, list):
         items = value[:count]
-        if rest:
-            return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
     elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         # ADLC B3 (#27), X6F2: lazily, as V8 steps an iterator: `next` is called once per item the
         # pattern names (a hole too), never for one it does not, and once the iterator is done a
@@ -5284,15 +5280,7 @@ def _js_destructure(value, count, text=None, call=False, rest=False):
             try:
                 items.append(_js_b_next(walk))
             except _js_b_StopIteration:
-                if rest:
-                    return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
                 break
-        else:
-            # Every item the pattern names was read: the iteration may have more.
-            if rest:
-                return items + [list(walk)]
-            if type(walk) is _JS_GENERATOR_TYPE:
-                walk.close()
     else:
         if text is not None:
             if call:
@@ -5301,6 +5289,25 @@ def _js_destructure(value, count, text=None, call=False, rest=False):
         _js_not_iterable(value)
         raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
+
+
+def _js_destructure_rest(value, count, text=None, call=False):
+    """J105-SC1 (J105-SCX m5: out of `_js_destructure`'s plain path): `_js_destructure` for a
+    pattern with a `...rest` element, whose last item is a new array of every item the iteration
+    has left (a hole of the source reads `undefined`, as V8's iterator reads it)."""
+    if isinstance(value, list):
+        items = value[:count]
+        return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
+    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        items = []
+        walk = iter(value)
+        for _ in range(count):
+            try:
+                items.append(_js_b_next(walk))
+            except _js_b_StopIteration:
+                return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
+        return items + [list(walk)]
+    return _js_destructure(value, count, text, call)
 
 
 @_mypyc_attr(native_class=False)
@@ -5353,7 +5360,9 @@ def _js_destructure_nested(value, count, rest=False, text=None, how=None):
     """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern, where V8
     words a value that does not iterate as `_js_nested_not_iterable` says (J105-SCX)."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _js_destructure(value, count, rest=rest)
+        if rest:
+            return _js_destructure_rest(value, count)
+        return _js_destructure(value, count)
     _js_nested_not_iterable(value, text, how)
 
 

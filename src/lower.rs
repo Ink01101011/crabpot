@@ -17762,8 +17762,12 @@ impl<'s> Lowerer<'s> {
                     self.bind(source, Fact::default());
                 }
                 match nest {
+                    Nest::Kind if rest.is_some() => format!(
+                        "{} = _js_destructure_rest({temp}, {count})",
+                        unpack_target(&names)
+                    ),
                     Nest::Kind => format!(
-                        "{} = _js_destructure({temp}, {count}{rest_arg})",
+                        "{} = _js_destructure({temp}, {count})",
                         unpack_target(&names)
                     ),
                     _ => format!(
@@ -18044,7 +18048,11 @@ impl<'s> Lowerer<'s> {
         rest: bool,
     ) -> String {
         let count = names.len() - usize::from(rest);
-        let rest_arg = if rest { ", rest=True" } else { "" };
+        let helper = if rest {
+            "_js_destructure_rest"
+        } else {
+            "_js_destructure"
+        };
         let tuple = value.tuple.clone();
         for (i, source) in sources.iter().enumerate() {
             if let Some(source) = source {
@@ -18063,14 +18071,15 @@ impl<'s> Lowerer<'s> {
             Some(t) if !rest && t.len() == names.len() && names.len() > 1 => {
                 format!("{} = {}", names.join(", "), value.code)
             }
+            // J105-SCX (SCR m5): a rest through its own helper, so `_js_destructure` is as before.
             _ => match text {
                 None => format!(
-                    "{} = _js_destructure({}, {count}{rest_arg})",
+                    "{} = {helper}({}, {count})",
                     unpack_target(names),
                     value.code,
                 ),
                 Some((text, call)) => format!(
-                    "{} = _js_destructure({}, {count}, {}{}{rest_arg})",
+                    "{} = {helper}({}, {count}, {}{})",
                     unpack_target(names),
                     value.code,
                     py_str(&text),
