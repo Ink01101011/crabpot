@@ -502,6 +502,7 @@ why    = "every export of pathfacade.ts is the node:path function of the same na
 | `expect` | optional: `"refused"` = the Python side must stop loudly (crabpot's `... is outside the subset` TypeError) where Node answers; any other outcome fails the case |
 | `property` | for nondeterministic rows only, instead of comparing values (5.3) |
 | `note` | free text (where the case comes from) |
+| `tz` | optional (J105-DT1): the time zone the case runs in, an IANA name such as `America/New_York`; Node and both Python runs get `TZ` set to it. Without it a case runs in `UTC`, as every case did before. Cases of one row that name different zones are run once per zone (one Node and two Python processes each) and each case keeps its own zone's answer; the recording holds that answer under the case's id |
 
 Values that JSON cannot say are written in the **typed encoding** of the corpus harness
 (`scripts/corpus/`, job CG2): `{"$": "-0"}`, `{"$": "NaN"}`, `{"$": "Infinity"}`, `{"$": "-Infinity"}`,
@@ -605,8 +606,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   `{"id": ..., "property": true}` (Node's values are not recorded). `cargo test` reads these; `dict verify` (live) also compares
   Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
   flags differ from the row's.
-- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100)
-  and `note`; any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100),
+  `note`, `guard` (5.4d) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
   (write `{"$": "units", ...}`).
 - **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
   two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
