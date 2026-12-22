@@ -19,6 +19,7 @@ fn mathlib() -> crabpot::Package {
     crabpot::Package {
         name: "mathlib".to_string(),
         exports: vec![("ops".to_string(), "ops/arith.ts".to_string())],
+        json: None,
     }
 }
 
@@ -135,6 +136,7 @@ fn unlisted_subpaths_unmapped_packages_and_the_flat_layout_are_refused() {
         packages: vec![crabpot::Package {
             name: "mathlib".to_string(),
             exports: Vec::new(),
+            json: None,
         }],
         ..options()
     };

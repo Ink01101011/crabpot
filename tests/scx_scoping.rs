@@ -183,12 +183,14 @@ node_probe!(
     "n16_block_binding_out_of_reach"
 );
 
+// A plain read there is an undeclared global (Node's ReferenceError): refused. (`typeof` of it is
+// `"undefined"`: `f13_typeof_out_of_reach`.)
 #[test]
 fn mor_block_binding_after_its_block_is_not_the_local() {
     b3_support::refused(
         &[(
             "src/f13.ts",
-            "export function probe(): string {\n  let r: string[] = [];\n  { let zork = 1; r.push(typeof zork); }\n  r.push(typeof zork);\n  return r.join(\",\");\n}\n",
+            "export function probe(): string {\n  let r: string[] = [];\n  { let zork = 1; r.push(typeof zork); }\n  r.push(String(zork));\n  return r.join(\",\");\n}\n",
         )],
         "unsupported global zork",
     );
@@ -363,6 +365,10 @@ node_probe!(
 );
 node_probe!(m1_static_key_pattern_on_null, "n34_static_key_on_null");
 node_probe!(m1_this_sources_on_null, "n40_this_sources_on_null");
+
+// J105-SCX (MOR f13, merge of 6937aee): `typeof x` outside the blocks that alone bind `x`, where
+// Node has no global `x`, is `"undefined"` (an unresolvable reference), not a refused global.
+node_probe!(f13_typeof_out_of_reach, "n41_typeof_out_of_reach");
 
 // Merge note (driver): FM's named-function-expression name (`self_name`, J105-FM3 4a5da73, not on
 // this branch) must give way to a block binding and a catch binding of the same spelling inside
