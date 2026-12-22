@@ -313,3 +313,37 @@ node_probe!(
     m2m_var_over_a_module_function_nested,
     "n27_var_over_module_fn_nested"
 );
+
+// m1, m6: a rest that is a pattern, a pattern that binds nothing, computed and digit-led string
+// keys, a for-of head's stepped array pattern, and V8's initializer texts.
+node_probe!(m1_numeric_like_string_key, "c12_numeric_like_string_key");
+node_probe!(
+    m6_for_of_head_defaulted_array_pattern,
+    "c13_forof_nested_default"
+);
+node_probe!(
+    m1_rest_pattern_and_empty_nested,
+    "c15_rest_pattern_and_empty_nested"
+);
+node_probe!(m1_computed_key, "c16_computed_key");
+node_probe!(
+    m1_rest_patterns_for_of_steps,
+    "n28_rest_patterns_forof_steps"
+);
+node_probe!(m1_empty_array_patterns, "n29_empty_array_patterns");
+node_probe!(m1_array_pattern_initializer_texts, "n30_pattern_init_texts");
+node_probe!(m1_computed_and_numeric_keys, "n31_computed_numeric_keys");
+node_probe!(m1_default_shapes_null, "n02_default_shapes_null");
+node_probe!(m1_more_texts, "n05_more_texts");
+
+// Driver note 3 (EXR B2, d18c): an array pattern's hole never writes a source binding spelled
+// `_` (declaration, for-of head, callback parameter); a callback's extras neither.
+node_probe!(exr_hole_beside_underscore_decl, "d18c_underscore_decl");
+node_probe!(
+    exr_hole_beside_underscore_forms,
+    "n33_hole_beside_underscore"
+);
+node_probe!(
+    sc_patterns_over_a_map_iterator,
+    "n35_patterns_over_map_iterator"
+);

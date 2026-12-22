@@ -5372,6 +5372,8 @@ def _js_nested_not_iterable(value, text, how):
     (`how == "deep"`) and in a parameter, any other value by its kind (`_js_destructure`). The
     rest (`how` None, or `null` / `undefined` deeper) is a run-time refusal."""
     nullish = value is None or value is _JS_UNDEFINED
+    if how == "forof":
+        raise _JsTypeError(".for is not iterable")
     if text is not None:
         if nullish:
             raise _JsTypeError(

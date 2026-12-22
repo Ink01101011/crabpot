@@ -72,6 +72,9 @@ enum Nest<'a> {
     Deep,
     /// Where V8 prints a source the subset does not render: a run-time refusal.
     Unknown,
+    /// J105-SCX (SCR m6): a `for-of` declaration head's array pattern: V8 words any value that
+    /// does not iterate `.for is not iterable`.
+    ForOf,
 }
 
 impl Nest<'_> {
@@ -83,6 +86,7 @@ impl Nest<'_> {
             Nest::Param => ", how=\"param\"".to_string(),
             Nest::Deep => ", how=\"deep\"".to_string(),
             Nest::Unknown => ", how=None".to_string(),
+            Nest::ForOf => ", how=\"forof\"".to_string(),
         }
     }
 }
@@ -9319,6 +9323,39 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("{}{base} = [{name}]", pad(indent + 1)));
                 }
             }
+            // J105-SCX (SCR m6, c13): `for (const [k, v = 0] of xs)` (a default, a nested pattern
+            // or a rest): each item in a temporary, destructured at the top of the body through
+            // its iterator, as a nested array pattern is (`array_pattern_decl`).
+            BindingPattern::ArrayPattern(a)
+                if a.rest.is_some()
+                    || a.elements
+                        .iter()
+                        .flatten()
+                        .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_))) =>
+            {
+                let item = format!("_js_item{}", self.tmp);
+                self.tmp += 1;
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {item} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {item} in {}:", right.code));
+                out.push(line);
+                let saved_pre = std::mem::take(&mut self.pre);
+                let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
+                let start = out.len();
+                let saved_ids = std::mem::take(&mut self.pattern_ids);
+                binding_ids(&v.declarations[0].id, &mut self.pattern_ids);
+                self.array_pattern_decl(
+                    a,
+                    PatternSource::Nested(&item, Nest::ForOf),
+                    a.span,
+                    indent + 1,
+                    out,
+                );
+                self.pattern_ids = saved_ids;
+                self.cur_indent = saved_indent;
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                out.splice(start..start, pre);
+            }
             BindingPattern::ArrayPattern(a) => {
                 let mut names = Vec::new();
                 for element in &a.elements {
@@ -11965,7 +12002,18 @@ impl<'s> Lowerer<'s> {
                                 scope.insert(id.name.to_string());
                                 names.push(py);
                             }
-                            None => names.push("_".to_string()),
+                            // J105-SCX (EXR B2): a hole binds the compiler's own name, never a
+                            // source binding spelled `_`.
+                            // (one per hole: a lambda's parameters must differ). A lone hole
+                            // where no source `_` is in reach keeps `_` (the same code).
+                            None => {
+                                let holes = pattern.elements.iter().filter(|e| e.is_none()).count();
+                                if holes == 1 && !self.is_local("_") {
+                                    names.push("_".to_string());
+                                } else {
+                                    names.push(format!("_js_hole{}", names.len()));
+                                }
+                            }
                             Some(other) => {
                                 return self.refuse(other.span(), "destructuring pattern");
                             }
@@ -12051,7 +12099,8 @@ impl<'s> Lowerer<'s> {
         // parameter name, so `lambda _, i, *_:` would not even import.
         if rest.is_some() {
             params.push("*_js_rest".to_string());
-        } else if params.iter().any(|p| p == "_") {
+        } else if params.iter().any(|p| p == "_") || self.is_local("_") {
+            // J105-SCX (EXR B2): or a source binding spelled `_` the body may read.
             params.push("*_js_extra".to_string());
         } else {
             params.push("*_".to_string());
@@ -14790,7 +14839,13 @@ impl<'s> Lowerer<'s> {
             .iter()
             .map(|b| format!(", {b}"))
             .collect();
-        format!("lambda {py}, *_{binds}: {}", value.at(TERNARY))
+        // J105-SCX (EXR B2): the extras never take a source binding's spelling `_`.
+        let extra = if py == "_" || self.is_local("_") {
+            "*_js_extra"
+        } else {
+            "*_"
+        };
+        format!("lambda {py}, {extra}{binds}: {}", value.at(TERNARY))
     }
 
     fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
@@ -16649,7 +16704,7 @@ impl<'s> Lowerer<'s> {
             // `*_js_extra`, as an arrow callback's do; `def __init__(self, _, b, *_)` would not import.
             if params.iter().any(|(_, py)| py.starts_with('*')) {
                 // ADLC B3 (#27), R2.14: a rest parameter already catches the extra arguments.
-            } else if params.iter().any(|(_, py)| py == "_") {
+            } else if params.iter().any(|(_, py)| py == "_") || self.is_local("_") {
                 signature.push("*_js_extra".to_string());
             } else {
                 signature.push("*_".to_string());
@@ -17213,7 +17268,15 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             // J105-SCX (SCR B1): what the enclosing functions bind here, a parameter of this
             // function excepted (it hides the enclosing binding over the whole function).
-            let mut outer: HashSet<String> = self.scopes.iter().flatten().cloned().collect();
+            // A block-only binding out of reach where the function is made is none of them
+            // (`scope_of`): the function cannot name it.
+            let mut outer: HashSet<String> = self
+                .scopes
+                .iter()
+                .flatten()
+                .filter(|n| self.scope_of(n, a.span.start).is_some())
+                .cloned()
+                .collect();
             outer.extend(self.renames.iter().map(|(n, _)| n.clone()));
             outer.extend(self.catch_params.iter().map(|(n, _)| n.clone()));
             for local in &locals {
@@ -17602,24 +17665,33 @@ impl<'s> Lowerer<'s> {
             PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
         };
         // J105-SC1: `...rest` binds a new array of the items the iteration has left.
+        // J105-SCX (SCR m1): a rest that is a pattern (`[a, ...[b, c]]`) destructures that array.
         let rest = match &a.rest {
             None => None,
             Some(r) => match &r.argument {
                 BindingPattern::BindingIdentifier(id) => Some(id.as_ref()),
+                BindingPattern::ArrayPattern(_) | BindingPattern::ObjectPattern(_) => None,
                 other => {
                     self.refuse(other.span(), "array destructuring rest that is a pattern");
                     return;
                 }
             },
         };
+        let rest_pattern = a.rest.as_ref().map(|r| &r.argument).filter(|r| {
+            matches!(
+                r,
+                BindingPattern::ArrayPattern(_) | BindingPattern::ObjectPattern(_)
+            )
+        });
         // J105-SC1: an element with a default or a nested pattern is stepped one element at a
         // time (`array_pattern_steps`).
-        if a.elements
-            .iter()
-            .flatten()
-            .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_)))
+        if rest_pattern.is_some()
+            || a.elements
+                .iter()
+                .flatten()
+                .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_)))
         {
-            self.array_pattern_steps(a, rest, init, source, indent, out);
+            self.array_pattern_steps(a, rest, rest_pattern, init, source, indent, out);
             return;
         }
         // J103-U5: each element of a declared tuple is declared its element type.
@@ -17636,15 +17708,19 @@ impl<'s> Lowerer<'s> {
                 Some(BindingPattern::BindingIdentifier(id)) => {
                     names.push(self.local_py(id.name.as_str()))
                 }
-                None => names.push("_".to_string()),
+                // J105-SCX (EXR B2): a hole binds the compiler's own name (`_` may be a source
+                // binding's Python spelling).
+                None => names.push(if self.is_local("_") { "_js_hole" } else { "_" }.to_string()),
                 Some(_) => unreachable!("array_pattern_steps lowers every other element"),
             }
         }
         if let Some(id) = rest {
             names.push(self.local_py(id.name.as_str()));
         }
-        if names.iter().all(|n| n == "_") {
-            self.refuse(a.span, "destructuring that binds nothing");
+        // J105-SCX (SCR m1): a pattern that binds nothing (`[]`, `[, ,]`) still opens the
+        // iteration (V8's TypeError for a value that does not iterate), steps it and closes it.
+        if names.iter().all(|n| n == "_js_hole" || n == "_") {
+            self.array_pattern_steps(a, None, None, init, source, indent, out);
             return;
         }
         let sources: Vec<Option<&str>> = a
@@ -17665,7 +17741,7 @@ impl<'s> Lowerer<'s> {
                 let text = if value.is_list || value.is_str || value.is_map {
                     None
                 } else {
-                    bare_name_text(init)
+                    pattern_init_text(init)
                 };
                 self.destructured_rest(&names, &sources, value, text, rest.is_some())
             }
@@ -17710,10 +17786,12 @@ impl<'s> Lowerer<'s> {
     /// `step` per element (`_JsPatternIter`), each element's default (only for `undefined`) and
     /// nested pattern done before the next step, as V8 interleaves them; then the rest, or V8's
     /// IteratorClose, which also runs when a default or a nested pattern throws.
+    #[allow(clippy::too_many_arguments)]
     fn array_pattern_steps(
         &mut self,
         a: &ArrayPattern<'_>,
         rest: Option<&BindingIdentifier<'_>>,
+        rest_pattern: Option<&BindingPattern<'_>>,
         init: Option<&Expression<'_>>,
         source: PatternSource<'_, '_>,
         indent: usize,
@@ -17728,7 +17806,7 @@ impl<'s> Lowerer<'s> {
                 let text = if value.is_list || value.is_str || value.is_map {
                     None
                 } else {
-                    bare_name_text(init)
+                    pattern_init_text(init)
                 };
                 match text {
                     None => format!("_js_destructure_open({})", value.code),
@@ -17815,13 +17893,37 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::AssignmentPattern(_) => {}
             }
         }
-        match rest {
-            Some(id) => {
+        match (rest, rest_pattern) {
+            (Some(id), _) => {
                 let py = self.local_py(id.name.as_str());
                 out.push(format!("{q}{py} = {it}.rest()"));
                 self.bind(id.name.as_str(), Fact::list());
             }
-            None => out.push(format!("{q}{it}.close()")),
+            // J105-SCX (SCR m1): the rest's new array, destructured by the pattern (an array
+            // always iterates, and has every property a pattern reads).
+            (None, Some(pattern)) => {
+                let tmp = format!("_js_obj{}", self.tmp);
+                self.tmp += 1;
+                out.push(format!("{q}{tmp} = {it}.rest()"));
+                match pattern {
+                    BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                        n,
+                        PatternSource::Nested(&tmp, Nest::Kind),
+                        n.span,
+                        inner,
+                        out,
+                    ),
+                    BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
+                        o,
+                        PatternSource::Nested(&tmp, Nest::Kind),
+                        o.span,
+                        inner,
+                        out,
+                    ),
+                    _ => unreachable!("rest_pattern is an array or object pattern"),
+                }
+            }
+            (None, None) => out.push(format!("{q}{it}.close()")),
         }
         out.push(format!("{p}except BaseException:"));
         out.push(format!("{q}{it}.close()"));
@@ -17900,21 +18002,19 @@ impl<'s> Lowerer<'s> {
         span: Span,
         nest: Nest<'_>,
         slot: &str,
-        key: &str,
+        key: Option<&str>,
         indent: usize,
         out: &mut Vec<String>,
     ) {
+        // J105-SCX (SCR m1): a computed key V8 leaves out (`Cannot destructure '{}' as ...`).
+        let key = key.map_or_else(|| "None".to_string(), py_str);
         let line = match nest {
-            Nest::Src(text) => format!(
-                "_js_destructure_guard({slot}, {}, {})",
-                py_str(text),
-                py_str(key)
-            ),
-            Nest::Param => format!("_js_destructure_param_guard({slot}, {})", py_str(key)),
+            Nest::Src(text) => format!("_js_destructure_guard({slot}, {}, {key})", py_str(text)),
+            Nest::Param => format!("_js_destructure_param_guard({slot}, {key})"),
             // Deeper V8 words it as a property read with no property: `Cannot read properties of
             // undefined`.
             Nest::Deep => format!("_js_destructure_empty({slot})"),
-            Nest::Kind | Nest::Unknown => {
+            Nest::Kind | Nest::Unknown | Nest::ForOf => {
                 self.refuse(span, "nested object pattern with no property");
                 return;
             }
@@ -18092,7 +18192,10 @@ impl<'s> Lowerer<'s> {
             (None, PatternSource::Nested(temp, _)) => temp.to_string(),
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
-        if let (Some(init), true) = (init, rest.is_some()) {
+        // J105-SCX (SCR m1): with a rest or a computed key, V8's text for `null` / `undefined`;
+        // a static-key pattern without a rest keeps its lowering (G6; n32 in the report).
+        let guarded = rest.is_some() || o.properties.iter().any(|p| p.computed);
+        if let (Some(init), true) = (init, guarded) {
             // `null` / `undefined` is a TypeError worded with the source text and the first
             // property, which V8 words differently when that property has a default (the read
             // `_js_get` raises as JS does).
@@ -18103,14 +18206,16 @@ impl<'s> Lowerer<'s> {
                 let key = first
                     .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                     .map_or_else(|| "None".to_string(), |k| py_str(&k));
-                let text =
-                    printable_source(init).map_or_else(|| "None".to_string(), |t| py_str(&t));
+                let text = printable_source(init)
+                    .or_else(|| v8_render(init))
+                    .map_or_else(|| "None".to_string(), |t| py_str(&t));
                 out.push(format!(
                     "{}_js_destructure_guard({source}, {text}, {key})",
                     pad(indent)
                 ));
             }
         }
+        let mut computed_keys: Vec<String> = Vec::new();
         for property in &o.properties {
             // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
             // when the property reads `undefined` (not `null`), as JS's destructuring does.
@@ -18118,9 +18223,34 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::AssignmentPattern(a) => (&a.left, Some(&a.right)),
                 other => (other, None),
             };
-            let (Some(key), false) = (pattern_key(&property.key), property.computed) else {
-                self.refuse(property.span, "nested, computed or defaulted destructuring");
-                continue;
+            // J105-SCX (SCR m1): a computed key is evaluated once, in order, to its property key
+            // (`_js_property_key`), and read with it; the rest leaves it out at run time.
+            let (key, key_code) = if property.computed {
+                let Some(expr) = property.key.as_expression() else {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                };
+                if !self.ctx.async_members.is_empty() {
+                    self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
+                    continue;
+                }
+                let value = self.expr(expr);
+                let tmp = format!("_js_key{}", self.tmp);
+                self.tmp += 1;
+                out.push(format!(
+                    "{}{tmp} = _js_property_key({})",
+                    pad(indent),
+                    value.code
+                ));
+                computed_keys.push(tmp.clone());
+                (None, tmp)
+            } else {
+                let Some(key) = pattern_key(&property.key) else {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                };
+                let code = py_str(&key);
+                (Some(key), code)
             };
             // J105-SC1: a nested pattern destructures what the property reads (after its
             // default), before the next property is read, as V8 does.
@@ -18130,9 +18260,8 @@ impl<'s> Lowerer<'s> {
                     let tmp = format!("_js_obj{}", self.tmp);
                     self.tmp += 1;
                     out.push(format!(
-                        "{}{tmp} = _js_get({source}, {})",
-                        pad(indent),
-                        py_str(&key)
+                        "{}{tmp} = _js_get({source}, {key_code})",
+                        pad(indent)
                     ));
                     let nest = if let Some(default) = default {
                         if !self.pattern_default(property.span, target, default, &tmp, indent, out)
@@ -18146,7 +18275,14 @@ impl<'s> Lowerer<'s> {
                             && n.properties.is_empty()
                             && n.rest.is_none()
                         {
-                            self.empty_nested_guard(n.span, child, &tmp, &key, indent, out);
+                            self.empty_nested_guard(
+                                n.span,
+                                child,
+                                &tmp,
+                                key.as_deref(),
+                                indent,
+                                out,
+                            );
                             continue;
                         }
                         child
@@ -18176,15 +18312,17 @@ impl<'s> Lowerer<'s> {
                 }
             };
             // J103-C1: an async member taken out of its object would be called unseen.
-            if self.ctx.async_members.contains(&key) {
+            if key
+                .as_ref()
+                .is_some_and(|k| self.ctx.async_members.contains(k))
+            {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
             let target = self.local_py(id.name.as_str());
             out.push(format!(
-                "{}{target} = _js_get({source}, {})",
-                pad(indent),
-                py_str(&key)
+                "{}{target} = _js_get({source}, {key_code})",
+                pad(indent)
             ));
             if let Some(default) = default {
                 let names_rest =
@@ -18212,10 +18350,15 @@ impl<'s> Lowerer<'s> {
         }
         if let Some(id) = rest {
             let mut taken = Vec::new();
+            let mut computed = computed_keys.iter();
             for property in &o.properties {
                 match pattern_key(&property.key) {
-                    Some(key) if !property.computed => taken.push(py_str(&key)),
-                    _ => return,
+                    _ if property.computed => match computed.next() {
+                        Some(tmp) => taken.push(tmp.clone()),
+                        None => return,
+                    },
+                    Some(key) => taken.push(py_str(&key)),
+                    None => return,
                 }
             }
             let tuple = match taken.as_slice() {
@@ -18700,8 +18843,10 @@ fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
 /// an identifier-like key with a `$` stays refused (a class field's Python spelling differs).
 fn pattern_key(key: &PropertyKey<'_>) -> Option<String> {
     property_key_name(key).or_else(|| match key {
+        // J105-SCX (SCR m1): one that starts with a digit (`'10'`) is no identifier either.
         PropertyKey::StringLiteral(s) => s.value.as_str().map(str::to_string).filter(|k| {
             k.is_empty()
+                || k.starts_with(|c: char| c.is_ascii_digit())
                 || !k
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
@@ -21551,6 +21696,21 @@ fn bare_name_text(e: &Expression<'_>) -> Option<(String, bool)> {
         Expression::Identifier(id) => Some((id.name.to_string(), false)),
         Expression::CallExpression(c) if !c.optional => Some((bare(strip_ts(&c.callee))?, true)),
         _ => None,
+    }
+}
+
+/// J105-SCX (SCR m1): how V8 names an array pattern's initializer that does not iterate:
+/// a bare name or a call of one (`bare_name_text`), a literal (`literal_text`) or an object
+/// literal (`v8_render`) as its source; anything else, a parenthesized one included, by the
+/// value's kind (`None`).
+fn pattern_init_text(init: &Expression<'_>) -> Option<(String, bool)> {
+    if let Some(found) = bare_name_text(init) {
+        return Some(found);
+    }
+    match strip_ts(init) {
+        Expression::ParenthesizedExpression(_) => None,
+        Expression::ObjectExpression(_) => v8_render(init).map(|t| (t, false)),
+        _ => literal_text(init).map(|t| (t, false)),
     }
 }
 
