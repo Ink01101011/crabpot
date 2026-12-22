@@ -2877,8 +2877,11 @@ def _js_json(value, key="", to_json=True):
 
 
 def _js_to_json_of(value):
-    """J105-FMX (M1): a plain object's or compiled instance's callable `toJSON`, else `None`."""
-    if isinstance(value, dict):
+    """J105-FMX (M1): a plain object's or compiled instance's callable `toJSON`, else `None`.
+    J105-PMX (PMR B5): a promoted object's own or inherited one, read with [[Get]]."""
+    if type(value) is _JsObj and (value._js_side is not None or value._js_proto is not _JS_OBJECT_PROTOTYPE):
+        method = _js_get(value, "toJSON")
+    elif isinstance(value, dict):
         method = value.get("toJSON")
     elif isinstance(value, _JS_OBJECT_CLASS):
         return _js_own_callable(value, "toJSON")

@@ -112,3 +112,14 @@ fn readonly_text_names_constructor() {
         fixture!("readonly_text_chain_names"),
     ]);
 }
+
+/// PMR B5: `JSON.stringify` calls a promoted object's inherited `toJSON` (a constructor's
+/// prototype method, `Object.create(p)`, a getter answering one, through a replacer too).
+#[test]
+fn tojson_on_chain() {
+    agree(&[
+        fixture!("tojson_fn_proto"),
+        fixture!("tojson_object_create"),
+        fixture!("tojson_chain_forms"),
+    ]);
+}
