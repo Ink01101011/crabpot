@@ -112,6 +112,11 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-NGX (NGR M1 rule): ADLC F1's block binding of a mapped global (Python has one local per name per
+    # function: the binding would answer for the global after its block), a scoping refusal as C09's.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^block-scoped binding `[^`]+` shadows a global the compiler maps to a runtime helper",
+     "a block binding named like a global the lowering maps: one Python local per function would leak it (ADLC F1)"),
     # J105-NGX (NGR B5): a refusal NGX adds (it was a silent own key before), named from the start.
     (C06B, r"^object literal __proto__ ",
      "an object literal's `__proto__: v` sets the prototype (`{ __proto__: null }` is a null-prototype object): the "
