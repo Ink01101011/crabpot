@@ -18484,7 +18484,9 @@ impl<'s> Lowerer<'s> {
             if object == "Object" && method == "create" && self.is_object_create_null(c) {
                 // J105-PMX: the `object.create` row's meaning for a `null` literal, written as this
                 // allocation site (rule P); the row's proofs see it selected here.
-                self.rows.selected.push((c.span, "object.create".to_string()));
+                self.rows
+                    .selected
+                    .push((c.span, "object.create".to_string()));
                 return Py::atom(if self.ctx.reflect.promotes(&self.ctx.path, c.span.start) {
                     "_js_ob_null_proto()".to_string()
                 } else {
@@ -21482,11 +21484,13 @@ impl<'s> Lowerer<'s> {
                 self.pm_used = true;
             }
             out.push(String::new());
-            out.push(if m.kind == MethodDefinitionKind::Method && !pm && self.static_reads_this(m) {
-                "    @_JsObStaticThis".to_string()
-            } else {
-                "    @staticmethod".to_string()
-            });
+            out.push(
+                if m.kind == MethodDefinitionKind::Method && !pm && self.static_reads_this(m) {
+                    "    @_JsObStaticThis".to_string()
+                } else {
+                    "    @staticmethod".to_string()
+                },
+            );
             // J105-SYX (M1): a static getter / setter is `_js_sg_<name>` / `_js_ss_<name>`, the
             // two halves of the `_js_static_accessor` set after the class (`static_lines`).
             let def = match m.kind {
