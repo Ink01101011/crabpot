@@ -125,3 +125,22 @@ fn a_date_runs_its_own_method_where_a_class_declares_the_name() {
         include_str!("fixtures/dtx/m1b_class_names.ny.node.txt"),
     );
 }
+
+/// DTR m2: `JSON.stringify(x, replacer, indent)` calls a Date's `toJSON` before the replacer and the indent, as the
+/// plain `JSON.stringify(x)` does.
+#[test]
+fn json_with_a_replacer_or_an_indent_calls_a_dates_to_json() {
+    let source = include_str!("fixtures/dtx/m2_json.ts");
+    prints_what_node_prints(
+        "m2_json",
+        source,
+        "UTC",
+        include_str!("fixtures/dtx/m2_json.utc.node.txt"),
+    );
+    prints_what_node_prints(
+        "m2_json",
+        source,
+        "America/New_York",
+        include_str!("fixtures/dtx/m2_json.ny.node.txt"),
+    );
+}

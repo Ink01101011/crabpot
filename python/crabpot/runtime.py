@@ -6423,6 +6423,10 @@ def _js_json_full(value, replacer, gap):
 
     def prop(holder_value, key, indent):
         value = holder_value
+        if isinstance(value, _JsTimeBase):
+            # J105-DTX (DTR m2): a Date's `toJSON` first (its ISO text, or null when invalid),
+            # before the replacer sees the value, as SerializeJSONProperty orders them.
+            value = value._js_method("toJSON")(key)
         if replacer is not None:
             value = replacer(key, value)
         if value is None:
