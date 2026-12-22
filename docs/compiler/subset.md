@@ -680,8 +680,8 @@ reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixt
 **Untyped members, the attribute bag (J105-CM1, C05).** A member no declaration names, which the
 class's own code assigns (`this.x = e`, any compound operator, `++` / `--`, in the constructor, a
 method, a getter or an arrow nested in one), is a member of the class: an instance attribute that
-exists only once assigned, so own keys, spread, `in` and `JSON.stringify` see each instance's
-assignment order, as JS's own properties do; it is never pre-initialised in `__init__`. Its name is
+exists only once assigned, so own keys, spread and `in` see each instance's assignment order,
+as JS's own properties do (`JSON.stringify` of an instance stays refused, below); it is never pre-initialised in `__init__`. Its name is
 listed in `_js_own` (so a `_x` member is visible), and a read before its assignment is `undefined`
 (`_JsObject.__getattr__` answers `undefined` for a listed name no attribute holds). Its type facts
 are unknown: no first assignment types it. `this.f(...)` of such a member reads it, then calls it
