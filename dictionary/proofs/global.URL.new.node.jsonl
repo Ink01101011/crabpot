@@ -16,7 +16,10 @@
 {"id": "search-params-link", "canon": "[\"http://h/p?x=1&y=a+b%26c#f\",\"3\",null,true,1,\"http://h/p?b=3#f\"]"}
 {"id": "opaque-space", "canon": "[\"a:b c%20?x\",\"a:b c d\",\"a:b c%20\"]"}
 {"id": "instanceof", "canon": "[true,true,false]"}
-{"id": "rtl-host-refused", "canon": "\"xn--5dbqzzl.com\""}
+{"id": "rtl-host", "canon": "\"xn--5dbqzzl.com\""}
+{"id": "joiner-hosts", "canon": "[\"xn--11b6iv14e\",\"xn--ngba799q\",\"Invalid URL\",\"Invalid URL\"]"}
+{"id": "ada-normalization", "canon": "[\"xn--a-3db740s.com\",\"xn--rud7310f\",\"xn--a-4cb043b\"]"}
+{"id": "always-fails", "canon": "[\"Invalid URL\",\"Invalid URL\",\"Invalid URL\",\"Invalid URL\"]"}
 {"id": "call-form", "canon": "\"Class constructor URL cannot be invoked without 'new'\""}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Invalid URL\")"}

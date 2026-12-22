@@ -506,3 +506,22 @@ export function p59(): unknown[] {
   p.sort((x: unknown, y: unknown) => 0);
   return [p.toString()];
 }
+
+// p60_idna_all (M2: right-to-left labels, joiners, Ada's normalization, astral code points)
+export function p60(): unknown[] {
+  const out: unknown[] = [];
+  const hosts = ["\u05e2\u05d1\u05e8\u05d9\u05ea.com", "\u05d0.1a", "a\u05d0", "\u0627\u0661", "\u0627\u0031", "\u0661\u0627", "1\u05d0",
+    "\u0915\u094d\u200c", "\u0915\u094d\u200d", "\u0628\u200c\u0628", "a\u200cb", "a\u200d", "\u0628\u200d\u0628",
+    "a\u1e69\u0327.com", "a\u0897\u0316", "a\u0316\u0897", "\u{105d2}\u0307", "e\u0301\u0327", "\uac00\u11a8", "\uac01\u11a8", "\u1100\u1161\u11a8",
+    "\u{1f600}.com", "\u{20000}.cn", "\u{1d400}b", "\u0301a", "\u05d0\u0301", "\u00e9.xn--55a", "\u00e9.xn--ls8h", "\u00e9.xn--0ca", "\u00e9.XN--BCHER-KVA"];
+  for (const h of hosts) {
+    try { out.push(new URL("http://" + h + "/").hostname); } catch (e) { out.push((e as Error).message); }
+  }
+  out.push(URL.canParse("http://" + "\u00e9".repeat(8192) + "/"), URL.canParse("http://" + "\u00e9".repeat(8193) + "/"));
+  return out;
+}
+
+// p61_idna_always_fail (m4: code points Node fails in every context are failures, not refusals)
+export function p61(): unknown[] {
+  return ["\ufdd0", "\uffff", "\ue000", "\u{10fffd}", "\u{e0001}", "\u{2fffe}", "\u1fff"].map((c) => URL.canParse("http://a" + c + "b/"));
+}
