@@ -89,6 +89,11 @@ reason = "J105-FX1 row 1 (GEX i2): in a module where a compiled class declares `
 files = 2
 
 [[class]]
+name = "builtin-alias"
+reason = "J105-FX2 row 1: `n.toString(16)` on an index is `_js_b_format(n, \"x\")`, the runtime's alias of Python's `format`, where it was `format(n, \"x\")`, so a source `format` (an export, a parameter) keeps its name and shadows nothing (skillfile 1 line). The same value; only the name read differs."
+files = 1
+
+[[class]]
 name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
@@ -348,3 +353,9 @@ class = "class-tostring"
 kind = "pair"
 removed = 'return _js_add(_js_add("---\n" + front + "---\n\n", py_strip(_js_get(fact, "body"))), "\n")'
 added = 'return _js_add(_js_add(_js_add(_js_add("---\n", front), "---\n\n"), py_strip(_js_get(fact, "body"))), "\n")'
+
+[[rule]]
+class = "builtin-alias"
+kind = "rewrite"
+pattern = '\b_js_b_format\('
+repl = 'format('

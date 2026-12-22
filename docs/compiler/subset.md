@@ -890,7 +890,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
   J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
   (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
-  (fixtures `fx1/r6_*`).
+  (fixtures `fx1/r6_*`). J105-FX2: `format` leaves it again, and no name is added for a builtin
+  only the runtime calls (`map`, `filter`, `next`, `sum`, `round`, `zip`, `tuple`, `hasattr`,
+  `open`, `bytes`, the exceptions it catches, ...): the runtime reads each through its own alias
+  `_js_b_<name>`, bound at its top before any generated code runs, and a body spells
+  `n.toString(16)` as `_js_b_format(n, "x")`. So an exported `sum`, `map` or `format` keeps its
+  public name and shadows nothing, in an inlined runtime too (`tests/fx2_builtin_aliases.rs`,
+  which also holds every runtime function to the rule; fixtures `fx2/r6d`, `fx2/a1`). A
+  dead-zone read of such a module-level name is still refused (above; `ms2/x14` is again).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name

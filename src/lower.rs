@@ -10865,7 +10865,8 @@ impl<'s> Lowerer<'s> {
             // J94-4P: `n.toString(R)`, `n` a proven index (an int in `[0, 2**52]`) and `R` the
             // literal 2, 8, 10 or 16: Python's `format` of the int in that base, lower-case and
             // unprefixed, the digits `Number.prototype.toString(R)` writes for a whole number
-            // (`_js_int_to_radix`'s own answer for one).
+            // (`_js_int_to_radix`'s own answer for one). J105-FX2: through the runtime's alias
+            // `_js_b_format`, so a source `format` (a parameter, an export) shadows nothing.
             "toString"
                 if receiver.is_idx
                     && !receiver.top
@@ -10885,7 +10886,7 @@ impl<'s> Lowerer<'s> {
             {
                 Some(returned(
                     Ret::Str,
-                    format!("format({}, \"{spec}\")", receiver.code),
+                    format!("_js_b_format({}, \"{spec}\")", receiver.code),
                 ))
             }
             // J94-3P: `ch.codePointAt(0)`, `ch` the `const` of a for-of over a proven `str`
