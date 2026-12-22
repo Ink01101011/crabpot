@@ -54,6 +54,12 @@ node_case!(
     "t06_dataview"
 );
 
+// J105-BIX (B1): a BigInt against an object whose primitive is a string, V8's ToNumber reading.
+node_case!(
+    bigint_compared_with_a_string_object_answers_as_node,
+    "bix-t07",
+    "t07_object_compare"
+);
 /// `**` of a proven BigInt is `_js_pow`, and its answer is proven a BigInt (the next `+` is inline).
 #[test]
 fn bigint_exponent_writes_js_pow() {

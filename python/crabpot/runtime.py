@@ -705,8 +705,9 @@ def _js_has_own_member(obj, name):
     return name in _js_class_names(type(obj), "_js_own_methods") or name in obj.__dict__
 
 
-def _js_less(left, right):
+def _js_less(left, right, swapped=False):
     """IsLessThan(left, right): True, False, or None for JS `undefined` (a NaN operand).
+    `swapped`: `left` is the source's RIGHT operand (`a > b` and `a <= b` ask `b < a`).
 
     Two strings compare by UTF-16 code unit, as JS does; Python's `<` compares code points, which
     orders an astral character (one surrogate pair) after U+E000..U+FFFF instead of before it.
@@ -730,12 +731,21 @@ def _js_less(left, right):
         if left != left or right != right:
             return None
         return left < right
+    source_left, source_right = left, right
     left, right = _js_to_primitive(left), _js_to_primitive(right)
     if isinstance(left, str) and isinstance(right, str):
         if left.isascii() and right.isascii():
             return left < right
         return _js_utf16(left) < _js_utf16(right)
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        # J105-BIX (B1): V8 v26.13.0, not the spec: when the source's RIGHT operand is an object
+        # whose primitive is a string and the left one's primitive is a BigInt, the string is read
+        # with ToNumber (`1n < ["1.5"]` is true, `1n < "1.5"` false; docs/compiler/bigint.md).
+        if swapped:
+            if type(left) is str and type(right) is _JsBigInt and not _js_is_primitive(source_left):
+                left = _js_to_number(left)
+        elif type(right) is str and type(left) is _JsBigInt and not _js_is_primitive(source_right):
+            right = _js_to_number(right)
         return _js_bigint_less(left, right)
     left, right = _js_to_number(left), _js_to_number(right)
     if left != left or right != right:
@@ -766,7 +776,7 @@ def _js_gt(left, right):
         and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX
     ):
         return left > right
-    return _js_less(right, left) is True
+    return _js_less(right, left, True) is True
 
 
 def _js_le(left, right):
@@ -779,7 +789,7 @@ def _js_le(left, right):
         and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX
     ):
         return left <= right
-    return _js_less(right, left) is False
+    return _js_less(right, left, True) is False
 
 
 def _js_ge(left, right):
