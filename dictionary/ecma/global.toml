@@ -436,3 +436,32 @@ names = [
     "clearTimeout",
     "queueMicrotask",
 ]
+
+# J105-CM1 (row B, C12b minimal): `Symbol(description)` and `Symbol.for(key)` give a unique value compared by
+# identity, `typeof` 'symbol', with a readable `description`; `k in obj` with a symbol `k` is false on an object
+# and Node's TypeError on a primitive. Converting a symbol to a string (String(), a template literal, `+`) is
+# refused at run time (one helper serves the three, where JS answers String() and throws for the others), and a
+# symbol used as a property key stays refused.
+[[meaning]]
+id      = "global.Symbol.call"
+js      = "Symbol"
+when    = { position = "call", spread = false }
+py      = "_js_symbol"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Symbol.call.jsonl"
+status  = "verified"
+why     = "Symbol(description): a new symbol each call (=== only to itself), typeof 'symbol', description is ToString of the argument or undefined; in on an object is false, on a primitive a TypeError; any string conversion is refused"
+
+[[meaning]]
+id      = "global.Symbol.for"
+js      = "Symbol.for"
+when    = { spread = false }
+py      = "_js_symbol_for"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Symbol.for.jsonl"
+status  = "verified"
+why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"

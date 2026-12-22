@@ -373,3 +373,66 @@ fn pa4_static_method_value() {
 fn pa5_static_get_this() {
     refused("pa5_static_get_this", "this outside a class");
 }
+
+/// Row 6: symbols as sentinels: identity, typeof, description, Symbol.for, a Map key, in on objects.
+#[test]
+fn pb1_symbol_values() {
+    answers_as_node("pb1_symbol_values");
+}
+
+/// Row 6: in with a symbol key on a primitive is Node TypeError text.
+#[test]
+fn pb6_symbol_in_primitive() {
+    answers_as_node("pb6_symbol_in_primitive");
+}
+
+/// Row 6: a template literal of a symbol is refused at run time.
+#[test]
+fn pb2_symbol_template() {
+    loud(
+        "pb2_symbol_template",
+        "converting a Symbol to a string is outside the subset",
+    );
+}
+
+/// Row 6: sym + string is refused at run time.
+#[test]
+fn pb3_symbol_plus() {
+    loud(
+        "pb3_symbol_plus",
+        "converting a Symbol to a string is outside the subset",
+    );
+}
+
+/// Row 6: String(sym) is refused at run time.
+#[test]
+fn pb4_symbol_string() {
+    loud(
+        "pb4_symbol_string",
+        "converting a Symbol to a string is outside the subset",
+    );
+}
+
+/// Row 6: a symbol property key is refused at run time.
+#[test]
+fn pb5_symbol_key() {
+    loud(
+        "pb5_symbol_key",
+        "converting a Symbol to a string is outside the subset",
+    );
+}
+
+/// Row 6: sym.toString() is refused at run time.
+#[test]
+fn pb7_symbol_tostring() {
+    loud("pb7_symbol_tostring", "outside the subset");
+}
+
+/// Row 6: JSON.stringify of a symbol is refused at run time.
+#[test]
+fn pb8_symbol_json() {
+    loud(
+        "pb8_symbol_json",
+        "JSON.stringify of _JsSymbol is outside the subset",
+    );
+}

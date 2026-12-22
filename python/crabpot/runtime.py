@@ -88,6 +88,8 @@ def _js_typeof(value):
         return "string"
     if isinstance(value, _JsBigInt):
         return "bigint"
+    if kind is _JsSymbol:
+        return "symbol"
     if callable(value):
         return "function"
     return "object"
@@ -425,6 +427,10 @@ def _js_str(value):
         return value._js_text()
     if callable(value):
         return _js_function_source(value)
+    if type(value) is _JsSymbol:
+        # J105-CM1 (row B): JS's String(symbol) answers `Symbol(desc)` where a template literal and
+        # `+` throw; this helper serves all three, so the conversion is refused.
+        raise TypeError("crabpot: converting a Symbol to a string is outside the subset")
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
 
 
@@ -805,6 +811,13 @@ def _js_get(obj, key):
                 )
         elif callable(obj) and key in _JS_FUNCTION_PROPS:
             raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
+    if type(obj) is _JsSymbol:
+        # J105-CM1 (row B): a symbol's `description`; its methods read as values are refused.
+        if key == "description":
+            return obj.description
+        if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
+            raise _js_method_value(key)
+        return _JS_UNDEFINED
     if isinstance(obj, type) and issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
         # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
         # as a value is refused (JS answers the function); an instance member is no static one.
@@ -3544,6 +3557,44 @@ class _JsObject:
 _JS_OBJECT_CLASS: type = _JsObject
 
 
+class _JsSymbol:
+    """J105-CM1 (row B): a symbol made by `Symbol(description)` or `Symbol.for(key)`: a unique
+    value compared by identity, whose `description` is readable. Converting one to a string
+    (`String`, a template literal, `+`) and using one as a property key are outside the subset."""
+
+    __slots__ = ("description",)
+
+    def __init__(self, description):
+        self.description = description
+
+    def __repr__(self):
+        return _js_symbol_text(self)
+
+
+def _js_symbol_text(symbol):
+    """`Symbol(<description>)`, as `String(symbol)` would print it."""
+    description = symbol.description
+    return f"Symbol({'' if description is _JS_UNDEFINED else description})"
+
+
+def _js_symbol(description=_JS_UNDEFINED):
+    """J105-CM1 (row B): `Symbol(description)`: a new symbol; a description other than `undefined`
+    goes through ToString."""
+    return _JsSymbol(description if description is _JS_UNDEFINED else _js_str(description))
+
+
+_JS_SYMBOL_REGISTRY: dict = {}
+
+
+def _js_symbol_for(key=_JS_UNDEFINED):
+    """J105-CM1 (row B): `Symbol.for(key)`: the registry's symbol for ToString(key), made once."""
+    key = _js_str(key)
+    symbol = _JS_SYMBOL_REGISTRY.get(key)
+    if symbol is None:
+        symbol = _JS_SYMBOL_REGISTRY[key] = _JsSymbol(key)
+    return symbol
+
+
 class _js_static_get:
     """J105-CM1 (row A): `static get X() { ... }` of a compiled class: `C.X` runs the getter at
     each read, as JS's accessor on the constructor does."""
@@ -4348,7 +4399,7 @@ _JS_OBJECT_PROTOTYPE: _Final = _JsPrototype("Object.prototype")
 # `g`), a Map or Set, a prototype stand-in, or a callable (a function, a bound method, a class).
 _JS_SUBSET_LEAVES: _Final = (
     bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsPrototype,
-    _JsRegExp,
+    _JsRegExp, _JsSymbol,
 )
 
 
@@ -4788,6 +4839,8 @@ def _js_spread(value):
 def _js_in(key, obj):
     """`key in obj`: own keys, and on a plain object or instance also what `Object.prototype`
     gives."""
+    if type(key) is _JsSymbol:
+        return _js_in_symbol(key, obj)
     if not isinstance(key, str):
         key = _js_str(key)
     if isinstance(obj, dict):
@@ -4815,6 +4868,22 @@ def _js_in(key, obj):
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")
     raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {_js_str(obj)}")
+
+
+def _js_in_symbol(key, obj):
+    """J105-CM1 (row B): `symbol in obj`. No value of the subset holds a symbol key and no symbol
+    made by `Symbol()` / `Symbol.for()` is a well-known one, so an object answers false; a
+    primitive is Node's TypeError, as for any key."""
+    if obj is None or obj is _JS_UNDEFINED or isinstance(
+        obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
+    ):
+        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+        raise _JsTypeError(
+            f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
+        )
+    if isinstance(obj, (dict, list, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp)):
+        return False
+    raise _js_python_object(obj, "a symbol in")
 
 
 # J89-2: the string-keyed members of Map.prototype and Set.prototype (Node 26.13).

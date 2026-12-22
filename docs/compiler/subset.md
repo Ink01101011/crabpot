@@ -717,6 +717,17 @@ throws a TypeError whose message prints the class's source), as is `Object.keys(
 method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
 static member (a static field, a static setter or async getter) stays refused.
 
+**Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `global.Symbol.for`).**
+`Symbol(description)` is a new `_JsSymbol` at each call and `Symbol.for(key)` the registry's one for
+ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
+(ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
+object, array, instance, Map or Set; Node's TypeError on a primitive). Converting a symbol to a string
+(`String(s)`, `s.toString()`, a template literal, `+`), `JSON.stringify` of one and a symbol used as
+a property key are refused at run time (`crabpot: converting a Symbol to a string is outside the
+subset`): one helper serves `String()` and the implicit conversions, which JS answers differently
+(`Symbol(a)` for the first, a TypeError for the others). `new Symbol` and `Symbol` as a value stay
+refused (fixtures `cm1/pb*`).
+
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
 constructs an exception (any arguments; `args`, `str()`, `repr()` and pickling are `Exception`'s),
