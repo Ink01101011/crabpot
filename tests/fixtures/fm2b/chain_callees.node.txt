@@ -1,0 +1,1 @@
+TypeError: o?.a.z is not a function | TypeError: o?.a?.z is not a function | TypeError: o.a?.z is not a function | TypeError: o?.z is not a function / 1 | 1 | 1 | 2 / undefined | undefined | TypeError: Cannot read properties of undefined (reading 'a') | undefined

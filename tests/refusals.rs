@@ -138,10 +138,12 @@ fn other_refusals() {
         "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 4 ** 0.5",
     );
     // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
-    // `tests/fm2_functions.rs`); a member read there does not.
+    // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
+    // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
+    // no callback row (`Math.max`) is not.
     assert_refused(
-        "export function f(xs: number[], o: { g: (x: number) => number }): unknown {\n  return xs.map(o.g);\n}\n",
-        "t.ts:2:17: unsupported callback that is not an inline arrow function: o.g",
+        "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
     );
     // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
     // `def` would be hoisted out of reach of the lambda's parameters).

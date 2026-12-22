@@ -81,11 +81,13 @@ print(out)
 fn named_function_values_in_other_slots_stay_compile_refusals() {
     // J105-FM2: a function value by name (`map(alias)`) compiles now, through `_js_callback`
     // (cut to its declared arguments, a loud stop on a non-function; `tests/fm2_functions.rs`).
-    // A value read off an object there is still refused, loudly, as before.
+    // J105-FM2b row 5: a value read off an object there compiles too (`_js_callback_member`,
+    // `tests/fm2b_functions.rs`); a builtin namespace's member that is no callback row stays
+    // refused.
     b3_support::refused(
         &[(
             "src/a.ts",
-            "export function g(o: { f: (a: number) => number }): number[] {\n  return [1].map(o.f);\n}\n",
+            "export function g(): number[] {\n  return [1].map(Math.max);\n}\n",
         )],
         "callback that is not an inline arrow function",
     );

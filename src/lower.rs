@@ -11397,7 +11397,10 @@ impl<'s> Lowerer<'s> {
                             && !matches!(
                                 strip(&m.object),
                                 Expression::ThisExpression(_) | Expression::Super(_)
-                            ) =>
+                            )
+                            && !matches!(strip(&m.object), Expression::Identifier(o)
+                                if !self.is_scoped(o.name.as_str())
+                                    && !self.globals.contains_key(o.name.as_str())) =>
                     {
                         let value = self.expr(e);
                         let sort = if self.callback_sort { "True" } else { "False" };

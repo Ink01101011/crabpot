@@ -566,15 +566,16 @@ fn array_from_calls_its_map_fn_as_js_does_compiled() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The refused twin: a mapFn read off an object (a member read). J105-FM2: a mapFn that is a
-/// value by name (a parameter) compiles, cut to its declared arguments at run time
-/// (`_js_callback`).
+/// The refused twin: a mapFn that is a builtin namespace's member with no callback row
+/// (`Math.max`). J105-FM2: a mapFn that is a value by name (a parameter) compiles, cut to its
+/// declared arguments at run time (`_js_callback`); J105-FM2b row 5: a member read too
+/// (`_js_callback_member`).
 #[test]
 fn array_from_refuses_a_map_fn_that_is_a_value() {
     let lines = crabpot::compile_modules(
         &[(
             "src/main.ts",
-            "export function f(x: string[], o: { g: (v: string) => string }): string[] {\n  return Array.from(x, o.g);\n}\n",
+            "export function f(x: number[]): number[] {\n  return Array.from(x, Math.max);\n}\n",
         )],
         &cross_options(""),
     )
@@ -582,7 +583,7 @@ fn array_from_refuses_a_map_fn_that_is_a_value() {
     .unwrap_err();
     assert_eq!(
         lines,
-        ["src/main.ts:2:24: unsupported callback that is not an inline arrow function: o.g"]
+        ["src/main.ts:2:24: unsupported callback that is not an inline arrow function: Math.max"]
     );
     let modules = crabpot::compile_modules(
         &[(

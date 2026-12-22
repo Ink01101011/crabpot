@@ -4032,15 +4032,25 @@ def _js_call_key(receiver, key, text):
         )
         return lambda *args: _js_call_loose(method, args)
     if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
-        builtin = globals().get("_js_m_" + key)
-        if builtin is not None and key in _JS_COLLECTION_METHODS:
-            return lambda *args: _js_dispatch(receiver, key, builtin, *args)
+        builtin = _JS_COLLECTION_METHODS.get(key)
+        if builtin is not None:
+            return lambda *args: _js_dispatch(receiver, key, builtin(), *args)
     return _js_call_member(receiver, key, text)
 
 
-_JS_COLLECTION_METHODS = frozenset(
-    ("get", "set", "has", "delete", "add", "clear", "forEach", "keys", "values", "entries")
-)
+# J105-FM2b: each read when called (the helpers are defined further down the module).
+_JS_COLLECTION_METHODS = {
+    "get": lambda: _js_m_get,
+    "set": lambda: _js_m_set,
+    "has": lambda: _js_m_has,
+    "delete": lambda: _js_m_delete,
+    "add": lambda: _js_m_add,
+    "clear": lambda: _js_m_clear,
+    "forEach": lambda: _js_m_forEach,
+    "keys": lambda: _js_m_keys,
+    "values": lambda: _js_m_values,
+    "entries": lambda: _js_m_entries,
+}
 
 
 def _js_call_value(fn, text, *args):

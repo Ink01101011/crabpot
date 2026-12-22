@@ -76,13 +76,20 @@ fn the_rest_stays_refused() {
         "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\n",
         "unsupported update of anything but a local name or an element of a local",
     );
-    // A Math function taking more than one argument, and a shadowed Math.
+    // A Math function taking more than one argument.
     refused(
         "export function f(xs: number[]): number[] { return xs.map(Math.max); }\n",
         "unsupported callback that is not an inline arrow function",
     );
-    refused(
-        "const Math = { abs: (x: number): number => x };\nexport function f(xs: number[]): number[] { return xs.map(Math.abs); }\n",
-        "callback",
-    );
+    // J105-FM2b row 5: a shadowed Math is a module binding, so `Math.abs` is a member read
+    // (`_js_callback_member`): the module's own function, not the builtin.
+    let shadowed = crabpot::compile_modules(
+        &[(
+            "t.ts",
+            "const Math = { abs: (x: number): number => x };\nexport function f(xs: number[]): number[] { return xs.map(Math.abs); }\n",
+        )],
+        &options(),
+    )
+    .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    assert!(shadowed[0].code.contains("_js_callback_member("));
 }
