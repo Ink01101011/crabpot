@@ -729,7 +729,8 @@ def _js_to_primitive(value, hint="number"):
                 if name == "toString" and not _js_has_own_member(value, name):
                     return "[object Object]"
                 continue
-            result = _js_call_loose(method, [])
+            # J105-FMX (B3): the object is the method's `this`.
+            result = _js_call_this(method, value, ())
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
@@ -3814,8 +3815,8 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         method = _js_own_callable(receiver, "toString")
         if method is None:
             return _js_object_to_string(receiver)
-        args = [] if radix is _JS_UNDEFINED and not rest else [radix, *rest]
-        return _js_call_loose(method, args)
+        args = () if radix is _JS_UNDEFINED and not rest else (radix, *rest)
+        return _js_call_this(method, receiver, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):

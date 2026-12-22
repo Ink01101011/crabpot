@@ -68,3 +68,13 @@ fn b2_this_field_call() {
         fixture!("field_optional_this_call"),
     ]);
 }
+
+/// B3: ToPrimitive (`String(o)`, `'' + o`, a template, `o + 1`) and `o.toString()` call an
+/// object's own `toString` / `valueOf` with the object as `this`.
+#[test]
+fn b3_to_primitive_this() {
+    agree(&[
+        fixture!("tostring_valueof_this"),
+        fixture!("class_tostring_this_fn"),
+    ]);
+}
