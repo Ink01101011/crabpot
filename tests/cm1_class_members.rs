@@ -396,13 +396,11 @@ fn pb2_symbol_template() {
     );
 }
 
-/// Row 6: sym + string is refused at run time.
+/// Row 6: sym + string is Node's TypeError (J105-TF1X B3: ToPrimitive of a Symbol is the Symbol,
+/// and `+`'s ToString of it throws).
 #[test]
 fn pb3_symbol_plus() {
-    loud(
-        "pb3_symbol_plus",
-        "converting a Symbol to a string is outside the subset",
-    );
+    answers_as_node("pb3_symbol_plus");
 }
 
 /// Row 6: String(sym) is refused at run time.

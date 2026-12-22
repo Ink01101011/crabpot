@@ -6,3 +6,5 @@
 {"id": "lone-lead-surrogate", "receiver": "😄a", "args": [{"$": "units", "v": [55357]}], "note": "matches by code unit"}
 {"id": "empty-receiver", "receiver": "", "args": [""]}
 {"id": "longer-needle", "receiver": "ab", "args": ["abc"]}
+{"id": "array-nan", "receiver": [1, {"$": "NaN"}], "args": [{"$": "NaN"}]}
+{"id": "regex-needle-one-arg", "program": "result = 'a/a/'.includes(/a/ as any);", "note": "TypeError, not a search for the text /a/"}
