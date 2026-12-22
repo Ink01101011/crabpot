@@ -57,3 +57,14 @@ fn m2_inline_callback_extra_params() {
 fn leftover1_cast_static_call() {
     agree(&[fixture!("cast_static_arity")]);
 }
+
+/// B2: `this.f()` and `this.f?.()` in a class, `f` a field holding a function that reads `this`
+/// (a field initializer, a constructor-given clock): the instance is its `this`.
+#[test]
+fn b2_this_field_call() {
+    agree(&[
+        fixture!("field_holds_this_fn"),
+        fixture!("ctor_field_this_fn"),
+        fixture!("field_optional_this_call"),
+    ]);
+}

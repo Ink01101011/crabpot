@@ -10533,6 +10533,22 @@ impl<'s> Lowerer<'s> {
             Expression::ComputedMemberExpression(m) => (&m.object, Some(&m.expression)),
             _ => return None,
         };
+        // J105-FMX (B2): `this.f?.()` of a field (or a bag member) holding a function gets the
+        // instance as `this`, as `this.f()` does; a declared method stays the class's own path.
+        if self.class_this(object)
+            && let Expression::StaticMemberExpression(m) = strip(callee)
+            && let Some(class) = self.class_ctx.as_ref()
+        {
+            let name = m.property.name.as_str();
+            if !class.methods.contains(name)
+                && (class.members.contains(name)
+                    || class.bag.contains(name)
+                    || class.shadow.contains(name))
+            {
+                return Some(Py::atom(format!("_js_opt_ref(self, {})", py_str(name))));
+            }
+            return None;
+        }
         if self.class_this(object) || matches!(strip(object), Expression::Super(_)) {
             return None;
         }
@@ -13621,9 +13637,9 @@ impl<'s> Lowerer<'s> {
                         .as_ref()
                         .is_some_and(|class| class.methods.contains(method));
                     // J88-2: `this.f(...)` where `f` is a FIELD holding a function (a clock the
-                    // constructor was given): the attribute called. JS passes `this` and Python
-                    // does not, which only a function reading `this` could see; such a function
-                    // is a method or a class, never a field value crabpot compiles.
+                    // constructor was given). J105-FMX (B2): JS passes `this`, and since FM3 a
+                    // compiled function may read it, so the call is `_js_call_member`'s (the
+                    // instance its `this`, JS's arity), as the bag's below is.
                     let field = self
                         .class_ctx
                         .as_ref()
@@ -13635,22 +13651,18 @@ impl<'s> Lowerer<'s> {
                     let bag = self.class_ctx.as_ref().is_some_and(|class| {
                         class.bag.contains(method) || class.shadow.contains(method)
                     });
-                    if bag {
+                    if bag || (!declared && field) {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
-                        let mut all =
-                            vec![format!("self.{method}"), py_str(&format!("this.{method}"))];
-                        all.extend(args);
-                        return Py::atom(format!("_js_call_value({})", all.join(", ")));
-                    }
-                    if !declared && field {
-                        self.spread_call = true;
-                        let Some(args) = self.args(&c.arguments, None, false) else {
-                            return Py::atom("None");
-                        };
-                        return Py::atom(format!("self.{method}({})", args.join(", ")));
+                        return Py::atom(format!(
+                            "_js_call_member(self, {}, {}, {})({})",
+                            py_str(method),
+                            py_str(&format!("this.{method}")),
+                            arg_count(&c.arguments),
+                            args.join(", ")
+                        ));
                     }
                     if !declared {
                         let construct =

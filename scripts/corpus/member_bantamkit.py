@@ -129,7 +129,8 @@ def undo_import_order(ref_text, out_text):
     return "\n".join(out)
 
 
-KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
+KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
+         "this-call")
 PLACEHOLDER = "\u00a7"
 
 
@@ -154,7 +155,7 @@ def load_allow(path):
             item["const"], item["method"] = rule["const"], rule["method"]
         elif kind == "pair":
             item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
-        elif kind not in ("regex-test", "dispatch-replace", "twin-names"):
+        elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -286,6 +287,26 @@ def dispatch_replace(text):
             return text
 
 
+THIS_CALL = re.compile(r'(?<![\w.])_js_call_member\(self, "([A-Za-z_]\w*)", "this\.\1", (-1|\d+)\)\(')
+
+
+def this_call(text):
+    """J105-FMX (B2): `_js_call_member(self, "<f>", "this.<f>", <n>)(<args>)` -> `self.<f>(<args>)`, only when <n> is the
+    number of top-level arguments that follow (a spread, `-1`, is never explained)."""
+    while True:
+        for m in reversed(list(THIS_CALL.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if not span:
+                continue
+            _, args = span
+            count = 0 if len(args) == 1 and not text[args[0][0]:args[0][1]].strip() else len(args)
+            if m.group(2) != "-1" and int(m.group(2)) == count:
+                text = text[: m.start()] + f"self.{m.group(1)}(" + text[m.end():]
+                break
+        else:
+            return text
+
+
 def regex_method(text, const, method):
     """`_js_re_replace(X, CONST, "")` -> `X.<marker>` and `X.<method>` -> `X.<marker>` (a trim written as a regex replace)."""
     marker = f"{PLACEHOLDER}{const}"
@@ -320,6 +341,8 @@ def normalise(line, rules, bases=None):
                 after = regex_test(line)
             elif rule["kind"] == "binop":
                 after = binop(line, rule["fn"], rule["op"])
+            elif rule["kind"] == "this-call":
+                after = this_call(line)
             elif rule["kind"] == "twin-names":
                 after = re.sub(r"(?<![\w])_?(\w+?)__typed\b", r"\1", line)
                 if bases:
@@ -973,6 +996,39 @@ def selftest_for_of_wrap(allow, rules):
     return problems
 
 
+THISCALL_REF = """class K:
+    def run(self, a):
+        x = self.clock()
+        return f(self.pick(a, 2), x)
+"""
+THISCALL_OUT = (THISCALL_REF.replace("self.clock()", '_js_call_member(self, "clock", "this.clock", 0)()')
+                .replace("self.pick(a, 2)", '_js_call_member(self, "pick", "this.pick", 2)(a, 2)'))
+
+
+def selftest_this_field_call(allow, rules):
+    """J105-FMX (B2): `this-field-call` explains only `self.<f>(args)` written `_js_call_member(self, "<f>", "this.<f>", n)(args)`
+    with n the number of arguments; any other change on the line is red."""
+    name = "this-field-call"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(THISCALL_REF, THISCALL_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the field call is not explained: {counts} {unexplained}")
+    for out, label in (
+        (THISCALL_OUT.replace('"this.clock", 0)()', '"this.clock", 1)()'), "a count that is not the arguments'"),
+        (THISCALL_OUT.replace('"this.pick", 2)(a, 2)', '"this.pick", -1)(a, 2)'), "a spread count"),
+        (THISCALL_OUT.replace('"clock", "this.clock"', '"clock", "this.clocks"'), "a text of another member"),
+        (THISCALL_OUT.replace("_js_call_member(self, \"clock\"", "_js_call_member(other, \"clock\""), "another receiver"),
+        (THISCALL_OUT.replace("(a, 2), x)", "(a, 3), x)"), "a changed argument"),
+        (THISCALL_OUT.replace("return f(", "return g("), "another change on the line"),
+    ):
+        counts, unexplained, _ = classify_file(THISCALL_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1002,7 +1058,7 @@ def selftest(allow, rules):
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
-            + selftest_for_of_wrap(allow, rules))
+            + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules))
 
 
 def f_is_sidecar(entry):

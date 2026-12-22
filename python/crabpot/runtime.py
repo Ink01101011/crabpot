@@ -4538,6 +4538,9 @@ def _js_opt_ref(receiver, key):
         return _JS_UNDEFINED
     if fn is _JS_UNDEFINED or not callable(fn):
         return fn
+    if _js_takes_this(fn):
+        # J105-FMX (B1/B2): with its `this`, called with JS's arity.
+        return _js_functools.partial(_js_this_call_star, fn, receiver)
     return _js_with_this(fn, receiver)
 
 
