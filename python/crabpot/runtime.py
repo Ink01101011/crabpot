@@ -1802,6 +1802,17 @@ def _js_split_limit(receiver, separator, limit):
         separator = _js_to_string(separator)
     if lim == 0:
         return []
+    if (
+        type(separator) is str
+        and separator
+        and separator.isascii()
+        and (receiver.isascii() or _js_lacks_surrogate(receiver))
+    ):
+        # J105-TF1X (m3): `_js_m_split`'s J94 cuts (a non-empty ASCII separator, no surrogate in
+        # the receiver), stopping after `lim` parts: `maxsplit` keeps the rest in one more part,
+        # which the slice drops (no copy when the limit kept every part).
+        parts = receiver.split(separator, lim)
+        return parts if len(parts) <= lim else parts[:lim]
     parts = _js_m_split(receiver, separator)
     return parts if len(parts) <= lim else parts[:lim]
 

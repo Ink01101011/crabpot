@@ -123,6 +123,8 @@ node_probe!(m3_error_cause, "m3_error_cause");
 // J105-TF1X (m1): split / includes call a receiver's own method.
 node_probe!(r72_own_split_includes, "r72_own_split_includes");
 node_probe!(m1_own_split_includes, "m1_own_split_includes");
+// J105-TF1X (m3): split with a limit stops after `limit` parts.
+node_probe!(m3_split_limit_stop, "m3_split_limit_stop");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");
