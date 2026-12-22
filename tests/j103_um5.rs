@@ -914,7 +914,8 @@ fn kept_export_of_another_compile_call() {
             .collect::<Vec<_>>()
     );
     // A call whose host file holds no row for the class's method reaches the PUBLIC name, the
-    // sync wrapper, by an erased call: the right answer either way.
+    // sync wrapper, by an erased call: the right answer either way. J105-FM3 (CMR M2): an erased
+    // `await` of a call that is not proven to answer a promise adopts a thenable (`_js_adopt`).
     let third_text = "import { Twicer } from './first.js';\nexport async function plain(n: number): Promise<number> {\n  return await new Twicer().go(n);\n}\n";
     let third = compile_with(
         &[("third", third_text)],
@@ -926,7 +927,7 @@ fn kept_export_of_another_compile_call() {
         third[0]
             .code
             .lines()
-            .any(|l| l == "    return _js_invoke(Twicer(), \"go\", n)"),
+            .any(|l| l == "    return _js_adopt(_js_invoke(Twicer(), \"go\", n))"),
         "{}",
         third[0].code
     );

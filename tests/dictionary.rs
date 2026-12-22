@@ -91,7 +91,8 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 6),
-        ("ecma/global.toml", 33),
+        // J105-FM2b row 5: + global.Boolean.
+        ("ecma/global.toml", 34),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
@@ -104,9 +105,9 @@ fn appendix_a_counts() {
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
     // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols)
-    // and + 2 globals (`Reflect`, `Symbol` as values).
+    // and + 2 globals (`Reflect`, `Symbol` as values); J105-FM2b: + global.Boolean.
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 86);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 38);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 39);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -416,6 +417,7 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
+    // J105-FM2b row 5: + global.Boolean.
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17).
-    assert_eq!(seen, 146 + 41 + OP_ROWS + DATE_METHODS.len());
+    assert_eq!(seen, 147 + 41 + OP_ROWS + DATE_METHODS.len());
 }

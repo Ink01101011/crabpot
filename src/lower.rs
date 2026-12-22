@@ -640,7 +640,9 @@ fn is_object_proto_name(name: &str) -> bool {
 /// is `undefined` until assigned and enumerable after.
 ///
 /// J105-CMX (B4): `then` is refused on every class: a callable `then` makes the instance a
-/// thenable, which JS's `await` and an async return call, and crabpot's `await` does not.
+/// thenable, which JS's `await` and an async return call. (J105-FM3, CMR M2: an erased `await`
+/// adopts one now, `_js_adopt`; a kept one, a `Promise.resolve` and a `.then` callback's answer
+/// do not, so the bag name stays refused.)
 fn bag_name_ok(name: &str, is_error: bool) -> bool {
     let mut chars = name.chars();
     chars
@@ -1142,6 +1144,19 @@ pub struct Lowerer<'s> {
     /// Per scope in `scopes`, as `scope_twins`.
     twin_candidates: Vec<HashMap<String, Vec<u32>>>,
     renames: Vec<(String, String)>,
+    /// J105-FM2 (FM1 spec 8.3): the name of each named function expression being lowered, the
+    /// Python name of its `def`, and the index its own scope has in `scopes`: inside it (and not
+    /// shadowed there), the name is the function itself.
+    self_names: Vec<(String, String, usize)>,
+    /// J105-FM2 (FM1 spec 8.1): where each nested function declaration this lowering hoists
+    /// starts (one at the top level of a function body, collected by `collect_stmt`).
+    hoisted_fns: HashSet<u32>,
+    /// J105-FM2 (FM1 spec 8.2): the function about to be made is a callback a builtin method
+    /// calls before it returns and does not keep (`args_py`'s callback slot).
+    sync_slot: bool,
+    /// J105-FM2: the call whose arguments are being lowered is a builtin method's (no compiled
+    /// class declares a method of its name), so its callback slot is a `sync_slot`.
+    slot_sync: bool,
     rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
     collect_decl_end: u32,
@@ -1442,6 +1457,34 @@ pub struct Lowerer<'s> {
     cur_indent: usize,
     /// J88-2: how many callback lambdas enclose the expression being lowered.
     in_callback: usize,
+    /// J105-FM2b: how many of them are an optional chain's `_js_opt_then` lambdas, whose one
+    /// parameter no source name reads: a function value made there may be a `def` before the
+    /// statement (making a closure has no effect, so the chain's short-circuit is kept).
+    chain_lambdas: usize,
+    /// J105-FM2b (FM1 spec 5.5): the non-arrow function being lowered takes its arguments as
+    /// `*_js_args` (it reads `arguments`); an arrow inside it reads the same tuple.
+    arguments_fn: bool,
+    /// J105-FM2b row 5: the callback slot being lowered is a `sort` / `toSorted` comparator, where
+    /// `undefined` is the default order.
+    callback_sort: bool,
+    /// J105-FM2b: what `nested_def_closure` sets `arguments_fn` to for the next closure it writes:
+    /// `Some(..)` for a non-arrow function, `None` for an arrow (it keeps the enclosing one's).
+    next_arguments: Option<bool>,
+    /// J105-FM3 (FM1 spec 3): one entry per non-arrow function being lowered, outermost first:
+    /// whether its own body (or an arrow in it) read `this`. Such a function takes `this` as the
+    /// keyword-only parameter `_js_this`; an arrow reads the enclosing one's. `None` for a class
+    /// body, where a `this` outside an instance method (a static one's) stays refused.
+    this_frames: Vec<Option<bool>>,
+    /// J105-FM3: the lowered `thisArg` of the callback method call whose arguments are being
+    /// lowered: the callback function gets it as `this`.
+    callback_this: Option<String>,
+    /// J105-FM3 (CMR M2): the `rets` depth of the async function being lowered whose `return`
+    /// resolves its promise, and whether it is kept: a thenable returned is adopted
+    /// (`_js_adopt`, erased) or stops loudly (`_js_kept_return`, kept).
+    async_ret_depth: Option<(usize, bool)>,
+    /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
+    /// entry) when set.
+    next_this_fn: bool,
     /// J90-P2: the operand of `&&` being lowered cannot change an array's length (`pure_test`),
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
@@ -1614,6 +1657,17 @@ struct Sig {
     rest: bool,
     /// J105-FX2: the function declares it returns `number`.
     declared_number: bool,
+    /// J105-FM2 (CM1's arity finding): how many leading arguments its `def` needs (the parameters
+    /// up to the last one `params` spells without a default); a call that passes fewer passes
+    /// `_JS_UNDEFINED` for the rest, as JS reads a missing argument.
+    required: usize,
+    /// J105-FM2: its `def` takes extra arguments (a rest parameter, or `*_js_extra`).
+    extra_ok: bool,
+    /// J105-FM2b (FM1 spec 5.5): it reads `arguments`, so its `def` takes `*_js_args`: a call
+    /// passes exactly what JS passes (no padding), and a callback slot passes every argument.
+    arguments: bool,
+    /// J105-FM3: its text names `this` (its `def` may take `_js_this`).
+    this: bool,
 }
 
 impl Sig {
@@ -1764,6 +1818,10 @@ impl<'s> Lowerer<'s> {
             scope_twins: Vec::new(),
             twin_candidates: Vec::new(),
             renames: Vec::new(),
+            self_names: Vec::new(),
+            hoisted_fns: HashSet::new(),
+            sync_slot: false,
+            slot_sync: false,
             rename_count: 0,
             collect_decl_end: 0,
             scope_const: Vec::new(),
@@ -1886,6 +1944,14 @@ impl<'s> Lowerer<'s> {
             pre: Vec::new(),
             cur_indent: 0,
             in_callback: 0,
+            chain_lambdas: 0,
+            arguments_fn: false,
+            callback_sort: false,
+            next_arguments: None,
+            this_frames: Vec::new(),
+            callback_this: None,
+            async_ret_depth: None,
+            next_this_fn: false,
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
@@ -3241,6 +3307,26 @@ impl<'s> Lowerer<'s> {
                             sig.params.iter_mut().for_each(|p| *p = None);
                             self.generator_fns.insert(id.name.to_string());
                         }
+                        // J105-FM2b (FM1 spec 5.5): one that reads `arguments` has one body, untyped,
+                        // whose `def` takes `*_js_args`.
+                        if !f.r#async
+                            && !f.generator
+                            && own_arguments(&self.code_text(f.span))
+                            && let Some(sig) = self.sigs.get_mut(id.name.as_str())
+                        {
+                            sig.params.iter_mut().for_each(|p| *p = None);
+                            sig.required = 0;
+                            sig.extra_ok = true;
+                            sig.arguments = true;
+                        }
+                        // J105-FM3: one that names `this` has one body, untyped (its `def` takes
+                        // `_js_this`), and is called through its value where a receiver is passed.
+                        if names_this(&self.code_text(f.span))
+                            && let Some(sig) = self.sigs.get_mut(id.name.as_str())
+                        {
+                            sig.params.iter_mut().for_each(|p| *p = None);
+                            sig.this = true;
+                        }
                         // J103-C1: an async function is a plain `def`; its calls are awaited.
                         if f.r#async {
                             self.async_fns.insert(id.name.to_string());
@@ -3993,14 +4079,27 @@ impl<'s> Lowerer<'s> {
                     .and_then(|a| self.types.param_fact(&a.type_annotation))
             })
             .collect();
+        let js = self.js_source();
+        let mut after_default = false;
+        let mut required = 0;
+        for (i, p) in params.items.iter().enumerate() {
+            if !param_defaulted(p, js, after_default) {
+                required = i + 1;
+            }
+            after_default |= p.initializer.is_some();
+        }
         let sig = Sig {
             typed_py: format!("_{}__typed", py.trim_start_matches('_')),
             py,
             exported,
             params: facts,
+            required,
+            extra_ok: params.rest.is_some() || js,
             rest: params.rest.is_some(),
             declared_number: returns
                 .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
+            arguments: false,
+            this: false,
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -4109,6 +4208,23 @@ impl<'s> Lowerer<'s> {
             ),
             TERNARY,
         )
+    }
+
+    /// J105-FM2: the module is JavaScript (`.js`, `.mjs`, `.cjs`): no type checker held its calls
+    /// to its functions' parameter counts.
+    fn js_source(&self) -> bool {
+        let path = self.ctx.path.as_str();
+        path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
+    }
+
+    /// J105-FM2 (CM1's arity finding): a JavaScript function's parameters and `*_js_extra`, which
+    /// takes the arguments JS passes beyond the declared ones (a rest parameter already does).
+    fn extra_params(&self, names: &[(String, String)]) -> Vec<(String, String)> {
+        let mut names = names.to_vec();
+        if self.js_source() && !names.iter().any(|(_, py)| py.starts_with('*')) {
+            names.push((String::new(), "*_js_extra".to_string()));
+        }
+        names
     }
 
     fn is_wrapped(&self, name: &str) -> bool {
@@ -4254,15 +4370,16 @@ impl<'s> Lowerer<'s> {
     /// ADLC DR (#48, DR20.4a): a module-level function value (a declaration or a function-valued
     /// `const`) the sidecar may give the source text of. Its Python name is its qualname.
     fn note_fn_source(&mut self, py: &str, source: &FnSource<'_, '_>, module_level: bool) {
-        let (span, kind) = match source {
-            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function),
-            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow),
+        let (span, kind, params) = match source {
+            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function, &f.params),
+            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow, &a.params),
         };
         self.fn_sources.push(crate::fnsrc::FnRecord {
             leaf: py.to_string(),
             span,
             kind,
             module_level,
+            length: Some(js_length(params)),
         });
     }
 
@@ -4331,8 +4448,31 @@ impl<'s> Lowerer<'s> {
         } else {
             "def"
         };
-        out.push(format!("{def} {name}({}):", join_params(&names)));
+        // J105-FM2b (FM1 spec 5.5): a declaration that reads `arguments` takes them all.
+        let takes_args = matches!(source, FnSource::Decl(f)
+            if !f.r#async && !f.generator && own_arguments(&self.code_text(f.span)));
+        let saved_arguments = std::mem::replace(&mut self.arguments_fn, takes_args);
+        // J105-FM3 (FM1 spec 3): a declaration's own `this`.
+        let saved_this = matches!(source, FnSource::Decl(_)).then(|| self.enter_this_fn());
+        // J105-FM3 (CMR M2): an async function's `return` adopts a thenable.
+        let saved_async_ret = std::mem::replace(
+            &mut self.async_ret_depth,
+            matches!(source, FnSource::Decl(f) if f.r#async)
+                .then_some((self.rets.len(), mode == AsyncMode::Kept)),
+        );
+        let head_at = out.len();
+        if takes_args {
+            out.push(format!("{def} {name}(*_js_args):"));
+        } else {
+            out.push(format!(
+                "{def} {name}({}):",
+                join_params(&self.extra_params(&names))
+            ));
+        }
         let def_at = out.len();
+        if takes_args {
+            out.extend(arguments_unpack(&names, 1));
+        }
         self.global_writes.push(BTreeSet::new());
         if let Some((typed, admitted)) = guard {
             let bare: Vec<&str> = names
@@ -4461,6 +4601,22 @@ impl<'s> Lowerer<'s> {
         self.in_generator = saved_generator;
         self.yields = saved_yields;
         self.try_depth = saved_try;
+        self.arguments_fn = saved_arguments;
+        self.async_ret_depth = saved_async_ret;
+        // J105-FM3 (FM1 spec 2.1): a declaration that reads its own `this` takes it keyword-only
+        // (it has one body, untyped: `Sig::this`).
+        if saved_this.is_some_and(|saved| self.leave_this_fn(saved)) {
+            // `Sig::this` gave it one untyped body; a typed one would not hand `this` on.
+            if self.typed || guard.is_some() {
+                let span = match source {
+                    FnSource::Decl(f) => f.span,
+                    FnSource::Arrow(a) => a.span,
+                };
+                self.refuse(span, "this outside a class");
+            }
+            out[head_at] = with_this_param(&out[head_at]);
+            out.push(format!("_js_this_fn({name})"));
+        }
     }
 
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
@@ -4725,7 +4881,14 @@ impl<'s> Lowerer<'s> {
     /// `undefined`, which is what JS passes for a missing argument.
     fn params(&mut self, params: &FormalParameters<'_>) -> Vec<(String, String)> {
         let mut names = Vec::new();
+        // J105-FM2 (FM1 spec 5.2, probe p03): a parameter after the first default has one too
+        // (`function b(x, y = 1, z)` was Python that does not parse); and (CM1's arity finding)
+        // one JS may be called without (`param_defaulted`) reads `undefined` when it is missing.
+        let js = self.js_source();
+        let mut after_default = false;
         for p in &params.items {
+            let defaulted = param_defaulted(p, js, after_default);
+            after_default |= p.initializer.is_some();
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
                 // ADLC B3 (#27), R2.13: an object or array pattern is a positional temporary the
                 // body's first lines unpack (`param_defaults`), a default (`= {}`) applied to it
@@ -4738,7 +4901,7 @@ impl<'s> Lowerer<'s> {
                 }
                 let temp = format!("_js_arg{}", self.tmp);
                 self.tmp += 1;
-                let spelled = if p.initializer.is_some() {
+                let spelled = if defaulted {
                     format!("{temp}=_JS_UNDEFINED")
                 } else {
                     temp
@@ -4747,7 +4910,7 @@ impl<'s> Lowerer<'s> {
                 continue;
             };
             let py = self.claim_local(id.name.as_str(), id.span);
-            let spelled = if p.optional || p.initializer.is_some() {
+            let spelled = if defaulted {
                 format!("{py}=_JS_UNDEFINED")
             } else {
                 py
@@ -4947,6 +5110,34 @@ impl<'s> Lowerer<'s> {
                 self.collect_ranges.pop();
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
+            // J105-FM2 (FM1 spec 8.1): a function declaration at the top level of a function
+            // body is a binding of the body, made before its first statement (`block`).
+            Statement::FunctionDeclaration(f)
+                if stack.len() == 2
+                    && self.collect_loops == 0
+                    && self.collect_ranges.len() == 1
+                    && nested_fn_ok(f)
+                    && (!names_receiver_fm2(&self.code_text(f.span))
+                        || own_arguments(&self.code_text(f.span))) =>
+            {
+                if let Some(id) = &f.id {
+                    let name = id.name.to_string();
+                    if stack.iter().any(|block| block.contains(&name))
+                        || self.globals.contains_key(&name)
+                        || self.esm_namespaces.contains(&name)
+                        || is_mapped_global(&name)
+                    {
+                        return;
+                    }
+                    self.claim_local(&name, id.span);
+                    self.hoisted_fns.insert(f.span.start);
+                    stack
+                        .last_mut()
+                        .expect("a block is open")
+                        .insert(name.clone());
+                    all.insert(name);
+                }
+            }
             Statement::ForOfStatement(f) => {
                 self.collect_for_head(&f.left, f.span, &f.body, stack, all)
             }
@@ -5086,6 +5277,11 @@ impl<'s> Lowerer<'s> {
     }
 
     fn resolve(&mut self, name: &str, span: Span) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments` is read only in the five forms
+        // (`arguments_form`), never as a value of its own.
+        if name == "arguments" && !self.is_scoped(name) && !self.globals.contains_key(name) {
+            return self.refuse(span, "arguments read as a value");
+        }
         let peeked = std::mem::take(&mut self.peek_read);
         let seal = self.seal.take();
         // J87-3: what a `catch` binding holds may be a Python exception (an adapter's OSError),
@@ -5093,6 +5289,16 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
+        // J105-FM2 (FM1 spec 8.3): a named function expression's own name, read in its body.
+        if let Some(py) = self.self_name(name) {
+            if self.catch_params.iter().any(|(n, _)| n == name) {
+                return self.refuse(span, "function expression");
+            }
+            return Py {
+                pure: true,
+                ..Py::atom(py)
+            };
+        }
         if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
             for frame in &mut self.def_frames {
                 if index < frame.catches {
@@ -5407,6 +5613,53 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FM2b (FM1 spec 8.1, probe p48): a hoisted function declaration `f` used (named) by a
+    /// statement of its body before a `const` / `let` / `class` of the body it names is declared:
+    /// JS reads that binding in its temporal dead zone if the call runs then (a catchable
+    /// `ReferenceError`), Python an unbound free variable (a `NameError` no `catch` sees), so it is
+    /// refused where it is first named. The scan is by text (a property of the same name counts):
+    /// a refusal, never a different answer.
+    fn tdz_hazard(&mut self, stmts: &[Statement<'_>], f: &Function<'_>) {
+        let Some(id) = &f.id else {
+            return;
+        };
+        let text = self.code_text(f.span);
+        let mut first_use = None;
+        for (i, s) in stmts.iter().enumerate() {
+            if matches!(s, Statement::FunctionDeclaration(g) if g.span == f.span) {
+                continue;
+            }
+            if first_use.is_none() && word_count(&self.code_text(s.span()), id.name.as_str()) > 0 {
+                first_use = Some((i, s.span()));
+            }
+            let Some((at, span)) = first_use else {
+                continue;
+            };
+            let late: Vec<String> = match s {
+                Statement::VariableDeclaration(v)
+                    if i >= at && v.kind != VariableDeclarationKind::Var =>
+                {
+                    let mut names = Vec::new();
+                    for d in &v.declarations {
+                        binding_names(&d.id, &mut names);
+                    }
+                    names
+                }
+                Statement::ClassDeclaration(c) if i >= at => {
+                    c.id.iter().map(|c| c.name.to_string()).collect()
+                }
+                _ => Vec::new(),
+            };
+            if let Some(name) = late.iter().find(|n| word_count(&text, n) > 0) {
+                let construct = format!(
+                    "function declaration used before a binding it reads is initialized ({name})"
+                );
+                self.refuse(span, construct);
+                return;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- statements
 
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
@@ -5416,6 +5669,16 @@ impl<'s> Lowerer<'s> {
             let py = self.local_py(&name);
             self.bind(&name, Fact::default());
             out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
+        // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
+        // (callable before their line, reading the enclosing bindings live through the closure).
+        for s in stmts {
+            if let Statement::FunctionDeclaration(f) = s
+                && self.hoisted_fns.contains(&f.span.start)
+            {
+                self.tdz_hazard(stmts, f);
+                self.nested_fn_decl(f, indent, out);
+            }
         }
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
@@ -5781,7 +6044,20 @@ impl<'s> Lowerer<'s> {
                     let value = self.ret_out(arg, value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
-                    out.push(format!("{p}return {}", value.code));
+                    // J105-FM3 (CMR M2): an async function's promise adopts a thenable returned.
+                    let code = match self.async_ret_depth {
+                        Some((depth, kept))
+                            if depth == self.rets.len()
+                                && may_be_thenable(arg, &value)
+                                && !matches!(strip(arg), Expression::CallExpression(c)
+                                    if self.is_async_callee(&c.callee)) =>
+                        {
+                            let helper = if kept { "_js_kept_return" } else { "_js_adopt" };
+                            format!("{helper}({})", value.code)
+                        }
+                        _ => value.code,
+                    };
+                    out.push(format!("{p}return {code}"));
                 }
                 None => {
                     self.observe_return(Fact::default());
@@ -5970,6 +6246,8 @@ impl<'s> Lowerer<'s> {
             }
             Statement::EmptyStatement(_) => {}
             Statement::TSTypeAliasDeclaration(_) | Statement::TSInterfaceDeclaration(_) => {}
+            // J105-FM2: a hoisted one was made at the top of its body (`block`).
+            Statement::FunctionDeclaration(f) if self.hoisted_fns.contains(&f.span.start) => {}
             Statement::FunctionDeclaration(f) => {
                 self.refuse(f.span, "nested function declaration");
             }
@@ -6481,6 +6759,9 @@ impl<'s> Lowerer<'s> {
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
         self.note_assign_binds(a);
+        if let Some(construct) = self.function_property_target(a) {
+            return self.refuse(a.span, construct);
+        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
             // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
@@ -6683,10 +6964,7 @@ impl<'s> Lowerer<'s> {
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional
-            || matches!(strip(&m.object), Expression::ThisExpression(_))
-            || self.typed_array(&m.object).is_some()
-        {
+        if m.optional || self.class_this(&m.object) || self.typed_array(&m.object).is_some() {
             return None;
         }
         let object = self.expr(&m.object);
@@ -8174,6 +8452,11 @@ impl<'s> Lowerer<'s> {
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
         self.note_assign_binds(a);
+        // J105-FM2 (FM1 spec 1.2, 5.7): the prototype model and expandos come after 1.0.0.
+        if let Some(construct) = self.function_property_target(a) {
+            self.refuse(a.span, construct);
+            return;
+        }
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
         // (`assign_expr`, `_js_set`), so the targets are evaluated left to right and written right
@@ -8235,7 +8518,7 @@ impl<'s> Lowerer<'s> {
                 self.bind(id.name.as_str(), value.fact());
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
+            Place::Static(m) if self.class_this(&m.object) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 // J105-FX4: a field a Python caller reads as it stands.
                 let value = self.put_value(op, target.clone(), &a.right);
@@ -9165,7 +9448,80 @@ impl<'s> Lowerer<'s> {
     }
 
     /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    /// J105-FM2b (FM1 spec 5.5): the value a spread iterates; `...arguments` is a list of them.
+    fn spread_value(&mut self, e: &Expression<'_>) -> Py {
+        if self.is_arguments(e) && self.arguments_fn {
+            return Py {
+                is_list: true,
+                ..Py::atom("list(_js_args)")
+            };
+        }
+        self.expr(e)
+    }
+
+    /// J105-FM2b (FM1 spec 5.5): `e` is the identifier `arguments`, not a binding of the source.
+    fn is_arguments(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::Identifier(id) if id.name == "arguments")
+            && !self.is_scoped("arguments")
+            && !self.globals.contains_key("arguments")
+    }
+
+    /// J105-FM2b (FM1 spec 5.5): `Array.from(arguments)` and
+    /// `Array.prototype.slice.call(arguments, ...)`, a new array of them.
+    fn arguments_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let first = c.arguments.first()?.as_expression()?;
+        if !self.is_arguments(first)
+            || self.is_scoped("Array")
+            || self.globals.contains_key("Array")
+        {
+            return None;
+        }
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        let array = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == "Array");
+        let from = m.property.name == "from" && array(&m.object) && c.arguments.len() == 1;
+        let slice = m.property.name == "call"
+            && c.arguments.len() <= 3
+            && matches!(strip(&m.object), Expression::StaticMemberExpression(s)
+                if s.property.name == "slice"
+                    && matches!(strip(&s.object), Expression::StaticMemberExpression(p)
+                        if p.property.name == "prototype" && array(&p.object)));
+        if !(from || slice) || c.arguments.iter().any(|a| a.as_expression().is_none()) {
+            return None;
+        }
+        if !self.arguments_fn {
+            return Some(self.refuse(first.span(), "arguments read as a value"));
+        }
+        let mut codes = vec!["list(_js_args)".to_string()];
+        for a in &c.arguments[1..] {
+            let e = a.as_expression().expect("checked above");
+            codes.push(self.expr(e).code);
+        }
+        let code = if from {
+            "list(_js_args)".to_string()
+        } else {
+            format!("_js_m_slice({})", codes.join(", "))
+        };
+        Some(Py {
+            is_list: true,
+            ..Py::atom(code)
+        })
+    }
+
     fn static_member(&mut self, m: &StaticMemberExpression<'_>) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments.length`; `arguments.callee` throws V8's TypeError
+        // (a strict function's arguments object).
+        if !m.optional && self.is_arguments(&m.object) {
+            return match m.property.name.as_str() {
+                "length" if self.arguments_fn => Py {
+                    is_num: true,
+                    ..Py::atom("len(_js_args)")
+                },
+                "callee" if self.arguments_fn => Py::atom("_js_arguments_callee()"),
+                _ => self.refuse(m.object.span(), "arguments read as a value"),
+            };
+        }
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
@@ -9291,22 +9647,20 @@ impl<'s> Lowerer<'s> {
             && let Expression::StaticMemberExpression(inner) = strip(&m.object)
             && inner.property.name == "constructor"
             && !inner.optional
-            && !matches!(strip(&inner.object), Expression::ThisExpression(_))
+            && !self.class_this(&inner.object)
         {
             let object = self.expr(&inner.object);
             return Py::atom(format!("_js_constructor_name({})", object.code));
         }
         // J88-2: `x.constructor` as a value: an own data property, else a compiled class
         // (`_js_constructor_of`); a built-in's constructor is refused at run time.
-        if m.property.name == "constructor"
-            && !matches!(strip(&m.object), Expression::ThisExpression(_))
-        {
+        if m.property.name == "constructor" && !self.class_this(&m.object) {
             let object = self.expr(&m.object);
             return Py::atom(format!("_js_constructor_of({})", object.code));
         }
         // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
         // the own value once assigned, else the method read as a value (refused at run time).
-        if let Expression::ThisExpression(_) = strip(&m.object)
+        if self.class_this(&m.object)
             && self
                 .class_ctx
                 .as_ref()
@@ -9323,20 +9677,32 @@ impl<'s> Lowerer<'s> {
         // B3-T4: a name that no compiled or adapter class defines as a method reads through
         // `_js_get`, which refuses at run time on a receiver whose JS type carries the method.
         if self.is_method_name(&m.object, m.property.name.as_str())
-            && (matches!(strip(&m.object), Expression::ThisExpression(_))
-                || self.is_class_method_name(m.property.name.as_str()))
+            && (self.class_this(&m.object) || self.is_class_method_name(m.property.name.as_str()))
             && !self.declared_data(&m.object, m.property.name.as_str())
             && !self.declared_sync(&m.object, m.property.name.as_str(), true)
             && !self.match_data(&m.object, m.property.name.as_str())
             && !self.decl_field(&m.object, m.property.name.as_str())
+            && self.method_value_refused(&m.object, m.property.name.as_str())
         {
+            if let Some(first) = self.method_value_of(&m.object, m.property.name.as_str()) {
+                let object = self.expr(&m.object);
+                return Py::atom(format!(
+                    "_js_method_of({}, {}, {first})",
+                    object.code,
+                    py_str(m.property.name.as_str())
+                ));
+            }
             let construct = method_as_value(m.property.name.as_str());
             return self.refuse(m.span, construct);
         }
         // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by
         // identity (`Object.getPrototypeOf(o) === Object.prototype`).
-        if let Expression::ThisExpression(_) = strip(&m.object) {
+        if self.class_this(&m.object) {
             return self.this_member(m.property.name.as_str(), m.span);
+        }
+        // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
+        if m.property.name == "toString" && self.is_object_prototype(&m.object) {
+            return Py::atom("_js_object_proto_tostring");
         }
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Object"
@@ -9417,6 +9783,14 @@ impl<'s> Lowerer<'s> {
 
     /// `o[k]` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
     fn computed_member(&mut self, m: &ComputedMemberExpression<'_>) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments[i]`, an index (anything else stops loudly).
+        if !m.optional && self.is_arguments(&m.object) {
+            if !self.arguments_fn {
+                return self.refuse(m.object.span(), "arguments read as a value");
+            }
+            let key = self.expr(&m.expression);
+            return Py::atom(format!("_js_arguments_at(_js_args, {})", key.code));
+        }
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
@@ -9472,6 +9846,7 @@ impl<'s> Lowerer<'s> {
             && !self.declared_data(&m.object, name)
             && !self.decl_field(&m.object, name)
             && !self.record_read(&m.object, name)
+            && self.method_value_refused(&m.object, name)
         {
             let construct = method_as_value(name);
             return self.refuse(m.span, construct);
@@ -9784,8 +10159,21 @@ impl<'s> Lowerer<'s> {
                         pure: true,
                         ..Py::atom("self")
                     }
+                } else if let Some(frame) = self.this_frames.last_mut() {
+                    // J105-FM3 (FM1 spec 3.1): a non-arrow function's own `this`, which the call
+                    // site passes as `_js_this` (`undefined` when it passes none).
+                    match frame {
+                        Some(own) => {
+                            *own = true;
+                            Py {
+                                pure: true,
+                                ..Py::atom("_js_this")
+                            }
+                        }
+                        None => self.refuse(t.span, "this outside a class"),
+                    }
                 } else {
-                    self.refuse(t.span, "this outside a class")
+                    self.module_this(t.span)
                 }
             }
             // J103-C1: `await e` is `e`. Under the subset every async call is the operand of an
@@ -9847,6 +10235,14 @@ impl<'s> Lowerer<'s> {
                         let helper = if crossing { "_js_cross" } else { "_js_erased" };
                         return Py::atom(format!("{helper}({})", value.code));
                     }
+                    // J105-FM3 (CMR M2): `await` of a value that may be a thenable (an object
+                    // whose `then` is a function) calls its `then` (`_js_adopt`); a compiled
+                    // async function's answer was adopted by its own `return`.
+                    let async_call = matches!(strip(&a.argument), Expression::CallExpression(c)
+                        if self.is_async_callee(&c.callee));
+                    if !async_call && may_be_thenable(&a.argument, &value) {
+                        return Py::atom(format!("_js_adopt({})", value.code));
+                    }
                     return value;
                 }
                 // J103-UM1: the call answers a coroutine. A kept function awaits it; a boundary
@@ -9885,7 +10281,13 @@ impl<'s> Lowerer<'s> {
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
-            Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
+            Expression::FunctionExpression(f) => self.function_value(f),
+            // J105-FM2 (FM1 spec 5.6): a function that is not a class constructor is never called
+            // with `new` in the subset (1.2), so its `new.target` is `undefined`. In a class
+            // (where an arrow reads its constructor's) the refusal stays.
+            Expression::NewTarget(_) if self.ctor.is_none() && !self.rets.is_empty() => {
+                Py::atom("_JS_UNDEFINED")
+            }
             Expression::AssignmentExpression(a) => self.assign_expr(a),
             Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
@@ -9913,7 +10315,10 @@ impl<'s> Lowerer<'s> {
         let (object, key, optional, span) = match &c.expression {
             ChainElement::StaticMemberExpression(m) => {
                 let name = m.property.name.as_str();
-                if self.is_method_name(&m.object, name) && !self.declared_data(&m.object, name) {
+                if self.is_method_name(&m.object, name)
+                    && !self.declared_data(&m.object, name)
+                    && self.method_value_refused(&m.object, name)
+                {
                     let construct = method_as_value(name);
                     return self.refuse(m.span, construct);
                 }
@@ -9924,6 +10329,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(name) = key.value.as_str()
                     && self.is_method_name(&m.object, name)
                     && !self.declared_data(&m.object, name)
+                    && self.method_value_refused(&m.object, name)
                 {
                     let construct = method_as_value(name);
                     return self.refuse(m.span, construct);
@@ -9984,24 +10390,85 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         let inner = inner?;
-        let object = self.opt_expr(inner);
+        let object = match &c.expression {
+            ChainElement::CallExpression(call) if call.optional => self.opt_callee(&call.callee),
+            _ => None,
+        };
+        let object = match object {
+            Some(object) => object,
+            None => self.opt_expr(inner),
+        };
         let name = format!("_js_c{}", self.tmp);
         self.tmp += 1;
         self.chain_subst
             .push((strip_parens(inner).span(), name.clone()));
         self.in_callback += 1;
+        self.chain_lambdas += 1;
         let rest = match &c.expression {
             ChainElement::StaticMemberExpression(m) => self.static_member(m),
             ChainElement::ComputedMemberExpression(m) => self.computed_member(m),
             ChainElement::CallExpression(call) => self.call(call),
             _ => unreachable!("matched above"),
         };
+        self.chain_lambdas -= 1;
         self.in_callback -= 1;
         self.chain_subst.pop();
         Some(Py::atom(format!(
             "_js_opt_then({}, lambda {name}: {})",
             object.code,
             rest.at(TERNARY)
+        )))
+    }
+
+    /// J105-FM3 (FM1 spec 3.2): the callee of an optional call `o.m?.(...)` / `o?.[k]?.(...)`, a
+    /// member: its value as a function that gets `o` as `this` (`_js_opt_ref`), `undefined` when
+    /// it is null or undefined (or `o` is, past a `?.`). `None` for any other callee, or a member
+    /// whose method read stays refused (`optional_call` refuses it).
+    fn opt_callee(&mut self, callee: &Expression<'_>) -> Option<Py> {
+        let (object, key) = match strip(callee) {
+            Expression::StaticMemberExpression(m) => (&m.object, None),
+            Expression::ComputedMemberExpression(m) => (&m.object, Some(&m.expression)),
+            _ => return None,
+        };
+        if self.class_this(object) || matches!(strip(object), Expression::Super(_)) {
+            return None;
+        }
+        if let Expression::StaticMemberExpression(m) = strip(callee)
+            && self.is_method_name(object, m.property.name.as_str())
+            && !self.declared_data(object, m.property.name.as_str())
+            && self.method_value_refused(object, m.property.name.as_str())
+        {
+            return None;
+        }
+        let read = |this: &mut Self, at: &str| {
+            let key = match (key, strip(callee)) {
+                (Some(e), _) => this.expr(e).code,
+                (None, Expression::StaticMemberExpression(m)) => py_str(m.property.name.as_str()),
+                (None, _) => unreachable!("a static member"),
+            };
+            format!("_js_opt_ref({at}, {key})")
+        };
+        // The last `?.` of the callee short-circuits the whole callee (`o?.w.k?.()` is
+        // `undefined` for a nullish `o`), as `opt_expr` does for a value.
+        let Some(inner) = last_optional(callee) else {
+            let receiver = self.expr(object);
+            return Some(Py::atom(read(self, &receiver.code)));
+        };
+        let outer = self.opt_expr(inner);
+        let name = format!("_js_c{}", self.tmp);
+        self.tmp += 1;
+        self.chain_subst
+            .push((strip_parens(inner).span(), name.clone()));
+        self.in_callback += 1;
+        self.chain_lambdas += 1;
+        let receiver = self.expr(object);
+        let rest = read(self, &receiver.code);
+        self.chain_lambdas -= 1;
+        self.in_callback -= 1;
+        self.chain_subst.pop();
+        Some(Py::atom(format!(
+            "_js_opt_then({}, lambda {name}: {rest})",
+            outer.code
         )))
     }
 
@@ -10016,7 +10483,9 @@ impl<'s> Lowerer<'s> {
         self.chain_subst
             .push((strip_parens(inner).span(), name.clone()));
         self.in_callback += 1;
+        self.chain_lambdas += 1;
         let rest = self.expr(e);
+        self.chain_lambdas -= 1;
         self.in_callback -= 1;
         self.chain_subst.pop();
         Py::atom(format!(
@@ -10178,6 +10647,13 @@ impl<'s> Lowerer<'s> {
         let mut single_str = None;
         for element in &a.elements {
             match element {
+                // J105-FM2b (FM1 spec 5.5): `[...arguments]`.
+                ArrayExpressionElement::SpreadElement(s)
+                    if self.is_arguments(&s.argument) && self.arguments_fn =>
+                {
+                    items.push("*_js_args".to_string());
+                    spread = true;
+                }
                 ArrayExpressionElement::SpreadElement(s) => {
                     self.generator_call_ok =
                         matches!(strip(&s.argument), Expression::CallExpression(_));
@@ -10282,10 +10758,7 @@ impl<'s> Lowerer<'s> {
                         // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
                         let plain = match &p.value {
                             Expression::FunctionExpression(f)
-                                if !f.r#async
-                                    && !f.generator
-                                    && f.this_param.is_none()
-                                    && f.body.is_some() =>
+                                if !f.r#async && !f.generator && f.body.is_some() =>
                             {
                                 Some(f)
                             }
@@ -10297,8 +10770,9 @@ impl<'s> Lowerer<'s> {
                         };
                         // R2.24: a comment that names `this` (or `super`, `arguments`,
                         // `new.target`) is not a use of it.
+                        // J105-FM3: `this` is the method's own (`_js_this`, passed by the call).
                         let text = self.code_text(f.span);
-                        if names_receiver(&text) {
+                        if names_receiver(&text.replace("this", "    ")) {
                             self.refuse(p.span, "object method that uses this, super or arguments");
                             continue;
                         }
@@ -10346,6 +10820,15 @@ impl<'s> Lowerer<'s> {
                                 continue;
                             }
                         },
+                        // J105-FM2: `{ 0: v }` (qs, unmasked by function expressions): an integer
+                        // literal key is the string ToPropertyKey makes of it, its decimal digits.
+                        PropertyKey::NumericLiteral(n)
+                            if n.value >= 0.0
+                                && n.value.fract() == 0.0
+                                && n.value < 9_007_199_254_740_992.0 =>
+                        {
+                            format!("{}", n.value as u64)
+                        }
                         other => {
                             self.refuse(other.span(), "property key");
                             continue;
@@ -10919,6 +11402,31 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let value = self.expr(&u.argument);
+                // J105-FM2b row 1: `typeof o.m` / `typeof o?.m`, `m` named like a method, read
+                // through `_js_get`: a method answers `function` without being read as a value
+                // (yaml's `typeof value?.toJSON === 'function'`).
+                if let Some(name) = member_name(&u.argument)
+                    && let Some(rest) = value
+                        .code
+                        .strip_prefix("_js_get(")
+                        .map(|r| ("_js_typeof_get(", r))
+                        .or_else(|| {
+                            value
+                                .code
+                                .strip_prefix("_js_opt_get(")
+                                .map(|r| ("_js_typeof_opt_get(", r))
+                        })
+                    && rest.1.ends_with(&format!(", {})", py_str(name)))
+                    && one_expression(&rest.1[..rest.1.len() - 1])
+                    && is_js_method_name(name)
+                        | is_method_row(name)
+                        | self.is_class_method_name(name)
+                {
+                    return Py {
+                        is_str: true,
+                        ..Py::atom(format!("{}{}", rest.0, rest.1))
+                    };
+                }
                 Py {
                     is_str: true,
                     ..Py::atom(format!("_js_typeof({})", value.code))
@@ -11004,6 +11512,15 @@ impl<'s> Lowerer<'s> {
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
+                // J105-FM2b (FM1 spec 5.5): `f(...arguments)` passes them as they came.
+                if let Argument::SpreadElement(spread) = arg
+                    && (spread_call || spread_ok)
+                    && self.is_arguments(&spread.argument)
+                    && self.arguments_fn
+                {
+                    out.push(Py::atom("*_js_args"));
+                    continue;
+                }
                 if let Argument::SpreadElement(spread) = arg
                     && (spread_call || spread_ok)
                 {
@@ -11034,8 +11551,32 @@ impl<'s> Lowerer<'s> {
                 return None;
             };
             if callback == Some(i) {
+                // J105-FM3: a `thisArg` reaches a function that reads `this` (an arrow ignores it).
+                let this = self.callback_this.take();
+                let with_this = |code: String| match &this {
+                    Some(t) => format!("_js_with_this({code}, {t})"),
+                    None => code,
+                };
                 match strip(e) {
-                    Expression::ArrowFunctionExpression(a) => out.push(self.callback(a)),
+                    Expression::ArrowFunctionExpression(a) => {
+                        self.sync_slot = self.slot_sync;
+                        let value = self.callback(a);
+                        self.sync_slot = false;
+                        out.push(value);
+                    }
+                    // J105-FM2 (FM1 spec 3.4): a function expression is the loose nested `def`
+                    // a block-bodied arrow is (`function_value`); it reads no `this`, so the
+                    // `thisArg` a callback method passes is not observed.
+                    Expression::FunctionExpression(f) => {
+                        self.sync_slot = self.slot_sync;
+                        let value = self.function_value(f);
+                        self.sync_slot = false;
+                        if this.is_some() && value.code != "None" {
+                            out.push(Py::atom(with_this(value.code)));
+                        } else {
+                            out.push(value);
+                        }
+                    }
                     // J88-2: a module function by name (`rows.map(dumpsLine)`): called with as
                     // many of the callback's arguments as it declares parameters, as JS binds
                     // them (the rest JS passes are ignored by a function that declares none).
@@ -11044,16 +11585,26 @@ impl<'s> Lowerer<'s> {
                             && self.sigs.contains_key(id.name.as_str())
                             && !self.generator_fns.contains(id.name.as_str()) =>
                     {
-                        let n = self.sigs[id.name.as_str()].params.len();
+                        // J105-FM2b: one that reads `arguments` is passed every argument.
+                        let n = if self.sigs[id.name.as_str()].arguments {
+                            0
+                        } else {
+                            self.sigs[id.name.as_str()].params.len()
+                        };
                         let callee = self.resolve(id.name.as_str(), id.span);
                         let args: Vec<String> =
                             (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
                         let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
                         // DR-T13F1: a rest parameter takes every argument the slot passes beyond
                         // the declared ones.
-                        let rest = self.sigs[id.name.as_str()].rest;
+                        let rest = self.sigs[id.name.as_str()].rest
+                            || self.sigs[id.name.as_str()].arguments;
                         let mut params = args;
                         let mut pass = pass;
+                        if let Some(t) = this.as_ref().filter(|_| self.sigs[id.name.as_str()].this)
+                        {
+                            pass.push(format!("_js_this={t}"));
+                        }
                         if rest {
                             params.push("*_js_rest".to_string());
                             pass.push("*_js_rest".to_string());
@@ -11087,6 +11638,87 @@ impl<'s> Lowerer<'s> {
                             format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
                             LAMBDA,
                         ));
+                    }
+                    // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
+                    // `xs.map(parseInt)`): its call row's helper, called with as many of the
+                    // callback's arguments as the builtin takes, as JS passes them (`parseInt`
+                    // reads the index as its radix: `1,NaN,NaN`).
+                    Expression::Identifier(id)
+                        if !self.is_scoped(id.name.as_str())
+                            && !self.globals.contains_key(id.name.as_str())
+                            && matches!(
+                                id.name.as_str(),
+                                "String"
+                                    | "Number"
+                                    | "Boolean"
+                                    | "parseInt"
+                                    | "parseFloat"
+                                    | "isNaN"
+                                    | "isFinite"
+                            )
+                            && let Some(row) =
+                                dictionary::active().rows_of(id.name.as_str()).find(|row| {
+                                    matches!(
+                                        row.guard.position(),
+                                        None | Some(dictionary::Position::Call)
+                                    ) && !row.guard.typed()
+                                })
+                            && row.min_max().1 >= 1 =>
+                    {
+                        let n = row.min_max().1;
+                        let helper = row.helper().to_string();
+                        let params: Vec<String> =
+                            (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
+                        let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
+                        out.push(Py::new(
+                            format!(
+                                "lambda {}, *_: {helper}({})",
+                                params.join(", "),
+                                pass.join(", ")
+                            ),
+                            LAMBDA,
+                        ));
+                    }
+                    // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
+                    // a module binding that holds one): handed over as it is, cut to the arguments
+                    // it declares (`_js_callback`, `_js_loosen`); a value that is not a
+                    // function is a loud stop, not Python's own TypeError.
+                    Expression::Identifier(id)
+                        if (self.is_scoped(id.name.as_str())
+                            || self.self_name(id.name.as_str()).is_some()
+                            || self.globals.contains_key(id.name.as_str()))
+                            && !self.generator_fns.contains(id.name.as_str()) =>
+                    {
+                        let value = self.expr(e);
+                        out.push(Py::atom(format!("_js_callback({})", with_this(value.code))));
+                    }
+                    // J105-FM3: a call's answer (`xs.map(f.bind(t))`), checked as a function value.
+                    Expression::CallExpression(_) => {
+                        let value = self.expr(e);
+                        if value.code == "None" {
+                            return None;
+                        }
+                        out.push(Py::atom(format!("_js_callback({})", with_this(value.code))));
+                    }
+                    // J105-FM2b row 5 (FM1 spec 3.4, 6.1): a member read as a callback
+                    // (`keys.sort(options.sort)`, `.sort(ctx.sortMapEntries)`): the property's value,
+                    // read where JS reads it (a method of a proven receiver stays refused by the
+                    // read); a function value of the subset reads no `this`. `undefined` is the
+                    // default order in a `sort` slot; anything else not a function is a loud stop.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && !self.class_this(&m.object)
+                            && !matches!(strip(&m.object), Expression::Super(_))
+                            && !matches!(strip(&m.object), Expression::Identifier(o)
+                                if !self.is_scoped(o.name.as_str())
+                                    && !self.globals.contains_key(o.name.as_str())) =>
+                    {
+                        let value = self.expr(e);
+                        let sort = if self.callback_sort { "True" } else { "False" };
+                        out.push(Py::atom(format!(
+                            "_js_callback_member({}, {sort})",
+                            with_this(value.code)
+                        )));
                     }
                     other => {
                         self.refuse(
@@ -11404,9 +12036,24 @@ impl<'s> Lowerer<'s> {
         let Some(args) = self.args_py(&c.arguments, None, false) else {
             return Py::atom("None");
         };
-        let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+        let mut codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
         // ADLC B3 (#27), R2.14: after a spread, an argument's position is not its parameter's.
         let spread = codes.iter().any(|c| c.starts_with('*'));
+        // J105-FM2 (CM1's arity finding): JS reads a missing argument as `undefined` and ignores
+        // an extra one (evaluated all the same, in order); a `def` that has no default for it, or
+        // no `*` parameter for them, is called with what JS's call means.
+        if !spread {
+            while codes.len() < sig.required {
+                codes.push("_JS_UNDEFINED".to_string());
+            }
+            let declared = sig.params.len();
+            if !sig.extra_ok && args.len() > declared {
+                let extra = codes.split_off(declared);
+                if !args[declared..].iter().all(|a| a.pure) {
+                    codes.push(format!("*({},)[:0]", extra.join(", ")));
+                }
+            }
+        }
         let proven = !spread
             && sig.params.iter().enumerate().all(|(i, need)| match need {
                 None => true,
@@ -11813,7 +12460,7 @@ impl<'s> Lowerer<'s> {
                 .is_some_and(|i| i.async_methods.contains(name) || i.sync_methods.contains(name))
         };
         let mut by_name = false;
-        let roots: Vec<String> = if matches!(strip(&m.object), Expression::ThisExpression(_)) {
+        let roots: Vec<String> = if self.class_this(&m.object) {
             match &self.cur_class {
                 Some(key) => vec![key.clone()],
                 None => return Dispatch::Plain,
@@ -11882,7 +12529,7 @@ impl<'s> Lowerer<'s> {
         }
         // An adapter class row's methods count whether or not its module could be read (a kept
         // row's class too): on a receiver of no declared type, by the names its row lists.
-        if !matches!(strip(&m.object), Expression::ThisExpression(_)) && by_name {
+        if !self.class_this(&m.object) && by_name {
             for row in &self.ctx.adapters.rows {
                 if let AdapterKind::Class(methods) | AdapterKind::ImportedClass(methods) = &row.kind
                     && methods.iter().any(|x| x == name)
@@ -12484,6 +13131,7 @@ impl<'s> Lowerer<'s> {
         if let Some((object, name)) = method
             && self.is_method_name(object, name)
             && !self.declared_data(object, name)
+            && self.method_value_refused(object, name)
         {
             let construct = method_as_value(name);
             return self.refuse(c.span, construct);
@@ -12554,6 +13202,9 @@ impl<'s> Lowerer<'s> {
         }
         if c.optional {
             return self.optional_call(c);
+        }
+        if let Some(lowered) = self.arguments_call(c) {
+            return lowered;
         }
         // J103-U4: the `super(...)` an Error subclass's constructor opens with is its base's
         // `__init__`; `this` is not bound while its arguments are evaluated.
@@ -12766,7 +13417,7 @@ impl<'s> Lowerer<'s> {
                     for arg in &c.arguments {
                         match arg {
                             Argument::SpreadElement(spread) => {
-                                let value = self.expr(&spread.argument);
+                                let value = self.spread_value(&spread.argument);
                                 if !value.is_list {
                                     return self.refuse(
                                         spread.span,
@@ -12822,8 +13473,17 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                // J105-FM3 (FM1 spec 3.2): `f.call(t, ...)`, `f.apply(t, a)`, `f.bind(t, ...)` of
+                // a function value (no compiled class declares a method of that name).
+                if matches!(method, "call" | "apply" | "bind")
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !self.is_class_method_name(method)
+                {
+                    return self.function_method(c, m, method);
+                }
                 // J86: `this.m(...)` calls a method the class declares, directly.
-                if let Expression::ThisExpression(_) = strip(&m.object) {
+                if self.class_this(&m.object) {
                     let declared = self
                         .class_ctx
                         .as_ref()
@@ -12965,7 +13625,7 @@ impl<'s> Lowerer<'s> {
                         .fn_objects
                         .get(object.name.as_str())
                         .and_then(|table| table.get(method))
-                    && self.sigs.contains_key(func.as_str())
+                    && self.sigs.get(func.as_str()).is_some_and(|sig| !sig.this)
                     && !self.generator_fns.contains(func.as_str())
                     && !self.is_scoped(func.as_str())
                 {
@@ -13063,9 +13723,19 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!("{helper}({})", all.join(", ")));
                     }
                     // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
-                    // property holding a function, checked when the call runs.
-                    if !is_js_method_name(method) {
-                        let Some(text) = callee_text(&c.callee) else {
+                    // property holding a function, checked when the call runs. J105-FM3: so is a
+                    // legacy HTML method of strings (`bold`, ...) on a receiver not proven a string:
+                    // no other builtin has one, and a string receiver stops loudly at the read.
+                    if !is_js_method_name(method)
+                        || (is_legacy_html_method(method)
+                            && !is_method_row(method)
+                            && !self.py_of_proven_string(&m.object))
+                    {
+                        // J105-FM2b (FM1 spec 9.3): in a chain, V8 prints the callee's `?.` as
+                        // written (`memo?.attach is not a function`).
+                        let Some(text) =
+                            callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee))
+                        else {
                             return self.refuse(
                                 c.span,
                                 "a call whose callee V8 words differently in `is not a function`",
@@ -13091,7 +13761,42 @@ impl<'s> Lowerer<'s> {
                 let ((min, max), callback, ret) = (row.min_max(), row.callback, row_ret(row));
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
-                if !class_method && (c.arguments.len() < min || c.arguments.len() > max) {
+                // J105-FM3 (FM1 spec 3.2): a callback method's `thisArg` (`xs.forEach(fn, t)`): the
+                // callback's `this` (`callback_this`). It is lowered before the callback, so it is
+                // a name or a literal, or any expression when the callback is a name or a function
+                // literal (whose evaluation observes nothing).
+                let quiet_callback = c
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .is_some_and(|f| {
+                        matches!(
+                            strip(f),
+                            Expression::Identifier(_)
+                                | Expression::FunctionExpression(_)
+                                | Expression::ArrowFunctionExpression(_)
+                        )
+                    });
+                let this_arg = (!class_method
+                    && callback == Some(0)
+                    && c.arguments.len() == max + 1
+                    && takes_this_arg(method))
+                .then(|| c.arguments.last().and_then(Argument::as_expression))
+                .flatten()
+                .filter(|t| {
+                    quiet_callback
+                        || matches!(
+                            strip(t),
+                            Expression::Identifier(_)
+                                | Expression::ThisExpression(_)
+                                | Expression::NullLiteral(_)
+                                | Expression::NumericLiteral(_)
+                                | Expression::StringLiteral(_)
+                                | Expression::BooleanLiteral(_)
+                        )
+                });
+                let call_args = &c.arguments[..c.arguments.len() - usize::from(this_arg.is_some())];
+                if !class_method && (call_args.len() < min || call_args.len() > max) {
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
@@ -13301,6 +14006,12 @@ impl<'s> Lowerer<'s> {
                             if !matches!(a.body, ArrowFunctionBody::FunctionBody(_))
                     ))
                 .then(|| element_param(&receiver));
+                self.slot_sync = !class_method;
+                self.callback_sort = matches!(method, "sort" | "toSorted");
+                if let Some(t) = this_arg {
+                    let t = self.expr(t);
+                    self.callback_this = Some(t.code);
+                }
                 // J105-FX4: what a container keeps (an array's new elements, a Map's key and
                 // value, a Set's item) is an exit value (`exit_expr`), as an array literal's
                 // element is.
@@ -13309,9 +14020,11 @@ impl<'s> Lowerer<'s> {
                     "splice" => Some(2),
                     _ => None,
                 };
-                let lowered =
-                    self.args_py(&c.arguments, callback, method == "push" || splice_spread);
+                let lowered = self.args_py(call_args, callback, method == "push" || splice_spread);
                 self.exit_args = None;
+                self.callback_this = None;
+                self.callback_sort = false;
+                self.slot_sync = false;
                 self.sort_elem = None;
                 let Some(args) = lowered else {
                     return Py::atom("None");
@@ -13512,6 +14225,125 @@ impl<'s> Lowerer<'s> {
                     Some(fact) => result.with_fact(Some(&fact)),
                     None => result,
                 }
+            }
+            // J105-FM2 row 6 (FM1 spec 3.5): an IIFE, `(function () { ... })(args)`: the loose
+            // `def` a function expression is (`function_value`), called at once (any argument
+            // count: missing ones read `undefined`, extra ones are dropped).
+            Expression::FunctionExpression(f) => {
+                let callee = self.function_value(f);
+                if callee.code == "None" {
+                    return callee;
+                }
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!("{}({})", callee.code, args.join(", ")))
+            }
+            // J105-FM2 row 6: `(0, f)(args)` (a call with no receiver, as bundlers write it) is
+            // `f(args)` when the comma's leading operands are literals with no effect.
+            Expression::SequenceExpression(seq)
+                if seq.expressions.len() >= 2
+                    && seq.expressions[..seq.expressions.len() - 1]
+                        .iter()
+                        .all(|e| matches!(strip(e), Expression::NumericLiteral(_)))
+                    && matches!(
+                        strip(seq.expressions.last().expect("two or more")),
+                        Expression::Identifier(_)
+                            | Expression::StaticMemberExpression(_)
+                            | Expression::ComputedMemberExpression(_)
+                    ) =>
+            {
+                // V8 words the callee `(0 , f)` in `is not a function` (spec 9.3).
+                let text = format!(
+                    "({} , {})",
+                    seq.expressions[..seq.expressions.len() - 1]
+                        .iter()
+                        .map(|e| self.code_text(e.span()))
+                        .collect::<Vec<_>>()
+                        .join(" , "),
+                    self.code_text(seq.expressions.last().expect("two or more").span())
+                );
+                let callee = self.expr(seq.expressions.last().expect("two or more"));
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str(&text)];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
+            // J105-FM2b (FM1 spec 6.1, row 6): `o['k'](args)` with a string-literal key is
+            // `o.k(args)`: the receiver's method (a compiled class's, a Map's or Set's builtin) or
+            // the property holding a function, read before the arguments run; V8 words the callee
+            // `o.k` in `is not a function`.
+            Expression::ComputedMemberExpression(m)
+                if !m.optional
+                    && matches!(strip(&m.expression), Expression::StringLiteral(k)
+                        if k.value.as_str().is_some_and(|k| !k.is_empty()))
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !self.is_arguments(&m.object) =>
+            {
+                let Expression::StringLiteral(key) = strip(&m.expression) else {
+                    unreachable!("matched above")
+                };
+                let key = key.value.as_str().expect("checked above").to_string();
+                let Some(text) = callee_text(&c.callee) else {
+                    return self.refuse(
+                        c.span,
+                        "a call whose callee V8 words differently in `is not a function`",
+                    );
+                };
+                let receiver = self.expr(&m.object);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!(
+                    "_js_call_key({}, {}, {})({})",
+                    receiver.code,
+                    py_str(&key),
+                    py_str(&text),
+                    args.join(", ")
+                ))
+            }
+            // J105-FM3 (FM1 spec 3.2, 9.1): `o[k](args)`, any key: the receiver's method or the
+            // property's function, called with the receiver as `this` (`_js_call_key`).
+            Expression::ComputedMemberExpression(m)
+                if !m.optional
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !self.is_arguments(&m.object)
+                    && callee_text(&c.callee).is_some() =>
+            {
+                let text = callee_text(&c.callee).expect("checked above");
+                let receiver = self.expr(&m.object);
+                let key = self.expr(&m.expression);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!(
+                    "_js_call_key({}, {}, {})({})",
+                    receiver.code,
+                    key.code,
+                    py_str(&text),
+                    args.join(", ")
+                ))
+            }
+            // J105-FM3 (FM1 spec 9.1): a call's answer called (`f.bind(t)(x)`, `make()(x)`): its
+            // value, with no `this`; V8 words the callee `f.bind(...)`.
+            Expression::CallExpression(_) if callee_text(&c.callee).is_some() => {
+                let text = callee_text(&c.callee).expect("checked above");
+                let callee = self.expr(&c.callee);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str(&text)];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
             other => self.refuse(other.span(), "call of a computed callee"),
         }
@@ -14294,7 +15126,7 @@ impl<'s> Lowerer<'s> {
                         // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
                         self.generator_call_ok =
                             matches!(strip(&spread.argument), Expression::CallExpression(_));
-                        let value = self.expr(&spread.argument);
+                        let value = self.spread_value(&spread.argument);
                         self.generator_call_ok = false;
                         let text = callee_text(&spread.argument)
                             .map_or("None".to_string(), |t| py_str(&t));
@@ -15923,6 +16755,8 @@ impl<'s> Lowerer<'s> {
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         let saved = self.class_ctx.replace(ctx);
+        // J105-FM3: no `this` of an enclosing function reaches the class body.
+        self.this_frames.push(None);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
         let saved_class = self.cur_class.replace(class_key.clone());
@@ -15944,6 +16778,7 @@ impl<'s> Lowerer<'s> {
             span: c.span,
             kind: crate::fnsrc::FnKind::Class,
             module_level: self.scopes.is_empty() && saved.is_none(),
+            length: None,
         });
         out.push(format!("class {name}({base}):"));
         out.push(format!(
@@ -16227,6 +17062,12 @@ impl<'s> Lowerer<'s> {
             }
             self.async_concurrent = mode == AsyncMode::Kept;
             self.in_kept_method = mode == AsyncMode::Kept;
+            // J105-FM3 (CMR M2): an async method's `return` adopts a thenable.
+            let saved_async_ret = std::mem::replace(
+                &mut self.async_ret_depth,
+                f.r#async
+                    .then_some((self.rets.len(), mode == AsyncMode::Kept)),
+            );
             out.push(String::new());
             if m.kind == MethodDefinitionKind::Get {
                 if !names.is_empty() {
@@ -16235,7 +17076,14 @@ impl<'s> Lowerer<'s> {
                 out.push("    @property".to_string());
             }
             let mut signature = vec!["self".to_string()];
-            signature.extend(names.iter().map(|(_, py)| py.clone()));
+            // J105-FM2: a JavaScript method takes extra arguments (`extra_params`); a getter or
+            // setter is called by a property access, never with any.
+            let named = if m.kind == MethodDefinitionKind::Method {
+                self.extra_params(&names)
+            } else {
+                names.clone()
+            };
+            signature.extend(named.iter().map(|(_, py)| py.clone()));
             // J90-P7: mypyc compiles a property only with a return annotation.
             let returns = if m.kind == MethodDefinitionKind::Get {
                 " -> object"
@@ -16280,6 +17128,7 @@ impl<'s> Lowerer<'s> {
                 out.extend(wrapper.into_iter().skip(1));
             }
             (self.async_fn, self.async_concurrent, self.in_kept_method) = saved_async;
+            self.async_ret_depth = saved_async_ret;
             self.cur_fn = saved_fn;
             self.rets.pop();
             self.pop_scope();
@@ -16307,7 +17156,12 @@ impl<'s> Lowerer<'s> {
             } else {
                 out.push("    @staticmethod".to_string());
             }
-            out.push(format!("    def {key}({}):", join_params(&names)));
+            let named = if m.kind == MethodDefinitionKind::Method {
+                self.extra_params(&names)
+            } else {
+                names.clone()
+            };
+            out.push(format!("    def {key}({}):", join_params(&named)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
@@ -16319,6 +17173,7 @@ impl<'s> Lowerer<'s> {
             self.pop_scope();
         }
         drop(instance_ctx);
+        self.this_frames.pop();
         self.class_ctx = saved;
         self.cur_class = saved_class;
     }
@@ -16389,7 +17244,7 @@ impl<'s> Lowerer<'s> {
     /// exactly; on any other receiver the name does (the dictionary's `builtin-methods` lists and
     /// method rows, every class).
     fn is_method_name(&self, object: &Expression<'_>, name: &str) -> bool {
-        if let Expression::ThisExpression(_) = strip(object) {
+        if self.class_this(object) {
             return self
                 .class_ctx
                 .as_ref()
@@ -16404,6 +17259,39 @@ impl<'s> Lowerer<'s> {
             }
     }
 
+    /// J105-FM2b row 1 (FM1 spec 6.1): a member named like a method, read as a value, stays
+    /// refused only where the method is certain: on `this` (FM3 owns `this`), on a name proven a
+    /// string, an array, a Map, a number or a match array, and on a receiver whose declared type is
+    /// compiled classes one of which has `name` as a method (or any member that is not a data
+    /// field). A class itself reads through `_js_get` too (a static getter runs; a static method
+    /// stops loudly at run time). Any other receiver reads through `_js_get`, which answers a field (an
+    /// event's `at`, a token's `end`, a record's `split`, a tag's `test` holding a function) and
+    /// stops loudly at run time on a class's or a builtin's method.
+    fn method_value_refused(&mut self, object: &Expression<'_>, name: &str) -> bool {
+        if self.class_this(object) {
+            return true;
+        }
+        // A name proven a string, an array or a Map (a builtin's method value is not compiled).
+        if let Expression::Identifier(id) = strip(object)
+            && let Some(key) = self.var_key(id.name.as_str())
+            && self
+                .current(&key)
+                .is_some_and(|f| !f.top && (f.str_ || f.list || f.map || f.num || f.match_))
+            && (is_js_method_name(name) || is_method_row(name))
+        {
+            return true;
+        }
+        self.decl_of(object).classes.is_some_and(|keys| {
+            keys.iter().any(|key| {
+                self.ctx.class_infos.get(key).is_none_or(|info| {
+                    info.sync_methods.contains(name)
+                        || info.async_methods.contains(name)
+                        || (info.declared.contains(name) && !info.fields.contains(name))
+                })
+            })
+        })
+    }
+
     /// Whether a compiled or adapter class defines `name` as a method.
     fn is_class_method_name(&self, name: &str) -> bool {
         self.imported_methods.contains(name)
@@ -16411,6 +17299,197 @@ impl<'s> Lowerer<'s> {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }
+    }
+
+    /// J105-FM3 (FM1 spec 3.2): `f.call(...)`, `f.apply(...)`, `f.bind(...)`: the runtime's
+    /// `_js_fn_call` / `_js_fn_apply` / `_js_fn_bind`, given V8's text of the callee (a value that
+    /// is no function reads its own `call`, as a member call does).
+    fn function_method(
+        &mut self,
+        c: &CallExpression<'_>,
+        m: &StaticMemberExpression<'_>,
+        method: &str,
+    ) -> Py {
+        // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(v)` (date-fns' `isDate`).
+        if method == "call"
+            && c.arguments.len() == 1
+            && !matches!(c.arguments[0], Argument::SpreadElement(_))
+            && matches!(strip(&m.object), Expression::StaticMemberExpression(t)
+                if t.property.name == "toString" && self.is_object_prototype(&t.object))
+        {
+            let value = self.expr(c.arguments[0].as_expression().expect("not a spread"));
+            return returned(Ret::Str, format!("_js_object_tag({})", value.code));
+        }
+        // A function literal is a function: the text is never printed.
+        let literal = matches!(
+            strip(&m.object),
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+        );
+        let text = callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee));
+        let Some(text) = text.or_else(|| literal.then(String::new)) else {
+            return self.refuse(
+                c.span,
+                "a call whose callee V8 words differently in `is not a function`",
+            );
+        };
+        let receiver = self.expr(&m.object);
+        // J105-FM3 (FM1 spec 5.5): `f.apply(t, arguments)`, a function's own arguments: a new
+        // list of them, as `Array.from(arguments)` is.
+        if method == "apply"
+            && c.arguments.len() == 2
+            && c.arguments[1]
+                .as_expression()
+                .is_some_and(|e| self.is_arguments(e))
+            && self.arguments_fn
+            && let Some(this) = c.arguments[0].as_expression()
+        {
+            let this = self.expr(this);
+            return Py::atom(format!(
+                "_js_fn_apply({}, {}, {}, list(_js_args))",
+                receiver.code,
+                py_str(&text),
+                this.code
+            ));
+        }
+        self.spread_call = true;
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        let mut all = vec![receiver.code, py_str(&text)];
+        all.extend(args);
+        Py::atom(format!("_js_fn_{method}({})", all.join(", ")))
+    }
+
+    /// J105-FM3 (FM1 spec 3.6, 6.3): `k.m` read as a value, `k` proven an instance of compiled
+    /// classes each of which has `m` as a sync method that is not kept: the method value
+    /// (`_js_method_of`), with the property of `this` every candidate's body reads first (its
+    /// Python literal; `""` when no candidate names `this`; else `None`) and their `length`
+    /// (`None` when they differ). `None` where the read stays refused.
+    fn method_value_of(&self, object: &Expression<'_>, name: &str) -> Option<String> {
+        if self.class_this(object) {
+            return None;
+        }
+        let keys = self.decl_of(object).classes?;
+        if keys.is_empty() {
+            return None;
+        }
+        let mut firsts = BTreeSet::new();
+        let mut lengths = BTreeSet::new();
+        for key in &keys {
+            let mut at = Some(key.clone());
+            let mut depth = 0;
+            let mut found = false;
+            while let Some(k) = at.take()
+                && depth < 64
+            {
+                depth += 1;
+                let info = self.ctx.class_infos.get(&k)?;
+                if info.sync_methods.contains(name) {
+                    if self
+                        .ctx
+                        .kept_methods
+                        .contains(&(k.clone(), name.to_string()))
+                    {
+                        return None;
+                    }
+                    firsts.insert(if info.this_free.contains(name) {
+                        Some(String::new())
+                    } else {
+                        info.this_first.get(name).cloned()
+                    });
+                    lengths.insert(info.lengths.get(name).copied());
+                    found = true;
+                    break;
+                }
+                if info.declared.contains(name) || info.async_methods.contains(name) {
+                    return None;
+                }
+                if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
+                    && let Some((module, _)) = k.rsplit_once('#')
+                {
+                    at = Some(format!("{module}#{base}"));
+                }
+            }
+            if !found {
+                return None;
+            }
+        }
+        let first = match firsts.into_iter().collect::<Vec<_>>().as_slice() {
+            [Some(first)] => py_str(first),
+            _ => "None".to_string(),
+        };
+        let length = match lengths.into_iter().collect::<Vec<_>>().as_slice() {
+            [Some(length)] => length.to_string(),
+            _ => "None".to_string(),
+        };
+        Some(format!("{first}, {length}"))
+    }
+
+    /// J105-FM3: whether `e` is `Object.prototype` (the global `Object`).
+    fn is_object_prototype(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::StaticMemberExpression(p)
+            if p.property.name == "prototype"
+                && matches!(strip(&p.object), Expression::Identifier(id)
+                    if id.name == "Object" && !self.is_local("Object")))
+    }
+
+    /// J105-FM3: whether `e` is a name proven a string.
+    fn py_of_proven_string(&mut self, e: &Expression<'_>) -> bool {
+        if matches!(
+            strip(e),
+            Expression::StringLiteral(_) | Expression::TemplateLiteral(_)
+        ) {
+            return true;
+        }
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        let Some(key) = self.var_key(id.name.as_str()) else {
+            return false;
+        };
+        self.current(&key).is_some_and(|f| !f.top && f.str_)
+    }
+
+    /// J105-FM3: `this` that is a compiled class's `self` (in a class body, or an arrow in one),
+    /// as opposed to a non-arrow function's own `this` (`_js_this`) or the module's: only this one
+    /// takes the class's own paths (`self.x`, declared members, its methods).
+    fn class_this(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::ThisExpression(_)) && self.class_ctx.is_some()
+    }
+
+    /// J105-FM3: the body of a non-arrow function begins: its `this` is its own, whatever class
+    /// encloses it. Answers what `leave_this_fn` restores.
+    fn enter_this_fn(&mut self) -> (Option<ClassCtx>, bool) {
+        self.this_frames.push(Some(false));
+        (
+            self.class_ctx.take(),
+            std::mem::replace(&mut self.before_super, false),
+        )
+    }
+
+    /// J105-FM3: the body of a non-arrow function ends: whether it read its own `this`.
+    fn leave_this_fn(&mut self, saved: (Option<ClassCtx>, bool)) -> bool {
+        (self.class_ctx, self.before_super) = saved;
+        self.this_frames.pop().flatten().unwrap_or(false)
+    }
+
+    /// J105-FM3 (FM1 spec 4.3): `this` at a module's top level (or in an arrow there): `undefined`
+    /// in an ES module; in a CommonJS module of the dynamic form, the object `module.exports` and
+    /// `exports` start as (`exports`' binding, where nothing assigns `exports` or
+    /// `module.exports`). Anything else keeps its refusal.
+    fn module_this(&mut self, span: Span) -> Py {
+        match &self.ctx.esm.cjs {
+            None => Py::atom("_JS_UNDEFINED"),
+            Some(c)
+                if c.dynamic
+                    && !cjs_exports_rebound(
+                        &self.code_text(Span::new(0, self.src.len() as u32)),
+                    ) =>
+            {
+                self.resolve("exports", span)
+            }
+            Some(_) => self.refuse(span, "this outside a class"),
+        }
     }
 
     fn this_member(&mut self, name: &str, span: Span) -> Py {
@@ -16486,7 +17565,7 @@ impl<'s> Lowerer<'s> {
         }
         // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
         // the binding (`module_init`).
-        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -16496,6 +17575,160 @@ impl<'s> Lowerer<'s> {
         let returns = self.nested_def_with(&name, a, indent, &mut lines, true);
         self.pre.extend(lines);
         // J103-U3: what its calls return, for the `.map` it is the callback of.
+        Py {
+            returns: returns.map(Box::new),
+            ..Py::atom(name)
+        }
+    }
+
+    /// J105-FM2 (FM1 spec 1.2, 5.7): the C06b refusal of an assignment of a function expression
+    /// whose target is a function's prototype (`F.prototype.m = function ...`, `F.prototype[k] =
+    /// function ...`) or a property of a name proven a function (`f.x = function ...`, `f` a module
+    /// function): the prototype model and expandos come after 1.0.0, and a function expression
+    /// compiling now must not turn those lines (events' prototype methods) into run-time stops.
+    /// Any other value assigned there keeps today's run-time stop (`reading 'prototype' of a
+    /// function`, `property assignment on a non-object`), which a compile-time refusal would only
+    /// move.
+    fn function_property_target(&self, a: &AssignmentExpression<'_>) -> Option<&'static str> {
+        const PROTOTYPE: &str = "assignment to a function's prototype (prototype model)";
+        const EXPANDO: &str = "property assignment on a function (expando)";
+        if !matches!(strip(&a.right), Expression::FunctionExpression(_)) {
+            return None;
+        }
+        let (object, key) = match &a.left {
+            AssignmentTarget::StaticMemberExpression(m) => {
+                (&m.object, Some(m.property.name.as_str()))
+            }
+            AssignmentTarget::ComputedMemberExpression(m) => (&m.object, None),
+            _ => return None,
+        };
+        let is_prototype = |e: &Expression<'_>| {
+            matches!(strip(e), Expression::StaticMemberExpression(m)
+                if m.property.name == "prototype"
+                    && matches!(strip(&m.object), Expression::Identifier(_)))
+        };
+        if key == Some("prototype") && matches!(strip(object), Expression::Identifier(_)) {
+            return Some(PROTOTYPE);
+        }
+        if is_prototype(object) {
+            return Some(PROTOTYPE);
+        }
+        if let Expression::Identifier(id) = strip(object) {
+            let name = id.name.as_str();
+            if !self.scopes.iter().any(|s| s.contains(name))
+                && self.self_name(name).is_none()
+                && self.sigs.contains_key(name)
+            {
+                return Some(EXPANDO);
+            }
+        }
+        None
+    }
+
+    /// J105-FM2 (FM1 spec 8.1): a nested function declaration (`nested_fn_ok`) as the `def` of its
+    /// own name, a local of the enclosing function, as a loose arrow value's is.
+    fn nested_fn_decl(&mut self, f: &Function<'_>, indent: usize, out: &mut Vec<String>) {
+        let (Some(id), Some(body)) = (&f.id, f.body.as_ref()) else {
+            return;
+        };
+        let py = self.local_py(id.name.as_str());
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: py.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            module_level: false,
+            length: Some(js_length(&f.params)),
+        });
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let mut lines = Vec::new();
+        self.next_arguments = Some(own_arguments(&self.code_text(f.span)));
+        self.next_this_fn = true;
+        self.nested_def_closure(&py, &closure, indent, &mut lines, true);
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.extend(pre);
+        out.extend(lines);
+        self.bind(id.name.as_str(), Fact::default());
+    }
+
+    /// J105-FM2: the `def` a named function expression's own name reads, where `name` is that
+    /// name and no binding inside the function shadows it.
+    fn self_name(&self, name: &str) -> Option<String> {
+        let (_, py, own) = self.self_names.iter().rev().find(|(n, _, _)| n == name)?;
+        let inner = self.scopes.iter().rposition(|s| s.contains(name));
+        inner.is_none_or(|at| at < *own).then(|| py.clone())
+    }
+
+    /// J105-FM2 (FM1 spec sections 1, 8): a function expression that reads no `this`, `super`,
+    /// `arguments` or `new.target` is, as a value, the nested `def` an arrow used as a value is
+    /// (`hoisted_arrow`): every parameter defaults to `undefined` and extra arguments are taken by
+    /// `*_js_extra`. A named one's name is bound inside it to the function itself (`self_name`).
+    /// One that reads `this` is FM3's, an async or generator one stays refused.
+    fn function_value(&mut self, f: &Function<'_>) -> Py {
+        let Some(body) = f.body.as_ref() else {
+            return self.refuse(f.span, "function expression");
+        };
+        // J105-FM3: a TypeScript `this` parameter is a type only.
+        if f.r#async || f.generator {
+            return self.refuse(f.span, "function expression");
+        }
+        let text = self.code_text(f.span);
+        // J105-FM3: one that reads `this` takes it (`_js_this`); `super`, and `arguments` it does
+        // not own (or beside `this`), stay refused.
+        if word_count(&text, "super") > 0
+            || word_count(&text, "arguments") > 0 && !own_arguments(&text)
+        {
+            return self.refuse(f.span, "function expression");
+        }
+        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
+            return self.refuse(f.span, "function expression");
+        }
+        let name = format!("_js_fn{}", self.tmp);
+        self.tmp += 1;
+        // A `def` made again on each iteration is rebound each time: its own name read inside it
+        // at call time would read a later iteration's function.
+        if let Some(id) = &f.id
+            && self.breaks.contains(&BreakTarget::Loop)
+            && word_count(&text, id.name.as_str()) > 1
+        {
+            self.refuse_loop_def(f.span, "it reads its own name");
+            return Py::atom(name);
+        }
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            // J105-FM2b: a module initializer's function value is a module-level `def`.
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&f.params)),
+        });
+        let named = f.id.is_some();
+        if let Some(id) = &f.id {
+            self.self_names
+                .push((id.name.to_string(), name.clone(), self.scopes.len()));
+        }
+        let mut lines = Vec::new();
+        let indent = self.cur_indent;
+        self.next_arguments = Some(own_arguments(&text));
+        self.next_this_fn = true;
+        let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
+        if named {
+            self.self_names.pop();
+        }
+        self.pre.extend(lines);
         Py {
             returns: returns.map(Box::new),
             ..Py::atom(name)
@@ -16520,8 +17753,18 @@ impl<'s> Lowerer<'s> {
         };
         let name = format!("_js_fn{}", self.tmp);
         self.tmp += 1;
+        // J105-FM2b: its face (`name` from its key, `length`) for the sidecar.
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&f.params)),
+        });
         let mut lines = Vec::new();
         let indent = self.cur_indent;
+        self.next_arguments = Some(false);
+        self.next_this_fn = true;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         self.pre.extend(lines);
         Py {
@@ -16571,7 +17814,9 @@ impl<'s> Lowerer<'s> {
             leaf: name.to_string(),
             span: a.span,
             kind: crate::fnsrc::FnKind::Arrow,
-            module_level: false,
+            // J105-FM2b: a module initializer's arrow value is a module-level `def`.
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&a.params)),
         });
         self.nested_def_closure(name, &closure, indent, out, loose)
     }
@@ -16589,7 +17834,15 @@ impl<'s> Lowerer<'s> {
         // J103-UM2: an async arrow is an `async def` only in a kept function.
         // J103-UM3: or as a host callback, or held in a const for one.
         let host = std::mem::take(&mut self.host_async);
+        let sync = std::mem::take(&mut self.sync_slot);
+        let own_args = self.next_arguments.take();
+        let this_fn = std::mem::take(&mut self.next_this_fn);
+        let saved_arguments = self.arguments_fn;
+        if let Some(own) = own_args {
+            self.arguments_fn = own;
+        }
         if a.is_async && !self.in_kept() && !host {
+            self.arguments_fn = saved_arguments;
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
             return None;
@@ -16609,6 +17862,7 @@ impl<'s> Lowerer<'s> {
             self.collect_block(&body.statements, &mut stack, &mut locals);
         }
         self.push_scope(locals, a.span.start);
+        let saved_this = this_fn.then(|| self.enter_this_fn());
         self.def_frames.push(DefFrame {
             scope: self.scopes.len() - 1,
             catches: self.catch_params.len(),
@@ -16673,11 +17927,16 @@ impl<'s> Lowerer<'s> {
         self.in_generator = saved_generator;
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         let globals = self.def_globals.pop().expect("pushed with defs");
+        let reads_this = saved_this.is_some_and(|saved| self.leave_this_fn(saved));
         self.rets.pop();
         self.pop_scope();
         self.loops = saved_loops;
         let frame = self.def_frames.pop().expect("pushed above");
-        let mut binds = if in_loop {
+        // J105-FM2 (FM1 spec 8.2): a callback a builtin method runs before it returns and does
+        // not keep (`sync_slot`) runs inside the iteration that made it, where the iteration's
+        // binding and the function's one Python local hold the same value: one that reads or
+        // assigns what a kept closure could not (`loop_def_hazard`) closes over the local itself.
+        let mut binds = if in_loop && !(sync && self.loop_def_hazard(a.span, &frame)) {
             self.loop_binds(a.span, &frame)
         } else {
             Vec::new()
@@ -16690,10 +17949,17 @@ impl<'s> Lowerer<'s> {
             }
         }
         let params = join_params(&names);
+        let takes_args = own_args == Some(true);
+        self.arguments_fn = saved_arguments;
         // Use the reserved prefix so a source parameter named `_` cannot collide. ADLC B3 (#27),
         // R2.14: a rest parameter (`*name`) is the catch-all itself; the loop bindings follow it
         // as keyword-only parameters, as they follow `*_js_extra`.
-        let mut signature = if names.iter().any(|(_, py)| py.starts_with('*')) {
+        // J105-FM2b: a function that reads `arguments` takes them all as `*_js_args`, and binds
+        // its parameters from the tuple first (`arguments_unpack`).
+        let mut signature = if takes_args {
+            body_out.splice(0..0, arguments_unpack(&names, indent + 1));
+            "*_js_args".to_string()
+        } else if names.iter().any(|(_, py)| py.starts_with('*')) {
             params
         } else if params.is_empty() {
             "*_js_extra".to_string()
@@ -16704,6 +17970,10 @@ impl<'s> Lowerer<'s> {
         for bind in &binds {
             signature.push_str(", ");
             signature.push_str(bind);
+        }
+        // J105-FM3 (FM1 spec 2.1): a function that reads its own `this` takes it keyword-only.
+        if reads_this {
+            signature.push_str(", _js_this=_JS_UNDEFINED");
         }
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
@@ -16716,6 +17986,9 @@ impl<'s> Lowerer<'s> {
             out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
         out.extend(body_out);
+        if reads_this {
+            out.push(format!("{}_js_this_fn({name})", pad(indent)));
+        }
         returns.filter(|f| !f.top)
     }
 
@@ -16774,10 +18047,35 @@ impl<'s> Lowerer<'s> {
         binds
     }
 
+    /// J105-FM2: whether `loop_binds` would refuse the function made at `span` (read without
+    /// refusing anything).
+    fn loop_def_hazard(&self, span: Span, frame: &DefFrame) -> bool {
+        if frame.catch_read {
+            return true;
+        }
+        frame.reads.union(&frame.assigns).any(|name| {
+            self.loops
+                .iter()
+                .find_map(|l| {
+                    l.decls
+                        .get(name.as_str())
+                        .and_then(|d| LoopDecl::resolve(d, span.start))
+                })
+                .is_some_and(|decl| {
+                    frame.assigns.contains(name) || decl.head || decl.end > span.start
+                })
+        })
+    }
+
     /// An assignment target that is a name: it must be a local (a module-level binding is a
     /// `const` or an import, both read-only in JS); one that belongs to an enclosing function is
     /// noted for `nonlocal`.
     fn local_target(&mut self, name: &str, span: Span) -> Py {
+        // J105-FM2 (FM1 spec 8.3): strict code throws `TypeError: Assignment to constant
+        // variable.` there; refused, as any other const binding's assignment is.
+        if self.self_name(name).is_some() {
+            return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
         let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
@@ -19534,6 +20832,60 @@ fn uses_ident(code: &str, name: &str) -> bool {
     })
 }
 
+/// J105-FM2b (FM1 spec 5.5): the lines that bind a `*_js_args` function's parameters from the
+/// tuple, in order: a missing one is `undefined`, a rest parameter the tuple's tail (its existing
+/// `r = list(r)` line follows). The default and destructuring lines follow them, as after a header.
+fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, (_, py))| match py.strip_prefix('*') {
+            Some(rest) => format!("{}{rest} = _js_args[{i}:]", pad(indent)),
+            None => {
+                let bare = py.split('=').next().unwrap_or(py);
+                format!(
+                    "{}{bare} = _js_args[{i}] if len(_js_args) > {i} else _JS_UNDEFINED",
+                    pad(indent)
+                )
+            }
+        })
+        .collect()
+}
+
+/// J105-FM2b (FM1 spec 5.5): a non-arrow function whose every `arguments` is its own: its text
+/// names `arguments` and holds no other non-arrow function (its own `function` keyword aside) or
+/// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`. J105-FM3: it
+/// may read its `this` (`_js_this`, keyword-only after `*_js_args`).
+fn own_arguments(text: &str) -> bool {
+    word_count(text, "arguments") > 0
+        && word_count(text, "function") <= 1
+        && word_count(text, "class") == 0
+        && word_count(text, "super") == 0
+}
+
+/// J105-FM2b (FM1 spec 2.2, 5.2): a function's JS `length`: its parameters before the first one with a
+/// default (a destructured one counts, the rest parameter does not; TypeScript's `x?` is an
+/// ordinary one, and a `this` parameter is not one).
+fn js_length(params: &FormalParameters<'_>) -> u32 {
+    params
+        .items
+        .iter()
+        .take_while(|p| p.initializer.is_none())
+        .count() as u32
+}
+
+/// J105-FM2b: the key of `o.k` / `o?.k` (through parentheses and a chain).
+fn member_name<'a>(e: &'a Expression<'_>) -> Option<&'a str> {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) => Some(m.property.name.as_str()),
+        Expression::ChainExpression(c) => match &c.expression {
+            ChainElement::StaticMemberExpression(m) => Some(m.property.name.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn method_as_value(name: &str) -> String {
     format!("method .{name} read as a value (a method may only be called directly)")
 }
@@ -19591,6 +20943,22 @@ fn canonical_temps(lines: &[&String]) -> Vec<String> {
 
 fn pad(indent: usize) -> String {
     "    ".repeat(indent)
+}
+
+/// J105-FM2 (FM1 spec 8.1): a nested function declaration FM2 hoists: a plain (not async, not
+/// generator) function with a body that names no `this`, `super`, `arguments` or `new.target`.
+fn nested_fn_ok(f: &Function<'_>) -> bool {
+    f.id.is_some() && !f.r#async && !f.generator && f.body.is_some()
+}
+
+/// J105-FM2: whether parameter `p` is spelled with `=_JS_UNDEFINED`: JS passes `undefined` for a
+/// missing argument, so every parameter may be missing. A JavaScript source (`js`, no type
+/// checker) and an unannotated TypeScript parameter get the default; an annotated TypeScript one
+/// keeps today's spelling (its callers are checked to pass it; a direct call that does not pads
+/// the call, `module_call`), as do the optional (`x?`), defaulted and after-a-default ones, which
+/// always had it.
+fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
+    p.optional || p.initializer.is_some() || after_default || js || p.type_annotation.is_none()
 }
 
 fn join_params(names: &[(String, String)]) -> String {
@@ -20857,6 +22225,12 @@ fn callee_text(e: &Expression<'_>) -> Option<String> {
                     Some(format!("{object}[{}]", n.value as u64))
                 }
                 Expression::Identifier(id) => Some(format!("{object}[{}]", id.name)),
+                // J105-FM2b (spec 9.3): a member key prints as a callee does (`a[b.c]`, and
+                // `a[b['c']]` as `a[b.c]`); one holding a call is not proven.
+                key @ (Expression::StaticMemberExpression(_)
+                | Expression::ComputedMemberExpression(_)) => callee_text(key)
+                    .filter(|t| !t.contains("(...)"))
+                    .map(|t| format!("{object}[{t}]")),
                 _ => None,
             }
         }
@@ -20906,6 +22280,11 @@ fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
                 Expression::Identifier(id) => {
                     Some(format!("{object}{}[{}]", bracket(m.optional), id.name))
                 }
+                // J105-FM2b (spec 9.3): `contributors[ch.def.check]?.(...)`.
+                key @ (Expression::StaticMemberExpression(_)
+                | Expression::ComputedMemberExpression(_)) => callee_text(key)
+                    .filter(|t| !t.contains("(...)"))
+                    .map(|t| format!("{object}{}[{t}]", bracket(m.optional))),
                 _ => None,
             }
         }
@@ -22258,8 +23637,250 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
     }
 }
 
+/// J105-FM3 (CMR M2): whether `e`, lowered to `value`, may be an object with a `then`: not proven
+/// a string, a number, a boolean, an array, `undefined` or `null`, and not an expression whose
+/// value is never such an object (an operator's answer, a literal, a function, an object literal
+/// without a `then` key, an awaited value).
+fn may_be_thenable(e: &Expression<'_>, value: &Py) -> bool {
+    let f = value.fact();
+    if value.code == "_JS_UNDEFINED"
+        || value.code == "None"
+        || !f.top && (f.str_ || f.num || f.int_ || f.bool_ || f.list || f.is_undef)
+    {
+        return false;
+    }
+    syntax_may_be_thenable(e)
+}
+
+fn syntax_may_be_thenable(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::BinaryExpression(_)
+        | Expression::UnaryExpression(_)
+        | Expression::UpdateExpression(_)
+        | Expression::TemplateLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::ArrayExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ClassExpression(_)
+        // An awaited value is settled: what a thenable settles with was adopted.
+        | Expression::AwaitExpression(_) => false,
+        Expression::ObjectExpression(o) => o.properties.iter().any(|p| match p {
+            ObjectPropertyKind::SpreadProperty(_) => true,
+            ObjectPropertyKind::ObjectProperty(p) => {
+                p.computed || p.key.static_name().is_none_or(|k| k == "then")
+            }
+        }),
+        Expression::LogicalExpression(l) => {
+            syntax_may_be_thenable(&l.left) || syntax_may_be_thenable(&l.right)
+        }
+        Expression::ConditionalExpression(c) => {
+            syntax_may_be_thenable(&c.consequent) || syntax_may_be_thenable(&c.alternate)
+        }
+        _ => true,
+    }
+}
+
+/// J105-FM3 (FM1 spec 3.2): the callback methods whose last argument is the callback's `this`.
+fn takes_this_arg(method: &str) -> bool {
+    matches!(
+        method,
+        "every"
+            | "filter"
+            | "find"
+            | "findIndex"
+            | "findLast"
+            | "findLastIndex"
+            | "flatMap"
+            | "forEach"
+            | "map"
+            | "some"
+    )
+}
+
+/// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin
+/// prototype of the subset has.
+fn is_legacy_html_method(name: &str) -> bool {
+    matches!(
+        name,
+        "anchor"
+            | "big"
+            | "blink"
+            | "bold"
+            | "fixed"
+            | "fontcolor"
+            | "fontsize"
+            | "italics"
+            | "link"
+            | "small"
+            | "strike"
+            | "sub"
+            | "sup"
+    )
+}
+
+/// J105-FM3: whether a function's text (comments blanked) names `this` outside its string and
+/// template-literal text: it may read its own `this` (one in a nested function or class counts).
+fn names_this(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The brace depth of each `${` open: its `}` returns to the template's text.
+    let mut holes: Vec<usize> = Vec::new();
+    let mut depth = 0usize;
+    let mut i = 0;
+    // Skips a template's text from `i` (just after a backtick or a hole's `}`): to the closing
+    // backtick, or into the next `${` (pushed).
+    let template = |mut i: usize, holes: &mut Vec<usize>, depth: usize| -> usize {
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' => i += 2,
+                b'`' => return i + 1,
+                b'$' if bytes.get(i + 1) == Some(&b'{') => {
+                    holes.push(depth);
+                    return i + 2;
+                }
+                _ => i += 1,
+            }
+        }
+        i
+    };
+    while i < bytes.len() {
+        match bytes[i] {
+            q @ (b'"' | b'\'') => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != q && bytes[i] != b'\n' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'`' => {
+                i = template(i + 1, &mut holes, depth);
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' if holes.last() == Some(&depth) => {
+                holes.pop();
+                i = template(i + 1, &mut holes, depth);
+                continue;
+            }
+            b'}' => depth = depth.saturating_sub(1),
+            b't' if bytes[i..].starts_with(b"this")
+                && (i == 0 || !word(bytes[i - 1]))
+                && bytes.get(i + 4).is_none_or(|&c| !word(c)) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
+/// J105-FM3: a `def` line with the keyword-only `_js_this=_JS_UNDEFINED` added after its
+/// parameters (after a `*` parameter when there is one).
+fn with_this_param(line: &str) -> String {
+    let open = line.find('(').expect("a def line");
+    let close = balanced_close(line, open).expect("a def line closes its parameters");
+    let params = &line[open + 1..close];
+    let add = if params.trim().is_empty() {
+        "*, _js_this=_JS_UNDEFINED"
+    } else if params.split(", ").any(|p| p.starts_with('*')) {
+        ", _js_this=_JS_UNDEFINED"
+    } else {
+        ", *, _js_this=_JS_UNDEFINED"
+    };
+    format!("{}{add}{}", &line[..close], &line[close..])
+}
+
+/// J105-FM3: the index of the `)` that closes the `(` at `open` (brackets and string quotes
+/// counted).
+fn balanced_close(line: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let bytes = line.as_bytes();
+    let mut i = open;
+    while i < bytes.len() {
+        let c = bytes[i];
+        match quote {
+            Some(q) => {
+                if c == b'\\' {
+                    i += 1;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return (c == b')').then_some(i);
+                    }
+                }
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
+/// J105-FM3: whether a CommonJS source assigns `exports` or `module.exports` (rewritten
+/// `module$exports`) itself, so that neither is still the object the module's `this` is.
+fn cjs_exports_rebound(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The name ends a word that is not a member of anything (`x.exports`), or is `module`'s.
+    let open = |at: usize| at == 0 || !(word(bytes[at - 1]) || bytes[at - 1] == b'.');
+    let mut from = 0;
+    while let Some(at) = text[from..].find("exports") {
+        let start = from + at;
+        let end = start + "exports".len();
+        from = end;
+        if end < bytes.len() && word(bytes[end]) {
+            continue;
+        }
+        let head = &text[..start];
+        let target = open(start)
+            || ["module.", "module$"]
+                .iter()
+                .any(|m| head.ends_with(m) && open(start - m.len()));
+        let rest = text[end..].trim_start();
+        if target && rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>") {
+            return true;
+        }
+    }
+    false
+}
+
 /// ADLC B3 (#27), R2.7: whether the text of an object method names `this`, `super`, `arguments`
 /// or `new.target` (a word in a string or comment counts: the method is refused, never mis-bound).
+/// J105-FM2: `names_receiver` without `new.target` (a function's is `undefined`, FM1 spec 5.6):
+/// whether a function expression or a nested declaration names `this`, `super` or `arguments`.
+fn names_receiver_fm2(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    ["this", "super", "arguments"].iter().any(|name| {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name) {
+            let start = from + at;
+            let end = start + name.len();
+            if (start == 0 || !word(bytes[start - 1])) && (end == bytes.len() || !word(bytes[end]))
+            {
+                return true;
+            }
+            from = end;
+        }
+        false
+    })
+}
+
 fn names_receiver(text: &str) -> bool {
     let bytes = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;

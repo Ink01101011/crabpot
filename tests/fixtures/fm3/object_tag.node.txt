@@ -1,0 +1,1 @@
+[object Undefined],[object Null],[object Number],[object Number],[object String],[object Boolean],[object Array],[object Object],[object Date],[object RegExp],[object Map],[object Set],[object Function],[object Function],[object Object],[object Error],[object Error],[object BigInt],[object Symbol]

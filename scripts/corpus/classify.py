@@ -112,6 +112,26 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-FM2: refusals the function model adds or unmasks (FM1 spec 1.2), named from the start.
+    (C06B, r"^assignment to a function's prototype \(prototype model\)",
+     "an assignment to `F.prototype` or `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): "
+     "the prototype model is after 1.0.0; refused where it is written now that function expressions compile"),
+    (C06B, r"^property assignment on a function \(expando\)",
+     "a function expression assigned to a property of a name proven a function (`EventEmitter.init = function "
+     "...`): an expando, after 1.0.0 (QUESTIONS-P1 Q7 ruling); any other expando stops at run time"),
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^(global arguments|arguments read as a value)(:|$)",
+     "`arguments` outside a function, or read as anything but the five strict forms FM2 compiles (`arguments.length`, "
+     "`arguments[i]`, `...arguments`, `Array.from(arguments)`, `Array.prototype.slice.call(arguments, ...)`)"),
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^expression: new\.target",
+     "`new.target` where FM2 does not compile it (a function's is `undefined`, a constructor's `new.target.name` "
+     "is J103-U4's)"),
+    # J105-FM2b: probe p48, named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^function declaration used before a binding it reads is initialized",
+     "a hoisted nested function declaration named by a statement before a `const` / `let` / `class` of its body it "
+     "reads: JS reads it in its temporal dead zone (a catchable ReferenceError), Python an unbound free variable"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",

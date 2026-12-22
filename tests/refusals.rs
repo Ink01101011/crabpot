@@ -79,9 +79,11 @@ fn async_and_await() {
 
 #[test]
 fn this() {
+    // J105-FM3: a function's own `this` compiles (FM1 spec 3, `tests/fm3_this.rs`); a static
+    // method's stays refused.
     assert_refused(
-        "export function f(): unknown {\n  return this;\n}\n",
-        "t.ts:2:10: unsupported this outside a class: this",
+        "export class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+        "t.ts:3:12: unsupported this outside a class: this",
     );
 }
 
@@ -116,14 +118,8 @@ fn unsupported_builtin_calls() {
 
 #[test]
 fn other_refusals() {
-    // J105-OP1: `a == 1` compiles now (the `op:==` row, `tests/operators.rs`).
-    assert_refused(
-        // J87-3 / ADLC B3 (#27): member reads, method calls and optional calls after optional
-        // links are accepted (`a?.b.c`, `a?.b?.join(",")`, `a?.()`, `tests/optional_chain.rs`,
-        // `tests/b3_optional_call.rs`); a builtin method of an optional call's callee is not.
-        "export function f(a: any): unknown {\n  return a.m?.call(a);\n}\n",
-        "t.ts:2:10: unsupported builtin method .call: a.m?.call(a)",
-    );
+    // J105-OP1: `a == 1` compiles now (the `op:==` row, `tests/operators.rs`). J105-FM3:
+    // `a.m?.call(a)` compiles too (FM1 spec 5.4, `tests/fm3_this.rs`).
     assert_refused(
         "export function f(a: number): number {\n  return a ** 2;\n}\n",
         "t.ts:2:10: unsupported operator ** other than of two integer literals with an exact result: a ** 2",
@@ -137,9 +133,13 @@ fn other_refusals() {
         "export const X = 4 ** 0.5;\n",
         "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 4 ** 0.5",
     );
+    // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
+    // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
+    // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
+    // no callback row (`Math.max`) is not.
     assert_refused(
-        "export function f(xs: number[]): unknown {\n  const g = (x: number) => x;\n  return xs.map(g);\n}\n",
-        "t.ts:3:17: unsupported callback that is not an inline arrow function: g",
+        "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
     );
     // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
     // `def` would be hoisted out of reach of the lambda's parameters).
@@ -164,12 +164,14 @@ fn other_refusals() {
 
 #[test]
 fn every_offence_is_reported_in_source_order() {
-    let lines = refusals("enum E { A }\nexport function f(): unknown {\n  return this;\n}\n");
+    let lines = refusals(
+        "enum E { A }\nexport class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+    );
     assert_eq!(
         lines,
         vec![
             "t.ts:1:1: unsupported enum: enum E { A }",
-            "t.ts:3:10: unsupported this outside a class: this"
+            "t.ts:4:12: unsupported this outside a class: this"
         ]
     );
 }
@@ -242,19 +244,11 @@ fn method_read_as_a_value() {
             "export function f(xs: number[]): unknown {\n  return xs['map'];\n}\n",
             "t.ts:2:10: unsupported method .map read as a value (a method may only be called directly): xs['map']",
         ),
-        // A class method, on another receiver and on `this`.
-        (
-            "export class A {\n  m(): number {\n    return 1;\n  }\n}\nexport function f(a: A): unknown {\n  return a.m;\n}\n",
-            "t.ts:7:10: unsupported method .m read as a value (a method may only be called directly): a.m",
-        ),
+        // A class method on `this`. J105-FM3: on another receiver (`a.m`, `g(a.m)`) it is the
+        // method as a value (FM1 spec 3.6, `tests/fm3_this.rs`).
         (
             "export class A {\n  m(): number {\n    return 1;\n  }\n  n(): unknown {\n    return this.m;\n  }\n}\n",
             "t.ts:6:12: unsupported method .m read as a value (a method may only be called directly): this.m",
-        ),
-        // Passing one along is reading it as a value too.
-        (
-            "export class A {\n  m(): number {\n    return 1;\n  }\n}\nfunction g(x: unknown): unknown {\n  return x;\n}\nexport function f(a: A): unknown {\n  return g(a.m);\n}\n",
-            "t.ts:10:12: unsupported method .m read as a value (a method may only be called directly): a.m",
         ),
     ] {
         assert_refused(source, expected);

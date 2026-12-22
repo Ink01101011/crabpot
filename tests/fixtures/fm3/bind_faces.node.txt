@@ -1,0 +1,1 @@
+bound add,2,bound bound add,1,106,function,true,false,function () { [native code] }

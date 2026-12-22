@@ -42,6 +42,10 @@ pub struct FnRecord {
     pub kind: FnKind,
     /// Written at module level: its qualname is its name.
     pub module_level: bool,
+    /// J105-FM2b (FM1 spec 2.2, 5.2): its JS `length`, the count of its parameters before the
+    /// first one with a default (the rest parameter not counted), from the syntax; `None` for a
+    /// class.
+    pub length: Option<u32>,
 }
 
 /// The sidecar for one module: `Some(json)` when at least one entry is certain.
@@ -56,7 +60,7 @@ pub fn sidecar(
         return None;
     }
     let tokens = scan(code);
-    let mut entries: Vec<(u32, usize, String, String)> = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
     // Per top-level statement, the parsed form of its AST, made only when a record lies in it.
     let mut trees: HashMap<usize, Option<Tree>> = HashMap::new();
     for record in records {
@@ -74,37 +78,69 @@ pub fn sidecar(
             .entry(index)
             .or_insert_with(|| Tree::parse(&format!("{:?}", program.body[index])));
         let Some(tree) = tree else { continue };
-        let Some(text) = tree.text(source, record) else {
+        let text = tree.text(source, record);
+        // J105-FM2b: the face (`name`, `length`) of a function whose text is not certain is
+        // still written; such an entry gives no text (`String(f)` stays refused).
+        let name = tree.face_name(source, record);
+        if text.is_none() && (name.is_none() || record.length.is_none()) {
             continue;
-        };
-        entries.push((record.span.start, line, qualname, text));
+        }
+        entries.push(Entry {
+            start: record.span.start,
+            line,
+            qualname,
+            text,
+            name,
+            length: record.length,
+        });
     }
     // One qualname, one entry: two records that resolved to the same one are both dropped.
     let mut seen: HashMap<&str, usize> = HashMap::new();
-    for (_, _, q, _) in &entries {
-        *seen.entry(q).or_insert(0) += 1;
+    for e in &entries {
+        *seen.entry(&e.qualname).or_insert(0) += 1;
     }
-    let mut keep: Vec<&(u32, usize, String, String)> =
-        entries.iter().filter(|e| seen[e.2.as_str()] == 1).collect();
-    keep.sort_by_key(|e| (e.0, e.1));
+    let mut keep: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| seen[e.qualname.as_str()] == 1)
+        .collect();
+    keep.sort_by_key(|e| (e.start, e.line));
     if keep.is_empty() {
         return None;
     }
     let mut json = format!(
         "{{\"crabpot_function_sources\": 1, \"source_sha256\": \"{source_sha256}\", \"functions\": [\n"
     );
-    for (i, (_, line, qualname, text)) in keep.iter().enumerate() {
+    for (i, e) in keep.iter().enumerate() {
         if i > 0 {
             json.push_str(",\n");
         }
         json.push_str(&format!(
-            "{{\"qualname\": {}, \"line\": {line}, \"text\": {}}}",
-            json_str(qualname),
-            json_str(text)
+            "{{\"qualname\": {}, \"line\": {}, \"text\": {}",
+            json_str(&e.qualname),
+            e.line,
+            e.text.as_deref().map_or("null".to_string(), json_str)
         ));
+        if let Some(name) = &e.name {
+            json.push_str(&format!(", \"name\": {}", json_str(name)));
+        }
+        if let Some(length) = e.length {
+            json.push_str(&format!(", \"length\": {length}"));
+        }
+        json.push('}');
     }
     json.push_str("\n]}\n");
     Some(json)
+}
+
+/// One entry of the sidecar: where its node starts, its `def` line and qualname, its source text
+/// (when certain) and its face (J105-FM2b).
+struct Entry {
+    start: u32,
+    line: usize,
+    qualname: String,
+    text: Option<String>,
+    name: Option<String>,
+    length: Option<u32>,
 }
 
 /// The sidecar's file beside a module's `file`: `<stem>.crabpot-src.json`, the stem being the
@@ -643,6 +679,187 @@ impl Tree {
         walk.ranges.retain(|r| r.1 > start);
         let text = blank(source, start, end, walk.ranges)?;
         parses_as_js(&text, record.kind).then_some(text)
+    }
+
+    /// J105-FM2b (FM1 spec 2.2, 5.1): the function's JS `name`, by ECMAScript's rules from the
+    /// syntax: its own name, `default` for an anonymous `export default function`, else the name
+    /// NamedEvaluation gives it from where it stands (a binding, an assignment to a name, a
+    /// property key, a default value), else `''` where it stands in a place that names nothing
+    /// (an argument, an array element, a return, an operand). `None` (no face: reading `name`
+    /// stays a loud stop) for a class and for any place these rules do not list.
+    fn face_name(&self, source: &str, record: &FnRecord) -> Option<String> {
+        let want = match record.kind {
+            FnKind::Function => "Function",
+            FnKind::Arrow => "ArrowFunctionExpression",
+            FnKind::Class => return None,
+        };
+        let span = (record.span.start as usize, record.span.end as usize);
+        let mut path = Vec::new();
+        let node = find_path(&self.root, want, span, &mut path)?;
+        if record.kind == FnKind::Function {
+            if !node.is_none("id") {
+                return ident(source, node.get("id").and_then(node_of)?);
+            }
+            match node.get("type") {
+                Some(V::Tok(t)) if t == "FunctionDeclaration" => return Some("default".into()),
+                Some(V::Tok(t)) if t == "FunctionExpression" => {}
+                _ => return None,
+            }
+        }
+        // the nearest parent that is not a parenthesis or a TypeScript-only wrapper (Node's type
+        // stripper blanks `as T`, `satisfies T` and `!`, so the function stands where they stood)
+        let mut at = path.len();
+        loop {
+            let (parent, key) = *path.get(at.checked_sub(1)?)?;
+            if key == "expression"
+                && matches!(
+                    parent.name.as_str(),
+                    "ParenthesizedExpression"
+                        | "TSAsExpression"
+                        | "TSSatisfiesExpression"
+                        | "TSNonNullExpression"
+                )
+            {
+                at -= 1;
+                continue;
+            }
+            return named_by(source, parent, key);
+        }
+    }
+}
+
+/// The node of kind `want` at `span` under `v`, with the path to it: each ancestor node and the
+/// field it was reached through.
+fn find_path<'t>(
+    v: &'t V,
+    want: &str,
+    span: (usize, usize),
+    path: &mut Vec<(&'t N, &'t str)>,
+) -> Option<&'t N> {
+    match v {
+        V::Node(n) => {
+            if n.name == want && n.span() == Some(span) {
+                return Some(n);
+            }
+            for (key, field) in &n.fields {
+                path.push((n, key.as_str()));
+                if let Some(found) = find_path(field, want, span, path) {
+                    return Some(found);
+                }
+                path.pop();
+            }
+            None
+        }
+        V::Tuple(items) | V::List(items) => items
+            .iter()
+            .find_map(|item| find_path(item, want, span, path)),
+        V::Tok(_) => None,
+    }
+}
+
+/// The source text of an identifier node, when it is a plain one (no escape).
+fn ident(source: &str, n: &N) -> Option<String> {
+    let (a, b) = n.span()?;
+    let text = source.get(a..b)?;
+    let plain = !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c == '_' || c == '$' || c == '#' || c.is_alphanumeric());
+    plain.then(|| text.to_string())
+}
+
+/// The name a function value standing in `parent`'s field `key` gets (`face_name`).
+fn named_by(source: &str, parent: &N, key: &str) -> Option<String> {
+    let field = |k: &str| parent.get(k).and_then(node_of);
+    let tok = |k: &str| match parent.get(k) {
+        Some(V::Tok(t)) => Some(t.as_str()),
+        _ => None,
+    };
+    // A binding target: its name, or `''` for a destructuring pattern (no NamedEvaluation).
+    let target = |n: &N| match n.name.as_str() {
+        "BindingIdentifier" | "IdentifierReference" => ident(source, n),
+        "ObjectPattern" | "ArrayPattern" | "ObjectAssignmentTarget" | "ArrayAssignmentTarget" => {
+            Some(String::new())
+        }
+        _ => None,
+    };
+    match (parent.name.as_str(), key) {
+        ("VariableDeclarator", "init") => target(field("id")?),
+        ("AssignmentExpression", "right") => match tok("operator")? {
+            "Assign" | "LogicalAnd" | "LogicalOr" | "LogicalNullish" => {
+                let left = field("left")?;
+                match left.name.as_str() {
+                    "IdentifierReference" => ident(source, left),
+                    "StaticMemberExpression"
+                    | "ComputedMemberExpression"
+                    | "PrivateFieldExpression"
+                    | "ObjectAssignmentTarget"
+                    | "ArrayAssignmentTarget" => Some(String::new()),
+                    _ => None,
+                }
+            }
+            "Addition" | "Subtraction" | "Multiplication" | "Division" | "Remainder"
+            | "Exponential" | "ShiftLeft" | "ShiftRight" | "ShiftRightZeroFill" | "BitwiseOR"
+            | "BitwiseXOR" | "BitwiseAnd" => Some(String::new()),
+            _ => None,
+        },
+        ("ObjectProperty", "value") => {
+            if tok("kind")? != "Init" || tok("computed")? != "false" {
+                return None;
+            }
+            let k = field("key")?;
+            let name = match k.name.as_str() {
+                "IdentifierName" => ident(source, k)?,
+                "StringLiteral" => {
+                    let (a, b) = k.span()?;
+                    let raw = source.get(a..b)?;
+                    if raw.len() < 2 || raw.contains('\\') {
+                        return None;
+                    }
+                    raw[1..raw.len() - 1].to_string()
+                }
+                _ => return None,
+            };
+            // `__proto__: v` sets the prototype; it names nothing the rules here list
+            (name != "__proto__").then_some(name)
+        }
+        ("PropertyDefinition", "value") => {
+            if tok("computed")? != "false" {
+                return None;
+            }
+            let k = field("key")?;
+            match k.name.as_str() {
+                "IdentifierName" | "PrivateIdentifier" => ident(source, k),
+                _ => None,
+            }
+        }
+        ("FormalParameter", "initializer") => target(field("pattern")?),
+        ("AssignmentPattern", "right") => target(field("left")?),
+        ("AssignmentTargetWithDefault", "init") => target(field("binding")?),
+        ("AssignmentTargetPropertyIdentifier", "init") => target(field("binding")?),
+        ("ExportDefaultDeclaration", "declaration") => Some("default".into()),
+        (
+            "ArrayExpression"
+            | "CallExpression"
+            | "NewExpression"
+            | "ReturnStatement"
+            | "ConditionalExpression"
+            | "LogicalExpression"
+            | "SequenceExpression"
+            | "SpreadElement"
+            | "ExpressionStatement"
+            | "AwaitExpression"
+            | "BinaryExpression"
+            | "UnaryExpression"
+            | "TemplateLiteral"
+            | "StaticMemberExpression"
+            | "ComputedMemberExpression"
+            | "ChainExpression"
+            | "ThrowStatement"
+            | "YieldExpression",
+            _,
+        ) => Some(String::new()),
+        _ => None,
     }
 }
 

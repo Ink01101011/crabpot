@@ -63,11 +63,8 @@ fn the_exflow_constructs_answer_as_node() {
 
 #[test]
 fn the_rest_stays_refused() {
-    // A builtin method of an optional call's callee (`.call`).
-    refused(
-        "export function f(o: { m?: () => number }): unknown { return o.m?.call(o); }\n",
-        "unsupported builtin method .call",
-    );
+    // J105-FM3: `o.m?.call(o)` compiles (FM1 spec 5.4, `tests/fm3_this.rs`); it was refused
+    // here (`builtin method .call`).
     // A default that reads its own binding (a ReferenceError in JS).
     refused(
         "export function f(o: { a?: number }): number {\n  const { a = a } = o;\n  return a;\n}\n",

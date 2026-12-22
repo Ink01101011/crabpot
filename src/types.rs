@@ -1259,6 +1259,69 @@ pub struct ClassInfo {
     /// J105-CM1: every name its instances answer from the class itself (methods, getters,
     /// setters, declared fields), so a subclass sees what its base declares.
     pub declared: BTreeSet<String>,
+    /// J105-FM3 (FM1 spec 3.6): per own sync method with plain parameters, the property of
+    /// `this` its body reads before anything else it evaluates (`return this.x ...`): called with
+    /// a nullish `this`, it throws V8's read error for that property and nothing else.
+    pub this_first: BTreeMap<String, String>,
+    /// J105-FM3: own sync methods whose text names no `this` or `super` (any `this` is ignored).
+    pub this_free: BTreeSet<String>,
+    /// J105-FM3 (FM1 spec 5.2): each own sync method's JS `length`.
+    pub lengths: BTreeMap<String, u32>,
+}
+
+/// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
+fn has_word(text: &str, word: &str) -> bool {
+    let b = text.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    text.match_indices(word).any(|(at, _)| {
+        (at == 0 || !ident(b[at - 1])) && b.get(at + word.len()).is_none_or(|&c| !ident(c))
+    })
+}
+
+/// J105-FM3 (FM1 spec 3.6): the property of `this` a method's first statement reads before it
+/// evaluates anything else, if it does.
+fn first_this_read(f: &Function<'_>) -> Option<String> {
+    let plain = f.params.rest.is_none()
+        && f.params.items.iter().all(|p| {
+            p.initializer.is_none() && matches!(p.pattern, BindingPattern::BindingIdentifier(_))
+        });
+    if !plain {
+        return None;
+    }
+    let first = f.body.as_ref()?.statements.first()?;
+    let e = match first {
+        Statement::ExpressionStatement(x) => &x.expression,
+        Statement::ReturnStatement(r) => r.argument.as_ref()?,
+        Statement::IfStatement(i) => &i.test,
+        Statement::VariableDeclaration(v) => v.declarations.first()?.init.as_ref()?,
+        _ => return None,
+    };
+    leftmost_this_read(e)
+}
+
+fn leftmost_this_read(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::ParenthesizedExpression(p) => leftmost_this_read(&p.expression),
+        Expression::TSAsExpression(x) => leftmost_this_read(&x.expression),
+        Expression::TSNonNullExpression(x) => leftmost_this_read(&x.expression),
+        Expression::StaticMemberExpression(m) if !m.optional => match &m.object {
+            Expression::ThisExpression(_) => Some(m.property.name.to_string()),
+            object => leftmost_this_read(object),
+        },
+        Expression::ComputedMemberExpression(m) if !m.optional => {
+            if matches!(m.object, Expression::ThisExpression(_)) {
+                return None;
+            }
+            leftmost_this_read(&m.object)
+        }
+        Expression::CallExpression(c) if !c.optional => leftmost_this_read(&c.callee),
+        Expression::BinaryExpression(b) => leftmost_this_read(&b.left),
+        Expression::LogicalExpression(l) => leftmost_this_read(&l.left),
+        Expression::ConditionalExpression(c) => leftmost_this_read(&c.test),
+        Expression::UnaryExpression(u) => leftmost_this_read(&u.argument),
+        Expression::TemplateLiteral(t) => leftmost_this_read(t.expressions.first()?),
+        _ => None,
+    }
 }
 
 /// J105-CM1 (C05): the member names `text` (a class's source) assigns through `this.<name>`
@@ -1413,6 +1476,21 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     if promise {
                         info.async_methods.insert(name);
                     } else {
+                        if let Some(first) = first_this_read(&m.value) {
+                            info.this_first.insert(name.clone(), first);
+                        }
+                        let text = m.value.span.source_text(program.source_text);
+                        if !has_word(text, "this") && !has_word(text, "super") {
+                            info.this_free.insert(name.clone());
+                        }
+                        let length = m
+                            .value
+                            .params
+                            .items
+                            .iter()
+                            .take_while(|p| p.initializer.is_none())
+                            .count();
+                        info.lengths.insert(name.clone(), length as u32);
                         info.sync_methods.insert(name);
                     }
                 }

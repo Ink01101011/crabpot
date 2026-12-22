@@ -35,6 +35,19 @@ proof   = "proofs/global.String.jsonl"
 status  = "verified"
 why     = "ToString as JS prints it: -0 is '0', 1e21 is '1e+21', null and undefined by name, arrays joined with commas (null and undefined empty), a plain object '[object Object]', a BigInt in decimal."
 
+# J105-FM2b row 5: `Boolean(x)` and `Boolean` as a callback (`xs.filter(Boolean)`, `xs.every(Boolean)`): ToBoolean, the
+# `op:truthy` meaning; the callback slot passes the first argument (lowering's builtin-by-name arm).
+[[meaning]]
+id      = "global.Boolean"
+js      = "Boolean"
+py      = "_js_boolean"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/global.Boolean.jsonl"
+status  = "verified"
+why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are false, every object ([] and {} too) true, a BigInt false only as 0n; no argument is false."
+
 [[meaning]]
 id      = "global.parseInt"
 js      = "parseInt"
