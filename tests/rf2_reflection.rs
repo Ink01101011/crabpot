@@ -216,3 +216,26 @@ fn writes_to_builtin_prototypes_stop_loudly() {
         assert!(err.contains(expected), "{body}: {err}");
     }
 }
+
+/// J105-RFX (RFR B1, M3b): an own `@@iterator` drives every consumer of the iteration protocol:
+/// destructuring (a parameter and an assignment too), `new Set/Map/WeakMap/WeakSet`,
+/// `Object.fromEntries`, with IteratorClose (`return`) where V8 calls it and V8's texts.
+#[test]
+fn own_iterator_drives_destructuring_and_collections() {
+    for probe in [
+        "rfx_q29b_symbol_iterator_object",
+        "rfx_q56_iter_destructure",
+        "rfx_q57_iter_set_map_ctor",
+        "rfx_q58_iter_fromentries",
+        "rfx_q60_iter_weak_ctor_promise_all",
+        "rfx_q63_symbol_iterator_returns_nonobject",
+        "rfx_x01_destructure_close",
+        "rfx_x02_forof_close",
+        "rfx_x03_collections_close",
+        "rfx_x04_iter_errors",
+        "rfx_x05_iter_entries_kinds",
+        "rfx_x06_iter_param_and_assign",
+    ] {
+        answers_as_node(probe);
+    }
+}

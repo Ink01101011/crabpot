@@ -5762,7 +5762,9 @@ def _js_destructure_param(value, count, after_object):
     for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
     object; a run-time refusal for any other value and for `null` / `undefined` after an object
     pattern parameter, where V8 words it as a property read."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or (
+        type(value) is _JsObj and value._js_side is not None
+    ):
         return _js_destructure(value, count)
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if value is None or value is _JS_UNDEFINED:
@@ -5945,6 +5947,8 @@ def _js_iterable(value):
     items), a number, a boolean, a BigInt, a function, `null` and `undefined` are V8's TypeError."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return value
+    if type(value) is _JsObj and value._js_side is not None:
+        return _js_ob_iterable(value)  # J105-RFX (RFR B1): an own @@iterator.
     _js_not_iterable(value)
     if _js_b_hasattr(value, "__iter__"):
         return value
@@ -6308,6 +6312,10 @@ def _js_destructure(value, count, text=None, call=False):
             except _js_b_StopIteration:
                 break
     else:
+        if type(value) is _JsObj and value._js_side is not None:
+            items = _js_ob_destructure(value, count)  # J105-RFX (RFR B1): an own @@iterator.
+            if items is not None:
+                return items
         if text is not None:
             if call:
                 raise _JsTypeError(f"{text} is not a function or its return value is not iterable")

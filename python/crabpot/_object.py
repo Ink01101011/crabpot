@@ -81,6 +81,7 @@ from .runtime import (  # noqa: F401
     _js_len,
     _js_map_entry,
     _js_method_value,
+    _js_not_iterable,
     _js_object_get,
     _js_object_has_own,
     _js_object_is,
@@ -171,7 +172,11 @@ __all__ = [
     "_js_ob_null_proto",
     "_js_ob_build",
     "_js_ob_iterate",
+    "_js_ob_next",
     "_js_ob_steps",
+    "_js_ob_close",
+    "_js_ob_destructure",
+    "_js_ob_iterable",
     "_JsObBuiltinMethod",
     "_JS_OB_BUILTIN_METHODS",
     "_js_ob_builtin_method",
@@ -1355,14 +1360,85 @@ def _js_ob_iterate(obj):
     return _js_ob_steps(iterator, step)
 
 
+def _js_ob_next(step, iterator):
+    """IteratorStep's call of `next`: V8's TypeError when it is not a function."""
+    if not _js_ob_callable(step):
+        if step is not _JS_UNDEFINED:
+            raise TypeError("crabpot: an iterator's `next` of this kind is outside the subset")
+        raise _JsTypeError("undefined is not a function")
+    return _js_ob_call(step, iterator, ())
+
+
 def _js_ob_steps(iterator, step):
     while True:
-        result = _js_ob_call(step, iterator, ())
+        result = _js_ob_next(step, iterator)
         if not _js_ob_is_object(result):
             raise _JsTypeError(f"Iterator result {_js_ob_text(result)} is not an object")
         if _js_truthy(_js_get(result, "done")):
             return
-        yield _js_get(result, "value")
+        value = _js_get(result, "value")
+        try:
+            yield value
+        except GeneratorExit:
+            # J105-RFX (RFR B1): the consumer stopped before `done` (a `break`, a throw in the loop
+            # body or in `new Map(...)`'s add): IteratorClose calls the iterator's `return`.
+            _js_ob_close(iterator, False)
+            raise
+
+
+def _js_ob_close(iterator, normal):
+    """IteratorClose: call `iterator.return()` when it has one. After a normal completion (a
+    destructuring that did not reach `done`) its errors propagate and its answer must be an object;
+    after a throw, or from a closed generator (Python cannot raise out of it), they are dropped."""
+    try:
+        method = _js_get(iterator, "return")
+        if method is None or method is _JS_UNDEFINED:
+            return
+        if not _js_ob_callable(method):
+            if type(method) not in (int, float):
+                raise TypeError("crabpot: an iterator's `return` of this kind is outside the subset")
+            raise _JsTypeError(f"number {_js_str(method)} is not a function")
+        result = _js_ob_call(method, iterator, ())
+    except BaseException:
+        if normal:
+            raise
+        return
+    if normal and not _js_ob_is_object(result):
+        raise _JsTypeError(f"Iterator result {_js_ob_text(result)} is not an object")
+
+
+def _js_ob_destructure(obj, count):
+    """J105-RFX (RFR B1): the first `count` items `[a, b] = obj` reads from an object with an own
+    `@@iterator`: GetIterator, one step per name, then IteratorClose unless `done` was seen (V8's
+    order); `None` when `@@iterator` is not a function (the caller words V8's `not iterable`)."""
+    method = _js_ob_get(obj, _JS_SYM_ITERATOR, obj)
+    if not _js_ob_callable(method):
+        return None
+    iterator = _js_ob_call(method, obj, ())
+    if not _js_ob_is_object(iterator):
+        raise _JsTypeError("Result of the Symbol.iterator method is not an object")
+    step = _js_get(iterator, "next")
+    items = []
+    while len(items) < count:
+        result = _js_ob_next(step, iterator)
+        if not _js_ob_is_object(result):
+            raise _JsTypeError(f"Iterator result {_js_ob_text(result)} is not an object")
+        if _js_truthy(_js_get(result, "done")):
+            return items + [_JS_UNDEFINED] * (count - len(items))
+        items.append(_js_get(result, "value"))
+    _js_ob_close(iterator, True)
+    return items
+
+
+def _js_ob_iterable(value):
+    """`_js_iterable` of an object with a side record (J105-RFX, RFR B1: `new Map/Set/WeakMap/WeakSet`,
+    `Object.fromEntries`, `Promise.all`): its own `@@iterator`, step by step; else V8's TypeError."""
+    if _JS_SYM_ITERATOR in value._js_side.props:
+        stepped = _js_ob_iterate(value)
+        if stepped is not None:
+            return stepped
+    _js_not_iterable(value)
+    raise TypeError("crabpot: iterating this value is outside the subset")
 
 
 # ---------------------------------------------------------------- builtin symbol-keyed methods (4.3)

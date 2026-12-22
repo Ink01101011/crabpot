@@ -1,0 +1,1 @@
+TypeError: Result of the Symbol.iterator method is not an object|TypeError: bad2 is not iterable|TypeError: Result of the Symbol.iterator method is not an object
