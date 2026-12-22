@@ -271,6 +271,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
             "C11",
         ),
         ("yield* without an operand: yield*", "C11"),
+        // J105-PMX: lodash-es `_createSet`'s `[,-0]`, unmasked by the prototype model.
+        ("array hole: ,", "C07"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -290,8 +292,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[13..17], ["C14"; 4]);
     // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
-    // J105-CFX's, J105-SC1's, J105-MOX's and J105-ASX's four: C14 under the research rules.
-    assert_eq!(research[23..], ["C14"; 15]);
+    // J105-CFX's, J105-SC1's, J105-MOX's, J105-ASX's four and J105-PMX's one: C14 under the research rules.
+    assert_eq!(research[23..], ["C14"; 16]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

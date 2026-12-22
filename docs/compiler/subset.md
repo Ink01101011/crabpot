@@ -2781,6 +2781,7 @@ on any C14 line.
 | `property key: <n>` (a numeric-literal key in an object literal: `{ 8: 'b' }`; J105-MOX, MOR B1: the qs dependency closure of J105-MO1 unmasks 5, object-inspect `lowbyte`) | C06 | its key is the number's ToString and an integer key reads back in index order: the object-literal model, lifted by job FM3 |
 | `import of <name> from <spec> (<why> (Node: ERR_...))` (J105-MOX, MOR m2; no corpus line) | C02 | an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not export, an invalid target, an invalid package config): refused with Node's reason and error code. A `require` of one reads `global require (<why> (Node: ERR_...))`, C01 |
 | `sloppy-mode syntax (<what>)` (J105-MOX, owner ruling Q-MOR-1 (A); no corpus line) | C01 | a construct of a CommonJS module without `'use strict'` that strict mode rejects (a legacy octal number or escape, `with`, `delete` of a name, a repeated parameter, `eval` / `arguments` bound, a reserved name, a function-level `'use strict'`): refused where it stands, the rest of the module compiles in sloppy mode |
+| `array hole` (J105-PMX; lodash-es `_createSet`'s `new Set([,-0])`, unmasked by the prototype model) | C07 | an elision in an array literal (`[, -0]`, `[a, , b]`): a literal's hole is not modelled (`new Array(n)`'s are, `_JsHoleyArray`); refused where it is written |
 
 ## Supported behaviour that was once a limit (history)
 
