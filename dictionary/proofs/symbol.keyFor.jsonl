@@ -1,0 +1,7 @@
+{"id": "registered", "program": "result = Symbol.keyFor(Symbol.for('x'));"}
+{"id": "local", "program": "result = Symbol.keyFor(Symbol('x')) === undefined;"}
+{"id": "well-known", "program": "result = Symbol.keyFor(Symbol.iterator) === undefined;"}
+{"id": "string", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Symbol.keyFor('x' as any));"}
+{"id": "number", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Symbol.keyFor(1 as any));"}
+{"id": "object", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Symbol.keyFor({} as any));"}
+{"id": "off-spread", "program": "const a = [Symbol.for('x')]; result = Symbol.keyFor(...(a as [symbol]));", "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call", "guard": false}

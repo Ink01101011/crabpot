@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.species;"}
+{"id": "to-string", "program": "result = Symbol.species.toString();"}
+{"id": "description", "program": "result = Symbol.species.description;"}
+{"id": "identity", "program": "result = Symbol.species === Symbol.species;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.species) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.species] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { species: 'mine' }; result = Symbol.species;", "guard": false}

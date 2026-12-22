@@ -1,0 +1,5 @@
+{"id": "fresh", "program": "result = Reflect.isExtensible({});"}
+{"id": "prevented", "program": "result = Reflect.isExtensible(Object.preventExtensions({}));"}
+{"id": "frozen", "program": "result = Reflect.isExtensible(Object.freeze({}));"}
+{"id": "array", "program": "result = Reflect.isExtensible([]);"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.isExtensible(1 as any));"}

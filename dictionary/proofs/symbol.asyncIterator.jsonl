@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.asyncIterator;"}
+{"id": "to-string", "program": "result = Symbol.asyncIterator.toString();"}
+{"id": "description", "program": "result = Symbol.asyncIterator.description;"}
+{"id": "identity", "program": "result = Symbol.asyncIterator === Symbol.asyncIterator;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.asyncIterator) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.asyncIterator] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { asyncIterator: 'mine' }; result = Symbol.asyncIterator;", "guard": false}

@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.iterator;"}
+{"id": "to-string", "program": "result = Symbol.iterator.toString();"}
+{"id": "description", "program": "result = Symbol.iterator.description;"}
+{"id": "identity", "program": "result = Symbol.iterator === Symbol.iterator;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.iterator) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.iterator] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { iterator: 'mine' }; result = Symbol.iterator;", "guard": false}

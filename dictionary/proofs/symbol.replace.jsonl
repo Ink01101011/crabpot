@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.replace;"}
+{"id": "to-string", "program": "result = Symbol.replace.toString();"}
+{"id": "description", "program": "result = Symbol.replace.description;"}
+{"id": "identity", "program": "result = Symbol.replace === Symbol.replace;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.replace) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.replace] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { replace: 'mine' }; result = Symbol.replace;", "guard": false}

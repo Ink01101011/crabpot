@@ -1,0 +1,6 @@
+{"id": "own", "program": "result = Reflect.has({ a: 1 }, 'a');"}
+{"id": "inherited", "program": "result = Reflect.has({}, 'toString');"}
+{"id": "missing", "program": "result = Reflect.has({}, 'zz');"}
+{"id": "hidden", "program": "const o: any = {}; Object.defineProperty(o, 'h', { value: 1 }); result = Reflect.has(o, 'h');"}
+{"id": "symbol", "program": "const s = Symbol('s'); const o: any = {}; o[s] = 1; result = [Reflect.has(o, s), Reflect.has({}, s)];"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.has(true as any, 'a'));"}

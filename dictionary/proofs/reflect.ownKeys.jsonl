@@ -1,0 +1,5 @@
+{"id": "order", "program": "const s = Symbol('s'); const o: any = { b: 1 }; o[s] = 1; o['10'] = 1; o.a = 1; o['2'] = 1; result = Reflect.ownKeys(o).map((k) => typeof k === 'symbol' ? k.toString() : k);"}
+{"id": "hidden", "program": "const o: any = { a: 1 }; Object.defineProperty(o, 'h', { value: 1 }); result = Reflect.ownKeys(o);"}
+{"id": "array", "program": "result = Reflect.ownKeys([1, 2]);"}
+{"id": "empty", "program": "result = Reflect.ownKeys({});"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.ownKeys(1 as any));"}

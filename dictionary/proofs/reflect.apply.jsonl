@@ -1,0 +1,5 @@
+{"id": "array", "program": "const add = (a: number, b: number) => a + b; result = Reflect.apply(add, undefined, [2, 3]);"}
+{"id": "array-like", "program": "const max = (...xs: number[]) => xs.reduce((a, b) => (a > b ? a : b), -Infinity); result = Reflect.apply(max, null, { length: 2, '0': 3, '1': 4 } as any);"}
+{"id": "empty", "program": "const n = (...xs: any[]) => xs.length; result = Reflect.apply(n, null, []);"}
+{"id": "not-function", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.apply(1 as any, null, []));"}
+{"id": "not-list", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const n = (...xs: any[]) => xs.length; result = t(() => Reflect.apply(n, null, 5 as any));"}

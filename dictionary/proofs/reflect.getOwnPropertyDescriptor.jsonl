@@ -1,0 +1,5 @@
+{"id": "data", "program": "result = Reflect.getOwnPropertyDescriptor({ a: 1 }, 'a');"}
+{"id": "missing", "program": "result = Reflect.getOwnPropertyDescriptor({}, 'a') === undefined;"}
+{"id": "hidden", "program": "const o: any = {}; Object.defineProperty(o, 'h', { value: 1 }); result = Reflect.getOwnPropertyDescriptor(o, 'h');"}
+{"id": "array-length", "program": "result = Reflect.getOwnPropertyDescriptor([1], 'length');"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.getOwnPropertyDescriptor(1 as any, 'a'));"}

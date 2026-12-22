@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.dispose;"}
+{"id": "to-string", "program": "result = Symbol.dispose.toString();"}
+{"id": "description", "program": "result = Symbol.dispose.description;"}
+{"id": "identity", "program": "result = Symbol.dispose === Symbol.dispose;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.dispose) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.dispose] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { dispose: 'mine' }; result = Symbol.dispose;", "guard": false}
