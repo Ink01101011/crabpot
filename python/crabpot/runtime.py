@@ -440,6 +440,15 @@ class _JsModuleNs(_JsNullProto):
         self.__setitem__(key, value)
 
 
+def _js_module_ns(module, entries):
+    """J105-MO1: the namespace object of the compiled `module` (`import * as ns`), made once from
+    `entries` and kept on the module, so that every importer reads the same object, as Node's."""
+    ns = module.__dict__.get("_js_ns_object")
+    if ns is None:
+        ns = module._js_ns_object = _JsModuleNs(entries)
+    return ns
+
+
 def _js_is_primitive(value):
     return (
         value is None
@@ -1055,6 +1064,82 @@ def _js_put(obj, key, value):
         # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.
         raise TypeError("crabpot: assigning __proto__ is outside the subset")
     obj[key] = value
+
+
+def _js_write_fails(obj, key):
+    """J105-MOX (owner ruling Q-MOR-1 (A)): whether `obj[key] = value` fails in a way strict code
+    throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
+    boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
+    object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
+    both modes, and a write outside the subset stays outside it: `False` for those."""
+    if isinstance(obj, (str, int, float, _JsBigInt)):
+        return True
+    if isinstance(obj, (_JsMap, _JsSet)):
+        return key == "size" and type(key) is str
+    if isinstance(obj, (dict, list)):
+        return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        key = key if isinstance(key, str) else _js_str(key)
+        accessor = _js_b_next(
+            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
+        )
+        return type(accessor) is _js_b_property and accessor.fset is None
+    return False
+
+
+def _js_put_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `obj.key = value` in sloppy code: `_js_put`, except that a write
+    that fails (`_js_write_fails`) is ignored, as sloppy mode ignores it."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+
+
+def _js_set_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `_js_set` in sloppy code: the value assigned, a failed write
+    ignored."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+    return value
+
+
+def _js_prop_update_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_prop_update` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_prop_update(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        old = _js_num(old)
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_update_at_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_update_at` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_update_at(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_delete_sloppy(obj, key):
+    """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
+    Node's TypeError (an own key of a frozen object, an export of a module namespace object),
+    else `_js_delete`."""
+    if isinstance(obj, dict):
+        name = key if isinstance(key, str) else _js_str(key)
+        if name in obj and (
+            isinstance(obj, _JsModuleNs) or (_JS_FROZEN and id(obj) in _JS_FROZEN)
+        ):
+            return False
+    return _js_delete(obj, key)
 
 
 # ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
@@ -4629,6 +4714,110 @@ def _js_make_eval_error(message=_JS_UNDEFINED):
 def _js_make_reference_error(message=_JS_UNDEFINED):
     """`ReferenceError(message)` and `new ReferenceError(message)`, as `_js_make_error`."""
     return _JsReferenceError(message)
+
+
+def _js_not_defined(name):
+    """J105-MO1: a read of `name`, a global an ES module does not have (`module`, `exports`,
+    `require`): Node's ReferenceError."""
+    raise _JsReferenceError(f"{name} is not defined")
+
+
+def _js_loaded_module(package, ref):
+    """J105-MO1: the loaded module the relative reference `ref` (`.x`, `..a.x`) names from
+    `package`, or `None` when it is not loaded (yet)."""
+    dots = len(ref) - len(ref.lstrip("."))
+    parts = package.split(".")
+    base = ".".join(parts[: len(parts) - dots + 1])
+    return _js_sys.modules.get(f"{base}.{ref[dots:]}" if ref[dots:] else base)
+
+
+def _js_cycle_getattr(module_globals, names, live):
+    """J105-MO1: the `__getattr__` of a module of an ordered import cycle, for a name it does not
+    hold yet. A re-export (`live`: Python name -> (relative module reference, attribute)) reads
+    the module it names among the loaded modules, whoever loaded it (one not loaded yet has not
+    initialized it); an export not initialized yet (`names`: Python name -> JS name) is Node's
+    ReferenceError."""
+
+    def __getattr__(name):
+        if name in live:
+            ref, attr = live[name]
+            module = _js_loaded_module(module_globals["__package__"], ref)
+            if module is not None:
+                try:
+                    return getattr(module, attr)
+                except (_JsReferenceError, AttributeError):
+                    if name not in names:
+                        raise
+        if name in names:
+            raise _JsReferenceError(f"Cannot access '{names[name]}' before initialization")
+        raise AttributeError(f"module {module_globals['__name__']!r} has no attribute {name!r}")
+
+    return __getattr__
+
+
+class _JsPendingModule:
+    """J105-MO1: a module of an ordered import cycle, read before this module's import of it has
+    bound it (the cycle is still loading): each read looks it up among the loaded modules; one not
+    loaded yet has initialized nothing (`names`: Python name -> JS name, Node's ReferenceError).
+    The import then binds the module itself in its place."""
+
+    __slots__ = ("_js_pkg", "_js_ref", "_js_names")
+
+    def __init__(self, package, ref, names):
+        self._js_pkg = package
+        self._js_ref = ref
+        self._js_names = names
+
+    def __getattr__(self, attr):
+        module = _js_loaded_module(self._js_pkg, self._js_ref)
+        if module is not None:
+            return getattr(module, attr)
+        raise _JsReferenceError(
+            f"Cannot access '{self._js_names.get(attr, attr)}' before initialization"
+        )
+
+
+_JS_CJS_GLOBAL_LIKE = ("require", "module", "exports", "__filename", "__dirname")
+
+
+def _js_esm_scope(error):
+    """J105-MOX (MOR M3): Node's decoration of an error that escapes a module's evaluation
+    (`explainCommonJSGlobalLikeNotDefinedError`, Node 26): a JS error whose `name` reads
+    `ReferenceError` and whose `message` is exactly `<g> is not defined`, `g` a CommonJS global,
+    gets ` in ES module scope` (and `, you can use import instead` for `require`), on the same
+    object; the decorated text no longer matches, so an outer module leaves it. Node's further
+    hint for a root `.js` file under `"type": "module"` names the host's package.json path: not
+    reproduced (docs/compiler/subset.md)."""
+    if not isinstance(error, _JS_ERROR_CLASS):
+        return
+    if _js_get(error, "name") != "ReferenceError":
+        return
+    message = _js_get(error, "message")
+    if not isinstance(message, str) or message not in [f"{g} is not defined" for g in _JS_CJS_GLOBAL_LIKE]:
+        return
+    message += " in ES module scope"
+    if message.startswith("require "):
+        message += ", you can use import instead"
+    _js_put(error, "message", message)
+    error.args = (message,)
+
+
+def _js_tdz_put(module_globals, name, js_name, value):
+    """J105-MOX (MOR M1): a write of a module-level `let` from a function a cycle partner may run
+    before the declaration does: Node's ReferenceError (after the value is evaluated, as PutValue
+    throws) while the binding is unbound, else `value`."""
+    if name not in module_globals:
+        raise _JsReferenceError(f"Cannot access '{js_name}' before initialization")
+    return value
+
+
+def _js_cycle_get(module, attr, name):
+    """J105-MO1: `module.attr` for an importer whose local name is `name`: Node's ReferenceError
+    names the importer's binding."""
+    try:
+        return getattr(module, attr)
+    except _JsReferenceError:
+        raise _JsReferenceError(f"Cannot access '{name}' before initialization") from None
 
 
 def _js_make_uri_error(message=_JS_UNDEFINED):

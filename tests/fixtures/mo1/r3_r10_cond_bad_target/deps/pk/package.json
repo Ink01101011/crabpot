@@ -1,0 +1,1 @@
+{ "name": "pk", "exports": { "require": "lib.js", "default": "./ok.js" } }

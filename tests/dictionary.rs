@@ -205,6 +205,15 @@ fn every_row_has_the_keys_the_spec_requires() {
                     "{id}"
                 );
             }
+            // J105-MO1: a `node:` row group's rows are `node.<module>.<name>[.<guard>]`.
+            Js::Node(module, export) => {
+                assert_eq!(group, "node", "{id}");
+                assert!(
+                    name == format!("{module}.{export}")
+                        || (row.guarded && name.starts_with(&format!("{module}.{export}."))),
+                    "{id}"
+                );
+            }
             // J105-OP1: operator rows are `op.<name>[.<guard>]`, guarded or not, without arity.
             Js::Op(_) => {
                 assert_eq!(group, "op", "{id}");
