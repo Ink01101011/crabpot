@@ -1900,7 +1900,7 @@ fn emit(
         out.push_str("    _js_esm_scope(_js_escaped)\n");
         out.push_str("    raise\n");
     }
-    // J105-NGX (Q-NGR-1 = A): a module that names `process` run as a program (`python -m pkg.main`) exits with
+    // J105-NGX (Q-NGR-1 = A): a module that reads `process.argv` or names `process.exitCode`, run as a program (`python -m pkg.main`) exits with
     // `process.exitCode`, as Node does when its loop ends. Outside MO's ESM `try` (AS's `program_trailer` takes this
     // over: `_js_p_main()` then `_js_program_end()`).
     if lowerer.program_end {

@@ -1262,7 +1262,7 @@ pub struct Lowerer<'s> {
     /// declaration's span. Decided at the end of the module
     /// (`block_shadow_reads`).
     block_shadows: Vec<BlockShadow>,
-    /// J105-NGX (Q-NGR-1 = A): the module names `process`, so it ends with the program-entry trailer
+    /// J105-NGX (Q-NGR-1 = A): the module reads `process.argv` or names `process.exitCode`, so it ends with the program-entry trailer
     /// (`if __name__ == "__main__": _js_program_end()`, `lib.rs`), which applies `process.exitCode` as the exit
     /// status when the module runs as a program.
     pub program_end: bool,
@@ -4111,7 +4111,21 @@ impl<'s> Lowerer<'s> {
         }
 
         self.block_shadow_reads(program.span);
-        self.program_end = !identifier_offsets(&self.code_text(program.span), "process").is_empty();
+        // J105-NGX (merge of main 8eccb66, G6): only a module that reads `process.argv` or names `process.exitCode`
+        // is a program entry; any other module (a package's, which may read `process.env`) keeps no trailer, and an
+        // exitCode set where the entry names neither is the loud package-mode refusal.
+        let code = self.code_text(program.span);
+        self.program_end = identifier_offsets(&code, "process").into_iter().any(|at| {
+            let rest = code[at + "process".len()..].trim_start();
+            rest.strip_prefix('.').is_some_and(|rest| {
+                let rest = rest.trim_start();
+                ["exitCode", "argv"].iter().any(|member| {
+                    rest.strip_prefix(member).is_some_and(|tail| {
+                        !tail.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$')
+                    })
+                })
+            })
+        });
         // J105-MO1 (C02): an ordered cycle's prelude: its `var`s, TDZ table and functions, then
         // `__getattr__` (Node's ReferenceError for an export read before it is initialized, and
         // the live re-exports), then the imports (`IMPORTS_MARK`), then the rest of the body.

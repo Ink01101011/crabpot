@@ -500,3 +500,41 @@ fn c14_no_new_lowering_sentence_reads_as_other() {
         "True []\nC09 \nC09 \nC06b\nC12c\n"
     );
 }
+
+/// Merge of main 8eccb66 (G6): only a module that reads `process.argv` or names `process.exitCode` is a program
+/// entry with the trailer; a package module that reads `process.env` (28 of bantamkit's at the pin) keeps none.
+#[test]
+fn q1_only_an_argv_or_exit_code_module_gets_the_program_trailer() {
+    let trailer = "if __name__ == \"__main__\":\n    _js_program_end()";
+    let cases = [
+        (
+            "export function f(): string {\n  return process.env.HOME ?? '';\n}\n",
+            false,
+        ),
+        (
+            "export function f(): string {\n  return process.platform;\n}\n",
+            false,
+        ),
+        (
+            "export function f(): void {\n  process.exitCode = 2;\n}\n",
+            true,
+        ),
+        (
+            "export function f(): string[] {\n  return process.argv;\n}\n",
+            true,
+        ),
+        (
+            "export function f(): string[] {\n  return process . argv;\n}\n",
+            true,
+        ),
+        (
+            "export function f(o: { argvx: number }): number {\n  return o.argvx + process.pid;\n}\n",
+            false,
+        ),
+    ];
+    for (source, expected) in cases {
+        let out = crabpot::compile(source, "t.ts", &options())
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        assert_eq!(out.contains(trailer), expected, "{source}");
+    }
+}
