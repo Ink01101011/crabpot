@@ -1,0 +1,19 @@
+{"id": "wrap", "args": [8, {"$": "bigint", "v": "255"}]}
+{"id": "fits", "args": [8, {"$": "bigint", "v": "-128"}]}
+{"id": "sign-bit", "args": [8, {"$": "bigint", "v": "128"}]}
+{"id": "zero-width", "args": [0, {"$": "bigint", "v": "-5"}]}
+{"id": "one-bit", "args": [1, {"$": "bigint", "v": "1"}]}
+{"id": "int64-min", "args": [64, {"$": "bigint", "v": "9223372036854775808"}]}
+{"id": "wide", "args": [200, {"$": "bigint", "v": "-18446744073709551616"}]}
+{"id": "width-string", "args": ["8", {"$": "bigint", "v": "255"}], "note": "ToIndex of '8'"}
+{"id": "width-fraction", "args": [8.7, {"$": "bigint", "v": "255"}], "note": "ToIndex truncates"}
+{"id": "width-undefined", "args": [{"$": "undefined"}, {"$": "bigint", "v": "5"}]}
+{"id": "width-negative", "args": [-1, {"$": "bigint", "v": "5"}], "note": "RangeError"}
+{"id": "width-past-safe", "args": [9007199254740992, {"$": "bigint", "v": "1"}], "note": "RangeError"}
+{"id": "value-number", "args": [8, 5], "note": "TypeError: Cannot convert 5 to a BigInt"}
+{"id": "value-string", "args": [8, "255"]}
+{"id": "value-bad-string", "args": [8, "1.5"], "note": "SyntaxError"}
+{"id": "value-boolean", "args": [8, true]}
+{"id": "value-undefined", "args": [8, {"$": "undefined"}], "note": "TypeError"}
+{"id": "no-arguments", "args": [], "note": "TypeError for undefined"}
+{"id": "off-spread", "program": "const a: any[] = [8, 255n]; result = String(BigInt.asIntN(...a));", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12)"}

@@ -494,7 +494,8 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
     }
     // J105-OP1: the lowering consults operator rows (`op:==`, ...), so an `op:` host row loads past
     // rules 1 to 4 (J105-DXX had refused it at load); its stamp is what the load rule checks. An
-    // operator the lowering does not consult is a schema error.
+    // operator the lowering does not consult is a schema error. J105-BIX: `**` is consulted too
+    // (`op.pow`, `exponent()` picks its row first), so it is in the list.
     assert_eq!(
         crabpot::Host::parse(
             "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"boolean\", \"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\noverride = true\nwhy = \"w\"\n",
@@ -510,7 +511,7 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         )
         .unwrap_err(),
         e(
-            "row h.mod: js \"op:%\": the lowering consults only the operators == != unary+ void truthy"
+            "row h.mod: js \"op:%\": the lowering consults only the operators == != unary+ void truthy **"
         )
     );
     let host = crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap();

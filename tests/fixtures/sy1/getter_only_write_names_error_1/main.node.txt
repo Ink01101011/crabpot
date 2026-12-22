@@ -1,0 +1,1 @@
+TypeError: Cannot set property x of Error which has only a getter

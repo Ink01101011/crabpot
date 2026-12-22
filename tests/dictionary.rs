@@ -103,7 +103,7 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 8),
-        ("ecma/global.toml", 47),
+        ("ecma/global.toml", 50),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
@@ -119,12 +119,14 @@ fn appendix_a_counts() {
     // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
+    // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
     // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
     // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
-    // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global.
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 56);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 52);
+    // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
+    // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 58);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 53);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -171,7 +173,7 @@ const DATE_METHODS: &[&str] = &[
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 11;
+const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
@@ -474,8 +476,9 @@ fn every_verified_row_is_proven() {
     // J105-CM1: + global.Symbol.call and symbol.for.
     // J105-NG1: + 15 (process, navigator, console, global, self, escape, unescape and their values,
     // crypto.randomUUID and its value, process.emitWarning, console.debug, console.dir, WeakSet).
+    // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    assert_eq!(seen, 163 + 15 + OP_ROWS + DATE_METHODS.len());
+    assert_eq!(seen, 166 + 15 + OP_ROWS + DATE_METHODS.len());
 }

@@ -1,0 +1,8 @@
+{"crabpot_function_sources": 1, "source_sha256": "091b9b23c00178a2a681879852f2544bdceaf880c867b982b8c28215039d6df6", "functions": [
+{"qualname": "_A", "line": 14430, "text": "class A extends Error { constructor(a        , b        , c = 1, ...r          ) { super(String(a)) } }"},
+{"qualname": "_B", "line": 14444, "text": "class B extends A {}"},
+{"qualname": "_C", "line": 14451, "text": "class C extends A { constructor(x        ) { super(x, 'y') } }"},
+{"qualname": "_D", "line": 14462, "text": "class D extends Error { static length = 7; static tag = 't' }"},
+{"qualname": "_E", "line": 14471, "text": "class E extends D {}"},
+{"qualname": "probe", "line": 14478, "text": "function probe()         {\n  return JSON.stringify([A.name, A.length, B.name, B.length, C.length, D.length, E.length, E.name, Object.keys(D), Object.keys(E), 'name' in E, 'tag' in E, 'nope' in E])\n}"}
+]}

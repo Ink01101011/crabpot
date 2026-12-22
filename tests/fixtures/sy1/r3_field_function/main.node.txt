@@ -1,0 +1,1 @@
+["a!|undefined","a!|undefined","TypeError: this[#log] is not a function"]

@@ -37,6 +37,8 @@ pub const OPERATORS: &[(&str, usize)] = &[
     ("unary+", 1),
     ("void", 1),
     ("truthy", 1),
+    // J105-BIX: `**` (row `op.pow`).
+    ("**", 2),
 ];
 
 /// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one the lowering

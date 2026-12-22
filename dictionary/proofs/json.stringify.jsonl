@@ -13,5 +13,5 @@
 {"id": "control", "args": ["\"\\\n\u0001"]}
 {"id": "big-number", "args": [1e+21]}
 {"id": "nested-empty", "args": [{"a": {"b": {}}}]}
-{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "expect": "refused", "note": "Node: TypeError; the subset stops loudly"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "Node's TypeError Do not know how to serialize a BigInt (J105-BI1)"}
 {"id": "integer-keys", "program": "result = JSON.stringify(Object.fromEntries([['2', 'b'], ['1', 'a'], ['x', 0]]));", "note": "integer keys first, ascending"}

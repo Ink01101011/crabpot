@@ -20,6 +20,7 @@ from .runtime import (  # noqa: F401
     _js_date_to_iso,
     _js_from_units,
     _js_get,
+    _js_int_to_radix,
     _js_is_hole,
     _js_json_stringify,
     _js_m_normalize,
@@ -161,7 +162,7 @@ def _js_insp_prim(ctx, value):
     if kind is int or kind is float:
         return _js_insp_style(ctx, _js_insp_number(value), "number")
     if kind is _JsBigInt:
-        return _js_insp_style(ctx, f"{value.value}n", "bigint")
+        return _js_insp_style(ctx, _js_int_to_radix(value.value, 10) + "n", "bigint")
     if kind is _JsSymbol:
         return _js_insp_style(ctx, _js_symbol_text(value), "symbol")
     return None
@@ -794,7 +795,7 @@ def _js_insp_format(args, colors):
                         elif type(item) in (int, float):
                             text = _js_insp_number(item)
                         elif type(item) is _JsBigInt:
-                            text = f"{item.value}n"
+                            text = _js_int_to_radix(item.value, 10) + "n"
                         elif type(item) is _JsSymbol:
                             text = _js_symbol_text(item)
                         elif (
@@ -819,12 +820,12 @@ def _js_insp_format(args, colors):
                         a += 1
                         item = args[a]
                         if type(item) is _JsBigInt and directive != "f":
-                            text = f"{item.value}n"
+                            text = _js_int_to_radix(item.value, 10) + "n"
                         elif type(item) is _JsSymbol:
                             text = "NaN"
                         elif directive == "d":
                             if type(item) is _JsBigInt:
-                                text = f"{item.value}n"
+                                text = _js_int_to_radix(item.value, 10) + "n"
                             else:
                                 text = _js_insp_number(_js_to_number(_js_to_primitive(item)))
                         elif directive == "i":

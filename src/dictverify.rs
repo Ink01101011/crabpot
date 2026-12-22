@@ -548,7 +548,7 @@ fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
         ));
     }
     Ok(match op {
-        "==" | "!=" => format!("({}) {op} ({})", args[0], args[1]),
+        "==" | "!=" | "**" => format!("({}) {op} ({})", args[0], args[1]),
         "unary+" => format!("+({})", args[0]),
         "void" => format!("void ({})", args[0]),
         _ => format!("(({}) ? true : false)", args[0]),
