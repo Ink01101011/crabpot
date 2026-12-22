@@ -18,14 +18,14 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 430790,
-  "shipped": 270161,
+  "runtime": 448997,
+  "shipped": 281271,
   "submodule_max": 131985,
-  "total": 766543
+  "total": 785182
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1424,
+   "refusal_lines": 1420,
    "classes": {
     "C01": 1,
     "C02": 4,
@@ -38,13 +38,13 @@
     "C11": 95,
     "C12a": 67,
     "C12b": 184,
-    "C12c": 179,
+    "C12c": 175,
     "C13": 165
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1758,
+   "refusal_lines": 1754,
    "classes": {
     "C01": 350,
     "C02": 4,
@@ -59,7 +59,7 @@
     "C11": 95,
     "C12a": 67,
     "C12b": 174,
-    "C12c": 159,
+    "C12c": 155,
     "C13": 198
    },
    "c14": 0
@@ -239,8 +239,8 @@
    "files": 61,
    "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 394,
-   "rename_refusal_lines": 485,
+   "as_is_refusal_lines": 390,
+   "rename_refusal_lines": 481,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -557,7 +557,7 @@
   }
  },
  "dictionary": {
-  "rows": 212,
+  "rows": 216,
   "failed": 0
  },
  "known": {
