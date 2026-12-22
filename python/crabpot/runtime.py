@@ -4338,10 +4338,10 @@ def _js_call_member(receiver, key, text, count=-1):
         if code in _JS_THIS_FNS:
             if code.co_argcount == count:
                 return _js_functools.partial(fn, _js_this=receiver)
-            return lambda *args: _js_call_this(fn, receiver, args)
+            return _js_functools.partial(_js_this_call_star, fn, receiver)
         if code.co_argcount == count or code.co_flags & 4:
             return fn
-        return lambda *args: _js_call_loose(fn, args)
+        return _js_functools.partial(_js_loose_call_star, fn)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
@@ -4353,9 +4353,19 @@ def _js_call_member(receiver, key, text, count=-1):
     code = getattr(fn, "__code__", None)
     if code is not None:
         if code in _JS_THIS_FNS:
-            return lambda *args: _js_call_this(fn, receiver, args)
-        return lambda *args: _js_call_loose(fn, args)
+            return _js_functools.partial(_js_this_call_star, fn, receiver)
+        return _js_functools.partial(_js_loose_call_star, fn)
     return _js_with_this(fn, receiver)
+
+
+# J105-FMX (B1): module-level, so `_js_call_member` holds no closure over its locals (a cell per
+# call would cost every member call).
+def _js_loose_call_star(fn, *args):
+    return _js_call_loose(fn, args)
+
+
+def _js_this_call_star(fn, this, *args):
+    return _js_call_this(fn, this, args)
 
 
 def _js_call_key(receiver, key, text, count=-1):
