@@ -1,0 +1,1 @@
+ReferenceError: Cannot access 'x' before initialization/ReferenceError: Cannot access 'log' before initialization|2|2

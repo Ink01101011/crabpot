@@ -235,6 +235,15 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         // J105-CFX (CFR m5): a jump with no target.
         ("break: break;", "C10"),
         ("continue: continue;", "C10"),
+        // J105-MOX (MOR B1): unmasked by the qs dependency closure (object-inspect `{ 8: 'b', ... }`).
+        ("property key: 8", "C06"),
+        // J105-MOX (MOR m2): Node's resolver throws for the specifier.
+        (
+            "import of v from pk/x (pk/x: a subpath pk's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED))",
+            "C02",
+        ),
+        // J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows.
+        ("sloppy-mode syntax (a with statement): with", "C01"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -254,8 +263,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[13..17], ["C14"; 4]);
     // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
-    // J105-CFX's: `break` / `continue` C14 under the research rules.
-    assert_eq!(research[23..], ["C14"; 2]);
+    // J105-CFX's: `break` / `continue`, and J105-MOX's three: C14 under the research rules.
+    assert_eq!(research[23..], ["C14"; 5]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
