@@ -619,7 +619,7 @@ def _js_ob_ordinary_to_primitive(value, hint):
                 tag = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
                 return f"[object {tag}]" if type(tag) is str else "[object Object]"
             continue
-        result = _js_call_loose(method, [])
+        result = _js_call_this(method, value, ())
         if _js_is_primitive(result) or type(result) is _JsSymbol:
             return result
     raise _JsTypeError("Cannot convert object to primitive value")

@@ -818,7 +818,7 @@ def _js_to_primitive(value, hint="number"):
                         continue
                     return "[object Object]"
                 continue
-            result = _js_call_loose(method, [])
+            result = _js_call_this(method, value, ())
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
