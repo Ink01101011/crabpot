@@ -918,6 +918,7 @@ pub fn compile_modules(
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
         packages: options.packages.clone(),
+        promise_model: !options.host.host_file,
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods

@@ -1,0 +1,7 @@
+node v26.13.0
+--- stdout ---
+sync end
+non-error reason 17 number
+same object true 42 true
+--- stderr ---
+--- exit 0 ---

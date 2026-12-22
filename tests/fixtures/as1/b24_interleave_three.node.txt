@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+a 0
+b 0
+c 0
+sync end
+a 1
+b 1
+a 2
+all ["a3","b2","c1"]
+--- stderr ---
+--- exit 0 ---

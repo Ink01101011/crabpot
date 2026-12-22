@@ -547,6 +547,10 @@ const KEPT_BINDING_ESCAPE_REFUSAL: &str = "Promise-callable binding handed on fr
 /// anywhere else.
 const HELD_FIELD_REFUSAL: &str = "member holding a Promise-callable binding for a class's kept methods read anywhere but in those kept methods (elsewhere it would be called without awaiting the coroutine)";
 
+/// J105-AS1: an `await` the package-mode lowering would have to write inside a lambda.
+const PM_AWAIT_IN_LAMBDA_REFUSAL: &str =
+    "await inside an expression the lowering writes as a lambda (await it in its own statement)";
+
 /// J103-C1: the refusal of an async arrow (a module `const`, a callback, a local).
 const ASYNC_ARROW_REFUSAL: &str = "async arrow function (declare an async function instead)";
 
@@ -939,6 +943,9 @@ pub struct ModuleCtx {
     pub held_fields: HashMap<String, HashSet<String>>,
     /// J103-UM4: per class key, the constructor parameters stored into a held field.
     pub holder_params: HashMap<String, BTreeSet<usize>>,
+    /// J105-AS1 (async-model.md 1.2): package mode, a compile with no host file: promises are
+    /// `_JsPromise` values and every async function answers one (`_async.py`).
+    pub promise_model: bool,
 }
 
 /// J103-UM1: how the function body being lowered treats an `await` of a kept function.
@@ -1476,6 +1483,21 @@ pub struct Lowerer<'s> {
     /// resolves its promise, and whether it is kept: a thenable returned is adopted
     /// (`_js_adopt`, erased) or stops loudly (`_js_kept_return`, kept).
     async_ret_depth: Option<(usize, bool)>,
+    /// J105-AS1 (async-model.md 3.2): the package-mode async body being lowered, a Python
+    /// generator: its depth in `rets` and the open lambdas when it started (an `await` is a
+    /// `yield`, legal in its own body only, never in a lambda the lowering writes).
+    pm_async: Option<(usize, usize)>,
+    /// J105-AS1: the `yield`s (awaits) the current package-mode async body wrote.
+    pm_yields: usize,
+    /// J105-AS1: the module uses the promise model: a compiled program entry drains it.
+    pm_used: bool,
+    /// J105-AS1: the next `nested_def_closure` is a package-mode async declaration's.
+    next_pm_async: bool,
+    /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
+    /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
+    next_pm_handler: bool,
+    /// J105-AS1: the `rets` depth of the promise job function being lowered.
+    pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
@@ -1943,6 +1965,12 @@ impl<'s> Lowerer<'s> {
             this_frames: Vec::new(),
             callback_this: None,
             async_ret_depth: None,
+            pm_async: None,
+            pm_yields: 0,
+            pm_used: false,
+            next_pm_async: false,
+            next_pm_handler: false,
+            pm_throw_depth: None,
             next_this_fn: false,
             length_ok: false,
             typed_arrays: HashSet::new(),
@@ -2774,7 +2802,10 @@ impl<'s> Lowerer<'s> {
         // J103-C1: a Promise is never held (`await` is erased, so Python has none to hold); a
         // binding of a function type answering one is called only as the operand of `await`.
         if types::is_promise(&annotation.type_annotation) {
-            self.refuse(annotation.span, PROMISE_TYPED_REFUSAL);
+            // J105-AS1: in package mode a promise is a value (`_JsPromise`) like any other.
+            if !self.ctx.promise_model {
+                self.refuse(annotation.span, PROMISE_TYPED_REFUSAL);
+            }
             return;
         }
         let promise_fns = &self.ctx.promise_fns;
@@ -3323,6 +3354,15 @@ impl<'s> Lowerer<'s> {
                         if f.r#async {
                             self.async_fns.insert(id.name.to_string());
                         }
+                        // J105-AS1: in package mode its body is a generator behind a function
+                        // answering a promise: one body, untyped (a guarded entry would answer
+                        // its typed twin's promise as a value).
+                        if f.r#async
+                            && self.ctx.promise_model
+                            && let Some(sig) = self.sigs.get_mut(id.name.as_str())
+                        {
+                            sig.params.iter_mut().for_each(|p| *p = None);
+                        }
                         // J103-UM1: a kept function is an `async def` with one body, untyped (a
                         // guarded entry would have to await its typed twin).
                         if f.r#async && self.ctx.kept_fns.contains(id.name.as_str()) {
@@ -3544,6 +3584,11 @@ impl<'s> Lowerer<'s> {
         }
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
         body.push_str(&blocks.join("\n\n"));
+        // J105-AS1 (async-model.md 4.4): a compiled program's entry runs the JS loop to its end
+        // after its body, as Node does; an imported module does not drain at import.
+        if self.pm_used {
+            body.push_str("\n\nif __name__ == \"__main__\":\n    _js_p_main()\n");
+        }
         body
     }
 
@@ -4446,12 +4491,27 @@ impl<'s> Lowerer<'s> {
         let saved_arguments = std::mem::replace(&mut self.arguments_fn, takes_args);
         // J105-FM3 (FM1 spec 3): a declaration's own `this`.
         let saved_this = matches!(source, FnSource::Decl(_)).then(|| self.enter_this_fn());
-        // J105-FM3 (CMR M2): an async function's `return` adopts a thenable.
+        // J105-AS1: a package-mode async function: its body is a generator (`await` is `yield`),
+        // its name a function answering the promise (`pm_async_wrap`).
+        let pm = self.ctx.promise_model
+            && matches!(source, FnSource::Decl(f) if f.r#async && !f.generator);
+        // J105-FM3 (CMR M2): an async function's `return` adopts a thenable (in package mode
+        // the promise's own resolve function does).
         let saved_async_ret = std::mem::replace(
             &mut self.async_ret_depth,
-            matches!(source, FnSource::Decl(f) if f.r#async)
+            matches!(source, FnSource::Decl(f) if f.r#async && !pm)
                 .then_some((self.rets.len(), mode == AsyncMode::Kept)),
         );
+        let saved_pm = std::mem::replace(
+            &mut self.pm_async,
+            pm.then_some((self.rets.len(), self.lambda_caps.len())),
+        );
+        let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+        if pm {
+            // Its call answers a promise, of which nothing is proven.
+            self.observed.observe(ret.clone(), Fact::default());
+            self.pm_used = true;
+        }
         let head_at = out.len();
         if takes_args {
             out.push(format!("{def} {name}(*_js_args):"));
@@ -4609,6 +4669,21 @@ impl<'s> Lowerer<'s> {
             out[head_at] = with_this_param(&out[head_at]);
             out.push(format!("_js_this_fn({name})"));
         }
+        if pm {
+            let at = if out.last().is_some_and(|l| l.starts_with("_js_this_fn(")) {
+                out.len() - 1
+            } else {
+                out.len()
+            };
+            let yields = self.pm_yields > 0;
+            if let FnSource::Decl(f) = source {
+                self.pm_check_lambdas(&out[head_at..at], f.span);
+            }
+            let wrapper = pm_async_wrap(&mut out[head_at], name, yields, false);
+            out.splice(at..at, wrapper);
+        }
+        self.pm_async = saved_pm;
+        self.pm_yields = saved_pm_yields;
     }
 
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
@@ -5093,7 +5168,12 @@ impl<'s> Lowerer<'s> {
                 if stack.len() == 2
                     && self.collect_loops == 0
                     && self.collect_ranges.len() == 1
-                    && nested_fn_ok(f)
+                    && (nested_fn_ok(f)
+                        || (self.ctx.promise_model
+                            && f.r#async
+                            && !f.generator
+                            && f.id.is_some()
+                            && f.body.is_some()))
                     && (!names_receiver_fm2(&self.code_text(f.span))
                         || own_arguments(&self.code_text(f.span))) =>
             {
@@ -6206,6 +6286,12 @@ impl<'s> Lowerer<'s> {
                 self.unobserved_before(t.span);
                 if self.is_error_construction(&t.argument) {
                     out.push(format!("{p}raise {}", value.code));
+                } else if self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
+                    || self.pm_throw_depth == Some(self.rets.len())
+                {
+                    // J105-AS1 (a40): a package-mode async body rejects its promise with any
+                    // value; a `catch` that would take a non-Error stays the `throw` refusal.
+                    out.push(format!("{p}raise _js_p_throw({})", value.code));
                 } else {
                     out.push(format!("{p}raise _js_throw({})", value.code));
                 }
@@ -8118,9 +8204,35 @@ impl<'s> Lowerer<'s> {
             if out.len() == start {
                 out.push(format!("{p}    pass"));
             }
+            // J105-AS1 (async-model.md 3.2): in a package-mode async body (a generator) a body
+            // dropped while suspended runs its `finally` when Python collects it; JS never does.
+            let guard = self
+                .pm_async
+                .is_some_and(|(d, _)| d == self.rets.len())
+                .then(|| {
+                    self.tmp += 1;
+                    format!("_js_fin{}", self.tmp)
+                });
+            if let Some(flag) = &guard {
+                let at = start - 1;
+                out.insert(at, format!("{p}{flag} = True"));
+                out.push(format!("{p}except GeneratorExit:"));
+                out.push(format!("{p}    {flag} = False"));
+                out.push(format!("{p}    raise"));
+            }
             out.push(format!("{p}finally:"));
             let start = out.len();
-            self.block(&finalizer.body, indent + 1, out);
+            match &guard {
+                Some(flag) => {
+                    out.push(format!("{p}    if {flag}:"));
+                    let inner = out.len();
+                    self.block(&finalizer.body, indent + 2, out);
+                    if out.len() == inner {
+                        out.push(format!("{p}        pass"));
+                    }
+                }
+                None => self.block(&finalizer.body, indent + 1, out),
+            }
             if out.len() == start {
                 out.push(format!("{p}    pass"));
             }
@@ -10046,7 +10158,8 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-C1: an async function (or a Promise adapter) is only ever called, so every
                 // call of it is seen and awaited; `Promise` itself is not in the subset.
-                if !self.is_scoped(name) && self.async_fns.contains(name) {
+                if !self.is_scoped(name) && self.async_fns.contains(name) && !self.ctx.promise_model
+                {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
                 // J103-CX: a Promise-callable binding is not aliased, stored or handed on unseen.
@@ -10153,6 +10266,10 @@ impl<'s> Lowerer<'s> {
             Expression::AwaitExpression(a) => {
                 if self.rets.is_empty() {
                     return self.refuse(a.span, "await outside an async function");
+                }
+                // J105-AS1: package mode: the body is a generator, `await` a `yield`.
+                if let Some(py) = self.pm_await(a) {
+                    return py;
                 }
                 // J103-UM2: the async functions whose body awaits (an erased one runs its awaits
                 // at once in Python), observed only where a kept function could wait on one.
@@ -11042,6 +11159,30 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_is_date({})", value.code), ATOM)
                     }
+                    // J105-AS1: `x instanceof AggregateError` in package mode (`Promise.any`'s).
+                    None if self.ctx.promise_model
+                        && matches!(strip(&b.right), Expression::Identifier(id)
+                            if id.name == "AggregateError"
+                                && !self.is_local("AggregateError")
+                                && !self.scopes.iter().any(|s| s.contains("AggregateError"))
+                                && !self.classes.contains_key("AggregateError")) =>
+                    {
+                        Py::boolean(
+                            format!("_js_instanceof({}, _JsAggregateError)", value.code),
+                            ATOM,
+                        )
+                    }
+                    // J105-AS1: `x instanceof Promise` in package mode: exactly a `_JsPromise`.
+                    None if self.ctx.promise_model
+                        && matches!(strip(&b.right), Expression::Identifier(id)
+                            if id.name == "Promise"
+                                && !self.is_local("Promise")
+                                && !self.scopes.iter().any(|s| s.contains("Promise"))
+                                && !self.classes.contains_key("Promise")) =>
+                    {
+                        self.pm_used = true;
+                        Py::boolean(format!("_js_p_is({})", value.code), ATOM)
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
@@ -11182,7 +11323,11 @@ impl<'s> Lowerer<'s> {
         // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
         // lambda binds the lambda's own scope. It stays inline, in a conditional expression
         // (Python evaluates the test first, then only the branch taken).
-        let inline = has_assign(&l.right);
+        // J105-AS1: so is a right side that awaits in a package-mode async body (a `yield` in a
+        // lambda would make the lambda a generator).
+        let inline = has_assign(&l.right)
+            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
+                && word_count(&self.code_text(l.right.span()), "await") > 0);
         if !inline {
             self.open_thunk();
         }
@@ -12716,6 +12861,103 @@ impl<'s> Lowerer<'s> {
         Py::atom(format!("(await _js_await({code}))"))
     }
 
+    /// J105-AS1: a `yield` the lowering wrote inside a `lambda` would make that lambda a
+    /// generator, silently: the await is refused loudly instead (a safety net behind the
+    /// `lambda_caps` check of `pm_await`).
+    fn pm_check_lambdas(&mut self, lines: &[String], span: Span) {
+        let bad = lines.iter().any(|l| {
+            l.find("lambda")
+                .is_some_and(|at| l[at..].contains("(yield "))
+        });
+        if bad {
+            self.refuse(span, PM_AWAIT_IN_LAMBDA_REFUSAL);
+        }
+    }
+
+    /// J105-AS1 (async-model.md 3.2): `await e` in a package-mode async body: `(yield e)`, which
+    /// `_js_step` resumes one job after `e` settles (ECMA-262 Await). `None` outside such a body.
+    fn pm_await(&mut self, a: &AwaitExpression<'_>) -> Option<Py> {
+        let (depth, open) = self.pm_async?;
+        if depth != self.rets.len() {
+            return None;
+        }
+        if self.lambda_caps.len() > open {
+            return Some(self.refuse(a.span, PM_AWAIT_IN_LAMBDA_REFUSAL));
+        }
+        let value = self.expr(&a.argument);
+        self.pm_yields += 1;
+        Some(Py::atom(format!("(yield {})", value.code)))
+    }
+
+    /// J105-AS1 (async-model.md 2.5): `Promise.<name>(...)` in package mode, a static of
+    /// `_async.py`.
+    fn pm_static(&mut self, c: &CallExpression<'_>, name: &str) -> Py {
+        let helper = match name {
+            "resolve" => "_js_p_resolve",
+            "reject" => "_js_p_reject",
+            "all" => "_js_p_all",
+            "allSettled" => "_js_p_all_settled",
+            "race" => "_js_p_race",
+            "any" => "_js_p_any",
+            "withResolvers" => "_js_p_with_resolvers",
+            "try" => "_js_p_try",
+            _ => return self.refuse(c.span, format!("Promise.{name}")),
+        };
+        if c.optional {
+            return self.refuse(c.span, format!("Promise.{name}?.()"));
+        }
+        self.pm_used = true;
+        // `Promise.try`'s callback runs inside the promise's own job.
+        self.next_pm_handler = name == "try";
+        let callback = (name == "try" && expr_arrow_first(&c.arguments)).then_some(0);
+        let args = self.args(&c.arguments, callback, false);
+        self.next_pm_handler = false;
+        let Some(args) = args else {
+            return Py::atom("None");
+        };
+        Py::atom(format!("{helper}({})", args.join(", ")))
+    }
+
+    /// J105-AS1 (async-model.md 2.4): `x.then(...)` / `.catch(...)` / `.finally(...)` in package
+    /// mode: a promise's own method, any other receiver's member of that name (a user thenable),
+    /// decided at run time. An inline handler that runs after its loop iteration binds the
+    /// iteration's values (`handler`).
+    fn pm_method(
+        &mut self,
+        c: &CallExpression<'_>,
+        m: &StaticMemberExpression<'_>,
+        name: &str,
+    ) -> Py {
+        // A receiver V8 words in a form the subset does not model (`new Promise(...).then`):
+        // `None`, a run-time refusal unless it is a promise (whose `then` always exists).
+        let text = callee_text(&c.callee).map_or_else(|| "None".to_string(), |t| py_str(&t));
+        self.pm_used = true;
+        let receiver = self.expr(&m.object);
+        let mut args = Vec::new();
+        for arg in &c.arguments {
+            match arg.as_expression().map(strip) {
+                Some(Expression::ArrowFunctionExpression(a)) if !a.r#async => {
+                    self.next_pm_handler = true;
+                    args.push(self.handler(a).code);
+                    self.next_pm_handler = false;
+                }
+                Some(_) => {
+                    let Some(mut one) = self.args(std::slice::from_ref(arg), None, false) else {
+                        return Py::atom("None");
+                    };
+                    args.append(&mut one);
+                }
+                None => {
+                    let construct = format!("spread argument of .{name}");
+                    return self.refuse(arg.span(), construct);
+                }
+            }
+        }
+        let mut all = vec![receiver.code, text];
+        all.extend(args);
+        Py::atom(format!("_js_p_{name}({})", all.join(", ")))
+    }
+
     /// J103-UM2: the function waits or leaves at `span`: every promise held in a const must have
     /// been observed in its own block by now.
     fn unobserved_before(&mut self, span: Span) {
@@ -13182,8 +13424,12 @@ impl<'s> Lowerer<'s> {
         if let Some(params) = self.callback_params_of(&c.callee) {
             self.callback_args(&params, &c.arguments);
         }
-        // J103-C1: an async call is the operand of `await`, nowhere else.
-        if self.awaited_call != Some(c.span) && self.is_async_callee(&c.callee) {
+        // J103-C1: an async call is the operand of `await`, nowhere else. J105-AS1: in package
+        // mode it answers a promise, a value like any other.
+        if !self.ctx.promise_model
+            && self.awaited_call != Some(c.span)
+            && self.is_async_callee(&c.callee)
+        {
             if self.is_kept_callee(&c.callee) {
                 // J103-UM2: in a kept function, a kept call whose promise is combined, chained or
                 // held in a const: an eager task, started at the call as JS starts it.
@@ -13200,6 +13446,17 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(c.span, "async call anywhere but as the operand of await");
         }
+        // J105-AS1: `Promise(...)` called without `new`: V8's TypeError, after its arguments.
+        if self.ctx.promise_model
+            && matches!(strip(&c.callee), Expression::Identifier(id)
+                if id.name == "Promise" && !self.is_local("Promise") && !self.is_scoped("Promise"))
+        {
+            self.pm_used = true;
+            let Some(args) = self.args(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            return Py::atom(format!("_js_p_no_new({})", args.join(", ")));
+        }
         if let Expression::Identifier(id) = strip(&c.callee)
             && !self.is_scoped(id.name.as_str())
         {
@@ -13210,12 +13467,25 @@ impl<'s> Lowerer<'s> {
             let name = m.property.name.as_str();
             if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && !self.is_local("Promise"))
             {
+                // J105-AS1: package mode: the statics of `_async.py`.
+                if self.ctx.promise_model {
+                    return self.pm_static(c, name);
+                }
                 // J103-UM2: the combinators, in a kept function.
                 if self.in_kept() && matches!(name, "all" | "allSettled" | "race" | "any") {
                     return self.combinator(c, name);
                 }
                 let construct = self.keep_hint(PROMISE_REFUSAL);
                 return self.refuse(c.span, construct);
+            }
+            // J105-AS1: package mode: `.then` / `.catch` / `.finally` on any receiver, a promise's
+            // own method or the receiver's member (a user thenable), decided at run time.
+            if self.ctx.promise_model
+                && matches!(name, "then" | "catch" | "finally")
+                && !c.optional
+                && !m.optional
+            {
+                return self.pm_method(c, m, name);
             }
             // J103-UM2: a promise of a kept function, chained.
             if matches!(name, "then" | "catch" | "finally")
@@ -15019,6 +15289,18 @@ impl<'s> Lowerer<'s> {
         };
         let name = id.name.as_str();
         if name == "Promise" && !self.is_local(name) {
+            // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
+            if self.ctx.promise_model && !self.is_scoped(name) {
+                self.pm_used = true;
+                self.next_pm_handler = true;
+                let callback = expr_arrow_first(&n.arguments).then_some(0);
+                let args = self.args(&n.arguments, callback, false);
+                self.next_pm_handler = false;
+                let Some(args) = args else {
+                    return Py::atom("None");
+                };
+                return Py::atom(format!("_js_p_new({})", args.join(", ")));
+            }
             return self.refuse(n.span, PROMISE_REFUSAL);
         }
         if !self.is_scoped(name) {
@@ -16489,8 +16771,12 @@ impl<'s> Lowerer<'s> {
             .iter()
             .filter_map(|m| property_key_name(&m.key))
             .collect();
+        // J105-AS1 (FM3 leftover s10/s11): in package mode every adoption (an `await`, an async
+        // function's `return`, `Promise.resolve`, a handler's return) reads a thenable's own
+        // `then` (`_js_then_of`), so an assigned `then` is a member like any other there.
+        let then_ok = self.ctx.promise_model;
         let usable = |name: &String| {
-            bag_name_ok(name, is_error)
+            (bag_name_ok(name, is_error) || (then_ok && name == "then"))
                 && !static_names.contains(name)
                 && !base_callables.contains(name)
                 && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
@@ -16820,12 +17106,25 @@ impl<'s> Lowerer<'s> {
             }
             self.async_concurrent = mode == AsyncMode::Kept;
             self.in_kept_method = mode == AsyncMode::Kept;
+            // J105-AS1: a package-mode async method: its body a generator read through its class,
+            // its name a method answering the promise (`pm_async_wrap`).
+            let pm = self.ctx.promise_model
+                && f.r#async
+                && !f.generator
+                && m.kind == MethodDefinitionKind::Method;
             // J105-FM3 (CMR M2): an async method's `return` adopts a thenable.
             let saved_async_ret = std::mem::replace(
                 &mut self.async_ret_depth,
-                f.r#async
-                    .then_some((self.rets.len(), mode == AsyncMode::Kept)),
+                (f.r#async && !pm).then_some((self.rets.len(), mode == AsyncMode::Kept)),
             );
+            let saved_pm = std::mem::replace(
+                &mut self.pm_async,
+                pm.then_some((self.rets.len(), self.lambda_caps.len())),
+            );
+            let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+            if pm {
+                self.pm_used = true;
+            }
             out.push(String::new());
             if m.kind == MethodDefinitionKind::Get {
                 if !names.is_empty() {
@@ -16865,6 +17164,13 @@ impl<'s> Lowerer<'s> {
             if !ends_in_exit(statements) {
                 out.push("        return _JS_UNDEFINED".to_string());
             }
+            if pm {
+                self.pm_check_lambdas(&out[method_def_at..], m.span);
+                let wrapper = pm_async_wrap(&mut out[method_def_at], &py, self.pm_yields > 0, true);
+                out.extend(wrapper);
+            }
+            self.pm_async = saved_pm;
+            self.pm_yields = saved_pm_yields;
             // J103-UM4: a row is held to what the body does, as a function's is.
             if let Some((_, _, _, 0)) = self.async_fn
                 && mode != AsyncMode::Erased
@@ -16908,6 +17214,20 @@ impl<'s> Lowerer<'s> {
             self.push_scope(locals, m.span.start);
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
+            // J105-AS1: a package-mode static async method: its body a generator read through
+            // its class, its name a static method answering the promise (`pm_async_wrap`).
+            let pm = self.ctx.promise_model
+                && f.r#async
+                && !f.generator
+                && m.kind == MethodDefinitionKind::Method;
+            let saved_pm = std::mem::replace(
+                &mut self.pm_async,
+                pm.then_some((self.rets.len(), self.lambda_caps.len())),
+            );
+            let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+            if pm {
+                self.pm_used = true;
+            }
             out.push(String::new());
             if m.kind == MethodDefinitionKind::Get {
                 out.push("    @_js_static_get".to_string());
@@ -16919,6 +17239,7 @@ impl<'s> Lowerer<'s> {
             } else {
                 names.clone()
             };
+            let def_at = out.len();
             out.push(format!("    def {key}({}):", join_params(&named)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
@@ -16927,6 +17248,14 @@ impl<'s> Lowerer<'s> {
             if !ends_in_exit(statements) {
                 out.push("        return _JS_UNDEFINED".to_string());
             }
+            if pm {
+                self.pm_check_lambdas(&out[def_at..], m.span);
+                let mut wrapper = pm_async_wrap(&mut out[def_at], &key, self.pm_yields > 0, true);
+                wrapper.insert(1, "    @staticmethod".to_string());
+                out.extend(wrapper);
+            }
+            self.pm_async = saved_pm;
+            self.pm_yields = saved_pm_yields;
             self.rets.pop();
             self.pop_scope();
         }
@@ -17408,6 +17737,8 @@ impl<'s> Lowerer<'s> {
         let mut lines = Vec::new();
         self.next_arguments = Some(own_arguments(&self.code_text(f.span)));
         self.next_this_fn = true;
+        // J105-AS1: a package-mode async declaration answers a promise (`pm_async_wrap`).
+        self.next_pm_async = f.r#async;
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -17595,6 +17926,8 @@ impl<'s> Lowerer<'s> {
         let sync = std::mem::take(&mut self.sync_slot);
         let own_args = self.next_arguments.take();
         let this_fn = std::mem::take(&mut self.next_this_fn);
+        let pm = std::mem::take(&mut self.next_pm_async);
+        let pm_handler = std::mem::take(&mut self.next_pm_handler);
         let saved_arguments = self.arguments_fn;
         if let Some(own) = own_args {
             self.arguments_fn = own;
@@ -17634,6 +17967,18 @@ impl<'s> Lowerer<'s> {
         let saved_loops = std::mem::take(&mut self.loops);
         self.rets.push(None);
         self.ret_facts.push((self.rets.len(), None));
+        let saved_pm = std::mem::replace(
+            &mut self.pm_async,
+            pm.then_some((self.rets.len(), self.lambda_caps.len())),
+        );
+        let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+        if pm {
+            self.pm_used = true;
+        }
+        let saved_pm_throw = std::mem::replace(
+            &mut self.pm_throw_depth,
+            pm_handler.then_some(self.rets.len()),
+        );
         // J103-UM2: an async arrow's body is a kept body that runs work at once, with its own
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
@@ -17677,6 +18022,9 @@ impl<'s> Lowerer<'s> {
         if a.is_async {
             self.unobserved_at_end();
         }
+        let pm_yields = std::mem::replace(&mut self.pm_yields, saved_pm_yields);
+        self.pm_async = saved_pm;
+        self.pm_throw_depth = saved_pm_throw;
         self.unconsumed = saved_unconsumed;
         (self.async_fn, self.async_concurrent) = saved_async;
         // J103-U3: the meet of its returns (a body that only throws returns nothing: no fact).
@@ -17734,6 +18082,7 @@ impl<'s> Lowerer<'s> {
             signature.push_str(", _js_this=_JS_UNDEFINED");
         }
         let def = if a.is_async { "async def" } else { "def" };
+        let def_at = out.len();
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
             let names: Vec<String> = nonlocals.iter().map(|n| self.local_py(n)).collect();
@@ -17744,8 +18093,17 @@ impl<'s> Lowerer<'s> {
             out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
         out.extend(body_out);
+        if pm {
+            self.pm_check_lambdas(&out[def_at..], a.span);
+            let wrapper = pm_async_wrap(&mut out[def_at], name, pm_yields > 0, false);
+            out.extend(wrapper.into_iter().skip(1));
+        }
         if reads_this {
             out.push(format!("{}_js_this_fn({name})", pad(indent)));
+        }
+        if pm {
+            // Its call answers a promise, of which nothing is proven.
+            return Some(Fact::default());
         }
         returns.filter(|f| !f.top)
     }
@@ -23664,6 +24022,122 @@ fn names_receiver(text: &str) -> bool {
         from = end;
     }
     false
+}
+
+/// J105-AS1: the top-level parameters of a `def` line's parameter text, split at the commas no
+/// bracket or string holds.
+fn pm_split_params(params: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut cur = String::new();
+    for c in params.chars() {
+        if let Some(q) = quote {
+            cur.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '\'' | '"' => {
+                quote = Some(c);
+                cur.push(c);
+            }
+            '(' | '[' | '{' => {
+                depth += 1;
+                cur.push(c);
+            }
+            ')' | ']' | '}' => {
+                depth -= 1;
+                cur.push(c);
+            }
+            ',' if depth == 0 => {
+                out.push(cur.trim().to_string());
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur.trim().to_string());
+    }
+    out
+}
+
+/// J105-AS1: the arguments that hand a `def`'s parameters on, as they came, to a function of the
+/// same parameters: `a, *rest, k=k` for `a=_JS_UNDEFINED, *rest, k=v`.
+fn pass_params(params: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut keyword = false;
+    for p in pm_split_params(params) {
+        if p == "*" {
+            keyword = true;
+            continue;
+        }
+        if p.starts_with("**") {
+            out.push(p);
+            continue;
+        }
+        if let Some(rest) = p.strip_prefix('*') {
+            out.push(format!(
+                "*{}",
+                rest.split([':', '=']).next().unwrap_or(rest).trim()
+            ));
+            keyword = true;
+            continue;
+        }
+        let name = p.split([':', '=']).next().unwrap_or(&p).trim().to_string();
+        if keyword {
+            out.push(format!("{name}={name}"));
+        } else {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// J105-AS1 (async-model.md 3.2): an async function of package mode. Its lowered `def` (at `head`)
+/// becomes the body `_js_ab_<name>`, a generator when it awaits; the returned lines are the
+/// function itself, under the same parameters, answering the promise `_js_async` (or, with no
+/// `await`, `_js_async_sync`) makes. `method`: a class method's body is read through the class
+/// that defines it (`__class__`), never a subclass's override.
+fn pm_async_wrap(head: &mut String, name: &str, yields: bool, method: bool) -> Vec<String> {
+    let indent: String = head.chars().take_while(|c| *c == ' ').collect();
+    let open = head.find('(').expect("a def line");
+    let close = balanced_close(head, open).expect("a def line closes its parameters");
+    let params = head[open + 1..close].to_string();
+    let wrapper = head.clone();
+    let body = format!("_js_ab_{name}");
+    *head = head.replacen(&format!("def {name}("), &format!("def {body}("), 1);
+    let args = pass_params(&params).join(", ");
+    let callee = if method {
+        format!("__class__.{body}")
+    } else {
+        body
+    };
+    let call = if yields {
+        format!("_js_async({callee}({args}))")
+    } else if args.is_empty() {
+        format!("_js_async_sync({callee})")
+    } else {
+        format!("_js_async_sync({callee}, {args})")
+    };
+    vec![String::new(), wrapper, format!("{indent}    return {call}")]
+}
+
+/// J105-AS1: the first argument is an expression-bodied, non-async arrow: a callback lambda
+/// (`callback`) where it is written. A block-bodied one is the `def` an arrow value is.
+fn expr_arrow_first(args: &[Argument<'_>]) -> bool {
+    matches!(
+        args.first().and_then(|a| a.as_expression()).map(strip),
+        Some(Expression::ArrowFunctionExpression(a)) if !a.r#async && a.body.as_expression().is_some()
+    )
 }
 
 #[cfg(test)]

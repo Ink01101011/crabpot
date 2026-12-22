@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+executor function function 1 1
+not a function TypeError: Promise resolver 5 is not a function
+missing TypeError: Promise resolver undefined is not a function
+sync end
+p done
+q fn expr
+--- stderr ---
+--- exit 0 ---

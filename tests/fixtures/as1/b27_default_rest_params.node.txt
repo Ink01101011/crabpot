@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+length 1
+sync end
+one [1,2,[]]
+many [1,5,[6,7]]
+--- stderr ---
+--- exit 0 ---

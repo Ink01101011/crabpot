@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+identity true
+resolve(thenable) is promise true false
+sync end
+thenable then called
+t1
+q from thenable
+t2
+t3
+--- stderr ---
+--- exit 0 ---

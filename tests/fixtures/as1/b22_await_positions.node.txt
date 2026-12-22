@@ -1,0 +1,15 @@
+node v26.13.0
+--- stdout ---
+sync end
+v yes
+v 1
+v 2
+v a
+v b
+v s1
+v s2
+v 3
+v 4
+result ["yes",[1,2],{"a":"a","b":"b"},"s1-s2",7]
+--- stderr ---
+--- exit 0 ---

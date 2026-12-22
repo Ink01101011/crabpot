@@ -168,6 +168,9 @@ pub struct Host {
     pub dictionary: Option<crate::dictionary::HostLayer>,
     /// J105-DX4: the `[[adapter]]` rows that carry a `proof`.
     pub adapter_proofs: Vec<AdapterProof>,
+    /// J105-AS1 (async-model.md 1.2): the compile has a host file (`--config`): host-row mode,
+    /// whose async emission is J103's. Without one (package mode) the promise model applies.
+    pub host_file: bool,
 }
 
 impl Default for Host {
@@ -184,6 +187,7 @@ impl Default for Host {
             async_callback: Vec::new(),
             dictionary: None,
             adapter_proofs: Vec::new(),
+            host_file: false,
         }
     }
 }
@@ -319,7 +323,11 @@ impl Host {
     pub fn parse_named(text: &str, base: &Path, file: &str, stamps: bool) -> Result<Host, String> {
         let file_text = file;
         let file: FileHost = toml::from_str(text).map_err(|e| e.to_string().trim().to_string())?;
-        let mut host = Host::default();
+        // J105-AS1: a compile with a host file is host-row mode (async-model.md 2.1).
+        let mut host = Host {
+            host_file: true,
+            ..Host::default()
+        };
         if !file.meaning.is_empty() {
             host.dictionary = Some(crate::dictionary::host_layer(
                 file_text,

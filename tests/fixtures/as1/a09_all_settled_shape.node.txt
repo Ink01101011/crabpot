@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+sync end
+empty []
+status,value fulfilled 1
+status,value fulfilled 2
+status,reason rejected Error: three
+status,value fulfilled 4
+--- stderr ---
+--- exit 0 ---

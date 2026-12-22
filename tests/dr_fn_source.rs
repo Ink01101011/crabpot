@@ -213,6 +213,9 @@ fn strip_as_node() {
 /// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
 /// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
 /// (J105-FM3): regenerated with `generate_code_hashes`.
+/// J105-AS1 moved `t11_promise_handler_loop` only: it stays refused, its refusal now the one async
+/// arrow (AS2's) where package mode lifted its three `Promise.race` lines; regenerated with
+/// `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
