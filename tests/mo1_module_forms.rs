@@ -328,6 +328,8 @@ fn r4_a_partner_running_a_hoisted_function_sees_the_dead_zone() {
     answers_as_node("r4_own_class_tdz");
     answers_as_node("r4_default_param_tdz");
     answers_as_node("r4_let_write_tdz");
+    // A write whose right side reads the binding raises at that read (no write check).
+    answers_as_node("r4_let_rw_tdz");
 }
 
 /// J105-MOX (MOR M2): an import of a module outside the cycle is bound at the imports mark, after

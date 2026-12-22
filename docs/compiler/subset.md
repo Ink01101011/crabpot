@@ -1001,9 +1001,11 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   may read, through every function it calls, is in the module's `_JS_TDZ_NAMES` table, so the read
   is Node's catchable `ReferenceError: Cannot access '<name>' before initialization` (the importer's
   name), and a plain write of such a `let` from a function is checked where it stands
-  (`_js_tdz_put`: after its value is evaluated, innermost target of a chain first). Fixtures
+  (`_js_tdz_put`: after its value is evaluated, innermost target of a chain first; not when the
+  right side always reads the binding itself, which raises there first, `count = count + 1`; a
+  checked plain write costs about 35 ns, `J105-MOX-scripts/perf-write.txt`). Fixtures
   `mo1/r4_own_let_via_fn`, `r4_own_class_tdz`, `r4_default_param_tdz`, `r4_let_write_tdz`,
-  `r4_third_module_tdz`, `r4_import_order_c_first`; at START a `NameError`, or a silent write.
+  `r4_let_rw_tdz`, `r4_third_module_tdz`, `r4_import_order_c_first`; at START a `NameError`, or a silent write.
 - J105-MO1 (C02, row 5): the `node:` module seam. `import { x as y } from 'node:<module>'`, with no
   host adapter for it, binds `y` to the dictionary rows of `node:<module>.x` when the dictionary
   has a row group for the module (`dictionary/node/<module>.toml`, `docs/compiler/dictionary.md`

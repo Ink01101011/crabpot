@@ -3833,8 +3833,11 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn tdz_put(&self, name: &str, value: String) -> String {
-        let guarded = self.ctx.ordered_cycle
+    fn tdz_put(&self, name: &str, right: &Expression<'_>, value: String) -> String {
+        // A right side that always reads the binding itself raises there first (Node's TDZ
+        // ReferenceError at the read, `_JS_TDZ_NAMES`): no check of the write (`count = count + 1`).
+        let guarded = !reads_always(right, name)
+            && self.ctx.ordered_cycle
             && (!self.def_globals.is_empty() || !self.global_writes.is_empty())
             && !self.is_scoped(name)
             && self.module_lets.contains(name)
@@ -6913,7 +6916,7 @@ impl<'s> Lowerer<'s> {
         // does the value: it is what `x` holds, reachable through `x` from here on.
         self.bind(name, combined.fact().shallow());
         let written = if a.operator == AssignmentOperator::Assign {
-            self.tdz_put(name, combined.code.clone())
+            self.tdz_put(name, &a.right, combined.code.clone())
         } else {
             combined.code.clone()
         };
@@ -8569,7 +8572,7 @@ impl<'s> Lowerer<'s> {
             // J105-MOX (MOR M1): JS writes right to left (the innermost target first); each
             // write checks its binding.
             for id in targets.iter().rev() {
-                code = self.tdz_put(id.name.as_str(), code);
+                code = self.tdz_put(id.name.as_str(), &current.right, code);
             }
             out.push(format!("{p}{} = {code}", names.join(" = ")));
             return;
@@ -8617,7 +8620,7 @@ impl<'s> Lowerer<'s> {
                 // J105-MOX (MOR M1): a plain `=` reads nothing first (a compound one reads the
                 // binding, which raises in its dead zone).
                 let code = if op.is_none() {
-                    self.tdz_put(id.name.as_str(), value.code.clone())
+                    self.tdz_put(id.name.as_str(), &a.right, value.code.clone())
                 } else {
                     value.code.clone()
                 };
@@ -22637,6 +22640,37 @@ fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, String>> {
         table.insert(key.name.to_string(), value.name.to_string());
     }
     if table.is_empty() { None } else { Some(table) }
+}
+
+/// J105-MOX (MOR M1): whether evaluating `e` always reads the binding `name` (outside any function
+/// it holds, whatever the values: a branch of `?:`, the right of `&&` / `||` / `??` and an optional
+/// chain's tail are not always evaluated).
+fn reads_always(e: &Expression<'_>, name: &str) -> bool {
+    match strip(e) {
+        Expression::Identifier(id) => id.name == name,
+        Expression::BinaryExpression(b) => {
+            reads_always(&b.left, name) || reads_always(&b.right, name)
+        }
+        Expression::LogicalExpression(l) => reads_always(&l.left, name),
+        Expression::ConditionalExpression(c) => reads_always(&c.test, name),
+        Expression::UnaryExpression(u) => {
+            u.operator != UnaryOperator::Typeof && reads_always(&u.argument, name)
+        }
+        Expression::StaticMemberExpression(m) => !m.optional && reads_always(&m.object, name),
+        Expression::ComputedMemberExpression(m) => {
+            !m.optional && (reads_always(&m.object, name) || reads_always(&m.expression, name))
+        }
+        Expression::CallExpression(c) => {
+            !c.optional
+                && !has_optional(&c.callee)
+                && (reads_always(&c.callee, name)
+                    || c.arguments
+                        .iter()
+                        .any(|a| a.as_expression().is_some_and(|a| reads_always(a, name))))
+        }
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(|x| reads_always(x, name)),
+        _ => false,
+    }
 }
 
 /// An optional link anywhere in the member / call chain `e`.
