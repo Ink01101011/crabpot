@@ -6920,6 +6920,15 @@ impl<'s> Lowerer<'s> {
         let op = compound_op(a.operator);
         let target = self.local_target(name, id.span);
         let x = target.code.clone();
+        // J105-SCX (SCR M4): in the dead zone, `x = v` evaluates `v` and throws; any other
+        // operator reads `x` first and throws (a walrus cannot bind `_JS_TDZ[...]`).
+        if x == tdz_target(name) {
+            if a.operator == AssignmentOperator::Assign {
+                let right = self.expr(&a.right);
+                return Py::atom(format!("_js_tdz_after({}, {})", right.code, py_str(name)));
+            }
+            return Py::atom(format!("_js_tdz({})", py_str(name)));
+        }
         let combined = match a.operator {
             AssignmentOperator::Assign => self.expr(&a.right),
             AssignmentOperator::LogicalNullish
@@ -7014,6 +7023,9 @@ impl<'s> Lowerer<'s> {
         let target = self.local_target(name, id.span);
         let plus = u.operator == UpdateOperator::Increment;
         let i = target.code.clone();
+        if i == tdz_target(name) {
+            return Py::atom(format!("_js_tdz({})", py_str(name)));
+        }
         if !target.is_num {
             self.check_carried(name, &target);
             // `_js_inc` / `_js_dec` returns a number or raises, as in `update_stmt`.
@@ -8675,6 +8687,16 @@ impl<'s> Lowerer<'s> {
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &current.right, &value);
                 self.bind(id.name.as_str(), value.fact());
+            }
+            // J105-SCX (SCR M4): JS puts the value right to left; Python's `a = b = v` assigns
+            // left to right, which a target in its dead zone (it throws) would show.
+            if names.iter().any(|n| n.starts_with("_JS_TDZ[")) {
+                let last = names.pop().expect("a chain has targets");
+                out.push(format!("{p}{last} = {}", value.code));
+                for name in names.iter().rev() {
+                    out.push(format!("{p}{name} = {last}"));
+                }
+                return;
             }
             out.push(format!("{p}{} = {}", names.join(" = "), value.code));
             return;
@@ -17129,12 +17151,11 @@ impl<'s> Lowerer<'s> {
         {
             return self.refuse(span, format!("assignment to the const binding `{name}`"));
         }
-        // J105-SC1: Node throws a ReferenceError there; Python would bind the local.
+        // J105-SCX (SCR M4): a write in the shadowing declaration's dead zone is Node's
+        // ReferenceError once JS puts the value (after evaluating it), or reads the binding (a
+        // compound assignment, an update, before): `_JS_TDZ[name]` raises it on either.
         if self.shadow_tdz(name, index, span) {
-            return self.refuse(
-                span,
-                format!("assignment to `{name}` before its shadowing declaration"),
-            );
+            return Py::atom(tdz_target(name));
         }
         self.check_block_capture(name, index, span, false);
         if let Some((start, nonlocals)) = self.defs.last_mut()
@@ -22994,6 +23015,12 @@ fn ident_refs(text: &str, name: &str) -> Vec<usize> {
         }
     }
     found
+}
+
+/// J105-SCX (SCR M4): the Python target a write to `name` in its dead zone takes: reading or
+/// storing it raises Node's ReferenceError (`_JsTdzRef`).
+fn tdz_target(name: &str) -> String {
+    format!("_JS_TDZ[{}]", py_str(name))
 }
 
 /// `word` appears in `line` as a whole identifier.

@@ -144,3 +144,15 @@ node_probe!(
     b1_callback_shadow_not_read_outside,
     "n12_callback_shadow_unused_enclosing"
 );
+
+// M4: a write in a shadowing declaration's dead zone is Node's ReferenceError, after evaluating
+// the value (`=`), or before it (compound, update, logical), in every target form.
+node_probe!(
+    m4_write_before_shadowing_declaration,
+    "s18_shadow_assign_before_decl"
+);
+node_probe!(
+    m4_update_before_shadowing_declaration,
+    "e11_tdz_update_before_decl"
+);
+node_probe!(m4_dead_zone_write_forms, "n13_tdz_write_forms");

@@ -223,16 +223,14 @@ fn shadowing_locals_write_their_own_names() {
     assert!(c.contains("_jsb1_parse"), "{c}");
 }
 
-/// A write before a shadowing declaration (Node throws) stays refused.
+/// A write before a shadowing declaration is Node's ReferenceError (J105-SCX M4; it was refused
+/// at J105-SC1): `tests/scx_scoping.rs` runs the forms against Node's answers.
 #[test]
-fn a_write_before_a_shadowing_declaration_stays_refused() {
-    b3_support::refused(
-        &[(
-            "src/r6.ts",
-            "export function probe(): string {\n  let v = 1;\n  {\n    v = 5;\n    let v = 2;\n    return String(v);\n  }\n}\n",
-        )],
-        "before its shadowing declaration",
+fn a_write_before_a_shadowing_declaration_raises() {
+    let c = code(
+        "export function probe(): string {\n  let v = 1;\n  {\n    v = 5;\n    let v = 2;\n    return String(v);\n  }\n}\n",
     );
+    has_line(&c, "    _JS_TDZ[\"v\"] = 5");
 }
 
 // ------------------------------- rows 1-2: neighbours (counted loops, catch, facts, writes)

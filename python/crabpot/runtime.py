@@ -4420,6 +4420,27 @@ def _js_tdz(name):
     raise _JsReferenceError(f"Cannot access '{name}' before initialization")
 
 
+def _js_tdz_after(value, name):
+    """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
+    _js_tdz(name)
+
+
+class _JsTdzRef:
+    """J105-SCX: the target of a write in a shadowing declaration's dead zone (`_JS_TDZ["x"]`):
+    reading it (a compound assignment, an update) or storing to it is Node's ReferenceError."""
+
+    __slots__ = ()
+
+    def __getitem__(self, name):
+        _js_tdz(name)
+
+    def __setitem__(self, name, value):
+        _js_tdz(name)
+
+
+_JS_TDZ: _Final = _JsTdzRef()
+
+
 def _js_make_uri_error(message=_JS_UNDEFINED):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
     return _JsUriError(message)
