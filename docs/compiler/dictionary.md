@@ -409,7 +409,11 @@ They meet at two points:
    `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
    DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
    `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
-   c99a814 (none of the 12 is a core row today).
+   c99a814 (none of the 12 is a core row today). **A global adapter of `kind = "class"` is outside this
+   rule** (owner ruling 2026-12-22, J105-DT1's `src/host.rs` change): the lowering selects a global class
+   adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
+   carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
+   `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
 
 ### 4.2 Community layer contract (after 0.2.0)
 
@@ -709,6 +713,24 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   tags (`scripts/corpus/py_driver.py`).
 - `date.parse` gained its local date-time cases (they were refused before).
 
+### 5.4b6 What J105-DT2 added (the Date getters, setters and formats)
+
+38 verified method rows, all in `date.toml` (45 rows there now), `protos = ["Date"]`, helpers `_js_m_<method>` in the lazily loaded `_date` submodule
+(routed by the prefixes `_js_m_getFull`, `_js_m_getUTC`, `_js_m_setFull`, `_js_m_toLocale`, ... in the core's `_JS_SUBMODULES`; no name of the core starts with one):
+
+- **Getters** (17): `getFullYear getMonth getDate getDay getHours getMinutes getSeconds getMilliseconds`, the `getUTC*` set, `getTimezoneOffset`. `getTime` and `toISOString` stay
+  on their own lowering (`_js_date_method`).
+- **Setters** (15): `setMilliseconds setSeconds setMinutes setHours setDate setMonth setFullYear`, the `setUTC*` set, `setTime`. All take any number of arguments (`arity = [0, "inf"]`: JS
+  ignores the extra ones, and they are evaluated).
+- **Formats** (6): `toUTCString toDateString toTimeString toLocaleDateString toLocaleTimeString toLocaleString`, and Date cases in `method.toString`'s proof (that row's helper
+  already answers a Date).
+- **A receiver that is not a Date.** The helper refuses it loudly, except a plain object or class instance holding a function of that name, which is called (the answer must be a
+  number, or a string for the formats, since the row says what it returns). Node's `o.getHours is not a function` is therefore a refusal, a `"expect": "refused"` case.
+- **Locale.** `dict verify` runs both sides with `LANG=LC_ALL=C.UTF-8`, which makes Node's default locale en-US; the `toLocale*String` helpers read the same variables as Node does
+  (`C`, `POSIX` and `en_US` with an optional plain codeset; none set; anything else, an empty value or lower-case `posix` is refused).
+- **Proofs** run in `UTC` and `America/New_York` (`tz`): 1970..2037 in New York for the local ones, with refused cases outside; the UTC ones also run in New York past 2037.
+- `method.getFullYear` etc. are not in a `builtin-methods` list; `tests/dictionary.rs` names them (`DATE_METHODS`).
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
@@ -725,7 +747,7 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
   J105-DT1: a global *class* adapter (`kind = "class"`) is outside 4.1 point 2: the lowering selects it at
   `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class carries no proof, so
-  a host `Date` class keeps the meaning it had before the core layer gained `global.Date.new` (owner to confirm).
+  a host `Date` class keeps the meaning it had before the core layer gained `global.Date.new` (owner accepted, 2026-12-22).
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
   id instead). J105-DXX (DXR M2) refused guarded, `status = "refuse"` and `op:` host rows at load

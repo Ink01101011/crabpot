@@ -31,4 +31,14 @@ export function probe(): void {
   console.log("year -1 utc: " + new Date(Date.UTC(-1, 0, 1)).toUTCString());
   console.log("year 0 utc: " + new Date(-62167219200000).toUTCString());
   console.log("limits utc: " + new Date(8.64e15).toUTCString() + " | " + new Date(-8.64e15).toUTCString());
+  // a method called straight on `new Date(...)` (the lowering refused these before the method rows)
+  console.log(
+    [
+      new Date(2026, 5, 15, 12).getHours(),
+      new Date(0).toUTCString(),
+      new Date(2026, 5, 15, 12).toDateString(),
+      new Date(2026, 5, 15, 12).setHours(3),
+      new Date(2026, 5, 15, 12).toLocaleString(),
+    ].join(" | "),
+  );
 }

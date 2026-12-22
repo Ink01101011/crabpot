@@ -239,3 +239,17 @@ fn a_date_format_is_a_dictionary_row() {
     }
     assert!(!py.contains("_js_call_member"), "{py}");
 }
+
+/// A Date in arithmetic with an `any` operand is ToNumber of the Date (its time value), not Python's own operator.
+#[test]
+fn dates_in_arithmetic_print_what_node_prints() {
+    for (tz, node) in [
+        ("UTC", include_str!("fixtures/dt2/arith.utc.node.txt")),
+        (
+            "America/New_York",
+            include_str!("fixtures/dt2/arith.ny.node.txt"),
+        ),
+    ] {
+        prints_what_node_prints("arith", include_str!("fixtures/dt2/arith.ts"), tz, node);
+    }
+}

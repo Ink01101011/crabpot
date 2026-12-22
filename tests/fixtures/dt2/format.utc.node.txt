@@ -119,3 +119,4 @@ year 10000 utc: Sat, 01 Jan 10000 00:00:00 GMT
 year -1 utc: Fri, 01 Jan -0001 00:00:00 GMT
 year 0 utc: Sat, 01 Jan 0000 00:00:00 GMT
 limits utc: Sat, 13 Sep 275760 00:00:00 GMT | Tue, 20 Apr -271821 00:00:00 GMT
+12 | Thu, 01 Jan 1970 00:00:00 GMT | Mon Jun 15 2026 | 1781492400000 | 6/15/2026, 12:00:00 PM

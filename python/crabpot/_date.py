@@ -17,6 +17,7 @@ from .runtime import (  # noqa: F401
     _js_is_number,
     _js_math,
     _js_now,
+    _js_sub,
     _js_to_number,
     _js_to_primitive,
     _js_typeof,
@@ -272,6 +273,13 @@ class _JsDate(_JsTimeBase):
 
     def _js_time(self):
         return self._t
+
+    def __sub__(self, other):
+        """`d - x` where the lowering wrote Python's `-` (an operand it cannot type): ToNumeric of both, as `_js_sub`."""
+        return _js_sub(self, other)
+
+    def __rsub__(self, other):
+        return _js_sub(other, self)
 
     def _js_field(self, part, local):
         t = self._t
