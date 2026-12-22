@@ -167,10 +167,11 @@ export function probe(value: unknown): string {
 fn unsupported_update_shapes_stay_refused() {
     // J105-OP2: a property or call receiver (`g().n++`, `o.a[0]++`), a value read again in its
     // statement (`xs[i] = ys[i++]`) and a loop test (`while (xs[i++] > 0)`) are accepted
-    // (`tests/fixtures/op2/t04_update.ts`, `t06_lifted.ts`). A lambda (the right side of `&&`) and a
-    // callback, where `:=` would bind another scope, still fail closed.
+    // (`tests/fixtures/op2/t04_update.ts`, `t06_lifted.ts`). J105-EX1: so is the right side of `&&`
+    // where a walrus binds this function's scope (`tests/ex1_expr_forms.rs`). A callback, where
+    // `:=` would bind another scope, still fails closed, on the right of `&&` too.
     refused(
-        "export function f(x: boolean): number { let i = 0; const y = x && i++; return i; }",
+        "export function f(xs: number[]): number[] { let i = 0; return xs.map((x) => x && i++); }",
         "update expression (++/--)",
     );
     refused(

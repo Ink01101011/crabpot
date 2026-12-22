@@ -965,6 +965,33 @@ def _js_set(obj, key, value):
     return value
 
 
+def _js_update_with(obj, key, combine):
+    """J105-EX1: `obj[key] op= v` used as a value where the lowering cannot hold a temporary (a
+    callback, a lambda): the member read once, `combine(current)` (which evaluates `v` after the
+    read), written with `_js_put`; the answer is the value assigned."""
+    value = combine(_js_get(obj, key))
+    _js_put(obj, key, value)
+    return value
+
+
+def _js_logical_with(obj, key, op, right):
+    """J105-EX1: `obj[key] ??= v` / `||=` / `&&=` used as a value where the lowering cannot hold a
+    temporary: the member read once; `right()` evaluated and written only where JS writes (not
+    nullish / falsy / truthy); the answer is the value assigned or the member kept."""
+    current = _js_get(obj, key)
+    if op == "??":
+        writes = current is None or current is _JS_UNDEFINED
+    elif op == "||":
+        writes = not _js_truthy(current)
+    else:
+        writes = _js_truthy(current)
+    if not writes:
+        return current
+    value = right()
+    _js_put(obj, key, value)
+    return value
+
+
 def _js_put_error(obj, key):
     """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
     `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`
@@ -5497,6 +5524,123 @@ def _js_destructure_guard(value, text, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
 
 
+def _js_read_guard(value, key):
+    """J105-EX1: an object pattern (nested, or whose first property has a default) given `null` /
+    `undefined`: V8's TypeError, worded as the read of its first `key` (`_js_get`'s sentence), before
+    any key or target of the pattern is evaluated."""
+    if value is None or value is _JS_UNDEFINED:
+        _js_get(value, key)
+
+
+class _JsPatternWalk:
+    """J105-EX1: the iterator an array assignment pattern steps one element at a time
+    (`_js_pattern_next`, `_js_pattern_rest`): an array read live by index (a write of an earlier
+    element is seen; once past its end it stays done), a string by code point, a Map, Set or
+    iterator lazily; once done, every step reads `undefined` without another call."""
+
+    __slots__ = ("items", "at", "walk")
+
+    def __init__(self, items, walk):
+        self.items = items
+        self.at = 0
+        self.walk = walk
+
+
+def _js_iterable_guard(value, text):
+    """J105-EX1: an array pattern that is a property of an assignment's own object pattern
+    (`({ a: [b] } = s)`), given what does not iterate: V8's TypeError worded with the object
+    pattern's source text (`text`; None when the subset does not model how V8 prints it, which
+    raises the subset's refusal), not by the value's kind."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        # A kind V8 does not iterate: its sentence names the source instead.
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this expression, is outside the subset"
+            ) from None
+        if value is None or value is _JS_UNDEFINED:
+            raise _JsTypeError(
+                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is {_js_str(value)}."
+            ) from None
+        raise _JsTypeError(
+            f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))"
+        ) from None
+    # Any other kind: the walk that follows refuses it, as `_js_destructure` does.
+
+
+def _js_null_guard(value):
+    """J105-EXX: a nested object pattern V8 words without a key (deeper than the assignment's own
+    pattern, or a rest only) given `null` / `undefined`: `Cannot read properties of null`."""
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
+
+
+def _js_iterable_named(value, text):
+    """J105-EXX: an array pattern with a default that is a binding or a member chain, given what
+    does not iterate: V8 names the default (`n is not iterable`), applied or not; `text` None (a
+    default whose text the subset does not model) raises the subset's refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this default, is outside the subset"
+            ) from None
+        raise _JsTypeError(f"{text} is not iterable") from None
+
+
+def _js_pattern_walk(value):
+    """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
+    `_js_destructure` does."""
+    if isinstance(value, list):
+        return _JsPatternWalk(value, None)
+    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _JsPatternWalk(None, iter(value))
+    _js_not_iterable(value)
+    raise TypeError("crabpot: destructuring this value is outside the subset")
+
+
+def _js_pattern_next(walk):
+    """J105-EX1: one IteratorStep of an array pattern: the next item, or `undefined` once done."""
+    items = walk.items
+    if items is not None:
+        at = walk.at
+        if at < len(items):
+            walk.at = at + 1
+            return items[at]
+        walk.items = None
+        return _JS_UNDEFINED
+    if walk.walk is None:
+        return _JS_UNDEFINED
+    try:
+        return _js_b_next(walk.walk)
+    except _js_b_StopIteration:
+        walk.walk = None
+        return _JS_UNDEFINED
+
+
+def _js_pattern_rest(walk):
+    """J105-EX1: `...rest` of an array pattern: a new array of every item left, stepped as JS
+    steps them (an array read live by index)."""
+    out = []
+    items = walk.items
+    if items is not None:
+        while walk.at < len(items):
+            out.append(items[walk.at])
+            walk.at += 1
+        walk.items = None
+        return out
+    if walk.walk is not None:
+        out.extend(walk.walk)
+        walk.walk = None
+    return out
+
+
 def _js_destructure_param_guard(value, key):
     """ADLC B3 (#27), R2.13: a parameter `{ key, ... }` given `null` / `undefined`: V8's TypeError,
     worded with the value (`undefined`, `object null`) and the first property `key` (None: none)."""
@@ -8288,6 +8432,26 @@ def _js_ta_put(array, key, value):
     at = _js_f64_index(array, key)
     if at >= 0:
         array[at] = number
+
+
+def _js_ta_set(array, key, value):
+    """J105-EX1: `array[key] = value` used as a value on a Float64Array: stored as `_js_ta_put`
+    stores it; the answer is `value` itself, as JS answers an assignment."""
+    _js_ta_put(array, key, value)
+    return value
+
+
+def _js_ta_update(array, key, delta, prefix):
+    """J105-EX1: `ta[k]++` / `++ta[k]` / `ta[k]--` / `--ta[k]` on a Float64Array: the element read
+    once (`undefined` past the end, so NaN), ToNumeric, plus `delta`, stored at a valid index
+    (nothing otherwise); the new number (prefix) or the old one (postfix)."""
+    old = _js_to_numeric(_js_ta_get(array, key))
+    if isinstance(old, _JsBigInt):
+        raise _JsTypeError("Cannot convert a BigInt value to a number")
+    old = _js_num(old)
+    new = _js_num(old + delta)
+    _js_ta_put(array, key, new)
+    return new if prefix else old
 
 
 def _js_fdiv(left, right):
