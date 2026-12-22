@@ -709,6 +709,14 @@ after them in key order. A subclass member named like a base's method or getter 
 so does a base's read of a member only a subclass assigns (fixtures `cm1/p09`, `p20`, `p21`,
 `p34`).
 
+**Static getters (J105-CM1, row A).** `static get X() { ... }` with no parameter (not async) is a
+`@_js_static_get` member: each read `C.X` runs the body (`_js_get` on a compiled class reads it
+through the class), so identity holds as the body's answer does; an instance does not see it. Its
+body is lowered as a static method's (no `this`: refused). `C.X = v` is refused at run time (JS
+throws a TypeError whose message prints the class's source), as is `Object.keys(C)`; a static
+method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
+static member (a static field, a static setter or async getter) stays refused.
+
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
 constructs an exception (any arguments; `args`, `str()`, `repr()` and pickling are `Exception`'s),

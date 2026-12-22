@@ -331,3 +331,45 @@ fn p21_base_reads_sub_member() {
         "this.detail for a member the class does not declare",
     );
 }
+
+/// Row 5: each C.X read of a static getter runs it, identity holds, an instance does not see it.
+#[test]
+fn pa7_static_get_runs() {
+    answers_as_node("pa7_static_get_runs");
+}
+
+/// Row 5: a static getter of a class imported from another module.
+#[test]
+fn pa6_static_get_imported() {
+    answers_as_node("pa6_static_get_imported");
+}
+
+/// Row 5: assigning a static getter is refused at run time.
+#[test]
+fn pa2_static_get_assign() {
+    loud(
+        "pa2_static_get_assign",
+        "property assignment on a non-object is outside the subset",
+    );
+}
+
+/// Row 5: Object.keys of a class is refused at run time.
+#[test]
+fn pa3_static_get_keys() {
+    loud(
+        "pa3_static_get_keys",
+        "the keys of type are outside the subset",
+    );
+}
+
+/// Row 5: a static method read as a value stays refused.
+#[test]
+fn pa4_static_method_value() {
+    refused("pa4_static_method_value", "method .make read as a value");
+}
+
+/// Row 5: a static getter reading this stays refused.
+#[test]
+fn pa5_static_get_this() {
+    refused("pa5_static_get_this", "this outside a class");
+}

@@ -14837,8 +14837,14 @@ impl<'s> Lowerer<'s> {
                     }
                     // J88-2: a static METHOD (not a getter, not a field) is a `@staticmethod`
                     // whose body has no `this`; it is not an own member of an instance.
+                    // J105-CM1 (row A): a static GETTER (`static get X() { ... }`, no parameter,
+                    // not async) is `@_js_static_get`: `C.X` runs its body at each read.
                     if m.r#static {
-                        if m.kind != MethodDefinitionKind::Method
+                        let getter = m.kind == MethodDefinitionKind::Get
+                            && !m.value.r#async
+                            && m.value.params.items.is_empty()
+                            && m.value.params.rest.is_none();
+                        if !(m.kind == MethodDefinitionKind::Method || getter)
                             || m.value.generator
                             || m.value.body.is_none()
                         {
@@ -15328,7 +15334,11 @@ impl<'s> Lowerer<'s> {
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             out.push(String::new());
-            out.push("    @staticmethod".to_string());
+            if m.kind == MethodDefinitionKind::Get {
+                out.push("    @_js_static_get".to_string());
+            } else {
+                out.push("    @staticmethod".to_string());
+            }
             out.push(format!("    def {key}({}):", join_params(&names)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
