@@ -1453,6 +1453,7 @@ class _JsURLSearchParams(_JsTypedBase):
 
     __slots__ = ("_list", "_url")
     _js_kind = "URLSearchParams"
+    _js_params = True  # the core's `_js_m_*` collection helpers hand it its own method
 
     def __init__(self, pairs, url=None):
         self._list = pairs

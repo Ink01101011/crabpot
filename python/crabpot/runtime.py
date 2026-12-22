@@ -1500,7 +1500,7 @@ def _js_m_has(receiver, key, value=_JS_UNDEFINED):
             return key in receiver._items
     if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.has(key)
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `has`.
         return receiver._js_method("has")(key, value)
     raise _js_outside("has", receiver)
@@ -1510,7 +1510,7 @@ def _js_m_delete(receiver, key, value=_JS_UNDEFINED):
     """J90-2: `m.delete(k)` on a Map or a Set (a second argument ignored, as JS does)."""
     if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.delete(key)
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `delete`.
         return receiver._js_method("delete")(key, value)
     raise _js_outside("delete", receiver)
@@ -1525,7 +1525,7 @@ def _js_m_get(receiver, key):
         return receiver._entries.get(key, _JS_UNDEFINED)
     if isinstance(receiver, (_JsMap, _JsWeakMap)):
         return receiver.get(key)
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `get`.
         return receiver._js_method("get")(key)
     raise _js_outside("get", receiver)
@@ -2100,7 +2100,7 @@ def _js_m_entries(receiver):
         return _JsLiveIter(iter(receiver))
     if isinstance(receiver, _JsSet):
         return _JsLiveIter(([item, item] for item, _ in _js_live_walk(receiver)))
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `entries`.
         return receiver._js_method("entries")()
     raise _js_outside("entries", receiver)
@@ -2122,7 +2122,7 @@ def _js_sorted_keys(value, compare):
 
 def _js_m_sort(receiver, compare=_JS_UNDEFINED):
     """`.sort`: stable, in place, returns the array; `undefined` last; NaN from `compare` is 0."""
-    if type(receiver) is not list and isinstance(receiver, _JsViewBase) and compare is _JS_UNDEFINED:
+    if type(receiver) is not list and isinstance(receiver, _JsViewBase) and receiver._js_params and compare is _JS_UNDEFINED:
         # J105-NG2: a URLSearchParams (`_url`) sorts its pairs by name and answers `undefined`.
         return receiver._js_method("sort")()
     items = _js_array("sort", receiver)
@@ -4878,6 +4878,9 @@ class _JsViewBase:
     "`_binary`"). A method a value lacks is refused here."""
 
     __slots__ = ()
+    # J105-NG2: a URLSearchParams (`_url`) says so; the core's `_js_m_has`, `_js_m_sort` and the other
+    # collection helpers hand it its own method, and every other view keeps its refusal.
+    _js_params = False
 
     def _js_slice(self, start, end):
         raise _js_outside("slice", self)
@@ -5885,7 +5888,7 @@ def _js_m_values(receiver):
         return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
         return _JsLiveIter(_js_array_walk(receiver, 1))
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `values`.
         return receiver._js_method("values")()
     raise _js_outside("values", receiver)
@@ -5900,7 +5903,7 @@ def _js_m_keys(receiver):
         return _JsLiveIter((item for item, _ in _js_live_walk(receiver)))
     if isinstance(receiver, list):
         return _JsLiveIter(_js_array_walk(receiver, 0))
-    if isinstance(receiver, _JsViewBase):
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `keys`.
         return receiver._js_method("keys")()
     raise _js_outside("keys", receiver)
@@ -5994,7 +5997,7 @@ def _js_m_forEach(receiver, callback):
         return _js_collection_for_each(receiver, callback)
     if not isinstance(receiver, list) and isinstance(receiver, (_JsMap, _JsSet)):
         return _js_collection_for_each(receiver, callback)
-    if not isinstance(receiver, list) and isinstance(receiver, _JsViewBase):
+    if not isinstance(receiver, list) and isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`): `callback(value, name, params)`.
         return receiver._js_method("forEach")(callback)
     items = _js_array("forEach", receiver)
