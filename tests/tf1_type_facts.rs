@@ -120,6 +120,9 @@ node_probe!(r50_has_map_date, "r50_has_map_date");
 node_probe!(r51_has_error, "r51_has_error");
 node_probe!(m3_own, "m3_own");
 node_probe!(m3_error_cause, "m3_error_cause");
+// J105-TF1X (m1): split / includes call a receiver's own method.
+node_probe!(r72_own_split_includes, "r72_own_split_includes");
+node_probe!(m1_own_split_includes, "m1_own_split_includes");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");

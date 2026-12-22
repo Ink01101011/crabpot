@@ -1608,7 +1608,7 @@ def _js_m_includes(receiver, item):
                 return needle in receiver
             return _js_code_units(needle) in _js_code_units(receiver)
         if not isinstance(receiver, list):
-            raise _js_outside("includes", receiver)
+            return _js_other_receiver(receiver, "includes", (item,))
     if type(item) is str:
         # J86-5: SameValueZero against a `str` is true for a `str` element of equal value
         # and for nothing else (a bool, number, BigInt or object is never one).
@@ -1654,7 +1654,7 @@ def _js_includes_from(receiver, item, position):
             if _js_same_value_zero(receiver[index], item):
                 return True
         return False
-    raise _js_outside("includes", receiver)
+    return _js_other_receiver(receiver, "includes", (item, position))
 
 
 def _js_m_startsWith(receiver, prefix, position=_JS_UNDEFINED):
@@ -1773,7 +1773,7 @@ def _js_m_split(receiver, separator):
         # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
         # ToString (an object's through ToPrimitive with the string hint; a Symbol throws).
         return _js_m_split(receiver, _js_to_string(separator))
-    raise _js_outside("split", receiver)
+    return _js_other_receiver(receiver, "split", (separator,))
 
 
 def _js_to_uint32(value):
@@ -1794,7 +1794,7 @@ def _js_split_limit(receiver, separator, limit):
     answer is the first `limit` parts of the split with no limit (each part, and each capture of a
     regex, counts as one), which is where the spec's loop stops."""
     if not isinstance(receiver, str):
-        raise _js_outside("split", receiver)
+        return _js_other_receiver(receiver, "split", (separator, limit))
     lim = 4294967295 if limit is _JS_UNDEFINED else _js_to_uint32(limit)
     if isinstance(separator, _JsRegExp):
         return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
@@ -6573,6 +6573,16 @@ def _js_own_method_call(receiver, key, args):
     if _js_typeof(fn) != "function" or getattr(fn, "__name__", "") == "not_callable":
         raise _js_outside(key, receiver)
     return fn(*args)
+
+
+def _js_other_receiver(receiver, key, args):
+    """J105-TF1X (m1): `receiver.key(...args)` for a builtin row's receiver of no kind the row
+    knows (`split`, `includes`): Node's TypeError for a nullish one, else its own `key` called
+    (`_js_own_method_call`, as `concat` and `shift` do). A typed array or buffer view stays
+    outside the subset (its `includes` is job BY's row)."""
+    if isinstance(receiver, _JsViewBase):
+        raise _js_outside(key, receiver)
+    return _js_own_method_call(receiver, key, args)
 
 
 def _js_m_shift(receiver):
