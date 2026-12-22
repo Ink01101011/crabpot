@@ -432,6 +432,10 @@ pub struct Assume {
     /// start (a function made in the loop and a write the iteration makes after it share the
     /// binding; `lower.rs`, `rename_cells`). Only grows.
     pub cells: BTreeSet<u32>,
+    /// J105-SCX (SCR m4): the catch bindings (their Python locals) some statement assigns: a
+    /// function made in a loop that reads one cannot bind its value (`lower.rs`, `loop_binds`).
+    /// Only grows.
+    pub catch_writes: BTreeSet<String>,
     /// J105-FX3: bindings some assignment binds to a number not proven an int (a native float sum
     /// may be integral: `1.0`), whatever else the binding holds (`let r: unknown = undefined; ...
     /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
@@ -469,6 +473,8 @@ pub struct Observed {
     pub twins: BTreeSet<u32>,
     /// J105-SCX: see `Assume`.
     pub cells: BTreeSet<u32>,
+    /// J105-SCX: see `Assume`.
+    pub catch_writes: BTreeSet<String>,
     /// J105-FX3: see `Assume`.
     pub maybe_float: BTreeSet<Key>,
 }
@@ -560,6 +566,8 @@ impl Observed {
         twins.extend(self.twins.iter().copied());
         let mut cells = assume.cells.clone();
         cells.extend(self.cells.iter().copied());
+        let mut catch_writes = assume.catch_writes.clone();
+        catch_writes.extend(self.catch_writes.iter().cloned());
         let mut maybe_float = assume.maybe_float.clone();
         maybe_float.extend(self.maybe_float.iter().cloned());
         Assume {
@@ -577,6 +585,7 @@ impl Observed {
             awaiting,
             twins,
             cells,
+            catch_writes,
             maybe_float,
         }
     }

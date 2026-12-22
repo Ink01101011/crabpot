@@ -5452,7 +5452,29 @@ impl<'s> Lowerer<'s> {
             return;
         }
         if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
-            self.refuse(id.span, "local binding that shadows a module-level name");
+            // J105-SCX (SCR m2): a function's `var` of a module-level name is its own local over
+            // the whole body (hoisted: `undefined` from the body's start, no dead zone), the
+            // module's entries masked meanwhile (`rename_shadows`, `enter_renames`).
+            let body = self.collect_ranges.first().copied();
+            match body {
+                Some((start, _, false, true)) if !self.collect_module_stmt => {
+                    self.shadow_sites.push(ShadowSite {
+                        name: name.clone(),
+                        at: id.span.start,
+                        start,
+                        block: true,
+                        decl_end: start,
+                        module: true,
+                        cell: false,
+                        clause: None,
+                    });
+                    self.collect_var_names.insert(name.clone());
+                    self.collected_vars.push(name);
+                }
+                _ => {
+                    self.refuse(id.span, "local binding that shadows a module-level name");
+                }
+            }
             return;
         }
         self.claim_local(&name, id.span);
@@ -5990,11 +6012,6 @@ impl<'s> Lowerer<'s> {
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
         // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
         let vars = self.scope_vars.last_mut().map(std::mem::take);
-        for name in vars.unwrap_or_default() {
-            let py = self.local_py(&name);
-            self.bind(&name, Fact::default());
-            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
-        }
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
         // drops a trailing `break` (`case_body`) keeps.
@@ -6009,6 +6026,13 @@ impl<'s> Lowerer<'s> {
             }
         }
         let undo = self.enter_renames(renamed);
+        // J105-SCX (SCR m2): after the body's renames, so a `var` of a module-level name is
+        // its own local.
+        for name in vars.unwrap_or_default() {
+            let py = self.local_py(&name);
+            self.bind(&name, Fact::default());
+            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
         self.block_scoped(stmts, indent, out);
         self.exit_renames(undo);
     }
@@ -17336,7 +17360,20 @@ impl<'s> Lowerer<'s> {
         // J105-SCX (SCR M2, e17): a catch binding is never assigned (that is refused), so the
         // value it holds when the function is made is the one the function reads: bound.
         if frame.catch_read {
-            for (_, py) in &self.catch_params[..frame.catches.min(self.catch_params.len())] {
+            let caught: Vec<String> = self.catch_params
+                [..frame.catches.min(self.catch_params.len())]
+                .iter()
+                .map(|(_, py)| py.clone())
+                .collect();
+            // J105-SCX (SCR m4): one the catch block assigns may change after the function is
+            // made (a round found it written, `Assume::catch_writes`).
+            if caught
+                .iter()
+                .any(|py| self.assume.catch_writes.contains(py))
+            {
+                self.refuse_loop_def(span, "it reads a catch binding the catch block assigns");
+            }
+            for py in caught {
                 let bind = format!("{py}={py}");
                 if !binds.contains(&bind) {
                     binds.push(bind);
@@ -17424,6 +17461,17 @@ impl<'s> Lowerer<'s> {
     /// `const` or an import, both read-only in JS); one that belongs to an enclosing function is
     /// noted for `nonlocal`.
     fn local_target(&mut self, name: &str, span: Span) -> Py {
+        // J105-SCX (SCR m4): a catch binding is written as it is read, through the local that
+        // holds what was caught; from a function made in the catch block it is refused (that
+        // local is not the function's to rebind).
+        if let Some(index) = self.catch_param(name) {
+            if self.def_frames.iter().any(|f| index < f.catches) {
+                return self.refuse(span, "assignment to a catch binding from a nested function");
+            }
+            let py = self.catch_params[index].1.clone();
+            self.observed.catch_writes.insert(py.clone());
+            return Py::atom(py);
+        }
         let Some(index) = self.scope_of(name, span.start) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.

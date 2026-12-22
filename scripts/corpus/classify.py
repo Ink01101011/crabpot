@@ -126,6 +126,11 @@ NAMED = [
      r"^assignment to `[^`]+` (before its shadowing declaration|in another clause of the switch that declares it)",
      "a write to a name before the block declaration that shadows it has run: Node throws a ReferenceError (its "
      "TDZ), Python would bind the local"),
+    # J105-SCX (SCR m4): a catch binding is written in its catch block; from a nested function it is not.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^assignment to a catch binding from a nested function",
+     "a function made in a catch block assigns the catch binding: the local that holds what was caught is not the "
+     "function's to rebind"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

@@ -265,3 +265,51 @@ fn m2_closure_made_before_its_loop_binding_stays_refused() {
 }
 node_probe!(m2_x6_closure_writers, "n21_x6_closure_writers");
 node_probe!(m2_former_loop_closure_refusals, "n22_former_loop_refusals");
+
+// m4: a catch binding is written in its catch block through the local that holds what was caught.
+node_probe!(
+    m4m_catch_binding_reassigned_outer_local,
+    "e01_catch_param_reassigned_outer_local"
+);
+node_probe!(
+    m4m_catch_binding_compound,
+    "e02_catch_param_compound_outer_local"
+);
+node_probe!(
+    m4m_catch_binding_over_a_module_let,
+    "e03_catch_param_reassigned_module_let"
+);
+node_probe!(
+    m4m_catch_binding_alone,
+    "e04_catch_param_reassigned_no_outer"
+);
+node_probe!(m4m_catch_binding_write_forms, "n23_catch_binding_writes");
+
+#[test]
+fn m4m_catch_binding_writes_closures_cannot_follow_stay_refused() {
+    b3_support::refused(
+        &[(
+            "src/c1.ts",
+            "export function probe(): string {\n  const fs: Array<() => string> = []\n  for (const x of ['p', 'q']) {\n    try { throw new Error(x) } catch (e) { fs.push(() => String(e)); e = 'z' }\n  }\n  return fs.map((f) => f()).join(',')\n}\n",
+        )],
+        "it reads a catch binding the catch block assigns",
+    );
+    b3_support::refused(
+        &[(
+            "src/c2.ts",
+            "export function probe(): string {\n  try { throw new Error('a') } catch (e) { const f = (): void => { e = 'w' }; f(); return String(e) }\n  return ''\n}\n",
+        )],
+        "assignment to a catch binding from a nested function",
+    );
+}
+
+// m2: a function's `var` of a module-level name is its own local over the whole body (hoisted).
+node_probe!(m2m_var_shadowing_a_module_name, "a01_var_shadow_module");
+node_probe!(
+    m2m_var_over_module_names_closures,
+    "n26_var_over_module_name"
+);
+node_probe!(
+    m2m_var_over_a_module_function_nested,
+    "n27_var_over_module_fn_nested"
+);
