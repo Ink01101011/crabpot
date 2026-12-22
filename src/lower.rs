@@ -631,6 +631,18 @@ fn row_ret(row: &dictionary::Meaning) -> Ret {
     }
 }
 
+/// J105-NG2X (NG2R B1): what a method row's site claims, given its receiver. `.sort` answers the
+/// array only for an array (a URLSearchParams' answers `undefined`), `.delete` a boolean only for a
+/// Map or a Set (a URLSearchParams' answers `undefined`): on any other receiver the site claims no
+/// type, as a `protos = ["Date"]` row's does (DTX).
+fn receiver_ret(method: &str, receiver: &Py, ret: Ret) -> Ret {
+    match method {
+        "sort" if !receiver.is_list => Ret::Any,
+        "delete" if !(receiver.is_map || receiver.own) => Ret::Any,
+        _ => ret,
+    }
+}
+
 fn ret_of(returns: Option<Returns>) -> Ret {
     match returns {
         Some(Returns::Boolean) => Ret::Bool,
@@ -12092,6 +12104,21 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_is_date({})", value.code), ATOM)
                     }
+                    // J105-NG2: `x instanceof URL` / `URLSearchParams`, the builtins (not a compiled class
+                    // or a local of that name): every one the subset makes is `_url`'s `_JsURL` /
+                    // `_JsURLSearchParams` and nothing else is one.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if matches!(id.name.as_str(), "URL" | "URLSearchParams")
+                            && !self.is_local(id.name.as_str())
+                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))
+                            && !self.classes.contains_key(id.name.as_str())) =>
+                    {
+                        let class = match strip(&b.right) {
+                            Expression::Identifier(id) if id.name == "URL" => "_JsURL",
+                            _ => "_JsURLSearchParams",
+                        };
+                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
@@ -15113,6 +15140,10 @@ impl<'s> Lowerer<'s> {
                 } else {
                     contents_fact(method, &receiver, &arg_facts)
                 };
+                // J105-NG2X (NG2R B1): a URLSearchParams' `sort()` and `delete()` answer
+                // `undefined`, so `.sort`'s `array` and `.delete`'s `boolean` are claimed only for
+                // a receiver proven an array (`sort`) or a Map, Set or array (`delete`: `own`).
+                let ret = receiver_ret(method, &receiver, ret);
                 let mut all = vec![receiver.code];
                 all.extend(args);
                 let result = returned(ret, format!("_js_m_{method}({})", all.join(", ")));

@@ -23,6 +23,7 @@
 {"id": "u32-md5-shape", "canon": "Uint32Array[1,2,0,64]"}
 {"id": "u8-sha1-shape", "canon": "Uint8Array[1,2,3,9,0]"}
 {"id": "u8-then-other-uses", "canon": "[[0,1,2],[0,1,2],3,1,[0,1,2],\"{\\\"0\\\":0,\\\"1\\\":1,\\\"2\\\":2}\",\"0,1,2\"]"}
+{"id": "params-undefined-value", "canon": "\"a=undefined&b=undefined\""}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.set is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.set is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".set is not a function\")"}

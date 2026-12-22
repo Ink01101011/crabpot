@@ -46,6 +46,7 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_url", include_str!("../python/crabpot/_url.py")),
     ("_class", include_str!("../python/crabpot/_class.py")),
 ];
 

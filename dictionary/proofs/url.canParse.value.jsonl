@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof URL.canParse;"}
+{"id": "held", "program": "const f = URL.canParse; result = [f('a:b'), f('a')];"}
+{"id": "passed", "program": "const f = URL.canParse; result = ['a:b', 'a', 'http://h'].map((s) => f(s));"}
+{"id": "identity", "program": "result = URL.canParse === URL.canParse;"}
+{"id": "guard", "program": "result = typeof URL.canParse === 'function' ? URL.canParse('http://a') : 'none';"}
+{"id": "call-form", "guard": false, "program": "result = URL.canParse('a:b');", "note": "a call is url.canParse"}
