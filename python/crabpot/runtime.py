@@ -1022,16 +1022,17 @@ def _js_put(obj, key, value):
             )
         setattr(obj, key, value)
         return
-    if (
-        isinstance(obj, type)
-        and _js_b_issubclass(obj, _JS_OBJECT_CLASS)
-        and key in _js_class_names(obj, "_js_statics")
-    ):
-        # J105-SY1 (row 2): a static field of a compiled class (an own one of `obj` once written,
-        # as JS defines it on the constructor written to).
-        setattr(obj, key, value)
-        return
     if not isinstance(obj, dict):
+        if (
+            isinstance(obj, type)
+            and _js_b_issubclass(obj, _JS_OBJECT_CLASS)
+            and key in _js_class_names(obj, "_js_statics")
+        ):
+            # J105-SY1 (row 2): a static field of a compiled class (an own one of `obj` once
+            # written, as JS defines it on the constructor written to). Past the dict test, so a
+            # plain object's write pays nothing for it.
+            setattr(obj, key, value)
+            return
         error = _js_put_error(obj, key)
         if error is not None:
             raise error
