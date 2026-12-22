@@ -546,3 +546,10 @@ fn field_shadows_accessor() {
     answers_as_node("field_shadows_accessor_4");
     answers_as_node("field_shadows_accessor_5");
 }
+
+/// J105-SYX M4 (SYR p13; new): a base's getter / setter is a member a subclass's this.v reads and writes (its setter runs; V8's TypeError for a getter alone), two classes up too.
+#[test]
+fn inherited_accessor_is_declared() {
+    answers_as_node("inherited_accessor_is_declared_1");
+    answers_as_node("inherited_accessor_is_declared_2");
+}

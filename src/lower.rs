@@ -16000,13 +16000,17 @@ impl<'s> Lowerer<'s> {
         }
         // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`) and those a
         // compiled base class assigns or declares, none of them typed (`ClassInfo::assigned`).
-        let (inherited, base_callables) = match (&c.heritage, &error_base) {
+        let (inherited, base_callables, base_accessors) = match (&c.heritage, &error_base) {
             (Some(h), Some(_)) => match strip(&h.expression) {
                 Expression::Identifier(b) => self.inherited_members(b.name.as_str()),
-                _ => (BTreeSet::new(), BTreeSet::new()),
+                _ => Default::default(),
             },
-            _ => (BTreeSet::new(), BTreeSet::new()),
+            _ => Default::default(),
         };
+        // J105-SYX (M4): a write to an inherited accessor goes through `_js_put` (V8's TypeError
+        // for a getter alone), as one to an own getter does.
+        ctx.getters
+            .extend(base_accessors.iter().filter(|n| !own.contains(*n)).cloned());
         // J105-SYX (B4): only a static METHOD lives under its own name on the class.
         let static_names: BTreeSet<String> = statics
             .iter()
@@ -16698,9 +16702,13 @@ impl<'s> Lowerer<'s> {
     /// J105-CM1 (C05): what the compiled base class `name` (and its compiled bases) give a
     /// subclass: the members they assign or declare as data, and the names they answer from the
     /// class (methods, getters), which a subclass's assigned member may not shadow.
-    fn inherited_members(&self, name: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    fn inherited_members(
+        &self,
+        name: &str,
+    ) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
         let mut members = BTreeSet::new();
         let mut callables = BTreeSet::new();
+        let mut accessors = BTreeSet::new();
         let mut key = self.class_key(name);
         let mut depth = 0;
         while let Some(k) = key.take()
@@ -16712,7 +16720,16 @@ impl<'s> Lowerer<'s> {
             };
             members.extend(info.assigned.iter().cloned());
             members.extend(info.fields.iter().cloned());
-            callables.extend(info.declared.difference(&info.fields).cloned());
+            // J105-SYX (M4): a base's getter / setter is a declared member (`this.v = x` runs
+            // its setter); only its methods are callables.
+            for name in info.declared.difference(&info.fields) {
+                if info.sync_methods.contains(name) || info.async_methods.contains(name) {
+                    callables.insert(name.clone());
+                } else {
+                    members.insert(name.clone());
+                    accessors.insert(name.clone());
+                }
+            }
             if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
                 && let Some((module, _)) = k.rsplit_once('#')
             {
@@ -16720,7 +16737,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         let members = members.difference(&callables).cloned().collect();
-        (members, callables)
+        (members, callables, accessors)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
