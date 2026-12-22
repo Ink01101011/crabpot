@@ -597,8 +597,10 @@ microtask checkpoint runs after every callback.
 
   These go through NG's `process.emitWarning` exact-stderr row. Node prints
   `(Use \`node --trace-warnings ...\` to show where the warning was created)` once per process.
-  `<pid>` is the running process's PID (a host value, Q-P6-4). Until NG's row exists, a delay that
-  would warn is a loud refusal.
+  `<pid>` is the running process's PID (a host value, Q-P6-4). J105-ASX (merge of NG): the row is
+  in the runtime, so a compiled program prints these lines on a later tick, as Node does; a delay
+  that would warn in a synchronous call from Python (no later tick, `_js_p_tick_queue`) stays
+  NG's loud refusal.
 - **`setInterval`** re-arms after its callback from the time it ran (t06: 3 ticks, then cleared).
   `clearInterval(this)` works inside the callback (t17).
 - **Callbacks.**

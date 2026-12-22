@@ -66,7 +66,8 @@ fn node_answer(text: &str) -> (&str, &str, i32) {
 }
 
 /// Runs the fixture `name` as a program entry and compares it with Node: the same stdout, the
-/// same exit status, and on a failing exit a last stderr line that is one of Node's lines.
+/// same exit status, and on a failing exit a last stderr line that is one of Node's lines (none
+/// when Node printed none).
 fn agree(name: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/as1");
     let src = std::fs::read_to_string(root.join(format!("{name}.mjs"))).unwrap();
@@ -84,7 +85,8 @@ fn agree(name: &str) {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(got, stdout, "{name}: stdout is not Node's\nstderr:\n{err}");
     assert_eq!(out.status.code(), Some(code), "{name}: exit status\n{err}");
-    if code != 0 {
+    // A failing exit with nothing on Node's stderr (`process.exitCode`, t57) has nothing on ours.
+    if code != 0 && !stderr.is_empty() {
         let last = err.trim_end().lines().last().unwrap_or("");
         assert!(
             stderr.lines().any(|l| l == last),
@@ -382,7 +384,10 @@ fn a_host_file_keeps_the_erased_emission() {
 /// the first statement that awaits, the module body runs as one async evaluation, in Node's
 /// order (ASR probes r41, r42, r51-r55: a statement, a condition, a loop body, a rejection, an
 /// evaluation that never settles (Node's warning, status 13), and `for await`, `try`, `while`).
-/// Until ASX step 1 it was dropped silently; step 1 refused it.
+/// Until ASX step 1 it was dropped silently; step 1 refused it. t57 (merge of main 8fbe9a2, NG):
+/// the evaluation keeps NG's forms: hoisted functions whose missing arguments are `undefined`,
+/// `$` names (`_jsx_`), a base class whose constructor answers `new` (`_JsClsNew`), and
+/// `process.exitCode` applied after the loop (`_js_program_end()` after `_js_p_main`).
 #[test]
 fn top_level_await_runs_as_the_module_evaluation() {
     agree_all(&[
@@ -394,6 +399,7 @@ fn top_level_await_runs_as_the_module_evaluation() {
         "t54_tla_rejected",
         "t55_tla_in_block",
         "t56_tla_forms",
+        "t57_tla_ngx_forms",
     ]);
     // An await inside an async function a module-level statement holds is the function's.
     let head = "async function f(): Promise<number> {\n  return 1;\n}\n";
@@ -641,4 +647,44 @@ fn deep_async_recursion_stops_loudly_with_its_reason() {
             .is_some_and(|l| l.starts_with("crabpot: Python's recursion limit was reached")),
         "{stderr}"
     );
+}
+
+/// J105-ASX (merge of main 8fbe9a2, NGR L5): a package-mode program that calls
+/// `process.emitWarning` runs the loop, so Node's warning prints on a later tick, after the code
+/// running now (recorded on Node v26.13.0, the pid written `PID`). A synchronous call from Python
+/// has no later tick and keeps NG's refusal (`ng1_globals`).
+#[test]
+fn emit_warning_prints_on_a_later_tick() {
+    let src = "process.emitWarning('w1');\nconsole.log('sync');\nsetTimeout(() => {\n  process.emitWarning('w2', 'DeprecationWarning', 'DEP0001');\n  console.log('timer');\n}, 0);\n";
+    let (stdout, stderr, code) = run_entry("emitwarn", &[("src/main.mjs", src)], "main");
+    assert_eq!(stdout, "sync\ntimer\n", "{stderr}");
+    assert_eq!(
+        pid_free(&stderr),
+        "(node:PID) Warning: w1\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:PID) [DEP0001] DeprecationWarning: w2\n"
+    );
+    assert_eq!(code, Some(0));
+    // A timer delay Node warns about (async-model.md 4, t08, t20) prints the warning now that NG's
+    // row is in the runtime, where it was a loud refusal.
+    let src = "setTimeout(() => console.log('neg'), -5);\nsetTimeout(() => console.log('nan'), NaN);\nsetTimeout(() => console.log('big'), 2147483648);\nconsole.log('sync');\n";
+    let (stdout, stderr, code) = run_entry("timerwarn", &[("src/main.ts", src)], "main");
+    assert_eq!(stdout, "sync\nneg\nnan\nbig\n", "{stderr}");
+    assert_eq!(
+        pid_free(&stderr),
+        "(node:PID) TimeoutNegativeWarning: -5 is a negative number.\nTimeout duration was set to 1.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:PID) TimeoutNaNWarning: NaN is not a number.\nTimeout duration was set to 1.\n(node:PID) TimeoutOverflowWarning: 2147483648 does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.\n"
+    );
+    assert_eq!(code, Some(0));
+}
+
+/// Node's `(node:<pid>)` prefix with the pid written `PID`.
+fn pid_free(stderr: &str) -> String {
+    let mut err = String::new();
+    for line in stderr.lines() {
+        let line = match line.strip_prefix("(node:") {
+            Some(rest) => format!("(node:PID){}", &rest[rest.find(')').unwrap() + 1..]),
+            None => line.to_string(),
+        };
+        err.push_str(&line);
+        err.push('\n');
+    }
+    err
 }

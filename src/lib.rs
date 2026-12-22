@@ -1715,7 +1715,10 @@ fn emit(
         }
     };
     let mut bound_imports: Vec<&str> = Vec::new();
-    let pm_used = lowerer.pm_used;
+    // J105-ASX (merge of NG, NGR L5): a package-mode module that calls `process.emitWarning`
+    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop.
+    let pm_used =
+        lowerer.pm_used || (!options.host.host_file && uses(body, "_js_node_emit_warning"));
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).

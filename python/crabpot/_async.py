@@ -116,6 +116,7 @@ __all__ = [
     "run_loop",
     "_js_p_enqueue",
     "_js_p_microtask_job",
+    "_js_p_tick_queue",
     "_js_p_next_tick",
     "_JS_P_TIMEOUT_MAX",
     "_js_p_now",
@@ -233,6 +234,9 @@ class _JsAsyncAgent(_js_p_threading.local):
         # J105-ASX (ASR m2): an insertion-ordered dict (promise -> None), so a handle is O(1).
         self.rejections = {}
         self.draining = False
+        # J105-ASX (merge of NG): the loop's iterations running (a timer's or an immediate's
+        # callback runs inside one): a tick queued there runs at the next checkpoint.
+        self.looping = 0
         # J105-AS2 (async-model.md 4): process.nextTick's queue, run before the jobs at each
         # checkpoint; the timer lists (one per duration, `lib/internal/timers.js`'s
         # `timerListMap`) and their heap keyed by (expiry, list id); the ref'd timers; the
@@ -1114,6 +1118,22 @@ def _js_p_microtask_job(callback, _unused):
     callback()
 
 
+def _js_p_tick_queue():
+    """J105-ASX (merge of NG, NGR L5): the nextTick queue (`_js_p_next_tick`) where a later tick
+    will run: inside the loop (a checkpoint, or a timer's or immediate's callback), or in a
+    compiled program whose entry ends by running the loop (its trailer's `_js_p_main` or
+    `_js_program_loop`). Else None: a synchronous call from Python has no later tick, so what
+    Node prints there (`process.emitWarning`, the FORCE_COLOR warning) stays NG's refusal."""
+    agent = _JS_P_AGENT
+    if agent.draining or agent.looping:
+        return _js_p_next_tick
+    if _js_p_compiled_main():
+        main = _js_sys.modules["__main__"].__dict__
+        if main.get("_js_p_main") is _js_p_main or "_js_program_loop" in main:
+            return _js_p_next_tick
+    return None
+
+
 def _js_p_next_tick(callback, a, b):
     """J105-AS2: queue `callback(a, b)` on the nextTick queue (`process.nextTick`'s; J105-NGX's
     `process.emitWarning` prints through it): it runs at the next checkpoint, before the jobs."""
@@ -1569,11 +1589,15 @@ def _js_p_iteration(agent):
         return False
     if wait > 0:
         _js_p_time.sleep(wait / 1000)
-    now = _js_p_now(agent)
-    _js_p_process_timers(agent, now)
-    _js_p_checkpoint()
-    if agent.immediates:
-        _js_p_process_immediates(agent)
+    agent.looping += 1
+    try:
+        now = _js_p_now(agent)
+        _js_p_process_timers(agent, now)
+        _js_p_checkpoint()
+        if agent.immediates:
+            _js_p_process_immediates(agent)
+    finally:
+        agent.looping -= 1
     return True
 
 
