@@ -3780,10 +3780,12 @@ def _js_private_update(obj, attr, delta, prefix):
 def _js_private_in(obj, attr, cls, brand=None):
     """`#x in obj`: a field's slot (`cls` None), else an instance of `cls` (a method or accessor);
     V8's TypeError for a primitive."""
-    if obj is None or obj is _JS_UNDEFINED or isinstance(obj, (bool, int, float, str, _JsBigInt)):
-        raise _JsTypeError(
-            f"Cannot use 'in' operator to search for '#{attr[15:]}' in {_js_str(obj)}"
-        )
+    if obj is None or obj is _JS_UNDEFINED or isinstance(
+        obj, (bool, int, float, str, _JsBigInt, _JsSymbol)
+    ):
+        # J105-SYX (B5): a symbol is a primitive too, printed as V8 prints it (`Symbol(s)`).
+        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+        raise _JsTypeError(f"Cannot use 'in' operator to search for '#{attr[15:]}' in {text}")
     if cls is not None:
         return isinstance(obj, cls) and (brand is None or brand in obj.__dict__)
     own = getattr(obj, "__dict__", None)
@@ -5308,7 +5310,8 @@ def _js_in(key, obj):
         # J103-U1: JS answers `in` over any object; a Python object outside the subset is refused
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")
-    raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {_js_str(obj)}")
+    text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+    raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {text}")
 
 
 def _js_in_symbol(key, obj):

@@ -402,3 +402,9 @@ fn r5_finally_refused() {
 fn r2_static_compound() {
     answers_as_node("r2_static_compound");
 }
+
+/// SYR p32 (B5): `#x in` a symbol is V8's TypeError naming `Symbol(s)`, as for every primitive.
+#[test]
+fn private_in_symbol_throws() {
+    answers_as_node("private_in_symbol_throws");
+}
