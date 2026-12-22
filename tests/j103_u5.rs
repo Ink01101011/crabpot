@@ -123,6 +123,22 @@ fn same_main(js: &str, py: &str) {
 /// Each source (the modules of one call, the last one the module under test) is refused with the
 /// expected line.
 fn refused(cases: &[(&[(&str, &str)], &str)]) {
+    refused_with(cases, &options());
+}
+
+/// J105-AS1: [`refused`] under a host file (host-row mode): an async call anywhere but as the
+/// operand of `await` stays refused there; package mode answers its promise
+/// (async-model.md 2.1).
+fn refused_in_host_mode(cases: &[(&[(&str, &str)], &str)]) {
+    let mut host = options();
+    host.host = std::sync::Arc::new(crabpot::host::Host {
+        host_file: true,
+        ..Default::default()
+    });
+    refused_with(cases, &host);
+}
+
+fn refused_with(cases: &[(&[(&str, &str)], &str)], options: &crabpot::Options) {
     let mut missing = Vec::new();
     for (modules, expected) in cases {
         let named: Vec<(String, &str)> = modules
@@ -130,7 +146,7 @@ fn refused(cases: &[(&[(&str, &str)], &str)]) {
             .map(|(n, s)| (format!("src/{n}.ts"), *s))
             .collect();
         let sources: Vec<(&str, &str)> = named.iter().map(|(n, s)| (n.as_str(), *s)).collect();
-        match crabpot::compile_modules(&sources, &options()) {
+        match crabpot::compile_modules(&sources, options) {
             Ok(_) => missing.push(format!("{expected}\n    (compiled)")),
             Err(lines) => {
                 if !lines.iter().any(|l| l == expected) {
@@ -507,7 +523,7 @@ fn j103_u5_row5_a_nominal_sync_receiver_beside_an_async_close_answers_as_node() 
 fn j103_u5_row5_twins_stay_held_to_the_async_member_set() {
     let plain = "export class Plain {\n  close(): void {}\n}\n";
     let sub = "import { Zip } from './zip.js';\nexport class Slow extends Zip {\n  async close(): Promise<void> {}\n}\n";
-    refused(&[
+    refused_in_host_mode(&[
         // Not nominal: an object with an async close may stand for it.
         (
             &[

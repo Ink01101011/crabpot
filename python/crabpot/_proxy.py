@@ -8,6 +8,7 @@
 # proxy's own `_px_*` method, so no other value pays for it. Every top-level name here is also a name of the core
 # (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_symbol_text,
     _JS_OB_ABSENT,
     _JS_OB_BUILTIN_METHODS,
     _JS_SYM_ITERATOR,
@@ -414,6 +415,14 @@ class _JsPxObject(_JsProxyBase):
                     f"'deleteProperty' on proxy: trap returned truish for property '{text}' but the proxy target is"
                     " non-extensible"
                 )
+        return True
+
+    def _px_delete_strict(self, key):
+        """`delete p[key]` in strict code (J105-RFX: from the core's `_js_delete`): a falsish
+        answer throws."""
+        if not self._px_delete(key):
+            text = _js_symbol_text(key) if type(key) is _JsSymbol else _js_str(key)
+            raise _JsTypeError(f"'deleteProperty' on proxy: trap returned falsish for property '{text}'")
         return True
 
     def _px_own_keys(self):

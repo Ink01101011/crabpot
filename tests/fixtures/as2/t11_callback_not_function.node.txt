@@ -1,0 +1,13 @@
+node v26.13.0
+--- stdout ---
+"undefined" TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received undefined"
+"5" TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received type number (5)"
+"code" TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received type string ('code')"
+"null" TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received null"
+"[object Object]" TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received an instance of Object"
+queueMicrotask(5) TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received type number (5)"
+setImmediate(x) TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received type string ('x')"
+setInterval() TypeError ERR_INVALID_ARG_TYPE "The \"callback\" argument must be of type function. Received undefined"
+sync end
+--- stderr ---
+--- exit 0 ---

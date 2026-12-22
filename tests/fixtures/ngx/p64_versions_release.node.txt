@@ -1,0 +1,16 @@
+26.13.0 14.6.202.34-node.40 1.52.1 78.3 17.0 node Lithium object true
+31 name,lts,sourceUrl,headersUrl true false undefined
+TypeError Cannot assign to read only property 'node' of object '#<Object>'
+TypeError Cannot assign to read only property 'name' of object '#<Object>'
+TypeError Cannot assign to read only property 'versions' of object '#<process>'
+x [ 'zstd', 'extra' ] true false
+{"name":"node","lts":"Lithium","sourceUrl":"https://nodejs.org/download/release/v26.13.0/node-v26.13.0.tar.gz","headersUrl":"https://nodejs.org/download/release/v26.13.0/node-v26.13.0-headers.tar.gz"}
+{
+  name: 'node',
+  lts: 'Lithium',
+  sourceUrl: 'https://nodejs.org/download/release/v26.13.0/node-v26.13.0.tar.gz',
+  headersUrl: 'https://nodejs.org/download/release/v26.13.0/node-v26.13.0-headers.tar.gz'
+}
+525
+--stderr--
+--exit 0

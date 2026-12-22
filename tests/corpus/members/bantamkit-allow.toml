@@ -78,14 +78,17 @@ whole_files = ["_ts2py_runtime.py"]
 # J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
 # engine) beside the core, and (J105-PYX) `_unidata.py` (its Unicode 17.0 tables, loaded on the first non-ASCII fold or
 # group name), and (J105-VR3) `_binary.py` (typed arrays, ArrayBuffer, DataView, crypto), and (J105-DT1) `_date.py` (the
-# Date value), and (J105-NG2) `_url.py` (URL and URLSearchParams), and (J105-SY2) `_class.py` (class heritage), and (J105-RF1)
-# `_object.py` (descriptors, symbol keys, Reflect), and (J105-RF2) `_proxy.py` (Proxy). bantamkit commits none at the pin, so
-# each is new, explained as a whole: eight more files.
-new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py", "_url.py", "_class.py", "_object.py", "_proxy.py"]
+# Date value), and (J105-NG1) `_inspect.py` (util.inspect for console) and `_node.py` (the Node host globals), and
+# (J105-NG2) `_url.py` (URL and URLSearchParams), and (J105-SY2) `_class.py` (class heritage), and
+# (J105-AS1) `_async.py` (the promise model of package mode), and (J105-RF1) `_object.py` (descriptors, symbol keys, Reflect),
+# and (J105-RF2) `_proxy.py` (Proxy). bantamkit commits none at the pin, so each is new, explained as a whole: eleven more files.
+new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py", "_inspect.py", "_node.py", "_url.py", "_class.py", "_async.py", "_object.py", "_proxy.py"]
 import_block = true
 # J105-NG2X (driver ruling 2026-12-22 'NG2X G6'): 66 -> 67, the one file NG2 adds to `new_files` (`_url.py`); the 66 other files of
 # the class are exactly main 76ea6ea's (G6 OK there with 66; feat/url's set is that set plus `_url.py`, checked file by file).
-files = 70  # J105-SY2: 67 until `_class.py` (new_files above); J105-RF1/RF2: 68 until `_object.py` and `_proxy.py`
+# J105-SY2: 67 -> 68, `_class.py`. J105-NGX (merges of main 8eccb66 and 747a7a4): 68 -> 70, NG1's two `new_files`
+# (`_inspect.py`, `_node.py`).
+files = 73  # J105-ASX: 70 until `_async.py` (new_files above); J105-RFX: 71 until `_object.py`, 72 until `_proxy.py`
 
 [[class]]
 name = "sidecar"

@@ -1,0 +1,16 @@
+node v26.13.0
+--- stdout ---
+sync end
+n1 {"value":"x-1","done":false}
+x inner received sent
+n2 {"value":"x-2","done":false}
+x inner finally
+outer got x-ret
+loop s1
+loop s2
+loop y-1
+y inner finally
+after break {"value":"<undefined>","done":true}
+done
+--- stderr ---
+--- exit 0 ---

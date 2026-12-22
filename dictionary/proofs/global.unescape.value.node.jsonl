@@ -1,0 +1,8 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "replacer", "canon": "\"aA\\u20ac%zz\""}
+{"id": "replacer-string", "canon": "\"x y\""}
+{"id": "bound", "canon": "\"A\""}
+{"id": "truthy", "canon": "true"}
+{"id": "off-call", "canon": "\"A\""}
+{"id": "gen.min-arity", "canon": "<function>"}

@@ -11,6 +11,9 @@
 # program loads this file only when a row's helper here runs or a value made here meets a core helper. Every name
 # here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_json,
+    _js_json_quote,
+    _js_weak_key,
     _Final,
     _JS_ERROR_CLASS,
     _JS_FROZEN,
@@ -202,6 +205,8 @@ __all__ = [
     "_js_m_hasOwnProperty",
     "_js_m_propertyIsEnumerable",
     "_JS_OB_PROTO_MEMBERS",
+    "_js_ob_iterator_self",
+    "_js_ob_async_iterator_self",
     "_js_ob_register_natives",
     "_js_ob_proto_member",
     "_JsObWrapper",
@@ -231,6 +236,14 @@ __all__ = [
     "_js_ob_get_symbol",
     "_js_ob_weak_hold",
     "_js_ob_weak_entries",
+    "_js_ob_define_data",
+    "_js_ob_json_own",
+    "_js_ob_spread",
+    "_js_ob_object_tag",
+    "_js_ob_weak_ref_init",
+    "_js_ob_weak_ref_read",
+    "_js_ob_weak_ref_deref",
+    "_js_ob_own_names",
 ]
 
 
@@ -1717,6 +1730,16 @@ _JS_OB_PROTO_MEMBERS: _Final = {
 }
 
 
+def _js_ob_iterator_self(*_args, _js_this=_JS_UNDEFINED):
+    """%IteratorPrototype%[@@iterator] (27.1.2.1): its `this`."""
+    return _js_this
+
+
+def _js_ob_async_iterator_self(*_args, _js_this=_JS_UNDEFINED):
+    """%AsyncIteratorPrototype%[@@asyncIterator] (27.1.3.1): its `this`."""
+    return _js_this
+
+
 def _js_ob_register_natives():
     """Each builtin method value reads its `this`, and its text, `name` and `length` are V8's: the
     core's one table of them (`_JS_OBJECT_PROTO_FACES`, J105-FMX), which `_js_function_source` and
@@ -1727,6 +1750,10 @@ def _js_ob_register_natives():
             _JS_OBJECT_PROTO_FACES[fn] = (name, 0 if name in ("toLocaleString", "valueOf") else 1)
     _js_this_fn(_js_ob_fn_proto_tostring)
     _JS_OBJECT_PROTO_FACES[_js_ob_fn_proto_tostring] = ("toString", 0)
+    _js_this_fn(_js_ob_iterator_self)
+    _JS_OBJECT_PROTO_FACES[_js_ob_iterator_self] = ("[Symbol.iterator]", 0)
+    _js_this_fn(_js_ob_async_iterator_self)
+    _JS_OBJECT_PROTO_FACES[_js_ob_async_iterator_self] = ("[Symbol.asyncIterator]", 0)
 
 
 _js_ob_register_natives()
@@ -1785,7 +1812,7 @@ class _JsObWrapper:
         value = self._js_value
         return [str(i) for i in range(_js_len(value))] if type(value) is str else []
 
-    def _js_tag(self):
+    def _js_wrapper_tag(self):
         value = self._js_value
         if isinstance(value, bool):
             return "Boolean"
@@ -2094,9 +2121,21 @@ def _js_ob_get_symbol(obj, key):
         if key is _JS_SYM_ITERATOR and any("__iter__" in k.__dict__ for k in type(obj).__mro__):
             raise _js_method_value("[Symbol.iterator]")
         return _JS_UNDEFINED
+    if isinstance(obj, (_JS_GENERATOR_TYPE, _JsLiveIter)):
+        # J105-RFX (merge of AS #93): a sync iterator (a generator, a Map or Set iterator):
+        # %IteratorPrototype%[@@iterator] is `return this`; it has no @@asyncIterator (`for await`
+        # then takes its @@iterator).
+        if key is _JS_SYM_ITERATOR:
+            return _js_ob_iterator_self
+        if key is _JS_SYM_ASYNC_ITERATOR:
+            return _JS_UNDEFINED
     reader = getattr(type(obj), "_js_read", None)
     if reader is not None and not isinstance(obj, _JsViewBase):
         return reader(obj, key)
+    if key is _JS_SYM_ASYNC_ITERATOR and type(obj).__name__ == "_JsAsyncGenerator":
+        # J105-RFX (merge of AS #93): %AsyncIteratorPrototype%[@@asyncIterator], `return this`
+        # (`gen[Symbol.asyncIterator]() === gen`).
+        return _js_ob_async_iterator_self
     found = _js_ob_builtin_symbol(obj, key)
     if found is False:
         return _JS_UNDEFINED
@@ -2136,3 +2175,109 @@ def _js_ob_weak_entries(entries, add, what):
             add(_js_get(entry, 0), _js_get(entry, 1))
         else:
             add(entry)
+
+
+# ---------------------------------------------------------------- core helpers moved here (J105-RFX)
+
+
+def _js_ob_define_data(obj, key, value):
+    """J105-RF1 (object model 2.3): `Object.defineProperty(obj, key, { value, writable: true,
+    enumerable: true, configurable: true })`, the compile-time default descriptor: on a plain
+    object an own data property (`__proto__` too) unless it is frozen (V8's texts); anything else
+    through the full algorithm. Answers `obj`. (J105-RFX: moved from the core, its size limit.)"""
+    if type(obj) is dict or (type(obj) is _JsObj and obj._js_side is None):
+        if type(key) is not str:
+            if type(key) is _JsSymbol:
+                return _js_ob_define_property(
+                    obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
+                )
+            key = _js_str(key)
+        if _JS_FROZEN and id(obj) in _JS_FROZEN:
+            if key in obj:
+                raise _JsTypeError(f"Cannot redefine property: {key}")
+            raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+        dict.__setitem__(obj, key, value)
+        return obj
+    return _js_ob_define_property(
+        obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
+    )
+
+
+def _js_ob_json_own(value):
+    """J105-RF1 (object model 3.3, o18, o75): `JSON.stringify` of an object with a side record or
+    a class instance: the own enumerable string keys, each read with [[Get]] (a getter runs);
+    symbol keys are skipped. (J105-RFX: moved from the core's `_js_json`, its size limit.)"""
+    if isinstance(value, _JS_OBJECT_CLASS) and (
+        "toJSON" in value.__dict__ or "toJSON" in _js_class_names(type(value), "_js_own_methods")
+    ):
+        raise TypeError("crabpot: JSON.stringify of a class instance with a toJSON is outside the subset")
+    parts = []
+    for key in _js_own_property_names(value):
+        part = _js_json(_js_get(value, key))
+        if part is not None:
+            parts.append(_js_json_quote(key) + ":" + part)
+    return "{" + ",".join(parts) + "}"
+
+
+def _js_ob_spread(value):
+    """J105-RF1 (object model 3.3, o24, o68) / RF2 (7.1): `{...value}` of an object with a side
+    record (getters run, values copied) or a proxy (CopyDataProperties, each enumerable own key
+    read in turn); an enumerable symbol key would be copied too, which a plain `dict` cannot hold
+    (rule R). (J105-RFX: moved from the core's `_js_spread`.)"""
+    pairs = value._px_enumerable_entries() if isinstance(value, _JsProxyBase) else _js_ob_enumerable_entries(value)
+    if any(type(key) is _JsSymbol for key, _ in pairs):
+        raise _js_ob_rule_r()
+    return dict(pairs)
+
+
+def _js_ob_object_tag(value):
+    """`Object.prototype.toString`'s tag (J105-RFX: moved from the core's `_js_object_tag`): a
+    promoted object's own string @@toStringTag (4.3), a weak collection's name (7.3), a wrapper's
+    primitive's (5.6), a proxy's IsArray / callable then its @@toStringTag (7.1)."""
+    if type(value) is _JsObj:
+        own = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value) if value._js_side is not None else None
+        return own if type(own) is str else "Object"
+    if isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
+        return type(value).__name__[3:]
+    if isinstance(value, _JsProxyBase):
+        tag = value._px_tag()
+        own = value._px_get(_JS_SYM_TO_STRING_TAG, value)
+        return own if type(own) is str else tag
+    return value._js_wrapper_tag()
+
+
+def _js_ob_weak_ref_init(ref, target):
+    """J105-RF2 (7.3): `new WeakRef(target)`; a target Python cannot weakly reference is held
+    strongly (JS may keep it as long)."""
+    if not _js_weak_key(target):
+        raise _JsTypeError("WeakRef: invalid target")
+    try:
+        ref._ref, ref._strong = _js_weakref.ref(target), None
+    except TypeError:
+        ref._ref, ref._strong = None, target
+
+
+def _js_ob_weak_ref_read(key):
+    """`ref.deref` read as a value is a method value (FM's), any other key `undefined`."""
+    if key == "deref":
+        raise _js_method_value(key)
+    return _JS_UNDEFINED
+
+
+def _js_ob_weak_ref_deref(ref):
+    if ref._ref is None:
+        return ref._strong
+    target = ref._ref()
+    return _JS_UNDEFINED if target is None else target
+
+
+def _js_ob_own_names(value):
+    """EnumerableOwnProperties' keys (J105-RFX: moved from the core's `_js_own_property_names`): a
+    proxy's [[OwnPropertyKeys]], then each string key's [[GetOwnProperty]] in turn (7.1); none for
+    a builtin prototype (its members are not enumerable, 5.5) or a weak collection (7.3); a
+    wrapper's (5.6, a string's indices)."""
+    if isinstance(value, _JsProxyBase):
+        return value._px_enumerable_keys()
+    if isinstance(value, (_JsPrototype, _JsWeakMap, _JsWeakSet, _JsWeakRef)):
+        return []
+    return value._js_keys()

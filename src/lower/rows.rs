@@ -355,6 +355,9 @@ impl Lowerer<'_> {
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
                 let dispatch = dispatches(call, row);
+                // J105-RFX (TF2R m1): when TF2 (type facts) merges, keep RF's original guard here,
+                // `!dispatch` from `dispatches(call, row)`, so that `null_proto_text_arg` does not
+                // run for a receiver TF2 proves is an array.
                 let text = match (call.phrase, &receiver, call.callee) {
                     (Phrase::Method(m, _), Some(r), Some(callee)) if !dispatch => {
                         self.null_proto_text_arg(m, r, callee)

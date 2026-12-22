@@ -1,0 +1,8 @@
+row 1 -0 0 1.5 true false null undefined 9007199254740992 1152921504606847000 1e+21 -7 NaN Infinity 12n
+-1 tail
+a b c
+  %
+1.5 -2.25 1e-7 -Infinity NaN 0.30000000000000004 9007199254740992 -0 end
+--stderr--
+3 x null
+--exit 0

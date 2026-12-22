@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+sync end
+then called
+resolve adopts from thenable
+then called
+caught Error: thenable rejects
+throwing Error: then throws
+late a
+handler adopts from thenable
+--- stderr ---
+--- exit 0 ---

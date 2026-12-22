@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+g start
+sync end
+n1 {"value":"a","done":false}
+n2 {"value":"b","done":false}
+n3 {"value":"<undefined>","done":true}
+--- stderr ---
+--- exit 0 ---

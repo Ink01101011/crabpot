@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof process.emitWarning;", "guard": false, "note": "read as a value: the process row"}
+{"id": "string", "args": ["careful"], "expect": "refused", "note": "Node prints the warning on a later tick (process.nextTick): refused at run time"}
+{"id": "with-type", "args": ["careful", "DeprecationWarning"], "expect": "refused"}
+{"id": "with-code", "args": ["careful", "DeprecationWarning", "DEP0001"], "expect": "refused"}
+{"id": "number", "args": [5], "expect": "refused"}
+{"id": "error-object", "program": "result = process.emitWarning(new Error('w')) as unknown;", "expect": "refused"}
+{"id": "off-spread", "program": "const a = ['x']; result = process.emitWarning(...(a as [string]));", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}

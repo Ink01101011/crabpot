@@ -1,0 +1,7 @@
+node v26.13.0
+--- stdout ---
+held is function function 1 ""
+sync end
+out [11,20,9]
+--- stderr ---
+--- exit 0 ---

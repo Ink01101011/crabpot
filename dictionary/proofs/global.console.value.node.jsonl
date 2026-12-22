@@ -1,0 +1,9 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "[\"object\",true]"}
+{"id": "members", "canon": "[\"function\",\"function\",\"function\",\"function\",\"function\",\"function\"]"}
+{"id": "guarded-call", "canon": "\"yes\""}
+{"id": "bound-call", "canon": "undefined"}
+{"id": "string", "canon": "\"[object console]\""}
+{"id": "unknown-refused", "canon": "<function>"}
+{"id": "off-shadowed-name", "canon": "1"}
+{"id": "gen.min-arity", "canon": "<console>"}

@@ -94,7 +94,10 @@ fn try_run_in(
         .current_dir(&dir)
         .args([
             "-c",
-            &format!("from pkg.{entry} import {function}; print({function}())"),
+            // J105-AS1 (Q-P6-1 (B)): an async function answers a `JsPromise`; the caller drives it.
+            &format!(
+                "from pkg.{entry} import {function}\nv = {function}()\nprint(v.result() if type(v).__name__ == '_JsPromise' else v)"
+            ),
         ])
         .output()
         .unwrap();

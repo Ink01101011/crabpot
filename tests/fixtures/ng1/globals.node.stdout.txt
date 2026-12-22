@@ -1,0 +1,27 @@
+object object function object object function
+undefined 1 false true
+1 string
+true
+"" true
+false undefined
+NG1_PRESET_A,NG1_PRESET_B,NG1_W,NG1_B,NG1_Z
+string true string Node.js/26 v26.13.0
+undefined undefined 1 2 true
+number true true
+undefined object true
+ReferenceError self is not defined
+%E4%u20AC%uD83D%uDE00 A-Z@*_+-./%20%7E%25  12
+€%zzA% 😀 x😀y %4 %u12
+true true 36 function true
+true false false
+TypeError Invalid value used in weak set
+TypeError number 5 is not iterable (cannot read property Symbol(Symbol.iterator))
+true
+Invalid value used in weak set
+true
+1 undefined
+[object process] [object Object] [object Object] [object console]
+one one
+b2 undefined
+undefined 10
+true true

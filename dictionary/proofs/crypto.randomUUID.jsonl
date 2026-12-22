@@ -1,0 +1,8 @@
+{"id": "type", "args": [], "property": {"type": "string"}, "note": "property proof: a fresh UUID each call"}
+{"id": "length", "args": [], "property": {"length": 36}}
+{"id": "units", "args": [], "property": {"units-in": "0123456789abcdef-"}, "note": "lower-case hex and hyphens"}
+{"id": "distinct", "args": [], "property": {"distinct": true}, "note": "122 random bits: a repeat is not expected"}
+{"id": "options", "args": [{"disableEntropyCache": true}], "property": {"length": 36}, "note": "Web Crypto's randomUUID reads no argument"}
+{"id": "extra-arguments", "args": [5, "x"], "property": {"length": 36}, "note": "Web Crypto's randomUUID reads no argument (node:crypto's would validate an options object)"}
+{"id": "shape", "program": "const u = crypto.randomUUID(); result = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(u);", "note": "version 4, variant 10"}
+{"id": "off-value", "program": "result = typeof crypto.randomUUID;", "guard": false, "note": "read as a value: crypto.randomUUID.value"}

@@ -26,10 +26,10 @@ The runtime is a **core** (`python/crabpot/runtime.py`, `crabpot::RUNTIME`) plus
 the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_unidata`, J105-PYX: its Unicode 17.0 tables, which `_regex`
 loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
 the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
-(J105-VR3), `_date` (J105-DT1) and `_url` (J105-NG2) below; `_class` (J105-SY2): `super.x` and
+(J105-VR3), `_date` (J105-DT1), `_url` (J105-NG2) and `_async` (J105-AS1) below; `_class` (J105-SY2): `super.x` and
 run-time heritage of a class that extends a compiled class; `_object` (J105-RF1: descriptors, symbol keys, Reflect) and
 `_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code). A program that never needs a submodule never loads
-it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 1,500,000 B source (owner ruling 2026-12-22 "total runtime size", was 800,000 by Q-P6-3); before GT1 unit J105-RTS ships every submodule stripped like the core, with a shipped total of at most 1,000,000 B. While the P6 branches merge, the core limit is raised to 560,000 B / 380,000 B shipped (owner ruling 2026-12-22); unit J105-RTS restores 455,000 / 309,000 before GT1
+it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 1,500,000 B source (owner ruling 2026-12-22 "total runtime size", was 800,000 by Q-P6-3); before GT1 unit J105-RTS ships
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
 
 **How a name in a submodule is reached.** Generated modules do not change: they import every runtime name from
@@ -144,6 +144,20 @@ a property that is not an index on a typed array (read or write), `instanceof Ui
 typed array to `console.log` or `structuredClone`, and allocations past 2^28 bytes (Node allocates more; the
 subset stops loudly rather than exhaust the host).
 
+
+### `_async`: the promise model of package mode (J105-AS1, C11)
+
+**What it holds.** `python/crabpot/_async.py`, prefixes `_js_p_`, `_JS_P_`, `_JsPromise`, `_JsAsync`, `_JsAggregateError`,
+`_js_async` and the five public names `JsPromise`, `JsRejected`, `JsNeverSettles`, `JsUnhandledRejection`, `run_loop`
+(one `_JS_SUBMODULES` line, one `RUNTIME_SUBMODULES` line, `if TYPE_CHECKING: from ._async import *` in the core, and
+`_async.py` in G6's `new_files` and the other runtime-file lists). Its stdlib imports (`atexit`, `collections`,
+`threading`) follow its `__all__`, so the inlined runtime holds them too. The design is
+[async-model.md](async-model.md): a thread's own agent (a job deque, the rejections the tracker holds), `_JsPromise`
+with its reactions, the statics and combinators, `_js_async` / `_js_p_step` (an async body is a generator), the
+checkpoint, `run_loop`, a program entry's `_js_p_main` and the exit note. A module compiled with a host file never names
+it; a package-mode module loads it at the first promise form it runs. The core keeps two hooks: `_JsThrownValue` (a
+non-Error rejection reason thrown into a body, which `_js_catch` refuses) and the `_js_face` lookup of
+`_js_function_face` (the resolving functions' `name` and `length`).
 
 ### `_date`: the Date value (J105-DT1, C12c `Date`)
 

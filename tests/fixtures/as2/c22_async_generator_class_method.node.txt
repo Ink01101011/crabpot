@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+bag 10
+bag 20
+[object AsyncGenerator]
+{"value":"r","done":true}
+--- stderr ---
+--- exit 0 ---

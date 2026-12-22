@@ -1,0 +1,6 @@
+node v26.13.0
+--- stdout ---
+micro
+after
+--- stderr ---
+--- exit 0 ---

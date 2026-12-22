@@ -1,0 +1,6 @@
+node v26.13.0
+--- stdout ---
+sync end
+order ["p1-1","p2-1","p1-2","p1-3","p2-2"]
+--- stderr ---
+--- exit 0 ---

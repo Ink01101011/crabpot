@@ -42,6 +42,17 @@ fn constructor_entries_are_built() {
     b3_support::refused(&[("src/t19s.ts", source)], "argument count for new WeakMap");
 }
 
+/// J105-NG1: `new WeakSet(iterable)` adds each member (Node 26.13.0: `true false`).
+#[test]
+fn weak_set_entries_answer_as_node() {
+    let got = run_body(
+        "t19e",
+        "const o = {}; const w = new WeakSet<object>([o]); return w.has(o) + ' ' + w.has({});",
+    )
+    .unwrap();
+    assert_eq!(got.trim_end(), "true false");
+}
+
 /// No size, no iteration, no clear in the subset: each stops, none answers.
 #[test]
 fn unobservable_members_are_not_answered() {

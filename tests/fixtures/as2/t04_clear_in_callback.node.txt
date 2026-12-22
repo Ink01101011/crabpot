@@ -1,0 +1,6 @@
+node v26.13.0
+--- stdout ---
+sync end
+t1 runs, clears t2
+--- stderr ---
+--- exit 0 ---

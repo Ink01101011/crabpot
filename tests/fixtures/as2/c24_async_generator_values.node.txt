@@ -1,0 +1,13 @@
+node v26.13.0
+--- stdout ---
+tick
+obj 1
+obj 2
+obj 3
+{"value":"e0","done":false} {"value":"e1","done":false} {"value":"done","done":true}
+[object AsyncGenerator] [object AsyncGeneratorFunction]
+42
+in1,in2
+{"value":7,"done":true}
+--- stderr ---
+--- exit 0 ---

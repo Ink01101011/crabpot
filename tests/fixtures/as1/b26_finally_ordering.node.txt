@@ -1,0 +1,5 @@
+node v26.13.0
+--- stdout ---
+order ["f1","t2","t3","t2b","t3b","t3c","t1"]
+--- stderr ---
+--- exit 0 ---

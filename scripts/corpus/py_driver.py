@@ -82,6 +82,15 @@ def num(x):
     return ("-" if x < 0 else "") + body
 
 
+# J105-NG1: the runtime's host objects, each printed as one opaque value (node_driver.mjs prints Node's the same way).
+HOST_OBJECTS = {
+    "_JsNodeProcess": "<process>",
+    "_JsNodeEnv": "<process.env>",
+    "_JsNodeNavigator": "<navigator>",
+    "_JsNodeConsole": "<console>",
+}
+
+
 def canon(v, seen=()):
     if v is UNDEFINED:
         return "undefined"
@@ -95,6 +104,9 @@ def canon(v, seen=()):
         return escape(v)
     if v is runtime._JS_GLOBAL_THIS:  # J105-VR2: the global object, one opaque value in the subset
         return "<globalThis>"
+    host = HOST_OBJECTS.get(type(v).__name__)  # J105-NG1: the host objects, as node_driver.mjs prints them
+    if host is not None:
+        return host
     if isinstance(v, runtime._JsTimeBase):  # J105-DT1: a Date, as node_driver.mjs prints it
         t = v._js_time()
         return "Date(" + ("Invalid" if t != t else runtime._js_date_to_iso(t)) + ")"
@@ -121,6 +133,8 @@ def canon(v, seen=()):
         return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
     if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
         return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
+    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap):  # J105-NG1: no own keys, as Node's driver prints one
+        return ("WeakSet" if type(v) is runtime._JsWeakSet else "WeakMap") + "{}"
     if isinstance(v, runtime._JsLiveIter):  # J105-DX3b: `m.keys()` and `matchAll` print as Node's iterator does
         return "Iterator{}"
     if isinstance(v, runtime._JsPrototype):  # J105-DX3b: a prototype stand-in prints as Node prints that prototype
@@ -137,7 +151,7 @@ def canon(v, seen=()):
         return "[" + ",".join(parts) + "]"
     if type(v).__name__ == "_JsObWrapper":  # J105-RF2: `Object(primitive)` prints as node_driver.mjs prints a wrapper
         value = v._js_value
-        return v._js_tag() + "{" + ",".join(f"{escape(str(i))}:{escape(runtime._js_get(value, i))}" for i in range(runtime._js_len(value) if isinstance(value, str) else 0)) + "}"
+        return v._js_wrapper_tag() + "{" + ",".join(f"{escape(str(i))}:{escape(runtime._js_get(value, i))}" for i in range(runtime._js_len(value) if isinstance(value, str) else 0)) + "}"
     if type(v) is getattr(runtime, "_JsObj", None):  # J105-RF1: a promoted object prints its enumerable own keys, as Node's `Object.keys`
         return "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
     if isinstance(v, dict):
@@ -194,12 +208,27 @@ for c in plan["cases"]:
             path = c.get("py_call") or ".".join(snake(p) for p in c["call"].split("."))
             target = module
             for part in path.split("."):
-                target = getattr(target, part)
+                # J105-NGX: a step into a plain JS object (a dict) reads its key: a CommonJS module's
+                # `module.exports = {...}` is such an object (`py_call` "_jsd_init.valid").
+                target = target[part] if type(target) is dict else getattr(target, part)
             args = [decode(a) for a in c.get("args", [])]
             value = target(*args) if callable(target) else target
+        # J105-AS1 (async-model.md 5): a JsPromise is what node_driver.mjs's Promise is; only a case
+        # marked `"async": true` answers one, and the agent runs until it settles (`result()`).
+        promised = type(value).__name__ == "_JsPromise"
+        if promised != bool(c.get("async")):
+            raise RuntimeError(
+                "a promise answered a case not marked async" if promised else "a case marked async answered no promise"
+            )
+        if promised:
+            value = value.result()
         text = canon(value)
     except BaseException as exc:  # noqa: BLE001 - every outcome is data
-        if isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
+        if type(exc).__name__ == "JsRejected":
+            # A rejection with a value that is not an Error: node_driver.mjs's `throw(typeof, String)`.
+            reason = exc.reason
+            text = f"throw({escape(runtime._js_typeof(reason))},{escape(runtime._js_str(reason))})"
+        elif isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
             text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"
         else:
             try:

@@ -1,0 +1,19 @@
+node v26.13.0
+--- stdout ---
+sync end
+f1 handler
+f2 handler
+f5 args 0
+t1
+f3 catch Error: from finally
+f6 non-callable 1
+t2
+t3
+f1 then 1
+f2 catch Error: r
+f4 catch Error: finally rej
+f5 1
+t4
+t5
+--- stderr ---
+--- exit 0 ---

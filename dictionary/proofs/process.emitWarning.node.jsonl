@@ -1,0 +1,56 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "string", "canon": "undefined"}
+{"id": "with-type", "canon": "undefined"}
+{"id": "with-code", "canon": "undefined"}
+{"id": "number", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (5)\")"}
+{"id": "error-object", "canon": "undefined"}
+{"id": "off-spread", "canon": "undefined"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (0)\")"}
+{"id": "gen.arg0.2", "canon": "undefined"}
+{"id": "gen.arg0.3", "canon": "undefined"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type boolean (true)\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type boolean (false)\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Array\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Array\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Object\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Object\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type bigint (1n)\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type bigint (0n)\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Map\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received an instance of Map\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received null\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (0)\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type boolean (true)\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type boolean (false)\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received an instance of Array\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received an instance of Array\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type bigint (1n)\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type bigint (0n)\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"The \\\"warning\\\" argument must be of type string or an instance of Error. Received type number (1)\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received null\")"}
+{"id": "gen.arg2.0", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.1", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.2", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.3", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.4", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.5", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.6", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.7", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.8", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.9", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.12", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.13", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.14", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg2.15", "canon": "throw(\"TypeError\",\"The \\\"type\\\" argument must be of type string. Received type number (1)\")"}

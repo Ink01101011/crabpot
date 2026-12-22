@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+start function
+after 1,true,true 4
+box 5 false
+q undefined
+i 1
+i 2
+end
+y 2 true
+--- stderr ---
+--- exit 3 ---

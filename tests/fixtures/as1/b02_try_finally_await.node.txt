@@ -1,0 +1,14 @@
+node v26.13.0
+--- stdout ---
+work start false
+work start true
+sync end
+in try false
+finally false
+in try true
+caught Error: bad true
+a ok
+finally true
+b recovered
+--- stderr ---
+--- exit 0 ---

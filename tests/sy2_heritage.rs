@@ -137,13 +137,11 @@ fn a12_this_before_super() {
     );
 }
 
-/// J105-SY2 (loud): json instance.
+/// J105-SY2 (loud): json instance. J105-RFX (merge of RF, object model 3.3): a class instance's
+/// own enumerable keys, as Node answers.
 #[test]
 fn a13_json_instance() {
-    loud(
-        "a13_json_instance",
-        "JSON.stringify of _B is outside the subset",
-    );
+    answers_as_node("a13_json_instance");
 }
 
 /// J105-SY2 (match): error chain still.
@@ -197,13 +195,11 @@ fn a21_proto_objects() {
     );
 }
 
-/// J105-SY2 (loud): super tostring.
+/// J105-SY2 (loud): super tostring. J105-RFX (merge of RF2, object model 5.5): past the
+/// compiled classes, `Object.prototype.toString` run on `this`, as Node answers.
 #[test]
 fn a22_super_tostring() {
-    loud(
-        "a22_super_tostring",
-        "reading the inherited 'toString' is outside the subset",
-    );
+    answers_as_node("a22_super_tostring");
 }
 
 /// J105-SY2 (refused): kept async base.
@@ -326,7 +322,11 @@ fn q07_computed_method_key() {
 /// J105-SY2 (refused): hasinstance object rhs.
 #[test]
 fn q07_hasinstance_object_rhs() {
-    refused("q07_hasinstance_object_rhs", "global Symbol");
+    // J105-RFX (merge of RF1): `Symbol` is a value now; the right side stays refused.
+    refused(
+        "q07_hasinstance_object_rhs",
+        "instanceof anything but a compiled or Error class",
+    );
 }
 
 /// J105-SY2 (match): class instanceof plain.
@@ -393,6 +393,8 @@ fn q35_static_this_plain() {
 // J105-SY2X (SY2R B1): a value returned from a base class's constructor. `this` and a primitive leave
 // `this` the answer of `new`, as in JS; an object other than `this` (which JS answers from `new` of
 // the class and of every class extending it) is refused at run time, never dropped by `super()`.
+// J105-NGX (driver gate, semver): `new` of that class itself answers the object (metaclass
+// `_JsClsNew`), as Node does; `new` of a class extending it stays loud.
 const CTOR_RETURN: &str =
     "a constructor's return of an object other than this is outside the subset";
 
@@ -402,11 +404,15 @@ fn base_ctor_return_value_is_refused() {
         "b1_base_ctor_return_object_shared",
         "b1_base_ctor_return_object_literal",
         "b1_base_ctor_return_object_method",
-        "b1_root_ctor_return_object",
-        "b1_root_ctor_return_object_uncaught",
     ] {
         loud(probe, CTOR_RETURN);
     }
+}
+
+#[test]
+fn root_ctor_return_object_answers_it_from_new_as_node() {
+    answers_as_node("b1_root_ctor_return_object");
+    answers_as_node("b1_root_ctor_return_object_uncaught");
 }
 
 #[test]
