@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof URL;"}
+{"id": "identity", "program": "const U = URL; result = [U === URL, URL === URL];"}
+{"id": "statics-typeof", "program": "const U = URL as unknown as { canParse: unknown; parse: unknown }; result = [typeof U.canParse, typeof U.parse];"}
+{"id": "alias-parse", "program": "const U = URL as unknown as { parse: (s: string) => URL | null }; const a = U.parse('HTTP://A/b'); result = [a === null ? null : a.href, U.parse('nope')];"}
+{"id": "alias-canparse", "program": "const U = URL as unknown as { canParse: (s: string, b?: string) => boolean }; result = [U.canParse('a:b'), U.canParse('a'), U.canParse('a', 'http://x/')];"}
+{"id": "typeof-guard", "program": "result = typeof URL !== 'undefined' && typeof URL.canParse === 'function';", "note": "a schema library's guard"}
+{"id": "new-form", "guard": false, "program": "result = new URL('http://a/b').pathname;", "note": "new URL(...) is another row"}

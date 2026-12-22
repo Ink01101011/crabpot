@@ -7,3 +7,7 @@
 {"id": "neg-zero-key", "program": "result = new Map([[0, 1]]).has(-0);"}
 {"id": "object-identity", "program": "const k = {}; result = [new Set([k]).has(k), new Set([{}]).has({})];"}
 {"id": "empty", "program": "result = new Map().has(undefined);"}
+{"id": "params-pair", "program": "const s = new URLSearchParams('a=1&a=2&b=3'); result = [s.has('a', '2'), s.has('a', '3'), s.has('b', '3'), s.has('a'), s.has('a', undefined as unknown as string)];", "note": "J105-NG2: URLSearchParams.has(name, value)"}
+{"id": "map-second-argument", "program": "const m = new Map([['a', 1]]) as unknown as { has(k: string, v: string): boolean }; result = [m.has('a', 'zz'), m.has('b', 'a')];", "note": "J105-NG2: a Map ignores a second argument"}
+{"id": "set-second-argument", "program": "const s = new Set(['a']) as unknown as { has(k: string, v: string): boolean }; result = s.has('a', 'q');"}
+{"id": "url-params-pair", "program": "const u = new URL('http://h/?x=1&y=2'); result = [u.searchParams.has('x', '1'), u.searchParams.has('x', '2')];"}

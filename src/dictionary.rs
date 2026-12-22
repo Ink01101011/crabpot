@@ -105,6 +105,7 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         "ecma/string.toml",
         include_str!("../dictionary/ecma/string.toml"),
     ),
+    ("ecma/url.toml", include_str!("../dictionary/ecma/url.toml")),
 ];
 
 /// What the compiler may assume of a row's answer (spec 2.1 `returns`).
