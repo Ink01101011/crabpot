@@ -127,3 +127,30 @@ fn m3_string_value_of_symbol() {
 fn m2_adopt_faces() {
     agree(&[fixture!("adopt_faces")]);
 }
+
+/// Driver gate at 1d90c24 (corpus package dequal): `Object.prototype.hasOwnProperty` read as a
+/// value for a later `has.call(o, k)` compiled since FM4 and then stopped at run time.
+/// `hasOwnProperty` and `propertyIsEnumerable` (qs, lodash) are now function values that read
+/// their `this`, with V8's name, length, text and nullish-`this` TypeError; the other methods of
+/// `Object.prototype` read as a value are refused at compile time. A plain object's inherited
+/// `constructor` read by a computed key (minimist) is `Object`, a function's (dequal) or a
+/// class's is the new `Function` builtin value, and a Uint8Array's or Buffer's is BY's class.
+/// `o.k.call(...)` / `o.k.apply(...)` reads `o.k` with `_js_member_fn`: an array's `push` read
+/// that way (minimist `argv._.push.apply(argv._, xs)`) is called on the `this` given.
+#[test]
+fn gate_object_prototype_method_values() {
+    agree(&[
+        fixture!("object_proto_method_values"),
+        fixture!("inherited_constructor"),
+        fixture!("member_method_apply"),
+    ]);
+    for name in ["valueOf", "isPrototypeOf", "toLocaleString"] {
+        let source = format!(
+            "const f: any = Object.prototype.{name};\nexport function probe(): unknown {{ return f.call({{}}); }}\n"
+        );
+        b3_support::refused(
+            &[("src/t.ts", &source)],
+            &format!("Object.prototype.{name} read as a value"),
+        );
+    }
+}

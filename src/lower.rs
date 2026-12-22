@@ -11384,8 +11384,22 @@ impl<'s> Lowerer<'s> {
             return self.this_member(m.property.name.as_str(), m.span);
         }
         // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
-        if m.property.name == "toString" && self.is_object_prototype(&m.object) {
-            return Py::atom("_js_object_proto_tostring");
+        if self.is_object_prototype(&m.object) {
+            // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
+            // function that reads its `this` (`.call(o, k)`); any other method of it read as a
+            // value is refused here, not stopped at run time.
+            match m.property.name.as_str() {
+                "toString" => return Py::atom("_js_object_proto_tostring"),
+                "hasOwnProperty" => return Py::atom("_js_object_proto_has_own_property"),
+                "propertyIsEnumerable" => {
+                    return Py::atom("_js_object_proto_property_is_enumerable");
+                }
+                name @ ("isPrototypeOf" | "valueOf" | "toLocaleString" | "__defineGetter__"
+                | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__") => {
+                    return self.refuse(m.span, format!("Object.prototype.{name} read as a value"));
+                }
+                _ => {}
+            }
         }
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Object"
@@ -20025,7 +20039,24 @@ impl<'s> Lowerer<'s> {
                 "a call whose callee V8 words differently in `is not a function`",
             );
         };
-        let receiver = self.expr(&m.object);
+        // J105-FMX (gate: minimist `argv._.push.apply(argv._, xs)`): `o.k.call(...)` /
+        // `o.k.apply(...)` whose callee is the general read `_js_get(o, "k")` reads it with
+        // `_js_member_fn` instead (the same arguments), which answers a builtin method of a
+        // builtin value (`_JsProtoMethod`) where the read alone stops.
+        let mut receiver = self.expr(&m.object);
+        if matches!(method, "call" | "apply")
+            && let Expression::StaticMemberExpression(inner) = strip(&m.object)
+            && !inner.optional
+            && receiver.code.starts_with("_js_get(")
+            && receiver
+                .code
+                .ends_with(&format!(", {})", py_str(inner.property.name.as_str())))
+        {
+            receiver = Py::atom(format!(
+                "_js_member_fn({}",
+                &receiver.code["_js_get(".len()..]
+            ));
+        }
         // J105-FM3 (FM1 spec 5.5): `f.apply(t, arguments)`, a function's own arguments: a new
         // list of them, as `Array.from(arguments)` is.
         if method == "apply"

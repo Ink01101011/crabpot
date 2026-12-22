@@ -588,8 +588,9 @@ def _js_function_source(f):
         return "function () { [native code] }"
     if type(f) is _JsMethodValue:
         f = f._js_fn
-    if f is _js_object_proto_tostring:
-        return "function toString() { [native code] }"
+    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
+    if face is not None:
+        return f"function {face[0]}() {{ [native code] }}"
     if type(f) is _JsBuiltin:
         # J105-FM4: V8's text for a builtin function.
         return f"function {f._js_label}() {{ [native code] }}"
@@ -628,8 +629,9 @@ def _js_function_face(f, key):
     keeps the loud stop."""
     if type(f) is _JsBound or type(f) is _JsMethodValue or type(f) is _JsBuiltin or type(f) is _JsAdoptFn:
         return f._js_face(key)
-    if f is _js_object_proto_tostring:
-        return "toString" if key == "name" else 0
+    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
+    if face is not None:
+        return face[0] if key == "name" else face[1]
     if key == "name" and isinstance(f, type) and _js_b_issubclass(f, _JS_OBJECT_CLASS):
         # J105-FM3: a compiled class's `name` (its `length` stays loud: `__init__` keeps none).
         name = f.__dict__.get("_js_name")
@@ -889,6 +891,10 @@ def _js_get(obj, key):
     if type(obj) is dict and type(key) is str:
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
+            if key == "constructor":
+                # J105-FMX (gate: minimist `typeof obj[key] === 'function'`): a plain object's
+                # inherited constructor is the `Object` builtin value (FM4).
+                return _JS_V_OBJECT
             raise _js_inherited(key)
         return value
     # J86-5: an index into a string or an array by a plain int, the general path's answer for
@@ -904,6 +910,10 @@ def _js_get(obj, key):
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
+            if key == "constructor":
+                # J105-FMX (gate: minimist `typeof obj[key] === 'function'`): a plain object's
+                # inherited constructor is the `Object` builtin value (FM4).
+                return _JS_V_OBJECT
             raise _js_inherited(key)
         return value
     if isinstance(obj, str):
@@ -984,6 +994,9 @@ def _js_get(obj, key):
         # J105-BYX (BYR B2): a `_binary` class read as a value (`Buffer.poolSize`, `B.from`), here
         # past every branch an instance takes, so no instance read pays for it.
         return obj._js_static_read(key)
+    if key == "constructor" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
+        # J105-FMX: a compiled class's `constructor` (it declares no static one) is `Function`.
+        return _JS_BUILTIN_VALUES["Function"]
     if isinstance(key, str) and key in _js_methods_of(obj):
         raise _js_method_value(key)
     if isinstance(key, str):
@@ -4399,6 +4412,49 @@ def _js_method_value(key):
     return TypeError(f"crabpot: reading the method {key!r} as a value is outside the subset")
 
 
+# J105-FMX: the builtin methods `_JsProtoMethod` calls, (kind, name) -> the helper the method's
+# call row names (`_js_m_*`, the receiver first); any other is a loud stop.
+_JS_PROTO_METHOD_HELPERS: _Final = {("Array", "push"): "_js_m_push"}
+
+
+@_mypyc_attr(native_class=False)
+class _JsProtoMethod:
+    """J105-FMX (gate: minimist `argv._.push.apply(argv._, xs)`): a builtin method read from a
+    builtin's value for `.call` / `.apply` (`_js_member_fn`). Called with a `this` of the same
+    builtin kind, it is that method of `this` (every value of a kind shares its prototype's);
+    any other `this`, or a method `_JS_PROTO_METHOD_HELPERS` does not name, is a loud stop."""
+
+    __slots__ = ("_js_kind", "_js_key")
+
+    def __init__(self, kind, key):
+        self._js_kind = kind
+        self._js_key = key
+
+    def __call__(self, *args):
+        return self._js_apply(_JS_UNDEFINED, args)
+
+    def _js_apply(self, this, args):
+        helper = _JS_PROTO_METHOD_HELPERS.get((self._js_kind, self._js_key))
+        if helper is None or this is None or this is _JS_UNDEFINED or _js_builtin_kind(this) != self._js_kind:
+            raise TypeError(
+                f"crabpot: calling {self._js_kind}.prototype.{self._js_key} through a value with this"
+                " receiver is outside the subset"
+            )
+        return _js_helper(helper)(this, *args)
+
+
+def _js_member_fn(obj, key):
+    """J105-FMX: `obj.key` as the callee of `.call(...)` / `.apply(...)`: the value read, or for a
+    builtin method of a builtin value (read in JS before any argument runs) a `_JsProtoMethod`."""
+    try:
+        return _js_get(obj, key)
+    except TypeError as refusal:
+        kind = _js_builtin_kind(obj)
+        if kind is None or not str(refusal).startswith("crabpot: reading the method "):
+            raise
+        return _JsProtoMethod(kind, key)
+
+
 def _js_inherited(key):
     """A read that would reach `Object.prototype` in JS (`o.constructor`, `o["toString"]`): JS
     answers with an inherited function, which the subset does not model, so it raises instead."""
@@ -5091,7 +5147,7 @@ def _js_call_this(fn, this, args):
         return _js_call_loose(fn, args)
     if _js_takes_this(fn):
         return fn(*args, _js_this=this)
-    if type(fn) is _JsMethodValue:
+    if type(fn) is _JsMethodValue or type(fn) is _JsProtoMethod:
         return fn._js_apply(this, args)
     if isinstance(fn, type):
         raise TypeError("crabpot: calling a class without new is outside the subset")
@@ -5163,6 +5219,47 @@ def _js_object_proto_tostring(*_args, _js_this=_JS_UNDEFINED):
 
 
 _js_this_fn(_js_object_proto_tostring)
+
+
+def _js_object_proto_has_own_property(key=_JS_UNDEFINED, *_args, _js_this=_JS_UNDEFINED):
+    """J105-FMX (gate: dequal, qs): `Object.prototype.hasOwnProperty` read as a value
+    (`var has = Object.prototype.hasOwnProperty; has.call(o, k)`): the key converted first, then
+    its `this` (nullish is V8's TypeError), then the own-property test (`_js_has_own`)."""
+    return _js_has_own(_js_this, key)
+
+
+def _js_object_proto_property_is_enumerable(key=_JS_UNDEFINED, *_args, _js_this=_JS_UNDEFINED):
+    """J105-FMX: `Object.prototype.propertyIsEnumerable` read as a value: an own property of its
+    `this` that is enumerable (an array's or string's `length`, an Error's `stack` / `message` /
+    `cause` / `errors`, a RegExp's `lastIndex` and `Object.prototype`'s own members are not)."""
+    if type(key) is not str and type(key) is not _JsSymbol and not _js_is_primitive(key):
+        key = _js_to_primitive(key, "string")
+    if not _js_has_own(_js_this, key):
+        return False
+    if type(key) is not str:
+        key = _js_str(key)
+    this = _js_this
+    if type(this) is dict:
+        return True
+    if isinstance(this, (list, str)):
+        return key != "length"
+    if isinstance(this, _JS_ERROR_CLASS) and key in ("stack", "message", "cause", "errors"):
+        return False
+    if isinstance(this, _JsRegExp) or this is _JS_OBJECT_PROTOTYPE:
+        return False
+    return True
+
+
+_js_this_fn(_js_object_proto_has_own_property)
+_js_this_fn(_js_object_proto_property_is_enumerable)
+
+# J105-FMX: the `Object.prototype` methods the compiler lets be read as values, with V8's `name`
+# and `length` (`String(f)` is V8's native-code text).
+_JS_OBJECT_PROTO_FACES: _Final = {
+    _js_object_proto_tostring: ("toString", 0),
+    _js_object_proto_has_own_property: ("hasOwnProperty", 1),
+    _js_object_proto_property_is_enumerable: ("propertyIsEnumerable", 1),
+}
 
 
 def _js_opt_ref(receiver, key, read=_js_get):
@@ -5483,6 +5580,9 @@ _JS_BUILTIN_TABLE: _Final = {
     "Math.round": ("round", 1, "_js_round", 1, 1, None, None),
     "Math.sign": ("sign", 1, "_js_sign", 1, 1, None, None),
     "Math.pow": ("pow", 2, "_js_math_pow", 2, 2, None, None),
+    # J105-FMX (gate: dequal): what a function's `constructor` answers; calling or constructing it
+    # (code from a string) stays outside the subset.
+    "Function": ("Function", 1, "", 0, 0, None, None),
 }
 
 
@@ -7363,6 +7463,9 @@ def _js_object_has_own(obj, key):
         # J105-TF1X (M3): a Map, Set or Date has no own property (`size` and the methods are its
         # prototype's), and the subset writes none on one.
         return False
+    if obj is _JS_OBJECT_PROTOTYPE:
+        # J105-FMX (gate: qs `has.call(Object.prototype, key)`): its own members.
+        return key in _JS_OBJECT_PROTO_NAMES
     # A function's own `name` / `length` / `prototype` need the function model (job RF).
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
 
@@ -9163,9 +9266,16 @@ def _js_constructor_of(value):
     # object `String`, `Array`, `Map`, ... read as a value is; a null-prototype object has none.
     if type(value) is _JsNullProto:
         return _JS_UNDEFINED
+    if isinstance(value, _JsViewBase) and type(value).__name__ in ("_JsBinUint8Array", "_JsBinBuffer"):
+        # J105-FMX (merge of BY #89): `Uint8Array` / `Buffer` read as a value is the class itself.
+        return type(value)
     kind = _js_builtin_kind(value)
     if kind is not None and kind in _JS_BUILTIN_TABLE:
         return _JS_BUILTIN_VALUES[kind]
+    if _js_typeof(value) == "function":
+        # J105-FMX (gate: dequal `foo.constructor` of an arrow): any function's (a class's too)
+        # constructor is the `Function` builtin value.
+        return _JS_BUILTIN_VALUES["Function"]
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 
 
@@ -9200,6 +9310,11 @@ def _js_constructor_name(value):
     kind = _js_builtin_kind(value)
     if kind is not None:
         return kind
+    if type(value).__name__ == "_JsBinBuffer":
+        return "Buffer"
+    if _js_typeof(value) == "function":
+        # J105-FMX: a function's constructor is `Function`.
+        return "Function"
     raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
 
 
