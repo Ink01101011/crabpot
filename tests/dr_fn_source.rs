@@ -197,6 +197,8 @@ fn strip_as_node() {
 /// leaves through a conditional's branch or a callback's answer (a `push`ed or field-written
 /// `_js_add`, `_js_max`, `_js_min` or inline guarded add, `o.k += x`, a `reduce` call's answer),
 /// 50 lines in all.
+/// J105-SCX (SCR n32 / n34, G6 class `destructure-guard`) moved `r02_fix1`: one line, the guard
+/// `_js_destructure_guard(g, "g", "year")` added before its object pattern's first read.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

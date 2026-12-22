@@ -51,6 +51,44 @@ enum PatternSource<'a, 'b> {
     Param(&'a str, bool),
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
     ForOf(&'a str),
+    /// J105-SC1: the temporary holding what an enclosing pattern's element or property read, for
+    /// a nested pattern, and how V8 words a value there that does not iterate (`Nest`).
+    Nested(&'a str, Nest<'a>),
+}
+
+/// J105-SCX (SCR B3, m1, m3): how V8 words the value of a nested array pattern that does not
+/// iterate (and of an empty nested object pattern that is `null` / `undefined`).
+#[derive(Clone, Copy)]
+enum Nest<'a> {
+    /// In an array pattern, or after a default: by the value's kind (`_js_destructure`).
+    Kind,
+    /// Directly in a declaration's object pattern whose initializer V8 prints as this text
+    /// (`v8_render`): `Cannot destructure property 'Symbol(Symbol.iterator)' of 'src' ...`,
+    /// `src is not iterable ...`.
+    Src(&'a str),
+    /// Directly in an object pattern parameter: `null` / `undefined` worded by its kind.
+    Param,
+    /// Deeper in object patterns: by the value's kind; `null` / `undefined` a run-time refusal.
+    Deep,
+    /// Where V8 prints a source the subset does not render: a run-time refusal.
+    Unknown,
+    /// J105-SCX (SCR m6): a `for-of` declaration head's array pattern: V8 words any value that
+    /// does not iterate `.for is not iterable`.
+    ForOf,
+}
+
+impl Nest<'_> {
+    /// The arguments `_js_destructure_nested` / `_js_destructure_open` take for it.
+    fn args(self) -> String {
+        match self {
+            Nest::Kind => String::new(),
+            Nest::Src(text) => format!(", text={}", py_str(text)),
+            Nest::Param => ", how=\"param\"".to_string(),
+            Nest::Deep => ", how=\"deep\"".to_string(),
+            Nest::Unknown => ", how=None".to_string(),
+            Nest::ForOf => ", how=\"forof\"".to_string(),
+        }
+    }
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -1141,6 +1179,10 @@ pub struct Lowerer<'s> {
     /// J87-3: the enclosing `catch (e)` bindings, innermost last: (source name, the temporary
     /// holding what was caught). The only use accepted is rethrowing it (`throw e`).
     catch_params: Vec<(String, String)>,
+    /// J105-SC1: per entry of `catch_params`, how many renames were in force when it was bound:
+    /// a rename of its name pushed since (a block `let` of the same name in the handler) is the
+    /// binding a reference reaches (`catch_param`).
+    catch_depths: Vec<(usize, usize)>,
     /// Python names of exported bindings.
     pub exports: Vec<String>,
     /// Local scopes, innermost last: a function's locals, then each enclosing lambda's params.
@@ -1161,6 +1203,9 @@ pub struct Lowerer<'s> {
     /// J105-MAX (J105-MAR B2): per scope in `scopes`, the declarations of each name declared more
     /// than once there, in a block, a loop body or a `for` head alike (`check_block_capture`).
     scope_sites: Vec<HashMap<String, Vec<DeclSite>>>,
+    /// J105-SCX (MOR f13, f02): every `let`/`const` declaration site of each function scope (one
+    /// site included), for `out_of_reach`.
+    scope_all_sites: Vec<HashMap<String, Vec<DeclSite>>>,
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
@@ -1563,6 +1608,93 @@ pub struct Lowerer<'s> {
     /// J103-U3: what a `sort` comparator's two parameters are (`element_param` of the receiver),
     /// for the `callback` the comparator is lowered by next.
     sort_elem: Option<Fact>,
+    /// J105-SC1: the bindings of the declaration (or parameter) whose pattern is being lowered,
+    /// with where each name starts: a default naming one bound at or after it is refused.
+    pattern_ids: Vec<(u32, String)>,
+    /// J105-SC1: the declarations `declare_pattern` found shadowing an enclosing block's binding
+    /// or a module-level name in the function being collected (`push_scope` renames them).
+    shadow_sites: Vec<ShadowSite>,
+    /// J105-SC1: the catch bindings of the handlers being collected (a block declaration of one's
+    /// name shadows it).
+    collect_catches: Vec<String>,
+    /// J105-SCX (SCR B1): while a function made inside another is collected, the names its
+    /// enclosing functions bind where it is made, and its source range: a declaration of such a
+    /// name the function also reads outside the declaration's reach is a shadowing one.
+    collect_outer: HashSet<String>,
+    collect_fn: Option<Span>,
+    /// J105-SCX (SCR M3): the shadowing locals that start as the TDZ mark (`ShadowSite::cell`),
+    /// and, while a read is lowered, whether it is a closure's read of one before its
+    /// declaration may have run (`_js_tdz_read`).
+    tdz_cells: HashSet<String>,
+    tdz_read: bool,
+    /// J105-SCX (SCR M2): the Python locals that hold a per-iteration cell (`rename_cells`).
+    cell_py: HashSet<String>,
+    /// J105-SCX (SCR M3): the clause (`ShadowSite::clause`) of each shadowing local declared
+    /// directly in a `switch` body, and the clause being collected.
+    switch_clause: HashMap<String, (u32, u32)>,
+    collect_clause: Option<(u32, u32)>,
+    /// J105-SC1: the shadowing declarations of a `for` / for-of / for-in head, by the loop's start
+    /// (a `{ ... }` block's are in `block_renames`).
+    head_renames: HashMap<u32, Vec<(String, String)>>,
+    /// J105-SC1: each shadowing declaration's Python local -> the end of its declaration and
+    /// whether it shadows a module-level name.
+    shadow_py: HashMap<String, (u32, bool)>,
+}
+
+/// J105-SC1: a `let` / `const` that shadows a binding of an enclosing block of its function (or a
+/// parameter), or a module-level name: a binding of its own, given its own Python local
+/// (`_jsb<n>_<name>`) in force over its block (`Lowerer::rename_shadows`).
+#[derive(Clone)]
+struct ShadowSite {
+    name: String,
+    at: u32,
+    start: u32,
+    block: bool,
+    decl_end: u32,
+    module: bool,
+    /// J105-SCX (SCR M3): a function made in its block before the declaration may read it (in
+    /// its dead zone, or after): its local starts as the TDZ mark (`_JS_TDZ_MARK`).
+    cell: bool,
+    /// J105-SCX (SCR M3): declared directly in a `switch` body, in this clause (its source
+    /// range): another clause may read it before its clause ran.
+    clause: Option<(u32, u32)>,
+}
+
+/// J105-SC1: a name `hide_name` took out of force, for `unhide_name` to restore.
+struct Hidden {
+    name: String,
+    scopes: Vec<usize>,
+    mask: Option<ModuleMask>,
+    /// The renames of the name taken out, each with its index in `renames`, so `unhide_name`
+    /// puts it back where it stood (`exit_renames` truncates the stack by depth: J105-SCR B2).
+    renames: Vec<(usize, (String, String))>,
+}
+
+/// J105-SC1: what `enter_renames` changed, for `exit_renames` to undo.
+#[derive(Default)]
+struct RenameUndo {
+    depth: usize,
+    inserted: Vec<String>,
+    masked: Vec<ModuleMask>,
+}
+
+/// J105-SC1: a module-level name's entries in the module tables, taken out while a local of the
+/// same name is in force (`Lowerer::mask_module`), so no lookup by name can answer the module's.
+#[derive(Default)]
+struct ModuleMask {
+    name: String,
+    sets: Vec<usize>,
+    adapter_decl: Option<DeclTy>,
+    class: Option<String>,
+    sig: Option<Sig>,
+    fn_object: Option<HashMap<String, String>>,
+    int_const: Option<u64>,
+    imported_ret: Option<Fact>,
+    namespace: Option<String>,
+    kept_import: Option<String>,
+    imported_from: Option<(String, String)>,
+    import_source: Option<(String, String)>,
+    global: Option<String>,
 }
 
 /// J89-3: what `fast_loop_plan` found in a counted loop's body.
@@ -1715,7 +1847,19 @@ struct LoopFrame {
     decls: HashMap<String, Vec<LoopDecl>>,
     assigned: HashSet<(String, u32)>,
     captures: Vec<(String, u32, Span)>,
+    /// J105-SC1: the loop statement's source range, and a C-style `for`'s body's.
+    span: (u32, u32),
+    body: Option<(u32, u32)>,
+    /// J105-SC1: where each write to a declaration of the loop stands (name, declaration end,
+    /// position), and per capture of a `for (let ...;;)` head binding (name, declaration end, the
+    /// function's span) the ranges of the loops between the head's loop and the function.
+    assigned_at: Vec<(String, u32, u32)>,
+    head_captures: Vec<HeadCapture>,
 }
+
+/// J105-SC1: a capture of a `for (let ...;;)` head binding (name, declaration end, the function's
+/// span, the ranges of the loops between the head's loop and the function).
+type HeadCapture = (String, u32, Span, Vec<(u32, u32)>);
 
 /// ADLC B3 (#27), J105-CP1: one declaration of a name in a function: the source range of the
 /// block (or `for` / `switch`) it is scoped to, how deep that block is, whether it is a `const`.
@@ -1796,6 +1940,7 @@ impl<'s> Lowerer<'s> {
             codepoint_fns: HashSet::new(),
             hash_fns: HashSet::new(),
             catch_params: Vec::new(),
+            catch_depths: Vec::new(),
             exports: Vec::new(),
             scopes: Vec::new(),
             scope_redecl: Vec::new(),
@@ -1811,6 +1956,7 @@ impl<'s> Lowerer<'s> {
             collect_decl_end: 0,
             scope_const: Vec::new(),
             scope_sites: Vec::new(),
+            scope_all_sites: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
             local_alias: HashMap::new(),
@@ -1960,6 +2106,18 @@ impl<'s> Lowerer<'s> {
             ret_facts: Vec::new(),
             sealed_sort: false,
             sort_elem: None,
+            pattern_ids: Vec::new(),
+            shadow_sites: Vec::new(),
+            collect_catches: Vec::new(),
+            collect_outer: HashSet::new(),
+            collect_fn: None,
+            tdz_cells: HashSet::new(),
+            tdz_read: false,
+            cell_py: HashSet::new(),
+            switch_clause: HashMap::new(),
+            collect_clause: None,
+            head_renames: HashMap::new(),
+            shadow_py: HashMap::new(),
         }
     }
 
@@ -2019,6 +2177,7 @@ impl<'s> Lowerer<'s> {
         self.collect_var_names.clear();
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
+        self.scope_all_sites.push(sites.clone());
         self.scope_sites.push(
             sites
                 .iter()
@@ -2027,8 +2186,10 @@ impl<'s> Lowerer<'s> {
                 .collect(),
         );
         self.twin_candidates.push(HashMap::new());
+        self.rename_shadows();
         let renamed = self.rename_block_twins(&sites);
         self.scope_twins.push(renamed);
+        self.rename_cells(&sites);
         self.scope_const.push(
             sites
                 .into_iter()
@@ -2102,9 +2263,276 @@ impl<'s> Lowerer<'s> {
         done
     }
 
+    /// J105-SC1: each shadowing declaration `declare_pattern` collected gets its own Python local,
+    /// `_jsb<n>_<name>` (the `_js` prefix is the compiler's, so no source name is spelled so), in
+    /// force over the block (or loop head) it is scoped to: then the binding it shadows keeps its
+    /// own local (or its module name) everywhere else, and each closure reads the binding JS
+    /// gives it. A body lowered again (a typed and a guarded entry) keeps the names it got.
+    fn rename_shadows(&mut self) {
+        for site in std::mem::take(&mut self.shadow_sites) {
+            let py = match self.renamed_at.get(&site.at) {
+                Some(py) => py.clone(),
+                None => {
+                    let py = format!(
+                        "_jsb{}_{}",
+                        self.rename_count,
+                        py_name(&site.name, false, false)
+                    );
+                    self.rename_count += 1;
+                    self.claim(&site.name, &py, Span::new(site.at, site.at));
+                    self.renamed_at.insert(site.at, py.clone());
+                    py
+                }
+            };
+            self.shadow_py
+                .insert(py.clone(), (site.decl_end, site.module));
+            if site.cell {
+                self.tdz_cells.insert(py.clone());
+            }
+            if let Some(clause) = site.clause {
+                self.switch_clause.insert(py.clone(), clause);
+            }
+            let into = if site.block {
+                &mut self.block_renames
+            } else {
+                &mut self.head_renames
+            };
+            let list = into.entry(site.start).or_default();
+            if !list.iter().any(|(n, p)| *n == site.name && *p == py) {
+                list.push((site.name, py));
+            }
+        }
+    }
+
+    /// J105-SCX (SCR M2): JS gives each iteration of a loop its own binding of a `let` declared
+    /// in the loop body or a `for (let ...;;)` head. A function made in the iteration and the
+    /// iteration's own code share it: a write either makes after the function is made is seen by
+    /// the other (one Python local per name cannot: the function binds a copy). A declaration an
+    /// earlier round found so (`Assume::cells`, `loop_binds`) gets a local of its own holding a
+    /// one-item list, made afresh where the declaration runs (`var_decl`) and, for a head, copied
+    /// before the update (`c_for_loop`); every reference reads and writes its item (`local_py`),
+    /// and a function made in the loop binds the list (`loop_binds`).
+    fn rename_cells(&mut self, sites: &HashMap<String, Vec<DeclSite>>) {
+        let mut names: Vec<&String> = sites.keys().collect();
+        names.sort();
+        for name in names {
+            for site in &sites[name] {
+                if !self.assume.cells.contains(&site.at) || site.in_switch {
+                    continue;
+                }
+                let py = match self.renamed_at.get(&site.at) {
+                    Some(py) => py.clone(),
+                    None => {
+                        let py =
+                            format!("_jsc{}_{}", self.rename_count, py_name(name, false, false));
+                        self.rename_count += 1;
+                        self.claim(name, &py, Span::new(site.at, site.at));
+                        self.renamed_at.insert(site.at, py.clone());
+                        let into = if site.block {
+                            &mut self.block_renames
+                        } else {
+                            &mut self.head_renames
+                        };
+                        into.entry(site.start)
+                            .or_default()
+                            .push((name.clone(), py.clone()));
+                        py
+                    }
+                };
+                self.cell_py.insert(py);
+            }
+        }
+    }
+
+    /// J105-SCX (SCR M2): where the declaration `decl` of the loop, which a function made at
+    /// `span` cannot bind as a copy, starts: the next round gives it a per-iteration cell
+    /// (`rename_cells`). A `for-of` head binding other than a name, and a `for-in` one, keep their
+    /// refusal (`head_cell_refused`).
+    fn ask_cell(&mut self, name: &str, end: u32) {
+        let site = self.scope_all_sites.iter().rev().find_map(|s| {
+            s.get(name)
+                .and_then(|sites| sites.iter().find(|site| site.decl_end == end))
+                .copied()
+        });
+        if let Some(site) = site
+            && !site.in_switch
+        {
+            self.observed.cells.insert(site.at);
+        }
+    }
+
+    /// J105-SC1: `renamed` comes in force (`block`, a loop head): each name is a local of the
+    /// function being lowered while it is (a module-level name's entries are masked meanwhile).
+    fn enter_renames(&mut self, renamed: Vec<(String, String)>) -> RenameUndo {
+        let mut undo = RenameUndo {
+            depth: self.renames.len(),
+            ..RenameUndo::default()
+        };
+        for (name, py) in &renamed {
+            let Some((_, module)) = self.shadow_py.get(py).copied() else {
+                continue;
+            };
+            if let Some(scope) = self.scopes.last_mut()
+                && scope.insert(name.clone())
+            {
+                undo.inserted.push(name.clone());
+            }
+            if module {
+                undo.masked.push(self.mask_module(name));
+            }
+        }
+        self.renames.extend(renamed);
+        undo
+    }
+
+    fn exit_renames(&mut self, undo: RenameUndo) {
+        self.renames.truncate(undo.depth);
+        for name in undo.inserted {
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.remove(&name);
+            }
+        }
+        for mask in undo.masked.into_iter().rev() {
+            self.unmask_module(mask);
+        }
+    }
+
+    /// J105-SC1: the module tables keyed by a module-level binding's source name, as sets.
+    fn module_sets(&mut self) -> [&mut HashSet<String>; 18] {
+        [
+            &mut self.error_classes,
+            &mut self.adapter_fns,
+            &mut self.codepoint_fns,
+            &mut self.hash_fns,
+            &mut self.frozen_objects,
+            &mut self.plain_objects,
+            &mut self.str_fns,
+            &mut self.bool_fns,
+            &mut self.esm_namespaces,
+            &mut self.module_consts,
+            &mut self.entries_aliases,
+            &mut self.module_lets,
+            &mut self.frozen,
+            &mut self.generator_fns,
+            &mut self.async_fns,
+            &mut self.kept_callees,
+            &mut self.implemented,
+            &mut self.live_reads,
+        ]
+    }
+
+    /// J105-SC1: take `name`'s entries out of every module table (`ModuleMask`).
+    fn mask_module(&mut self, name: &str) -> ModuleMask {
+        let mut mask = ModuleMask {
+            name: name.to_string(),
+            ..ModuleMask::default()
+        };
+        for (i, set) in self.module_sets().into_iter().enumerate() {
+            if set.remove(name) {
+                mask.sets.push(i);
+            }
+        }
+        mask.adapter_decl = self.adapter_decls.remove(name);
+        mask.class = self.classes.remove(name);
+        mask.sig = self.sigs.remove(name);
+        mask.fn_object = self.fn_objects.remove(name);
+        mask.int_const = self.int_consts.remove(name);
+        mask.imported_ret = self.imported_rets.remove(name);
+        mask.namespace = self.namespaces.remove(name);
+        mask.kept_import = self.kept_imports.remove(name);
+        mask.imported_from = self.imported_from.remove(name);
+        mask.import_source = self.import_sources.remove(name);
+        mask.global = self.globals.remove(name);
+        mask
+    }
+
+    fn unmask_module(&mut self, mask: ModuleMask) {
+        let name = mask.name;
+        for (i, set) in self.module_sets().into_iter().enumerate() {
+            if mask.sets.contains(&i) {
+                set.insert(name.clone());
+            }
+        }
+        if let Some(v) = mask.adapter_decl {
+            self.adapter_decls.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.class {
+            self.classes.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.sig {
+            self.sigs.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.fn_object {
+            self.fn_objects.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.int_const {
+            self.int_consts.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.imported_ret {
+            self.imported_rets.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.namespace {
+            self.namespaces.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.kept_import {
+            self.kept_imports.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.imported_from {
+            self.imported_from.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.import_source {
+            self.import_sources.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.global {
+            self.globals.insert(name, v);
+        }
+    }
+
+    /// J105-SC1: a read of a shadowing declaration's local before its declaration is done, made
+    /// directly (not in a function made in between): always its TDZ, Node's ReferenceError.
+    fn shadow_tdz(&self, name: &str, at: usize, span: Span) -> bool {
+        let py = self.local_base(name);
+        let Some((decl_end, _)) = self.shadow_py.get(&py) else {
+            return false;
+        };
+        span.start < *decl_end
+            && !self.def_frames.iter().any(|f| at < f.scope)
+            && !self
+                .lambda_caps
+                .iter()
+                .zip(&self.lambda_start)
+                .any(|((opened, _), start)| start.is_some() && at < *opened)
+    }
+
+    /// J105-SCX (SCR M3): `name` is a shadowing local declared directly in a `switch` body, and
+    /// this reference, after its declaration, stands in another clause (which may run when the
+    /// declaration's clause has not).
+    fn other_clause(&self, name: &str, span: Span) -> bool {
+        let py = self.local_base(name);
+        let Some((start, end)) = self.switch_clause.get(&py) else {
+            return false;
+        };
+        let Some((decl_end, _)) = self.shadow_py.get(&py) else {
+            return false;
+        };
+        span.start >= *decl_end && !(*start <= span.start && span.start < *end)
+    }
+
     /// J105-MA2: the Python local a reference to `name` reads where it is being lowered: the
     /// block declaration's own (`rename_block_twins`), or the function's shared one.
     fn local_py(&self, name: &str) -> String {
+        let py = self.local_base(name);
+        // J105-SCX (SCR M2): a loop declaration with a per-iteration cell is read and written
+        // through it (`rename_cells`).
+        if self.cell_py.contains(&py) {
+            return format!("{py}[0]");
+        }
+        py
+    }
+
+    /// The Python local `name` is spelled with where it is being lowered (`local_py` reads a
+    /// per-iteration cell's item through it).
+    fn local_base(&self, name: &str) -> String {
         match self.renames.iter().rev().find(|(js, _)| js == name) {
             Some((_, py)) => py.clone(),
             None => match self.local_alias.get(name) {
@@ -2223,7 +2651,7 @@ impl<'s> Lowerer<'s> {
     /// refusal: from now on every `local_py` of the name answers it, in every function of the
     /// module (the owners are the module's), so its declaration and every reference agree.
     fn claim_local(&mut self, name: &str, span: Span) -> String {
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         let py = match self.owners.get(&py_key(&py)) {
             Some(owner) if owner != name && !self.renames.iter().any(|(js, _)| js == name) => {
                 self.fresh_alias(name, &py)
@@ -2264,13 +2692,29 @@ impl<'s> Lowerer<'s> {
         // the function (in a block, a loop body or a `for` head), Python would read the other
         // declaration's value (a loop twin shares the local) or raise a NameError no JS `catch`
         // sees (a block twin with its own local): refused, as for a block twin (b04).
-        if self
+        let early = self
             .scope_sites
             .get(at)
             .and_then(|s| s.get(name))
             .and_then(|sites| DeclSite::resolve(sites, span.start))
-            .is_some_and(|site| starts.iter().any(|s| *s < site.decl_end))
+            .filter(|site| starts.iter().any(|s| *s < site.decl_end))
+            .copied();
+        // J105-SCX (SCR M3): a shadowing local that starts as the TDZ mark is read through
+        // `_js_tdz_read`, Node's ReferenceError while the mark is there (not in a loop, where a
+        // closure binds the iteration's value when it is made).
+        let py = self.local_base(name);
+        if read
+            && self.tdz_cells.contains(&py)
+            && self
+                .shadow_py
+                .get(&py)
+                .is_some_and(|(decl_end, _)| starts.iter().any(|s| s < decl_end))
+            && early.map_or(self.loops.is_empty(), |site| !site.in_loop)
         {
+            self.tdz_read = true;
+            return;
+        }
+        if early.is_some() {
             self.refuse(
                 span,
                 "closure over a block-scoped binding whose name is declared again in this function",
@@ -2279,6 +2723,22 @@ impl<'s> Lowerer<'s> {
         }
         if !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
             return;
+        }
+        // J105-SC1: a shadowing declaration has a Python local of its own; the shared local,
+        // once every other declaration of the name has its own, belongs to one declaration too.
+        if let Some(sites) = self.scope_sites.get(at).and_then(|s| s.get(name))
+            && let Some(site) = DeclSite::resolve(sites, span.start)
+        {
+            let own = |s: &DeclSite| {
+                self.renamed_at
+                    .get(&s.at)
+                    .is_some_and(|py| self.shadow_py.contains_key(py))
+            };
+            if (own(site) || sites.iter().all(|o| o.at == site.at || own(o)))
+                && starts.iter().all(|s| site.decl_end <= *s)
+            {
+                return;
+            }
         }
         // J105-MA2: a block declaration with its own Python local (`rename_block_twins`) is read
         // by a closure as any local is, unless the closure is made before its declaration ends
@@ -2317,7 +2777,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         for frame in &mut self.def_frames {
             if at < frame.scope {
                 frame.binds.insert(py.clone());
@@ -2339,6 +2799,7 @@ impl<'s> Lowerer<'s> {
         self.scope_owner.pop();
         self.scope_const.pop();
         self.scope_sites.pop();
+        self.scope_all_sites.pop();
     }
 
     /// J93-PF (#316 G5): a lambda's body is lowered next; `lambda_binds` closes it.
@@ -2397,10 +2858,17 @@ impl<'s> Lowerer<'s> {
             } else {
                 0
             };
+            // J105-SC1: a shadowing declaration's facts are its own (keyed by its local).
+            let py = self.local_base(name);
+            let name = if self.shadow_py.contains_key(&py) {
+                py
+            } else {
+                name.to_string()
+            };
             return Some(Key::Var {
                 typed: self.typed,
                 owner: self.scope_owner[i],
-                name: name.to_string(),
+                name,
                 ver,
             });
         }
@@ -2478,7 +2946,7 @@ impl<'s> Lowerer<'s> {
         self.assume
             .hoist
             .contains(&key)
-            .then(|| units_name(&self.local_py(id.name.as_str())))
+            .then(|| units_name(&self.local_base(id.name.as_str())))
     }
 
     /// J87: `_jsu_<name> = _js_code_units(<name>)` after a binding whose view is hoisted.
@@ -2489,7 +2957,7 @@ impl<'s> Lowerer<'s> {
             out.push(format!(
                 "{}{} = _js_code_units({})",
                 pad(indent),
-                units_name(&self.local_py(name)),
+                units_name(&self.local_base(name)),
                 self.local_py(name)
             ));
         }
@@ -3670,6 +4138,13 @@ impl<'s> Lowerer<'s> {
         }
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
         body.push_str(&blocks.join("\n\n"));
+        // J105-SCX (SCR M2): a walrus cannot bind a cell's item; `_js_cell_put` stores and
+        // answers the value (the `_jsc` / `_jsb` spellings are the compiler's own).
+        let mut cells: Vec<&String> = self.cell_py.iter().collect();
+        cells.sort();
+        for py in cells {
+            body = body.replace(&format!("({py}[0] := "), &format!("_js_cell_put({py}, "));
+        }
         body
     }
 
@@ -4918,6 +5393,8 @@ impl<'s> Lowerer<'s> {
                     let saved_pre = std::mem::take(&mut self.pre);
                     let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
                     let start = out.len();
+                    self.pattern_ids.clear();
+                    binding_ids(pattern, &mut self.pattern_ids);
                     match pattern {
                         BindingPattern::ObjectPattern(o) => {
                             self.object_pattern_decl(
@@ -4990,7 +5467,7 @@ impl<'s> Lowerer<'s> {
         let p = &params.items[at];
         let check = |default: &Expression<'_>, later: Vec<&String>| -> Option<Span> {
             let text = self.text(default.span());
-            let reads = |n: &String| word_count(text, n) > 0;
+            let reads = |n: &String| reads_ident(text, n);
             (later.into_iter().any(reads) || body_only.iter().copied().any(reads))
                 .then(|| default.span())
         };
@@ -5252,7 +5729,16 @@ impl<'s> Lowerer<'s> {
                     {
                         self.refuse_block_shadow(id.name.as_str(), id.span);
                     }
+                    // J105-SC1: the catch binding is a binding of the handler's scope, so a
+                    // declaration of its name in a block inside shadows it (`rename_shadows`).
+                    let depth = self.collect_catches.len();
+                    if let Some(param) = &handler.param
+                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
+                    {
+                        self.collect_catches.push(id.name.to_string());
+                    }
                     self.collect_block(&handler.body.body, stack, all);
+                    self.collect_catches.truncate(depth);
                 }
                 if let Some(finalizer) = &t.finalizer {
                     self.collect_block(&finalizer.body, stack, all);
@@ -5264,9 +5750,13 @@ impl<'s> Lowerer<'s> {
                     .push((sw.span.start, sw.span.end, true, false));
                 stack.push(HashSet::new());
                 for case in &sw.cases {
+                    let saved = self
+                        .collect_clause
+                        .replace((case.span.start, case.span.end));
                     for s in &case.consequent {
                         self.collect_stmt(s, stack, all);
                     }
+                    self.collect_clause = saved;
                 }
                 stack.pop();
                 self.collect_ranges.pop();
@@ -5314,7 +5804,29 @@ impl<'s> Lowerer<'s> {
             return;
         }
         if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
-            self.refuse(id.span, "local binding that shadows a module-level name");
+            // J105-SCX (SCR m2): a function's `var` of a module-level name is its own local over
+            // the whole body (hoisted: `undefined` from the body's start, no dead zone), the
+            // module's entries masked meanwhile (`rename_shadows`, `enter_renames`).
+            let body = self.collect_ranges.first().copied();
+            match body {
+                Some((start, _, false, true)) if !self.collect_module_stmt => {
+                    self.shadow_sites.push(ShadowSite {
+                        name: name.clone(),
+                        at: id.span.start,
+                        start,
+                        block: true,
+                        decl_end: start,
+                        module: true,
+                        cell: false,
+                        clause: None,
+                    });
+                    self.collect_var_names.insert(name.clone());
+                    self.collected_vars.push(name);
+                }
+                _ => {
+                    self.refuse(id.span, "local binding that shadows a module-level name");
+                }
+            }
             return;
         }
         self.claim_local(&name, id.span);
@@ -5336,6 +5848,32 @@ impl<'s> Lowerer<'s> {
         );
     }
 
+    /// J105-SCX (SCR B1): `name`, declared at `at` in a block from `start` (the function body's
+    /// level included) of a function made inside another, is a binding the enclosing function
+    /// has too, and the function reads `name` outside this declaration's reach (before it is
+    /// done, or outside its block): as Python makes a name assigned in a `def` local to the whole
+    /// `def`, it is a shadowing declaration (`rename_shadows`) so those reads keep the enclosing
+    /// binding, and a read in its dead zone is Node's ReferenceError (`shadow_tdz`).
+    fn enclosing_shadow(&self, name: &str, at: Span, start: u32) -> bool {
+        let Some(span) = self.collect_fn else {
+            return false;
+        };
+        if !self.collect_outer.contains(name) {
+            return false;
+        }
+        let (_, end, _, _) = self
+            .collect_ranges
+            .last()
+            .copied()
+            .unwrap_or((start, span.end, false, false));
+        let decl_end = self.collect_decl_end.max(at.end);
+        let text = &self.src[span.start as usize..span.end as usize];
+        ident_refs(text, name).into_iter().any(|offset| {
+            let pos = span.start + offset as u32;
+            pos != at.start && (pos < decl_end || pos >= end)
+        })
+    }
+
     fn declare_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
@@ -5346,20 +5884,56 @@ impl<'s> Lowerer<'s> {
         match pattern {
             BindingPattern::BindingIdentifier(id) => {
                 let name = id.name.to_string();
-                if stack.iter().any(|block| block.contains(&name)) {
-                    self.refuse(id.span, "shadowed binding");
-                    return;
-                }
                 // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
                 if stack.len() > 2 && is_mapped_global(&name) {
                     self.refuse_block_shadow(&name, id.span);
                     return;
                 }
-                if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
-                    self.refuse(id.span, "local binding that shadows a module-level name");
-                    return;
+                let (start, _, in_switch, block) =
+                    self.collect_ranges
+                        .last()
+                        .copied()
+                        .unwrap_or((0, u32::MAX, false, false));
+                let own =
+                    stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
+                // J105-SCX (SCR B1): over an enclosing function's binding; like a module-level
+                // name's, the local is in scope only over its block (`enter_renames`).
+                let enclosing = !own && self.enclosing_shadow(&name, id.span, start);
+                let outer = own || enclosing;
+                let module = !outer
+                    && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
+                // J105-SC1: a binding of its own (`rename_shadows`), except in module-level code
+                // (J105-SCX, SCR M3: a `switch` body's too, its clauses' reads checked).
+                if outer || module {
+                    if self.collect_module_stmt || stack.len() < 2 {
+                        let what = if outer {
+                            "shadowed binding"
+                        } else {
+                            "local binding that shadows a module-level name"
+                        };
+                        self.refuse(id.span, what);
+                        return;
+                    }
+                    let before = self
+                        .src
+                        .get(start as usize..id.span.start as usize)
+                        .unwrap_or("");
+                    let cell = in_switch
+                        || (before.contains("=>") || before.contains("function"))
+                            && reads_ident(before, &name);
+                    self.shadow_sites.push(ShadowSite {
+                        name: name.clone(),
+                        at: id.span.start,
+                        start,
+                        block,
+                        decl_end: self.collect_decl_end,
+                        module,
+                        cell,
+                        clause: in_switch.then_some(self.collect_clause).flatten(),
+                    });
+                } else {
+                    self.claim_local(&name, id.span);
                 }
-                self.claim_local(&name, id.span);
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
@@ -5386,11 +5960,19 @@ impl<'s> Lowerer<'s> {
                     .last_mut()
                     .expect("a block is open")
                     .insert(name.clone());
-                all.insert(name);
+                // J105-SC1: a local of a module-level name is in scope only over its block
+                // (`enter_renames`); elsewhere in the function the name is the module's.
+                if !module && !enclosing {
+                    all.insert(name);
+                }
             }
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
                     self.declare_pattern(element, konst, stack, all);
+                }
+                // J105-SC1: `...rest` is a binding of the pattern.
+                if let Some(rest) = &a.rest {
+                    self.declare_pattern(&rest.argument, konst, stack, all);
                 }
             }
             BindingPattern::ObjectPattern(o) => {
@@ -5418,7 +6000,7 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
-        if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
+        if let Some(index) = self.catch_param(name) {
             for frame in &mut self.def_frames {
                 if index < frame.catches {
                     frame.catch_read = true;
@@ -5426,13 +6008,27 @@ impl<'s> Lowerer<'s> {
             }
             return Py::atom(self.catch_params[index].1.clone());
         }
-        if let Some(at) = self.scopes.iter().rposition(|scope| scope.contains(name)) {
+        if let Some(at) = self.scope_of(name, span.start) {
             for frame in &mut self.def_frames {
                 if at < frame.scope {
                     frame.reads.insert(name.to_string());
                 }
             }
+            // J105-SC1: a shadowing binding read in its TDZ.
+            if self.shadow_tdz(name, at, span) {
+                return Py::atom(format!("_js_tdz({})", py_str(name)));
+            }
+            // J105-SCX (SCR M3): a read in another clause of the `switch` whose body declares it.
+            if self.other_clause(name, span) {
+                let py = self.local_py(name);
+                return Py::atom(format!("_js_tdz_read({py}, {})", py_str(name)));
+            }
+            self.tdz_read = false;
             self.check_block_capture(name, at, span, true);
+            if std::mem::take(&mut self.tdz_read) {
+                let py = self.local_py(name);
+                return Py::atom(format!("_js_tdz_read({py}, {})", py_str(name)));
+            }
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = self.local_py(name);
@@ -5495,7 +6091,7 @@ impl<'s> Lowerer<'s> {
         }
         // J105-MO1 (C01): `module`, `exports` or `require` read in an ES module, which has none:
         // Node's ReferenceError, thrown where the read stands.
-        if self.free_cjs_global(name) {
+        if self.free_cjs_global(name, span.start) {
             return Py::atom(format!("_js_not_defined({})", py_str(name)));
         }
         // J105-MOX (MOR m2): a require the resolver refuses with Node's reason says so.
@@ -5537,13 +6133,28 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn free_cjs_global(&self, name: &str) -> bool {
+    /// J105-SCX (MOR f02): a block's binding of the name out of reach at `pos` (`scope_of`) is no
+    /// binding there.
+    fn free_cjs_global(&self, name: &str, pos: u32) -> bool {
         matches!(name, "module" | "exports" | "require")
             && self.ctx.esm.esm_free
             && self.ctx.esm.cjs.is_none()
             && !self.globals.contains_key(name)
-            && !self.is_scoped(name)
+            && self.scope_of(name, pos).is_none()
             && !self.catch_params.iter().any(|(n, _)| n == name)
+    }
+
+    /// J105-SCX (MOR f13): `name` at `pos` is bound only by block declarations of the functions
+    /// around it, none in reach (`scope_of`), by nothing at module level, and is no property of
+    /// Node's `globalThis` (`NODE_GLOBALS`): an unresolvable reference.
+    fn undeclared_global(&self, name: &str, pos: u32) -> bool {
+        self.is_scoped(name)
+            && self.scope_of(name, pos).is_none()
+            && !self.globals.contains_key(name)
+            && !self.node_imports.contains_key(name)
+            && !self.catch_params.iter().any(|(n, _)| n == name)
+            && !self.renames.iter().any(|(n, _)| n == name)
+            && NODE_GLOBALS.binary_search(&name).is_err()
     }
 
     /// A module-level name read as a value. J87: a module function read anywhere but as a direct
@@ -5750,6 +6361,37 @@ impl<'s> Lowerer<'s> {
         self.index_offset(e, &fast.var)
     }
 
+    /// J105-SCX (MOR f13, f02): the innermost function scope whose binding of `name` a
+    /// reference at `pos` reaches. A name the function binds only by block declarations (none of
+    /// them shadowing one, which keeps the other binding in reach) is out of its reach outside
+    /// those blocks: there it is an enclosing function's, the module's or an undeclared global.
+    fn scope_of(&self, name: &str, pos: u32) -> Option<usize> {
+        (0..self.scopes.len())
+            .rev()
+            .find(|&at| self.scopes[at].contains(name) && !self.out_of_reach(name, at, pos))
+    }
+
+    fn out_of_reach(&self, name: &str, at: usize, pos: u32) -> bool {
+        let Some(sites) = self.scope_all_sites.get(at).and_then(|s| s.get(name)) else {
+            return false;
+        };
+        if self
+            .scope_vars
+            .get(at)
+            .is_some_and(|v| v.iter().any(|n| n == name))
+        {
+            return false;
+        }
+        let shadow = |site: &DeclSite| {
+            self.renamed_at
+                .get(&site.at)
+                .is_some_and(|py| self.shadow_py.contains_key(py))
+        };
+        !sites.is_empty()
+            && sites.iter().all(|site| site.depth > 2 && !shadow(site))
+            && DeclSite::resolve(sites, pos).is_none()
+    }
+
     fn is_scoped(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name))
     }
@@ -5789,11 +6431,6 @@ impl<'s> Lowerer<'s> {
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
         // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
         let vars = self.scope_vars.last_mut().map(std::mem::take);
-        for name in vars.unwrap_or_default() {
-            let py = self.local_py(&name);
-            self.bind(&name, Fact::default());
-            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
-        }
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
         // drops a trailing `break` (`case_body`) keeps.
@@ -5802,10 +6439,21 @@ impl<'s> Lowerer<'s> {
             .and_then(|first| self.block_renames.get(&first.span().start))
             .cloned()
             .unwrap_or_default();
-        let depth = self.renames.len();
-        self.renames.extend(renamed);
+        for (_, py) in &renamed {
+            if self.tdz_cells.contains(py) {
+                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+            }
+        }
+        let undo = self.enter_renames(renamed);
+        // J105-SCX (SCR m2): after the body's renames, so a `var` of a module-level name is
+        // its own local.
+        for name in vars.unwrap_or_default() {
+            let py = self.local_py(&name);
+            self.bind(&name, Fact::default());
+            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
         self.block_scoped(stmts, indent, out);
-        self.renames.truncate(depth);
+        self.exit_renames(undo);
     }
 
     fn block_scoped(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
@@ -6017,10 +6665,18 @@ impl<'s> Lowerer<'s> {
         if is_loop {
             let mut decls = HashMap::new();
             loop_decls(s, &mut decls);
+            let body = match s {
+                Statement::ForStatement(f) => Some((f.body.span().start, f.body.span().end)),
+                _ => None,
+            };
             self.loops.push(LoopFrame {
                 decls,
                 assigned: HashSet::new(),
                 captures: Vec::new(),
+                span: (s.span().start, s.span().end),
+                body,
+                assigned_at: Vec::new(),
+                head_captures: Vec::new(),
             });
         }
         // J105-CF1: a loop carries the labels of the statement that labels it (none otherwise).
@@ -6029,13 +6685,52 @@ impl<'s> Lowerer<'s> {
             std::mem::replace(&mut self.breaks.labels, next)
         });
         let finished = self.breaks.finished.len();
+        // J105-SC1: a loop head's shadowing declarations, in force over the loop statement.
+        let head = match s {
+            Statement::ForStatement(_)
+            | Statement::ForOfStatement(_)
+            | Statement::ForInStatement(_)
+            | Statement::SwitchStatement(_) => self.head_renames.get(&s.span().start).cloned(),
+            _ => None,
+        };
+        // J105-SCX (SCR M3): a `switch` body's shadowing declarations, in force over the switch,
+        // start as the TDZ mark (a clause may read one its clause has not declared yet).
+        for (_, py) in head.iter().flatten() {
+            if self.tdz_cells.contains(py) {
+                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+            }
+        }
+        let undo = head.map(|renamed| self.enter_renames(renamed));
         self.stmt_inner(s, indent, out);
+        if let Some(undo) = undo {
+            self.exit_renames(undo);
+        }
         if let Some(labels) = labels {
             self.breaks.labels = labels;
         }
         self.jump_checks(finished, start, indent, out);
         if is_loop {
             let frame = self.loops.pop().expect("pushed above");
+            // J105-SC1: a closure over a `for (let ...;;)` head binding binds the iteration's
+            // value; a write the body makes after the closure is made (or in a loop around both)
+            // would reach JS's binding but not that copy.
+            for (name, end, span, inner) in &frame.head_captures {
+                let (start, stop) = frame.body.unwrap_or(frame.span);
+                let late = frame.assigned_at.iter().any(|(n, e, at)| {
+                    n == name
+                        && e == end
+                        && start <= *at
+                        && *at < stop
+                        && (*at > span.start || inner.iter().any(|(s, e)| s <= at && at < e))
+                });
+                if late {
+                    self.ask_cell(name, *end);
+                    let why = format!(
+                        "it reads `{name}`, a `for (let ...;;)` head binding the body assigns after the function is made"
+                    );
+                    self.refuse_loop_def(*span, &why);
+                }
+            }
             for (name, end, span) in &frame.captures {
                 let konst = frame.decls[name]
                     .iter()
@@ -6044,6 +6739,7 @@ impl<'s> Lowerer<'s> {
                 if konst || !frame.assigned.contains(&(name.clone(), *end)) {
                     continue;
                 }
+                self.ask_cell(name, *end);
                 let why = format!("it reads `{name}`, a `let` the loop assigns after declaring it");
                 self.refuse_loop_def(*span, &why);
             }
@@ -6310,18 +7006,13 @@ impl<'s> Lowerer<'s> {
             // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is.
             Statement::ThrowStatement(t)
                 if matches!(strip(&t.argument), Expression::Identifier(id)
-                    if self.catch_params.iter().any(|(name, _)| name == id.name.as_str())) =>
+                    if self.catch_param(id.name.as_str()).is_some()) =>
             {
                 let Expression::Identifier(id) = strip(&t.argument) else {
                     unreachable!("matched above")
                 };
-                let caught = self
-                    .catch_params
-                    .iter()
-                    .rev()
-                    .find(|(name, _)| name == id.name.as_str())
-                    .map(|(_, tmp)| tmp.clone())
-                    .expect("matched above");
+                let index = self.catch_param(id.name.as_str()).expect("matched above");
+                let caught = self.catch_params[index].1.clone();
                 self.unobserved_before(t.span);
                 out.push(format!("{p}raise {caught}"));
             }
@@ -6882,6 +7573,15 @@ impl<'s> Lowerer<'s> {
         let op = compound_op(a.operator);
         let target = self.local_target(name, id.span);
         let x = target.code.clone();
+        // J105-SCX (SCR M4): in the dead zone, `x = v` evaluates `v` and throws; any other
+        // operator reads `x` first and throws (a walrus cannot bind `_JS_TDZ[...]`).
+        if x == tdz_target(name) {
+            if a.operator == AssignmentOperator::Assign {
+                let right = self.expr(&a.right);
+                return Py::atom(format!("_js_tdz_after({}, {})", right.code, py_str(name)));
+            }
+            return Py::atom(format!("_js_tdz({})", py_str(name)));
+        }
         let combined = match a.operator {
             AssignmentOperator::Assign => self.expr(&a.right),
             AssignmentOperator::LogicalNullish
@@ -6981,6 +7681,9 @@ impl<'s> Lowerer<'s> {
         let target = self.local_target(name, id.span);
         let plus = u.operator == UpdateOperator::Increment;
         let i = target.code.clone();
+        if i == tdz_target(name) {
+            return Py::atom(format!("_js_tdz({})", py_str(name)));
+        }
         if !target.is_num {
             self.check_carried(name, &target);
             // `_js_inc` / `_js_dec` returns a number or raises, as in `update_stmt`.
@@ -7247,7 +7950,9 @@ impl<'s> Lowerer<'s> {
     /// `continue` would skip it. Closures in the body are refused as in any loop.
     fn c_for(&mut self, f: &ForStatement<'_>, indent: usize, out: &mut Vec<String>) {
         // J89-3: a counted loop over arrays it indexes by its variable gets a proven copy.
-        if let Some(plan) = self.fast_loop_plan(f) {
+        if self.head_cells(f).is_empty()
+            && let Some(plan) = self.fast_loop_plan(f)
+        {
             let Some(ForStatementInit::VariableDeclaration(v)) = &f.init else {
                 unreachable!("fast_loop_plan matched a let init")
             };
@@ -7256,6 +7961,33 @@ impl<'s> Lowerer<'s> {
             return;
         }
         self.c_for_loop(f, indent, out);
+    }
+
+    /// J105-SCX (SCR M2): a `for-in` head, or a `for-of` head other than a name, whose binding
+    /// would have a per-iteration cell: refused, as before cells (its function binds a copy).
+    fn head_cell_refused(&mut self, span: Span) -> bool {
+        let cells = self
+            .head_renames
+            .get(&span.start)
+            .is_some_and(|r| r.iter().any(|(_, py)| self.cell_py.contains(py)));
+        if cells {
+            self.refuse_loop_def(
+                span,
+                "it reads or writes a binding of this loop head that a later write changes",
+            );
+        }
+        cells
+    }
+
+    /// J105-SCX (SCR M2): the per-iteration cells of `f`'s head bindings (`rename_cells`).
+    fn head_cells(&self, f: &ForStatement<'_>) -> Vec<String> {
+        self.head_renames
+            .get(&f.span.start)
+            .into_iter()
+            .flatten()
+            .filter(|(_, py)| self.cell_py.contains(py))
+            .map(|(_, py)| py.clone())
+            .collect()
     }
 
     /// `c_for` after its init: the loop itself.
@@ -7331,7 +8063,18 @@ impl<'s> Lowerer<'s> {
         };
         // J91-1 (#341): a counted loop's variable is an index in its body (`counter`), and its
         // update is Python's int `+` of the stride.
-        let counter = self.counter(f);
+        // J105-SCX (SCR M2): the next iteration's cell of a head binding, a copy of this one's,
+        // made before the update (JS's CreatePerIterationEnvironment).
+        let copies: Vec<String> = self
+            .head_cells(f)
+            .into_iter()
+            .map(|py| format!("{py} = [{py}[0]]"))
+            .collect();
+        let counter = if copies.is_empty() {
+            self.counter(f)
+        } else {
+            None
+        };
         let narrowed = self.narrow.len();
         if let Some((key, _, _, _)) = &counter {
             self.narrow.push((key.clone(), Fact::idx()));
@@ -7342,6 +8085,9 @@ impl<'s> Lowerer<'s> {
             self.body(&f.body, indent + 1, out);
             self.breaks.pop();
             self.narrow.truncate(narrowed);
+            for copy in &copies {
+                out.push(format!("{}{copy}", pad(indent + 1)));
+            }
             match &counter {
                 Some((_, name, step, span)) => {
                     self.counter_step(name, *step, *span, indent + 1, out)
@@ -7369,7 +8115,7 @@ impl<'s> Lowerer<'s> {
         self.body(&f.body, indent + 1, &mut body);
         self.breaks.pop();
         self.narrow.truncate(narrowed);
-        let mut step = Vec::new();
+        let mut step: Vec<String> = copies.iter().map(|c| format!("{deep}{c}")).collect();
         match &counter {
             Some((_, name, stride, span)) => {
                 self.counter_step(name, *stride, *span, indent + 2, &mut step)
@@ -8284,16 +9030,20 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}    {caught} = _js_catch({error})"));
         out.push(format!("{p}if {caught} is not None:"));
         let mut bound = false;
+        let mut hidden = None;
         if let Some(param) = &handler.param {
             match &param.pattern {
                 BindingPattern::BindingIdentifier(id) => {
+                    // J105-SC1: a binding of the handler's block: the one it shadows (a local, a
+                    // module-level name) is hidden there, so the name reads only what was caught.
                     if self.is_local(id.name.as_str()) {
-                        self.refuse(id.span, "catch binding that shadows a binding");
-                    } else {
-                        self.catch_params
-                            .push((id.name.to_string(), caught.clone()));
-                        bound = true;
+                        hidden = Some(self.hide_name(id.name.as_str()));
                     }
+                    self.catch_params
+                        .push((id.name.to_string(), caught.clone()));
+                    self.catch_depths
+                        .push((self.renames.len(), self.scopes.len()));
+                    bound = true;
                 }
                 other => {
                     self.refuse(other.span(), "destructuring catch binding");
@@ -8307,6 +9057,75 @@ impl<'s> Lowerer<'s> {
         }
         if bound {
             self.catch_params.pop();
+            self.catch_depths.pop();
+        }
+        if let Some(hidden) = hidden {
+            self.unhide_name(hidden);
+        }
+    }
+
+    /// J105-SC1: the innermost `catch` binding of `name` a reference here reaches: none when a
+    /// declaration of the name inside the handler (its own local, in `renames`) is in force, or
+    /// a function made inside the handler binds the name itself (a scope opened since).
+    fn catch_param(&self, name: &str) -> Option<usize> {
+        let index = self.catch_params.iter().rposition(|(n, _)| n == name)?;
+        let (renames, scopes) = self.catch_depths.get(index).copied().unwrap_or((0, 0));
+        if self
+            .renames
+            .iter()
+            .rposition(|(n, _)| n == name)
+            .is_some_and(|at| at >= renames)
+            || self.scopes[scopes.min(self.scopes.len())..]
+                .iter()
+                .any(|scope| scope.contains(name))
+        {
+            return None;
+        }
+        Some(index)
+    }
+
+    /// J105-SC1: take `name` out of every scope that binds it and, if it is a module-level name,
+    /// out of the module tables (`mask_module`), with the renames in force for it, until
+    /// `unhide_name`.
+    fn hide_name(&mut self, name: &str) -> Hidden {
+        let scopes: Vec<usize> = self
+            .scopes
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, scope)| scope.remove(name).then_some(i))
+            .collect();
+        let mask = self
+            .globals
+            .contains_key(name)
+            .then(|| self.mask_module(name));
+        let renames: Vec<(usize, (String, String))> = self
+            .renames
+            .iter()
+            .enumerate()
+            .filter(|(_, (n, _))| n == name)
+            .map(|(i, entry)| (i, entry.clone()))
+            .collect();
+        self.renames.retain(|(n, _)| n != name);
+        Hidden {
+            name: name.to_string(),
+            scopes,
+            mask,
+            renames,
+        }
+    }
+
+    fn unhide_name(&mut self, hidden: Hidden) {
+        if let Some(mask) = hidden.mask {
+            self.unmask_module(mask);
+        }
+        for i in hidden.scopes {
+            self.scopes[i].insert(hidden.name.clone());
+        }
+        // In ascending order of index: each goes back where it stood, as the entries pushed while
+        // it was hidden are gone (their blocks have ended).
+        for (i, entry) in hidden.renames {
+            let at = i.min(self.renames.len());
+            self.renames.insert(at, entry);
         }
     }
 
@@ -8351,16 +9170,25 @@ impl<'s> Lowerer<'s> {
             binding_ids(&d.id, &mut ids);
             for (at, name) in ids {
                 if let Some(py) = self.renamed_at.get(&at)
-                    && self.local_py(&name) != *py
+                    && self.local_base(&name) != *py
                 {
                     self.refuse(
                         Span::new(at, at),
                         format!("block declaration of `{name}` lowered outside its block"),
                     );
                 }
+                // J105-SCX (SCR M2): each run of the declaration makes the iteration's own cell.
+                let py = self.local_base(&name);
+                if self.cell_py.contains(&py) {
+                    out.push(format!("{}{py} = [_JS_UNDEFINED]", pad(indent)));
+                }
             }
         }
         for d in &v.declarations {
+            if !matches!(d.id, BindingPattern::BindingIdentifier(_)) {
+                self.pattern_ids.clear();
+                binding_ids(&d.id, &mut self.pattern_ids);
+            }
             let id = match &d.id {
                 BindingPattern::BindingIdentifier(id) => id,
                 BindingPattern::ArrayPattern(a) => {
@@ -8389,6 +9217,13 @@ impl<'s> Lowerer<'s> {
                 }
             };
             let name = self.local_py(id.name.as_str());
+            // J105-SCX (SCR section 4): a declaration binds a new value to its Python local: what
+            // an earlier binding of that spelling held (a promise, an async arrow) is not it.
+            let base = self.local_base(id.name.as_str());
+            self.promise_locals.remove(&base);
+            self.live_of.remove(&base);
+            self.kept_locals.remove(&base);
+            self.host_arrows.remove(&base);
             self.declare_annotation(id.name.as_str(), d.type_annotation.as_deref());
             // J103-U5: an unannotated binding is declared what its initializer declares.
             if d.type_annotation.is_none()
@@ -8467,10 +9302,14 @@ impl<'s> Lowerer<'s> {
                 // J103-UX (F3): held in its block's live list until it is observed.
                 if let Some(list) = self.live_lists.last().cloned() {
                     out.push(format!("{p}{list}.append({name})"));
-                    self.live_of.insert(id.name.to_string(), list);
+                    self.live_of.insert(self.local_base(id.name.as_str()), list);
                 }
-                self.promise_locals.insert(id.name.to_string());
-                self.unconsumed.push((id.name.to_string(), indent, d.span));
+                // J105-SCX (SCR section 4): keyed by the Python local, so a block binding of the
+                // same spelling is another one.
+                self.promise_locals
+                    .insert(self.local_base(id.name.as_str()));
+                self.unconsumed
+                    .push((self.local_base(id.name.as_str()), indent, d.span));
                 continue;
             }
             // J86: `const f = (...) => ...` inside a function is a nested `def` (a closure).
@@ -8480,11 +9319,11 @@ impl<'s> Lowerer<'s> {
                 // J103-UM2: in a kept function, an async arrow is an `async def` its calls start.
                 if a.r#async && self.in_kept() {
                     self.note_concurrent();
-                    self.kept_locals.insert(id.name.to_string());
+                    self.kept_locals.insert(self.local_base(id.name.as_str()));
                 } else if a.r#async && self.registers {
                     // J103-UM3: held for a host callback: an `async def` whose reads are policed.
-                    self.kept_locals.insert(id.name.to_string());
-                    self.host_arrows.insert(id.name.to_string());
+                    self.kept_locals.insert(self.local_base(id.name.as_str()));
+                    self.host_arrows.insert(self.local_base(id.name.as_str()));
                     self.host_async = true;
                     self.note_host_concurrent(None);
                 }
@@ -8578,6 +9417,16 @@ impl<'s> Lowerer<'s> {
             // write checks its binding.
             for id in targets.iter().rev() {
                 code = self.tdz_put(id.name.as_str(), &current.right, code);
+            }
+            // J105-SCX (SCR M4): JS puts the value right to left; Python's `a = b = v` assigns
+            // left to right, which a target in its dead zone (it throws) would show.
+            if names.iter().any(|n| n.starts_with("_JS_TDZ[")) {
+                let last = names.pop().expect("a chain has targets");
+                out.push(format!("{p}{last} = {code}"));
+                for name in names.iter().rev() {
+                    out.push(format!("{p}{name} = {last}"));
+                }
+                return;
             }
             out.push(format!("{p}{} = {code}", names.join(" = ")));
             return;
@@ -8806,6 +9655,11 @@ impl<'s> Lowerer<'s> {
 
     fn for_of(&mut self, f: &ForOfStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        let named = matches!(&f.left, ForStatementLeft::VariableDeclaration(v)
+            if matches!(v.declarations[0].id, BindingPattern::BindingIdentifier(_)));
+        if !named && self.head_cell_refused(f.span) {
+            return;
+        }
         if f.r#await {
             let depth = self.rets.len();
             if matches!(self.async_fn, Some((AsyncMode::Kept, at, _, _)) if at == depth) {
@@ -8906,9 +9760,56 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
                 let iterable = for_of_iterable(&f.right, &right, true);
+                // J105-SCX (SCR M2): a head binding with a per-iteration cell gets a fresh one
+                // holding each element.
+                let cell = name.strip_suffix("[0]").map(str::to_string);
+                let name = match &cell {
+                    Some(_) => {
+                        let item = format!("_js_item{}", self.tmp);
+                        self.tmp += 1;
+                        item
+                    }
+                    None => name,
+                };
                 let line = format!("{p}for {name} in {iterable}:");
                 self.note_for_of_raw(&line, format!("{p}for {name} in {}:", right.code));
                 out.push(line);
+                if let Some(base) = cell {
+                    out.push(format!("{}{base} = [{name}]", pad(indent + 1)));
+                }
+            }
+            // J105-SCX (SCR m6, c13): `for (const [k, v = 0] of xs)` (a default, a nested pattern
+            // or a rest): each item in a temporary, destructured at the top of the body through
+            // its iterator, as a nested array pattern is (`array_pattern_decl`).
+            BindingPattern::ArrayPattern(a)
+                if a.rest.is_some()
+                    || a.elements
+                        .iter()
+                        .flatten()
+                        .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_))) =>
+            {
+                let item = format!("_js_item{}", self.tmp);
+                self.tmp += 1;
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {item} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {item} in {}:", right.code));
+                out.push(line);
+                let saved_pre = std::mem::take(&mut self.pre);
+                let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
+                let start = out.len();
+                let saved_ids = std::mem::take(&mut self.pattern_ids);
+                binding_ids(&v.declarations[0].id, &mut self.pattern_ids);
+                self.array_pattern_decl(
+                    a,
+                    PatternSource::Nested(&item, Nest::ForOf),
+                    a.span,
+                    indent + 1,
+                    out,
+                );
+                self.pattern_ids = saved_ids;
+                self.cur_indent = saved_indent;
+                let pre = std::mem::replace(&mut self.pre, saved_pre);
+                out.splice(start..start, pre);
             }
             BindingPattern::ArrayPattern(a) => {
                 let mut names = Vec::new();
@@ -9084,6 +9985,9 @@ impl<'s> Lowerer<'s> {
     /// visited, or what it held before when no key was. Any other head is refused.
     fn for_in(&mut self, f: &ForInStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        if self.head_cell_refused(f.span) {
+            return;
+        }
         let head = match &f.left {
             ForStatementLeft::VariableDeclaration(v)
                 if v.declarations.len() == 1 && v.declarations[0].init.is_none() =>
@@ -10067,7 +10971,7 @@ impl<'s> Lowerer<'s> {
                 // J103-UM3: an async arrow held for a host callback is handed to one, or to a kept
                 // call's Promise-callable parameter in a kept body; a kept function is a value
                 // only where a host callback is.
-                if self.is_scoped(name) && self.host_arrows.contains(name) {
+                if self.is_scoped(name) && self.host_arrows.contains(&self.local_base(name)) {
                     if self.callback_slots.contains(&id.span) || self.kept_args.contains(&id.span) {
                         return self.resolve(name, id.span);
                     }
@@ -10084,16 +10988,16 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-UM2: a kept function's async arrow is only ever called; its promise held in
                 // a const is read only where it is observed.
-                if self.is_scoped(name) && self.kept_locals.contains(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
-                if self.is_scoped(name) && self.promise_locals.contains(name) {
+                if self.is_scoped(name) && self.promise_locals.contains(&self.local_base(name)) {
                     if !self.promise_slots.contains(&id.span) {
                         return self.refuse(id.span, PROMISE_LOCAL_READ_REFUSAL);
                     }
                     self.consume_local(name);
                     // J103-UX (F3): observed here, so out of its block's live list.
-                    if let Some(list) = self.live_of.get(name).cloned() {
+                    if let Some(list) = self.live_of.get(&self.local_base(name)).cloned() {
                         let held = self.resolve(name, id.span);
                         return Py::atom(format!("_js_seen({list}, {})", held.code));
                     }
@@ -11005,7 +11909,8 @@ impl<'s> Lowerer<'s> {
                 && u.operator == UnaryOperator::Typeof
                 // J105-MO1: `typeof module` in an ES module is the string `"undefined"` (no read).
                 && !matches!(strip(&u.argument), Expression::Identifier(id)
-                    if self.free_cjs_global(id.name.as_str()))
+                    if self.free_cjs_global(id.name.as_str(), id.span.start)
+                        || self.undeclared_global(id.name.as_str(), id.span.start))
             {
                 let test = match name.value.as_str() {
                     Some("string") => Some("isinstance({}, str)"),
@@ -11294,8 +12199,11 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 // J105-MO1 (C01): `typeof module` in an ES module, which has no `module`.
+                // J105-SCX (MOR f13): `typeof x` where every binding of `x` is a block's out of
+                // reach and Node has no global `x`: an unresolvable reference, `"undefined"`.
                 if let Expression::Identifier(id) = strip(&u.argument)
-                    && self.free_cjs_global(id.name.as_str())
+                    && (self.free_cjs_global(id.name.as_str(), id.span.start)
+                        || self.undeclared_global(id.name.as_str(), id.span.start))
                 {
                     return Py {
                         is_str: true,
@@ -11568,7 +12476,18 @@ impl<'s> Lowerer<'s> {
                                 scope.insert(id.name.to_string());
                                 names.push(py);
                             }
-                            None => names.push("_".to_string()),
+                            // J105-SCX (EXR B2): a hole binds the compiler's own name, never a
+                            // source binding spelled `_`.
+                            // (one per hole: a lambda's parameters must differ). A lone hole
+                            // where no source `_` is in reach keeps `_` (the same code).
+                            None => {
+                                let holes = pattern.elements.iter().filter(|e| e.is_none()).count();
+                                if holes == 1 && !self.is_local("_") {
+                                    names.push("_".to_string());
+                                } else {
+                                    names.push(format!("_js_hole{}", names.len()));
+                                }
+                            }
                             Some(other) => {
                                 return self.refuse(other.span(), "destructuring pattern");
                             }
@@ -11654,7 +12573,8 @@ impl<'s> Lowerer<'s> {
         // parameter name, so `lambda _, i, *_:` would not even import.
         if rest.is_some() {
             params.push("*_js_rest".to_string());
-        } else if params.iter().any(|p| p == "_") {
+        } else if params.iter().any(|p| p == "_") || self.is_local("_") {
+            // J105-SCX (EXR B2): or a source binding spelled `_` the body may read.
             params.push("*_js_extra".to_string());
         } else {
             params.push("*_".to_string());
@@ -12113,7 +13033,7 @@ impl<'s> Lowerer<'s> {
                     return true;
                 }
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.kept_locals.contains(name) && self.is_scoped(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return true;
                 }
                 if self.is_scoped(name) {
@@ -12154,7 +13074,7 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.kept_locals.contains(name) && self.is_scoped(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return true;
                 }
                 !self.is_scoped(name) && self.kept_callees.contains(name)
@@ -12446,7 +13366,10 @@ impl<'s> Lowerer<'s> {
                 matches!(name, "then" | "catch" | "finally") && self.is_promise_expr(&m.object)
             }
             Expression::Identifier(id) => {
-                self.promise_locals.contains(id.name.as_str()) && self.is_scoped(id.name.as_str())
+                self.is_scoped(id.name.as_str())
+                    && self
+                        .promise_locals
+                        .contains(&self.local_base(id.name.as_str()))
             }
             _ => false,
         }
@@ -12533,8 +13456,9 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let indent = self.cur_indent;
+        let py = self.local_base(name);
         self.unconsumed
-            .retain(|(n, at, _)| !(n == name && *at == indent));
+            .retain(|(n, at, _)| !(*n == py && *at == indent));
     }
 
     /// J103-UM2: the end of a kept body: a promise held in a const and not observed.
@@ -12753,7 +13677,7 @@ impl<'s> Lowerer<'s> {
                     Expression::Identifier(id) => {
                         let name = id.name.as_str();
                         if self.is_scoped(name) {
-                            self.host_arrows.contains(name)
+                            self.host_arrows.contains(&self.local_base(name))
                         } else {
                             self.ctx.kept_fns.contains(name)
                         }
@@ -12814,7 +13738,7 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 self.async_locals.contains(name)
-                    || (self.is_scoped(name) && !self.kept_locals.contains(name))
+                    || (self.is_scoped(name) && !self.kept_locals.contains(&self.local_base(name)))
             }
             Expression::StaticMemberExpression(m) => {
                 if let Expression::Identifier(ns) = strip(&m.object)
@@ -14414,7 +15338,13 @@ impl<'s> Lowerer<'s> {
             .iter()
             .map(|b| format!(", {b}"))
             .collect();
-        format!("lambda {py}, *_{binds}: {}", value.at(TERNARY))
+        // J105-SCX (EXR B2): the extras never take a source binding's spelling `_`.
+        let extra = if py == "_" || self.is_local("_") {
+            "*_js_extra"
+        } else {
+            "*_"
+        };
+        format!("lambda {py}, {extra}{binds}: {}", value.at(TERNARY))
     }
 
     fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
@@ -16416,7 +17346,7 @@ impl<'s> Lowerer<'s> {
             // `*_js_extra`, as an arrow callback's do; `def __init__(self, _, b, *_)` would not import.
             if params.iter().any(|(_, py)| py.starts_with('*')) {
                 // ADLC B3 (#27), R2.14: a rest parameter already catches the extra arguments.
-            } else if params.iter().any(|(_, py)| py == "_") {
+            } else if params.iter().any(|(_, py)| py == "_") || self.is_local("_") {
                 signature.push("*_js_extra".to_string());
             } else {
                 signature.push("*_".to_string());
@@ -16960,7 +17890,13 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, construct);
             return None;
         }
-        let in_loop = self.breaks.contains(&BreakTarget::Loop);
+        // J105-SC1: or in the head of a `for (let ...;;)` (its init, test or update), where a
+        // function reading the head's binding is refused (`loop_binds`).
+        let in_loop = self.breaks.contains(&BreakTarget::Loop)
+            || self
+                .loops
+                .iter()
+                .any(|l| l.decls.values().flatten().any(|d| d.head));
         let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
@@ -16972,7 +17908,28 @@ impl<'s> Lowerer<'s> {
         let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
+            // J105-SCX (SCR B1): what the enclosing functions bind here, a parameter of this
+            // function excepted (it hides the enclosing binding over the whole function).
+            // A block-only binding out of reach where the function is made is none of them
+            // (`scope_of`): the function cannot name it.
+            let mut outer: HashSet<String> = self
+                .scopes
+                .iter()
+                .flatten()
+                .filter(|n| self.scope_of(n, a.span.start).is_some())
+                .cloned()
+                .collect();
+            outer.extend(self.renames.iter().map(|(n, _)| n.clone()));
+            outer.extend(self.catch_params.iter().map(|(n, _)| n.clone()));
+            for local in &locals {
+                outer.remove(local);
+            }
+            let saved = (
+                std::mem::replace(&mut self.collect_outer, outer),
+                self.collect_fn.replace(a.span),
+            );
             self.collect_block(&body.statements, &mut stack, &mut locals);
+            (self.collect_outer, self.collect_fn) = saved;
         }
         self.push_scope(locals, a.span.start);
         self.def_frames.push(DefFrame {
@@ -17074,8 +18031,15 @@ impl<'s> Lowerer<'s> {
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
-            let names: Vec<String> = nonlocals.iter().map(|n| self.local_py(n)).collect();
-            out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
+            // J105-SCX (SCR M2): a per-iteration cell is bound (`loop_binds`), never `nonlocal`.
+            let names: Vec<String> = nonlocals
+                .iter()
+                .map(|n| self.local_py(n))
+                .filter(|py| !py.ends_with("[0]"))
+                .collect();
+            if !names.is_empty() {
+                out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
+            }
         }
         if !globals.is_empty() {
             let names: Vec<String> = globals.iter().map(|n| self.globals[n].clone()).collect();
@@ -17098,8 +18062,28 @@ impl<'s> Lowerer<'s> {
     /// value at `def` time is the value the closure reads. What cannot be that is refused.
     fn loop_binds(&mut self, span: Span, frame: &DefFrame) -> Vec<String> {
         let mut binds = Vec::new();
+        // J105-SCX (SCR M2, e17): a catch binding is never assigned (that is refused), so the
+        // value it holds when the function is made is the one the function reads: bound.
         if frame.catch_read {
-            self.refuse_loop_def(span, "it reads a catch binding");
+            let caught: Vec<String> = self.catch_params
+                [..frame.catches.min(self.catch_params.len())]
+                .iter()
+                .map(|(_, py)| py.clone())
+                .collect();
+            // J105-SCX (SCR m4): one the catch block assigns may change after the function is
+            // made (a round found it written, `Assume::catch_writes`).
+            if caught
+                .iter()
+                .any(|py| self.assume.catch_writes.contains(py))
+            {
+                self.refuse_loop_def(span, "it reads a catch binding the catch block assigns");
+            }
+            for py in caught {
+                let bind = format!("{py}={py}");
+                if !binds.contains(&bind) {
+                    binds.push(bind);
+                }
+            }
         }
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
@@ -17117,11 +18101,49 @@ impl<'s> Lowerer<'s> {
             else {
                 continue;
             };
+            // J105-SCX (SCR M2): a declaration with a per-iteration cell: the function binds it.
+            // Only made after the declaration is complete (a function in a `for` head, or made
+            // before the declaration, keeps its refusal below).
+            let py = self.local_base(name);
+            if self.cell_py.contains(&py) && decl.end <= span.start {
+                binds.push(format!("{py}={py}"));
+                continue;
+            }
             if frame.assigns.contains(name) {
+                self.ask_cell(name, decl.end);
                 self.refuse_loop_def(span, &format!("it assigns `{name}`, declared in the loop"));
             } else if decl.head {
-                let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
-                self.refuse_loop_def(span, &why);
+                // J105-SC1: JS gives each iteration its own copy of the head binding, made before
+                // the update runs: a function defined in the body reads that copy, which holds the
+                // value it has when the function is made unless the body assigns it afterwards
+                // (checked when the loop is done). One defined in the head stays refused.
+                let in_body = self.loops.iter().position(|l| {
+                    l.body.is_some_and(|(s, e)| {
+                        s <= span.start
+                            && span.start < e
+                            && l.span.0 < decl.end
+                            && decl.end <= l.span.1
+                    }) && l.decls.get(name.as_str()).is_some_and(|d| {
+                        d.iter()
+                            .any(|d| d.end == decl.end && d.head && d.depth == 1)
+                    })
+                });
+                match in_body {
+                    Some(at) => {
+                        let inner: Vec<(u32, u32)> =
+                            self.loops[at + 1..].iter().map(|l| l.span).collect();
+                        self.loops[at]
+                            .head_captures
+                            .push((name.clone(), decl.end, span, inner));
+                        let py = self.local_py(name);
+                        binds.push(format!("{py}={py}"));
+                        continue;
+                    }
+                    None => {
+                        let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
+                        self.refuse_loop_def(span, &why);
+                    }
+                }
             } else if decl.end > span.start {
                 let why = format!("it reads `{name}` before its declaration is complete");
                 self.refuse_loop_def(span, &why);
@@ -17144,7 +18166,18 @@ impl<'s> Lowerer<'s> {
     /// `const` or an import, both read-only in JS); one that belongs to an enclosing function is
     /// noted for `nonlocal`.
     fn local_target(&mut self, name: &str, span: Span) -> Py {
-        let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
+        // J105-SCX (SCR m4): a catch binding is written as it is read, through the local that
+        // holds what was caught; from a function made in the catch block it is refused (that
+        // local is not the function's to rebind).
+        if let Some(index) = self.catch_param(name) {
+            if self.def_frames.iter().any(|f| index < f.catches) {
+                return self.refuse(span, "assignment to a catch binding from a nested function");
+            }
+            let py = self.catch_params[index].1.clone();
+            self.observed.catch_writes.insert(py.clone());
+            return Py::atom(py);
+        }
+        let Some(index) = self.scope_of(name, span.start) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
             if self.module_lets.contains(name) {
@@ -17160,10 +18193,32 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
+        // J105-SC1: a write outside every block that declares a shadowing `const` of the name
+        // reaches the binding it shadows (a parameter, an enclosing function's), not a `const`.
         if let Some(sites) = self.scope_const.get(index).and_then(|c| c.get(name))
-            && DeclSite::resolve(sites, span.start).is_none_or(|site| site.konst)
+            && match DeclSite::resolve(sites, span.start) {
+                Some(site) => site.konst,
+                None => !sites.iter().any(|site| {
+                    self.renamed_at
+                        .get(&site.at)
+                        .is_some_and(|py| self.shadow_py.contains_key(py))
+                }),
+            }
         {
             return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
+        // J105-SCX (SCR M4): a write in the shadowing declaration's dead zone is Node's
+        // ReferenceError once JS puts the value (after evaluating it), or reads the binding (a
+        // compound assignment, an update, before): `_JS_TDZ[name]` raises it on either.
+        if self.shadow_tdz(name, index, span) {
+            return Py::atom(tdz_target(name));
+        }
+        // J105-SCX (SCR M3): JS throws if its clause has not run, after evaluating the value.
+        if self.other_clause(name, span) {
+            return self.refuse(
+                span,
+                format!("assignment to `{name}` in another clause of the switch that declares it"),
+            );
         }
         self.check_block_capture(name, index, span, false);
         if let Some((start, nonlocals)) = self.defs.last_mut()
@@ -17184,6 +18239,9 @@ impl<'s> Lowerer<'s> {
                 .and_then(|d| LoopDecl::resolve(d, span.start))
             {
                 frame.assigned.insert((name.to_string(), decl.end));
+                frame
+                    .assigned_at
+                    .push((name.to_string(), decl.end, span.start));
             }
         }
         // J87: an assignment rebinds the name, so its UTF-16 view may not be hoisted; a compound
@@ -17246,10 +18304,36 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
         };
-        if a.rest.is_some() {
-            self.refuse(a.span, "destructuring rest element");
+        // J105-SC1: `...rest` binds a new array of the items the iteration has left.
+        // J105-SCX (SCR m1): a rest that is a pattern (`[a, ...[b, c]]`) destructures that array.
+        let rest = match &a.rest {
+            None => None,
+            Some(r) => match &r.argument {
+                BindingPattern::BindingIdentifier(id) => Some(id.as_ref()),
+                BindingPattern::ArrayPattern(_) | BindingPattern::ObjectPattern(_) => None,
+                other => {
+                    self.refuse(other.span(), "array destructuring rest that is a pattern");
+                    return;
+                }
+            },
+        };
+        let rest_pattern = a.rest.as_ref().map(|r| &r.argument).filter(|r| {
+            matches!(
+                r,
+                BindingPattern::ArrayPattern(_) | BindingPattern::ObjectPattern(_)
+            )
+        });
+        // J105-SC1: an element with a default or a nested pattern is stepped one element at a
+        // time (`array_pattern_steps`).
+        if rest_pattern.is_some()
+            || a.elements
+                .iter()
+                .flatten()
+                .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_)))
+        {
+            self.array_pattern_steps(a, rest, rest_pattern, init, source, indent, out);
             return;
         }
         // J103-U5: each element of a declared tuple is declared its element type.
@@ -17266,15 +18350,19 @@ impl<'s> Lowerer<'s> {
                 Some(BindingPattern::BindingIdentifier(id)) => {
                     names.push(self.local_py(id.name.as_str()))
                 }
-                None => names.push("_".to_string()),
-                Some(other) => {
-                    self.refuse(other.span(), "nested or defaulted destructuring");
-                    return;
-                }
+                // J105-SCX (EXR B2): a hole binds the compiler's own name (`_` may be a source
+                // binding's Python spelling).
+                None => names.push(if self.is_local("_") { "_js_hole" } else { "_" }.to_string()),
+                Some(_) => unreachable!("array_pattern_steps lowers every other element"),
             }
         }
-        if names.iter().all(|n| n == "_") {
-            self.refuse(a.span, "destructuring that binds nothing");
+        if let Some(id) = rest {
+            names.push(self.local_py(id.name.as_str()));
+        }
+        // J105-SCX (SCR m1): a pattern that binds nothing (`[]`, `[, ,]`) still opens the
+        // iteration (V8's TypeError for a value that does not iterate), steps it and closes it.
+        if names.iter().all(|n| n == "_js_hole" || n == "_") {
+            self.array_pattern_steps(a, None, None, init, source, indent, out);
             return;
         }
         let sources: Vec<Option<&str>> = a
@@ -17285,6 +18373,8 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             })
             .collect();
+        let count = a.elements.len();
+        let rest_arg = if rest.is_some() { ", rest=True" } else { "" };
         let line = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
@@ -17293,23 +18383,287 @@ impl<'s> Lowerer<'s> {
                 let text = if value.is_list || value.is_str || value.is_map {
                     None
                 } else {
-                    bare_name_text(init)
+                    pattern_init_text(init)
                 };
-                self.destructured(&names, &sources, value, text)
+                self.destructured_rest(&names, &sources, value, text, rest.is_some())
             }
             (None, PatternSource::Param(temp, after_object)) => {
                 for source in sources.iter().flatten() {
                     self.bind(source, Fact::default());
                 }
                 format!(
-                    "{} = _js_destructure_param({temp}, {}, {})",
+                    "{} = _js_destructure_param({temp}, {count}, {}{rest_arg})",
                     unpack_target(&names),
-                    names.len(),
                     if after_object { "True" } else { "False" }
                 )
             }
+            // J105-SC1: an array pattern nested in an array pattern: worded by the value's kind;
+            // in an object pattern V8 words a non-iterable as `Nest` says (J105-SCX).
+            (None, PatternSource::Nested(temp, nest)) => {
+                for source in sources.iter().flatten() {
+                    self.bind(source, Fact::default());
+                }
+                match nest {
+                    Nest::Kind if rest.is_some() => format!(
+                        "{} = _js_destructure_rest({temp}, {count})",
+                        unpack_target(&names)
+                    ),
+                    Nest::Kind => format!(
+                        "{} = _js_destructure({temp}, {count})",
+                        unpack_target(&names)
+                    ),
+                    _ => format!(
+                        "{} = _js_destructure_nested({temp}, {count}{rest_arg}{})",
+                        unpack_target(&names),
+                        nest.args()
+                    ),
+                }
+            }
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
             (None, PatternSource::ForOf(_)) => unreachable!("a for-of item is an object pattern"),
+        };
+        out.push(format!("{}{line}", pad(indent)));
+        if let Some(id) = rest {
+            self.bind(id.name.as_str(), Fact::list());
+        }
+    }
+
+    /// J105-SC1: an array pattern with a default or a nested pattern among its elements: one
+    /// `step` per element (`_JsPatternIter`), each element's default (only for `undefined`) and
+    /// nested pattern done before the next step, as V8 interleaves them; then the rest, or V8's
+    /// IteratorClose, which also runs when a default or a nested pattern throws.
+    #[allow(clippy::too_many_arguments)]
+    fn array_pattern_steps(
+        &mut self,
+        a: &ArrayPattern<'_>,
+        rest: Option<&BindingIdentifier<'_>>,
+        rest_pattern: Option<&BindingPattern<'_>>,
+        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let it = format!("_js_it{}", self.tmp);
+        self.tmp += 1;
+        let open = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                let text = if value.is_list || value.is_str || value.is_map {
+                    None
+                } else {
+                    pattern_init_text(init)
+                };
+                match text {
+                    None => format!("_js_destructure_open({})", value.code),
+                    Some((text, call)) => format!(
+                        "_js_destructure_open({}, {}{})",
+                        value.code,
+                        py_str(&text),
+                        if call { ", True" } else { "" }
+                    ),
+                }
+            }
+            (None, PatternSource::Param(temp, after_object)) => format!(
+                "_js_destructure_open({temp}, param={})",
+                if after_object { "True" } else { "False" }
+            ),
+            (None, PatternSource::Nested(temp, Nest::Kind)) => {
+                format!("_js_destructure_open({temp})")
+            }
+            (None, PatternSource::Nested(temp, nest)) => {
+                format!("_js_destructure_open({temp}, nested=True{})", nest.args())
+            }
+            (None, PatternSource::Init(_) | PatternSource::ForOf(_)) => {
+                self.refuse(a.span, "nested or defaulted destructuring");
+                return;
+            }
+        };
+        out.push(format!("{p}{it} = {open}"));
+        out.push(format!("{p}try:"));
+        let inner = indent + 1;
+        let q = pad(inner);
+        for element in &a.elements {
+            let Some(element) = element else {
+                out.push(format!("{q}{it}.step()"));
+                continue;
+            };
+            let (target, default) = match element {
+                BindingPattern::AssignmentPattern(d) => (&d.left, Some(&d.right)),
+                other => (other, None),
+            };
+            let slot = match target {
+                BindingPattern::BindingIdentifier(id) => self.local_py(id.name.as_str()),
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    tmp
+                }
+                BindingPattern::AssignmentPattern(_) => {
+                    self.refuse(target.span(), "nested or defaulted destructuring");
+                    return;
+                }
+            };
+            out.push(format!("{q}{slot} = {it}.step()"));
+            if let Some(default) = default {
+                if !self.pattern_default(element.span(), target, default, &slot, inner, out) {
+                    return;
+                }
+                self.nested_default_guard(target, default, &slot, inner, out);
+            }
+            match target {
+                BindingPattern::BindingIdentifier(id) => {
+                    self.bind(id.name.as_str(), Fact::default())
+                }
+                BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
+                    o,
+                    PatternSource::Nested(
+                        &slot,
+                        if default.is_some() {
+                            Nest::Kind
+                        } else {
+                            Nest::Deep
+                        },
+                    ),
+                    o.span,
+                    inner,
+                    out,
+                ),
+                BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                    n,
+                    PatternSource::Nested(&slot, Nest::Kind),
+                    n.span,
+                    inner,
+                    out,
+                ),
+                BindingPattern::AssignmentPattern(_) => {}
+            }
+        }
+        match (rest, rest_pattern) {
+            (Some(id), _) => {
+                let py = self.local_py(id.name.as_str());
+                out.push(format!("{q}{py} = {it}.rest()"));
+                self.bind(id.name.as_str(), Fact::list());
+            }
+            // J105-SCX (SCR m1): the rest's new array, destructured by the pattern (an array
+            // always iterates, and has every property a pattern reads).
+            (None, Some(pattern)) => {
+                let tmp = format!("_js_obj{}", self.tmp);
+                self.tmp += 1;
+                out.push(format!("{q}{tmp} = {it}.rest()"));
+                match pattern {
+                    BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                        n,
+                        PatternSource::Nested(&tmp, Nest::Kind),
+                        n.span,
+                        inner,
+                        out,
+                    ),
+                    BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
+                        o,
+                        PatternSource::Nested(&tmp, Nest::Kind),
+                        o.span,
+                        inner,
+                        out,
+                    ),
+                    _ => unreachable!("rest_pattern is an array or object pattern"),
+                }
+            }
+            (None, None) => out.push(format!("{q}{it}.close()")),
+        }
+        out.push(format!("{p}except BaseException:"));
+        out.push(format!("{q}{it}.close()"));
+        out.push(format!("{q}raise"));
+    }
+
+    /// J105-SC1: `slot = d` when `slot` read `undefined` (not `null`), as a pattern's default is
+    /// applied. A default that names a binding its declaration binds at or after this element
+    /// reads it in its TDZ (a ReferenceError in JS; Python would read whatever the local held):
+    /// refused. False when refused.
+    fn pattern_default(
+        &mut self,
+        at: Span,
+        target: &BindingPattern<'_>,
+        default: &Expression<'_>,
+        slot: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> bool {
+        let text = self.text(default.span()).to_string();
+        let mut ids = Vec::new();
+        binding_ids(target, &mut ids);
+        let later = self
+            .pattern_ids
+            .iter()
+            .filter(|(pos, _)| *pos >= at.start)
+            .chain(ids.iter())
+            .any(|(_, name)| reads_ident(&text, name));
+        if later {
+            self.refuse(at, "destructuring default that names its own binding");
+            return false;
+        }
+        let value = self.expr(default);
+        out.push(format!("{}if {slot} is _JS_UNDEFINED:", pad(indent)));
+        out.push(format!("{}{slot} = {}", pad(indent + 1), value.code));
+        true
+    }
+
+    /// J105-SCX (SCR B3): a nested object pattern with a default, whose value (after the default)
+    /// is `null` / `undefined`: V8 words its TypeError with the default's source as it prints it
+    /// (`Cannot destructure property 'b' of '{}' as it is null.`; `v8_render`, else a run-time
+    /// refusal) and the first property (none when the pattern has none, or its first key is
+    /// computed). With a default on the first property V8 words it as a property read, which
+    /// `_js_get` raises. A nested array pattern after a default is worded by the value's kind.
+    fn nested_default_guard(
+        &mut self,
+        target: &BindingPattern<'_>,
+        default: &Expression<'_>,
+        slot: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let BindingPattern::ObjectPattern(o) = target else {
+            return;
+        };
+        let first = o.properties.first();
+        if first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+            return;
+        }
+        let key = first
+            .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
+            .map_or_else(|| "None".to_string(), |k| py_str(&k));
+        let text = v8_render(default).map_or_else(|| "None".to_string(), |t| py_str(&t));
+        out.push(format!(
+            "{}_js_destructure_guard({slot}, {text}, {key})",
+            pad(indent)
+        ));
+    }
+
+    /// J105-SCX (SCR m1): an empty nested object pattern `{ a: {} }` reads nothing; V8 throws for
+    /// `null` / `undefined` worded with the enclosing declaration's initializer and the property
+    /// (`Cannot destructure property 'a' of 'src' as it is undefined.`), or in a parameter with
+    /// the value's kind (`of 'object null'`); deeper, as a property read with no property.
+    fn empty_nested_guard(
+        &mut self,
+        span: Span,
+        nest: Nest<'_>,
+        slot: &str,
+        key: Option<&str>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        // J105-SCX (SCR m1): a computed key V8 leaves out (`Cannot destructure '{}' as ...`).
+        let key = key.map_or_else(|| "None".to_string(), py_str);
+        let line = match nest {
+            Nest::Src(text) => format!("_js_destructure_guard({slot}, {}, {key})", py_str(text)),
+            Nest::Param => format!("_js_destructure_param_guard({slot}, {key})"),
+            // Deeper V8 words it as a property read with no property: `Cannot read properties of
+            // undefined`.
+            Nest::Deep => format!("_js_destructure_empty({slot})"),
+            Nest::Kind | Nest::Unknown | Nest::ForOf => {
+                self.refuse(span, "nested object pattern with no property");
+                return;
+            }
         };
         out.push(format!("{}{line}", pad(indent)));
     }
@@ -17323,6 +18677,24 @@ impl<'s> Lowerer<'s> {
         value: Py,
         text: Option<(String, bool)>,
     ) -> String {
+        self.destructured_rest(names, sources, value, text, false)
+    }
+
+    /// J105-SC1: `destructured`, the last of `names` a `...rest` when `rest`.
+    fn destructured_rest(
+        &mut self,
+        names: &[String],
+        sources: &[Option<&str>],
+        value: Py,
+        text: Option<(String, bool)>,
+        rest: bool,
+    ) -> String {
+        let count = names.len() - usize::from(rest);
+        let helper = if rest {
+            "_js_destructure_rest"
+        } else {
+            "_js_destructure"
+        };
         let tuple = value.tuple.clone();
         for (i, source) in sources.iter().enumerate() {
             if let Some(source) = source {
@@ -17338,21 +18710,20 @@ impl<'s> Lowerer<'s> {
             }
         }
         match tuple {
-            Some(t) if t.len() == names.len() && names.len() > 1 => {
+            Some(t) if !rest && t.len() == names.len() && names.len() > 1 => {
                 format!("{} = {}", names.join(", "), value.code)
             }
+            // J105-SCX (SCR m5): a rest through its own helper, so `_js_destructure` is as before.
             _ => match text {
                 None => format!(
-                    "{} = _js_destructure({}, {})",
+                    "{} = {helper}({}, {count})",
                     unpack_target(names),
                     value.code,
-                    names.len()
                 ),
                 Some((text, call)) => format!(
-                    "{} = _js_destructure({}, {}, {}{})",
+                    "{} = {helper}({}, {count}, {}{})",
                     unpack_target(names),
                     value.code,
-                    names.len(),
                     py_str(&text),
                     if call { ", True" } else { "" }
                 ),
@@ -17375,7 +18746,38 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
+        };
+        // J105-SC1: a nested object pattern reads its first property first, and that read raises
+        // V8's TypeError on `undefined` / `null` (`Cannot read properties of undefined (reading
+        // 'k')`); with no property to read, V8 words it with the enclosing pattern's source, which
+        // the enclosing pattern guards where it can say it (`empty_nested_guard`, J105-SCX).
+        if let PatternSource::Nested(temp, nest) = source
+            && o.properties.is_empty()
+            && o.rest.is_none()
+        {
+            // After a default the enclosing pattern guards it (`nested_default_guard`); an
+            // element of an array pattern is V8's property read with no property.
+            match nest {
+                Nest::Kind => {}
+                Nest::Deep => out.push(format!("{}_js_destructure_empty({temp})", pad(indent))),
+                _ => {
+                    self.refuse(o.span, "nested object pattern with no property");
+                }
+            }
+            return;
+        }
+        // J105-SCX: how V8 words what a nested pattern of this one reads (`Nest`).
+        let render = match source {
+            PatternSource::Init(Some(init)) => v8_render(init),
+            _ => None,
+        };
+        let child = match (source, &render) {
+            (PatternSource::Init(_), Some(text)) => Nest::Src(text),
+            (PatternSource::Init(_), None) => Nest::Unknown,
+            (PatternSource::Param(..), _) => Nest::Param,
+            (PatternSource::ForOf(_), _) => Nest::Unknown,
+            (PatternSource::Nested(..), _) => Nest::Deep,
         };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
         let rest = match &o.rest {
@@ -17414,7 +18816,7 @@ impl<'s> Lowerer<'s> {
                 let first = o.properties.first();
                 if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
                     let key = first
-                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
                     out.push(format!(
                         "{}_js_destructure_param_guard({temp}, {key})",
@@ -17429,7 +18831,7 @@ impl<'s> Lowerer<'s> {
                 let first = o.properties.first();
                 if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
                     let key = first
-                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
                     out.push(format!(
                         "{}_js_destructure_guard({temp}, \".for\", {key})",
@@ -17438,9 +18840,19 @@ impl<'s> Lowerer<'s> {
                 }
                 temp.to_string()
             }
+            (None, PatternSource::Nested(temp, _)) => temp.to_string(),
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
-        if let (Some(init), true) = (init, rest.is_some()) {
+        // J105-SCX (SCR m1, n32 / n34; driver ruling 2026-12-22, G6 class `destructure-guard`):
+        // with or without a rest, V8's text for `null` / `undefined`. An object or array literal
+        // initializer is neither, so it needs no guard.
+        let literal = init.is_some_and(|init| {
+            matches!(
+                strip(init),
+                Expression::ObjectExpression(_) | Expression::ArrayExpression(_)
+            )
+        });
+        if let (Some(init), false) = (init, literal) {
             // `null` / `undefined` is a TypeError worded with the source text and the first
             // property, which V8 words differently when that property has a default (the read
             // `_js_get` raises as JS does).
@@ -17449,16 +18861,18 @@ impl<'s> Lowerer<'s> {
                 first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_)));
             if !defaulted {
                 let key = first
-                    .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                    .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                     .map_or_else(|| "None".to_string(), |k| py_str(&k));
-                let text =
-                    printable_source(init).map_or_else(|| "None".to_string(), |t| py_str(&t));
+                let text = printable_source(init)
+                    .or_else(|| v8_render(init))
+                    .map_or_else(|| "None".to_string(), |t| py_str(&t));
                 out.push(format!(
                     "{}_js_destructure_guard({source}, {text}, {key})",
                     pad(indent)
                 ));
             }
         }
+        let mut computed_keys: Vec<String> = Vec::new();
         for property in &o.properties {
             // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
             // when the property reads `undefined` (not `null`), as JS's destructuring does.
@@ -17466,27 +18880,118 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::AssignmentPattern(a) => (&a.left, Some(&a.right)),
                 other => (other, None),
             };
-            let (Some(key), false, BindingPattern::BindingIdentifier(id)) =
-                (property_key_name(&property.key), property.computed, target)
-            else {
-                self.refuse(property.span, "nested, computed or defaulted destructuring");
-                continue;
+            // J105-SCX (SCR m1): a computed key is evaluated once, in order, to its property key
+            // (`_js_property_key`), and read with it; the rest leaves it out at run time.
+            let (key, key_code) = if property.computed {
+                let Some(expr) = property.key.as_expression() else {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                };
+                if !self.ctx.async_members.is_empty() {
+                    self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
+                    continue;
+                }
+                let value = self.expr(expr);
+                let tmp = format!("_js_key{}", self.tmp);
+                self.tmp += 1;
+                out.push(format!(
+                    "{}{tmp} = _js_property_key({})",
+                    pad(indent),
+                    value.code
+                ));
+                computed_keys.push(tmp.clone());
+                (None, tmp)
+            } else {
+                let Some(key) = pattern_key(&property.key) else {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                };
+                let code = py_str(&key);
+                (Some(key), code)
+            };
+            // J105-SC1: a nested pattern destructures what the property reads (after its
+            // default), before the next property is read, as V8 does.
+            let id = match target {
+                BindingPattern::BindingIdentifier(id) => id,
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    out.push(format!(
+                        "{}{tmp} = _js_get({source}, {key_code})",
+                        pad(indent)
+                    ));
+                    let nest = if let Some(default) = default {
+                        if !self.pattern_default(property.span, target, default, &tmp, indent, out)
+                        {
+                            continue;
+                        }
+                        self.nested_default_guard(target, default, &tmp, indent, out);
+                        Nest::Kind
+                    } else {
+                        if let BindingPattern::ObjectPattern(n) = target
+                            && n.properties.is_empty()
+                            && n.rest.is_none()
+                        {
+                            self.empty_nested_guard(
+                                n.span,
+                                child,
+                                &tmp,
+                                key.as_deref(),
+                                indent,
+                                out,
+                            );
+                            continue;
+                        }
+                        child
+                    };
+                    match target {
+                        BindingPattern::ObjectPattern(n) => self.object_pattern_decl(
+                            n,
+                            PatternSource::Nested(&tmp, nest),
+                            n.span,
+                            indent,
+                            out,
+                        ),
+                        BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                            n,
+                            PatternSource::Nested(&tmp, nest),
+                            n.span,
+                            indent,
+                            out,
+                        ),
+                        _ => {}
+                    }
+                    continue;
+                }
+                BindingPattern::AssignmentPattern(_) => {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                }
             };
             // J103-C1: an async member taken out of its object would be called unseen.
-            if self.ctx.async_members.contains(&key) {
+            if key
+                .as_ref()
+                .is_some_and(|k| self.ctx.async_members.contains(k))
+            {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
             let target = self.local_py(id.name.as_str());
             out.push(format!(
-                "{}{target} = _js_get({source}, {})",
-                pad(indent),
-                py_str(&key)
+                "{}{target} = _js_get({source}, {key_code})",
+                pad(indent)
             ));
             if let Some(default) = default {
-                let names_rest = rest
-                    .is_some_and(|r| word_count(self.text(default.span()), r.name.as_str()) > 0);
-                if names_rest || word_count(self.text(default.span()), id.name.as_str()) > 0 {
+                let names_rest =
+                    rest.is_some_and(|r| reads_ident(self.text(default.span()), r.name.as_str()));
+                // J105-SC1: or any binding of the declaration bound after this property.
+                let names_later = self.pattern_ids.iter().any(|(pos, name)| {
+                    *pos >= property.span.start && reads_ident(self.text(default.span()), name)
+                });
+                if names_rest
+                    || names_later
+                    || reads_ident(self.text(default.span()), id.name.as_str())
+                {
                     // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
                     self.refuse(
                         property.span,
@@ -17502,10 +19007,15 @@ impl<'s> Lowerer<'s> {
         }
         if let Some(id) = rest {
             let mut taken = Vec::new();
+            let mut computed = computed_keys.iter();
             for property in &o.properties {
-                match property_key_name(&property.key) {
-                    Some(key) if !property.computed => taken.push(py_str(&key)),
-                    _ => return,
+                match pattern_key(&property.key) {
+                    _ if property.computed => match computed.next() {
+                        Some(tmp) => taken.push(tmp.clone()),
+                        None => return,
+                    },
+                    Some(key) => taken.push(py_str(&key)),
+                    None => return,
                 }
             }
             let tuple = match taken.as_slice() {
@@ -17612,6 +19122,9 @@ impl<'s> Lowerer<'s> {
                 for d in &v.declarations {
                     binding_names(&d.id, &mut names);
                 }
+                // J105-SCX (SCR M3): a shadowing declaration's local starts as the TDZ mark, and
+                // the other clauses read it through `_js_tdz_read` (`other_clause`).
+                names.retain(|name| !self.switch_clause.contains_key(&self.local_base(name)));
                 let shared = names.iter().any(|name| {
                     sw.cases
                         .iter()
@@ -17894,6 +19407,78 @@ fn printable_source(e: &Expression<'_>) -> Option<String> {
     }
 }
 
+/// J105-SCX (SCR B3): an expression's source as V8's CallPrinter prints it in a destructuring
+/// TypeError (`'{}'`, `'{(intermediate value)}'`, `'[1,"x"]'`, `'K.x'`, `'mk(...)'`, `'"s"'`),
+/// for the forms recorded against Node v26.13.0; None for any other form.
+fn v8_render(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        // J105-SCX (n32): `this.store`, `this.pooled(...)` (recorded against Node v26.13.0).
+        Expression::ThisExpression(_) => Some("this".to_string()),
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        Expression::BooleanLiteral(b) => Some(b.value.to_string()),
+        Expression::NumericLiteral(n) => {
+            let v = n.value;
+            (v.is_finite() && v.fract() == 0.0 && v.abs() < 1e15)
+                .then(|| format!("{}", v as i64))
+                .or_else(|| {
+                    let s = format!("{v}");
+                    (v.is_finite()
+                        && v.abs() >= 1e-6
+                        && v.abs() < 1e15
+                        && s.parse::<f64>() == Ok(v))
+                    .then_some(s)
+                })
+        }
+        Expression::StringLiteral(s) => s.value.as_str().map(|v| format!("\"{v}\"")),
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() && t.quasis.len() == 1 => t
+            .quasis[0]
+            .value
+            .cooked
+            .as_ref()
+            .and_then(|v| v.as_str())
+            .map(|v| format!("\"{v}\"")),
+        Expression::UnaryExpression(u)
+            if u.operator == UnaryOperator::UnaryNegation
+                && matches!(u.argument, Expression::NumericLiteral(_)) =>
+        {
+            Some(format!("-{}", v8_render(&u.argument)?))
+        }
+        Expression::ObjectExpression(o) => Some(if o.properties.is_empty() {
+            "{}".to_string()
+        } else {
+            "{(intermediate value)}".to_string()
+        }),
+        Expression::ArrayExpression(a) => {
+            let mut items = Vec::new();
+            for element in &a.elements {
+                items.push(v8_render(element.as_expression()?)?);
+            }
+            Some(format!("[{}]", items.join(",")))
+        }
+        Expression::StaticMemberExpression(m) if !m.optional => {
+            Some(format!("{}.{}", v8_render(&m.object)?, m.property.name))
+        }
+        Expression::ComputedMemberExpression(m) if !m.optional => match &m.expression {
+            Expression::StringLiteral(k) => {
+                Some(format!("{}.{}", v8_render(&m.object)?, k.value.as_str()?))
+            }
+            _ => None,
+        },
+        Expression::CallExpression(c) if !c.optional => {
+            Some(format!("{}(...)", v8_render(&c.callee)?))
+        }
+        Expression::ChainExpression(_) | Expression::NewExpression(_) => {
+            Some("(intermediate value)".to_string())
+        }
+        Expression::TSNonNullExpression(n) => v8_render(&n.expression),
+        Expression::TSAsExpression(a) => v8_render(&a.expression),
+        Expression::TSSatisfiesExpression(a) => v8_render(&a.expression),
+        Expression::ParenthesizedExpression(p) => v8_render(&p.expression),
+        _ => None,
+    }
+}
+
 /// A non-computed property key's name (`a`, `'a'`), if it is a plain one.
 fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
@@ -17908,6 +19493,24 @@ fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
             && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
             && !name.contains('$')
+    })
+}
+
+/// J105-SC1: the key a destructuring property reads: `property_key_name`'s, or a string literal
+/// key no identifier spells (`"~standard"`, `"a-b"`). Such a key can only be an own property
+/// a plain object or `_js_set` stored under its JS spelling, so `_js_get` reads it as JS does;
+/// an identifier-like key with a `$` stays refused (a class field's Python spelling differs).
+fn pattern_key(key: &PropertyKey<'_>) -> Option<String> {
+    property_key_name(key).or_else(|| match key {
+        // J105-SCX (SCR m1): one that starts with a digit (`'10'`) is no identifier either.
+        PropertyKey::StringLiteral(s) => s.value.as_str().map(str::to_string).filter(|k| {
+            k.is_empty()
+                || k.starts_with(|c: char| c.is_ascii_digit())
+                || !k
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        }),
+        _ => None,
     })
 }
 
@@ -20801,6 +22404,21 @@ fn bare_name_text(e: &Expression<'_>) -> Option<(String, bool)> {
     }
 }
 
+/// J105-SCX (SCR m1): how V8 names an array pattern's initializer that does not iterate:
+/// a bare name or a call of one (`bare_name_text`), a literal (`literal_text`) or an object
+/// literal (`v8_render`) as its source; anything else, a parenthesized one included, by the
+/// value's kind (`None`).
+fn pattern_init_text(init: &Expression<'_>) -> Option<(String, bool)> {
+    if let Some(found) = bare_name_text(init) {
+        return Some(found);
+    }
+    match strip_ts(init) {
+        Expression::ParenthesizedExpression(_) => None,
+        Expression::ObjectExpression(_) => v8_render(init).map(|t| (t, false)),
+        _ => literal_text(init).map(|t| (t, false)),
+    }
+}
+
 /// J105-CFX: `strip` without the parentheses (`as`, `satisfies`, `!`, `<T>`).
 fn strip_ts<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
     match e {
@@ -22522,6 +24140,115 @@ fn word_count(text: &str, name: &str) -> usize {
         .count()
 }
 
+/// J105-SCX (SCR M1): `text` (an expression's source) reads `name` as an identifier reference:
+/// a whole token outside string literals, template text and comments, that is not a member name
+/// (after `.` or `?.`) nor an object literal's key (after `{` or `,` and before `:`). A key of a
+/// method, a computed member, or a name in a nested function still counts (the test errs toward
+/// refusing).
+fn reads_ident(text: &str, name: &str) -> bool {
+    !ident_refs(text, name).is_empty()
+}
+
+/// J105-SCX: where (byte offsets in `text`) `reads_ident` finds `name` read.
+fn ident_refs(text: &str, name: &str) -> Vec<usize> {
+    let mut found = Vec::new();
+    let b = text.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The byte before `i` that is not white space, and the one from `j` on.
+    let prev = |i: usize| {
+        b[..i]
+            .iter()
+            .rev()
+            .find(|c| !c.is_ascii_whitespace())
+            .copied()
+    };
+    let next = |j: usize| b[j..].iter().find(|c| !c.is_ascii_whitespace()).copied();
+    let mut depth_tpl: Vec<usize> = Vec::new(); // brace depth at each `${` opened in a template
+    let mut braces = 0usize;
+    let mut i = 0;
+    let mut in_tpl = false;
+    while i < b.len() {
+        let c = b[i];
+        if in_tpl {
+            match c {
+                b'\\' => i += 2,
+                b'`' => {
+                    in_tpl = false;
+                    i += 1;
+                }
+                b'$' if b.get(i + 1) == Some(&b'{') => {
+                    in_tpl = false;
+                    depth_tpl.push(braces);
+                    braces += 1;
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+            continue;
+        }
+        match c {
+            b'\'' | b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != c {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'`' => {
+                in_tpl = true;
+                i += 1;
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            b'{' => {
+                braces += 1;
+                i += 1;
+            }
+            b'}' => {
+                braces = braces.saturating_sub(1);
+                if depth_tpl.last() == Some(&braces) {
+                    depth_tpl.pop();
+                    in_tpl = true;
+                }
+                i += 1;
+            }
+            _ if ident(c) => {
+                let start = i;
+                while i < b.len() && ident(b[i]) {
+                    i += 1;
+                }
+                if &text[start..i] != name || b[start].is_ascii_digit() {
+                    continue;
+                }
+                let before = prev(start);
+                let member = before == Some(b'.');
+                let key = matches!(before, Some(b'{') | Some(b',')) && next(i) == Some(b':');
+                if !member && !key {
+                    found.push(start);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    found
+}
+
+/// J105-SCX (SCR M4): the Python target a write to `name` in its dead zone takes: reading or
+/// storing it raises Node's ReferenceError (`_JsTdzRef`).
+fn tdz_target(name: &str) -> String {
+    format!("_JS_TDZ[{}]", py_str(name))
+}
+
 /// `word` appears in `line` as a whole identifier.
 fn has_word(line: &str, word: &str) -> bool {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -22729,6 +24456,165 @@ fn names_receiver(text: &str) -> bool {
     }
     false
 }
+
+/// J105-SCX (MOR f13): every identifier-named property of `globalThis` and its prototype chain in
+/// an ES module of Node v26.13.0, sorted (recorded with `J105-SCX-scripts/harness/node_globals.mjs`).
+/// A name here is never an unresolvable reference, so `typeof` of it is not answered statically.
+const NODE_GLOBALS: &[&str] = &[
+    "AbortController",
+    "AbortSignal",
+    "AggregateError",
+    "Array",
+    "ArrayBuffer",
+    "AsyncDisposableStack",
+    "Atomics",
+    "BigInt",
+    "BigInt64Array",
+    "BigUint64Array",
+    "Blob",
+    "Boolean",
+    "BroadcastChannel",
+    "Buffer",
+    "ByteLengthQueuingStrategy",
+    "CloseEvent",
+    "CompressionStream",
+    "CountQueuingStrategy",
+    "Crypto",
+    "CryptoKey",
+    "CustomEvent",
+    "DOMException",
+    "DataView",
+    "Date",
+    "DecompressionStream",
+    "DisposableStack",
+    "Error",
+    "ErrorEvent",
+    "EvalError",
+    "Event",
+    "EventTarget",
+    "File",
+    "FinalizationRegistry",
+    "Float16Array",
+    "Float32Array",
+    "Float64Array",
+    "FormData",
+    "Function",
+    "Headers",
+    "Infinity",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Intl",
+    "Iterator",
+    "JSON",
+    "Map",
+    "Math",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "NaN",
+    "Navigator",
+    "Number",
+    "Object",
+    "Performance",
+    "PerformanceEntry",
+    "PerformanceMark",
+    "PerformanceMeasure",
+    "PerformanceObserver",
+    "PerformanceObserverEntryList",
+    "PerformanceResourceTiming",
+    "Promise",
+    "Proxy",
+    "QuotaExceededError",
+    "RangeError",
+    "ReadableByteStreamController",
+    "ReadableStream",
+    "ReadableStreamBYOBReader",
+    "ReadableStreamBYOBRequest",
+    "ReadableStreamDefaultController",
+    "ReadableStreamDefaultReader",
+    "ReferenceError",
+    "Reflect",
+    "RegExp",
+    "Request",
+    "Response",
+    "Set",
+    "SharedArrayBuffer",
+    "Storage",
+    "String",
+    "SubtleCrypto",
+    "SuppressedError",
+    "Symbol",
+    "SyntaxError",
+    "Temporal",
+    "TextDecoder",
+    "TextDecoderStream",
+    "TextEncoder",
+    "TextEncoderStream",
+    "TransformStream",
+    "TransformStreamDefaultController",
+    "TypeError",
+    "URIError",
+    "URL",
+    "URLPattern",
+    "URLSearchParams",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "WeakMap",
+    "WeakRef",
+    "WeakSet",
+    "WebAssembly",
+    "WebSocket",
+    "WritableStream",
+    "WritableStreamDefaultController",
+    "WritableStreamDefaultWriter",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+    "__proto__",
+    "atob",
+    "btoa",
+    "clearImmediate",
+    "clearInterval",
+    "clearTimeout",
+    "console",
+    "constructor",
+    "crypto",
+    "decodeURI",
+    "decodeURIComponent",
+    "encodeURI",
+    "encodeURIComponent",
+    "escape",
+    "eval",
+    "fetch",
+    "global",
+    "globalThis",
+    "hasOwnProperty",
+    "isFinite",
+    "isNaN",
+    "isPrototypeOf",
+    "localStorage",
+    "navigator",
+    "parseFloat",
+    "parseInt",
+    "performance",
+    "process",
+    "propertyIsEnumerable",
+    "queueMicrotask",
+    "sessionStorage",
+    "setImmediate",
+    "setInterval",
+    "setTimeout",
+    "structuredClone",
+    "toLocaleString",
+    "toString",
+    "undefined",
+    "unescape",
+    "valueOf",
+];
 
 #[cfg(test)]
 mod tests {

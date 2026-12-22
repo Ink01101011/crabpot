@@ -108,16 +108,22 @@ export function probe(): string {
   return JSON.stringify([a, rest]);
 }
 "#;
+    // J105-SCX (SCR m1): V8 prints a call as `make(...)` (`v8_render`), so this one is named
+    // now: Node v26.13.0's text.
     let err = b3_support::try_run("t12n", &[("src/t12n.ts", source)], "t12n").unwrap_err();
-    assert!(err.contains("is outside the subset"), "{err}");
+    assert!(
+        err.contains("Cannot destructure property 'a' of 'make(...)' as it is undefined."),
+        "{err}"
+    );
 }
 
 #[test]
 fn what_cannot_be_exact_stays_refused() {
     let computed = "const k = \"a\";\nexport function probe(): string {\n  const { [k]: v, ...rest } = { a: 1, b: 2 };\n  return JSON.stringify([v, rest]);\n}\n";
-    b3_support::refused(
-        &[("src/r1.ts", computed)],
-        "nested, computed or defaulted destructuring",
+    // J105-SCX (SCR m1): a computed key compiles now (Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r1c", &[("src/r1c.ts", computed)], "r1c"),
+        "[1,{\"b\":2}]\n"
     );
     let own = "export function probe(): string {\n  const o: Record<string, number> = { a: 1 };\n  const { a = rest, ...rest } = o;\n  return JSON.stringify([a, rest]);\n}\n";
     b3_support::refused(
@@ -125,10 +131,15 @@ fn what_cannot_be_exact_stays_refused() {
         "destructuring default that names its own binding",
     );
     let nested = "export function probe(): string {\n  const o = { a: { b: 1 }, c: 2 };\n  const { a: { b }, ...rest } = o;\n  return JSON.stringify([b, rest]);\n}\n";
-    b3_support::refused(
-        &[("src/r3.ts", nested)],
-        "nested, computed or defaulted destructuring",
+    // J105-SC1: a nested pattern compiles now (Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r3n", &[("src/r3n.ts", nested)], "r3n"),
+        "[1,{\"c\":2}]\n"
     );
     let looped = "export function probe(): string {\n  const fns: Array<() => unknown> = [];\n  for (const o of [{ a: 1, b: 2 }]) {\n    let { a, ...rest } = o;\n    rest = { b: 3 };\n    fns.push(() => rest);\n  }\n  return JSON.stringify(fns.map((f) => f()));\n}\n";
-    b3_support::refused(&[("src/r4.ts", looped)], "function defined inside a loop");
+    // J105-SCX (SCR M2): the closure reads the iteration's cell (Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r4l", &[("src/r4l.ts", looped)], "r4l"),
+        "[{\"b\":3}]\n"
+    );
 }
