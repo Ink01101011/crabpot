@@ -693,6 +693,15 @@ instance attribute only once it is assigned (a member assigned `undefined` is in
 assigned is not), and always for a method or getter, as JS's prototype lookup answers.
 `Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
 (at run time, or by the compiler), as before; `for-in` is job CF's.
+A member named like a method of the same class shadows it once assigned, as an own property
+shadows a prototype method: `this.m` reads `_js_object_get(self, "m")` (the own value, else the
+method read as a value, refused at run time), `this.m(...)` is `_js_call_value(self.m, ...)` (the
+method until the assignment), and `x.m(...)` from outside (`_js_invoke`, `_js_dispatch`) calls the
+own value when it is a function and refuses any other at run time (`crabpot: calling 'm' of C, an
+own member holding no function that shadows its method, is outside the subset`: Node's message
+names the call's text, which the helper does not have). A write `this.g = v` to the class's
+getter-only accessor is `_js_put`'s strict TypeError (`Cannot set property g of #<C> which has only
+a getter`), not Python's AttributeError.
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython

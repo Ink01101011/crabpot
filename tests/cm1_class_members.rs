@@ -212,3 +212,39 @@ fn p02_in_and_own() {
 fn p26_for_in() {
     refused("p26_for_in", "for-in");
 }
+
+/// Row 3: a member shadows a method of the same name once assigned.
+#[test]
+fn p32_shadow_lifecycle() {
+    answers_as_node("p32_shadow_lifecycle");
+}
+
+/// Row 3: this.m() of a shadowing member holding a string is Node TypeError text.
+#[test]
+fn p16_shadow_not_callable() {
+    answers_as_node("p16_shadow_not_callable");
+}
+
+/// Row 3: o.m() of a shadowing member holding a string is refused at run time.
+#[test]
+fn p17_shadow_external_call() {
+    loud("p17_shadow_external_call", "an own member holding no function that shadows its method, is outside the subset");
+}
+
+/// Row 3: a method read as a value stays refused at run time.
+#[test]
+fn p22_string_mention() {
+    loud("p22_string_mention", "reading the method");
+}
+
+/// Row 3: hasOwnProperty on an instance stays refused.
+#[test]
+fn p15_shadow_method() {
+    refused("p15_shadow_method", "builtin method .hasOwnProperty");
+}
+
+/// Row 3: a write to a getter-only accessor is Node strict TypeError.
+#[test]
+fn p19_getter_write() {
+    answers_as_node("p19_getter_write");
+}

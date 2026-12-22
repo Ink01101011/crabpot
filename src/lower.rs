@@ -947,6 +947,11 @@ struct ClassCtx {
     /// base's) assigns through `this.<name> = ...`: an own property only once assigned, read
     /// as `undefined` before (`_JsObject.__getattr__`). Their type facts are unknown.
     bag: HashSet<String>,
+    /// J105-CM1: the class's own getters (a write to one is `_js_put`'s strict TypeError).
+    getters: HashSet<String>,
+    /// J105-CM1 (row 3): members of `bag` that are also methods of the class: an own value,
+    /// once assigned, shadows the method (`_js_object_get`, `_js_call_value`).
+    shadow: HashSet<String>,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -7742,6 +7747,20 @@ impl<'s> Lowerer<'s> {
             Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 let value = self.assigned_value(op, target.clone(), &a.right);
+                // J105-CM1: a write to the class's getter-only accessor is Node's strict
+                // TypeError (`_js_put`), not Python's AttributeError.
+                if self
+                    .class_ctx
+                    .as_ref()
+                    .is_some_and(|class| class.getters.contains(m.property.name.as_str()))
+                {
+                    out.push(format!(
+                        "{p}_js_put(self, {}, {})",
+                        py_str(m.property.name.as_str()),
+                        value.code
+                    ));
+                    return;
+                }
                 // J103-UX (review F2): in a `[[python_args]]` class's own constructor, a Python
                 // subclass's `name` (set before `super().__init__`, a class attribute, a property)
                 // is its own, as on the v0.40 `Exception` base.
@@ -8637,6 +8656,19 @@ impl<'s> Lowerer<'s> {
         {
             let object = self.expr(&m.object);
             return Py::atom(format!("_js_constructor_of({})", object.code));
+        }
+        // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
+        // the own value once assigned, else the method read as a value (refused at run time).
+        if let Expression::ThisExpression(_) = strip(&m.object)
+            && self
+                .class_ctx
+                .as_ref()
+                .is_some_and(|class| class.shadow.contains(m.property.name.as_str()))
+        {
+            return Py::atom(format!(
+                "_js_object_get(self, {})",
+                py_str(m.property.name.as_str())
+            ));
         }
         // J86-R finding 3: this arm is never a call's callee (`call` takes that member
         // itself), so a callable name here is a method read as a value.
@@ -12043,13 +12075,13 @@ impl<'s> Lowerer<'s> {
                         .class_ctx
                         .as_ref()
                         .is_some_and(|class| class.members.contains(method));
-                    // J105-CM1 (C05): a member of the attribute bag (no declaration types it): its
-                    // value is read first (`undefined` before its assignment), then called, or
-                    // Node's `this.f is not a function`.
-                    let bag = self
-                        .class_ctx
-                        .as_ref()
-                        .is_some_and(|class| class.bag.contains(method));
+                    // J105-CM1 (C05, row 3): a member of the attribute bag (no declaration types
+                    // it), or one that shadows a method of the same name: its value is read
+                    // first (`undefined` before its assignment, the method while none shadows
+                    // it), then called, or Node's `this.f is not a function`.
+                    let bag = self.class_ctx.as_ref().is_some_and(|class| {
+                        class.bag.contains(method) || class.shadow.contains(method)
+                    });
                     if bag {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
@@ -14780,6 +14812,7 @@ impl<'s> Lowerer<'s> {
         let mut constructor: Option<&MethodDefinition<'_>> = None;
         let mut own: BTreeSet<String> = BTreeSet::new();
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
+        let mut own_getters: BTreeSet<String> = BTreeSet::new();
         for element in &c.body.body {
             match element {
                 ClassElement::PropertyDefinition(p)
@@ -14853,6 +14886,8 @@ impl<'s> Lowerer<'s> {
                             }
                             if m.kind == MethodDefinitionKind::Method {
                                 own_methods.insert(key);
+                            } else {
+                                own_getters.insert(key);
                             }
                             methods.push(m);
                         }
@@ -14870,6 +14905,7 @@ impl<'s> Lowerer<'s> {
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
+        ctx.getters.extend(own_getters.iter().cloned());
         if is_error {
             for member in ["message", "name", "toString"] {
                 ctx.members.insert(member.to_string());
@@ -14889,10 +14925,14 @@ impl<'s> Lowerer<'s> {
         };
         let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
             .into_iter()
-            .filter(|name| usable(name) && !own.contains(name))
+            .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
             .collect();
         for name in &own_bag {
-            ctx.bag.insert(name.clone());
+            if own_methods.contains(name) {
+                ctx.shadow.insert(name.clone());
+            } else {
+                ctx.bag.insert(name.clone());
+            }
             ctx.members.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();

@@ -3566,11 +3566,26 @@ def _js_object_to_string(obj):
     return _js_str(_js_to_primitive(obj, "string"))
 
 
+def _js_shadowing(receiver, name):
+    """J105-CM1 (row 3): the own value of `receiver`'s member `name`, which shadows its class's
+    method `name` (JS calls the own property). One that holds no function is refused: Node's
+    message names the call's source text, which the call site does not pass."""
+    value = receiver.__dict__[name]
+    if isinstance(value, type) or _js_typeof(value) != "function":
+        raise TypeError(
+            f"crabpot: calling {name!r} of {type(receiver)._js_name}, an own member holding no"
+            " function that shadows its method, is outside the subset"
+        )
+    return value
+
+
 def _js_invoke(receiver, name, *args):
     """`receiver.name(...args)` for a method a compiled class declares."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
+        if name in receiver.__dict__:
+            return _js_shadowing(receiver, name)(*args)
         return getattr(receiver, name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
@@ -3645,6 +3660,8 @@ def _js_dispatch(receiver, name, builtin, *args):
     ):
         # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
         # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+        if name in receiver.__dict__:
+            return _js_call_loose(_js_shadowing(receiver, name), args)
         return _js_call_loose(getattr(receiver, name), args)
     if args:
         size = _JS_DISPATCH_ARITY.get(builtin)
