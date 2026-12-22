@@ -5030,7 +5030,15 @@ class _JsTimeBase(_JsViewBase):
         raise TypeError("crabpot: a Date without a time value is outside the subset")
 
 
-_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+class _JsIterable:
+    """J105-SY1 (row 5): the mixin of a compiled class with `*[Symbol.iterator]()` (its
+    `__iter__`): for-of, spread, `Array.from` and destructuring of an instance iterate what a
+    fresh call of it yields, as JS calls `[Symbol.iterator]()` each time."""
+
+    __slots__ = ()
+
+
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase, _JsIterable)
 # J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
 # `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
 _JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)

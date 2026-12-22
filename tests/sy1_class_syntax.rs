@@ -321,3 +321,56 @@ fn r4_derived_brand() {
 fn r4_method_value() {
     refused("r4_method_value", "method .#m read as a value");
 }
+
+// ---------------------------------------------------------------- row 5: generator methods
+
+/// The yocto-queue shape: *[Symbol.iterator]() over a linked list, for-of, walked again.
+#[test]
+fn r5_iter_forof() {
+    answers_as_node("r5_iter_forof");
+}
+
+/// Spread and Array.from (with a map) of an iterable instance.
+#[test]
+fn r5_iter_spread() {
+    answers_as_node("r5_iter_spread");
+}
+
+/// An early break from for-of over an instance, then a fresh walk after a mutation.
+#[test]
+fn r5_iter_break() {
+    answers_as_node("r5_iter_break");
+}
+
+/// Array destructuring of an iterable instance, with a hole and a missing item.
+#[test]
+fn r5_iter_destructure() {
+    answers_as_node("r5_iter_destructure");
+}
+
+/// A subclass inherits [Symbol.iterator].
+#[test]
+fn r5_iter_subclass() {
+    answers_as_node("r5_iter_subclass");
+}
+
+/// A recursive generator method iterated by for-of and spread; one with no yield.
+#[test]
+fn r5_gen_method() {
+    answers_as_node("r5_gen_method");
+}
+
+/// Yocto-queue's *drain(): a generator method calling a method per step, with an early break.
+#[test]
+fn r5_drain() {
+    answers_as_node("r5_drain");
+}
+
+/// A generator method's object held in a variable stays refused, as a generator function's is.
+#[test]
+fn r5_gen_method_value() {
+    refused(
+        "r5_gen_method_value",
+        "generator function called anywhere but as a for-of's iterable or an array spread",
+    );
+}

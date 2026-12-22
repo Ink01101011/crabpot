@@ -860,6 +860,10 @@ pub struct ModuleCtx {
     pub esm: crate::esm::Desugar,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
+    /// J105-SY1 (row 5): the generator methods (`*m() {}`) of any class in any compiled module,
+    /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
+    /// an array spread), whatever its receiver.
+    pub generator_methods: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -12449,6 +12453,20 @@ impl<'s> Lowerer<'s> {
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
+        // J105-SY1 (row 5): a generator method's object is iterated where it is made, as a
+        // generator function's is (a JS `break` closes it; a Python one leaves it open).
+        if !generator_ok
+            && let Expression::StaticMemberExpression(m) = strip(&c.callee)
+            && self
+                .ctx
+                .generator_methods
+                .contains(m.property.name.as_str())
+        {
+            return self.refuse(
+                c.span,
+                "generator function called anywhere but as a for-of's iterable or an array spread",
+            );
+        }
         if as_statement {
             self.rows.statements.insert(c.span.start);
         }
@@ -15500,6 +15518,7 @@ impl<'s> Lowerer<'s> {
         let scope = self.private_scope(c, id.name.as_str(), &name, error_base.as_deref());
         self.privates.push(scope);
         let mut private_setters: Vec<&MethodDefinition<'_>> = Vec::new();
+        let mut iterable = false;
         for element in &c.body.body {
             match element {
                 // J105-SY1 (row 3): `#x` / `#x = v` / `static #x = v`: a slot the class's own
@@ -15591,6 +15610,25 @@ impl<'s> Lowerer<'s> {
                     fields.push(p);
                 }
                 ClassElement::StaticBlock(b) => static_inits.push(StaticInit::Block(b)),
+                // J105-SY1 (row 5): `*[Symbol.iterator]() { ... }`: Python's `__iter__`, a
+                // generator, so for-of, spread, `Array.from` and destructuring of an instance
+                // iterate what it yields (the class is a `_JsIterable`).
+                ClassElement::MethodDefinition(m)
+                    if m.computed
+                        && self.is_symbol_iterator_key(&m.key)
+                        && !m.r#static
+                        && m.kind == MethodDefinitionKind::Method
+                        && m.value.generator
+                        && !m.value.r#async
+                        && m.decorators.is_empty() =>
+                {
+                    if iterable {
+                        self.refuse(m.span, "duplicate class member");
+                        continue;
+                    }
+                    iterable = true;
+                    methods.push(m);
+                }
                 ClassElement::MethodDefinition(m) => {
                     let proven_key = !m.computed || matches!(m.key, PropertyKey::StringLiteral(_));
                     if !proven_key || !m.decorators.is_empty() {
@@ -15617,7 +15655,11 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                     // J103-C1: an async method is a plain method; its calls are awaited.
-                    if m.value.generator {
+                    // J105-SY1 (row 5): a generator method is a Python generator method, called
+                    // only where a generator function may be (`ctx.generator_methods`).
+                    if m.value.generator
+                        && (m.value.r#async || m.kind != MethodDefinitionKind::Method)
+                    {
                         self.refuse(m.span, "generator method");
                         continue;
                     }
@@ -15803,7 +15845,11 @@ impl<'s> Lowerer<'s> {
             kind: crate::fnsrc::FnKind::Class,
             module_level: self.scopes.is_empty() && saved.is_none(),
         });
-        out.push(format!("class {name}({base}):"));
+        if iterable {
+            out.push(format!("class {name}({base}, _JsIterable):"));
+        } else {
+            out.push(format!("class {name}({base}):"));
+        }
         out.push(format!(
             "    _js_name: _ClassVar[str] = {}",
             py_str(id.name.as_str())
@@ -16142,13 +16188,27 @@ impl<'s> Lowerer<'s> {
                 signature.join(", ")
             ));
             let method_def_at = out.len() - 1;
+            // J105-SY1 (row 5): a generator method's body, as a module `function*`'s.
+            let saved_generator = std::mem::replace(&mut self.in_generator, f.generator);
+            let saved_yields = std::mem::replace(&mut self.yields, 0);
+            let saved_try = std::mem::replace(&mut self.try_depth, 0);
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
             self.block(statements, 2, out);
-            if !ends_in_exit(statements) {
+            if f.generator {
+                if self.yields == 0 {
+                    if !ends_in_exit(statements) {
+                        out.push("        return".to_string());
+                    }
+                    out.push("        yield  # a generator method is a generator".to_string());
+                }
+            } else if !ends_in_exit(statements) {
                 out.push("        return _JS_UNDEFINED".to_string());
             }
+            self.in_generator = saved_generator;
+            self.yields = saved_yields;
+            self.try_depth = saved_try;
             // J103-UM4: a row is held to what the body does, as a function's is.
             if let Some((_, _, _, 0)) = self.async_fn
                 && mode != AsyncMode::Erased
@@ -16470,8 +16530,17 @@ impl<'s> Lowerer<'s> {
     fn element_key(&self, key: &PropertyKey<'_>) -> Option<String> {
         match key {
             PropertyKey::PrivateIdentifier(id) => self.private(id.name.as_str()).map(|p| p.attr),
+            _ if self.is_symbol_iterator_key(key) => Some("__iter__".to_string()),
             _ => property_key_name(key),
         }
+    }
+
+    /// J105-SY1 (row 5): `[Symbol.iterator]`, the builtin `Symbol` (not a local of that name).
+    fn is_symbol_iterator_key(&self, key: &PropertyKey<'_>) -> bool {
+        matches!(key, PropertyKey::StaticMemberExpression(m)
+            if m.property.name == "iterator"
+                && matches!(&m.object, Expression::Identifier(s) if s.name == "Symbol")
+                && !self.is_local("Symbol"))
     }
 
     /// Whether `object` is `this` in an instance method, constructor or field initializer.
@@ -16765,6 +16834,7 @@ impl<'s> Lowerer<'s> {
     /// is the method itself; any other receiver's brand is checked); a private field or accessor
     /// holding a function is read, then called (Node's `o[#f] is not a function` otherwise).
     fn private_call(&mut self, c: &CallExpression<'_>, p: &PrivateFieldExpression<'_>) -> Py {
+        self.generator_call_ok = false;
         if c.optional || p.optional {
             return self.refuse(c.span, "optional chaining");
         }
@@ -19257,6 +19327,41 @@ enum PrivateKind {
     StaticMethod,
     /// `get #x()` and / or `set #x(v)`.
     Accessor,
+}
+
+/// J105-SY1 (row 5): the names of the generator methods (`*m() {}`, not static, not private,
+/// not computed) of the classes `program` declares at its top level.
+pub fn generator_methods(program: &Program<'_>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            Statement::ExportDefaultDeclaration(e) => {
+                if let ExportDefaultDeclarationKind::ClassDeclaration(c) = &e.declaration {
+                    collect_generator_methods(c, &mut out);
+                }
+                None
+            }
+            _ => stmt.as_declaration(),
+        };
+        if let Some(Declaration::ClassDeclaration(c)) = decl {
+            collect_generator_methods(c, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {
+    for element in &c.body.body {
+        if let ClassElement::MethodDefinition(m) = element
+            && m.value.generator
+            && !m.r#static
+            && !m.computed
+            && let Some(name) = property_key_name(&m.key)
+        {
+            out.insert(name);
+        }
+    }
 }
 
 /// J105-SY1 (row 2): a static element run once the class exists, in source order.
