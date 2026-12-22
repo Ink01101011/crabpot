@@ -301,12 +301,13 @@ def _js_node_warning_write(text, _unused=None):
 
 
 def _js_node_next_tick():
-    """AS2's tick queue (`_async`'s `_js_p_next_tick(callback, a, b)`, process.nextTick's), or None while the event
-    loop is not part of the runtime. Integration item (J105-NGX): AS names and exports it."""
+    """AS2's tick queue (`_async`'s `_js_p_next_tick(callback, a, b)`, process.nextTick's) where a later tick will
+    run, or None (J105-ASX, merge of NG: `_js_p_tick_queue`; a synchronous call from Python has none)."""
     try:
-        return _js_module_getattr("_js_p_next_tick")
+        queue = _js_module_getattr("_js_p_tick_queue")
     except AttributeError:
         return None
+    return queue()
 
 
 def _js_node_force_color_warning(env):

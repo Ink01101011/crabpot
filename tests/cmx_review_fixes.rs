@@ -100,22 +100,45 @@ fn b3_y02_static_get_throw_outside_write() {
 }
 
 /// B4: a bag member `then` made the instance a thenable in JS (`await` calls it, Node answers
-/// `number`); crabpot's `await` answered the instance (`object`).
+/// `number`); crabpot's erased `await` answered the instance (`object`). J105-AS1: under a host
+/// file (erased and kept modes) it stays refused; in package mode every adoption reads the own
+/// `then` (`_js_then_of`), so the probe answers as Node.
 #[test]
 fn b4_s10_then_member() {
-    refused(
+    refused_under_a_host_file(
         "s10_then_member",
         "this.then for a member the class does not declare",
     );
+    answers_as_node("s10_then_member");
 }
 
 /// B4: the same through an async function's return.
 #[test]
 fn b4_s11_then_member_resolve() {
-    refused(
+    refused_under_a_host_file(
         "s11_then_member_resolve",
         "this.then for a member the class does not declare",
     );
+    answers_as_node("s11_then_member_resolve");
+}
+
+/// J105-AS1: [`refused`] in host-row mode (a compile with a host file).
+fn refused_under_a_host_file(probe: &str, expected: &str) {
+    let owned = sources(probe);
+    let options = crabpot::Options {
+        host: std::sync::Arc::new(crabpot::host::Host {
+            host_file: true,
+            ..Default::default()
+        }),
+        ..b3_support::options()
+    };
+    match crabpot::compile_modules(&refs(&owned), &options) {
+        Ok(_) => panic!("compiled, not refused: {expected}"),
+        Err(lines) => assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "expected {expected:?} in {lines:?}"
+        ),
+    }
 }
 
 /// B5: a write to a frozen Error-subclass instance named the receiver `#<Sub>`; V8 names it by

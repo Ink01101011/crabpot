@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+sync end
+catch Error: first
+finally on reject
+second catch Error: second
+replaced Error: finally throws
+finally keeps keep
+still rejected Error: r
+after promise finally 1
+--- stderr ---
+--- exit 0 ---

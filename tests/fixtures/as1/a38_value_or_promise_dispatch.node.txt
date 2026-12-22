@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+sync path
+sync answer 7
+async path
+is promise true
+sync end
+async answer 5
+--- stderr ---
+--- exit 0 ---

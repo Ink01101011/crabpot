@@ -189,7 +189,7 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 8
+        lines.len() == 9
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
             && lines[2].starts_with("_binary ")
@@ -197,7 +197,8 @@ for name, prefixes in index.items():
             && lines[4].starts_with("_inspect ")
             && lines[5].starts_with("_node ")
             && lines[6].starts_with("_url ")
-            && lines[7].starts_with("_class "),
+            && lines[7].starts_with("_class ")
+            && lines[8].starts_with("_async "),
         "{out}"
     );
 }

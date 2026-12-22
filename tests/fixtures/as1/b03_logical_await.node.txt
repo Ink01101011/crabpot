@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+sync end
+val right-or
+val right-and
+val right-or
+f(0) [0,"right-or",0]
+f(1) ["right-and",1,1]
+val right-nullish
+f(null) [null,"right-or","right-nullish"]
+--- stderr ---
+--- exit 0 ---

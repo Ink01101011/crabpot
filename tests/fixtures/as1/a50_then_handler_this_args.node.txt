@@ -1,0 +1,7 @@
+node v26.13.0
+--- stdout ---
+sync end
+args 1 this undefined true
+catch args 1 true
+--- stderr ---
+--- exit 0 ---

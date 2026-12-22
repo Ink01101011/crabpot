@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+map start 3 0
+map start 1 1
+map start 2 2
+sync end
+map after 3
+map after 1
+map after 2
+all [30,10,20]
+--- stderr ---
+--- exit 0 ---

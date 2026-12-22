@@ -1,0 +1,13 @@
+node v26.13.0
+--- stdout ---
+sync end
+--- stderr ---
+<dir>/main.mjs:11
+queueMicrotask(() => { throw new Error('qm boom'); });
+                             ^
+
+Error: qm boom
+    at <dir>/main.mjs:11:30
+
+Node.js v26.13.0
+--- exit 1 ---

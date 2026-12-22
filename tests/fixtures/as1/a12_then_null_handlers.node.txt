@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+sync end
+then(null,f) Error: x
+non-callable pass-through 3
+reject pass-through r
+no args 4
+--- stderr ---
+--- exit 0 ---

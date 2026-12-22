@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+thenable then
+t1
+f T
+t2
+t3
+t4
+--- stderr ---
+--- exit 0 ---

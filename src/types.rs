@@ -474,6 +474,10 @@ pub struct Assume {
     /// callee): a caller the type checker does not hold to their parameters may call them with
     /// fewer or more arguments. Only grows.
     pub fn_values: BTreeSet<String>,
+    /// J105-ASX: where (span start) the first module-level statement with a top-level `await`
+    /// starts, in package mode: from there to the module's end the body is one async evaluation
+    /// (`lower.rs`, `tla_block`). Only moves earlier.
+    pub tla_from: Option<u32>,
 }
 
 /// What one round observed, folded into the next round's assumptions.
@@ -512,6 +516,8 @@ pub struct Observed {
     pub maybe_float: BTreeSet<Key>,
     /// J105-FMX: see `Assume`.
     pub fn_values: BTreeSet<String>,
+    /// J105-ASX: see `Assume`.
+    pub tla_seen: Option<u32>,
 }
 
 impl Observed {
@@ -625,6 +631,10 @@ impl Observed {
             catch_writes,
             maybe_float,
             fn_values,
+            tla_from: match (assume.tla_from, self.tla_seen) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
         }
     }
 }

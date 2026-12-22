@@ -50,6 +50,7 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_node", include_str!("../python/crabpot/_node.py")),
     ("_url", include_str!("../python/crabpot/_url.py")),
     ("_class", include_str!("../python/crabpot/_class.py")),
+    ("_async", include_str!("../python/crabpot/_async.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -970,6 +971,7 @@ pub fn compile_modules(
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
+        promise_model: !options.host.host_file,
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -1713,6 +1715,10 @@ fn emit(
         }
     };
     let mut bound_imports: Vec<&str> = Vec::new();
+    // J105-ASX (merge of NG, NGR L5): a package-mode module that calls `process.emitWarning`
+    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop.
+    let pm_used =
+        lowerer.pm_used || (!options.host.host_file && uses(body, "_js_node_emit_warning"));
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).
@@ -1749,6 +1755,8 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        || (*n == "_js_p_main" && pm_used)
+                        || (*n == "_js_program_loop" && !pm_used && program_loop(options, lowerer))
                         || (*n == "_js_program_end" && lowerer.program_end)
                         || (*n == "_js_esm_scope" && esm_scope)
                 })
@@ -1904,11 +1912,55 @@ fn emit(
         out.push_str("    _js_esm_scope(_js_escaped)\n");
         out.push_str("    raise\n");
     }
-    // J105-NGX (Q-NGR-1 = A): a module that reads `process.argv` or names `process.exitCode`, run as a program (`python -m pkg.main`) exits with
-    // `process.exitCode`, as Node does when its loop ends. Outside MO's ESM `try` (AS's `program_trailer` takes this
-    // over: `_js_p_main()` then `_js_program_end()`).
-    if lowerer.program_end {
-        out.push_str("\n\nif __name__ == \"__main__\":\n    _js_program_end()\n");
+    out.push_str(&program_trailer(
+        pm_used,
+        lowerer.tla_used,
+        program_loop(options, lowerer),
+        lowerer.program_end,
+    ));
+    out
+}
+
+/// J105-ASX: a package-mode program that uses no promise itself but imports compiled modules, one
+/// of which may (an awaiting module's evaluation, a timer): its entry runs the loop when one did.
+fn program_loop(options: &Options, lowerer: &lower::Lowerer<'_>) -> bool {
+    !options.host.host_file && lowerer.imports.keys().any(|m| m.starts_with('.'))
+}
+
+/// J105-AS1/AS2 (async-model.md 4.4): the trailer of a module run as a program (`python -m
+/// pkg.main`): the calls its `if __name__ == "__main__":` block makes, in order, after the module
+/// body and a cycle's late imports ran (so every function the loop calls can read its imports).
+///
+/// J105-NGX (Q-NGR-1 = A): a module that reads `process.argv` or names `process.exitCode` ends
+/// with `_js_program_end()` (which applies `process.exitCode` as the exit status), *after*
+/// `_js_p_main()`, so the status applies once the loop has ended, as in Node. `_js_p_main()` exits
+/// with status 1 itself on an unhandled rejection or an uncaught exception in a callback (Node's
+/// status there too), and 13 on an unsettled top-level `await`. Outside MO's ESM `try`.
+fn program_trailer(
+    promise_model: bool,
+    tla: bool,
+    imports_compiled: bool,
+    program_end: bool,
+) -> String {
+    let mut calls: Vec<&str> = Vec::new();
+    if tla {
+        // J105-ASX: the module's own async evaluation (top-level `await`): Node exits 13 when it
+        // never settles, and reports its rejection as an uncaught exception.
+        calls.push("_js_p_main(_js_tla, _JS_TLA)");
+    } else if promise_model {
+        calls.push("_js_p_main()");
+    } else if imports_compiled {
+        calls.push("_js_program_loop()");
+    }
+    if program_end {
+        calls.push("_js_program_end()");
+    }
+    if calls.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n\nif __name__ == \"__main__\":\n");
+    for call in calls {
+        out.push_str(&format!("    {call}\n"));
     }
     out
 }

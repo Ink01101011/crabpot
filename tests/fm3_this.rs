@@ -142,7 +142,9 @@ fn await_adopts_a_thenable() {
     stops(
         "thenable_never",
         "export async function probe() { const v = await { then() {} }; return v; }",
-        "awaiting a thenable that does not settle at once is outside the subset",
+        // J105-AS1 (async-model.md 2.7): in package mode the thenable's job runs and nothing
+        // settles the promise: `JsPromise.result()` says so (Node would exit with it pending).
+        "crabpot: the promise can never settle",
     );
 }
 

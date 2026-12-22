@@ -18,45 +18,45 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 529585,
-  "shipped": 335982,
+  "runtime": 534699,
+  "shipped": 338587,
   "submodule_max": 131985,
-  "total": 1008088
+  "total": 1101698
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 691,
+   "refusal_lines": 544,
    "classes": {
     "C01": 2,
     "C02": 4,
     "C03": 1,
     "C04": 3,
-    "C06": 79,
-    "C06b": 38,
+    "C06": 30,
+    "C06b": 39,
     "C08": 9,
-    "C11": 95,
+    "C11": 2,
     "C12a": 37,
     "C12b": 177,
-    "C12c": 70,
+    "C12c": 64,
     "C13": 176
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1050,
+   "refusal_lines": 903,
    "classes": {
     "C01": 351,
     "C02": 4,
     "C03": 2,
     "C04": 3,
-    "C06": 81,
-    "C06b": 35,
+    "C06": 32,
+    "C06b": 36,
     "C08": 11,
     "C09": 11,
-    "C11": 95,
+    "C11": 2,
     "C12a": 37,
     "C12b": 159,
-    "C12c": 66,
+    "C12c": 60,
     "C13": 195
    },
    "c14": 0
@@ -116,8 +116,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 330,
-   "rename_refusal_lines": 330,
+   "as_is_refusal_lines": 219,
+   "rename_refusal_lines": 219,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -140,8 +140,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 52,
-   "rename_refusal_lines": 52,
+   "as_is_refusal_lines": 46,
+   "rename_refusal_lines": 46,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 109,
@@ -152,8 +152,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 64,
-   "rename_refusal_lines": 64,
+   "as_is_refusal_lines": 37,
+   "rename_refusal_lines": 37,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -200,8 +200,8 @@
    "files": 2,
    "loc": 238,
    "compiles": false,
-   "as_is_refusal_lines": 5,
-   "rename_refusal_lines": 5,
+   "as_is_refusal_lines": 2,
+   "rename_refusal_lines": 2,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 57,
@@ -259,7 +259,7 @@
  "g1": 6,
  "differential": {
   "counts": {
-   "match": 345,
+   "match": 348,
    "refused": 561
   },
   "silent_mismatches": 0,
@@ -543,10 +543,13 @@
    "selftest:first-unit-astral|UTC",
    "selftest:half-large|UTC",
    "selftest:half-odd|UTC",
+   "selftest:later-call|UTC",
+   "selftest:later-reject|UTC",
    "selftest:negate-nan|UTC",
    "selftest:negate-zero|UTC",
    "selftest:nothing-is-undefined|UTC",
    "selftest:pair-sum-twice|UTC",
+   "selftest:program-async|UTC",
    "selftest:program-mixed|UTC",
    "selftest:ratio-div-zero|UTC",
    "selftest:ratio-neg-div-zero|UTC",
@@ -683,8 +686,8 @@
    },
    "selftest": {
     "package": "selftest",
-    "total": 26,
-    "matched": 26
+    "total": 29,
+    "matched": 29
    },
    "semver": {
     "package": "semver",
@@ -718,9 +721,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 77,
+  "outputs": 78,
   "imports": {
-   "modules": 77,
+   "modules": 78,
    "failed": 0
   },
   "identical": 5,
@@ -756,7 +759,7 @@
    "js-sub": 44,
    "maybe-float": 33,
    "regex-engine": 58,
-   "runtime-emission": 70,
+   "runtime-emission": 71,
    "sidecar": 65,
    "sort-claim": 1,
    "swap-tuple": 2,

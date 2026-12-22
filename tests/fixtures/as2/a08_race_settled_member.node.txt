@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+t1
+race1 plain
+race2 rejected Error: rej
+race3 second
+t2
+t3
+--- stderr ---
+--- exit 0 ---

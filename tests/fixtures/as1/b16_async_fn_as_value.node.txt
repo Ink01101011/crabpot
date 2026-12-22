@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+name double length 1
+sync end
+from array 10
+alias 12
+then async fn 8
+--- stderr ---
+--- exit 0 ---

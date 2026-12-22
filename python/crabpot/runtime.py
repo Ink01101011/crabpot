@@ -101,6 +101,24 @@ def _js_is_nullish(value):
     return value is None or value is _JS_UNDEFINED
 
 
+_JS_HOST_AWAITABLE: _Final = (
+    "crabpot: a callback answered a Python coroutine (or other awaitable) where JS expects a value "
+    "or a promise: hand compiled code a JsPromise"
+)
+
+
+def _js_host_answer(value):
+    """J105-ASX (ASR M1): the answer of a host's callback, called by compiled code: a Python
+    coroutine or awaitable that is not a JsPromise stops loudly here, whatever JS does with it
+    next (stores it, ignores it), instead of never running."""
+    kind = type(value)
+    if _js_b_hasattr(kind, "__await__") and getattr(kind, "_js_tag", None) != "Promise":
+        if _js_b_hasattr(value, "close"):
+            value.close()
+        raise TypeError(_JS_HOST_AWAITABLE)
+    return value
+
+
 def _js_typeof(value):
     """`typeof value`. A Python bool is `boolean`, never `number`."""
     # J89-2: the exact types first (a `str` and a `dict` are what JSON rows hold).
@@ -641,6 +659,10 @@ def _js_function_face(f, key):
     entry = None if isinstance(f, type) else _js_function_entry(f)
     value = None if entry is None else entry[2] if key == "name" else entry[3]
     if value is None:
+        # J105-AS1: a runtime function object that knows its own face (a promise's resolve).
+        face = getattr(type(f), "_js_face", None)
+        if face is not None and not isinstance(f, type):
+            return face(f, key)
         raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
     return value
 
@@ -750,6 +772,11 @@ def _js_to_primitive(value, hint="number"):
     if hint == "number" and isinstance(value, _JsTimeBase):
         # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
         return value._js_time()
+    if isinstance(value, _JsViewBase):
+        # J105-AS2: a Timeout's / Immediate's @@toPrimitive answers its id for every hint.
+        primitive = getattr(value, "_js_primitive", None)
+        if primitive is not None:
+            return primitive(hint)
     return _js_str(value)
 
 
@@ -5228,7 +5255,15 @@ def _js_object_tag(value):
         # An Error (any subclass) is `Error`; any other compiled class instance `Object`.
         tag = "Error" if isinstance(value, BaseException) else "Object"
     elif _js_typeof(value) == "function":
-        tag = "Function"
+        # J105-AS2: an async function of package mode is `[object AsyncFunction]`.
+        # J105-ASX: an async generator function `[object AsyncGeneratorFunction]`.
+        tag = _js_is_async_fn(value) or "Function"
+    elif type(value).__name__ == "_JsPromise":
+        # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
+        tag = "Promise"
+    elif type(value).__name__ == "_JsAsyncGenerator":
+        # J105-AS2: an async generator object of package mode, `[object AsyncGenerator]`.
+        tag = "AsyncGenerator"
     if tag is None:
         raise TypeError(
             f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"
@@ -6553,6 +6588,16 @@ def _js_btoa(data):
     if not text.isascii() and max(text) > "\xff":
         raise _JsInvalidCharacterError("Invalid character")
     return _js_base64.b64encode(text.encode("latin-1")).decode("ascii")
+
+
+class _JsThrownValue(Exception):
+    """J105-AS1: a promise's rejection reason that is not an Error, thrown into an async body at its
+    `await` (async-model.md 1.3). Uncaught, it rejects the body's promise with the value, as JS
+    does; a `catch` refuses it loudly (the subset throws Errors only)."""
+
+    def __init__(self, value):
+        Exception.__init__(self, "crabpot: a JS throw of a value that is not an Error")
+        self.value = value
 
 
 def _js_throw(value):
@@ -8418,6 +8463,9 @@ def _js_catch(error):
         names = tb.tb_frame.f_globals.get("_JS_TDZ_NAMES") if tb is not None else None
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
+    if type(error) is _JsThrownValue:
+        # J105-AS1: an awaited rejection whose reason is not an Error, caught: the `throw` rule.
+        raise TypeError("crabpot: throwing a value that is not an Error is outside the subset") from None
     raise error
 
 
@@ -9496,6 +9544,9 @@ def _js_constructor_of(value):
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
         return type(value)
+    if isinstance(value, _JsViewBase) and _js_b_hasattr(type(value), "_js_ctor_name"):
+        # J105-AS2: a Timeout's / Immediate's class (its `name` read through `_js_constructor_name`).
+        return type(value)
     if isinstance(value, (_JsBigInt, _JsBigIntPrototype)):
         # J105-BI1: a BigInt's and `BigInt.prototype`'s constructor is the `BigInt` value.
         return _JS_BIGINT_FN
@@ -9543,6 +9594,14 @@ def _js_constructor_name(value):
         return "Set"
     if isinstance(value, BaseException):
         return type(value).__name__
+    kind = _js_is_async_fn(value)
+    if kind:
+        # J105-AS2: an async function's constructor is `AsyncFunction` (J105-ASX: an async
+        # generator function's `AsyncGeneratorFunction`).
+        return kind
+    if isinstance(value, _JsViewBase) and _js_b_hasattr(type(value), "_js_ctor_name"):
+        # J105-AS2: a Timeout's / Immediate's class.
+        return type(value)._js_ctor_name
     # J105-FM4: a Date, a RegExp, binary data: its builtin's name.
     kind = _js_builtin_kind(value)
     if kind is not None:
@@ -9553,6 +9612,29 @@ def _js_constructor_name(value):
         # J105-FMX: a function's constructor is `Function`.
         return "Function"
     raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
+
+
+def _js_is_async_fn(value):
+    """J105-AS2: `"AsyncFunction"` when `value` is an async function of package mode: the
+    function answering the promise that the compiler writes in front of an async body
+    (`return _js_async(...)`; the `_js` names are the compiler's own, so no source function reads
+    them), or a method value of one; `"AsyncGeneratorFunction"` for an async generator function
+    (`return _js_p_agen(...)`, J105-ASX); else None."""
+    if type(value) is _JsMethodValue:
+        value = value._js_fn
+    code = getattr(value, "__code__", None)
+    if code is None:
+        func = getattr(value, "__func__", None)
+        code = getattr(func, "__code__", None)
+    if code is None:
+        return None
+    names = code.co_names
+    if "_js_async" in names or "_js_async_sync" in names:
+        return "AsyncFunction"
+    # J105-ASX: the function the compiler writes in front of an async generator body.
+    if "_js_p_agen" in names:
+        return "AsyncGeneratorFunction"
+    return None
 
 
 def _js_json_gap(space):
@@ -11851,6 +11933,10 @@ def _js_adopt(value):
         return value
     then = _js_then_of(value)
     if then is None:
+        if kind.__name__ == "_JsPromise":
+            # J105-ASX: a package-mode promise reached erased code (a host file's): its JS jobs
+            # and timers run until it settles, as `JsPromise.result()` runs them for Python.
+            return _js_b_globals()["_js_p_adopt_erased"](value)
         return value
     state: list = []
     try:
@@ -11870,7 +11956,7 @@ def _js_adopt(value):
 def _js_kept_return(value):
     """J105-FM3 (CMR M2): `return value` in a kept async function: a thenable (adopted in JS
     jobs whose turns are not modelled) stops loudly; any other value is itself."""
-    if _js_then_of(value) is not None:
+    if _js_then_of(value) is not None or type(value).__name__ == "_JsPromise":
         raise TypeError(
             "crabpot: returning a thenable from a function that runs work at once is outside the subset"
         )
@@ -12313,6 +12399,19 @@ _JS_SUBMODULES: _Final = {
     "_node": ("_js_node_", "_JsNode", "_JS_NODE_"),
     "_url": ("_js_url_", "_JsURL", "_JS_URL"),
     "_class": ("_js_cls_", "_JsCls", "_JS_CLS_"),
+    # J105-AS1: the promise model of package mode, and its public Python names (Q-AS0-3).
+    "_async": (
+        "_JsPromise",
+        "_JsAsync",
+        "_js_async",
+        "_js_p_",
+        "_JS_P_",
+        "JsPromise",
+        "JsRejected",
+        "JsNeverSettles",
+        "JsUnhandledRejection",
+        "run_loop",
+    ),
 }
 _JS_LOADED: dict = {}
 
@@ -12335,6 +12434,14 @@ def _js_submodule(name):
         for key in module.__all__:
             names.setdefault(key, getattr(module, key))
         _JS_LOADED[name] = module
+
+
+def _js_program_loop():
+    """J105-ASX: the end of a compiled program that uses no promise itself: when a module it
+    imported loaded the promise model (an awaiting module's evaluation, a timer), the JS loop runs
+    to its end as Node's would (`_js_p_main`); otherwise there is nothing to run."""
+    if "_async" in _JS_LOADED:
+        _js_b_globals()["_js_p_main"]()
 
 
 def _js_module_getattr(name):
@@ -12361,3 +12468,4 @@ if _JS_TYPE_CHECKING:
     from ._node import *  # noqa: F403
     from ._url import *  # noqa: F403
     from ._class import *  # noqa: F403
+    from ._async import *  # noqa: F403

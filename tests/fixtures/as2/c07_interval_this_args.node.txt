@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+sync end object true
+tick 1 A B true true
+tick 2 A B true true
+outer
+micro in timer
+qm in timer
+imm from micro
+timeout from timer
+--- stderr ---
+--- exit 0 ---

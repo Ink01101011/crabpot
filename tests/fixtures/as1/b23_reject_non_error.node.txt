@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+sync end
+number 42 number
+string str string
+async throw thrown string string
+object {"code":7}
+handler throws 99
+--- stderr ---
+--- exit 0 ---

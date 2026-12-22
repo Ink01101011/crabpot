@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+sync end
+timer 10
+v slow
+v fast
+done
+--- stderr ---
+--- exit 0 ---

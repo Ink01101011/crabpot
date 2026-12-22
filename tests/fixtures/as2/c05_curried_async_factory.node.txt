@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+sync end
+parsed 2
+error true not a number
+safe {"ok":false,"message":"bad"}
+safe {"ok":true,"value":42}
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+before emit
+after emit
+sync end
+ready [1,2]
+p2 Error: fail
+--- stderr ---
+--- exit 0 ---

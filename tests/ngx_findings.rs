@@ -428,7 +428,9 @@ fn l4_column_widths_are_icus() {
     assert_node("l4_column_width");
 }
 
-/// NGR L5 (integration item for AS): with the event loop's tick queue (`_js_p_next_tick`, faked here) emitWarning
+/// NGR L5 (integration item for AS): with the event loop's tick queue (`_js_p_next_tick`; J105-ASX: where a later
+/// tick will run, `_js_p_tick_queue`, which a synchronous Python call like this one has not, so it is faked here;
+/// the real one in a compiled program: `as1_promises::emit_warning_prints_on_a_later_tick`) emitWarning
 /// and the FORCE_COLOR warning are scheduled, and the lines are Node's (recorded: `emitWarning('w1')`,
 /// `('w2', 'DeprecationWarning', 'DEP0001')`, `('w3', { type: 'CustomWarning', code: 'X1', detail: 'more' })`);
 /// without it both stay refusals (`b3_...`, ng1's loud cases).
@@ -439,7 +441,7 @@ fn l5_warnings_are_scheduled_on_the_tick_queue_when_there_is_one() {
         r._js_module_getattr('_js_node_pid')\nnode = sys.modules['pkg._node']\n\
         jobs = []\n\
         real = node._js_module_getattr\n\
-        def fake(name):\n    if name == '_js_p_next_tick':\n        return lambda f, a, b: jobs.append((f, a, b))\n    return real(name)\n\
+        def fake(name):\n    if name == '_js_p_tick_queue':\n        return lambda: lambda f, a, b: jobs.append((f, a, b))\n    return real(name)\n\
         before = node._js_node_next_tick()\n\
         node._js_module_getattr = fake\n\
         err = io.StringIO()\nsys.stderr = err\n\

@@ -73,11 +73,24 @@ fn generator_and_yield() {
 fn async_and_await() {
     let source =
         "export async function f(x: Promise<number>): Promise<number> {\n  return await x;\n}\n";
-    let lines = refusals(source);
+    // J105-AS1 (async-model.md 2.1): a compile with a host file (host-row mode) keeps J103's
+    // refusal; package mode holds the promise as a value (`tests/as1_promises.rs`).
+    let host = crabpot::Options {
+        host: std::sync::Arc::new(crabpot::host::Host {
+            host_file: true,
+            ..Default::default()
+        }),
+        ..crabpot::Options::default()
+    };
+    let lines = match crabpot::compile(source, "t.ts", &host) {
+        Ok(module) => panic!("expected a refusal, got a module:\n{module}"),
+        Err(lines) => lines,
+    };
     assert_eq!(
         lines,
         vec!["t.ts:1:26: unsupported Promise-typed binding (an async call is awaited where it is made): : Promise<number>".to_string()],
     );
+    assert!(crabpot::compile(source, "t.ts", &crabpot::Options::default()).is_ok());
 }
 
 #[test]

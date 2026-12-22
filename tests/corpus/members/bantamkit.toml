@@ -2,14 +2,14 @@
 # Inputs: runtime-ts/src and the host file (with the adapters source it names) at the pin; manifest bantamkit.sha256.
 # Commands: the five regenerate commands of bantamkit docs/porting.md ("Generated modules"), with the two module
 # flags the crabpot switch uses (--adapter-module on the three compile commands, --runtime-module on --emit-adapters).
-# {crabpot} = the compiler under test, {out} = a fresh output directory. 75 outputs when all five succeed (69 until
+# {crabpot} = the compiler under test, {out} = a fresh output directory. 76 outputs when all five succeed (69 until
 # J105-HP3: `--emit-runtime` now also writes the runtime's `_regex.py` submodule beside `_ts2py_runtime.py`; 70 until
 # J105-PYX added `_unidata.py`; 71 until J105-VR3 added `_binary.py`; 72 until J105-DT1 added `_date.py`; 73 until J105-NG1 added `_inspect.py`; 74 until it added `_node.py`;
-# 75 until J105-NG2 added `_url.py`; 76 until J105-SY2 added `_class.py`).
+# 75 until J105-NG2 added `_url.py`; 76 until J105-SY2 added `_class.py`; 77 until J105-AS1 added `_async.py`).
 name = "bantamkit"
 manifest = "bantamkit.sha256"
 gate = "G6"
-outputs = 77
+outputs = 78
 
 [[repo]]
 name = "bantamkit"
