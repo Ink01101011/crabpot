@@ -9770,6 +9770,7 @@ impl<'s> Lowerer<'s> {
             Place::Other => match &a.left {
                 // J105-EX1: names and holes keep `array_assignment`'s one unpacking; any other
                 // pattern (defaults, members, nesting) and every object pattern step by step.
+                // J105-SY2 (merge of EX): so do `this.#a` targets (SYX m3's temporaries there).
                 AssignmentTarget::ArrayAssignmentTarget(t)
                     if op.is_none()
                         && t.rest.is_none()
@@ -9778,6 +9779,7 @@ impl<'s> Lowerer<'s> {
                                 e,
                                 None | Some(
                                     AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_)
+                                        | AssignmentTargetMaybeDefault::PrivateFieldExpression(_)
                                 )
                             )
                         }) =>
