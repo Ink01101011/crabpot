@@ -203,3 +203,15 @@ fn a_receiver_proven_an_array_calls_the_builtin_directly() {
         );
     }
 }
+
+/// TF2X (TF2R M2): an integer literal that rounds to exactly +-2^53 (`9007199254740993`,
+/// `9007199254740992`) is spelled as the int the number model holds, not `9007199254740992.0`;
+/// 2^53 + 2 stays a float. Neighbours: 2^53 - 1, arithmetic on 2^53, a key, `===`.
+#[test]
+fn a_literal_at_two_to_the_53_is_an_int() {
+    answers_as_node(
+        "literals",
+        &[("src/literals.ts", include_str!("fixtures/tf2/literals.ts"))],
+        include_str!("fixtures/tf2/literals.node.txt"),
+    );
+}
