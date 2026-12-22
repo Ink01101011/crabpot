@@ -385,3 +385,30 @@ fn q21_extends_null() {
 fn q35_static_this_plain() {
     refused("q35_static_this_plain", "new this");
 }
+
+// J105-SY2X (SY2R B1): a value returned from a base class's constructor. `this` and a primitive leave
+// `this` the answer of `new`, as in JS; an object other than `this` (which JS answers from `new` of
+// the class and of every class extending it) is refused at run time, never dropped by `super()`.
+const CTOR_RETURN: &str =
+    "a constructor's return of an object other than this is outside the subset";
+
+#[test]
+fn base_ctor_return_value_is_refused() {
+    for probe in [
+        "b1_base_ctor_return_object_shared",
+        "b1_base_ctor_return_object_literal",
+        "b1_base_ctor_return_object_method",
+        "b1_root_ctor_return_object",
+        "b1_root_ctor_return_object_uncaught",
+    ] {
+        loud(probe, CTOR_RETURN);
+    }
+}
+
+#[test]
+fn base_ctor_return_this_or_a_primitive_answers_as_node() {
+    answers_as_node("b1_base_ctor_return_this");
+    answers_as_node("b1_base_ctor_return_this_nested");
+    answers_as_node("b1_base_ctor_return_primitives");
+    answers_as_node("b1_ctor_arrow_return_is_its_own");
+}

@@ -13,6 +13,7 @@ from .runtime import (  # noqa: F401
     _js_b_staticmethod,
     _js_get,
     _js_num_str,
+    _js_typeof,
     _JsTypeError,
 )
 
@@ -20,6 +21,7 @@ __all__ = [
     "_js_cls_super_get",
     "_js_cls_heritage",
     "_js_cls_super_static",
+    "_js_cls_ctor_return",
 ]
 
 
@@ -93,3 +95,13 @@ def _js_cls_super_static(cls, key):
             member = names[key]
             return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") else member
     return _JS_UNDEFINED
+
+
+def _js_cls_ctor_return(this, value):
+    """`return value` in the constructor of a class that extends no other (J105-SY2X, SY2R B1): `None`
+    (`__init__`'s answer, `this` stays the result of `new`) for `this` itself and for a primitive, as
+    JS ignores those; an object would be the answer of `new`, for this class and for every class that
+    extends it, which a Python constructor cannot give: outside the subset, loudly."""
+    if value is this or value is None or _js_typeof(value) not in ("object", "function"):
+        return None
+    raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")
