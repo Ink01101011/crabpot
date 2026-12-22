@@ -80,8 +80,8 @@ files = 58
 
 [[class]]
 name = "typed-twin"
-reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47."
-files = 47
+reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47. J105-FM4 (arrow-param-defaults): 47 -> 49 files, graph.py and replynative.py, whose typed twin of a module-level arrow (`_writable_of__typed`) now changes only by its parameters' `=_JS_UNDEFINED`, so the twin-names rule fires on that `def` line too; no new twin."
+files = 49
 
 [[class]]
 name = "import-order"
@@ -119,6 +119,11 @@ files = 12
 name = "for-of-wrap"
 reason = "J105-CFX2 row 2 (driver ruling 2026-12-22 'CFX leftovers' 2): a declaration-head for-of over a value the compiler does not prove an array, a string or a Map iterates what `_js_for_of` hands back (the value when it iterates; V8's `xs is not iterable` when not), where it iterated the raw value (a plain object's keys, Python's own TypeError). A bare-name operand tests its exact type inline first: `for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):`; any other operand `_js_for_of(<expr>, <text or None>, <True or False>)`, also inside `_js_rows(...)`. The rules remove ONLY that wrapper (the unwrap needs exactly a text or None and a bool after the operand; the inline test needs the same name three times); every other change on the line stays unexplained. A guarded entry whose body differs from its typed body only by such wrappers stays one body (no new twin). Measured at the pin: 402 output lines in 47 files (174 with the inline test, 228 the call alone); no new twin, order-unchecked lines unchanged (5)."
 files = 47
+
+[[class]]
+name = "arrow-param-defaults"
+reason = "J105-FM4 (driver note 3, MOR f14): every arrow's parameters are spelled `=_JS_UNDEFINED`, annotated or not, so an arrow called through a value with fewer arguments reads `undefined` for each missing one as JS does (it was Python's TypeError). Only an arrow's `def` line changes (a module-level `const f = (...) => ...` or a nested arrow `def`); a function declaration or method keeps its spelling. The rule removes `=_JS_UNDEFINED` only from the last parenthesised list of a line ending in `):` (a `def` head); every other change on the line stays unexplained. Measured at the pin: 45 files, 278 hunks; no new twin, order-unchecked lines unchanged (5)."
+files = 45
 
 [[class]]
 name = "maybe-float"
@@ -467,3 +472,9 @@ class = "js-sub"
 kind = "binop"
 fn = "_js_sub"
 op = "-"
+
+[[rule]]
+class = "arrow-param-defaults"
+kind = "rewrite"
+pattern = '=_JS_UNDEFINED(?=(?:,[^()]*)?\):$)'
+repl = ''
