@@ -1,0 +1,48 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "1970"}
+{"id": "before-epoch", "canon": "1969"}
+{"id": "millennium", "canon": "2001"}
+{"id": "leap-day", "canon": "2024"}
+{"id": "last-ms-of-day", "canon": "2024"}
+{"id": "nan", "canon": "NaN"}
+{"id": "neg-zero", "canon": "1970"}
+{"id": "y10000", "canon": "10000"}
+{"id": "neg-year", "canon": "-1"}
+{"id": "max-time", "canon": "275760"}
+{"id": "min-time", "canon": "-271821"}
+{"id": "extra-args", "canon": "2001"}
+{"id": "plain-object", "canon": "3"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.getUTCFullYear is not a function\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'getUTCFullYear')\")"}

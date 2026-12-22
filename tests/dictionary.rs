@@ -79,7 +79,7 @@ fn appendix_a_counts() {
         ("ecma/global.toml", 31),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
-        ("ecma/date.toml", 7),
+        ("ecma/date.toml", 24),
         ("ecma/buffer.toml", 13),
         ("ecma/operator.toml", OP_ROWS),
     ]
@@ -87,11 +87,32 @@ fn appendix_a_counts() {
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 64);
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 81);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 46);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 35);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
+
+/// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
+const DATE_METHODS: &[&str] = &[
+    "getFullYear",
+    "getMonth",
+    "getDate",
+    "getDay",
+    "getHours",
+    "getMinutes",
+    "getSeconds",
+    "getMilliseconds",
+    "getUTCFullYear",
+    "getUTCMonth",
+    "getUTCDate",
+    "getUTCDay",
+    "getUTCHours",
+    "getUTCMinutes",
+    "getUTCSeconds",
+    "getUTCMilliseconds",
+    "getTimezoneOffset",
+];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
 const OP_ROWS: usize = 11;
@@ -238,7 +259,11 @@ fn the_names_lists_are_what_the_lowering_expects() {
             _ => None,
         })
         .collect();
-    assert_eq!(unlisted, ["subarray"]);
+    // J105-DT2: the Date method rows are keyed by name like the others and are not in a builtin-methods list.
+    let (date, rest): (Vec<&str>, Vec<&str>) =
+        unlisted.iter().partition(|m| DATE_METHODS.contains(m));
+    assert_eq!(rest, ["subarray"]);
+    assert_eq!(date.len(), DATE_METHODS.len(), "{date:?}");
     let proto = list(NamesKind::ObjectPrototype);
     assert_eq!(proto.len(), 12);
     let not_methods: Vec<&str> = proto
@@ -345,6 +370,7 @@ fn every_verified_row_is_proven() {
             row.id
         );
     }
-    // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`).
-    assert_eq!(seen, 144 + OP_ROWS);
+    // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
+    // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
+    assert_eq!(seen, 144 + OP_ROWS + DATE_METHODS.len());
 }

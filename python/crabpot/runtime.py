@@ -8782,7 +8782,21 @@ _JS_SUBMODULES: _Final = {
     "_regex": ("_js_regexp_", "_js_re_", "_JsRe", "_JS_RE_", "_js_regex_", "_JS_REGEXP_"),
     "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
     "_binary": ("_js_bin_", "_JsBin", "_JS_BIN_"),
-    "_date": ("_js_dt_", "_JsDate", "_JS_DT_"),
+    "_date": (
+        "_js_dt_",
+        "_JsDate",
+        "_JS_DT_",
+        "_js_m_getFull",
+        "_js_m_getMonth",
+        "_js_m_getDate",
+        "_js_m_getDay",
+        "_js_m_getHours",
+        "_js_m_getMinutes",
+        "_js_m_getSeconds",
+        "_js_m_getMilliseconds",
+        "_js_m_getUTC",
+        "_js_m_getTimezone",
+    ),
 }
 _JS_LOADED: dict = {}
 

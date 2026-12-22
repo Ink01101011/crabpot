@@ -8,15 +8,18 @@
 from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _Final,
+    _js_call_member,
     _js_civil,
     _js_date_parse,
     _js_date_to_iso,
     _js_date_utc,
     _js_importlib,
+    _js_is_number,
     _js_math,
     _js_now,
     _js_to_number,
     _js_to_primitive,
+    _js_typeof,
     _JsTimeBase,
     _mypyc_attr,
 )
@@ -39,6 +42,25 @@ __all__ = [
     "_js_dt_local",
     "_js_dt_local_utc",
     "_JsDate",
+    "_js_dt_other",
+    "_js_dt_read",
+    "_js_m_getFullYear",
+    "_js_m_getMonth",
+    "_js_m_getDate",
+    "_js_m_getDay",
+    "_js_m_getHours",
+    "_js_m_getMinutes",
+    "_js_m_getSeconds",
+    "_js_m_getMilliseconds",
+    "_js_m_getUTCFullYear",
+    "_js_m_getUTCMonth",
+    "_js_m_getUTCDate",
+    "_js_m_getUTCDay",
+    "_js_m_getUTCHours",
+    "_js_m_getUTCMinutes",
+    "_js_m_getUTCSeconds",
+    "_js_m_getUTCMilliseconds",
+    "_js_m_getTimezoneOffset",
     "_js_dt_new",
     "_js_dt_call",
     "_js_dt_utc",
@@ -237,6 +259,95 @@ class _JsDate(_JsTimeBase):
         if self._t != self._t:
             return "null"
         return '"' + _js_date_to_iso(self._t) + '"'
+
+
+def _js_dt_other(receiver, key, args):
+    """`receiver.key(...args)` where `receiver` is not a Date: a nullish receiver is Node's TypeError, a function
+    held under `key` is called, and anything else (JS: `... is not a function`, worded by the source text) is outside
+    the subset."""
+    fn = _js_call_member(receiver, key, key)
+    if _js_typeof(fn) != "function" or getattr(fn, "__name__", "") == "not_callable":
+        raise _js_dt_outside(f".{key}() of this receiver")
+    answer = fn(*args)
+    if not _js_is_number(answer):
+        raise _js_dt_outside(f".{key}() of this receiver answering a non-number")  # the row says it answers a number
+    return answer
+
+
+def _js_dt_read(receiver, key, args):
+    """The Date method `key` of `receiver`, called with `args`; the call's arguments were evaluated first."""
+    if isinstance(receiver, _JsDate):
+        return receiver._js_method(key)(*args)
+    return _js_dt_other(receiver, key, args)
+
+
+def _js_m_getFullYear(receiver, *args):
+    """`receiver.getFullYear()`: local FullYear of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getFullYear", args)
+
+def _js_m_getMonth(receiver, *args):
+    """`receiver.getMonth()`: local Month of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getMonth", args)
+
+def _js_m_getDate(receiver, *args):
+    """`receiver.getDate()`: local Date of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getDate", args)
+
+def _js_m_getDay(receiver, *args):
+    """`receiver.getDay()`: local Day of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getDay", args)
+
+def _js_m_getHours(receiver, *args):
+    """`receiver.getHours()`: local Hours of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getHours", args)
+
+def _js_m_getMinutes(receiver, *args):
+    """`receiver.getMinutes()`: local Minutes of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getMinutes", args)
+
+def _js_m_getSeconds(receiver, *args):
+    """`receiver.getSeconds()`: local Seconds of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getSeconds", args)
+
+def _js_m_getMilliseconds(receiver, *args):
+    """`receiver.getMilliseconds()`: local Milliseconds of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getMilliseconds", args)
+
+def _js_m_getUTCFullYear(receiver, *args):
+    """`receiver.getUTCFullYear()`: UTC FullYear of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCFullYear", args)
+
+def _js_m_getUTCMonth(receiver, *args):
+    """`receiver.getUTCMonth()`: UTC Month of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCMonth", args)
+
+def _js_m_getUTCDate(receiver, *args):
+    """`receiver.getUTCDate()`: UTC Date of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCDate", args)
+
+def _js_m_getUTCDay(receiver, *args):
+    """`receiver.getUTCDay()`: UTC Day of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCDay", args)
+
+def _js_m_getUTCHours(receiver, *args):
+    """`receiver.getUTCHours()`: UTC Hours of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCHours", args)
+
+def _js_m_getUTCMinutes(receiver, *args):
+    """`receiver.getUTCMinutes()`: UTC Minutes of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCMinutes", args)
+
+def _js_m_getUTCSeconds(receiver, *args):
+    """`receiver.getUTCSeconds()`: UTC Seconds of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCSeconds", args)
+
+def _js_m_getUTCMilliseconds(receiver, *args):
+    """`receiver.getUTCMilliseconds()`: UTC Milliseconds of a Date (NaN when invalid); `args` are evaluated, ignored."""
+    return _js_dt_read(receiver, "getUTCMilliseconds", args)
+
+def _js_m_getTimezoneOffset(receiver, *args):
+    """`receiver.getTimezoneOffset()`: minutes UTC is ahead of local time (NaN when invalid); local time is proven in two zones."""
+    return _js_dt_read(receiver, "getTimezoneOffset", args)
 
 
 def _js_dt_new(*args):

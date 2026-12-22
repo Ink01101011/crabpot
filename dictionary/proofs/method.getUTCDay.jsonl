@@ -1,0 +1,14 @@
+{"id": "epoch", "program": "const d = new Date(0); result = d.getUTCDay();"}
+{"id": "before-epoch", "program": "const d = new Date(-1); result = d.getUTCDay();", "note": "1969-12-31T23:59:59.999Z"}
+{"id": "millennium", "program": "const d = new Date(1000000000000); result = d.getUTCDay();"}
+{"id": "leap-day", "program": "const d = new Date(1709164800000); result = d.getUTCDay();"}
+{"id": "last-ms-of-day", "program": "const d = new Date(1709251199999); result = d.getUTCDay();"}
+{"id": "nan", "program": "const d = new Date(NaN); result = d.getUTCDay();", "note": "every getter of an invalid Date is NaN"}
+{"id": "neg-zero", "program": "const d = new Date(-0); result = d.getUTCDay();"}
+{"id": "y10000", "program": "const d = new Date(253402300800000); result = d.getUTCDay();", "note": "year 10000"}
+{"id": "neg-year", "program": "const d = new Date(-62198755200000); result = d.getUTCDay();", "note": "year -1 (getDay of negative years)"}
+{"id": "max-time", "program": "const d = new Date(8640000000000000); result = d.getUTCDay();"}
+{"id": "min-time", "program": "const d = new Date(-8640000000000000); result = d.getUTCDay();"}
+{"id": "extra-args", "program": "const d = new Date(1000000000000); result = d.getUTCDay(5, 'x');", "note": "arguments are evaluated and ignored"}
+{"id": "plain-object", "program": "const o: any = { getUTCDay: () => 3 }; result = o.getUTCDay();", "note": "a function held by a plain object is called"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.getUTCDay();", "expect": "refused", "note": "Node: TypeError o.getUTCDay is not a function; the subset refuses"}
