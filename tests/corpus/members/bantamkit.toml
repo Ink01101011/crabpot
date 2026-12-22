@@ -8,7 +8,7 @@
 name = "bantamkit"
 manifest = "bantamkit.sha256"
 gate = "G6"
-outputs = 73
+outputs = 74
 
 [[repo]]
 name = "bantamkit"

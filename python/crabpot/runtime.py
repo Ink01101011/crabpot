@@ -606,6 +606,10 @@ def _js_function_face(f, key):
     entry = None if isinstance(f, type) else _js_function_entry(f)
     value = None if entry is None else entry[2] if key == "name" else entry[3]
     if value is None:
+        # J105-AS1: a runtime function object that knows its own face (a promise's resolve).
+        face = getattr(type(f), "_js_face", None)
+        if face is not None and not isinstance(f, type):
+            return face(f, key)
         raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
     return value
 
@@ -4186,6 +4190,9 @@ def _js_object_tag(value):
         tag = "Error" if isinstance(value, BaseException) else "Object"
     elif _js_typeof(value) == "function":
         tag = "Function"
+    elif type(value).__name__ == "_JsPromise":
+        # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
+        tag = "Promise"
     if tag is None:
         raise TypeError(
             f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"
@@ -4956,6 +4963,16 @@ def _js_console_warn(*args):
     """`console.warn(...)`: `console.error`'s line on stderr."""
     _js_console_write(_js_sys.stderr, _js_console_text(args))
     return _JS_UNDEFINED
+
+
+class _JsThrownValue(Exception):
+    """J105-AS1: a promise's rejection reason that is not an Error, thrown into an async body at its
+    `await` (async-model.md 1.3). Uncaught, it rejects the body's promise with the value, as JS
+    does; a `catch` refuses it loudly (the subset throws Errors only)."""
+
+    def __init__(self, value):
+        Exception.__init__(self, "crabpot: a JS throw of a value that is not an Error")
+        self.value = value
 
 
 def _js_throw(value):
@@ -6046,6 +6063,9 @@ def _js_catch(error):
         names = tb.tb_frame.f_globals.get("_JS_TDZ_NAMES") if tb is not None else None
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
+    if type(error) is _JsThrownValue:
+        # J105-AS1: an awaited rejection whose reason is not an Error, caught: the `throw` rule.
+        raise TypeError("crabpot: throwing a value that is not an Error is outside the subset") from None
     raise error
 
 
@@ -9714,6 +9734,20 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toTimeString",
         "_js_m_toLocale",
     ),
+    # J105-AS1: the promise model of package mode, and its public Python names (Q-AS0-3).
+    "_async": (
+        "_JsPromise",
+        "_JsAggregateError",
+        "_JsAsync",
+        "_js_async",
+        "_js_p_",
+        "_JS_P_",
+        "JsPromise",
+        "JsRejected",
+        "JsNeverSettles",
+        "JsUnhandledRejection",
+        "run_loop",
+    ),
 }
 _JS_LOADED: dict = {}
 
@@ -9758,3 +9792,4 @@ if _JS_TYPE_CHECKING:
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
+    from ._async import *  # noqa: F403

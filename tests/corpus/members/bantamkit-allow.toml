@@ -62,10 +62,11 @@ whole_files = ["_ts2py_runtime.py"]
 # J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
 # engine) beside the core, and (J105-PYX) `_unidata.py` (its Unicode 17.0 tables, loaded on the first non-ASCII fold or
 # group name), and (J105-VR3) `_binary.py` (typed arrays, ArrayBuffer, DataView, crypto), and (J105-DT1) `_date.py` (the
-# Date value). bantamkit commits none at the pin, so each is new, explained as a whole: four more files.
-new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py"]
+# Date value), and (J105-AS1) `_async.py` (the promise model of package mode). bantamkit commits none at the pin, so
+# each is new, explained as a whole: five more files.
+new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py", "_async.py"]
 import_block = true
-files = 66
+files = 67
 
 [[class]]
 name = "sidecar"
