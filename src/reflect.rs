@@ -55,6 +55,10 @@ pub struct Binds {
     pub other: HashSet<String>,
     /// The names bound to a symbol (`Symbol(...)`, `Symbol.for(...)`, `Symbol.<name>`).
     pub symbols: HashSet<String>,
+    /// J105-TF2X row 4: the names bound to a value that is never an object literal of the unit: a
+    /// function, an arrow, a class or a `new` result (the one exception, a constructor answering an
+    /// object of its own, is a `dict` rule R stops on loudly, never a wrong answer).
+    pub fresh: HashSet<String>,
 }
 
 impl Binds {
@@ -66,6 +70,9 @@ impl Binds {
     }
     pub fn other(&mut self, name: &str) {
         self.other.insert(name.to_string());
+    }
+    pub fn fresh(&mut self, name: &str) {
+        self.fresh.insert(name.to_string());
     }
 }
 
@@ -103,6 +110,8 @@ pub fn plan<'a>(modules: impl IntoIterator<Item = (&'a str, &'a [Site], &'a Bind
                             out.literals.insert((path.to_string(), *at));
                         }
                     }
+                    // J105-TF2X row 4: bound only to functions, classes and `new` results.
+                    None if !binds.other.contains(name) && binds.fresh.contains(name) => {}
                     _ => {
                         out.promote_all = true;
                         out.causes.push(format!("{path}:{}: {name}", site.at));
@@ -151,6 +160,26 @@ mod tests {
         let p = plan([("m.ts", &sites[..], &binds)]);
         assert!(p.promote_all && p.promotes("other.ts", 99));
         assert_eq!(p.causes, vec!["m.ts:2:3: o".to_string()]);
+    }
+
+    #[test]
+    fn a_name_bound_only_to_fresh_values_promotes_nothing() {
+        let mut binds = Binds::default();
+        binds.fresh("g");
+        binds.fresh("h");
+        binds.literal("h", 7);
+        binds.fresh("k");
+        binds.other("k");
+        let site = |n: &str| Site {
+            recv: Recv::Name(n.into()),
+            at: "1:1".into(),
+        };
+        assert_eq!(plan([("m.ts", &[site("g")][..], &binds)]), Plan::default());
+        let h = plan([("m.ts", &[site("h")][..], &binds)]);
+        assert!(!h.promote_all && h.promotes("m.ts", 7));
+        assert!(plan([("m.ts", &[site("k")][..], &binds)]).promote_all);
+        // A name the module never binds (an import, a global) is not followed.
+        assert!(plan([("m.ts", &[site("z")][..], &binds)]).promote_all);
     }
 
     #[test]

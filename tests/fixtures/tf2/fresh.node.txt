@@ -1,0 +1,4 @@
+newProps() => [i:5,["v"],"{\"v\":1}"]
+literalStaysPlain() => [["a","b"],"{\"a\":1,\"b\":2}"]
+literalDefined() => [["a"],i:3,"{\"a\":1}"]
+reassignedToLiteral() => [["a"],i:3]

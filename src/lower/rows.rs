@@ -739,11 +739,12 @@ fn receiver_not_instance(receiver: Option<&Py>, args: usize, row: &Meaning, spre
 }
 
 /// J105-TF2 row 2: `f` proves an array (a list or a match array, else `null` or `undefined`),
-/// which no class instance is. Narrowed to arrays by the G6 rule: a string's or a Map's dispatch
-/// (`replace`, `get`, `has` in the pinned member) moves generated lines no class explains; it
-/// waits on the owner's ruling on a narrow class.
+/// which no class instance is. J105-TF2X row 5: or a `_JsMap` (`type(v) is _JsMap`, a value
+/// `new Map(...)` made, never a subclass), the corpus's measured dispatch receiver (G6 class
+/// `proven-receiver-direct`). A string's dispatch (`replace` in the pinned member) still waits:
+/// its proven answer re-types whole bodies of the member, which no narrow class explains.
 pub(super) fn never_instance(f: &Fact) -> bool {
-    !f.top && values_of(f) & !(V_ARRAY | V_MATCH | V_NULL | V_UNDEF) == 0
+    !f.top && values_of(f) & !(V_ARRAY | V_MATCH | V_MAP | V_NULL | V_UNDEF) == 0
 }
 
 /// The site has no receiver to evaluate (a value row's loanword is then a pure read).

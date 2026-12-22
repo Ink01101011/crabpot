@@ -228,6 +228,7 @@ any of these holds:
    - a symbol-keyed write `o[sym] = v`;
    - `Object.seal`/`preventExtensions`.
 3. **Unit fallback, until TF2.** The compile unit (one crabpot invocation: a package) contains a reflective write with a non-default effect whose receiver the fixpoint does not follow to its allocation sites (a parameter, a property read, a call result). Then every object literal, `new Object()` and `Object.fromEntries(...)` in the unit is promoted. The compiler reports the sites that caused it (`--explain`-style note in the build output), so TF2 can follow them.
+   - **J105-TF2X row 4:** a receiver written as, or a local name bound only to, a function, an arrow, a class or a `new` result is never an object literal of the unit, so it puts the unit on no fallback (a name also bound to literals promotes those, P.2). A constructor that answers an object of its own leaves a `dict` rule R stops on loudly, never a wrong answer. Corpus: p-limit leaves the fallback (2 sites), yaml 3 -> 2 sites, zod 41 -> 39.
 
 A **compile-time default descriptor** is an object literal with exactly these keys:
 - `value`;
