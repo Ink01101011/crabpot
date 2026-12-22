@@ -89,6 +89,9 @@ pub struct CjsInfo {
     pub resolved: std::collections::BTreeMap<String, String>,
     /// C01 refusals found by the rewrite: `(start, end, construct)`.
     pub refusals: Vec<(u32, u32, String)>,
+    /// J105-MOX (MOR m2): a require the resolver refuses with Node's reason (`resolve_require`'s
+    /// `Err(Some(why))`), by the start of its `require` callee: the lowering words its refusal so.
+    pub unresolved: std::collections::BTreeMap<u32, String>,
 }
 
 /// The refusal of a CommonJS module in sloppy mode.
@@ -402,11 +405,13 @@ pub fn module_kind(
 /// (a file on disk, or a module of the call): the file itself, `<spec>.js`, `<spec>.json`,
 /// `<spec>.node`, then the directory: its own `package.json` `"main"` (`main_of`; J105-MO1: the
 /// main as a file, then as a directory, as Node loads it, when the call has the package.json's
-/// text; refused when only the file on disk is known), `index.js`, `index.json`, `index.node`.
-/// The first that exists is the one Node loads: when it is not a compiled module (a `.json`, an
-/// addon, a file the call does not compile), `None`, so that the require is refused rather than
-/// bound to a later candidate. A bare one resolves as Node's resolver does in a package the call
-/// maps with its package.json (`package_entry`), else as an import does.
+/// text; refused when only the file on disk is known; J105-MOX, MOR B2: resolved against the
+/// directory as Node's `path.resolve` does, so it may leave it), `index.js`, `index.json`,
+/// `index.node`. The first that exists is the one Node loads: when it is not a compiled module
+/// (a `.json`, an addon, a file the call does not compile), `Err(None)`, so that the require is
+/// refused rather than bound to a later candidate. A bare one resolves as Node's resolver does in
+/// a package the call maps with its package.json (`package_entry`; `Err(Some(why))` where Node
+/// throws), else as an import does.
 pub fn resolve_require(
     importer: &str,
     spec: &str,
@@ -414,7 +419,14 @@ pub fn resolve_require(
     known: &dyn Fn(&str) -> bool,
     exists: &dyn Fn(&str) -> bool,
     main_of: &dyn Fn(&str) -> Option<Option<String>>,
-) -> Option<String> {
+) -> Result<String, Option<ResolveError>> {
+    let hit = |candidate: String| {
+        if known(&candidate) {
+            Ok(candidate)
+        } else {
+            Err(None)
+        }
+    };
     if spec.starts_with("./") || spec.starts_with("../") {
         let mut parts: Vec<&str> = importer.split('/').collect();
         parts.pop();
@@ -422,7 +434,7 @@ pub fn resolve_require(
             match piece {
                 "." | "" => {}
                 ".." => {
-                    parts.pop()?;
+                    parts.pop().ok_or(None)?;
                 }
                 other => parts.push(other),
             }
@@ -431,78 +443,85 @@ pub fn resolve_require(
         let trailing = spec.ends_with('/');
         let mut candidates = Vec::new();
         if !trailing {
-            candidates.push(joined.clone());
-            for ext in [".js", ".json", ".node"] {
-                candidates.push(format!("{joined}{ext}"));
-            }
+            candidates.extend(as_file(&joined));
         }
-        for (at, candidate) in candidates.iter().enumerate() {
-            if known(candidate) || exists(candidate) {
-                return known(candidate).then(|| candidates.swap_remove(at));
-            }
+        if let Some(found) = candidates.into_iter().find(|c| known(c) || exists(c)) {
+            return hit(found);
         }
         // A directory whose own package.json names a "main" loads that file (as a file, then as a
         // directory; a main that names nothing falls back to `index.js`, Node's DEP0128). Its
         // text unknown: refused.
         match main_of(&joined) {
-            Some(None) => return None,
+            Some(None) => return Err(None),
             Some(Some(main)) => {
-                if let Some(base) = below(&joined, &main) {
-                    let mut c = vec![base.clone()];
-                    c.extend(
-                        [".js", ".json", ".node"]
-                            .iter()
-                            .map(|e| format!("{base}{e}")),
-                    );
-                    c.extend(
-                        ["index.js", "index.json", "index.node"]
-                            .iter()
-                            .map(|i| format!("{base}/{i}")),
-                    );
-                    if let Some(hit) = c.into_iter().find(|p| known(p) || exists(p)) {
-                        return known(&hit).then_some(hit);
-                    }
+                let Some(base) = join_path(&joined, &main) else {
+                    return Err(Some(format!(
+                        "{spec}: its \"main\" {main} leaves the directories the call compiles"
+                    )));
+                };
+                let mut c = as_file(&base);
+                c.extend(as_index(&base));
+                if let Some(found) = c.into_iter().find(|p| known(p) || exists(p)) {
+                    return hit(found);
                 }
             }
             None => {}
         }
-        for index in ["index.js", "index.json", "index.node"] {
-            let candidate = format!("{joined}/{index}");
-            if known(&candidate) || exists(&candidate) {
-                return known(&candidate).then_some(candidate);
-            }
-        }
-        return None;
+        return match as_index(&joined)
+            .into_iter()
+            .find(|c| known(c) || exists(c))
+        {
+            Some(found) => hit(found),
+            None => Err(None),
+        };
     }
     if spec.starts_with("node:") || spec.starts_with('/') {
-        return None;
+        return Err(None);
     }
     // J105-MO1 (C02): a mapped package with its package.json resolves as Node's CommonJS
     // resolver does (`exports` with the require conditions, else `main`, else `index.js`).
     let found = |p: &str| known(p) || exists(p);
     if let Some(entry) = package_entry(spec, packages, REQUIRE_CONDITIONS, true, &found) {
-        return entry.filter(|m| known(m));
+        return match entry {
+            Ok(Some(m)) => hit(m),
+            Ok(None) => Err(None),
+            Err(why) => Err(Some(why)),
+        };
     }
-    resolve_module(importer, spec, packages, known).filter(|m| known(m))
+    match resolve_module(importer, spec, packages, known) {
+        Some(m) => hit(m),
+        None => Err(None),
+    }
 }
 
 /// J105-MO1: the conditions Node 26 matches in a package's `exports` for a `require` and for
-/// an `import` (`module-sync` is on by default since Node 22.10).
-pub const REQUIRE_CONDITIONS: &[&str] = &["require", "node", "module-sync", "default"];
-pub const IMPORT_CONDITIONS: &[&str] = &["import", "node", "module-sync", "default"];
+/// an `import` (`module-sync` is on by default since Node 22.10). J105-MOX (MOR B2): Node's
+/// default conditions also hold `node-addons` (on unless `--no-addons`).
+pub const REQUIRE_CONDITIONS: &[&str] =
+    &["require", "node", "node-addons", "module-sync", "default"];
+pub const IMPORT_CONDITIONS: &[&str] = &["import", "node", "node-addons", "module-sync", "default"];
+
+/// J105-MOX (MOR B2): why Node's resolver throws for a specifier (the refusal's reason, naming
+/// Node's error code), or why the call cannot follow it.
+pub type ResolveError = String;
 
 /// J105-MO1 (C02): the module a bare `spec` (`name` or `name/sub`) names in a package the call
 /// maps (`--package name=DIR`) whose own `package.json` the call has (`Package::json`) and for
 /// which the call gives no export map of its own, resolved as Node's resolver does:
 /// - its `exports` (a string, an array, a conditions object or a subpath map, `*` patterns too),
-///   matched with `conditions` in the object's key order: the target, as written (Node probes no
-///   extension); a subpath it does not export is `Some(None)` (Node throws
-///   ERR_PACKAGE_PATH_NOT_EXPORTED);
+///   matched with `conditions` in the object's key order (`exports_resolve`): the target, as
+///   written (Node probes no extension). J105-MOX (MOR B2): where Node throws, `Err` with its
+///   error code: a subpath it does not export (or a `null` target) is
+///   ERR_PACKAGE_PATH_NOT_EXPORTED, a target that does not start with `./` or names a `.`, `..`
+///   or `node_modules` segment is ERR_INVALID_PACKAGE_TARGET, an `exports` object mixing
+///   `.`-subpath and condition keys (or a numeric condition key) is ERR_INVALID_PACKAGE_CONFIG;
 /// - without `exports`, for a `require` (`cjs`): `name/sub` as a file (`sub`, `.js`, `.json`,
 ///   `.node`) then as a directory (`index.js`, ...); `name` through its `main` (as a file, then as
 ///   a directory), then `index.js`, `index.json`, `index.node`; for an `import`, `name` through a
 ///   string `main` the same way (Node's legacy main resolution). `found` answers whether a path
-///   exists (a module of the call or a file on disk): the first that does is the module.
+///   exists (a module of the call or a file on disk): the first that does is the module
+///   (`Ok(None)`: none does). A `main` that leaves the package's directory (Node follows it) is
+///   `Err`: the call maps the package's directory only.
 ///
 /// `None`: the package is not one of these (the caller resolves it as before).
 pub fn package_entry(
@@ -511,7 +530,7 @@ pub fn package_entry(
     conditions: &[&str],
     cjs: bool,
     found: &dyn Fn(&str) -> bool,
-) -> Option<Option<String>> {
+) -> Option<Result<Option<String>, ResolveError>> {
     use crate::dictverify::Json;
     let (name, sub) = match spec.split_once('/') {
         Some((name, sub)) => (name, Some(sub)),
@@ -524,8 +543,15 @@ pub fn package_entry(
     let json = Json::parse(package.json.as_deref()?.trim_start_matches('\u{feff}')).ok()?;
     if let Some(exports) = json.get("exports").filter(|e| **e != Json::Null) {
         let subpath = sub.map_or(".".to_string(), |s| format!("./{s}"));
-        let target = exports_resolve(exports, &subpath, conditions);
-        return Some(target.and_then(|t| below(name, &t)));
+        return Some(
+            exports_resolve(exports, &subpath, conditions, name)
+                .map(|t| below(name, &t))
+                .and_then(|t| {
+                    t.map(Some).ok_or_else(|| {
+                        format!("{spec}: a target that leaves {name}'s directory (Node: ERR_INVALID_PACKAGE_TARGET)")
+                    })
+                }),
+        );
     }
     // An `import` without `exports`: a subpath and a package without a string `main` resolve as
     // before (`resolve_module`); its `main` as Node's legacy main resolution reads it.
@@ -533,37 +559,49 @@ pub fn package_entry(
         return None;
     }
     let first = |candidates: Vec<String>| candidates.into_iter().find(|c| found(c));
-    let as_file = |base: &str| {
-        let mut c = vec![base.to_string()];
-        c.extend(
-            [".js", ".json", ".node"]
-                .iter()
-                .map(|e| format!("{base}{e}")),
-        );
-        c
-    };
-    let as_index = |base: &str| {
-        ["index.js", "index.json", "index.node"]
-            .iter()
-            .map(|i| format!("{base}/{i}"))
-            .collect::<Vec<_>>()
-    };
     if let Some(sub) = sub {
-        let base = below(name, &format!("./{sub}"))?;
+        let Some(base) = below(name, &format!("./{sub}")) else {
+            return Some(Err(format!(
+                "{spec}: a path that leaves {name}'s directory, which the call does not map"
+            )));
+        };
         let mut c = as_file(&base);
         c.extend(as_index(&base));
-        return Some(first(c));
+        return Some(Ok(first(c)));
     }
     let mut c = Vec::new();
     if let Some(Json::Str(main)) = json.get("main")
         && !main.is_empty()
-        && let Some(base) = below(name, main)
     {
+        let Some(base) = below(name, main) else {
+            return Some(Err(format!(
+                "{spec}: {name}'s \"main\" {main} leaves its directory, which the call does not map"
+            )));
+        };
         c.extend(as_file(&base));
         c.extend(as_index(&base));
     }
     c.extend(as_index(name));
-    Some(first(c))
+    Some(Ok(first(c)))
+}
+
+/// `base` as Node's CommonJS loader tries a file: itself, then `.js`, `.json`, `.node`.
+fn as_file(base: &str) -> Vec<String> {
+    let mut c = vec![base.to_string()];
+    c.extend(
+        [".js", ".json", ".node"]
+            .iter()
+            .map(|e| format!("{base}{e}")),
+    );
+    c
+}
+
+/// `base` as a directory's index: `index.js`, `index.json`, `index.node`.
+fn as_index(base: &str) -> Vec<String> {
+    ["index.js", "index.json", "index.node"]
+        .iter()
+        .map(|i| format!("{base}/{i}"))
+        .collect()
 }
 
 /// `target` (relative to the package's directory) below the package `name`, normalized; `None`
@@ -585,29 +623,90 @@ fn below(name: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// J105-MOX (MOR B2): `target` resolved against the directory `dir` (a path of the call, `""`
+/// for its root), as Node's `path.resolve` does: it may leave `dir`; `None` above the call's root.
+fn join_path(dir: &str, target: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for piece in target.split('/') {
+        match piece {
+            "." | "" => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// The outcome of Node's PACKAGE_TARGET_RESOLVE: a target, `null` (the subpath is not exported:
+/// stop), or `undefined` (no condition matched: the caller goes on).
+enum Target {
+    Path(String),
+    Null,
+    Undefined,
+}
+
 /// Node's PACKAGE_EXPORTS_RESOLVE: the target `exports` gives `subpath` (`.` or `./sub`).
+/// J105-MOX (MOR B2): `Err` where Node throws, with its error code.
 fn exports_resolve(
     exports: &crate::dictverify::Json,
     subpath: &str,
     conditions: &[&str],
-) -> Option<String> {
+    name: &str,
+) -> Result<String, ResolveError> {
     use crate::dictverify::Json;
+    let spec = if subpath == "." {
+        name.to_string()
+    } else {
+        format!("{name}/{}", &subpath[2..])
+    };
+    let not_exported = || {
+        if subpath == "." {
+            format!(
+                "{spec}: {name}'s \"exports\" defines no main export for these conditions (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)"
+            )
+        } else {
+            format!(
+                "{spec}: a subpath {name}'s \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)"
+            )
+        }
+    };
+    // isConditionalExportsMainSugar: a string or an array, or an object whose keys all start
+    // with no `.` (an empty key counts as a condition); mixed keys throw.
     let sugar = match exports {
-        Json::Obj(fields) => !fields.iter().any(|(k, _)| k.starts_with('.')),
-        _ => true,
+        Json::Str(_) | Json::Arr(_) => true,
+        Json::Obj(fields) => {
+            let cond = |k: &str| k.is_empty() || !k.starts_with('.');
+            let mut keys = fields.iter().map(|(k, _)| cond(k));
+            let first = keys.next().unwrap_or(false);
+            if keys.any(|c| c != first) {
+                return Err(format!(
+                    "{spec}: {name}'s \"exports\" mixes keys that start with '.' and keys that do not (Node: ERR_INVALID_PACKAGE_CONFIG)"
+                ));
+            }
+            first
+        }
+        _ => false,
+    };
+    let finish = |t: Target| match t {
+        Target::Path(p) => Ok(p),
+        Target::Null | Target::Undefined => Err(not_exported()),
     };
     if sugar {
-        return (subpath == ".")
-            .then(|| target_resolve(exports, None, conditions))
-            .flatten();
+        if subpath != "." {
+            return Err(not_exported());
+        }
+        return finish(target_resolve(exports, None, conditions, &spec)?);
     }
     let Json::Obj(fields) = exports else {
-        return None;
+        return Err(not_exported());
     };
     if !subpath.contains('*')
+        && !subpath.ends_with('/')
         && let Some((_, t)) = fields.iter().find(|(k, _)| k == subpath)
     {
-        return target_resolve(t, None, conditions);
+        return finish(target_resolve(t, None, conditions, &spec)?);
     }
     // A `*` pattern: the longest prefix wins (PATTERN_KEY_COMPARE), then the longer key.
     let mut best: Option<(&str, &Json, String)> = None;
@@ -617,7 +716,6 @@ fn exports_resolve(
         };
         if post.contains('*')
             || !subpath.starts_with(pre)
-            || subpath == pre
             || subpath.len() < key.len()
             || !subpath.ends_with(post)
         {
@@ -635,41 +733,106 @@ fn exports_resolve(
             best = Some((key, t, star));
         }
     }
-    let (_, t, star) = best?;
-    target_resolve(t, Some(&star), conditions)
+    let Some((_, t, star)) = best else {
+        return Err(not_exported());
+    };
+    finish(target_resolve(t, Some(&star), conditions, &spec)?)
 }
 
-/// Node's PACKAGE_TARGET_RESOLVE: a string target (`./...`, `*` replaced), the first condition of
-/// an object that matches and resolves, the first entry of an array that resolves; `null`: none.
+/// A path segment Node's `invalidSegmentRegEx` rejects in a target: `.`, `..` or
+/// `node_modules`, case-insensitive, percent-encoded letters too.
+fn invalid_segment(piece: &str) -> bool {
+    let mut decoded = String::new();
+    let bytes = piece.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(b) = u8::from_str_radix(&piece[i + 1..i + 3], 16)
+        {
+            decoded.push(b as char);
+            i += 3;
+            continue;
+        }
+        decoded.push(bytes[i] as char);
+        i += 1;
+    }
+    let d = decoded.to_ascii_lowercase();
+    d == "." || d == ".." || d == "node_modules"
+}
+
+/// Node's PACKAGE_TARGET_RESOLVE (its `resolvePackageTarget`, Node 26): a string target
+/// (`./...`, `*` replaced); a conditions object: the first key that is `default` or one of
+/// `conditions` whose target is not `undefined` (a `null` stops); an array: the first entry that
+/// resolves, an invalid target or a `null` entry going on to the next (the last of those is the
+/// answer when none resolves); `null`: not exported. `Err` (J105-MOX, MOR B2) where Node throws.
 fn target_resolve(
     target: &crate::dictverify::Json,
     star: Option<&str>,
     conditions: &[&str],
-) -> Option<String> {
+    spec: &str,
+) -> Result<Target, ResolveError> {
     use crate::dictverify::Json;
+    let invalid = |t: &str| {
+        format!("{spec}: an invalid \"exports\" target {t:?} (Node: ERR_INVALID_PACKAGE_TARGET)")
+    };
     match target {
         Json::Str(t) => {
-            if !t.starts_with("./") {
-                return None;
+            if !t.starts_with("./") || t[2..].split(['/', '\\']).any(invalid_segment) {
+                return Err(invalid(t));
             }
-            let t = match star {
-                Some(s) => t.replace('*', s),
-                None => t.clone(),
+            let Some(s) = star else {
+                return Ok(Target::Path(t.clone()));
             };
-            let bad = t[2..]
-                .split('/')
-                .any(|piece| matches!(piece, "." | ".." | "node_modules"));
-            (!bad).then_some(t)
+            if s.split(['/', '\\']).any(invalid_segment) {
+                return Err(format!(
+                    "{spec}: a pattern match with a '.', '..' or 'node_modules' segment (Node: ERR_INVALID_MODULE_SPECIFIER)"
+                ));
+            }
+            Ok(Target::Path(t.replace('*', s)))
         }
-        Json::Obj(fields) => fields
-            .iter()
-            .filter(|(k, _)| conditions.contains(&k.as_str()))
-            .find_map(|(_, v)| target_resolve(v, star, conditions)),
-        Json::Arr(items) => items
-            .iter()
-            .find_map(|v| target_resolve(v, star, conditions)),
-        _ => None,
+        Json::Obj(fields) => {
+            if fields.iter().any(|(k, _)| is_array_index(k)) {
+                return Err(format!(
+                    "{spec}: an \"exports\" conditions object with a numeric key (Node: ERR_INVALID_PACKAGE_CONFIG)"
+                ));
+            }
+            for (key, value) in fields {
+                if key == "default" || conditions.contains(&key.as_str()) {
+                    match target_resolve(value, star, conditions, spec)? {
+                        Target::Undefined => continue,
+                        other => return Ok(other),
+                    }
+                }
+            }
+            Ok(Target::Undefined)
+        }
+        Json::Arr(items) => {
+            if items.is_empty() {
+                return Ok(Target::Null);
+            }
+            let mut last: Option<Result<Target, ResolveError>> = None;
+            for item in items {
+                match target_resolve(item, star, conditions, spec) {
+                    Err(e) => last = Some(Err(e)),
+                    Ok(Target::Undefined) => {}
+                    Ok(Target::Null) => last = Some(Ok(Target::Null)),
+                    Ok(path) => return Ok(path),
+                }
+            }
+            last.unwrap_or(Ok(Target::Undefined))
+        }
+        Json::Null => Ok(Target::Null),
+        other => Err(invalid(&format!("{other:?}"))),
     }
+}
+
+/// A canonical array index (`0` .. `4294967294`), which an `exports` conditions object may not hold.
+fn is_array_index(key: &str) -> bool {
+    !key.is_empty()
+        && key.bytes().all(|b| b.is_ascii_digit())
+        && (key == "0" || !key.starts_with('0'))
+        && key.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
 }
 
 /// `require('<literal>')`: the literal's value and its text (quotes included).
@@ -841,9 +1004,15 @@ pub fn rewrite(
             && let Some(init) = &v.declarations[0].init
             && let Some((spec, raw)) = require_call(init, source)
         {
-            let Some(target) = resolve_require(path, &spec, packages, known, exists, main_of)
-            else {
-                continue;
+            let target = match resolve_require(path, &spec, packages, known, exists, main_of) {
+                Ok(target) => target,
+                Err(why) => {
+                    if let Some(why) = why {
+                        info.unresolved
+                            .insert(init.without_parentheses().span().start, why);
+                    }
+                    continue;
+                }
             };
             if !cjs_target(&target) {
                 continue;
@@ -908,9 +1077,14 @@ pub fn rewrite(
                 continue;
             }
             for (span, spec) in found {
-                let Some(target) = resolve_require(path, &spec, packages, known, exists, main_of)
-                else {
-                    continue;
+                let target = match resolve_require(path, &spec, packages, known, exists, main_of) {
+                    Ok(target) => target,
+                    Err(why) => {
+                        if let Some(why) = why {
+                            info.unresolved.insert(span.start, why);
+                        }
+                        continue;
+                    }
                 };
                 if !cjs_target(&target) {
                     continue;

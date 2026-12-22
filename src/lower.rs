@@ -5355,6 +5355,18 @@ impl<'s> Lowerer<'s> {
         if self.free_cjs_global(name) {
             return Py::atom(format!("_js_not_defined({})", py_str(name)));
         }
+        // J105-MOX (MOR m2): a require the resolver refuses with Node's reason says so.
+        if name == "require"
+            && let Some(why) = self
+                .ctx
+                .esm
+                .cjs
+                .as_ref()
+                .and_then(|c| c.unresolved.get(&span.start))
+        {
+            let construct = format!("global require ({why})");
+            return self.refuse(span, construct);
+        }
         let construct = format!("global {name}");
         self.refuse(span, construct)
     }
@@ -15030,9 +15042,23 @@ impl<'s> Lowerer<'s> {
                         .insert(local.to_string(), (module, imported.to_string()));
                 }
                 None => {
-                    let construct = format!(
-                        "import of {imported} from {shown}: no compiled module and no declared adapter"
-                    );
+                    // J105-MOX (MOR m2): where Node's resolver throws for a mapped package, its
+                    // reason and error code.
+                    let modules = &self.ctx.modules;
+                    let why = crate::cjs::package_entry(
+                        spec,
+                        &self.ctx.packages,
+                        crate::cjs::IMPORT_CONDITIONS,
+                        false,
+                        &|m| modules.contains_key(m),
+                    )
+                    .and_then(Result::err);
+                    let construct = match why {
+                        Some(why) => format!("import of {imported} from {shown} ({why})"),
+                        None => format!(
+                            "import of {imported} from {shown}: no compiled module and no declared adapter"
+                        ),
+                    };
                     self.refuse(span, construct);
                     // Bound anyway, so each use is not refused again as an unknown global.
                     self.globals
@@ -17967,7 +17993,7 @@ pub fn resolve_module(
         && let Some(entry) =
             crate::cjs::package_entry(spec, packages, crate::cjs::IMPORT_CONDITIONS, false, known)
     {
-        return entry;
+        return entry.ok().flatten();
     }
     // J105-MA1 (Finding 0): a specifier that names a compiled JavaScript module as it is
     // (`./x.js`, `./x.mjs`) is that module, as Node resolves it; only otherwise is `./x.js` the

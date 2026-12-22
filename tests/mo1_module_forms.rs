@@ -446,6 +446,60 @@ fn r3_a_json_require_stays_refused() {
     );
 }
 
+/// J105-MOX (MOR B2): Node's resolver, branch by branch (each probe's Node answer is in its
+/// `probe.node.txt`): the `node-addons` default condition; a directory `main` that leaves the
+/// directory (`path.resolve`, not `index.js`).
+#[test]
+fn r3_node_addons_condition_and_a_main_outside_its_directory() {
+    packaged_answers_as_node("r3_r02_node_addons");
+    packaged_answers_as_node("r3_r11_rel_dir_main");
+}
+
+/// J105-MOX (MOR B2, m2): where Node's resolver throws, the require is refused with Node's reason
+/// and error code: a `null` condition stops the search (no fall-through to `default`); a target
+/// without `./`; `exports` mixing subpath and condition keys; a `null` pattern and an unexported
+/// subpath of a sugar `exports`.
+#[test]
+fn r3_where_node_throws_the_require_is_refused_with_its_code() {
+    let cases = [
+        (
+            "r3_r01_null_condition",
+            "unsupported global require (pk: pk's \"exports\" defines no main export for these conditions (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)): require",
+        ),
+        (
+            "r3_r10_cond_bad_target",
+            "unsupported global require (pk: an invalid \"exports\" target \"lib.js\" (Node: ERR_INVALID_PACKAGE_TARGET)): require",
+        ),
+        (
+            "r3_r12_mixed_keys",
+            "unsupported global require (pk: pk's \"exports\" mixes keys that start with '.' and keys that do not (Node: ERR_INVALID_PACKAGE_CONFIG)): require",
+        ),
+        (
+            "r3_r04b_pattern_null",
+            "unsupported global require (pk/private/p: a subpath pk's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)): require",
+        ),
+        (
+            "r3_r08b_sugar_sub",
+            "unsupported global require (pk/other.js: a subpath pk's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)): require",
+        ),
+    ];
+    for (case, expected) in cases {
+        let node = node(case);
+        assert!(
+            node.starts_with("THROW Error: "),
+            "{case}: Node threw: {node}"
+        );
+        match packaged_compile(case) {
+            Ok(_) => panic!("{case}: compiled; Node throws {node}"),
+            Err(lines) => assert!(
+                lines.iter().any(|l| l.ends_with(expected)),
+                "{case}: expected {expected:?} in\n  {}",
+                lines.join("\n  ")
+            ),
+        }
+    }
+}
+
 fn packaged_answers_as_node(case: &str) {
     let modules =
         packaged_compile(case).unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
@@ -486,8 +540,9 @@ fn r3_a_subpath_not_exported_is_refused() {
         panic!("r3_not_exported compiled");
     };
     for expected in [
-        "r3_not_exported/use.cjs:2:11: unsupported global require: require",
-        "r3_not_exported/main.mjs:2:8: unsupported import of default from alpha/main.js: no compiled module and no declared adapter: m",
+        // J105-MOX (MOR m2): the refusal names Node's reason and error code.
+        "r3_not_exported/use.cjs:2:11: unsupported global require (alpha/req.js: a subpath alpha's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)): require",
+        "r3_not_exported/main.mjs:2:8: unsupported import of default from alpha/main.js (alpha/main.js: a subpath alpha's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED)): m",
     ] {
         assert!(
             lines.iter().any(|l| l == expected),

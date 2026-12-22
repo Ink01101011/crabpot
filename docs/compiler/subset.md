@@ -849,10 +849,20 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     nothing falls back to `index.js`, Node's DEP0128; a `main` that is not a string is ignored), and a bare
     `require('<package>[/sub]')` of a package the call maps (`--package <package>=DIR`, no export map given) whose
     `package.json` it has resolves as Node's CommonJS resolver does: its `exports` matched with the conditions
-    `require`, `node`, `module-sync`, `default` in key order (strings, arrays, condition objects, subpath maps,
-    `*` patterns; a subpath it does not export is refused, Node's ERR_PACKAGE_PATH_NOT_EXPORTED), else `<sub>` as a
-    file then a directory, else `main`, else `index.js` (`cjs::package_entry`; an `import` of such a package takes
-    the conditions `import`, `node`, `module-sync`, `default`; fixtures `mo1/r3_closure`, `mo1/r3_not_exported`).
+    `require`, `node`, `node-addons`, `module-sync`, `default` in key order (strings, arrays, condition objects,
+    subpath maps, `*` patterns), else `<sub>` as a file then a directory, else `main`, else `index.js`
+    (`cjs::package_entry`; an `import` of such a package takes the conditions `import`, `node`, `node-addons`,
+    `module-sync`, `default`; fixtures `mo1/r3_closure`, `mo1/r3_not_exported`). J105-MOX (MOR B2): every branch of
+    Node 26's `resolvePackageTarget` / `packageExportsResolve`, error branches included: a condition whose target is
+    `null` stops the search (no fall-through to a later `default`); an array goes past an invalid or `null` entry;
+    where Node throws, the require or import is refused with Node's reason and error code (`global require (<why>
+    (Node: ERR_...))`, C01; `import of <name> from <spec> (<why> ...)`, C02): a subpath (or main) not exported
+    (ERR_PACKAGE_PATH_NOT_EXPORTED), a target without `./` or with a `.`, `..` or `node_modules` segment
+    (ERR_INVALID_PACKAGE_TARGET), an `exports` object mixing `.`-subpath and condition keys or a numeric condition key
+    (ERR_INVALID_PACKAGE_CONFIG). A directory's `main` resolves against the directory as `path.resolve` does, so it may
+    leave it (`"main": "../impl.js"`); a package's `main` that leaves the package's directory is refused (the call maps
+    the directory only). Fixtures `mo1/r3_r01_null_condition`, `r3_r02_node_addons`, `r3_r04b_pattern_null`,
+    `r3_r08b_sugar_sub`, `r3_r10_cond_bad_target`, `r3_r11_rel_dir_main`, `r3_r12_mixed_keys`.
     `scripts/corpus/run.py` compiles a vendored package's `[[dependency]]` closure in the same call this way): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
@@ -2330,6 +2340,7 @@ on any C14 line.
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 | `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
 | `property key: <n>` (a numeric-literal key in an object literal: `{ 8: 'b' }`; J105-MOX, MOR B1: the qs dependency closure of J105-MO1 unmasks 5, object-inspect `lowbyte`) | C06 | its key is the number's ToString and an integer key reads back in index order: the object-literal model, lifted by job FM3 |
+| `import of <name> from <spec> (<why> (Node: ERR_...))` (J105-MOX, MOR m2; no corpus line) | C02 | an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not export, an invalid target, an invalid package config): refused with Node's reason and error code. A `require` of one reads `global require (<why> (Node: ERR_...))`, C01 |
 
 ## Supported behaviour that was once a limit (history)
 

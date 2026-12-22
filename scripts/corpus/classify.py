@@ -117,6 +117,11 @@ NAMED = [
      r"^property key: ",
      "a numeric-literal key in an object literal (`{ 8: 'b' }`, `{ 1.5: x }`): its key is the number's ToString and an "
      "integer key reads back in index order, the object-literal model (lift: job FM3)"),
+    # J105-MOX (MOR m2): an import Node's package resolver throws for, named from the start.
+    ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
+     r"^import of \S+ from \S+ \(.*\(Node: ERR_[A-Z_]+\)\)$",
+     "an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not "
+     "export, an invalid target, an invalid package config): refused with Node's reason and error code"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",
