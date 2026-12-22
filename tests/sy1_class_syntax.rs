@@ -374,3 +374,9 @@ fn r5_gen_method_value() {
         "generator function called anywhere but as a for-of's iterable or an array spread",
     );
 }
+
+/// After the FX4 merge: an integral float leaves a private or static field as an integer.
+#[test]
+fn r3_float_exit() {
+    answers_as_node("r3_float_exit");
+}
