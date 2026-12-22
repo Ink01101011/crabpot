@@ -249,10 +249,10 @@ fn p33_underscore_members() {
     answers_as_node("p33_underscore_members");
 }
 
-/// Row 2: hasOwnProperty on an instance stays refused.
+/// Row 2: hasOwnProperty on an instance (J105-RF2: row method.hasOwnProperty; it was refused).
 #[test]
 fn p02_in_and_own() {
-    refused("p02_in_and_own", "builtin method .hasOwnProperty");
+    answers_as_node("p02_in_and_own");
 }
 
 /// Row 2: for-in over an instance with inferred members visits them in assignment order (job CF
@@ -289,10 +289,11 @@ fn p22_string_mention() {
     loud("p22_string_mention", "reading the method");
 }
 
-/// Row 3: hasOwnProperty on an instance stays refused.
+/// Row 3: hasOwnProperty of a shadowing member (J105-RF2: row method.hasOwnProperty; it was
+/// refused).
 #[test]
 fn p15_shadow_method() {
-    refused("p15_shadow_method", "builtin method .hasOwnProperty");
+    answers_as_node("p15_shadow_method");
 }
 
 /// Row 3: a write to a getter-only accessor is Node strict TypeError.
