@@ -1812,6 +1812,9 @@ Where an earlier table above says "refused" for a form listed here, this section
   `rest` must be a plain identifier; nested patterns and a default naming `rest` stay refused (J105-SCX, SCR m1: a computed key is accepted, see *Not supported*). A nullish source
   raises V8's TypeError when the source is a name, `null` or a `.name` chain; any other nullish source expression raises a run-time
   "outside the subset" TypeError.
+  J105-SCX (SCR n32 / n34, driver ruling 2026-12-22): a pattern without a rest too: `const { b } = v` over `null` / `undefined`
+  is V8's `Cannot destructure property 'b' of 'v' as it is null.` (`_js_destructure_guard` before the first read; a call
+  source is worded `f(...)`, as V8 words it), not Python's read error; an object or array literal initializer needs no guard.
 - **R2.13, destructuring parameters (ADLC B3, #27; `b3_pattern_params`).** An object pattern (`{ a, b: c, ...rest }`, defaults) or a flat array pattern
   (`[a, , b]`) as a parameter of a function, method, constructor or arrow, with an optional `= {}` default applied only for `undefined`;
   bound left to right; V8's null / undefined TypeErrors are reproduced. Refused: nested patterns, array rest, a default reading a later parameter or a

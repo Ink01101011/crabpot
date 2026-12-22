@@ -18221,10 +18221,16 @@ impl<'s> Lowerer<'s> {
             (None, PatternSource::Nested(temp, _)) => temp.to_string(),
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
-        // J105-SCX (SCR m1): with a rest or a computed key, V8's text for `null` / `undefined`;
-        // a static-key pattern without a rest keeps its lowering (G6; n32 in the report).
-        let guarded = rest.is_some() || o.properties.iter().any(|p| p.computed);
-        if let (Some(init), true) = (init, guarded) {
+        // J105-SCX (SCR m1, n32 / n34; driver ruling 2026-12-22, G6 class `destructure-guard`):
+        // with or without a rest, V8's text for `null` / `undefined`. An object or array literal
+        // initializer is neither, so it needs no guard.
+        let literal = init.is_some_and(|init| {
+            matches!(
+                strip(init),
+                Expression::ObjectExpression(_) | Expression::ArrayExpression(_)
+            )
+        });
+        if let (Some(init), false) = (init, literal) {
             // `null` / `undefined` is a TypeError worded with the source text and the first
             // property, which V8 words differently when that property has a default (the read
             // `_js_get` raises as JS does).
@@ -18785,6 +18791,8 @@ fn printable_source(e: &Expression<'_>) -> Option<String> {
 fn v8_render(e: &Expression<'_>) -> Option<String> {
     match e {
         Expression::Identifier(id) => Some(id.name.to_string()),
+        // J105-SCX (n32): `this.store`, `this.pooled(...)` (recorded against Node v26.13.0).
+        Expression::ThisExpression(_) => Some("this".to_string()),
         Expression::NullLiteral(_) => Some("null".to_string()),
         Expression::BooleanLiteral(b) => Some(b.value.to_string()),
         Expression::NumericLiteral(n) => {

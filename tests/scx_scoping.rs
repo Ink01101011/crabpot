@@ -354,6 +354,15 @@ node_probe!(m2_yaml_comment_callbacks, "n38_yaml_comment_callbacks");
 // M2: the shape of semver's 3 lines it lifts (ranges/min-version.js:25, outside.js:51): a C-style
 // loop body's `let` a `forEach` callback assigns, read after the call.
 node_probe!(m2_semver_min_version_shape, "n39_semver_min_version_shape");
+// n32 / n34 (driver ruling 2026-12-22, G6 class `destructure-guard`): an object pattern without a
+// rest over `null` / `undefined` is V8's `Cannot destructure property ...` (the guard before the
+// first read), as it already was with a rest.
+node_probe!(
+    m1_object_pattern_on_null_without_rest,
+    "n32_object_pattern_on_null"
+);
+node_probe!(m1_static_key_pattern_on_null, "n34_static_key_on_null");
+node_probe!(m1_this_sources_on_null, "n40_this_sources_on_null");
 
 // Merge note (driver): FM's named-function-expression name (`self_name`, J105-FM3 4a5da73, not on
 // this branch) must give way to a block binding and a catch binding of the same spelling inside
