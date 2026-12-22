@@ -12,6 +12,6 @@
 {"id": "proto-method-unbound", "canon": "throw(\"TypeError\",\"BigInt.prototype.valueOf requires that 'this' be a BigInt\")"}
 {"id": "json", "canon": "\"{}\""}
 {"id": "to-string", "canon": "\"function BigInt() { [native code] }\""}
-{"id": "unmodelled-property", "canon": "\"function\""}
+{"id": "unmodelled-property", "canon": "\"undefined\""}
 {"id": "off-shadowed-name", "canon": "5"}
 {"id": "gen.min-arity", "canon": "<function>"}
