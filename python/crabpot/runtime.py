@@ -3446,6 +3446,10 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
+        if rest:
+            # J105-BYX (BYR B4): a host's Buffer with `start` / `end`: lib/buffer.js's range rules,
+            # the helper a `_binary` Buffer uses.
+            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, rest)
         return _js_buffer_to_string(receiver, radix)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).

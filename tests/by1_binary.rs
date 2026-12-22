@@ -147,3 +147,69 @@ fn buffer_loads_binary_only_for_a_module_that_needs_it() {
     assert!(ok, "{stderr}");
     assert_eq!(stdout, "[2] False\nTrue\n");
 }
+
+/// J105-BYX (J105-BYR B4): a host's Buffer (a `bytearray` from its `Buffer.concat` adapter) reads
+/// `toString(encoding, start, end)` with lib/buffer.js's range rules, as a `_binary` Buffer does. At J105-BY1
+/// (`446e460`) the range was dropped and the whole buffer answered.
+#[test]
+fn a_host_buffer_reads_to_string_ranges() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/by1/host");
+    let host =
+        crabpot::Host::load(&fixtures.join("crabpot.toml")).unwrap_or_else(|e| panic!("{e}"));
+    let hosted = crabpot::Options {
+        host: std::sync::Arc::new(host),
+        ..options()
+    };
+    let source = include_str!("fixtures/by1/host/ranges.ts");
+    let modules = crabpot::compile_modules(&[("src/ranges.ts", source)], &hosted)
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let node = include_str!("fixtures/by1/host/ranges.node.stdout.txt");
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    for python in pythons() {
+        let dir = std::env::temp_dir().join(format!(
+            "crabpot-by1-host-{}-{}",
+            std::process::id(),
+            RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let package = dir.join("pkg");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(package.join("__init__.py"), "").unwrap();
+        std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+        for (sub, text) in crabpot::RUNTIME_SUBMODULES {
+            std::fs::write(
+                package.join(format!("{sub}.py")),
+                crabpot::runtime_submodule(text, "._crabpot_runtime"),
+            )
+            .unwrap();
+        }
+        std::fs::copy(
+            fixtures.join("adapters.py"),
+            package.join("_crabpot_adapters.py"),
+        )
+        .unwrap();
+        for module in &modules {
+            std::fs::write(
+                package.join(format!("{}.py", module.py_module)),
+                &module.code,
+            )
+            .unwrap();
+        }
+        let out = Command::new(&python)
+            .current_dir(&dir)
+            .args([
+                "-I",
+                "-c",
+                "import sys; sys.path.insert(0, '.'); from pkg.ranges import probe; probe()",
+            ])
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            out.status.success(),
+            "{python}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), node, "{python}");
+    }
+}

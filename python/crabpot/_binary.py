@@ -118,6 +118,7 @@ __all__ = [
     "_js_bin_offset",
     "_js_bin_buffer_alloc",
     "_js_bin_buffer_is_buffer",
+    "_js_bin_range_to_string",
     "_JsBinBuffer",
     "_JS_BIN_BUFFER",
     "_JS_BIN_UINT8ARRAY",
@@ -1292,6 +1293,35 @@ def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED, *_extra):
     return isinstance(value, _JsBinBuffer) or isinstance(value, _JS_BYTES)
 
 
+def _js_bin_range_to_string(data, encoding, rest):
+    """`buf.toString(encoding, start, end)` of `data` (a Buffer's view, or a host's `bytes` / `bytearray`) as
+    lib/buffer.js reads its arguments. J105-BYX (BYR B4): one helper for every Buffer source."""
+    size = len(data)
+    start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
+    end = rest[1] if len(rest) > 1 else _JS_UNDEFINED
+    first = _js_bin_number(start) if start is not _JS_UNDEFINED else float("nan")
+    if first <= 0:
+        first = 0
+    elif first >= size:
+        return ""
+    else:
+        first = int(first) if first == first else 0
+    if end is _JS_UNDEFINED or _js_bin_number(end) > size:
+        last = size
+    else:
+        last = _js_bin_number(end)
+        last = int(last) if last == last and last - last == 0 else 0
+    if last <= first:
+        return ""
+    if encoding is _JS_UNDEFINED:
+        name = "utf8"
+    else:
+        name = _js_bin_encoding(encoding)
+        if name is None:
+            raise _js_bin_unknown_encoding(encoding)
+    return _js_bin_decode(_js_b_bytes(data[first:last]), name)
+
+
 @_mypyc_attr(native_class=False)
 class _JsBinBuffer(_JsBinUint8Array):
     """A Node `Buffer`: a Uint8Array with Node's methods (`toString(encoding, start, end)`, `equals`, a `slice` that
@@ -1304,31 +1334,8 @@ class _JsBinBuffer(_JsBinUint8Array):
         return _js_b_bytes(self._js_view).decode("utf-8", "replace")
 
     def _js_to_string(self, encoding, rest):
-        """`buf.toString(encoding, start, end)` as lib/buffer.js reads its arguments."""
-        size = self._js_length
-        start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
-        end = rest[1] if len(rest) > 1 else _JS_UNDEFINED
-        first = _js_bin_number(start) if start is not _JS_UNDEFINED else float("nan")
-        if first <= 0:
-            first = 0
-        elif first >= size:
-            return ""
-        else:
-            first = int(first) if first == first else 0
-        if end is _JS_UNDEFINED or _js_bin_number(end) > size:
-            last = size
-        else:
-            last = _js_bin_number(end)
-            last = int(last) if last == last and last - last == 0 else 0
-        if last <= first:
-            return ""
-        if encoding is _JS_UNDEFINED:
-            name = "utf8"
-        else:
-            name = _js_bin_encoding(encoding)
-            if name is None:
-                raise _js_bin_unknown_encoding(encoding)
-        return _js_bin_decode(_js_b_bytes(self._js_view[first:last]), name)
+        """`buf.toString(encoding, start, end)` as lib/buffer.js reads its arguments (`_js_bin_range_to_string`)."""
+        return _js_bin_range_to_string(self._js_view, encoding, rest)
 
     def _js_json_text(self):
         return '{"type":"Buffer","data":[' + ",".join(_js_b_map(str, self._js_view)) + "]}"
