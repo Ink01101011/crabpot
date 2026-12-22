@@ -217,6 +217,29 @@ fn writes_to_builtin_prototypes_stop_loudly() {
     }
 }
 
+fn answers_as_node_split(probe: &str) {
+    let source = std::fs::read_to_string(dir(probe).join("main.ts")).unwrap();
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    let got = b3_support::try_run_split(probe, &[("src/main.ts", &source)], "main")
+        .unwrap_or_else(|stderr| panic!("{probe}: {stderr}"));
+    assert_eq!(got, node, "{probe} (split layout)");
+}
+
+/// J105-RFX (RFR M3a): every fixture of this file in the shipped split layout too (the core and
+/// each lazy submodule as `--emit-runtime` writes them), where a submodule's missing import shows.
+#[test]
+fn fixtures_run_in_the_split_layout() {
+    let mut probes: Vec<String> = std::fs::read_dir(dir(""))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    probes.sort();
+    assert!(probes.len() > 60, "{}", probes.len());
+    for probe in &probes {
+        answers_as_node_split(probe);
+    }
+}
+
 /// J105-RFX (RFR B1, M3b): an own `@@iterator` drives every consumer of the iteration protocol:
 /// destructuring (a parameter and an assignment too), `new Set/Map/WeakMap/WeakSet`,
 /// `Object.fromEntries`, with IteratorClose (`return`) where V8 calls it and V8's texts.

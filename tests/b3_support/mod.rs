@@ -25,19 +25,47 @@ pub fn try_run_entry(
     entry: &str,
     function: &str,
 ) -> Result<String, String> {
+    try_run_in(name, sources, entry, function, false)
+}
+
+/// J105-RFX (RFR M3a): `try_run` in the shipped split layout: the core and each lazy submodule as
+/// `--emit-runtime` writes them (`crabpot::runtime_files`), so a name a submodule forgets to import
+/// fails here as it fails for a user, where `runtime_single()` would hide it.
+pub fn try_run_split(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
+    try_run_in(name, sources, entry, "probe", true)
+}
+
+fn try_run_in(
+    name: &str,
+    sources: &[(&str, &str)],
+    entry: &str,
+    function: &str,
+    split: bool,
+) -> Result<String, String> {
     let modules = crabpot::compile_modules(sources, &options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
     let again = crabpot::compile_modules(sources, &options()).unwrap();
-    let dir = std::env::temp_dir().join(format!("crabpot-b3-{name}-{}", std::process::id()));
+    let layout = if split { "split" } else { "single" };
+    let dir =
+        std::env::temp_dir().join(format!("crabpot-b3-{name}-{layout}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(
-        package.join("_crabpot_runtime.py"),
-        crabpot::runtime_single(),
-    )
-    .unwrap();
+    if split {
+        let host = crabpot::Host::default();
+        for (file, text) in
+            crabpot::runtime_files("_crabpot_runtime", Some("._crabpot_runtime"), &host)
+        {
+            std::fs::write(package.join(file), text).unwrap();
+        }
+    } else {
+        std::fs::write(
+            package.join("_crabpot_runtime.py"),
+            crabpot::runtime_single(),
+        )
+        .unwrap();
+    }
     for (module, repeated) in modules.iter().zip(&again) {
         assert_eq!(
             module.code, repeated.code,
