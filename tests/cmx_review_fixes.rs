@@ -36,7 +36,6 @@ fn refs(owned: &[(String, String)]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-#[allow(dead_code)]
 fn answers_as_node(probe: &str) {
     let owned = sources(probe);
     let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
@@ -78,4 +77,11 @@ fn b1_s03_error_stack_in_before() {
         "s03_error_stack_in_before",
         "this.stack for a member the class does not declare",
     );
+}
+
+/// B2: `'mro' in inst` answered true before `this.mro` was assigned (`type.mro` through the
+/// metaclass); Node answers false.
+#[test]
+fn b2_s01_mro_in() {
+    answers_as_node("s01_mro_in");
 }

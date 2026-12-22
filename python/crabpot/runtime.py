@@ -4961,10 +4961,14 @@ def _js_in(key, obj):
     if isinstance(obj, _JS_OBJECT_CLASS):
         # J105-CM1 (C05): a member the class lists that is an instance attribute (a field, a
         # member of the attribute bag) is in only once assigned; a method or getter always is.
+        # J105-CMX (B2): the class's own dicts, not attribute lookup, which also finds what the
+        # metaclass gives (`type.mro`).
         own = _js_class_names(type(obj), "_js_own")
         if key in obj.__dict__:
             return key[:1] != "_" or key in own
-        return (key in own and hasattr(type(obj), key)) or key in _JS_OBJECT_PROTO_NAMES
+        return (
+            key in own and any(key in klass.__dict__ for klass in type(obj).__mro__)
+        ) or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, list):
         index = _js_index_key(key)
         if index is not None:
