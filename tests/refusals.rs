@@ -136,9 +136,12 @@ fn other_refusals() {
         "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
         "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
     );
+    // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
+    // local, `tests/sc1_scoping.rs`); J105-SCX: one directly in a `switch` body too (another
+    // clause reads it through the TDZ mark), but a write there from another clause is refused.
     assert_refused(
-        "export function f(x: number): number {\n  if (x) {\n    const x = 2;\n  }\n  return x;\n}\n",
-        "t.ts:3:11: unsupported shadowed binding: x",
+        "export function f(x: number): number {\n  switch (x) {\n    case 1:\n      let x = 2;\n      return x;\n    case 2:\n      x = 3;\n  }\n  return x;\n}\n",
+        "t.ts:7:7: unsupported assignment to `x` in another clause of the switch that declares it: x",
     );
     // J89-4a spells `\s` out (JS's set); `\B` was refused until DR8.5 (#48), and answers as Node
     // now (`tests/fixtures/dr/l01_literal.ts`).
@@ -322,10 +325,11 @@ fn g2_refusals() {
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
     );
-    // A compound assignment to an element of `this` (J105-OP2 accepts any other receiver).
+    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
+    // `ex1/m07`); a name written as a value inside a callback still is not.
     assert_refused(
-        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\n",
-        "t.ts:4:5: unsupported compound assignment to a property of anything but a local: (this as any)[k] += 1",
+        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
+        "t.ts:3:25: unsupported assignment inside an expression: n += x",
     );
 }
 

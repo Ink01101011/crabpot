@@ -75,7 +75,7 @@ ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
 # J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`; `_unidata.py`, J105-PYX;
 # `_binary.py`, J105-VR3; `_date.py`, J105-DT1).
-RUNTIME_FILES = {RUNTIME_NAME, "_regex.py", "_unidata.py", "_binary.py", "_date.py"}
+RUNTIME_FILES = {RUNTIME_NAME, "_regex.py", "_unidata.py", "_binary.py", "_date.py", "_url.py"}
 SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 

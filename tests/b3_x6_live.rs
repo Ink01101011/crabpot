@@ -115,11 +115,16 @@ fn destructuring_a_map_or_set_iterator_answers_as_node() {
 
 /// A rest element and a nested or defaulted element stay refused at compile time.
 #[test]
-fn rest_and_nested_patterns_over_an_iterator_stay_refused() {
+fn rest_and_nested_patterns_over_an_iterator_compile() {
+    // J105-SC1 / J105-SCX: a rest, a nested pattern and a default over a Map iterator step it
+    // (`_JsPatternIter`); the answers are Node's, checked in `tests/scx_scoping.rs` (n35).
     for pattern in ["[a, ...r]", "[[a, b]]", "[a = 1]"] {
         let source = format!(
             "export function probe(): string {{\n  const m = new Map<number, number>([[1, 2]]);\n  const {pattern} = m.entries() as any;\n  return \"x\";\n}}\n"
         );
-        b3_support::refused(&[("src/x6dr.ts", &source)], "destructuring");
+        assert!(
+            crabpot::compile_modules(&[("src/x6dr.ts", &source)], &b3_support::options()).is_ok(),
+            "{pattern} refused"
+        );
     }
 }
