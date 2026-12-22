@@ -155,7 +155,7 @@ the other runtime-file lists, as `_binary.py` is). Its value is one class:
 
 **Construct** (`global.Date.new` and, for no argument, `global.Date.new.now`: one helper `_js_dt_new`): no argument is the clock (`_js_now`); one argument is a Date's own time
 value, else ToPrimitive (default hint), then a string is parsed (the core's ISO reader, `_JS_DATE_ISO`, with a local
-date-time read through the local zone; any other string, V8's legacy formats, is refused) and anything else is
+date-time read through the local zone; J105-DT3: a fixed list of V8's legacy shapes is answered by `_js_dt_parse_legacy` in `_date`, a string with no digit is NaN, any other string is refused) and anything else is
 ToNumber; two to seven are fields in local time (`MakeDay` / `MakeTime`, a year 0..99 is 1900 + year, a month past 11
 or below 0 runs into the next or previous year, a NaN field is an invalid Date). TimeClip last: past ±8.64e15 or not
 finite is NaN, the rest truncated toward zero (`new Date(1.9)` is 1, `new Date(-1.9)` is -1, `-0` is 0).

@@ -4966,14 +4966,17 @@ def _js_date_parse(text):
     time, through `_date` under `TZ` (a zone it does not prove is refused). A day up to 31 runs into the next month, as V8 lets it. A date-only
     string with a field out of its ISO range is refused: V8 falls back to a local-time parse there.
     A date-time form out of range, or past the ±8.64e15 time value, is NaN in every zone. Any other
-    string (V8's implementation-defined fallback formats) is refused at run time, never guessed."""
+    string with a digit (V8's implementation-defined fallback formats) is answered only for the
+    shapes `_date` lists (J105-DT3) and refused at run time otherwise, never guessed."""
     if not isinstance(text, str):
         raise TypeError("crabpot: Date.parse of anything but a string is outside the subset")
     m = _JS_DATE_ISO.match(text)
     if m is None:
-        raise TypeError(
-            f"crabpot: Date.parse of {text!r}, not an ISO date-time string, is outside the subset"
-        )
+        # J105-DT3: no ASCII digit is NaN in V8's legacy parser (probed); a listed shape is answered in `_date`,
+        # any other is refused there.
+        if not any("0" <= c <= "9" for c in text):
+            return _js_math.nan
+        return _js_module_getattr("_js_dt_parse_legacy")(text)
     year_s, month, day, hour, minute, second, frac, zone = m.groups()
     local = hour is not None and zone is None
     if hour is None and (

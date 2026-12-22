@@ -1,6 +1,6 @@
 //! J105-DT3 row 0: a method name that a core row (`method.getFullYear`) and a compiled class both declare is called
 //! through `_js_dispatch(x, "getFullYear", _js_m_getFullYear)`, where it used to be `_js_invoke(x, "getFullYear")`
-//! (bantamkit's host class adapter `Date` declares `getFullYear`, `getMonth`, `getDate`). The receiver decides: an
+//! (a host's global class adapter `Date` declares `getFullYear`, `getMonth`, `getDate`). The receiver decides: an
 //! instance of the class (or an object holding its own function of that name) runs its own method, a Date the row.
 //! The fixture prints what Node v26.13.0 printed (`dispatch.utc.node.txt`) in every Python the environment names.
 use std::process::Command;

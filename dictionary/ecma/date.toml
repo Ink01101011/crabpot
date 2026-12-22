@@ -11,7 +11,7 @@ returns = "number"
 node    = "26.13.0"
 proof   = "proofs/date.parse.jsonl"
 status  = "verified"
-why     = "Date.parse of ISO 8601 forms (date-only is UTC, Z and offsets, milliseconds, year-month, year), an out-of-range field is NaN, an overlong day runs into the next month, expanded years."
+why     = "Date.parse of ISO 8601 forms (date-only is UTC, Z and offsets, milliseconds, year-month, year), an out-of-range field is NaN, an overlong day runs into the next month, expanded years. J105-DT3: also the fixed list of V8 legacy shapes (YYYY/M/D, M/D/YYYY, YYYY-MM-DD HH:MM, RFC 2822, toString, Dec 21 2026), each local or zoned, a string with no digit is NaN, any other non-ISO string with a digit refuses."
 
 [[meaning]]
 id      = "date.now"

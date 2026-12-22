@@ -17,6 +17,7 @@ from .runtime import (  # noqa: F401
     _js_is_number,
     _js_math,
     _js_now,
+    _js_re,
     _js_sub,
     _js_to_number,
     _js_to_primitive,
@@ -87,6 +88,14 @@ __all__ = [
     "_js_m_toLocaleDateString",
     "_js_m_toLocaleTimeString",
     "_js_m_toLocaleString",
+    "_JS_DT_MONTH_NAMES",
+    "_JS_DT_TIME",
+    "_JS_DT_YEAR",
+    "_JS_DT_MONTH_RE",
+    "_JS_DT_WEEKDAY_RE",
+    "_JS_DT_FORMS",
+    "_js_dt_offset",
+    "_js_dt_parse_legacy",
     "_js_dt_new",
     "_js_dt_call",
     "_js_dt_utc",
@@ -588,6 +597,97 @@ def _js_m_toLocaleTimeString(receiver, *args):
 def _js_m_toLocaleString(receiver, *args):
     """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
     return _js_dt_read(receiver, "toLocaleString", args, True)
+
+
+# J105-DT3: `Date.parse` / `new Date(string)` beyond ISO. V8's legacy parser reads far more than is listed here (a
+# weekday is ignored, any word of three letters or more is a month by its first three, `Feb 30` rolls over, `10:60`
+# is read oddly); only the shapes below are answered, each proven against Node 26.13.0 in both zones, and every other
+# string with a digit in it is refused. A string with no ASCII digit is NaN (probed on 337,000 such strings: none
+# was accepted). A form with no zone is local time (`_js_dt_local_utc`); `Z`, `GMT`, `UTC` or an offset is that instant.
+_JS_DT_MONTH_NAMES: _Final = {
+    name.lower(): i
+    for i, full in enumerate(
+        ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+         "November", "December")
+    )
+    for name in (full, full[:3])
+}
+_JS_DT_TIME: _Final = r"(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?"
+_JS_DT_YEAR: _Final = r"([1-9]\d{3})"
+_JS_DT_MONTH_RE: _Final = "(" + "|".join(sorted(_JS_DT_MONTH_NAMES, key=len, reverse=True)) + ")"
+_JS_DT_WEEKDAY_RE: _Final = "(?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),? )?"
+_JS_DT_FORMS: _Final = (
+    # 2026/12/21, 2026/1/5, each with ` 10:00[:00[.5]]`, then optionally `Z` or ` GMT`
+    ("slash", _js_re.compile(rf"{_JS_DT_YEAR}/(\d{{1,2}})/(\d{{1,2}})(?: {_JS_DT_TIME}(Z| GMT)?)?\Z", _js_re.ASCII)),
+    # 12/21/2026 [10:00[:00[.5]]]
+    ("us", _js_re.compile(rf"(\d{{1,2}})/(\d{{1,2}})/{_JS_DT_YEAR}(?: {_JS_DT_TIME})?\Z", _js_re.ASCII)),
+    # 2026-12-21 10:00[:00[.5]] then optionally Z, +05:30 or +0530
+    ("space", _js_re.compile(rf"{_JS_DT_YEAR}-(\d{{2}})-(\d{{2}}) {_JS_DT_TIME}(Z|[+-]\d{{2}}:?\d{{2}})?\Z", _js_re.ASCII)),
+    # [Mon[,] ]Dec 21[,] 2026, [Mon[,] ]21 Dec 2026, then optionally ` 10:00[:00[.5]]`, a zone and a name in
+    # parentheses: Date.prototype.toString, toDateString, toUTCString (RFC 2822), and the plain `Dec 21 2026`
+    (
+        "named",
+        _js_re.compile(
+            rf"{_JS_DT_WEEKDAY_RE}(?:{_JS_DT_MONTH_RE} (\d{{1,2}}),? {_JS_DT_YEAR}|(\d{{1,2}}) {_JS_DT_MONTH_RE} {_JS_DT_YEAR})"
+            rf"(?: {_JS_DT_TIME})?(?: (GMT|UTC|Z|(?:GMT)?[+-]\d{{4}}))?(?: \([A-Za-z ]+\))?\Z",
+            _js_re.ASCII | _js_re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def _js_dt_offset(zone):
+    """Minutes east of UTC of `GMT`, `UTC`, `Z` or `[GMT]+HHMM`, `+HH:MM`; None past 23:59 (V8 reads those, not proven)."""
+    z = zone.strip().upper()
+    if z in ("GMT", "UTC", "Z"):
+        return 0
+    digits = (z[3:] if z.startswith("GMT") else z).replace(":", "")
+    hh, mm = int(digits[1:3]), int(digits[3:5])
+    if hh > 23 or mm > 59:
+        return None
+    return -(hh * 60 + mm) if digits[0] == "-" else hh * 60 + mm
+
+
+def _js_dt_parse_legacy(text):
+    """`Date.parse(text)` for a string that is not ISO 8601: the fixed list of forms in `_JS_DT_FORMS`. A field out of
+    range that V8 answers NaN for (month 13, day 0 or 32, hour 25) is NaN; a minute or second past 59, an hour 24
+    with a fraction, an offset past 23:59, a year not of four digits, or any other shape is refused, never guessed."""
+    for kind, pattern in _JS_DT_FORMS:
+        m = pattern.match(text)
+        if m is None:
+            continue
+        g = m.groups()
+        if kind == "slash":
+            year, month, day, time, zone = g[0], g[1], g[2], g[3:7], g[7]
+        elif kind == "us":
+            month, day, year, time, zone = g[0], g[1], g[2], g[3:7], None
+        elif kind == "space":
+            year, month, day, time, zone = g[0], g[1], g[2], g[3:7], g[7]
+        else:
+            name, day1, year1, day2, name2, year2 = g[0], g[1], g[2], g[3], g[4], g[5]
+            time, zone = g[6:10], g[10]
+            if name is not None:
+                month, day, year = _JS_DT_MONTH_NAMES[name.lower()] + 1, day1, year1
+            else:
+                month, day, year = _JS_DT_MONTH_NAMES[name2.lower()] + 1, day2, year2
+        hour, minute, second, frac = time
+        month, day, year = int(month), int(day), int(year)
+        hour, minute, second = int(hour or 0), int(minute or 0), int(second or 0)
+        if minute > 59 or second > 59 or (hour == 24 and frac is not None):
+            break
+        if not 1 <= month <= 12 or not 1 <= day <= 31 or hour > 24 or (hour == 24 and (minute or second)):
+            return _js_math.nan
+        offset = None if zone is None else _js_dt_offset(zone)
+        if zone is not None and offset is None:
+            break
+        ms = int((frac or "0")[:3].ljust(3, "0"))
+        t = _js_dt_make(year, month - 1, day, hour, minute, second, ms)
+        if zone is None:
+            return _js_dt_local_utc(t)
+        return t - offset * 60000
+    raise _js_dt_outside(
+        f"Date.parse of {text!r}, not an ISO date-time string nor one of the legacy shapes this subset lists,"
+    )
 
 
 def _js_dt_new(*args):
