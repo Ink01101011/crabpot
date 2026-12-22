@@ -465,3 +465,25 @@ export function p55(): unknown[] {
   const m = new Map([["a", 1]]);
   return [String(p.delete("a")), `${p.delete("b")}`, p.delete("c") + "", [p.delete("d")].length, String(m.delete("a")), m.delete("a") + ""];
 }
+
+// p56_record_keys_collide (B2: record keys equal after USVString conversion keep one entry, the last value)
+export function p56(): unknown[] {
+  const o: any = {};
+  o["\ud800"] = "a";
+  o["\udc00"] = "b";
+  o["x"] = "c";
+  const p = new URLSearchParams(o);
+  return [p.toString(), p.size];
+}
+
+// p58_iterable_inits (M1: Node's init algorithm: any iterable of pairs, else a record of own enumerable keys)
+class C { f = 1; g = "two"; }
+export function p58(): unknown[] {
+  const out: unknown[] = [];
+  const inits: unknown[] = [new Set([["a", "1"], ["b", "2"]]), [["g", "1"], new Set(["x", "y"])], new Map([["h", "2"]]).entries(), new C(), [new Map([["k", "v"], ["k2", "v2"]])], null, new URL("http://h/?q=1"), new Map([["m", "1"]])];
+  for (const init of inits) out.push(new URLSearchParams(init as any).toString());
+  for (const bad of [[new Set(["a"])], [["a", "1"], "ab"], [["a", "1", "2"]], [null]]) {
+    try { new URLSearchParams(bad as any); out.push("no throw"); } catch (e) { const x = e as Error & { code: string }; out.push(x.name, x.message, x.code); }
+  }
+  return out;
+}

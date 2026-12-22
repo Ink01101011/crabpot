@@ -19,6 +19,11 @@ from .runtime import (  # noqa: F401
     _JsBigInt,
     _JsLiveIter,
     _JsMap,
+    _JsSet,
+    _JS_ITER_TYPES,
+    _JS_OBJECT_CLASS,
+    _js_object_keys,
+    _js_spread_list,
     _JsTypedBase,
     _JsTypeError,
     _JsViewBase,
@@ -89,6 +94,8 @@ __all__ = [
     "_js_url_call",
     "_js_url_can_parse",
     "_js_url_parse",
+    "_JS_URL_TUPLE",
+    "_js_url_iterates",
     "_js_url_params_new",
     "_js_url_params_call",
 ]
@@ -1639,35 +1646,67 @@ def _js_url_parse(*args):
     return None if isinstance(record, BaseException) else _JsURL(record)
 
 
+_JS_URL_TUPLE: _Final = "Each query pair must be an iterable [name, value] tuple"
+
+
+def _js_url_iterates(value):
+    """Whether `value` has an iterator the subset walks (an array, a Map, a Set, a generator, a live
+    iterator, a typed array or a URLSearchParams): Node's `typeof init[Symbol.iterator] === "function"`."""
+    return isinstance(value, (list, _JsMap, _JsSet, _JS_ITER_TYPES))
+
+
 def _js_url_params_new(*args):
-    """`new URLSearchParams(init)`: a string (a leading `?` dropped), a list of pairs, a plain object, a Map or
-    another URLSearchParams; any other object is refused."""
+    """`new URLSearchParams(init)` as Node's constructor (lib/internal/url.js) reads `init`: `undefined` is empty;
+    another URLSearchParams is copied; an object or a function with an iterator is a sequence of pairs, each pair
+    walked to a list of USVStrings (all of them first, then each checked to hold two: `ERR_INVALID_TUPLE`); any
+    other object is a record (own enumerable keys, a key repeated after USVString conversion keeps its first
+    place and takes the last value); anything else is a string (a leading `?` dropped)."""
     init = args[0] if args else _JS_UNDEFINED
     if init is _JS_UNDEFINED:
         return _JsURLSearchParams([])
     if isinstance(init, _JsURLSearchParams):
         return _JsURLSearchParams([list(p) for p in init._list])
-    if isinstance(init, _JsMap):
-        return _JsURLSearchParams([[_js_url_text(k), _js_url_text(v)] for k, v in init])
-    if isinstance(init, list):
-        pairs = []
-        for pair in init:
-            if not isinstance(pair, list) or len(pair) != 2:
-                # Node: a primitive, a plain object or a function is not an iterable pair; a list of another
-                # length neither. Any other object (a Map, a Set, a typed array) Node walks: refused.
-                plain = pair is None or type(pair) in (str, bool, int, float, dict, list, _JsBigInt)
-                if not (plain or pair is _JS_UNDEFINED or isinstance(pair, list) or callable(pair)):
-                    raise TypeError("crabpot: a URLSearchParams pair of this kind is outside the subset")
-                raise _JsURLError("Each query pair must be an iterable [name, value] tuple", "ERR_INVALID_TUPLE")
-            pairs.append([_js_url_text(pair[0]), _js_url_text(pair[1])])
-        return _JsURLSearchParams(pairs)
-    if type(init) is dict:
-        return _JsURLSearchParams([[_js_url_text(k), _js_url_text(_js_get(init, k))] for k in _js_own_keys(init)])
     if init is None or type(init) in (str, bool, int, float, _JsBigInt):
         text = _js_url_text(init)
         text = text[1:] if text[:1] == "?" else text
         return _JsURLSearchParams(_js_url_form_parse(text) if text.isascii() else _js_url_node_params(text))
-    raise TypeError("crabpot: new URLSearchParams of this value is outside the subset")
+    if _js_url_iterates(init):
+        walked = []
+        for pair in _js_spread_list(init, None, False):
+            if pair is None or pair is _JS_UNDEFINED or type(pair) in (str, bool, int, float, _JsBigInt):
+                raise _JsURLError(_JS_URL_TUPLE, "ERR_INVALID_TUPLE")
+            if _js_url_iterates(pair):
+                walked.append([_js_url_text(x) for x in _js_spread_list(pair, None, False)])
+            elif isinstance(pair, _JsViewBase) or (
+                (type(pair) is dict or isinstance(pair, _JS_OBJECT_CLASS) or callable(pair))
+                and (type(pair) is dict or not hasattr(type(pair), "__iter__"))
+            ):
+                raise _JsURLError(_JS_URL_TUPLE, "ERR_INVALID_TUPLE")  # an object with no iterator
+            else:
+                raise TypeError("crabpot: a URLSearchParams pair of this kind is outside the subset")
+        for pair in walked:
+            if len(pair) != 2:
+                raise _JsURLError(_JS_URL_TUPLE, "ERR_INVALID_TUPLE")
+        return _JsURLSearchParams(walked)
+    if isinstance(init, _JsViewBase):
+        keys = []  # a URL, a Date, a DataView: no iterator, no own enumerable key
+    elif callable(init) or (type(init) is not dict and hasattr(type(init), "__iter__")):
+        # A function's own keys, or an object whose iterator the subset does not model.
+        raise TypeError("crabpot: new URLSearchParams of this value is outside the subset")
+    elif type(init) is dict or isinstance(init, _JS_OBJECT_CLASS):
+        keys = _js_object_keys(init)
+    else:
+        raise TypeError("crabpot: new URLSearchParams of this value is outside the subset")
+    pairs, seen = [], {}
+    for key in keys:
+        name, value = _js_url_text(key), _js_url_text(_js_get(init, key))
+        at = seen.get(name)
+        if at is None:
+            seen[name] = len(pairs)
+            pairs.append([name, value])
+        else:
+            pairs[at][1] = value
+    return _JsURLSearchParams(pairs)
 
 
 def _js_url_params_call(*args):
