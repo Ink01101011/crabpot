@@ -478,7 +478,8 @@ def _js_str(value):
             ",".join("" if _js_is_nullish(item) else _js_str(item) for item in value)
         )
     if isinstance(value, _JsBigInt):
-        return str(value.value)
+        # J105-BI1: any length (`str()` refuses past 4,300 digits; `_js_int_to_radix` does not).
+        return _js_int_to_radix(value.value, 10)
     if isinstance(value, _JS_OBJECT_CLASS):
         return _js_object_to_string(value)
     if isinstance(value, _JsMap):
@@ -2226,6 +2227,9 @@ def _js_json(value):
             if part is not None:
                 parts.append(_js_json_quote(key) + ":" + part)
         return "{" + ",".join(parts) + "}"
+    if isinstance(value, _JsBigInt):
+        # J105-BI1: SerializeJSONProperty step 10, as the indented form raises it.
+        raise _JsTypeError("Do not know how to serialize a BigInt")
     raise TypeError(f"crabpot: JSON.stringify of {type(value).__name__} is outside the subset")
 
 
@@ -3371,6 +3375,14 @@ def _js_int_to_radix(value, radix):
     if radix == 10 and -_JS_STR_INT_CAP < value < _JS_STR_INT_CAP:
         return str(value)
     negative = value < 0
+    if radix == 10:
+        # J105-BI1: a BigInt past the cap, in 4,000-digit groups (each below `str`'s limit).
+        rest, groups = abs(value), []
+        while rest:
+            rest, group = divmod(rest, _JS_STR_INT_CAP)
+            groups.append(group)
+        tail = "".join(str(group).rjust(4000, "0") for group in reversed(groups[:-1]))
+        return ("-" if negative else "") + str(groups[-1]) + tail
     value = abs(value)
     out = []
     while value:
@@ -3490,7 +3502,12 @@ class _JsBigInt:
         return hash((_JsBigInt, self.value))
 
     def __repr__(self):
-        return f"{self.value}n"
+        return _js_int_to_radix(self.value, 10) + "n"
+
+    @staticmethod
+    def _js_of(value):
+        """J105-BI1: ToBigInt (`_js_to_bigint`), for a submodule that imports only this class."""
+        return _js_to_bigint(value)
 
     # The J85 lowering of `a - b` and `-a` applies Python's operators to the operands; these keep
     # that lowering exact for BigInts and make a mixed operation the TypeError JS raises.
@@ -3552,31 +3569,106 @@ def _js_bigint(value):
             )
         return _JsBigInt(int(value))
     if isinstance(value, str):
-        text = value.strip(_JS_WHITESPACE)
-        if text == "":
-            return _JsBigInt(0)
-        if not _JS_BIGINT_TEXT.match(text):
+        number = _js_string_to_bigint(value)
+        if number is None:
             raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
-        if text[:2].lower() in ("0x", "0o", "0b"):
-            return _JsBigInt(int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()]))
-        return _JsBigInt(int(text))
+        return _JsBigInt(number)
     raise _JsTypeError(f"Cannot convert {_js_str(value)} to a BigInt")
 
 
+def _js_string_to_bigint(value):
+    """J105-BI1: StringToBigInt as an int, or None where the text is none (JS whitespace trimmed,
+    empty is 0, a sign only on decimal digits, `0x` / `0o` / `0b`). Any length: past 4,000
+    decimal digits it is read in chunks, since Python's `int()` refuses more than 4,300."""
+    text = value.strip(_JS_WHITESPACE)
+    if text == "":
+        return 0
+    if not _JS_BIGINT_TEXT.match(text):
+        return None
+    if text[:2].lower() in ("0x", "0o", "0b"):
+        return int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
+    if len(text) <= 4000:
+        return int(text)
+    digits = text.lstrip("+-")
+    total = 0
+    for start in range(0, len(digits), 4000):
+        chunk = digits[start : start + 4000]
+        total = total * 10 ** len(chunk) + int(chunk)
+    return -total if text[0] == "-" else total
+
+
 def _js_bigint_less(left, right):
-    """IsLessThan with a BigInt on either side, compared exactly against a number."""
+    """IsLessThan with a BigInt on either side, compared exactly against a number; J105-BI1: a
+    string is read as StringToBigInt, and `undefined` (None: every comparison false) where it is
+    none, as JS does (`1n < '2'` is true, `2n > 'x'` false)."""
 
     def exact(value):
         if isinstance(value, _JsBigInt):
             return value.value
         if isinstance(value, str):
-            raise TypeError("crabpot: comparing a BigInt with a string is outside the subset")
+            return _js_string_to_bigint(value)
         return _js_to_number(value)
 
     left, right = exact(left), exact(right)
-    if left != left or right != right:
+    if left is None or right is None or left != left or right != right:
         return None
     return left < right
+
+
+def _js_to_bigint(value):
+    """J105-BI1: ToBigInt (ECMA-262 7.1.13) after ToPrimitive (hint number): a BigInt is itself, a
+    boolean 0n or 1n, a string StringToBigInt (V8's SyntaxError where it is none); `undefined`,
+    `null` and a number are V8's TypeError `Cannot convert <x> to a BigInt`."""
+    value = _js_to_primitive(value)
+    if isinstance(value, _JsBigInt):
+        return value
+    if isinstance(value, bool):
+        return _JsBigInt(int(value))
+    if isinstance(value, str):
+        number = _js_string_to_bigint(value)
+        if number is None:
+            raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
+        return _JsBigInt(number)
+    if value is None or value is _JS_UNDEFINED or _js_is_number(value):
+        raise _JsTypeError(f"Cannot convert {_js_str(value)} to a BigInt")
+    raise TypeError(f"crabpot: ToBigInt of a {type(value).__name__} is outside the subset")
+
+
+def _js_bigint_bits(bits):
+    """J105-BI1: ToIndex of `BigInt.asIntN` / `asUintN`'s width (`undefined` is 0; negative or past
+    2**53 - 1 is V8's RangeError)."""
+    if bits is _JS_UNDEFINED:
+        return 0
+    if type(bits) is not int:
+        bits = _js_to_integer(bits)
+    if bits < 0 or bits > _JS_SAFE_MAX - 1:
+        raise _JsRangeError("Invalid value: not (convertible to) a safe integer")
+    return int(bits)
+
+
+def _js_bigint_as_int_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
+    """J105-BI1: `BigInt.asIntN(bits, value)`: ToIndex of `bits`, then ToBigInt of `value`, then the
+    value modulo 2**bits read as a signed two's complement number (a value that fits is itself)."""
+    n = _js_bigint_bits(bits)
+    v = _js_to_bigint(value).value
+    if n == 0:
+        return _JsBigInt(0)
+    if (v if v >= 0 else ~v).bit_length() < n:
+        return _JsBigInt(v)
+    v &= (1 << n) - 1
+    return _JsBigInt(v - (1 << n) if v >> (n - 1) else v)
+
+
+def _js_bigint_as_uint_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
+    """J105-BI1: `BigInt.asUintN(bits, value)`: ToIndex of `bits`, then ToBigInt of `value`, then the
+    value modulo 2**bits; a negative value wider than V8's limit is its RangeError."""
+    n = _js_bigint_bits(bits)
+    v = _js_to_bigint(value).value
+    if v >= 0 and v.bit_length() <= n:
+        return _JsBigInt(v)
+    if v < 0 and n > _JS_BIG_MAX_BITS:
+        raise _JsRangeError("Maximum BigInt size exceeded")
+    return _JsBigInt(v & ((1 << n) - 1))
 
 
 # ---------------------------------------------------------------- J86: objects and classes
@@ -3943,6 +4035,10 @@ def _js_call_member(receiver, key, text):
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
+    if type(receiver) is _JsBigInt and key in _JS_BIGINT_METHODS:
+        # J105-BI1: a BigInt's own methods, called where they are read.
+        method = _JS_BIGINT_METHODS[key]
+        return lambda *args: method(*args, _js_this=receiver)
     fn = _js_get(receiver, key)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
@@ -4503,7 +4599,7 @@ def _js_console_text(args):
         elif isinstance(item, (int, float)):
             parts.append("-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_str(item))
         elif isinstance(item, _JsBigInt):
-            parts.append(str(item.value) + "n")
+            parts.append(_js_int_to_radix(item.value, 10) + "n")
         else:
             raise TypeError(
                 f"crabpot: console.log of a {type(item).__name__} (printing a value that is not a"
@@ -4878,6 +4974,135 @@ class _JsViewBase:
 
     def __iter__(self):
         raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]
+
+
+def _js_bigint_proto_value_of(*_args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.valueOf` as a value: its `this` if that is a BigInt, else V8's
+    TypeError. (`this` reaches it as the keyword `_js_this`, the function model's.)"""
+    if isinstance(_js_this, _JsBigInt):
+        return _js_this
+    raise _JsTypeError("BigInt.prototype.valueOf requires that 'this' be a BigInt")
+
+
+def _js_bigint_proto_to_string(radix=_JS_UNDEFINED, *_args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.toString` as a value: its BigInt `this` in `radix`, else V8's
+    TypeError."""
+    if isinstance(_js_this, _JsBigInt):
+        return _js_m_toString(_js_this, radix)
+    raise _JsTypeError("BigInt.prototype.toString requires that 'this' be a BigInt")
+
+
+@_mypyc_attr(native_class=False)
+class _JsBigIntPrototype(_JsViewBase):
+    """J105-BI1: `BigInt.prototype` (one object): its `valueOf`, `toString` and `constructor` read as
+    values; a call of one of its methods on itself is V8's TypeError (it is no BigInt). Anything
+    else is outside the subset."""
+
+    __slots__ = ()
+    _js_kind = "BigInt.prototype"
+
+    def _js_read(self, key):
+        if key == "valueOf":
+            return _js_bigint_proto_value_of
+        if key == "toString":
+            return _js_bigint_proto_to_string
+        if key == "toLocaleString":
+            return _js_bigint_proto_to_locale_string
+        if key == "constructor":
+            return _JS_BIGINT_FN
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of BigInt.prototype is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of BigInt.prototype is outside the subset")
+
+    def _js_method(self, key):
+        method = self._js_read(key)
+        if method is _JS_BIGINT_FN:
+            return method
+        return lambda *args: method(*args, _js_this=self)
+
+    def _js_text(self):
+        raise _JsTypeError("BigInt.prototype.toString requires that 'this' be a BigInt")
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return "{}"
+
+
+@_mypyc_attr(native_class=False)
+class _JsBigIntFunction(_JsViewBase):
+    """J105-BI1: the `BigInt` global read as a value (one object): `typeof` 'function', a call is
+    `BigInt(x)`, its `name` and `length`, `prototype`, and `asIntN` / `asUintN` as values or called.
+    Any other property is outside the subset."""
+
+    __slots__ = ()
+    _js_kind = "BigInt"
+
+    def __call__(self, value=_JS_UNDEFINED, *_rest):
+        return _js_bigint(value)
+
+    def _js_read(self, key):
+        if key == "prototype":
+            return _JS_BIGINT_PROTOTYPE
+        if key == "name":
+            return "BigInt"
+        if key == "length":
+            return 1
+        if key == "asIntN":
+            return _js_bigint_as_int_n
+        if key == "asUintN":
+            return _js_bigint_as_uint_n
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of BigInt is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of BigInt is outside the subset")
+
+    def _js_method(self, key):
+        method = self._js_read(key)
+        if not callable(method):
+            raise _JsTypeError(f"BigInt.{_js_str(key)} is not a function")
+        return method
+
+    def _js_text(self):
+        return "function BigInt() { [native code] }"
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return None
+
+
+def _js_bigint_proto_to_locale_string(*args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.toLocaleString` with no locale, `undefined` or `'en-US'`: the
+    en-US grouping of the decimal digits by threes, as the Date rows read Node's default locale
+    (`1,234,567`, `-1,000`). Another locale or an options argument is ICU's (outside the
+    subset)."""
+    if not isinstance(_js_this, _JsBigInt):
+        raise _JsTypeError("BigInt.prototype.toLocaleString requires that 'this' be a BigInt")
+    locale = args[0] if args else _JS_UNDEFINED
+    if locale not in (_JS_UNDEFINED, "en-US") or any(arg is not _JS_UNDEFINED for arg in args[1:]):
+        raise TypeError(
+            "crabpot: BigInt.prototype.toLocaleString with a locale or options (ICU formatting)"
+            " is outside the subset"
+        )
+    text = _js_int_to_radix(abs(_js_this.value), 10)
+    head = len(text) % 3 or 3
+    groups = [text[:head]] + [text[i : i + 3] for i in range(head, len(text), 3)]
+    return ("-" if _js_this.value < 0 else "") + ",".join(groups)
+
+
+# J105-BI1: a BigInt's methods by name (`_js_call_member`), each taking its receiver as `_js_this`.
+_JS_BIGINT_METHODS: _Final = {
+    "toString": _js_bigint_proto_to_string,
+    "valueOf": _js_bigint_proto_value_of,
+    "toLocaleString": _js_bigint_proto_to_locale_string,
+}
+
+_JS_BIGINT_PROTOTYPE: _Final = _JsBigIntPrototype()
+_JS_BIGINT_FN: _Final = _JsBigIntFunction()
 
 
 @_mypyc_attr(native_class=False)
@@ -6021,8 +6246,11 @@ def _js_to_int32(value):
 
 def _js_shl(left, right):
     """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
-    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        return _js_big_shl(left, right)
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
+        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    ):
+        return _js_bitwise_slow(left, right, _js_shl, _js_big_shl)
     n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
     return n - 0x100000000 if n >= 0x80000000 else n
 
@@ -6031,8 +6259,11 @@ def _js_sar(left, right):
     """`left >> right` (J89-4a): ToInt32 of the left, ToUint32 of the count mod 32 (the low five
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
     Int32 range is that arithmetic shift."""
-    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        return _js_big_sar(left, right)
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
+        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    ):
+        return _js_bitwise_slow(left, right, _js_sar, _js_big_sar)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
 
 
@@ -6041,10 +6272,38 @@ def _js_sar(left, right):
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
-def _js_bitwise_int32(left, right):
-    """The two operands as Int32, or `None` where one is a BigInt (J105-OPX: the caller answers
-    through the `_js_big_*` operator, exact for two BigInts, JS's TypeError for a mix)."""
+def _js_is_plain_bit_operand(value):
+    """J105-BI1: a primitive that is not a BigInt, whose ToNumeric is its ToNumber: the operand of
+    the number path. A number is tested first (the fast path pays two type tests)."""
+    kind = type(value)
+    return (
+        kind is int
+        or kind is float
+        or kind is str
+        or kind is bool
+        or value is None
+        or value is _JS_UNDEFINED
+    )
+
+
+def _js_bitwise_slow(left, right, number_op, big_op):
+    """J105-BI1: a bitwise operator with an operand that is a BigInt or an object: ToNumeric of
+    each once, left first (an object's `valueOf` may answer a BigInt), then the BigInt operator
+    (exact for two BigInts, JS's mixing TypeError otherwise) or the number one on the primitives."""
+    left, right = _js_to_numeric(left), _js_to_numeric(right)
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        return big_op(left, right)
+    return number_op(left, right)
+
+
+def _js_bitwise_int32(left, right):
+    """The two operands as Int32, or `None` where one is a BigInt or an object (J105-OPX, J105-BI1:
+    the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
+    for a BigInt, exact for two, JS's TypeError for a mix)."""
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
+        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    ):
         return None
     return _js_to_int32(left), _js_to_int32(right)
 
@@ -6053,7 +6312,7 @@ def _js_band(left, right):
     """`left & right`: ToInt32 of each, their AND (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_and(left, right)
+        return _js_bitwise_slow(left, right, _js_band, _js_big_and)
     return pair[0] & pair[1]
 
 
@@ -6061,7 +6320,7 @@ def _js_bor(left, right):
     """`left | right`: ToInt32 of each, their OR (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_or(left, right)
+        return _js_bitwise_slow(left, right, _js_bor, _js_big_or)
     return pair[0] | pair[1]
 
 
@@ -6069,7 +6328,7 @@ def _js_bxor(left, right):
     """`left ^ right`: ToInt32 of each, their XOR (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_xor(left, right)
+        return _js_bitwise_slow(left, right, _js_bxor, _js_big_xor)
     return pair[0] ^ pair[1]
 
 
@@ -6078,14 +6337,18 @@ def _js_ushr(left, right):
     [0, 2**32))."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_ushr(left, right)
+        return _js_bitwise_slow(left, right, _js_ushr, _js_big_ushr)
     return (pair[0] & 0xFFFFFFFF) >> (pair[1] & 31)
 
 
 def _js_bnot(value):
-    """`~value`: ToInt32, its complement (an int in Int32 range)."""
-    if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: ~ on a BigInt is outside the subset")
+    """`~value`: ToInt32, its complement (an int in Int32 range); J105-BI1: ToNumeric first, so a
+    BigInt (or an object whose `valueOf` answers one) is complemented exactly."""
+    kind = type(value)
+    if kind is not int and kind is not float and not _js_is_plain_bit_operand(value):
+        value = _js_to_numeric(value)
+        if isinstance(value, _JsBigInt):
+            return _JsBigInt(~value.value)
     return ~_js_to_int32(value)
 
 
@@ -6403,7 +6666,8 @@ def _js_m_valueOf(receiver):
     wrapper's `valueOf`). Any other receiver is outside the subset."""
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_time()
-    if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
+    if isinstance(receiver, (bool, str, _JsBigInt)) or _js_is_number(receiver):
+        # J105-BI1: a BigInt is itself too (`BigInt.prototype.valueOf`).
         return receiver
     raise _js_outside("valueOf", receiver)
 
@@ -6506,6 +6770,9 @@ def _js_constructor_of(value):
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
         return type(value)
+    if isinstance(value, (_JsBigInt, _JsBigIntPrototype)):
+        # J105-BI1: a BigInt's and `BigInt.prototype`'s constructor is the `BigInt` value.
+        return _JS_BIGINT_FN
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 
 

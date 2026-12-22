@@ -23,6 +23,36 @@ macro_rules! node_case {
 
 // `**` with an operand proven a BigInt: exact, Node's RangeErrors, the mixing TypeError.
 node_case!(bigint_exponent_answers_as_node, "bi1-t01", "t01_pow");
+// Decimal text past Python's 4,300-digit `int` / `str` limit, both ways, and `Number()` of it.
+node_case!(
+    bigint_long_decimal_text_answers_as_node,
+    "bi1-t02",
+    "t02_long_text"
+);
+// `<` and friends between a BigInt and a string (StringToBigInt, undefined where it is none).
+node_case!(
+    bigint_compared_with_a_string_answers_as_node,
+    "bi1-t03",
+    "t03_compare"
+);
+// `BigInt` read as a value, `BigInt.prototype`, `BigInt.asIntN` / `asUintN`.
+node_case!(
+    bigint_global_value_and_static_methods_answer_as_node,
+    "bi1-t04",
+    "t04_value"
+);
+// `valueOf`, `toLocaleString`, `JSON.stringify`, `~` and the bitwise operators through ToNumeric.
+node_case!(
+    bigint_methods_and_bitwise_answer_as_node,
+    "bi1-t05",
+    "t05_methods"
+);
+// DataView's BigInt64 / BigUint64 getters and setters.
+node_case!(
+    dataview_bigint_elements_answer_as_node,
+    "bi1-t06",
+    "t06_dataview"
+);
 
 /// `**` of a proven BigInt is `_js_pow`, and its answer is proven a BigInt (the next `+` is inline).
 #[test]
@@ -36,7 +66,19 @@ fn bigint_exponent_writes_js_pow() {
 #[test]
 fn number_exponent_stays_refused() {
     b3_support::refused(
-        &[("src/app.ts", "export function f(a: number, b: number): number {\n  return a ** b;\n}\n")],
+        &[(
+            "src/app.ts",
+            "export function f(a: number, b: number): number {\n  return a ** b;\n}\n",
+        )],
         "operator ** other than of two integer literals",
     );
+}
+
+/// `BigInt` read as a value is the runtime's one `_JS_BIGINT_FN`; a call stays `_js_bigint`.
+#[test]
+fn bigint_global_value_is_one_object() {
+    let c =
+        code("export function f(): unknown {\n  const B = BigInt;\n  return [B, BigInt(1)];\n}\n");
+    assert!(c.contains("_JS_BIGINT_FN"), "{c}");
+    assert!(!c.contains("_js_bigint(_JS_BIGINT_FN"), "{c}");
 }

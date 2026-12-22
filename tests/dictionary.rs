@@ -76,7 +76,7 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 6),
-        ("ecma/global.toml", 33),
+        ("ecma/global.toml", 36),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
@@ -88,8 +88,8 @@ fn appendix_a_counts() {
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 36);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 49);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 37);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -396,5 +396,6 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
-    assert_eq!(seen, 146 + OP_ROWS + DATE_METHODS.len());
+    // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
+    assert_eq!(seen, 149 + OP_ROWS + DATE_METHODS.len());
 }
