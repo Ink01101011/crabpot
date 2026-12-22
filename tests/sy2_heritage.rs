@@ -223,3 +223,45 @@ fn a24_imported_base() {
 fn a25_error_super_members() {
     answers_as_node("a25_error_super_members");
 }
+
+/// J105-SY2 (match): cycle enter base.
+#[test]
+fn c01_cycle_enter_base() {
+    loud(
+        "c01_cycle_enter_base",
+        "ReferenceError: Cannot access 'A' before initialization",
+    );
+}
+
+/// J105-SY2 (match): cycle enter derived.
+#[test]
+fn c02_cycle_enter_derived() {
+    answers_as_node("c02_cycle_enter_derived");
+}
+
+/// J105-SY2 (match): cycle three.
+#[test]
+fn c03_cycle_three() {
+    answers_as_node("c03_cycle_three");
+}
+
+/// J105-SY2 (match): cycle three enter node.
+#[test]
+fn c04_cycle_three_enter_node() {
+    loud(
+        "c04_cycle_three_enter_node",
+        "ReferenceError: Cannot access 'Node' before initialization",
+    );
+}
+
+/// J105-SY2 (match): cycle two level.
+#[test]
+fn c05_cycle_two_level() {
+    answers_as_node("c05_cycle_two_level");
+}
+
+/// J105-SY2 (match): cycle error base.
+#[test]
+fn c06_cycle_error_base() {
+    answers_as_node("c06_cycle_error_base");
+}

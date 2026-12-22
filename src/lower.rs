@@ -17304,6 +17304,19 @@ impl<'s> Lowerer<'s> {
                     None
                 }
                 other => {
+                    // J105-SY2: a base imported in an import cycle is read when the class
+                    // statement runs: the cycle is ordered as Node evaluates it (`lib.rs` lowers
+                    // it again), where the base is read through its module object (Node's
+                    // ReferenceError while its module has not initialized it).
+                    if let Expression::Identifier(base) = other
+                        && !self.ctx.ordered_cycle
+                        && self
+                            .classes
+                            .get(base.name.as_str())
+                            .is_some_and(|py| self.cyclic_py.contains(py))
+                    {
+                        self.cycle_eval_use = true;
+                    }
                     self.refuse(other.span(), "extends anything but an Error class");
                     return;
                 }
