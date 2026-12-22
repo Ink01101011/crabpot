@@ -1,7 +1,7 @@
 """G6: bantamkit's `runtime-ts/src` at the pinned SHA, compiled by the crabpot under test, then checked.
 
 Stages the member (members/bantamkit.toml, manifest verified), runs its five regenerate commands, and requires:
-  1. 0 refusals and all 74 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`, 72 until J105-DT1 added `_date.py`, 73 until J105-AS1 added `_async.py`);
+  1. 0 refusals and all 76 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`, 72 until J105-DT1 added `_date.py`, 73 until J105-NG2 added `_url.py`, 74 until J105-SY2 added `_class.py`, 75 until J105-AS1 added `_async.py`);
   2. every generated module imports (ONE fresh interpreter, the gate Python, only the generated modules: bantamkit's
      hand-written modules are not staged);
   3. each output file classified against the `_generated/` bantamkit commits at the pin: `identical`, or `changed`
@@ -129,8 +129,31 @@ def undo_import_order(ref_text, out_text):
     return "\n".join(out)
 
 
-KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
+KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
+         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head")
 PLACEHOLDER = "\u00a7"
+# J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
+# allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
+# text, None, raises a run-time refusal for null: not this class).
+GUARD_RX = re.compile(r'^(\s*)_js_destructure_guard\(([A-Za-z_]\w*), ("(?:[^"\\]|\\.)+"), "((?:[^"\\]|\\.)*)"\)$')
+
+
+def guard_reads(line, source, key):
+    """Whether `line` is the declaration's first read that a `destructure-guard` line guards: `<name> = ...` reading `key`
+    of `source` (`_js_get(source, "key")` or `source["key"]`)."""
+    return bool(re.match(r"^\s*[A-Za-z_]\w* = ", line)) and (
+        f'_js_get({source}, "{key}")' in line or f'{source}["{key}"]' in line)
+
+
+def pure_rule(rules, side, line):
+    """The rule that explains `line` as a pure addition or deletion of `side`, or None: a `line` rule, or (an added line only)
+    a `destructure-guard` rule whose fixed shape the whole line matches (its position is checked by `anchor_leftovers`)."""
+    for r in rules:
+        if r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line):
+            return r
+        if r["kind"] == "destructure-guard" and side == "added" and GUARD_RX.match(line):
+            return r
+    return None
 
 
 def load_allow(path):
@@ -154,7 +177,10 @@ def load_allow(path):
             item["const"], item["method"] = rule["const"], rule["method"]
         elif kind == "pair":
             item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
-        elif kind not in ("regex-test", "dispatch-replace", "twin-names"):
+        elif kind == "def-arity-head":
+            item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
+        elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
+                          "destructure-guard"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -200,6 +226,49 @@ def _call_span(text, start):
             arg_start = i + 1
         i += 1
     return None
+
+
+SWAP_LINE = re.compile(r"^(\s*)(\w+(?:, \w+)+) = (.+)$")
+
+
+def _top_items(text):
+    """The comma-separated items of `text` at bracket depth 0 (strings skipped), or None when a bracket does not close."""
+    depth, quote, items, start, i = 0, None, [], 0, 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif c == "," and depth == 0:
+            items.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    if depth or quote:
+        return None
+    items.append(text[start:].strip())
+    return items
+
+
+def swap_tuple(text):
+    """J105-EXX (`swap-tuple`): `a, b = x, y`, Python's tuple assignment of as many items as names (none empty or starred),
+    becomes `a, b = [x, y]`, the list display it replaced; every other line is left as it is."""
+    m = SWAP_LINE.match(text)
+    if not m:
+        return text
+    names, items = m.group(2).split(", "), _top_items(m.group(3))
+    if items is None or len(items) != len(names) or any(not i or i.startswith("*") for i in items):
+        return text
+    return f"{m.group(1)}{m.group(2)} = [{m.group(3)}]"
 
 
 def unwrap(text, names, rest=None):
@@ -286,6 +355,26 @@ def dispatch_replace(text):
             return text
 
 
+THIS_CALL = re.compile(r'(?<![\w.])_js_call_member\(self, "([A-Za-z_]\w*)", "this\.\1", (-1|\d+)\)\(')
+
+
+def this_call(text):
+    """J105-FMX (B2): `_js_call_member(self, "<f>", "this.<f>", <n>)(<args>)` -> `self.<f>(<args>)`, only when <n> is the
+    number of top-level arguments that follow (a spread, `-1`, is never explained)."""
+    while True:
+        for m in reversed(list(THIS_CALL.finditer(text))):
+            span = _call_span(text, m.end() - 1)
+            if not span:
+                continue
+            _, args = span
+            count = 0 if len(args) == 1 and not text[args[0][0]:args[0][1]].strip() else len(args)
+            if m.group(2) != "-1" and int(m.group(2)) == count:
+                text = text[: m.start()] + f"self.{m.group(1)}(" + text[m.end():]
+                break
+        else:
+            return text
+
+
 def regex_method(text, const, method):
     """`_js_re_replace(X, CONST, "")` -> `X.<marker>` and `X.<method>` -> `X.<marker>` (a trim written as a regex replace)."""
     marker = f"{PLACEHOLDER}{const}"
@@ -320,6 +409,8 @@ def normalise(line, rules, bases=None):
                 after = regex_test(line)
             elif rule["kind"] == "binop":
                 after = binop(line, rule["fn"], rule["op"])
+            elif rule["kind"] == "this-call":
+                after = this_call(line)
             elif rule["kind"] == "twin-names":
                 after = re.sub(r"(?<![\w])_?(\w+?)__typed\b", r"\1", line)
                 if bases:
@@ -328,6 +419,8 @@ def normalise(line, rules, bases=None):
                 after = f"{PLACEHOLDER}pair:{rule['removed'][:40]}" if line.strip() in (rule["removed"], rule["added"]) else line
             elif rule["kind"] == "rewrite":
                 after = rule["rx"].sub(rule["repl"], line)
+            elif rule["kind"] == "swap-tuple":
+                after = swap_tuple(line)
             else:
                 continue
             if after != line:
@@ -406,6 +499,18 @@ def anchor_leftovers(out_text, rules):
     addition, so the rule says where it sits (see `load_allow`)."""
     lines = out_text.splitlines()
     wrong = []
+    # J105-SCX: a `destructure-guard` line sits right before the read it guards, at its indent: the next non-blank line is
+    # `<name> = ...` reading the guarded key of the guarded source.
+    if any(r["kind"] == "destructure-guard" for r in rules):
+        for i, line in enumerate(lines):
+            m = GUARD_RX.match(line)
+            if not m:
+                continue
+            indent, source, _, key = m.groups()
+            following = next((l for l in lines[i + 1:] if l.strip()), "")
+            same_indent = following[: len(following) - len(following.lstrip())] == indent
+            if not (same_indent and guard_reads(following, source, key)):
+                wrong.append(("added", i + 1, line))
     for rule in rules:
         if rule["kind"] != "line" or not (rule["next"] or rule["ascending"]) or rule["side"] == "removed":
             continue
@@ -465,7 +570,7 @@ def zone_leftovers(ref_text, out_text, rules, n):
             for number, line, text in rest[side]:
                 if moved[other][text] > 0:
                     moved[other][text] -= 1
-                elif any(r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line) for r in rules):
+                elif pure_rule(rules, side, line):
                     continue
                 leftovers.append((side, number, line))
     return leftovers, unpaired
@@ -478,7 +583,58 @@ def unchecked_lines(ref_text, out_text, rules):
     return len(zone_leftovers(ref_text, out_text, rules, lambda line: normalise(line, rules, bases))[1])
 
 
-def classify_file(ref_text, out_text, rules):
+ARITY_HEAD = re.compile(r"^(\s*)((?:async )?def )(\w+)\((.*)\):$")
+
+
+def _head_params(text):
+    return [p.strip() for p in text.split(",")] if text.strip() else []
+
+
+def def_arity_heads(ref_text, out_text, rules, name):
+    """J105-FMX (driver ruling `def-arity-head`): -> (output text, {class: lines}). An output `def` head line of a function the
+    rule names for file `name` (a module function read as a value; its `__typed` twin too), whose parameters are each
+    `<p>=_JS_UNDEFINED` followed by `*_js_extra`, is put back to the reference head line of the same indent, keyword and name
+    whose parameters are the same names in the same order, each bare or `=_JS_UNDEFINED`. Nothing else changes: any other
+    default, a renamed or reordered parameter, a body line or a function the rule does not name is left to the line rule (and
+    stays unexplained)."""
+    own = [(r["class"], set(r["functions"].get(name, ()))) for r in rules if r["kind"] == "def-arity-head"]
+    own = [(cls, fns) for cls, fns in own if fns]
+    if not own:
+        return out_text, {}
+    heads = collections.defaultdict(list)
+    for line in ref_text.splitlines():
+        m = ARITY_HEAD.match(line)
+        if m:
+            heads[m.group(1, 2, 3)].append((line, _head_params(m.group(4))))
+    hits = collections.Counter()
+    lines = out_text.splitlines(keepends=True)
+    for i, raw in enumerate(lines):
+        body = raw.rstrip("\n")
+        m = ARITY_HEAD.match(body)
+        if not m:
+            continue
+        fn = m.group(3)
+        bases = {fn}
+        if fn.endswith("__typed"):
+            bases |= {fn[:-7], fn[1:-7]} if fn.startswith("_") else {fn[:-7]}
+        cls = next((c for c, fns in own if bases & fns), None)
+        params = _head_params(m.group(4))
+        if cls is None or not params or params[-1] != "*_js_extra":
+            continue
+        named = [re.fullmatch(r"(\w+)=_JS_UNDEFINED", p) for p in params[:-1]]
+        if not all(named):
+            continue
+        names = [x.group(1) for x in named]
+        for ref_line, ref_params in heads.get(m.group(1, 2, 3), []):
+            if len(ref_params) == len(names) and all(
+                    rp in (nm, f"{nm}=_JS_UNDEFINED") for rp, nm in zip(ref_params, names)):
+                lines[i] = ref_line + raw[len(body):]
+                hits[cls] += 1
+                break
+    return "".join(lines), dict(hits)
+
+
+def classify_file(ref_text, out_text, rules, name=None):
     """-> ({class: hunks}, [unexplained lines as (side, line number, text)], import_block_differs).
 
     Per changed LINE, never per hunk. In each difflib hunk both sides are normalised by the `unwrap` and `rewrite` rules (the
@@ -496,6 +652,7 @@ def classify_file(ref_text, out_text, rules):
     reordering inside any body leaves lines over; a `line` rule explains only a PURE addition or deletion, never a move. The
     position of a pure addition is the rule's own claim (`anchor_leftovers`: `next`, `ascending`).
     """
+    out_text, head_hits = def_arity_heads(ref_text, out_text, rules, name)
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
     base_text, new_text = [line for _, line in base], [line for _, line in new]
@@ -540,7 +697,7 @@ def classify_file(ref_text, out_text, rules):
                 continue
             for side, items in (("removed", removed[k1:k2]), ("added", added[l1:l2])):
                 for number, line in items:
-                    rule = next((r for r in rules if r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line)), None)
+                    rule = pure_rule(rules, side, line)
                     if rule:
                         classes.add(rule["class"])
                     else:
@@ -605,10 +762,179 @@ def classify_file(ref_text, out_text, rules):
     seen = {(side, number) for side, number, _ in unexplained}
     unexplained += [item for item in zone_leftovers(ref_text, out_text, rules, n)[0] + anchor_leftovers(out_text, rules)
                     if item[:2] not in seen]
+    counts.update(head_hits)
     return dict(counts), unexplained, base_block != new_block
 
 
-def classify_text(ref_text, out_text, rules, order_class=None):
+SORT_BIND = re.compile(r"^(\s*)(\w+) = _js_m_sort\(")
+ROW_FOR = re.compile(r"^(\s*)for (_js_r\d+) in (\w+):$")
+ROWS_WRAPPED = r'^{ind}for {targets} in _js_rows\(\({name} if type\({name}\) in _JS_FOR_OF_TYPES else _js_for_of\({name}, ("[\w$]+"), False\)\), {k}, {idx}\):$'
+TEMP = re.compile(r"\b_js_(r|arg)(\d+)\b")
+DEF_HEAD = re.compile(r"^(\s*)(?:async )?def (\w+)\((.*)\):$")
+
+
+def _row_bind(line, temp, indent):
+    """(targets, count, indices) of `<targets> = T if type(T) is list and len(T) == K else _js_row(T, K, I)`, or None."""
+    t = re.escape(temp)
+    m = re.match(rf"^{re.escape(indent)}    (\w+(?:, \w+)*) = {t} if type\({t}\) is list and len\({t}\) == (\d+) "
+                 rf"else _js_row\({t}, \2, (\(\d+(?:, \d+)*,?\))\)$", line)
+    return m.groups() if m else None
+
+
+def _bound_by_sort(lines, at, name, indent):
+    """The last assignment to `name` before line `at`, inside the same `def`, is `name = _js_m_sort(...)`."""
+    for k in range(at - 1, -1, -1):
+        line = lines[k]
+        head = DEF_HEAD.match(line)
+        if head and len(head.group(1)) < len(indent):
+            return False
+        m = re.match(rf"^\s*{re.escape(name)} = ", line)
+        if m:
+            return bool(SORT_BIND.match(line))
+    return False
+
+
+def _block_end(lines, i):
+    indent = len(lines[i]) - len(lines[i].lstrip())
+    j = i + 1
+    while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+        j += 1
+    while j > i + 1 and not lines[j - 1].strip():
+        j -= 1
+    return j
+
+
+def _same_but_temps(a, b):
+    """`a` and `b` are the same lines up to one consistent, one-to-one renaming of the `_js_rN` / `_js_argN` temps."""
+    if len(a) != len(b):
+        return False
+    there, back = {}, {}
+    for x, y in zip(a, b):
+        tx, ty = TEMP.findall(x), TEMP.findall(y)
+        if len(tx) != len(ty) or TEMP.sub("\u00a7", x) != TEMP.sub("\u00a7", y):
+            return False
+        for p, q in zip(tx, ty):
+            if p[0] != q[0] or there.setdefault(p, q) != q or back.setdefault(q, p) != p:
+                return False
+    return True
+
+
+LEN_CMP = re.compile(r"\blen\((\w+)\) (!=|==) (\w+\([\w.]*\)|[\w.]+)")
+
+
+def _sort_length(lines, at, out_set):
+    """Step 1b: the line with every `len(S) != X` / `len(S) == X`, `S` a local last bound by `S = _js_m_sort(...)`, written as
+    `not _js_strict_eq(_js_len(S), X)` / `_js_strict_eq(_js_len(S), X)`, when the output holds exactly that line; else None.
+    For a list `_js_len` is `len` and two ints are strictly equal when `==` says so."""
+    line = lines[at]
+    indent = line[: len(line) - len(line.lstrip())]
+    found = [m for m in LEN_CMP.finditer(line) if _bound_by_sort(lines, at, m.group(1), indent)]
+    if not found:
+        return None
+    for m in reversed(found):
+        text = f"_js_strict_eq(_js_len({m.group(1)}), {m.group(3)})"
+        line = line[: m.start()] + ("not " + text if m.group(2) == "!=" else text) + line[m.end():]
+    return line if line in out_set else None
+
+
+def undo_sort_rows(ref_text, out_text):
+    """J105-NG2X (NG2R B1): `.sort()`'s answer is claimed an array only on a receiver proven one, so a row loop over the
+    answer of a sort on any other receiver is the general `for <targets> in _js_rows(<for-of wrap of S>, K, I)` where the
+    reference iterates `S` and destructures each element through a `_js_rN` temp. Returns the REFERENCE rewritten to what
+    that change makes of it, or None when it does not apply. Each step proves its own equivalence:
+
+    1b. `len(S) != X` / `len(S) == X` on such an `S` becomes `not _js_strict_eq(_js_len(S), X)` / `_js_strict_eq(...)` where
+       the output holds exactly that line (`_sort_length`).
+    1. A two-line row loop `for T in S:` / `<targets> = T if type(T) is list and len(T) == K else _js_row(T, K, I)`, `S` a
+       local the same `def` last bound by `S = _js_m_sort(...)`, becomes the one line the output holds for it (the same
+       indentation, targets, `S`, `K` and `I`, wrapped by `_js_for_of(S, "<name>", False)`): `_js_rows` destructures each
+       element exactly as the two lines do.
+    2. A typed twin `_f__typed` the output collapsed (no `def _f__typed`, a line `_f__typed = f`) is removed with the
+       guarded entry `if ...: / return _f__typed(<the same parameters>)` of `f`, and the alias written after `f`, only
+       when the twin's body equals `f`'s other lines up to a one-to-one renaming of temps: the twin was a copy.
+    3. The module's `_js_rN` temps, renumbered by the loops that no longer need one, are renamed one-to-one in order of
+       first use to the output's (the same count, a bijection): a temp is a name of one loop.
+    Steps 2 and 3 run only after step 1 rewrote a loop, and every other line is classified as before."""
+    lines, out_lines = ref_text.splitlines(), out_text.splitlines()
+    out_set = set(out_lines)
+    rewritten, touched = [], set()
+    i = 0
+    while i < len(lines):
+        length = _sort_length(lines, i, out_set)
+        if length is not None:
+            touched.add(len(rewritten))
+            rewritten.append(length)
+            i += 1
+            continue
+        m = ROW_FOR.match(lines[i])
+        bind = m and i + 1 < len(lines) and _row_bind(lines[i + 1], m.group(2), m.group(1))
+        if bind and _bound_by_sort(lines, i, m.group(3), m.group(1)):
+            indent, name = m.group(1), m.group(3)
+            pattern = re.compile(ROWS_WRAPPED.format(ind=re.escape(indent), targets=re.escape(bind[0]), name=re.escape(name),
+                                                     k=re.escape(bind[1]), idx=re.escape(bind[2])))
+            found = next((line for line in out_lines if pattern.match(line)), None)
+            if found is not None:
+                touched.add(len(rewritten))
+                rewritten.append(found)
+                i += 2
+                continue
+        rewritten.append(lines[i])
+        i += 1
+    if not touched:
+        return None
+    lines = rewritten
+    # 2. collapsed twins
+    for i in range(len(lines)):
+        head = DEF_HEAD.match(lines[i]) if i < len(lines) else None
+        if not head or head.group(1) or not head.group(2).endswith("__typed"):
+            continue
+        twin = head.group(2)
+        base = twin[: -len("__typed")].lstrip("_") if twin.startswith("_") else twin[: -len("__typed")]
+        candidates = [base, "_" + base] if twin.startswith("_") else [base]
+        alias = next((f"{twin} = {b}" for b in candidates if f"{twin} = {b}" in out_set), None)
+        if alias is None or any(DEF_HEAD.match(l) and DEF_HEAD.match(l).group(2) == twin for l in out_lines):
+            continue
+        base_name = alias.split(" = ", 1)[1]
+        b_at = next((k for k, l in enumerate(lines) if (h := DEF_HEAD.match(l)) and not h.group(1) and h.group(2) == base_name), None)
+        if b_at is None or head.group(3) != DEF_HEAD.match(lines[b_at]).group(3):
+            continue
+        t_end, b_end = _block_end(lines, i), _block_end(lines, b_at)
+        if not any(i < k < t_end or b_at < k < b_end for k in touched):
+            continue
+        params = ", ".join(p.split("=")[0].split(":")[0].strip() for p in head.group(3).split(",") if p.strip())
+        entry = lines[b_at + 1 : b_at + 3]
+        if (len(entry) != 2 or not re.match(r"^    if .+:$", entry[0])
+                or entry[1] != f"        return {twin}({params})"):
+            continue
+        if not _same_but_temps(lines[i + 1 : t_end], lines[b_at + 3 : b_end]):
+            continue
+        # remove the twin (and the blank lines that separate it from what follows), the guarded entry; write the alias
+        t_stop = t_end
+        while t_stop < len(lines) and not lines[t_stop].strip():
+            t_stop += 1
+        new = lines[:i] + lines[t_stop:]
+        shift = t_stop - i if b_at > i else 0
+        b_at -= shift
+        b_end -= shift
+        new = new[: b_at + 1] + new[b_at + 3 : b_end] + ["", "", alias] + new[b_end:]
+        lines = new
+        break
+    # 3. temps renumbered one-to-one in order of first use
+    def order(text_lines):
+        seen = []
+        for line in text_lines:
+            for kind, number in TEMP.findall(line):
+                if kind == "r" and number not in seen:
+                    seen.append(number)
+        return seen
+    mine, theirs = order(lines), order(out_lines)
+    if mine != theirs and len(mine) == len(theirs):
+        mapping = dict(zip(mine, theirs))
+        lines = [TEMP.sub(lambda t: f"_js_r{mapping[t.group(2)]}" if t.group(1) == "r" else t.group(0), line) for line in lines]
+    return "\n".join(lines) + ("\n" if ref_text.endswith("\n") else "")
+
+
+def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
     canonical = undo_import_order(ref_text, out_text) if order_class else None
@@ -616,9 +942,16 @@ def classify_text(ref_text, out_text, rules, order_class=None):
         if canonical == ref_text:
             return {order_class: 1}, [], False, 0, True
         out_text = canonical
-    counts, unexplained, block = classify_file(ref_text, out_text, rules)
+    sort_class = next((r["class"] for r in rules if r["kind"] == "sort-rows"), None)
+    undone = undo_sort_rows(ref_text, out_text) if sort_class else None
+    if undone is not None:
+        ref_text = undone
+    counts, unexplained, block = classify_file(ref_text, out_text, rules, name)
+    out_text = def_arity_heads(ref_text, out_text, rules, name)[0]
     if canonical is not None:
         counts[order_class] = 1
+    if undone is not None:
+        counts[sort_class] = counts.get(sort_class, 0) + 1
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
@@ -697,7 +1030,7 @@ def classify(out, reference, allow, rules):
             per_class[alone]["files"] += 1
             per_class[alone]["hunks"] += 1
             continue
-        counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class)
+        counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class, name)
         unchecked += file_unchecked
         if only_order:
             order_only.append(name)
@@ -973,6 +1306,297 @@ def selftest_for_of_wrap(allow, rules):
     return problems
 
 
+THISCALL_REF = """class K:
+    def run(self, a):
+        x = self.clock()
+        return f(self.pick(a, 2), x)
+"""
+THISCALL_OUT = (THISCALL_REF.replace("self.clock()", '_js_call_member(self, "clock", "this.clock", 0)()')
+                .replace("self.pick(a, 2)", '_js_call_member(self, "pick", "this.pick", 2)(a, 2)'))
+
+
+def selftest_this_field_call(allow, rules):
+    """J105-FMX (B2): `this-field-call` explains only `self.<f>(args)` written `_js_call_member(self, "<f>", "this.<f>", n)(args)`
+    with n the number of arguments; any other change on the line is red."""
+    name = "this-field-call"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(THISCALL_REF, THISCALL_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the field call is not explained: {counts} {unexplained}")
+    for out, label in (
+        (THISCALL_OUT.replace('"this.clock", 0)()', '"this.clock", 1)()'), "a count that is not the arguments'"),
+        (THISCALL_OUT.replace('"this.pick", 2)(a, 2)', '"this.pick", -1)(a, 2)'), "a spread count"),
+        (THISCALL_OUT.replace('"clock", "this.clock"', '"clock", "this.clocks"'), "a text of another member"),
+        (THISCALL_OUT.replace("_js_call_member(self, \"clock\"", "_js_call_member(other, \"clock\""), "another receiver"),
+        (THISCALL_OUT.replace("(a, 2), x)", "(a, 3), x)"), "a changed argument"),
+        (THISCALL_OUT.replace("return f(", "return g("), "another change on the line"),
+    ):
+        counts, unexplained, _ = classify_file(THISCALL_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+SORT_REF = """def _entries_of(m):
+    return _js_object_entries(m)
+
+
+def _build__typed(layer_refs, top):
+    out = []
+    for refs in layer_refs:
+        sorted_ = _js_m_sort(_entries_of(refs), lambda _js_arg0, *_: _js_arg0)
+        for _js_r1 in sorted_:
+            name, raws = _js_r1 if type(_js_r1) is list and len(_js_r1) == 2 else _js_row(_js_r1, 2, (0, 1))
+            out.append(name)
+    return out
+
+
+def build(layer_refs, top):
+    if type(layer_refs) is list and type(top) is str:
+        return _build__typed(layer_refs, top)
+    out = []
+    for refs in layer_refs:
+        sorted_ = _js_m_sort(_entries_of(refs), lambda _js_arg1, *_: _js_arg1)
+        for _js_r2 in sorted_:
+            name, raws = _js_r2 if type(_js_r2) is list and len(_js_r2) == 2 else _js_row(_js_r2, 2, (0, 1))
+            out.append(name)
+    return out
+
+
+def keys_ok(o, want):
+    keys = _js_m_sort(_js_object_keys(o))
+    if len(keys) != len(want):
+        return False
+    for _js_r3 in _js_m_values(o):
+        a, b = _js_r3 if type(_js_r3) is list and len(_js_r3) == 2 else _js_row(_js_r3, 2, (0, 1))
+        print(a, b)
+    return True
+"""
+SORT_OUT = """def _entries_of(m):
+    return _js_object_entries(m)
+
+
+def build(layer_refs, top):
+    out = []
+    for refs in layer_refs:
+        sorted_ = _js_m_sort(_entries_of(refs), lambda _js_arg1, *_: _js_arg1)
+        for name, raws in _js_rows((sorted_ if type(sorted_) in _JS_FOR_OF_TYPES else _js_for_of(sorted_, "sorted", False)), 2, (0, 1)):
+            out.append(name)
+    return out
+
+
+_build__typed = build
+
+
+def keys_ok(o, want):
+    keys = _js_m_sort(_js_object_keys(o))
+    if not _js_strict_eq(_js_len(keys), len(want)):
+        return False
+    for _js_r1 in _js_m_values(o):
+        a, b = _js_r1 if type(_js_r1) is list and len(_js_r1) == 2 else _js_row(_js_r1, 2, (0, 1))
+        print(a, b)
+    return True
+"""
+
+
+def selftest_sort_rows(allow, rules):
+    """J105-NG2X: `sort-claim` (rule kind `sort-rows`) explains a row loop over a sort's answer becoming `_js_rows`, the typed
+    twin that differed only by it collapsing, `len(S) != X` becoming `not _js_strict_eq(_js_len(S), X)` and the row temps
+    renumbered; without the rule, and on each near miss, the file is red."""
+    name = "sort-claim"
+    if not any(r["kind"] == "sort-rows" and r["class"] == name for r in rules):
+        return [f"no `sort-rows` rule of class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _, _, _ = classify_text(SORT_REF, SORT_OUT, rules)
+    if unexplained or name not in counts or "typed-twin" in counts:
+        problems.append(f"a sort's row loop, its collapsed twin and renumbered temps not explained: {counts} {unexplained}")
+    bare = [r for r in rules if r["kind"] != "sort-rows"]
+    counts, unexplained, _, _, _ = classify_text(SORT_REF, SORT_OUT, bare)
+    if not unexplained:
+        problems.append(f"without the sort-rows rule the change is hidden: {counts}")
+    for ref, out, label in (
+        (SORT_REF.replace("sorted_ = _js_m_sort(", "sorted_ = _js_m_slice("), SORT_OUT.replace("sorted_ = _js_m_sort(", "sorted_ = _js_m_slice("),
+         "a row loop over a value no sort answered"),
+        (SORT_REF, SORT_OUT.replace("for name, raws in _js_rows", "for raws, name in _js_rows"), "other destructuring targets"),
+        (SORT_REF, SORT_OUT.replace('False)), 2, (0, 1)):', 'False)), 3, (0, 1)):'), "another element count"),
+        (SORT_REF, SORT_OUT.replace('False)), 2, (0, 1)):', 'False)), 2, (1, 0)):'), "other element indices"),
+        (SORT_REF, SORT_OUT.replace('_js_for_of(sorted_, "sorted", False)', '_js_for_of(refs, "sorted", False)'), "a wrap of another value"),
+        (SORT_REF.replace("            out.append(name)\n    return out\n\n\ndef build", "            out.append(raws)\n    return out\n\n\ndef build"),
+         SORT_OUT, "a twin whose body is not the base's"),
+        (SORT_REF.replace("return _build__typed(layer_refs, top)", "return _build__typed(top, layer_refs)"), SORT_OUT,
+         "a guarded entry that passes other arguments"),
+        (SORT_REF, SORT_OUT.replace("a, b = _js_r1 if type(_js_r1) is list", "a, b = _js_r2 if type(_js_r1) is list"),
+         "temps renamed other than one-to-one"),
+        (SORT_REF, SORT_OUT.replace("if not _js_strict_eq(_js_len(keys)", "if _js_strict_eq(_js_len(keys)"), "a length test negated"),
+        (SORT_REF, SORT_OUT.replace("len(want)):", "len(o)):"), "a length compared with another value"),
+        (SORT_REF, SORT_OUT.replace("            out.append(name)\n    return out\n\n\n_build", "            out.append(raws)\n    return out\n\n\n_build"),
+         "another change in the loop's body"),
+    ):
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(isinstance(no, int) for _, no, _ in unexplained):
+            problems.append(f"{label}: unexplained lines carry no line number")
+    return problems
+
+
+HOLE_REF = """def f(rec):
+    _, root = install(rec)
+    return root
+"""
+HOLE_OUT = HOLE_REF.replace("_, root = install(rec)", "_js_hole, root = install(rec)")
+
+
+def selftest_hole_name(allow, rules):
+    """J105-EXX: `hole-name` explains only the reserved `_js_hole` written for a hole in an assignment target; a changed
+    call, exchanged targets or the name read as a value are red."""
+    if "hole-name" not in {c["name"] for c in allow["class"]}:
+        return ["no class hole-name in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(HOLE_REF, HOLE_OUT, rules)
+    if unexplained or "hole-name" not in counts:
+        problems.append(f"the hole name is not explained: {counts} {unexplained}")
+    for out, label in (
+        (HOLE_OUT.replace("install(rec)", "install(ref)"), "a changed call by the hole"),
+        (HOLE_OUT.replace("_js_hole, root = install(rec)", "root, _js_hole = install(rec)"), "targets exchanged"),
+        (HOLE_OUT.replace("    return root\n", "    return _js_hole\n"), "the hole name read as a value"),
+    ):
+        counts, unexplained, _ = classify_file(HOLE_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+SWAPT_REF = """def gcd(a, b):
+    while b:
+        a, b = [b, _js_mod(a, b)]
+    value, pos = _read(front, pos)
+    return a
+"""
+SWAPT_OUT = SWAPT_REF.replace("a, b = [b, _js_mod(a, b)]", "a, b = b, _js_mod(a, b)")
+
+
+def selftest_swap_tuple(allow, rules):
+    """J105-EXX: `swap-tuple` explains only a list display on the right of a tuple assignment written as Python's tuple (as
+    many items as names); any other change is red."""
+    if "swap-tuple" not in {c["name"] for c in allow["class"]}:
+        return ["no class swap-tuple in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(SWAPT_REF, SWAPT_OUT, rules)
+    if unexplained or "swap-tuple" not in counts:
+        problems.append(f"the tuple swap is not explained: {counts} {unexplained}")
+    for out, label in (
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = b, _js_mod(b, a)"), "a changed item"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = b, a, _js_mod(a, b)"), "more items than names"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = (b, _js_mod(a, b))"), "a parenthesized tuple"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = *b, _js_mod(a, b)"), "a starred item"),
+        (SWAPT_OUT.replace("value, pos = _read(front, pos)", "value, pos = _read(front, pos), 1"), "a call made a tuple"),
+    ):
+        counts, unexplained, _ = classify_file(SWAPT_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+DGUARD_REF = """def f(o, g):
+    w = _js_get(o, "w")
+    _js_obj0 = g()
+    n = (_js_obj0["now"] if "now" in _js_obj0 else _JS_UNDEFINED)
+    return w + n
+"""
+DGUARD_OUT = (DGUARD_REF.replace('    w = _js_get(o, "w")\n', '    _js_destructure_guard(o, "o", "w")\n    w = _js_get(o, "w")\n')
+             .replace('    n = (', '    _js_destructure_guard(_js_obj0, "g(...)", "now")\n    n = ('))
+
+
+def selftest_destructure_guard(allow, rules):
+    """J105-SCX: `destructure-guard` explains only a pure addition of the guard line right before the read it guards; the
+    same file is red without the rule, and on every near miss."""
+    name = "destructure-guard"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(DGUARD_REF, DGUARD_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the guard lines are not explained: {counts} {unexplained}")
+    counts, unexplained, _ = classify_file(DGUARD_REF, DGUARD_OUT, [r for r in rules if r["class"] != name])
+    if not unexplained:
+        problems.append(f"the guard lines are explained without the rule: {counts}")
+    w_guard = '    _js_destructure_guard(o, "o", "w")\n'
+    for out, label in (
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", "x")'), "a guard naming another key than the read"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(g, "o", "w")'), "a guard of another source than the read"),
+        (DGUARD_OUT.replace(w_guard, "        " + w_guard.lstrip()), "a guard at another indent"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", "w", 1)'), "a guard with an extra argument"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, o, "w")'), "a guard whose text is no string"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", None)'), "a guard with no key"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, None, "w")'), "a guard with no source text"),
+        (DGUARD_OUT.replace("_js_destructure_guard(o,", "_js_destructure_guardx(o,"), "another call of a similar name"),
+        (DGUARD_OUT.replace(w_guard, "").replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "w")\n' + w_guard),
+         "a guard after the read it names"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', ""), "a guard that replaces the read"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "v")\n'), "a changed read after the guard"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "w")\n    w = 0\n'), "an extra line beside the guard"),
+        (DGUARD_OUT.replace("return w + n", "return w - n"), "another change in the same file"),
+    ):
+        counts, unexplained, _ = classify_file(DGUARD_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+DEFHEAD_REF = """def pick(a, b=_JS_UNDEFINED):
+    return a
+
+
+def _pick__typed(a, b=_JS_UNDEFINED):
+    return a
+
+
+def other(x):
+    return x
+"""
+DEFHEAD_OUT = (DEFHEAD_REF.replace("def pick(a, b=_JS_UNDEFINED):", "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):")
+               .replace("def _pick__typed(a, b=_JS_UNDEFINED):",
+                        "def _pick__typed(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"))
+
+
+def selftest_def_arity_head(allow, rules):
+    """J105-FMX (driver ruling `def-arity-head`): the class explains only the `def` head of a function it names for the file
+    (and its twin), each parameter gaining `=_JS_UNDEFINED` and `*_js_extra` appended; a renamed or reordered parameter, another
+    default, a body line or a function it does not name is red."""
+    name = "def-arity-head"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    if not any(r["kind"] == name for r in rules):
+        return [f"no {name} rule in the allow-list"]
+    mine = [r for r in rules if r["kind"] != name] + [{"class": name, "kind": name, "functions": {"t.py": ["pick"]}}]
+    problems = []
+    counts, unexplained, _ = classify_file(DEFHEAD_REF, DEFHEAD_OUT, mine, "t.py")
+    if unexplained or counts.get(name) != 2:
+        problems.append(f"the def heads are not explained: {counts} {unexplained}")
+    counts, unexplained, _ = classify_file(DEFHEAD_REF, DEFHEAD_OUT, mine, "u.py")
+    if not unexplained:
+        problems.append(f"a file the class does not name is explained: {counts}")
+    head = "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"
+    for out, label in (
+        (DEFHEAD_OUT.replace(head, "def pick(c=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"), "a renamed parameter"),
+        (DEFHEAD_OUT.replace(head, "def pick(b=_JS_UNDEFINED, a=_JS_UNDEFINED, *_js_extra):"), "reordered parameters"),
+        (DEFHEAD_OUT.replace(head, "def pick(a=_JS_UNDEFINED, b=None, *_js_extra):"), "another default value"),
+        (DEFHEAD_OUT.replace(head, "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_more):"), "another rest name"),
+        (DEFHEAD_OUT.replace(head + "\n    return a", head + "\n    return a, *_js_extra"), "a body line"),
+        (DEFHEAD_OUT.replace("def other(x):", "def other(x=_JS_UNDEFINED, *_js_extra):"), "a function not read as a value"),
+    ):
+        if out == DEFHEAD_OUT:
+            problems.append(f"the near miss {label} did not change the output")
+            continue
+        counts, unexplained, _ = classify_file(DEFHEAD_REF, out, mine, "t.py")
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1002,7 +1626,10 @@ def selftest(allow, rules):
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
-            + selftest_for_of_wrap(allow, rules))
+            + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
+            + selftest_sort_rows(allow, rules)
+            + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
+            + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules))
 
 
 def f_is_sidecar(entry):

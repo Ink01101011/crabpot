@@ -46,6 +46,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_url", include_str!("../python/crabpot/_url.py")),
+    ("_class", include_str!("../python/crabpot/_class.py")),
     ("_async", include_str!("../python/crabpot/_async.py")),
 ];
 
@@ -1107,6 +1109,9 @@ pub fn compile_modules(
         // J103-U5 (row 4): the exported classes' method names, by module, for the reads.
         exported_methods.insert(display_path.to_string(), methods.clone());
         ctx.class_methods.extend(methods);
+        // J105-SY1 (row 5): every generator method's name, for its calls in any module.
+        ctx.generator_methods
+            .extend(lower::generator_methods(program));
         private_methods.insert(display_path.to_string(), private);
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);

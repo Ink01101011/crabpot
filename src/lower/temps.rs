@@ -248,7 +248,7 @@ impl Lowerer<'_> {
 
     /// The member under a target: its receiver and its key (`None` for a static name), or `None`
     /// for a target these forms do not write (a name, `this.k`, an optional chain, a typed array's
-    /// element, a private field).
+    /// element, a private field). J105-EX1: `this[k]` is one.
     fn member_parts<'b, 'a>(
         &self,
         place: &Place<'b, 'a>,
@@ -257,11 +257,8 @@ impl Lowerer<'_> {
             Place::Static(m) if !m.optional && !self.class_this(&m.object) => {
                 Some((&m.object, None, m.property.name.as_str()))
             }
-            Place::Computed(m)
-                if !m.optional
-                    && !self.class_this(&m.object)
-                    && self.typed_array(&m.object).is_none() =>
-            {
+            // J105-EX1: `this[k]` is written as any receiver's element (`_js_put(self, k, ..)`).
+            Place::Computed(m) if !m.optional && self.typed_array(&m.object).is_none() => {
                 Some((&m.object, Some(&m.expression), ""))
             }
             _ => None,
@@ -334,6 +331,17 @@ impl Lowerer<'_> {
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
         }
+        // J105-EX1: a Float64Array element: read with `_js_ta_get`, stored converted.
+        if let Some((py, key)) = self.typed_parts(&place) {
+            let k = self
+                .typed_key(key, &p, Some(out))
+                .expect("a statement holds in lines");
+            let current = format!("_js_ta_get({py}, {})", k.1);
+            let right = self.expr(&a.right);
+            out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+            out.push(format!("{q}_js_ta_put({py}, {}, {})", k.0, right.code));
+            return;
+        }
         let Some((object, key, name)) = self.member_parts(&place) else {
             self.refuse(a.left.span(), "assignment target");
             return;
@@ -358,6 +366,15 @@ impl Lowerer<'_> {
     /// stand.
     pub(super) fn member_assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Option<Py> {
         let place = place(&a.left);
+        if let Place::Static(m) = place
+            && !m.optional
+            && matches!(strip(&m.object), Expression::ThisExpression(_))
+        {
+            return self.this_assign_expr(a, m);
+        }
+        if let Some((py, key)) = self.typed_parts(&place) {
+            return self.typed_assign_expr(a, py, key);
+        }
         let (object, key, name) = self.member_parts(&place)?;
         let value_of = |code: String, of: Py| Py {
             code,
@@ -381,6 +398,16 @@ impl Lowerer<'_> {
             let helper = self.write_helper("_js_set", a.span.start);
             let code = format!("{helper}({}, {k}, {})", o.code, right.code);
             return Some(value_of(code, right));
+        }
+        if !self.walrus_ok() {
+            // J105-EX1: inside a callback, a lambda or a comprehension: the helper evaluates the
+            // receiver and the key once (its arguments), reads, and calls the right side's thunk.
+            let o = self.expr(object);
+            let k = match key {
+                Some(k) => self.expr(k).code,
+                None => py_str(name),
+            };
+            return Some(self.member_with(a, o.code, k));
         }
         let held = self.hold_member(object, key, name, "", None)?;
         if let Some(op) = compound_op(a.operator) {
@@ -418,5 +445,271 @@ impl Lowerer<'_> {
             pure: false,
             ..Py::default()
         })
+    }
+
+    /// J105-EX1: `this.k = v`, `this.k op= v` or `this.k ??= v` used as a value (`var d =
+    /// this.d = new X()`, `f(this.n += 1)`), `k` a member the class declares (`this_member`):
+    /// `_js_set(self, "k", ...)`, which writes as the statement does (a setter runs, a getter-only
+    /// accessor is Node's TypeError) and answers the value assigned, never a re-read. A compound
+    /// form reads `self.k` once, then the right side, then writes; a logical one reads it once (a
+    /// walrus) and writes, the right side evaluated, only under its test. `None` (refused) where
+    /// such a walrus cannot stand, and in a `[[python_args]]` class's own constructor, whose
+    /// statement form writes through `_js_init_own`.
+    fn this_assign_expr(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        m: &StaticMemberExpression<'_>,
+    ) -> Option<Py> {
+        let name = m.property.name.as_str();
+        if self.python_args_ctor && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len()) {
+            return None;
+        }
+        // The declared-member check and the receiver (`self`), each as the statement has them.
+        let current = self.this_member(name, m.span);
+        if self.class_ctx.is_none() {
+            // `this` outside a class: one refusal (`this_member`'s), not a second for the receiver.
+            return Some(current);
+        }
+        let object = self.expr(&m.object);
+        let key = py_str(name);
+        if is_logical(a.operator) && !self.walrus_ok() {
+            return Some(self.member_with(a, object.code, key));
+        }
+        let value_of = |code: String, of: Py| Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            own: false,
+            tuple: None,
+            elem: None,
+            returns: None,
+            ..of
+        };
+        // The write, as the statement writes a declared member (`self.k = v`, which runs a setter
+        // or raises for a getter-only accessor as `_js_put` does): `setattr` answering the value
+        // through a walrus, one builtin call; `_js_set` where no walrus can stand.
+        // A getter-only accessor keeps `_js_put` (Node's TypeError), as the statement (J105-CM1).
+        let walrus = self.walrus_ok()
+            && object.code == "self"
+            && !self
+                .class_ctx
+                .as_ref()
+                .is_some_and(|class| class.getters.contains(name));
+        let write = |this: &mut Self, value: &str| {
+            if walrus {
+                this.hot_tmp += 1;
+                let t = format!("_js_u{}", this.hot_tmp);
+                format!("(setattr(self, {key}, {t} := {value}) or {t})")
+            } else {
+                format!("_js_set({}, {key}, {value})", object.code)
+            }
+        };
+        if a.operator == AssignmentOperator::Assign {
+            // J105-FX4: a field a Python caller reads as it stands.
+            let right = self.exit_expr(&a.right);
+            let code = write(self, &right.code);
+            return Some(value_of(code, right));
+        }
+        if let Some(op) = compound_op(a.operator) {
+            let right = self.expr(&a.right);
+            let value = combine_member(op, Py::atom(current.code), right);
+            let value = self.f64_out(&a.right, value);
+            let code = write(self, &value.code);
+            return Some(value_of(code, value));
+        }
+        self.hot_tmp += 1;
+        let v = format!("_js_u{}", self.hot_tmp);
+        let read = format!("({v} := {})", current.code);
+        let right = self.exit_expr(&a.right);
+        let write = write(self, &right.code);
+        let code = match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+            _ => format!("({write} if _js_truthy({read}) else {v})"),
+        };
+        Some(Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            ..Py::default()
+        })
+    }
+
+    /// J105-EX1: a Float64Array element as a target (`ta[k]`): the array's Python name and the key.
+    fn typed_parts<'b, 'a>(&self, place: &Place<'b, 'a>) -> Option<(String, &'b Expression<'a>)> {
+        let Place::Computed(m) = place else {
+            return None;
+        };
+        if m.optional {
+            return None;
+        }
+        let name = self.typed_array(&m.object)?;
+        Some((self.local_py(&name), &m.expression))
+    }
+
+    /// The key of a typed element target, evaluated once: `(first use, later uses)`; a name or a
+    /// literal is read where it stands, anything else held (a line, or a walrus; `None` where a
+    /// walrus cannot stand).
+    fn typed_key(
+        &mut self,
+        key: &Expression<'_>,
+        p: &str,
+        lines: Option<&mut Vec<String>>,
+    ) -> Option<(String, String)> {
+        let simple = matches!(
+            strip(key),
+            Expression::Identifier(_)
+                | Expression::StringLiteral(_)
+                | Expression::NumericLiteral(_)
+        );
+        if lines.is_none() && !simple && !self.walrus_ok() {
+            return None;
+        }
+        let k = self.expr(key);
+        if simple {
+            return Some((k.code.clone(), k.code));
+        }
+        Some(match lines {
+            Some(lines) => {
+                self.tmp += 1;
+                let t = format!("_js_t{}", self.tmp);
+                lines.push(format!("{p}{t} = {}", k.code));
+                (t.clone(), t)
+            }
+            None => {
+                self.hot_tmp += 1;
+                let t = format!("_js_u{}", self.hot_tmp);
+                (format!("({t} := {})", k.code), t)
+            }
+        })
+    }
+
+    /// J105-EX1: `ta[k] op= v` as a statement, `ta` a Float64Array: the element read
+    /// (`_js_ta_get`: `undefined` past the end), combined, stored converted (`_js_ta_put`: nothing
+    /// at an invalid index), the key evaluated once.
+    pub(super) fn typed_compound_stmt(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        key: &Expression<'_>,
+        py: &str,
+        op: BinaryOperator,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let (k, again) = self
+            .typed_key(key, &p, Some(out))
+            .expect("a statement holds in lines");
+        let current = Py::atom(format!("_js_ta_get({py}, {again})"));
+        let right = self.expr(&a.right);
+        let value = combine_member(op, current, right);
+        out.push(format!("{p}_js_ta_put({py}, {k}, {})", value.code));
+    }
+
+    /// J105-EX1: `ta[k] = v`, `ta[k] op= v`, `ta[k] ??= v` used as a value, `ta` a Float64Array:
+    /// `_js_ta_set` stores the converted number and answers the value assigned (`v` itself, as JS
+    /// answers it, never the stored double).
+    fn typed_assign_expr(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        py: String,
+        key: &Expression<'_>,
+    ) -> Option<Py> {
+        if a.operator == AssignmentOperator::Assign {
+            let k = self.expr(key);
+            // J105-FX4: the value assigned, int-when-exact as an assignment's value is.
+            let right = self.exit_expr(&a.right);
+            return Some(Py {
+                pure: false,
+                ..Py::atom(format!("_js_ta_set({py}, {}, {})", k.code, right.code))
+            });
+        }
+        let (k, again) = self.typed_key(key, "", None)?;
+        if let Some(op) = compound_op(a.operator) {
+            let current = Py::atom(format!("_js_ta_get({py}, {again})"));
+            let right = self.expr(&a.right);
+            let value = combine_member(op, current, right);
+            // J105-FX4: the element read is a float, so the sum may be an integral float.
+            let value = if value.code.starts_with("_js_double_out(") {
+                value
+            } else {
+                Py::atom(format!("_js_double_out({})", value.code))
+            };
+            return Some(Py {
+                pure: false,
+                ..Py::atom(format!("_js_ta_set({py}, {k}, {})", value.code))
+            });
+        }
+        if !self.walrus_ok() {
+            return None;
+        }
+        self.hot_tmp += 1;
+        let v = format!("_js_u{}", self.hot_tmp);
+        // J105-EXX (EXR B1): the element kept is the value, int-when-exact as the written one.
+        let read = format!("({v} := _js_double_out(_js_ta_get({py}, {k})))");
+        let right = self.exit_expr(&a.right);
+        let write = format!("_js_ta_set({py}, {again}, {})", right.code);
+        let code = match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+            _ => format!("({write} if _js_truthy({read}) else {v})"),
+        };
+        Some(Py {
+            pure: false,
+            ..Py::atom(code)
+        })
+    }
+
+    /// J105-EX1: a compound or logical member assignment used as a value where no walrus can
+    /// stand (a callback, a lambda, a comprehension): `_js_update_with(o, k, lambda c: <c op v>)`
+    /// or `_js_logical_with(o, k, "??", lambda: v)`. The receiver and the key are the helper's
+    /// arguments (evaluated once, in order); it reads the member once, then calls the thunk (the
+    /// right side, evaluated after the read as JS evaluates it; for a logical form only when it
+    /// writes), writes with `_js_put` and answers the value assigned (or the member kept).
+    fn member_with(&mut self, a: &AssignmentExpression<'_>, object: String, key: String) -> Py {
+        self.open_thunk();
+        let code = if let Some(op) = compound_op(a.operator) {
+            self.tmp += 1;
+            let c = format!("_js_c{}", self.tmp);
+            let right = self.expr(&a.right);
+            let value = combine_member(op, Py::atom(c.clone()), right);
+            // J105-FX4: a property a Python caller reads as it stands.
+            let value = self.f64_out(&a.right, value);
+            let binds = self.lambda_binds();
+            let params = std::iter::once(c)
+                .chain(binds)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "_js_update_with({object}, {key}, lambda {params}: {})",
+                value.code
+            )
+        } else {
+            let right = self.exit_expr(&a.right);
+            let binds = self.lambda_binds();
+            let lambda = if binds.is_empty() {
+                "lambda".to_string()
+            } else {
+                format!("lambda {}", binds.join(", "))
+            };
+            let op = match a.operator {
+                AssignmentOperator::LogicalNullish => "??",
+                AssignmentOperator::LogicalOr => "||",
+                _ => "&&",
+            };
+            format!(
+                "_js_logical_with({object}, {key}, {}, {lambda}: {})",
+                py_str(op),
+                right.code
+            )
+        };
+        Py {
+            pure: false,
+            ..Py::atom(code)
+        }
     }
 }

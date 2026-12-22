@@ -1,0 +1,21 @@
+5n
+-3n
+"1,234,567"
+"-1,000"
+"999"
+"0"
+"1,000,000,000,000,000,000,000,000,000,000"
+"98,765"
+TypeError: Do not know how to serialize a BigInt
+TypeError: Do not know how to serialize a BigInt
+TypeError: Do not know how to serialize a BigInt
+-4n
+-8
+2n
+-7n
+TypeError: Cannot mix BigInt and other types, use explicit conversions
+24n
+3n
+"3 1"
+2
+3

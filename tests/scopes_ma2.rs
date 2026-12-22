@@ -97,20 +97,12 @@ fn loop_wrap(body: &str) -> String {
 /// assigns after it (beside a `const` twin), and one made before its own declaration ends.
 #[test]
 fn loop_closures_one_declaration_cannot_answer_stay_refused() {
-    let cases = [
-        (
-            "{ let v = k; fs.push(() => v); v += 1; }\n  { const v = 2; fs.push(() => v); }",
-            "it reads `v`, a `let` the loop assigns after declaring it",
-        ),
-        (
-            "{ const g = (): number => q; const q = k; fs.push(g); }\n  { let q = 1; q++; }",
-            "it reads `q` before its declaration is complete",
-        ),
-        (
-            "{ const v = k; fs.push(() => v); }\n  { let v = 0; fs.push(() => { v = 3; return v; }); }",
-            "it assigns `v`, declared in the loop",
-        ),
-    ];
+    // J105-SCX (SCR M2): the closure over the `let` the loop assigns after it, and the one
+    // assigning it, read and write the iteration's cell now (`tests/scx_scoping.rs`, n22).
+    let cases = [(
+        "{ const g = (): number => q; const q = k; fs.push(g); }\n  { let q = 1; q++; }",
+        "it reads `q` before its declaration is complete",
+    )];
     for (i, (body, expected)) in cases.iter().enumerate() {
         let name = format!("src/l{i}.ts");
         b3_support::refused(&[(&name, &loop_wrap(body))], expected);

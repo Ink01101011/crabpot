@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof SyntaxError;"}
+{"id": "identity", "program": "const a = SyntaxError; result = [a === SyntaxError, SyntaxError === SyntaxError];"}
+{"id": "name", "program": "result = SyntaxError.name;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(SyntaxError) === SyntaxError;"}
+{"id": "new", "program": "const f = SyntaxError; const x = new f('m'); result = [x.message, x instanceof SyntaxError, x instanceof Error, x.constructor === SyntaxError];"}
+{"id": "call", "program": "const f = SyntaxError; result = String(f('q'));"}
+{"id": "off-shadowed-name", "program": "const SyntaxError = 5; result = SyntaxError;", "guard": false, "note": "a binding of the name never reaches the value row"}

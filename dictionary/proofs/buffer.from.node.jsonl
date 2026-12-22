@@ -1,0 +1,90 @@
+{"node": "26.13.0", "flags": []}
+{"id": "utf8", "canon": "\"68c3a96c6c6f20e282ac\""}
+{"id": "utf8-default", "canon": "[3,2,3,4]"}
+{"id": "astral-roundtrip", "canon": "\"a\\ud83d\\ude04b\""}
+{"id": "lone-surrogate", "canon": "[\"efbfbd\",\"61efbfbd62\",\"f09f9884\"]"}
+{"id": "encoding-names", "canon": "[\"6162\",\"6162\",\"6162\",\"61006200\",\"61006200\",\"61006200\",\"61006200\",\"6162\",\"6162\",\"6162\",\"ab\",\"69\",\"69\"]"}
+{"id": "latin1", "canon": "[\"e9ac3d04\",\"e9ac\",\"e9ac3d04\"]"}
+{"id": "ucs2", "canon": "[\"61003dd804de\",\"00d86100\"]"}
+{"id": "hex", "canon": "[\"abcd\",\"abcd\",\"ab\",0,0]"}
+{"id": "hex-stops", "canon": "[\"ab\",\"12\",\"ab\",0]"}
+{"id": "base64", "canon": "[\"abc\",\"61\",\"61\",\"abc\"]"}
+{"id": "base64-either-alphabet", "canon": "[\"ffef\",\"ffef\",\"fffefd\"]"}
+{"id": "base64-bad", "canon": "[\"61\",\"616263\",\"61\",\"61\",0,0,\"abc\"]"}
+{"id": "unknown-encoding", "canon": "[\"TypeError\",\"Unknown encoding: xyz\",\"ERR_UNKNOWN_ENCODING\",\"TypeError [ERR_UNKNOWN_ENCODING]: Unknown encoding: xyz\",true,[\"code\"]]"}
+{"id": "unknown-encoding-empty-string", "canon": "\"Unknown encoding: xyz\""}
+{"id": "non-string-encoding", "canon": "[2,2,2,2]"}
+{"id": "array", "canon": "\"01022cff01050000000001\""}
+{"id": "array-nested", "canon": "\"0100\""}
+{"id": "empty-array", "canon": "[0,0,0]"}
+{"id": "array-like", "canon": "[\"0506\",\"0708\"]"}
+{"id": "typed-array-copy", "canon": "[\"010203\",9,false]"}
+{"id": "uint32-elements", "canon": "\"0102\""}
+{"id": "buffer-copy", "canon": "[\"6162\",\"0962\"]"}
+{"id": "arraybuffer-shared", "canon": "[\"09070000\",true,0,4,\"9,7,0,0\"]"}
+{"id": "arraybuffer-window", "canon": "[3,2,8,true]"}
+{"id": "arraybuffer-window-values", "canon": "[1,0,6,0,0,0]"}
+{"id": "arraybuffer-offset-error", "canon": "[\"RangeError\",\"\\\"offset\\\" is outside of buffer bounds\",\"ERR_BUFFER_OUT_OF_BOUNDS\",\"RangeError [ERR_BUFFER_OUT_OF_BOUNDS]: \\\"offset\\\" is outside of buffer bounds\"]"}
+{"id": "arraybuffer-length-error", "canon": "[\"RangeError\",\"\\\"length\\\" is outside of buffer bounds\",\"ERR_BUFFER_OUT_OF_BOUNDS\"]"}
+{"id": "arraybuffer-negative-offset", "canon": "[\"RangeError\",\"Start offset -1 is outside the bounds of the buffer\",undefined]"}
+{"id": "dataview", "canon": "0"}
+{"id": "number-throws", "canon": "[\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\",\"ERR_INVALID_ARG_TYPE\",\"TypeError [ERR_INVALID_ARG_TYPE]: The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\"]"}
+{"id": "nothing-throws", "canon": "[\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received undefined\"]"}
+{"id": "null-bool-bigint-throw", "canon": "[\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received null\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type boolean (true)\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type bigint (1n)\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (NaN)\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1.5)\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (-0)\"]"}
+{"id": "object-throws", "canon": "[\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Object\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Map\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Set\"]"}
+{"id": "json", "canon": "\"{\\\"type\\\":\\\"Buffer\\\",\\\"data\\\":[97,98]}\""}
+{"id": "string-conversion", "canon": "[\"h\\u00e9llo\",\"h\\u00e9llo\",\"h\\u00e9llo\"]"}
+{"id": "index-and-length", "canon": "[97,99,undefined,3,3,[\"0\",\"1\",\"2\"]]"}
+{"id": "write-through-index", "canon": "[\"2cff01\",3]"}
+{"id": "subarray-shares", "canon": "[\"abZdef\",\"Zd\",true,true]"}
+{"id": "subarray-shares-bytes", "canon": "[\"abZdef\",\"Zd\",true]"}
+{"id": "slice-is-a-view", "canon": "[\"aZcdef\",\"Zcde\",true]"}
+{"id": "off-spread", "canon": "1"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (0)\")"}
+{"id": "gen.arg0.2", "canon": "Buffer[97,98,99]"}
+{"id": "gen.arg0.3", "canon": "Buffer[]"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type boolean (true)\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type boolean (false)\")"}
+{"id": "gen.arg0.6", "canon": "Buffer[1,2,3]"}
+{"id": "gen.arg0.7", "canon": "Buffer[]"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Object\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Object\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type bigint (1n)\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type bigint (0n)\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Map\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Map\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received null\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.0", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.1", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.2", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.3", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.4", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.5", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.6", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.7", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.8", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.9", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.12", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.13", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.14", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}
+{"id": "gen.arg2.15", "canon": "throw(\"TypeError\",\"The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type number (1)\")"}

@@ -143,22 +143,24 @@ fn getter_only_property_writes_answer_as_node() {
 }
 
 /// What stays refused: a walrus where it would bind another scope (a callback), a name under
-/// `!`, and a setter (where it is defined).
+/// `!` (a setter compiles since J105-SY1: `compound_write_through_a_setter_answers_as_node`).
 #[test]
 fn temporaries_refuse_where_they_cannot_stand() {
     b3_support::refused(
         &[(
             "src/a.ts",
-            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] ??= 0));\n}\n",
+            "export function f(xs: string[]): unknown[] {\n  let n: any = null;\n  return xs.map((k) => (n ??= k));\n}\n",
         )],
-        "assignment inside an expression: o[k] ??= 0",
+        "assignment inside an expression: n ??= k",
     );
+    // J105-EX1: a member's compound or logical value inside a callback is lowered now
+    // (`_js_update_with` / `_js_logical_with`, fixture `ex1/m06`); a name's is not.
     b3_support::refused(
         &[(
             "src/a.ts",
-            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] += 1));\n}\n",
+            "export function f(xs: number[]): unknown[] {\n  let n = 0;\n  return xs.map((k) => (n += k));\n}\n",
         )],
-        "assignment inside an expression: o[k] += 1",
+        "assignment inside an expression: n += k",
     );
     b3_support::refused(
         &[(
@@ -167,13 +169,22 @@ fn temporaries_refuse_where_they_cannot_stand() {
         )],
         "assignment target: x!",
     );
-    b3_support::refused(
+}
+
+/// J105-SY1 / J105-SYX: setters compile now, so the compound write through a setter that was
+/// pinned above as refused answers as Node: the missing getter reads `undefined`, `+ 1` is `NaN`,
+/// and the setter stores it (Node v26.13.0: `[null,true]`).
+#[test]
+fn compound_write_through_a_setter_answers_as_node() {
+    let got = b3_support::run(
+        "tmp-setter",
         &[(
             "src/a.ts",
-            "class B {\n  v = 0;\n  set k(x: number) {\n    this.v = x;\n  }\n}\nexport function f(b: B): void {\n  b.k += 1;\n}\n",
+            "class B {\n  v = 0;\n  set k(x: number) {\n    this.v = x;\n  }\n}\nexport function f(b: B): void {\n  b.k += 1;\n}\nexport function probe(): string {\n  const b = new B();\n  f(b);\n  return JSON.stringify([b.v, Number.isNaN(b.v)]);\n}\n",
         )],
-        "setter",
+        "a",
     );
+    assert_eq!(got, "[null,true]\n");
 }
 
 const LIFTED: &str = include_str!("fixtures/op2/t06_lifted.ts");

@@ -138,3 +138,109 @@ node    = "26.13.0"
 proof   = "proofs/math.random.jsonl"
 status  = "verified"
 why     = "Math.random is a nondeterministic row: its answer is a number in [0, 1) and a fresh one each call, checked as properties on Node's and on Python's answers (it never repeats over the run)."
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "math.max.value"
+js      = "Math.max"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_MAX"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.max.value.jsonl"
+status  = "verified"
+why     = "the Math.max row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.min.value"
+js      = "Math.min"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_MIN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.min.value.jsonl"
+status  = "verified"
+why     = "the Math.min row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.floor.value"
+js      = "Math.floor"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_FLOOR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.floor.value.jsonl"
+status  = "verified"
+why     = "the Math.floor row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.ceil.value"
+js      = "Math.ceil"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_CEIL"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.ceil.value.jsonl"
+status  = "verified"
+why     = "the Math.ceil row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.trunc.value"
+js      = "Math.trunc"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_TRUNC"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.trunc.value.jsonl"
+status  = "verified"
+why     = "the Math.trunc row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.round.value"
+js      = "Math.round"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_ROUND"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.round.value.jsonl"
+status  = "verified"
+why     = "the Math.round row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.sign.value"
+js      = "Math.sign"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_SIGN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.sign.value.jsonl"
+status  = "verified"
+why     = "the Math.sign row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.pow.value"
+js      = "Math.pow"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MATH_POW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.pow.value.jsonl"
+status  = "verified"
+why     = "the Math.pow row's function as a value: one object (===), called with JS's arguments, Node's name and length"

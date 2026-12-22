@@ -356,3 +356,18 @@ names = [
     "values",
     "with",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "array.isArray.value"
+js      = "Array.isArray"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAY_ISARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/array.isArray.value.jsonl"
+status  = "verified"
+why     = "the Array.isArray row's function as a value: one object (===), called with JS's arguments, Node's name and length"

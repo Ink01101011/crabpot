@@ -235,6 +235,22 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         // J105-CFX (CFR m5): a jump with no target.
         ("break: break;", "C10"),
         ("continue: continue;", "C10"),
+        // J105-SC1: refusals job SC adds.
+        ("array destructuring rest that is a pattern: [b]", "C09"),
+        ("nested object pattern with no property: {}", "C09"),
+        ("nested or defaulted destructuring: [a = 1]", "C09"),
+        (
+            "assignment to `v` before its shadowing declaration: v",
+            "C09",
+        ),
+        (
+            "assignment to `x` in another clause of the switch that declares it: x",
+            "C09",
+        ),
+        (
+            "assignment to a catch binding from a nested function: e",
+            "C09",
+        ),
         // J105-MOX (MOR B1): unmasked by the qs dependency closure (object-inspect `{ 8: 'b', ... }`).
         ("property key: 8", "C06"),
         // J105-MOX (MOR m2): Node's resolver throws for the specifier.
@@ -274,9 +290,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[13..17], ["C14"; 4]);
     // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
-    // J105-CFX's: `break` / `continue`, J105-MOX's three and J105-ASX's four: C14 under the
-    // research rules.
-    assert_eq!(research[23..], ["C14"; 9]);
+    // J105-CFX's, J105-SC1's, J105-MOX's and J105-ASX's four: C14 under the research rules.
+    assert_eq!(research[23..], ["C14"; 15]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

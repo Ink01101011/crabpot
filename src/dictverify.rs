@@ -548,7 +548,7 @@ fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
         ));
     }
     Ok(match op {
-        "==" | "!=" => format!("({}) {op} ({})", args[0], args[1]),
+        "==" | "!=" | "**" => format!("({}) {op} ({})", args[0], args[1]),
         "unary+" => format!("+({})", args[0]),
         "void" => format!("void ({})", args[0]),
         _ => format!("(({}) ? true : false)", args[0]),
@@ -667,9 +667,9 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             if obj.get("args").is_some() || obj.get("receiver").is_some() {
                 return Err(at("`program` replaces `receiver` and `args`".to_string()));
             }
-            if !props.is_empty() {
-                return Err(at("`property` needs `args`, not a `program`".to_string()));
-            }
+            // J105-BY1: a `program` with `property` runs `repeat` times as an immediately invoked function
+            // (a row such as `Buffer.allocUnsafe`, whose answer is a Buffer of unspecified bytes, is proven by
+            // a program that reduces it to a number).
             (Body::Program(body.clone()), None)
         } else {
             let mut args = Vec::new();
@@ -1287,8 +1287,12 @@ fn program_text(cases: &[Case], blank: &[bool], header: &str) -> (String, Vec<(u
                     "export function c{n}() {{ const out: unknown[] = []; for (let i = 0; i < {}; i++) {{ out.push({e}); }} return out; }}",
                     c.repeat
                 ),
-                Body::Program(b) => format!(
+                Body::Program(b) if c.props.is_empty() => format!(
                     "export function c{n}() {{\nlet result: unknown;\n{b}\nreturn result;\n}}"
+                ),
+                Body::Program(b) => format!(
+                    "export function c{n}() {{\nconst out: unknown[] = [];\nfor (let i = 0; i < {}; i++) {{\nout.push((() => {{\nlet result: unknown;\n{b}\nreturn result;\n}})());\n}}\nreturn out;\n}}",
+                    c.repeat
                 ),
             }
         };
@@ -1356,24 +1360,13 @@ fn run_node(
     Ok(parse_lines(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// J105-DX3b: the one adapter row of a proof compile. The compiler declares no adapter of its own
-/// (`adapters.rs`), and a Buffer exists in a program only through one, so the two Buffer rows
-/// (`.subarray`, `.equals`) need `Buffer.from` to be proven at all. It supplies receivers only: what
-/// is proven is the row's helper on the bytes it is given, against Node's own Buffer.
-const PROOF_ADAPTER_PY: &str = "def _dict_proof_buffer_from(value):\n    \"\"\"Buffer.from(text | bytes list): a bytearray, as the shim of a host makes it (UTF-8 text, no lone surrogates).\"\"\"\n    if isinstance(value, str):\n        return bytearray(value.encode(\"utf-8\"))\n    return bytearray(value)\n";
+/// J105-DX3b: a proof compile declares no adapter of its own (`adapters.rs`). J105-BY1: the one it
+/// had, `Buffer.from` (receivers for the two Buffer rows), is gone: `Buffer.from` is a dictionary row
+/// now (`buffer.toml`), so those rows are proven on the Buffers the row itself makes.
+const PROOF_ADAPTER_PY: &str = "";
 
 fn proof_host() -> crate::Host {
-    let mut host = crate::Host::default();
-    host.adapters.rows.push(crate::adapters::Adapter {
-        module: None,
-        name: "Buffer.from".to_string(),
-        py_name: "_dict_proof_buffer_from".to_string(),
-        kind: crate::adapters::AdapterKind::Function,
-        contract: None,
-        promise: false,
-        why: "proof receivers only: a Buffer made from UTF-8 text or a list of bytes, as Node's Buffer.from makes one".to_string(),
-    });
-    host
+    crate::Host::default()
 }
 
 /// Compile the cases; a case the compiler refuses (a line it names) is blanked and noted, the rest

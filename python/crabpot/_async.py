@@ -34,6 +34,7 @@ from .runtime import (  # noqa: F401
     _js_then_of,
     _js_with_this,
     _JsBigInt,
+    _JsAggregateError,
     _JsError,
     _JsNullProto,
     _JsSymbol,
@@ -105,7 +106,6 @@ __all__ = [
     "_js_p_all_settled",
     "_js_p_race",
     "_js_p_any",
-    "_JsAggregateError",
     "_js_p_is",
     "_JsAsyncResume",
     "_js_async",
@@ -910,19 +910,6 @@ def _js_p_race(items=_JS_UNDEFINED, *_args):
 
 def _js_p_any(items=_JS_UNDEFINED, *_args):
     return _js_p_combine(items, "any")
-
-
-@_mypyc_attr(native_class=False)
-class _JsAggregateError(_JsError):
-    """`AggregateError`: `errors` (an array, own), `message`; `String(e)` is `AggregateError: <message>`."""
-
-    _js_name = "AggregateError"
-    _js_own = frozenset({"message", "name", "toString", "errors"})
-    name = "AggregateError"
-
-    def __init__(self, errors=_JS_UNDEFINED, message=_JS_UNDEFINED, *_):
-        _JsError.__init__(self, message)
-        self.errors = list(_js_iterable(errors))
 
 
 def _js_p_is(value):

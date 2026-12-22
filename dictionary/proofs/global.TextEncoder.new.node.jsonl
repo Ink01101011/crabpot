@@ -1,0 +1,14 @@
+{"node": "26.13.0", "flags": []}
+{"id": "encode", "canon": "[\"104,195,169,108,108,111,32,226,130,172\",\"utf-8\"]"}
+{"id": "astral-and-lone", "canon": "[\"240,159,152,132\",\"239,191,189\",\"97,239,191,189\"]"}
+{"id": "empty-and-missing", "canon": "[0,0,\"\",\"49,50\"]"}
+{"id": "result-type", "canon": "[false,2,2,\"[object TextEncoder]\",\"[object TextEncoder]\",[],\"{}\"]"}
+{"id": "result-type-plain", "canon": "[false,2,2,\"[object TextEncoder]\",[],\"{}\"]"}
+{"id": "encode-into", "canon": "[3,5,\"97,226,130,172,98\"]"}
+{"id": "encode-into-short", "canon": "[1,1,\"97,0,0\"]"}
+{"id": "encode-into-astral", "canon": "[3,5,\"240,159,152,132,120,0,0,0\"]"}
+{"id": "encode-into-bad-args", "canon": "[[\"TypeError\",\"The \\\"src\\\" argument must be of type string. Received type number (1)\"],[\"TypeError\",\"The \\\"dest\\\" argument must be an instance of Uint8Array. Received an instance of Array\"]]"}
+{"id": "two-encoders", "canon": "[false,true]"}
+{"id": "unknown-property", "canon": "undefined"}
+{"id": "off-spread", "canon": "\"utf-8\""}
+{"id": "gen.min-arity", "canon": "TextEncoder{}"}

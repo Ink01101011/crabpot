@@ -1,0 +1,1 @@
+TypeError: Cannot destructure property 'b' of 'nn' as it is null.

@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof parseFloat;"}
+{"id": "identity", "program": "const a = parseFloat; result = [a === parseFloat, parseFloat === parseFloat];"}
+{"id": "name", "program": "result = parseFloat.name;"}
+{"id": "length", "program": "result = parseFloat.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(parseFloat) === parseFloat;"}
+{"id": "call", "program": "const f = parseFloat; result = [f('3.5x'), f('.5')];"}
+{"id": "off-shadowed-name", "program": "const parseFloat = 5; result = parseFloat;", "guard": false, "note": "a binding of the name never reaches the value row"}

@@ -1,0 +1,11 @@
+{"id": "length-and-type", "program": "const b = Buffer.allocUnsafe(5); result = [b.length, Buffer.isBuffer(b), b.byteLength, typeof b, Object.keys(b).length];", "note": "property proof: Node leaves the bytes unspecified, so only the shape is compared"}
+{"id": "writable", "program": "const b = Buffer.allocUnsafe(3); b[0] = 7; b[1] = 300; b.fill(1, 2); result = [b[0], b[1], b[2]];"}
+{"id": "zero-length", "program": "const b = Buffer.allocUnsafe(0); result = [b.length, Buffer.isBuffer(b), b.buffer.byteLength];"}
+{"id": "fraction", "program": "result = [Buffer.allocUnsafe(1.9).length, Buffer.allocUnsafe(-0).length];", "expect": "refused", "note": "a fractional size would move the pool by a fraction"}
+{"id": "pool-shape", "program": "const a = Buffer.allocUnsafe(3); const b = Buffer.allocUnsafe(3); result = [a.buffer.byteLength, a.buffer === b.buffer, b.byteOffset - a.byteOffset, a.byteOffset % 8, b.byteOffset % 8];", "note": "small buffers share the pool: 8-byte aligned, 8 apart"}
+{"id": "pool-gap", "program": "const a = Buffer.allocUnsafe(1); const b = Buffer.allocUnsafe(9); const c = Buffer.allocUnsafe(8); const d = Buffer.allocUnsafe(1); result = [b.byteOffset - a.byteOffset, c.byteOffset - b.byteOffset, d.byteOffset - c.byteOffset];"}
+{"id": "big-has-its-own-buffer", "program": "const a = Buffer.allocUnsafe(32767); const b = Buffer.allocUnsafe(32768); result = [a.buffer.byteLength, b.buffer.byteLength, b.byteOffset, a.buffer === b.buffer];", "note": "32,768 bytes or more: an ArrayBuffer of its own"}
+{"id": "size-errors", "program": "result = ['a', -1, NaN, undefined].map((v) => { try { Buffer.allocUnsafe(v as number); return 'none'; } catch (e) { const x = e as Error & { code: string }; return [x.name, x.message, x.code]; } });"}
+{"id": "property-length", "program": "result = Buffer.allocUnsafe(5).length;", "property": {"type": "number"}, "note": "a nondeterministic row: only the shape is compared"}
+{"id": "off-spread", "program": "const a: any[] = [2]; result = Buffer.allocUnsafe(...a).length;", "guard": false, "expect": "refused"}
+{"id": "alignment", "program": "result = (Buffer.allocUnsafe as unknown as (n: number, a: number) => Buffer)(8, 8).length;", "expect": "refused", "note": "an alignment argument (Node 26) is outside the subset"}

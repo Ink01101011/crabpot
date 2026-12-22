@@ -346,7 +346,7 @@ fn host_callback_emission() {
         "        text = (await _js_await(_js_start(_draft(_js_get(req, \"text\"), sampler))))",
         "    (await _js_await(None))",
         "def build_server(host):",
-        "    async def sample(system, user, *_js_extra):",
+        "    async def sample(system=_JS_UNDEFINED, user=_JS_UNDEFINED, *_js_extra):",
         "        result = (await _js_await(_js_start(create_message(host, system, user))))",
         "    async def _js_fn1(req=_JS_UNDEFINED, *_js_extra):",
         "        text = (await _js_await(_js_start(_render(req, sample if _js_truthy(declared(host)) else None))))",

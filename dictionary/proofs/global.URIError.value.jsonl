@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof URIError;"}
+{"id": "identity", "program": "const a = URIError; result = [a === URIError, URIError === URIError];"}
+{"id": "name", "program": "result = URIError.name;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(URIError) === URIError;"}
+{"id": "new", "program": "const f = URIError; const x = new f('m'); result = [x.message, x instanceof URIError, x instanceof Error, x.constructor === URIError];"}
+{"id": "call", "program": "const f = URIError; result = String(f('q'));"}
+{"id": "off-shadowed-name", "program": "const URIError = 5; result = URIError;", "guard": false, "note": "a binding of the name never reaches the value row"}

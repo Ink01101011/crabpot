@@ -1,0 +1,6 @@
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { (URLSearchParams as unknown as () => void)(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "string", "args": ["a=1"]}
+{"id": "empty", "args": [""]}
+{"id": "number", "args": [1]}
+{"id": "caught-text", "program": "let r: unknown = 'none'; try { (URLSearchParams as unknown as (s: string) => void)('a'); } catch (e) { r = String(e); } result = r;"}
+{"id": "new-form", "guard": false, "program": "result = new URLSearchParams('a=1').toString();", "note": "new URLSearchParams(...) is another row"}

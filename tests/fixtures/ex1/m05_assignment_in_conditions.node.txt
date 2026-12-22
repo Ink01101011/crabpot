@@ -1,0 +1,1 @@
+len3 t3 1|1|2|2 A,0,L,1,C,A,false,L,C

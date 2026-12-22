@@ -1,0 +1,41 @@
+{"id": "utf8", "program": "result = Buffer.from('héllo €').toString('hex');"}
+{"id": "utf8-default", "program": "result = [Buffer.from('abc').length, Buffer.from('é').length, Buffer.from('€').length, Buffer.from('😄').length];"}
+{"id": "astral-roundtrip", "program": "result = Buffer.from('a😄b').toString();"}
+{"id": "lone-surrogate", "program": "result = [Buffer.from('\\ud800').toString('hex'), Buffer.from('a\\udc00b').toString('hex'), Buffer.from('\\ud83d' + '\\ude04').toString('hex')];", "note": "a lone surrogate is U+FFFD; a pair made by concatenation is the astral character"}
+{"id": "encoding-names", "program": "result = ['utf8','UTF-8','Utf8','ucs2','UCS-2','utf16le','utf-16le','latin1','binary','ascii','hex','base64','base64url'].map((e) => Buffer.from('ab', e as BufferEncoding).toString('hex'));"}
+{"id": "latin1", "program": "result = [Buffer.from('é€😄', 'latin1').toString('hex'), Buffer.from('é€', 'ascii').toString('hex'), Buffer.from('é€😄', 'binary').toString('hex')];", "note": "the low byte of each UTF-16 code unit"}
+{"id": "ucs2", "program": "result = [Buffer.from('a😄', 'ucs2').toString('hex'), Buffer.from('\\ud800a', 'utf16le').toString('hex')];"}
+{"id": "hex", "program": "result = [Buffer.from('abcd', 'hex').toString('hex'), Buffer.from('ABcd', 'hex').toString('hex'), Buffer.from('abc', 'hex').toString('hex'), Buffer.from('a', 'hex').length, Buffer.from('', 'hex').length];", "note": "an odd last digit is dropped"}
+{"id": "hex-stops", "program": "result = [Buffer.from('abzz12', 'hex').toString('hex'), Buffer.from('12zz34', 'hex').toString('hex'), Buffer.from('ab cd', 'hex').toString('hex'), Buffer.from('0xab', 'hex').length];", "note": "the first pair that is not hex ends the decode"}
+{"id": "base64", "program": "result = [Buffer.from('YWJj', 'base64').toString(), Buffer.from('YQ', 'base64').toString('hex'), Buffer.from('YQ==', 'base64').toString('hex'), Buffer.from(' Y W\\nJj ', 'base64').toString()];"}
+{"id": "base64-either-alphabet", "program": "result = [Buffer.from('_-8', 'base64').toString('hex'), Buffer.from('/+8', 'base64url').toString('hex'), Buffer.from('//79', 'base64').toString('hex')];"}
+{"id": "base64-bad", "program": "result = [Buffer.from('Y!Q=', 'base64').toString('hex'), Buffer.from('YW!Jj', 'base64').toString('hex'), Buffer.from('YQ==YQ==', 'base64').toString('hex'), Buffer.from('YWé', 'base64').toString('hex'), Buffer.from('====', 'base64').length, Buffer.from('Y', 'base64').length, Buffer.from('YWJjY', 'base64').toString()];", "note": "skips what is no digit, `=` ends it, a last lone character is dropped"}
+{"id": "unknown-encoding", "program": "try { Buffer.from('a', 'xyz' as BufferEncoding); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code, String(x), x instanceof TypeError, Object.keys(x)]; }"}
+{"id": "unknown-encoding-empty-string", "program": "try { Buffer.from('', 'xyz' as BufferEncoding); result = 'none'; } catch (e) { result = (e as Error).message; }", "note": "checked before the empty string is answered"}
+{"id": "non-string-encoding", "program": "result = [Buffer.from('ab', 5 as unknown as BufferEncoding).length, Buffer.from('ab', null as unknown as BufferEncoding).length, Buffer.from('ab', '').length, Buffer.from('ab', undefined).length];", "note": "a value that is no string means utf8"}
+{"id": "array", "program": "result = Buffer.from([1, 2, 300, -1, 1.7, '5', NaN, 'x', null, undefined, true] as unknown as number[]).toString('hex');", "note": "ToUint8 of each"}
+{"id": "array-nested", "program": "result = Buffer.from([[1], {}] as unknown as number[]).toString('hex');"}
+{"id": "empty-array", "program": "const b = Buffer.from([]); result = [b.length, b.buffer.byteLength, b.byteOffset];"}
+{"id": "array-like", "program": "result = [Buffer.from({ length: 2, '0': 5, '1': 6 } as unknown as number[]).toString('hex'), Buffer.from({ type: 'Buffer', data: [7, 8] } as unknown as number[]).toString('hex')];"}
+{"id": "typed-array-copy", "program": "const u = new Uint8Array([1, 2, 3]); const b = Buffer.from(u); u[0] = 9; result = [b.toString('hex'), u[0], b.buffer === u.buffer];"}
+{"id": "uint32-elements", "program": "result = Buffer.from(new Uint32Array([1, 258])).toString('hex');", "note": "elements, not bytes: 258 is 2"}
+{"id": "buffer-copy", "program": "const a = Buffer.from('ab'); const b = Buffer.from(a); a[0] = 9; result = [b.toString('hex'), a.toString('hex')];"}
+{"id": "arraybuffer-shared", "program": "const ab = new ArrayBuffer(4); const b = Buffer.from(ab); new Uint8Array(ab)[0] = 9; b[1] = 7; result = [b.toString('hex'), b.buffer === ab, b.byteOffset, b.length, Array.from(new Uint8Array(ab)).join()];"}
+{"id": "arraybuffer-window", "program": "const ab = new ArrayBuffer(8); const b = Buffer.from(ab, 2, 3); result = [b.length, b.byteOffset, b.buffer.byteLength, b.buffer === ab];"}
+{"id": "arraybuffer-window-values", "program": "const ab = new ArrayBuffer(8); result = [Buffer.from(ab, '1' as unknown as number).byteOffset, Buffer.from(ab, NaN).byteOffset, Buffer.from(ab, 2).length, Buffer.from(ab, 2, -5).length, Buffer.from(ab, 2, NaN).length, Buffer.from(ab, 8).length];"}
+{"id": "arraybuffer-offset-error", "program": "try { Buffer.from(new ArrayBuffer(4), 9); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code, String(x)]; }"}
+{"id": "arraybuffer-length-error", "program": "try { Buffer.from(new ArrayBuffer(4), 1, 9); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code]; }"}
+{"id": "arraybuffer-negative-offset", "program": "try { Buffer.from(new ArrayBuffer(4), -1); result = 'none'; } catch (e) { const x = e as Error & { code?: string }; result = [x.name, x.message, x.code]; }", "note": "V8 words it: no code"}
+{"id": "dataview", "program": "result = Buffer.from(new DataView(new ArrayBuffer(4)) as unknown as ArrayBuffer).length;", "note": "a DataView has a buffer but no length: an empty Buffer"}
+{"id": "number-throws", "program": "try { Buffer.from(1 as unknown as string); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code, String(x)]; }"}
+{"id": "nothing-throws", "program": "try { Buffer.from(undefined as unknown as string); result = 'none'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "null-bool-bigint-throw", "program": "result = [null, true, 1n, NaN, 1.5, -0].map((v) => { try { Buffer.from(v as unknown as string); return 'none'; } catch (e) { return (e as Error).message; } });"}
+{"id": "object-throws", "program": "result = [{ a: 1 }, new Map(), new Set()].map((v) => { try { return Buffer.from(v as unknown as string).length; } catch (e) { return (e as Error).message; } });"}
+{"id": "json", "program": "result = JSON.stringify(Buffer.from('ab'));", "note": "Buffer.prototype.toJSON"}
+{"id": "string-conversion", "program": "const b = Buffer.from('héllo'); result = [String(b), '' + b, `${b}`];"}
+{"id": "index-and-length", "program": "const b = Buffer.from('abc'); result = [b[0], b[2], b[3], b.length, b.byteLength, Object.keys(b)];"}
+{"id": "write-through-index", "program": "const b = Buffer.from('abc'); b[0] = 300; b[1] = -1; b[2] = 1.9; b[5] = 1; result = [b.toString('hex'), b.length];"}
+{"id": "subarray-shares", "program": "const b = Buffer.from('abcdef'); const s = b.subarray(2, 4); s[0] = 90; result = [b.toString(), s.toString(), s instanceof Uint8Array, Buffer.isBuffer(s)];", "note": "J105-FMX (merge of BY #89): instanceof a global constructor compiles since FM4 (FM1 spec 7.3)"}
+{"id": "subarray-shares-bytes", "program": "const b = Buffer.from('abcdef'); const s = b.subarray(2, 4); s[0] = 90; result = [b.toString(), s.toString(), Buffer.isBuffer(s)];"}
+{"id": "slice-is-a-view", "program": "const b = Buffer.from('abcdef'); const s = b.slice(1, -1); s[0] = 90; result = [b.toString(), s.toString(), Buffer.isBuffer(s)];", "note": "Buffer.prototype.slice does not copy"}
+{"id": "off-spread", "program": "const a: any[] = ['a']; result = Buffer.from(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}
