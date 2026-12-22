@@ -126,6 +126,32 @@ fn the_index_names_every_submodule_file() {
     }
 }
 
+/// J105-NG1: no top-level name of a runtime file is bound twice. A second binding replaces the
+/// first for every function that reads it, silently: `_JS_HEX_DIGITS` bound again as a frozenset
+/// broke `parseInt`'s `str.strip` of it before this held.
+#[test]
+fn no_top_level_name_is_bound_twice() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/crabpot");
+    let check = r#"
+import ast, collections, glob
+for path in sorted(glob.glob('*.py')):
+    seen = collections.Counter()
+    for n in ast.parse(open(path).read()).body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            seen[n.name] += 1
+        elif isinstance(n, ast.Assign):
+            for t in n.targets:
+                if isinstance(t, ast.Name):
+                    seen[t.id] += 1
+        elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
+            seen[n.target.id] += 1
+    twice = sorted(k for k, v in seen.items() if v > 1)
+    assert not twice, (path, twice)
+print('ok')
+"#;
+    assert_eq!(py(&root, check), "ok\n");
+}
+
 #[test]
 fn each_all_is_the_files_names_and_routes_to_it() {
     // `__all__` is exactly what the file defines at top level (its import from the core aside), no
@@ -163,11 +189,12 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 4
+        lines.len() == 5
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
             && lines[2].starts_with("_binary ")
-            && lines[3].starts_with("_date "),
+            && lines[3].starts_with("_date ")
+            && lines[4].starts_with("_inspect "),
         "{out}"
     );
 }

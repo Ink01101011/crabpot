@@ -13,6 +13,7 @@ import itertools as _js_itertools
 import json as _js_jsonlib
 import math as _js_math
 import operator as _js_operator
+import os as _js_os
 import re as _js_re
 import struct as _js_struct
 import sys as _js_sys
@@ -1088,6 +1089,9 @@ def _js_delete(obj, key):
         return True
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
+    if isinstance(obj, _JsHostObject):
+        # J105-NG1: `delete process.env.NAME`.
+        return obj._js_remove(key)
     raise TypeError("crabpot: delete on anything but a plain object is outside the subset")
 
 
@@ -1423,6 +1427,13 @@ def _js_weak_key(key):
     answers one function), so identity could not be kept: outside the subset."""
     if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS)):
         return True
+    # J105-NG1: a prototype stand-in, a RegExp, a weak collection, a binary or host value and the
+    # global object are objects; a symbol made by `Symbol()` can be held
+    # weakly too (ES2023), one from `Symbol.for` cannot.
+    if isinstance(key, (_JsPrototype, _JsRegExp, _JsWeakMap, _JsWeakSet, _JsViewBase, _JsGlobalThis)):
+        return True
+    if type(key) is _JsSymbol:
+        return _JS_SYMBOL_REGISTRY.get(key.description) is not key
     if callable(key):
         if isinstance(key, _JS_BOUND_METHOD):
             raise TypeError("crabpot: a bound method as a WeakMap/WeakSet key is outside the subset")
@@ -4488,72 +4499,6 @@ def _js_btoa(data):
     return _js_base64.b64encode(text.encode("latin-1")).decode("ascii")
 
 
-def _js_console_text(args):
-    """J105-VR2: the line `console.log(...args)` prints, for arguments that are all primitives:
-    each is `util.inspect`'s text (a string as it is, a number as `String()` but `-0` as `-0`, a
-    BigInt with its `n`, `true`, `false`, `null`, `undefined`), joined by one space. Anything else
-    (an object, an array, a function, a Map) is a loud refusal, and so is a first string that
-    holds a `%` when more arguments follow (`util.format`'s specifiers)."""
-    parts = []
-    for item in args:
-        if isinstance(item, str):
-            parts.append(item)
-        elif item is None or item is _JS_UNDEFINED or isinstance(item, bool):
-            parts.append(_js_str(item))
-        elif isinstance(item, (int, float)):
-            parts.append("-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_str(item))
-        elif isinstance(item, _JsBigInt):
-            parts.append(str(item.value) + "n")
-        else:
-            raise TypeError(
-                f"crabpot: console.log of a {type(item).__name__} (printing a value that is not a"
-                " primitive) is outside the subset"
-            )
-    if len(args) > 1 and isinstance(args[0], str) and "%" in args[0]:
-        raise TypeError(
-            "crabpot: console.log with a format string (a first argument holding %) and more"
-            " arguments is outside the subset"
-        )
-    return " ".join(parts)
-
-
-def _js_console_write(stream, text):
-    """Write `text` and a newline to `stream` as Node does: UTF-8, a lone surrogate as U+FFFD."""
-    text = (text + "\n").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
-    buffer = getattr(stream, "buffer", None)
-    if buffer is None:
-        stream.write(text)
-        stream.flush()
-        return
-    stream.flush()
-    buffer.write(text.encode("utf-8"))
-    buffer.flush()
-
-
-def _js_console_log(*args):
-    """`console.log(...)` of primitives: one line on stdout (`_js_console_text`)."""
-    _js_console_write(_js_sys.stdout, _js_console_text(args))
-    return _JS_UNDEFINED
-
-
-def _js_console_info(*args):
-    """`console.info(...)`: `console.log`'s line on stdout."""
-    _js_console_write(_js_sys.stdout, _js_console_text(args))
-    return _JS_UNDEFINED
-
-
-def _js_console_error(*args):
-    """`console.error(...)` of primitives: one line on stderr (`_js_console_text`)."""
-    _js_console_write(_js_sys.stderr, _js_console_text(args))
-    return _JS_UNDEFINED
-
-
-def _js_console_warn(*args):
-    """`console.warn(...)`: `console.error`'s line on stderr."""
-    _js_console_write(_js_sys.stderr, _js_console_text(args))
-    return _JS_UNDEFINED
-
-
 def _js_throw(value):
     """`throw value`: an Error (any Python exception) is raised as itself; throwing anything else
     is outside the subset."""
@@ -4908,6 +4853,531 @@ class _JsTimeBase(_JsViewBase):
 
 
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+
+
+# J105-NG1 (C12c): the Node host globals. Values that describe the host (the environment, the platform, a
+# terminal, the process id) are read from the running Python process, as Node reads its own; values that name Node
+# itself are the pinned Node v26.13.0's (owner ruling Q-P6-4). Each object answers through `_JsViewBase`'s protocol
+# (`_js_read`, `_js_write`, `_js_method`, `_js_text`, `_js_keys`, `_js_json_text`), so `_js_get`, `_js_set`,
+# `_js_call_member` and the rest reach it as they reach a `_binary` value; what it does not model is a loud refusal.
+
+
+def _js_console_tty(stream):
+    """Whether `stream` is a terminal (`isatty()`); a stream without one, or a closed one, is not."""
+    try:
+        return stream is not None and bool(stream.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+# Node's `getColorDepth` (lib/internal/tty.js): the colors a terminal shows, read from the environment.
+_JS_TERM_DEPTHS: _Final = {
+    "eterm": 4, "cons25": 4, "console": 4, "cygwin": 4, "dtterm": 4, "gnome": 4, "hurd": 4, "jfbterm": 4,
+    "konsole": 4, "kterm": 4, "mlterm": 4, "mosh": 24, "putty": 4, "st": 4, "rxvt-unicode-24bit": 24,
+    "terminator": 24, "xterm-kitty": 24,
+}
+_JS_CI_DEPTHS: _Final = {
+    "APPVEYOR": 8, "BUILDKITE": 8, "CIRCLECI": 24, "DRONE": 8, "GITEA_ACTIONS": 24, "GITHUB_ACTIONS": 24,
+    "GITLAB_CI": 8, "TRAVIS": 8,
+}
+
+
+def _js_color_depth(env):
+    """`getColorDepth(env)`: 1, 4, 8 or 24, as Node 26.13 answers it on macOS and Linux (Windows: refused)."""
+    force = env.get("FORCE_COLOR")
+    if force is not None:
+        return {"": 4, "1": 4, "true": 4, "2": 8, "3": 24}.get(force, 1)
+    if env.get("NODE_DISABLE_COLORS", "") != "" or env.get("NO_COLOR", "") != "" or env.get("TERM") == "dumb":
+        return 1
+    if _js_sys.platform == "win32":
+        raise TypeError("crabpot: the console's colors on Windows (the OS build) are outside the subset")
+    if env.get("TMUX"):
+        return 24
+    if "TF_BUILD" in env and "AGENT_NAME" in env:
+        return 4
+    if "CI" in env:
+        for name, depth in _JS_CI_DEPTHS.items():
+            if name in env:
+                return depth
+        return 8 if env.get("CI_NAME") == "codeship" else 1
+    if "TEAMCITY_VERSION" in env:
+        return 4 if _js_re.match(r"(9\.(0*[1-9]\d*)\.|\d{2,}\.)", env["TEAMCITY_VERSION"]) else 1
+    program = env.get("TERM_PROGRAM")
+    if program == "iTerm.app":
+        version = env.get("TERM_PROGRAM_VERSION")
+        return 8 if not version or _js_re.match(r"[0-2]\.", version) else 24
+    if program in ("HyperTerm", "MacTerm"):
+        return 24
+    if program == "Apple_Terminal":
+        return 8
+    if env.get("COLORTERM") in ("truecolor", "24bit"):
+        return 24
+    term = env.get("TERM")
+    if term:
+        if "truecolor" in term:
+            return 24
+        if term.startswith("xterm-256"):
+            return 8
+        lower = term.lower()
+        if lower in _JS_TERM_DEPTHS:
+            return _JS_TERM_DEPTHS[lower]
+        if _js_re.search(r"ansi|color|linux|direct|^con[0-9]*x[0-9]|^rxvt|^screen|^xterm|^vt100|^vt220", lower):
+            return 4
+    if env.get("COLORTERM"):
+        return 4
+    return 1
+
+
+def _js_console_colors(stream):
+    """Node's `shouldColorize(stream)`: whether the console prints `util.inspect` text in color (`FORCE_COLOR` set,
+    or a terminal, and more than 4 colors). `FORCE_COLOR` beside `NO_COLOR` or `NODE_DISABLE_COLORS` makes Node print
+    a warning at start-up, which a Python program does not: refused."""
+    env = _js_os.environ
+    if "FORCE_COLOR" in env:
+        depth = _js_color_depth(env)
+        if depth > 1 and (env.get("NO_COLOR", "") != "" or env.get("NODE_DISABLE_COLORS", "") != ""):
+            raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
+        return depth > 2
+    return _js_console_tty(stream) and _js_color_depth(env) > 2
+
+
+def _js_console_prim(item):
+    """`util.inspect`'s text of an argument that is a primitive other than a string, or None for anything else."""
+    if item is None:
+        return "null"
+    if item is _JS_UNDEFINED:
+        return "undefined"
+    kind = type(item)
+    if kind is bool:
+        return "true" if item else "false"
+    if kind is int or kind is float:
+        return "-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_num_str(item)
+    if kind is _JsBigInt:
+        return str(item.value) + "n"
+    if kind is _JsSymbol:
+        return _js_symbol_text(item)
+    return None
+
+
+def _js_console_format(args, stream):
+    """The line `console.log(...args)` writes on `stream`: Node's `formatWithOptions`. A lone string is itself;
+    strings and primitives without a format string are joined here; anything else is `_inspect`'s."""
+    if len(args) == 1 and type(args[0]) is str:
+        return args[0]
+    colors = None
+    if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
+        parts = []
+        for item in args:
+            if type(item) is str:
+                parts.append(item)
+                continue
+            text = _js_console_prim(item)
+            if text is None:
+                break
+            if colors is None:
+                colors = _js_console_colors(stream)
+            if colors:
+                break
+            parts.append(text)
+        else:
+            return " ".join(parts)
+    if colors is None:
+        colors = _js_console_colors(stream)
+    return _js_module_getattr("_js_insp_format")(args, colors)
+
+
+def _js_console_write(stream, text):
+    """Write `text` and a newline to `stream` as Node does: UTF-8, a lone surrogate as U+FFFD."""
+    text = (text + "\n").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(text)
+        stream.flush()
+        return
+    stream.flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()
+
+
+def _js_console_log(*args):
+    """`console.log(...)`: one line on stdout (`_js_console_format`)."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_info(*args):
+    """`console.info(...)`: `console.log`'s line on stdout."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_debug(*args):
+    """`console.debug(...)`: `console.log`'s line on stdout."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_error(*args):
+    """`console.error(...)`: one line on stderr (`_js_console_format`)."""
+    stream = _js_sys.stderr
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_warn(*args):
+    """`console.warn(...)`: `console.error`'s line on stderr."""
+    stream = _js_sys.stderr
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_dir(value=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
+    """`console.dir(value, options)`: `util.inspect(value, { customInspect: false, ...options })` on stdout."""
+    stream = _js_sys.stdout
+    text = _js_module_getattr("_js_insp_dir")(value, options, _js_console_colors(stream))
+    _js_console_write(stream, text)
+    return _JS_UNDEFINED
+
+
+@_mypyc_attr(native_class=False)
+class _JsHostObject(_JsViewBase):
+    """J105-NG1: the base of the Node host objects. Reading a property the subset does not model, writing one, its
+    keys, JSON and `in` are loud refusals unless the object answers them."""
+
+    __slots__ = ()
+    _js_kind = "host object"
+    _js_tag = "Object"
+
+    def _js_outside(self, what):
+        return TypeError(f"crabpot: {what} of {self._js_kind} is outside the subset")
+
+    def _js_read(self, key):
+        raise self._js_outside(f"reading {_js_str(key)!r}")
+
+    def _js_write(self, key, value):
+        raise self._js_outside(f"assigning {_js_str(key)!r}")
+
+    def _js_method(self, key):
+        value = self._js_read(key)
+        if callable(value):
+            return value
+        raise self._js_outside(f"calling {_js_str(key)!r}")
+
+    def _js_text(self):
+        return f"[object {self._js_tag}]"
+
+    def _js_keys(self):
+        raise self._js_outside("the keys")
+
+    def _js_json_text(self):
+        raise self._js_outside("JSON.stringify")
+
+    def _js_has(self, key):
+        raise self._js_outside(f"{key!r} in")
+
+    def _js_remove(self, key):
+        raise self._js_outside(f"delete {key!r}")
+
+
+def _js_host_text(text):
+    """A string the operating system gave Python: refused when it holds bytes that are not UTF-8 (Python keeps them
+    as lone surrogates, `surrogateescape`; Node reads them as U+FFFD)."""
+    if not text.isascii() and _js_re.search("[\udc80-\udcff]", text):
+        raise TypeError("crabpot: an environment string that is not UTF-8 is outside the subset")
+    return text
+
+
+@_mypyc_attr(native_class=False)
+class _JsProcessEnv(_JsHostObject):
+    """`process.env`: a live view of `os.environ`. A missing name reads `undefined`; a write stores ToString of a
+    string, number or boolean (Node also warns, DEP0104, for any other value: outside the subset); `in`, `delete`,
+    `Object.keys` (the environment's order) and `JSON.stringify` see the environment as it is now."""
+
+    __slots__ = ()
+    _js_kind = "process.env"
+
+    def _js_name(self, key):
+        if type(key) is _JsSymbol:
+            return None
+        return key if type(key) is str else _js_str(key)
+
+    def _js_read(self, key):
+        name = self._js_name(key)
+        if name is None:
+            return _JS_UNDEFINED
+        value = _js_os.environ.get(name)
+        return _JS_UNDEFINED if value is None else _js_host_text(value)
+
+    def _js_write(self, key, value):
+        name = self._js_name(key)
+        if name is None or not isinstance(value, (str, bool, int, float)):
+            raise self._js_outside("assigning a value other than a string, number or boolean to a name")
+        text = _js_str(value)
+        try:
+            _js_os.environ[name] = text
+        except ValueError as error:
+            raise self._js_outside(f"assigning {name!r} ({error})") from None
+
+    def _js_has(self, key):
+        name = self._js_name(key)
+        return name is not None and name in _js_os.environ
+
+    def _js_remove(self, key):
+        name = self._js_name(key)
+        if name is not None:
+            _js_os.environ.pop(name, None)
+        return True
+
+    def _js_keys(self):
+        return [_js_host_text(name) for name in _js_os.environ]
+
+    def _js_entries(self):
+        return {_js_host_text(k): _js_host_text(v) for k, v in _js_os.environ.items()}
+
+    def _js_json_text(self):
+        return _js_json(self._js_entries())
+
+
+_JS_PROCESS_ENV: _Final = _JsProcessEnv()
+
+
+@_mypyc_attr(native_class=False)
+class _JsProcessStream(_JsHostObject):
+    """`process.stdout` / `process.stderr`: `isTTY` is `true` on a terminal and `undefined` otherwise, as Node's
+    stream is a `tty.WriteStream` only on a terminal; `fd` is 1 or 2. Writing (`write` answers whether the data was
+    flushed, which the subset does not know) and every other member are outside the subset."""
+
+    __slots__ = ("_js_fd",)
+    _js_kind = "a process stream"
+
+    def __init__(self, fd):
+        self._js_fd = fd
+
+    def _js_read(self, key):
+        if key == "isTTY":
+            stream = _js_sys.stdout if self._js_fd == 1 else _js_sys.stderr
+            return True if _js_console_tty(stream) else _JS_UNDEFINED
+        if key == "fd":
+            return self._js_fd
+        raise self._js_outside(f"reading {_js_str(key)!r}")
+
+
+_JS_PROCESS_STDOUT: _Final = _JsProcessStream(1)
+_JS_PROCESS_STDERR: _Final = _JsProcessStream(2)
+
+
+def _js_node_platform():
+    """`process.platform`: Node's name of the operating system Python runs on."""
+    name = _js_sys.platform
+    for prefix in ("freebsd", "openbsd", "sunos"):
+        if name.startswith(prefix):
+            return prefix
+    if name in ("darwin", "linux", "win32", "aix", "android"):
+        return name
+    raise TypeError(f"crabpot: process.platform on {name} is outside the subset")
+
+
+def _js_process_pid():
+    """`process.pid`: the running process's id."""
+    return _js_os.getpid()
+
+
+def _js_process_emit_warning(*_args):
+    """`process.emitWarning(...)`: Node prints the warning on a later tick (`process.nextTick`), after the code
+    running now; a synchronous Python call has no later tick, so printing it here could come before output Node
+    prints first. Outside the subset at run time."""
+    raise TypeError(
+        "crabpot: process.emitWarning is outside the subset (Node prints the warning on a later tick, which a"
+        " synchronous Python call does not have)"
+    )
+
+
+_JS_PROCESS_REFUSED: _Final = {
+    "argv": "process.argv (the Node command line: a Python caller has none)",
+    "exitCode": "process.exitCode (the exit status Node sets when its loop ends)",
+    "versions": "process.versions (an object of read-only properties)",
+    "release": "process.release (an object of read-only properties)",
+}
+
+
+@_mypyc_attr(native_class=False)
+class _JsProcess(_JsHostObject):
+    """`process`: `env`, `platform`, `stdout`, `stderr`, `pid` of the running process; `version` is the pinned Node's
+    (`v26.13.0`); `emitWarning` is a function whose call is refused (`_js_process_emit_warning`)."""
+
+    __slots__ = ()
+    _js_kind = "process"
+    _js_tag = "process"
+
+    def _js_read(self, key):
+        if key == "env":
+            return _JS_PROCESS_ENV
+        if key == "platform":
+            return _js_node_platform()
+        if key == "stdout":
+            return _JS_PROCESS_STDOUT
+        if key == "stderr":
+            return _JS_PROCESS_STDERR
+        if key == "pid":
+            return _js_process_pid()
+        if key == "version":
+            return "v26.13.0"
+        if key == "emitWarning":
+            return _js_process_emit_warning
+        what = _JS_PROCESS_REFUSED.get(key) if type(key) is str else None
+        if what is not None:
+            raise TypeError(f"crabpot: {what} is outside the subset")
+        raise self._js_outside(f"reading {_js_str(key)!r}")
+
+
+_JS_PROCESS: _Final = _JsProcess()
+
+
+@_mypyc_attr(native_class=False)
+class _JsNavigator(_JsHostObject):
+    """`navigator` (Node 21+): `platform` as Node maps the operating system (`MacIntel`, `Win32`, `Linux x86_64`),
+    `userAgent` the pinned Node's (`Node.js/26`), `hardwareConcurrency` the processors online (macOS; elsewhere libuv
+    also reads CPU affinity and cgroup quotas: outside the subset). `language` and `languages` are ICU's default
+    locale and `locks` a lock manager: outside the subset. Any other name reads `undefined`."""
+
+    __slots__ = ()
+    _js_kind = "navigator"
+
+    def _js_read(self, key):
+        if key == "userAgent":
+            return "Node.js/26"
+        if key == "platform":
+            platform = _js_node_platform()
+            if platform == "darwin":
+                return "MacIntel"
+            if platform == "win32":
+                return "Win32"
+            machine = _js_os.uname().machine if platform == "linux" else ""
+            if machine in ("x86_64", "aarch64"):
+                return "Linux x86_64" if machine == "x86_64" else "Linux arm64"
+            raise TypeError(f"crabpot: navigator.platform on {platform} {machine} is outside the subset")
+        if key == "hardwareConcurrency":
+            if _js_sys.platform == "darwin":
+                return _js_os.cpu_count()
+            raise TypeError("crabpot: navigator.hardwareConcurrency outside macOS is outside the subset")
+        if key in ("language", "languages", "locks") or key in _JS_OBJECT_PROTO_NAMES:
+            raise self._js_outside(f"reading {_js_str(key)!r}")
+        return _JS_UNDEFINED
+
+
+_JS_NAVIGATOR: _Final = _JsNavigator()
+
+_JS_CONSOLE_METHODS: _Final = {
+    "log": _js_console_log,
+    "info": _js_console_info,
+    "debug": _js_console_debug,
+    "error": _js_console_error,
+    "warn": _js_console_warn,
+    "dir": _js_console_dir,
+}
+
+
+@_mypyc_attr(native_class=False)
+class _JsConsole(_JsHostObject):
+    """`console` read as a value (`console && console.warn`): its `log`, `info`, `debug`, `error`, `warn` and `dir`
+    are the functions the calls run; any other member is outside the subset."""
+
+    __slots__ = ()
+    _js_kind = "console"
+    _js_tag = "console"
+
+    def _js_read(self, key):
+        method = _JS_CONSOLE_METHODS.get(key) if type(key) is str else None
+        if method is None:
+            raise self._js_outside(f"reading {_js_str(key)!r}")
+        return method
+
+
+_JS_CONSOLE: _Final = _JsConsole()
+
+
+def _js_not_defined_self():
+    """`self` read in Node, which defines no such global: the ReferenceError Node throws (`typeof self` is
+    `'undefined'`, which the lowering answers without reading it)."""
+    raise _JsReferenceError("self is not defined")
+
+
+_JS_ESCAPE_KEEP: _Final = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@*_+-./")
+
+
+def _js_escape(value=_JS_UNDEFINED, *_rest):
+    """`escape(value)` (ECMA-262 Annex B.2.1.1): ToString, then each UTF-16 code unit outside `A-Za-z0-9@*_+-./`
+    as `%XX` below 256 and `%uXXXX` above (upper-case hex)."""
+    text = _js_str(value)
+    out = []
+    for unit in _js_code_units(text):
+        if unit in _JS_ESCAPE_KEEP:
+            out.append(unit)
+        else:
+            code = ord(unit)
+            out.append(f"%{code:02X}" if code < 256 else f"%u{code:04X}")
+    return "".join(out)
+
+
+def _js_unescape(value=_JS_UNDEFINED, *_rest):
+    """`unescape(value)` (Annex B.2.1.2): ToString, then `%uXXXX` and `%XX` of hex digits become that code unit;
+    any other `%` stays. Two halves of a pair join into one character, as in JS."""
+    text = _js_str(value)
+    if "%" not in text:
+        return text
+    units = _js_code_units(text)
+    n = len(units)
+    out = []
+    k = 0
+    while k < n:
+        unit = units[k]
+        if unit == "%":
+            if k + 6 <= n and units[k + 1] == "u" and all(u in _JS_HEX_DIGITS for u in units[k + 2 : k + 6]):
+                out.append(chr(int(units[k + 2 : k + 6], 16)))
+                k += 6
+                continue
+            if k + 3 <= n and all(u in _JS_HEX_DIGITS for u in units[k + 1 : k + 3]):
+                out.append(chr(int(units[k + 1 : k + 3], 16)))
+                k += 3
+                continue
+        out.append(unit)
+        k += 1
+    return _js_from_units("".join(out))
+
+
+def _js_crypto_random_uuid(*_args):
+    """`crypto.randomUUID()`: a version 4 UUID of 16 bytes from the operating system's random source
+    (`os.urandom`), in RFC 9562's lower-case 8-4-4-4-12 form, as Node's is. The global `crypto` is Web Crypto's,
+    whose `randomUUID` reads no argument (`node:crypto`'s validates an options object; a module never sees that
+    one through the global)."""
+    data = bytearray(_js_os.urandom(16))
+    data[6] = (data[6] & 0x0F) | 0x40
+    data[8] = (data[8] & 0x3F) | 0x80
+    h = data.hex()
+    return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
+
+
+def _js_crypto_random_uuid_detached(*_args):
+    """`crypto.randomUUID` read apart from `crypto` and called: Node's ERR_INVALID_THIS."""
+    raise _JsTypeError('Value of "this" must be of type Crypto')
+
+
+def _js_weak_set_new(items=_JS_UNDEFINED):
+    """`new WeakSet(iterable)`: each item added (`Invalid value used in weak set` for a value that cannot be held
+    weakly, as `add` throws); `null` and `undefined` give an empty set; a value that does not iterate is V8's
+    TypeError."""
+    result = _JsWeakSet()
+    if items is None or items is _JS_UNDEFINED:
+        return result
+    if isinstance(items, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        for item in items:
+            result.add(item)
+        return result
+    _js_not_iterable(items)
+    raise TypeError("crabpot: new WeakSet of this value is outside the subset")
 # J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
 # `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
 _JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
@@ -5171,6 +5641,9 @@ def _js_in(key, obj):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES
         return key in names or key in _JS_OBJECT_PROTO_NAMES
+    if isinstance(obj, _JsHostObject):
+        # J105-NG1: `name in process.env` (a host object answers what it models).
+        return obj._js_has(key)
     if not _js_is_subset_leaf(obj) and not isinstance(obj, str):
         # J103-U1: JS answers `in` over any object; a Python object outside the subset is refused
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
@@ -9177,6 +9650,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toTimeString",
         "_js_m_toLocale",
     ),
+    "_inspect": ("_js_insp_", "_JsInsp", "_JS_INSP_"),
 }
 _JS_LOADED: dict = {}
 
@@ -9221,3 +9695,4 @@ if _JS_TYPE_CHECKING:
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
+    from ._inspect import *  # noqa: F403
