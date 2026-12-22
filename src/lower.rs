@@ -6791,12 +6791,13 @@ impl<'s> Lowerer<'s> {
         } else {
             return Py::atom(format!("_js_adopt({})", value.code));
         };
-        Py::new(
-            format!(
-                "({name} if type({bind}) is dict and \"then\" not in {name} or type({name}) in _JS_NO_THEN else _js_adopt({name}))"
-            ),
-            ATOM,
-        )
+        // A proven plain object needs only the key test.
+        let test = if value.fact().dict_ && !value.fact().top {
+            format!("\"then\" not in {bind}")
+        } else {
+            format!("type({bind}) is dict and \"then\" not in {name} or type({name}) in _JS_NO_THEN")
+        };
+        Py::new(format!("({name} if {test} else _js_adopt({name}))"), ATOM)
     }
 
     fn walrus_ok(&self) -> bool {
