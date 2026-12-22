@@ -4035,11 +4035,14 @@ def _js_call_member(receiver, key, text):
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
-    if type(receiver) is _JsBigInt and key in _JS_BIGINT_METHODS:
-        # J105-BI1: a BigInt's own methods, called where they are read.
-        method = _JS_BIGINT_METHODS[key]
-        return lambda *args: method(*args, _js_this=receiver)
-    fn = _js_get(receiver, key)
+    try:
+        fn = _js_get(receiver, key)
+    except TypeError:
+        if type(receiver) is _JsBigInt and key in _JS_BIGINT_METHODS:
+            # J105-BI1: a BigInt's own methods, called where they are read (`_js_get` refuses to
+            # read one as a value; the handler costs nothing on the path that does not raise).
+            return _js_bigint_method(receiver, key)
+        raise
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
@@ -5092,6 +5095,12 @@ def _js_bigint_proto_to_locale_string(*args, _js_this=_JS_UNDEFINED):
     head = len(text) % 3 or 3
     groups = [text[:head]] + [text[i : i + 3] for i in range(head, len(text), 3)]
     return ("-" if _js_this.value < 0 else "") + ",".join(groups)
+
+
+def _js_bigint_method(receiver, key):
+    """J105-BI1: the BigInt method `key` with `receiver` as its `this`, for `_js_call_member`."""
+    method = _JS_BIGINT_METHODS[key]
+    return lambda *args: method(*args, _js_this=receiver)
 
 
 # J105-BI1: a BigInt's methods by name (`_js_call_member`), each taking its receiver as `_js_this`.
@@ -6247,8 +6256,8 @@ def _js_to_int32(value):
 def _js_shl(left, right):
     """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
     kind_l, kind_r = type(left), type(right)
-    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
-        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
     ):
         return _js_bitwise_slow(left, right, _js_shl, _js_big_shl)
     n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
@@ -6260,8 +6269,8 @@ def _js_sar(left, right):
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
     Int32 range is that arithmetic shift."""
     kind_l, kind_r = type(left), type(right)
-    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
-        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
     ):
         return _js_bitwise_slow(left, right, _js_sar, _js_big_sar)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
@@ -6272,18 +6281,9 @@ def _js_sar(left, right):
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
-def _js_is_plain_bit_operand(value):
-    """J105-BI1: a primitive that is not a BigInt, whose ToNumeric is its ToNumber: the operand of
-    the number path. A number is tested first (the fast path pays two type tests)."""
-    kind = type(value)
-    return (
-        kind is int
-        or kind is float
-        or kind is str
-        or kind is bool
-        or value is None
-        or value is _JS_UNDEFINED
-    )
+# J105-BI1: the types of a primitive that is not a BigInt, whose ToNumeric is its ToNumber: the
+# operands of the number path of the bitwise operators (a set: one lookup per operand).
+_JS_BIT_PLAIN: _Final = frozenset({int, float, str, bool, type(None), type(_JS_UNDEFINED)})
 
 
 def _js_bitwise_slow(left, right, number_op, big_op):
@@ -6301,8 +6301,8 @@ def _js_bitwise_int32(left, right):
     the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
     for a BigInt, exact for two, JS's TypeError for a mix)."""
     kind_l, kind_r = type(left), type(right)
-    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and not (
-        _js_is_plain_bit_operand(left) and _js_is_plain_bit_operand(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
     ):
         return None
     return _js_to_int32(left), _js_to_int32(right)
@@ -6345,7 +6345,7 @@ def _js_bnot(value):
     """`~value`: ToInt32, its complement (an int in Int32 range); J105-BI1: ToNumeric first, so a
     BigInt (or an object whose `valueOf` answers one) is complemented exactly."""
     kind = type(value)
-    if kind is not int and kind is not float and not _js_is_plain_bit_operand(value):
+    if kind is not int and kind is not float and kind not in _JS_BIT_PLAIN:
         value = _js_to_numeric(value)
         if isinstance(value, _JsBigInt):
             return _JsBigInt(~value.value)
@@ -6666,7 +6666,9 @@ def _js_m_valueOf(receiver):
     wrapper's `valueOf`). Any other receiver is outside the subset."""
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_time()
-    if isinstance(receiver, (bool, str, _JsBigInt)) or _js_is_number(receiver):
+    if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
+        return receiver
+    if isinstance(receiver, _JsBigInt):
         # J105-BI1: a BigInt is itself too (`BigInt.prototype.valueOf`).
         return receiver
     raise _js_outside("valueOf", receiver)
