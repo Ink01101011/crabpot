@@ -603,7 +603,10 @@ fn a_block_promise_local_is_not_another_binding_of_its_name() {
             &[
                 "        (await _js_await(_js_seen(_js_live0, p)))",
                 "    p = 5",
-                "    return p",
+                // J105-FMX (merge of main 3264386 into FM): the block's `p` and this one share
+                // the Python local, so its fact is not proven a non-thenable, and FM3's (CMR M2)
+                // kept async return guards it (`_js_kept_return`: the value itself, here `5`).
+                "    return _js_kept_return(p)",
             ],
         ),
         (
