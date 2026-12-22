@@ -415,8 +415,8 @@ They meet at two points:
    adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
    carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
    `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
-   **A dotted global function adapter (`Obj.method`) without `override` keeps loading too** (driver ruling
-   2026-12-22 Q-BY-1 (a), owner may override; J105-BYX's `src/host.rs` change, on the DT1 precedent): that
+   **A dotted global function adapter (`Obj.method`) without `override` keeps loading too** (owner ruling
+   2026-12-22 Q-BY-1 (a); J105-BYX's `src/host.rs` change, on the DT1 precedent): that
    overlap exists since J105-BY1 (`buffer.from`, `buffer.alloc`, `buffer.allocUnsafe` against bantamkit's
    `Buffer.from`, `Buffer.alloc`, `Buffer.allocUnsafe` at 7a760ea6). The lowering selects such an adapter at
    a call before any core row of that name (`static_call` consults adapters first), so the core helper never

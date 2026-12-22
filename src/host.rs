@@ -469,12 +469,12 @@ impl Host {
             if a.module.is_none() && !matches!(kind, AdapterKind::Class(_)) {
                 let core = crate::dictionary::core();
                 if let Some(row) = core.meanings.iter().find(|m| m.js_text == a.name) {
-                    // J105-BYX (driver ruling Q-BY-1 (a), on the DT1 precedent): a dotted global
+                    // J105-BYX (owner ruling Q-BY-1 (a), on the DT1 precedent): a dotted global
                     // *function* adapter (`Obj.method`) without `override` keeps loading. The
                     // lowering selects such an adapter before any core row of that name
                     // (`static_call` consults adapters first), so the core helper never runs where
                     // the host's adapter is meant, and the host keeps the meaning it had before the
-                    // core layer gained the row (bantamkit's `Buffer.from`, `Buffer.alloc`,
+                    // core layer gained the row (a host's own `Buffer.from`, `Buffer.alloc`,
                     // `Buffer.allocUnsafe`). Job S adds `override` and a proof, or drops the adapter.
                     // `override = true` still needs its proof; a bare name and a constant still stop.
                     let legacy_dotted =
