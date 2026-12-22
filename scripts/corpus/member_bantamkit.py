@@ -168,6 +168,11 @@ def load_allow(path):
         if kind not in KINDS:
             raise Setup(f"{path}: rule kind {kind!r} is not one of {', '.join(KINDS)}")
         item = {"class": rule["class"], "kind": kind}
+        if "only_files" in rule:
+            # J105-TF2X: a rule of a narrow class applies only in the files it names (classify_file).
+            if kind != "rewrite" or not rule["only_files"]:
+                raise Setup(f"{path}: `only_files` is for a `rewrite` rule and names at least one file")
+            item["only_files"] = frozenset(rule["only_files"])
         if kind == "unwrap":
             item["names"] = list(rule["names"])
             item["rest"] = re.compile(rule["rest"]) if "rest" in rule else None
@@ -651,7 +656,9 @@ def classify_file(ref_text, out_text, rules, name=None):
     ordinary function) is aligned with the reference block of the same name with the same monotone pairing and no relocate, so a
     reordering inside any body leaves lines over; a `line` rule explains only a PURE addition or deletion, never a move. The
     position of a pure addition is the rule's own claim (`anchor_leftovers`: `next`, `ascending`).
+    A rule with `only_files` (J105-TF2X) applies only in a file it names.
     """
+    rules = [r for r in rules if r.get("only_files") is None or name in r["only_files"]]
     out_text, head_hits = def_arity_heads(ref_text, out_text, rules, name)
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
@@ -1597,6 +1604,46 @@ def selftest_def_arity_head(allow, rules):
     return problems
 
 
+PRD_REF = """def f(custom, fmt_id, counts, t):
+    code = _js_dispatch(custom, "get", _js_m_get, fmt_id)
+    if _js_truthy(_js_dispatch(custom, "has", _js_m_has, fmt_id)):
+        n = _js_coalesce_value(_js_dispatch(counts, "get", _js_m_get, t), 0)
+    return code
+"""
+PRD_OUT = (PRD_REF.replace('_js_dispatch(custom, "get", _js_m_get, fmt_id)',
+                           "(custom._entries.get(fmt_id, _JS_UNDEFINED) if type(custom) is _JsMap and (type(fmt_id) is str or type(fmt_id)"
+                           " is int and -9007199254740992 <= fmt_id <= 9007199254740992) else _js_m_get(custom, fmt_id))")
+           .replace('_js_truthy(_js_dispatch(custom, "has", _js_m_has, fmt_id))',
+                    "(fmt_id in custom._entries if type(custom) is _JsMap else _js_m_has(custom, fmt_id))")
+           .replace('_js_dispatch(counts, "get", _js_m_get, t)', "_js_m_get(counts, t)"))
+
+
+def selftest_proven_receiver_direct(allow, rules):
+    """J105-TF2X row 5: `proven-receiver-direct` explains a Map `get`/`has` taken directly instead of through `_js_dispatch`,
+    only in a file it names; another method, another receiver or key in the inline form, or another file are red."""
+    if "proven-receiver-direct" not in {c["name"] for c in allow["class"]}:
+        return ["no class proven-receiver-direct in the allow-list"]
+    problems = []
+    own = [r for r in rules if r["class"] == "proven-receiver-direct"]
+    if not own or any(r.get("only_files") is None for r in own):
+        problems.append("a proven-receiver-direct rule names no files (`only_files`)")
+    named = min((f for r in own for f in r.get("only_files") or ()), default="docread.py")
+    counts, unexplained, _ = classify_file(PRD_REF, PRD_OUT, rules, named)
+    if unexplained or "proven-receiver-direct" not in counts:
+        problems.append(f"the direct Map call is not explained: {counts} {unexplained}")
+    for out, name, label in (
+        (PRD_OUT, "other.py", "a file the class does not name"),
+        (PRD_OUT.replace("_js_m_get(counts, t)", "_js_m_set(counts, t)"), named, "another method"),
+        (PRD_OUT.replace("else _js_m_get(custom, fmt_id)", "else _js_m_get(counts, fmt_id)"), named, "another receiver in the fallback"),
+        (PRD_OUT.replace("custom._entries.get(fmt_id,", "custom._entries.get(t,"), named, "another key in the inline read"),
+        (PRD_OUT.replace("fmt_id in custom._entries", "fmt_id not in custom._entries"), named, "a negated membership"),
+    ):
+        counts, unexplained, _ = classify_file(PRD_REF, out, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1629,7 +1676,8 @@ def selftest(allow, rules):
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
-            + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules))
+            + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
+            + selftest_proven_receiver_direct(allow, rules))
 
 
 def f_is_sidecar(entry):

@@ -273,3 +273,46 @@ fn a_function_or_instance_receiver_keeps_the_unit_off_the_fallback() {
     );
     assert!(body.contains("g = _JsObj({\"a\": 1})"), "{body}");
 }
+
+/// TF2X row 5 (dispatch counts): a receiver proven a `_JsMap` (`new Map(...)`, never a subclass)
+/// is no class instance, so `get`/`has`, names a class of the module also declares, take the
+/// builtin row directly; the receivers that may be an instance (`any`, `Map | Box`, a `Box`, a
+/// parameter annotated `Map<K, V>`) keep `_js_dispatch`, and a string's dispatch still waits (G6). Node's answers for both.
+#[test]
+fn a_map_receiver_takes_the_builtin_where_a_class_declares_the_name() {
+    let source = include_str!("fixtures/tf2/receivers.ts");
+    answers_as_node(
+        "receivers",
+        &[("src/receivers.ts", source)],
+        include_str!("fixtures/tf2/receivers.node.txt"),
+    );
+    let code = crabpot::compile(source, "src/receivers.ts", &crabpot::Options::default()).unwrap();
+    let body = &code[code.find("\ndef _str_trim(").unwrap()..];
+    let def = |name: &str| {
+        let at = body.find(&format!("\ndef {name}(")).unwrap();
+        let end = body[at + 1..]
+            .find("\ndef ")
+            .map_or(body.len(), |e| at + 1 + e);
+        &body[at..end]
+    };
+    assert!(
+        def("proven").contains("_js_m_has(m, \"a\")"),
+        "{}",
+        def("proven")
+    );
+    // A `Map<K, V>` annotation is no proof (a subclass instance satisfies it).
+    for near in [
+        "_map_get",
+        "_any_get",
+        "_union_trim",
+        "_maybe_map",
+        "_str_trim",
+    ] {
+        assert!(def(near).contains("_js_dispatch("), "{near}: {}", def(near));
+    }
+    assert!(
+        def("near_misses").contains("_js_dispatch(b, \"toString\""),
+        "{}",
+        def("near_misses")
+    );
+}
