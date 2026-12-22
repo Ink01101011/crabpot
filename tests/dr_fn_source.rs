@@ -179,6 +179,9 @@ fn strip_as_node() {
 /// before the sidecar) with `compile_modules`; the emitted code must not change (DR20.6).
 /// J105-FX2 row 2 moved three lines: `t13_callbacks`, `t14e_rest_params_edges` and `t24_live_reads`
 /// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
+/// J105-FM2 row 1 moved two: an unannotated parameter is spelled `=_JS_UNDEFINED` (a call may
+/// leave it out, as JS reads a missing argument): `s01_strip` (`def _f18(a=_JS_UNDEFINED)` twice)
+/// and `t06_optional_call` (`def g(n=_JS_UNDEFINED, *_js_extra)`).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

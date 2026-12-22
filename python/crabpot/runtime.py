@@ -2743,13 +2743,25 @@ def _js_loosen(function, count):
     code = getattr(inner if inner is not None else function, "__code__", None)
     if code is None or code.co_flags & 4:
         return function
-    if code.co_argcount - (0 if inner is None else 1) == count:
+    size = max(code.co_argcount - (0 if inner is None else 1), 0)
+    if size == count:
         return function
+    # J105-FM2 (FM1 spec 10.1): the cut is computed once per slot, not read again per call.
+    if size < count:
 
-    def call(*args):
-        return _js_call_loose(function, list(args))
+        def cut(*args):
+            if len(args) >= size:
+                return function(*args[:size])
+            return _js_call_loose(function, args)
 
-    return call
+        return cut
+
+    def pad(*args):
+        if len(args) <= size:
+            return function(*args, *((_JS_UNDEFINED,) * (size - len(args))))
+        return function(*args[:size])
+
+    return pad
 
 
 def _js_replace_build(text, units, hits, plan):

@@ -2122,6 +2122,17 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | a J86 template substitution that is not an integer in 0..65535 | `crabpot: a RegExp repeat count that is not an integer in 0..65535 is outside the subset` |
 | `String(f)` and the other conversions of *Function to string* when the sidecar does not identify the function | `crabpot: String() of a function whose source text is not known is outside the subset` |
 
+## Functions as values (J105-FM2, `docs/compiler/function-model.md`)
+
+- **Argument count.** JS passes `undefined` for a missing argument and ignores an extra one. A
+  JavaScript module's (`.js`, `.mjs`, `.cjs`) functions, methods and constructors spell every
+  parameter `=_JS_UNDEFINED` and take extra arguments in `*_js_extra`; in TypeScript an
+  unannotated parameter is spelled so too, and a direct call of a module function that passes
+  fewer arguments than its annotated parameters passes `_JS_UNDEFINED` for them (more: they are
+  evaluated in order, then dropped). A parameter after the first default always has one
+  (`function b(x, y = 1, z)`: `z` reads `undefined`; FM1 probe p03 was Python that does not parse).
+  A callback slot (`_js_loosen`) computes its cut once per slot, not per call.
+
 ## Refused (not exhaustive: anything unlisted above is refused)
 
 Generator methods and arrows, `yield*`, a `yield` used as a value or inside a `try`, a generator

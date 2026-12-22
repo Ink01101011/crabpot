@@ -1501,6 +1501,12 @@ struct Sig {
     rest: bool,
     /// J105-FX2: the function declares it returns `number`.
     declared_number: bool,
+    /// J105-FM2 (CM1's arity finding): how many leading arguments its `def` needs (the parameters
+    /// up to the last one `params` spells without a default); a call that passes fewer passes
+    /// `_JS_UNDEFINED` for the rest, as JS reads a missing argument.
+    required: usize,
+    /// J105-FM2: its `def` takes extra arguments (a rest parameter, or `*_js_extra`).
+    extra_ok: bool,
 }
 
 impl Sig {
@@ -3849,11 +3855,22 @@ impl<'s> Lowerer<'s> {
                     .and_then(|a| self.types.param_fact(&a.type_annotation))
             })
             .collect();
+        let js = self.js_source();
+        let mut after_default = false;
+        let mut required = 0;
+        for (i, p) in params.items.iter().enumerate() {
+            if !param_defaulted(p, js, after_default) {
+                required = i + 1;
+            }
+            after_default |= p.initializer.is_some();
+        }
         let sig = Sig {
             typed_py: format!("_{}__typed", py.trim_start_matches('_')),
             py,
             exported,
             params: facts,
+            required,
+            extra_ok: params.rest.is_some() || js,
             rest: params.rest.is_some(),
             declared_number: returns
                 .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
@@ -3926,6 +3943,23 @@ impl<'s> Lowerer<'s> {
             ),
             TERNARY,
         )
+    }
+
+    /// J105-FM2: the module is JavaScript (`.js`, `.mjs`, `.cjs`): no type checker held its calls
+    /// to its functions' parameter counts.
+    fn js_source(&self) -> bool {
+        let path = self.ctx.path.as_str();
+        path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
+    }
+
+    /// J105-FM2 (CM1's arity finding): a JavaScript function's parameters and `*_js_extra`, which
+    /// takes the arguments JS passes beyond the declared ones (a rest parameter already does).
+    fn extra_params(&self, names: &[(String, String)]) -> Vec<(String, String)> {
+        let mut names = names.to_vec();
+        if self.js_source() && !names.iter().any(|(_, py)| py.starts_with('*')) {
+            names.push((String::new(), "*_js_extra".to_string()));
+        }
+        names
     }
 
     fn is_wrapped(&self, name: &str) -> bool {
@@ -4136,7 +4170,10 @@ impl<'s> Lowerer<'s> {
         } else {
             "def"
         };
-        out.push(format!("{def} {name}({}):", join_params(&names)));
+        out.push(format!(
+            "{def} {name}({}):",
+            join_params(&self.extra_params(&names))
+        ));
         let def_at = out.len();
         self.global_writes.push(BTreeSet::new());
         if let Some((typed, admitted)) = guard {
@@ -4514,7 +4551,14 @@ impl<'s> Lowerer<'s> {
     /// `undefined`, which is what JS passes for a missing argument.
     fn params(&mut self, params: &FormalParameters<'_>) -> Vec<(String, String)> {
         let mut names = Vec::new();
+        // J105-FM2 (FM1 spec 5.2, probe p03): a parameter after the first default has one too
+        // (`function b(x, y = 1, z)` was Python that does not parse); and (CM1's arity finding)
+        // one JS may be called without (`param_defaulted`) reads `undefined` when it is missing.
+        let js = self.js_source();
+        let mut after_default = false;
         for p in &params.items {
+            let defaulted = param_defaulted(p, js, after_default);
+            after_default |= p.initializer.is_some();
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
                 // ADLC B3 (#27), R2.13: an object or array pattern is a positional temporary the
                 // body's first lines unpack (`param_defaults`), a default (`= {}`) applied to it
@@ -4527,7 +4571,7 @@ impl<'s> Lowerer<'s> {
                 }
                 let temp = format!("_js_arg{}", self.tmp);
                 self.tmp += 1;
-                let spelled = if p.initializer.is_some() {
+                let spelled = if defaulted {
                     format!("{temp}=_JS_UNDEFINED")
                 } else {
                     temp
@@ -4536,7 +4580,7 @@ impl<'s> Lowerer<'s> {
                 continue;
             };
             let py = self.claim_local(id.name.as_str(), id.span);
-            let spelled = if p.optional || p.initializer.is_some() {
+            let spelled = if defaulted {
                 format!("{py}=_JS_UNDEFINED")
             } else {
                 py
@@ -10789,9 +10833,24 @@ impl<'s> Lowerer<'s> {
         let Some(args) = self.args_py(&c.arguments, None, false) else {
             return Py::atom("None");
         };
-        let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+        let mut codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
         // ADLC B3 (#27), R2.14: after a spread, an argument's position is not its parameter's.
         let spread = codes.iter().any(|c| c.starts_with('*'));
+        // J105-FM2 (CM1's arity finding): JS reads a missing argument as `undefined` and ignores
+        // an extra one (evaluated all the same, in order); a `def` that has no default for it, or
+        // no `*` parameter for them, is called with what JS's call means.
+        if !spread {
+            while codes.len() < sig.required {
+                codes.push("_JS_UNDEFINED".to_string());
+            }
+            let declared = sig.params.len();
+            if !sig.extra_ok && args.len() > declared {
+                let extra = codes.split_off(declared);
+                if !args[declared..].iter().all(|a| a.pure) {
+                    codes.push(format!("*({},)[:0]", extra.join(", ")));
+                }
+            }
+        }
         let proven = !spread
             && sig.params.iter().enumerate().all(|(i, need)| match need {
                 None => true,
@@ -15379,7 +15438,14 @@ impl<'s> Lowerer<'s> {
                 out.push("    @property".to_string());
             }
             let mut signature = vec!["self".to_string()];
-            signature.extend(names.iter().map(|(_, py)| py.clone()));
+            // J105-FM2: a JavaScript method takes extra arguments (`extra_params`); a getter or
+            // setter is called by a property access, never with any.
+            let named = if m.kind == MethodDefinitionKind::Method {
+                self.extra_params(&names)
+            } else {
+                names.clone()
+            };
+            signature.extend(named.iter().map(|(_, py)| py.clone()));
             // J90-P7: mypyc compiles a property only with a return annotation.
             let returns = if m.kind == MethodDefinitionKind::Get {
                 " -> object"
@@ -15451,7 +15517,12 @@ impl<'s> Lowerer<'s> {
             } else {
                 out.push("    @staticmethod".to_string());
             }
-            out.push(format!("    def {key}({}):", join_params(&names)));
+            let named = if m.kind == MethodDefinitionKind::Method {
+                self.extra_params(&names)
+            } else {
+                names.clone()
+            };
+            out.push(format!("    def {key}({}):", join_params(&named)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
@@ -18537,6 +18608,20 @@ fn canonical_temps(lines: &[&String]) -> Vec<String> {
 
 fn pad(indent: usize) -> String {
     "    ".repeat(indent)
+}
+
+/// J105-FM2: whether parameter `p` is spelled with `=_JS_UNDEFINED`: JS passes `undefined` for a
+/// missing argument, so every parameter may be missing. A JavaScript source (`js`, no type
+/// checker) and an unannotated TypeScript parameter get the default; an annotated TypeScript one
+/// keeps today's spelling (its callers are checked to pass it; a direct call that does not pads
+/// the call, `module_call`), as do the optional (`x?`), defaulted and after-a-default ones, which
+/// always had it.
+fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
+    p.optional
+        || p.initializer.is_some()
+        || after_default
+        || js
+        || p.type_annotation.is_none()
 }
 
 fn join_params(names: &[(String, String)]) -> String {
