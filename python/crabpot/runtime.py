@@ -580,6 +580,9 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result):
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
+    if hint == "number" and isinstance(value, _JsTimeBase):
+        # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
+        return value._js_time()
     return _js_str(value)
 
 
@@ -5946,10 +5949,9 @@ def _js_civil(days):
 
 
 def _js_is_date(value) -> bool:
-    """ADLC B3 (#27): `value instanceof Date`. The subset holds a Date only inside the fused forms
-    (`new Date(ms).toISOString()`, `new Date(ms).getUTC<Field>()`), never as a value, and `fromJs`
-    lifts no host value to one, so no value is a Date. `value` is evaluated by the call."""
-    return False
+    """ADLC B3 (#27): `value instanceof Date`. J105-DT1: a Date is `_date`'s `_JsDate` (a
+    `_JsTimeBase`); `fromJs` lifts no host value to one. `value` is evaluated by the call."""
+    return isinstance(value, _JsTimeBase)
 
 
 def _js_date_method(value, method):

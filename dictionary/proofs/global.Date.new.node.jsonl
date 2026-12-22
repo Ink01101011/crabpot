@@ -59,6 +59,10 @@
 {"id": "year-2037-ny", "canon": "[2145934799999,31,300]"}
 {"id": "invalid-fields", "canon": "[NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN]"}
 {"id": "old-utc", "canon": "[-1,5,0]"}
+{"id": "value-model-utc", "canon": "[\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\",\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\",\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)1\",\"{\\\"d\\\":\\\"1970-01-01T00:00:00.000Z\\\"}\",true,\"object\",0,0,false,false,true,\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\"]"}
+{"id": "value-model-ny", "canon": "[\"Wed Jul 15 2026 00:00:00 GMT-0400 (Eastern Daylight Time)\",\"Wed Jul 15 2026 00:00:00 GMT-0400 (Eastern Daylight Time)\",\"[\\\"2026-07-15T04:00:00.000Z\\\"]\",true]"}
+{"id": "invalid-text", "canon": "[\"Invalid Date\",\"null\",null,true]"}
+{"id": "to-iso-invalid", "canon": "throw(\"RangeError\",\"Invalid time value\")"}
 {"id": "gen.arg0.0", "canon": "Date(1970-01-01T00:00:00.001Z)"}
 {"id": "gen.arg0.1", "canon": "Date(1970-01-01T00:00:00.000Z)"}
 {"id": "gen.arg0.2", "canon": "Date(Invalid)"}

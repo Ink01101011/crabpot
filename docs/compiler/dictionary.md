@@ -693,6 +693,22 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Moved proofs.** `array.isArray`'s `typed-array` case answers now (it expected a refusal); `tests/radix_constructs.rs`' fill-with-a-range refusal is `method.fill`'s `array-holes-range` case;
   the refusal twins of `tests/dictionary_guards.rs` and `tests/j103_ux2.rs` are `Int8Array` now.
 
+### 5.4b5 What J105-DT1 added (the Date value, C12c `Date`)
+
+5 verified core rows, all in `date.toml` (7 rows there now), helpers in the lazily loaded `_date` submodule (`docs/compiler/architecture.md`, "`_date`"):
+
+- **`global.Date.new`** (position `new`, guard `arity = [1, 7]`) and **`global.Date.new.now`** (position `new`, arity `[0, 0]`): two rows of one helper,
+  `_js_dt_new`, because `new Date()` reads the clock. The clock row is proven by properties (`{"type": "Date"}`: J105-DT1 lets a `type` property name
+  a Date, whose canonical text is `Date(<ISO>)` or `Date(Invalid)`) and by deterministic programs, so it has no generated cases; the other is proven by
+  values and generated cases. Each is the other's `"guard": false` case.
+- **`global.Date.call`** (`Date()`): the clock as a string, proven by properties (type, length in UTC) and by programs that mask the digits.
+- **`date.UTC`** and **`method.valueOf`** (a Date's time value; a primitive is itself).
+- **Proof cases with a zone** (`"tz"`, 5.1): 21 of `global.Date.new`'s 64 hand cases, 6 of `date.parse`'s and one each of `global.Date.call`'s and `method.valueOf`'s run in `America/New_York`, the rest in UTC; the DST gap
+  (2026-03-08 02:30) and overlap (2026-11-01 01:30), `getTimezoneOffset` across both changes, and refusals outside the proven range are among them.
+- **The harness** prints a Date `Date(<ISO>)` / `Date(Invalid)` on the Python side as `node_driver.mjs` does, and reads the `date` and `local` argument
+  tags (`scripts/corpus/py_driver.py`).
+- `date.parse` gained its local date-time cases (they were refused before).
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,

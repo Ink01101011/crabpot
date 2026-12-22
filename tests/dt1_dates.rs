@@ -1,5 +1,9 @@
-//! J105-DT1 (C12c `Date`): local time in the zones it proves and refused elsewhere; `_date.py` loads only when a
-//! Date is made and `zoneinfo` only when local time is read in a zone other than UTC.
+//! J105-DT1 (C12c `Date`): the Date value prints what Node v26.13.0 prints, in `TZ=UTC` and in
+//! `TZ=America/New_York` (DST). Each fixture under `tests/fixtures/dt1/` prints strings only (`console.log`), so its
+//! bytes compare with the `.<zone>.node.txt` recorded beside it (Node run with that `TZ`). Every Python the
+//! environment names runs it (`CRABPOT_PYTHON`, and `CRABPOT_FLOOR_PYTHON` / `CRABPOT_B3_PYTHON` when set), with the
+//! runtime as one file and as the core with its submodules beside it, where `_date.py` loads only when a Date is
+//! made and `zoneinfo` only when local time is read in a zone other than UTC.
 use std::process::Command;
 
 fn options() -> crabpot::Options {
@@ -10,7 +14,15 @@ fn options() -> crabpot::Options {
 }
 
 fn pythons() -> Vec<String> {
-    vec![std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())]
+    let mut out = vec![std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())];
+    for var in ["CRABPOT_FLOOR_PYTHON", "CRABPOT_B3_PYTHON"] {
+        if let Ok(p) = std::env::var(var)
+            && !out.contains(&p)
+        {
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// Compiles `sources` into a package, the runtime written `split` (core and submodules) or as one file, and runs
@@ -71,6 +83,49 @@ fn run(
         String::from_utf8(out.stderr).unwrap(),
         out.status.success(),
     )
+}
+
+fn prints_what_node_prints(name: &str, source: &str, tz: &str, node: &str) {
+    let path = format!("src/{name}.ts");
+    let script =
+        format!("import sys; sys.path.insert(0, '.'); from pkg.{name} import probe; probe()");
+    for python in pythons() {
+        for split in [false, true] {
+            let (stdout, stderr, ok) = run(name, &[(&path, source)], split, &python, Some(tz), &script);
+            assert!(ok, "{python} split={split} TZ={tz}:\n{stderr}");
+            assert_eq!(stdout, node, "{python} split={split} TZ={tz}");
+        }
+    }
+}
+
+#[test]
+fn dates_print_what_node_prints_in_utc() {
+    prints_what_node_prints(
+        "observe",
+        include_str!("fixtures/dt1/observe.ts"),
+        "UTC",
+        include_str!("fixtures/dt1/observe.utc.node.txt"),
+    );
+}
+
+#[test]
+fn dates_print_what_node_prints_in_new_york() {
+    prints_what_node_prints(
+        "observe",
+        include_str!("fixtures/dt1/observe.ts"),
+        "America/New_York",
+        include_str!("fixtures/dt1/observe.ny.node.txt"),
+    );
+}
+
+#[test]
+fn utc_answers_every_year_node_does() {
+    prints_what_node_prints(
+        "observe_utc",
+        include_str!("fixtures/dt1/observe_utc.ts"),
+        "UTC",
+        include_str!("fixtures/dt1/observe_utc.utc.node.txt"),
+    );
 }
 
 const LOCAL: &str = "export function probe(y: number): unknown { return [new Date(y, 6, 20).getTime(), Date.parse(String(y) + '-07-20T00:00')]; }\n";

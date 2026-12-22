@@ -153,7 +153,7 @@ the other runtime-file lists, as `_binary.py` is). Its value is one class:
 |---|---|---|
 | a `Date` | `_JsDate` (a subclass of the core's `_JsTimeBase`, itself a `_JsViewBase`) | one slot, the time value: an `int` of milliseconds since the epoch in TimeClip's range (`abs(t) <= 8.64e15`), or the float NaN for an invalid Date. Nothing else: the local fields are computed when read |
 
-**Construct** (`global.Date.new`, `_js_dt_new`): no argument is the clock (`_js_now`); one argument is a Date's own time
+**Construct** (`global.Date.new` and, for no argument, `global.Date.new.now`: one helper `_js_dt_new`): no argument is the clock (`_js_now`); one argument is a Date's own time
 value, else ToPrimitive (default hint), then a string is parsed (the core's ISO reader, `_JS_DATE_ISO`, with a local
 date-time read through the local zone; any other string, V8's legacy formats, is refused) and anything else is
 ToNumber; two to seven are fields in local time (`MakeDay` / `MakeTime`, a year 0..99 is 1900 + year, a month past 11
@@ -169,7 +169,9 @@ an overlap (the fall-back hour) the earlier instant, so 01:30 on 2026-11-01 is 0
 is `TZ`, read on each local-time answer (one cached `ZoneInfo` per key):
 - `UTC`: offset 0 for every time value, no `zoneinfo` import at all;
 - `America/New_York`: `zoneinfo.ZoneInfo`, imported the first time a local-time answer is needed (`_js_dt_zone`),
-  for a time value in 1970-01-01T00:00Z .. 2038-01-01T00:00Z, the range the proofs and the sweep cover; outside it
+  for local years 1970..2037 (a wall time is checked by its year; a time value by the range 1969-12-31T00:00Z ..
+  2038-01-02T00:00Z, a day either side, so every local time of those years is in it), the range the proofs cover; an
+  hourly sweep of 1900..2099 found Node's and `zoneinfo`'s offsets equal (J105-DT1 report), but outside the proven range
   a local-time answer is refused (Node's ICU and the system tz database are not proven to agree there: before 1883
   New York is LMT, -4:56:02, which Node prints as `GMT-0456` and counts as a 296-minute `getTimezoneOffset`);
 - any other value, `TZ` unset (Node then takes the machine's zone) or empty (Node's name is `GMT+00:00`): every
@@ -189,9 +191,10 @@ asks a `_JsViewBase` value (J105-VR3) asks a Date too, and the code stays in `_d
 |---|---|---|
 | `d.getFullYear()`, `.getMonth()`, `.getDate()`, `.getDay()`, `.getHours()`, `.getMinutes()`, `.getSeconds()`, `.getMilliseconds()`, their `getUTC*` twins, `.getTimezoneOffset()`, `.toJSON()` (no rows: not builtin method names) | `_js_call_member` | `_JsViewBase._js_method` |
 | `d.getTime()`, `d.toISOString()` (any receiver but the fused `new Date(x)` forms) | `_js_date_method` (core, as before) | now asks a `_JsTimeBase` value; anything else is still refused |
+| `new Date(x).getHours()` and any other call on a `new` expression that is not a fused form | refused by the lowering (`a call whose callee V8 words differently`) | none: bind the Date to a local first |
 | `d.valueOf()` | new row `method.valueOf`, `_js_m_valueOf` (core) | a Date's time value; a primitive is itself; anything else refused |
 | `d.toString()`, `String(d)`, `` `${d}` `` | `_js_m_toString`, `_js_str` | `_js_text` |
-| `d + x`, `d == x` (hint default: string), `d - e`, `+d`, `d < e`, `d * 2`, `isNaN(d)`, `Number(d)` (hint number) | `_js_add`, `_js_loose_eq`, `_js_sub`, `_js_to_number` ... through `_js_to_primitive` | one new branch: a `_JsTimeBase` with hint `number` is its time value; the default and string hints go to `_js_str` |
+| `d + x`, `d == x` (hint default: string), `+d`, `d < e`, `isNaN(d)`, `Number(d)` (hint number) | `_js_add`, `_js_loose_eq`, `_js_pos`, `_js_lt`, `_js_global_is_nan`, `_js_number` through `_js_to_primitive` | one new branch: a `_JsTimeBase` with hint `number` is its time value; the default and string hints go to `_js_str`. `d - e` and `d * 2` of two `any` values are still lowered as Python's operators (a Python `TypeError`; job OP's follow-up `_js_sub`) |
 | `JSON.stringify(d)` | `_js_json` | `_js_json_text` (`toJSON`: the ISO string, `null` when invalid) |
 | `d instanceof Date` | `_js_is_date` (core) | `isinstance(value, _JsTimeBase)` |
 | `typeof d`, `d === e`, truthiness, `Object.keys(d)` | `_js_typeof`, `_js_strict_eq`, `_js_truthy`, `_js_own_property_names` | `object`, identity, `true`, `_js_keys` (none) |
