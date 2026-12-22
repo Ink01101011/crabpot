@@ -538,3 +538,10 @@ fn q1_only_an_argv_or_exit_code_module_gets_the_program_trailer() {
         assert_eq!(out.contains(trailer), expected, "{source}");
     }
 }
+
+/// Merge of main 747a7a4 (BI): the console's primitive path and `_inspect` print a BigInt in base 10 past CPython's
+/// `str(int)` digit cap (`_js_int_to_radix`), as BI's core does.
+#[test]
+fn bi_console_prints_a_bigint_past_the_digit_cap() {
+    assert_node("bi_console_big");
+}
