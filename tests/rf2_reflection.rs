@@ -117,6 +117,18 @@ node! {
     s39c_proxy_invariants;
     /// Row 6: the texts of a revoked proxy.
     s39d_proxy_revoked;
+    /// Rows 1 and 3 (5.5): `Object.prototype` as a value: its members, keys, `in`, its prototype.
+    s45b_object_prototype_value;
+    /// Rows 1 and 3 (o40): `hasOwnProperty.call` and `toString.call` through the method values.
+    s46_object_prototype_call;
+    /// Rows 1 and 3: `Function.prototype`, a callable answering `undefined`, every function's prototype.
+    s47b_function_prototype_value;
+    /// Rows 1 and 3: an inherited name read off a plain object is the builtin method value.
+    s49b_inherited_values;
+    /// Rows 1 and 3 (7.2): `Function.prototype.toString.call` of a compiled function is its source.
+    s51_fn_tostring_compiled;
+    /// Rows 1 and 3 (o62): the native text lodash's `reIsNative` tests, builtins and bound ones native.
+    s52b_native_pattern;
 }
 
 /// Row 5 (7.3): a key Python can weakly reference (a `_JsObj`, a function) leaves the WeakMap when

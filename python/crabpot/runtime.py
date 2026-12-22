@@ -587,8 +587,11 @@ def _js_function_source(f):
         return "function () { [native code] }"
     if type(f) is _JsMethodValue:
         f = f._js_fn
-    if f is _js_object_proto_tostring:
-        return "function toString() { [native code] }"
+    native = _JS_NATIVE_FNS.get(f) if type(f) is _js_types.FunctionType else None
+    if native is not None or f is _js_object_proto_tostring:
+        return f"function {'toString' if native is None else native[0]}() {{ [native code] }}"
+    if f is _JS_FUNCTION_PROTOTYPE:
+        return "function () { [native code] }"
     entry = _js_function_entry(f)
     if entry is not None and entry[1] is not None:
         return entry[1]
@@ -626,6 +629,9 @@ def _js_function_face(f, key):
         return f._js_face(key)
     if f is _js_object_proto_tostring:
         return "toString" if key == "name" else 0
+    native = _JS_NATIVE_FNS.get(f) if type(f) is _js_types.FunctionType else None
+    if native is not None:
+        return native[0] if key == "name" else native[1]
     if key == "name" and isinstance(f, type) and _js_b_issubclass(f, _JS_OBJECT_CLASS):
         # J105-FM3: a compiled class's `name` (its `length` stays loud: `__init__` keeps none).
         name = f.__dict__.get("_js_name")
@@ -887,7 +893,7 @@ def _js_get(obj, key):
     if type(obj) is dict and type(key) is str:
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
-            raise _js_inherited(key)
+            return _js_inherited_read(key)
         return value
     # J86-5: an index into a string or an array by a plain int, the general path's answer for
     # exactly that pair of types (`_js_index_key` returns such an int as itself).
@@ -911,7 +917,7 @@ def _js_get(obj, key):
             # J105-RF2 (object model 5.4): a null-prototype object inherits nothing.
             if isinstance(obj, _JsNullProto) or (type(obj) is _JsObj and obj._js_proto is None):
                 return _JS_UNDEFINED
-            raise _js_inherited(key)
+            return _js_inherited_read(key)
         return value
     if type(key) is _JsSymbol:
         return _js_get_symbol(obj, key)
@@ -986,6 +992,13 @@ def _js_get(obj, key):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)
         return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+    if obj is _JS_OBJECT_PROTOTYPE and key in _JS_OBJECT_PROTO_NAMES:
+        # J105-RF2 (object model 5.5): `Object.prototype.hasOwnProperty` and its siblings.
+        return _js_inherited_read(key)
+    if obj is _JS_FUNCTION_PROTOTYPE and key == "toString":
+        # J105-RF2 (object model 7.2): `Function.prototype.toString` read off the prototype value.
+        _js_submodule("_object")
+        return _js_ob_fn_proto_tostring
     reader = getattr(type(obj), "_js_read", None)
     if reader is not None:
         # J105-RF1: a runtime value that answers its own members (`Symbol` read as a value).
@@ -4158,7 +4171,7 @@ def _js_object_get(obj, key):
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
     if key in _JS_OBJECT_PROTO_NAMES:
-        raise _js_inherited(key)
+        return _js_inherited_read(key)
     if key in ("stack", "cause") and isinstance(obj, _JS_ERROR_CLASS):
         raise TypeError(f"crabpot: reading an Error's {key!r} is outside the subset")
     return _JS_UNDEFINED
@@ -5271,6 +5284,30 @@ class _JsPrototype:
 _JS_OBJECT_PROTOTYPE: _Final = _JsPrototype("Object.prototype")
 _JsObj._js_proto = _JS_OBJECT_PROTOTYPE
 
+
+class _JsFunctionPrototype(_JsPrototype):
+    """J105-RF2 (object model 5.5): `Function.prototype`, a callable that answers `undefined`; the
+    prototype of every function, its own prototype `Object.prototype`."""
+
+    __slots__ = ()
+
+    def __call__(self, *_args):
+        return _JS_UNDEFINED
+
+
+_JS_FUNCTION_PROTOTYPE: _Final = _JsFunctionPrototype("Function.prototype")
+# J105-RF2 (7.2): a builtin method value (`_object.py`'s `Object.prototype` members, its
+# `Function.prototype.toString`): `(name, length)`, its V8 text `function <name>() { [native code] }`.
+_JS_NATIVE_FNS: dict = {}
+
+
+def _js_inherited_read(key):
+    """J105-RF2 (object model 5.5): an `Object.prototype` name read off an object that does not own
+    it: the builtin method value (`_object.py`), or the inherited refusal for the names it does not
+    hand out."""
+    _js_submodule("_object")
+    return _js_ob_proto_member(key)
+
 # J103-U1: what `_js_get`'s last branch may answer `undefined` for (measured: every type that reached
 # it over the suites and pytest was one of these): a boolean or number, a BigInt, a regex (plain or
 # `g`), a Map or Set, a prototype stand-in, or a callable (a function, a bound method, a class).
@@ -5312,6 +5349,9 @@ def _js_get_prototype_of(value):
     if isinstance(value, _JsProxyBase):
         # J105-RF2 (object model 7.1): a proxy's [[GetPrototypeOf]].
         return value._px_proto()
+    if not isinstance(value, type) and _js_typeof(value) == "function":
+        # J105-RF2 (object model 5.5): every function's prototype is `Function.prototype`.
+        return _JS_FUNCTION_PROTOTYPE
     kind = (
         "Boolean"
         if isinstance(value, bool)
@@ -5340,6 +5380,9 @@ def _js_own_property_names(value):
         # J105-RF2 (object model 7.1): EnumerableOwnProperties: [[OwnPropertyKeys]], then each
         # string key's [[GetOwnProperty]] in turn.
         return value._px_enumerable_keys()
+    if isinstance(value, _JsPrototype):
+        # J105-RF2 (object model 5.5): a builtin prototype's members are not enumerable.
+        return []
     if isinstance(value, list):
         kind = type(value)
         if kind is list:
@@ -5957,6 +6000,8 @@ def _js_in(key, obj):
     if isinstance(obj, _JsProxyBase):
         # J105-RF2 (object model 7.1): a proxy's [[HasProperty]].
         return obj._px_has(key)
+    if obj is _JS_OBJECT_PROTOTYPE:
+        return key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES

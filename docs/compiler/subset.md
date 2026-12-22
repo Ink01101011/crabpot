@@ -1828,6 +1828,18 @@ Where an earlier table above says "refused" for a form listed here, this section
   collection timing, which no answer of the subset can observe (no size, no iteration). Refused: a second constructor argument (`argument count for new
   WeakMap`), `instanceof WeakMap` / `WeakSet` / `WeakRef` (until the globals are values: FM4), `console.log` of one, `FinalizationRegistry`. Run-time refusals:
   iteration, `clear`, other members.
+- **`Object.prototype`, `Function.prototype` and native detection (J105-RF2, docs/compiler/object-model.md 5.5, 7.2; `rf2_reflection`).**
+  `Object.prototype.hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `toString`, `toLocaleString` and `valueOf` are
+  method values (`.call` / `.apply` / `.bind` as J105-FM3's), and the same values answer an inherited read off an object
+  (`({}).hasOwnProperty`, `o[k](...)`), where the inherited-name refusal stood. `Object.keys(Object.prototype)` is `[]`, its
+  names are `in` it. `Function.prototype` is a callable answering `undefined`, the prototype of every function, its own
+  prototype `Object.prototype`. `Function.prototype.toString.call(f)` is `function hasOwnProperty() { [native code] }` for a
+  builtin method value, `function () { [native code] }` for a bound function and `Function.prototype`, the source text for a
+  compiled function (DR20's sidecar), V8's TypeError for a non-function. Refused: `Object.prototype.constructor` and
+  `({}).constructor` (the `Object` value, FM4's), `__proto__` and the legacy accessors (J105-PM1's), the builtin constructors
+  as values (`Function.prototype.toString.call(Map)`, `getNative(root, 'Map')`: FM4's), a direct call
+  `o.hasOwnProperty(k)` (a method row), `Function.prototype()` called in place; writing, defining or deleting on a builtin
+  prototype stops loudly at run time.
 - **`new Proxy(target, handler)` and `Proxy.revocable` (J105-RF2, docs/compiler/object-model.md 7.1; `rf2_reflection`).** Every trap
   (`get`, `set`, `has`, `deleteProperty`, `ownKeys`, `getOwnPropertyDescriptor`, `defineProperty`, `getPrototypeOf`,
   `isExtensible`, `preventExtensions`, `apply`, `construct`) runs where JS runs it, in ECMA-262 10.5's order, with its

@@ -9704,6 +9704,21 @@ impl<'s> Lowerer<'s> {
         if m.property.name == "toString" && self.is_object_prototype(&m.object) {
             return Py::atom("_js_object_proto_tostring");
         }
+        // J105-RF2 (object model 5.5, 7.2): `Function.prototype` is a callable value, and its
+        // `toString` the native-detection method value (`_object.py`).
+        if m.property.name == "toString" && self.is_function_prototype(&m.object) {
+            return Py::atom("_js_ob_fn_proto_tostring");
+        }
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "Function"
+            && m.property.name == "prototype"
+            && self.is_host_global("Function")
+        {
+            return Py {
+                pure: true,
+                ..Py::atom("_JS_FUNCTION_PROTOTYPE")
+            };
+        }
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Object"
             && m.property.name == "prototype"
@@ -17491,6 +17506,14 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-FM3: whether `e` is `Object.prototype` (the global `Object`).
+    /// J105-RF2: `Function.prototype`, `Function` the host global.
+    fn is_function_prototype(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::StaticMemberExpression(p)
+            if p.property.name == "prototype"
+                && matches!(strip(&p.object), Expression::Identifier(id)
+                    if id.name == "Function" && self.is_host_global("Function")))
+    }
+
     fn is_object_prototype(&self, e: &Expression<'_>) -> bool {
         matches!(strip(e), Expression::StaticMemberExpression(p)
             if p.property.name == "prototype"

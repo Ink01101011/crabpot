@@ -39,11 +39,13 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_tuple,
     _js_call_loose,
+    _js_call_member,
     _js_call_this,
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
     _js_get,
+    _js_function_source,
     _js_get_prototype_of,
     _js_has_own_member,
     _js_in,
@@ -54,6 +56,8 @@ from .runtime import (  # noqa: F401
     _js_is_primitive,
     _js_len,
     _js_object_get,
+    _js_object_has_own,
+    _js_object_proto_tostring,
     _js_object_is,
     _js_own_callable,
     _js_own_keys,
@@ -64,13 +68,17 @@ from .runtime import (  # noqa: F401
     _js_symbol_for,
     _js_symbol_text,
     _js_sys,
+    _js_this_fn,
     _js_to_integer,
     _js_to_primitive,
     _js_truthy,
     _js_typeof,
     _JsBigInt,
     _JsMap,
+    _JsBound,
+    _JsMethodValue,
     _JsNullProto,
+    _JsPrototype,
     _JsObj,
     _JsProxyBase,
     _JsRegExp,
@@ -78,7 +86,10 @@ from .runtime import (  # noqa: F401
     _JsSymbol,
     _JsTypeError,
     _JsWeakMap,
+    _JsWeakRef,
     _JsWeakSet,
+    _JS_FUNCTION_PROTOTYPE,
+    _JS_NATIVE_FNS,
     _mypyc_attr,
 )
 
@@ -157,6 +168,16 @@ __all__ = [
     "_js_ob_symbol_key_for",
     "_JsObSymbolFn",
     "_JS_OB_SYMBOL",
+    "_js_ob_proto_has_own_property",
+    "_js_ob_proto_is_prototype_of",
+    "_js_ob_proto_property_is_enumerable",
+    "_js_ob_proto_to_locale_string",
+    "_js_ob_proto_value_of",
+    "_js_ob_fn_proto_tostring",
+    "_js_ob_hashable",
+    "_JS_OB_PROTO_MEMBERS",
+    "_js_ob_register_natives",
+    "_js_ob_proto_member",
     "_js_ob_needs_object",
     "_js_ob_reflect_own_keys",
     "_js_ob_reflect_get",
@@ -583,7 +604,7 @@ def _js_ob_get(obj, key, receiver):
         if kind is _JsObj:
             value = dict.get(obj, key, _JS_UNDEFINED)
             if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj and obj._js_proto is not None:
-                raise _js_inherited(key)
+                return _js_ob_proto_member(key)
             return value
         return _js_object_get(obj, key)
     return _js_get(obj, key)
@@ -1437,6 +1458,111 @@ class _JsObSymbolFn:
 
 
 _JS_OB_SYMBOL: _Final = _JsObSymbolFn()
+
+
+# ---------------------------------------------------------------- builtin prototypes as values (5.5, 7.2)
+
+
+def _js_ob_proto_has_own_property(key=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
+    """`Object.prototype.hasOwnProperty(key)`: ToPropertyKey, then ToObject(this) (V8's order)."""
+    key = _js_ob_key(key)
+    _js_ob_to_object(_js_this)
+    return _js_object_has_own(_js_this, key)
+
+
+def _js_ob_proto_is_prototype_of(value=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
+    """`Object.prototype.isPrototypeOf(value)`: whether `this` is on `value`'s prototype chain."""
+    if not _js_ob_is_object(value):
+        return False
+    _js_ob_to_object(_js_this)
+    proto = _js_get_prototype_of(value)
+    while proto is not None:
+        if proto is _js_this:
+            return True
+        proto = _js_get_prototype_of(proto)
+    return False
+
+
+def _js_ob_proto_property_is_enumerable(key=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
+    """`Object.prototype.propertyIsEnumerable(key)`: an own enumerable property."""
+    key = _js_ob_key(key)
+    _js_ob_to_object(_js_this)
+    prop = _js_ob_own(_js_this, key)
+    return prop is not None and prop.enumerable
+
+
+def _js_ob_proto_to_locale_string(*_args, _js_this=_JS_UNDEFINED):
+    """`Object.prototype.toLocaleString()`: Invoke(this, "toString")."""
+    _js_ob_to_object(_js_this)
+    return _js_call_member(_js_this, "toString", "toString")()
+
+
+def _js_ob_proto_value_of(*_args, _js_this=_JS_UNDEFINED):
+    """`Object.prototype.valueOf()`: ToObject(this); a primitive's wrapper is J105-RF2 row 2's."""
+    _js_ob_to_object(_js_this)
+    if _js_is_primitive(_js_this) or type(_js_this) is _JsSymbol:
+        raise TypeError("crabpot: Object.prototype.valueOf of a primitive is outside the subset")
+    return _js_this
+
+
+def _js_ob_fn_proto_tostring(*_args, _js_this=_JS_UNDEFINED):
+    """`Function.prototype.toString` (7.2, o62): a builtin's `function Map() { [native code] }`,
+    a bound function's and `Function.prototype`'s `function () { [native code] }`, a compiled
+    function's or class's source text (DR20's sidecar); a non-function is V8's TypeError."""
+    fn = _js_this
+    native = _JS_NATIVE_FNS.get(fn) if _js_ob_hashable(fn) else None
+    if native is not None:
+        return f"function {native[0]}() {{ [native code] }}"
+    if fn is _JS_FUNCTION_PROTOTYPE or type(fn) is _JsBound:
+        return "function () { [native code] }"
+    if not callable(fn) or _js_typeof(fn) != "function" or isinstance(fn, _JsPrototype):
+        raise _JsTypeError("Function.prototype.toString requires that 'this' be a Function")
+    if isinstance(fn, type) and fn.__dict__.get("_js_native") is not None:
+        return f"function {fn._js_native}() {{ [native code] }}"
+    return _js_function_source(fn)
+
+
+def _js_ob_hashable(value):
+    try:
+        hash(value)
+    except TypeError:
+        return False
+    return True
+
+
+# The members `Object.prototype` answers as values (5.5); `constructor` (the `Object` value) is
+# J105-FM4's, `__proto__` and the legacy accessors J105-PM1's: those stay the inherited refusal.
+_JS_OB_PROTO_MEMBERS: _Final = {
+    "hasOwnProperty": _js_ob_proto_has_own_property,
+    "isPrototypeOf": _js_ob_proto_is_prototype_of,
+    "propertyIsEnumerable": _js_ob_proto_property_is_enumerable,
+    "toString": _js_object_proto_tostring,
+    "toLocaleString": _js_ob_proto_to_locale_string,
+    "valueOf": _js_ob_proto_value_of,
+}
+
+
+def _js_ob_register_natives():
+    """Each builtin method value reads its `this`, and its text, `name` and `length` are V8's."""
+    for name, fn in _JS_OB_PROTO_MEMBERS.items():
+        if fn is not _js_object_proto_tostring:
+            _js_this_fn(fn)
+            _JS_NATIVE_FNS[fn] = (name, 0 if name in ("toLocaleString", "valueOf") else 1)
+    _js_this_fn(_js_ob_fn_proto_tostring)
+    _JS_NATIVE_FNS[_js_ob_fn_proto_tostring] = ("toString", 0)
+    _JS_NATIVE_FNS[_js_object_proto_tostring] = ("toString", 0)
+
+
+_js_ob_register_natives()
+
+
+def _js_ob_proto_member(key):
+    """`Object.prototype[key]`, read off any object that inherits it (`({}).hasOwnProperty`): the
+    builtin method value; any other inherited name stays the inherited refusal."""
+    member = _JS_OB_PROTO_MEMBERS.get(key)
+    if member is None:
+        raise _js_inherited(key)
+    return member
 
 
 # ---------------------------------------------------------------- Reflect (3.6)
