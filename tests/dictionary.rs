@@ -102,7 +102,7 @@ fn appendix_a_counts() {
         ("ecma/object.toml", 11),
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
-        ("ecma/collection.toml", 6),
+        ("ecma/collection.toml", 7),
         ("ecma/global.toml", 33),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
@@ -118,8 +118,8 @@ fn appendix_a_counts() {
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
-    // method.shift, method.split.limit, method.includes.position.
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 108);
+    // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 51);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 42);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
@@ -462,6 +462,6 @@ fn every_verified_row_is_proven() {
     // J105-CM1: + global.Symbol.call and symbol.for.
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
-    // method.split.limit, method.includes.position.
-    assert_eq!(seen, 162 + OP_ROWS + DATE_METHODS.len());
+    // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
+    assert_eq!(seen, 163 + OP_ROWS + DATE_METHODS.len());
 }
