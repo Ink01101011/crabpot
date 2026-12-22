@@ -239,3 +239,17 @@ fn own_iterator_drives_destructuring_and_collections() {
         answers_as_node(probe);
     }
 }
+
+/// J105-RFX (RFR B2, M3c): an Error that gets a side record keeps `message` and `stack`
+/// non-enumerable (keys, JSON, spread, for-in, entries), and lists `stack` first.
+#[test]
+fn error_side_record_keeps_message_hidden() {
+    for probe in [
+        "rfx_q70_error_receivers",
+        "rfx_q74_error_plain_vs_defined",
+        "rfx_x07_error_side_keys",
+        "rfx_x08_error_subclass_side",
+    ] {
+        answers_as_node(probe);
+    }
+}

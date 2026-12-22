@@ -43,6 +43,7 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _JsBigInt,
     _JsBound,
+    _JsError,
     _JsLiveIter,
     _JsMap,
     _JsMethodValue,
@@ -109,6 +110,8 @@ __all__ = [
     "_JsObProp",
     "_JsObSide",
     "_js_ob_side",
+    "_js_ob_error_side",
+    "_JsObStackProp",
     "_JS_OB_RULE_R",
     "_JS_OB_COUNT_RULE_R",
     "_js_ob_rule_r",
@@ -278,8 +281,41 @@ def _js_ob_side(obj):
                 for key in side.order:
                     side.props[key] = _JsObProp(False, _JS_UNDEFINED, None, None, False, True, False)
                 side.extensible = False
+            if isinstance(obj, _JS_ERROR_CLASS):
+                _js_ob_error_side(obj, side, frozen is not True)
             object.__setattr__(obj, "_js_frozen", side)
     return side
+
+
+def _js_ob_error_side(obj, side, open_):
+    """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
+    record (V8 lists `stack` first), unless a subclass declares a field of that name."""
+    hidden = {"message", "stack"}
+    for cls in type(obj).__mro__:
+        if cls is _JsError:
+            break
+        hidden -= cls.__dict__.get("_js_own", frozenset())
+    for key in ("message", "stack"):
+        if key in hidden and (key == "stack" or key in obj.__dict__):
+            if key == "stack":
+                side.order.insert(0, key)
+            kind = _JsObStackProp if key == "stack" else _JsObProp
+            side.props[key] = kind(False, _JS_UNDEFINED, None, None, open_, False, open_)
+
+
+class _JsObStackProp(_JsObProp):
+    """An Error's own `stack` in its side record: its flags are modelled, its text is not (V8's
+    stack trace), so reading the value stays the loud stop it is without a side record."""
+
+    __slots__ = ()
+
+    @property
+    def value(self):
+        raise TypeError("crabpot: reading an Error's 'stack' is outside the subset")
+
+    @value.setter
+    def value(self, _value):
+        pass
 
 
 # J105-RF1 (2.3, rule R): the loud stop of a plain `dict` the compiler did not promote meeting a
@@ -1064,7 +1100,9 @@ def _js_ob_define_instance(obj, key, desc):
         return True
     if type(key) is str and key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
         raise TypeError(f"crabpot: defining {key!r} on an instance is outside the subset")
-    if side is None and type(key) is str and _js_ob_plain(result):
+    if side is None and type(key) is str and _js_ob_plain(result) and not (
+        key in ("message", "stack") and isinstance(obj, _JS_ERROR_CLASS)
+    ):
         object.__setattr__(obj, key, result.value)
         return True
     side = _js_ob_side(obj)
