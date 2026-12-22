@@ -409,11 +409,21 @@ They meet at two points:
    `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
    DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
    `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
-   c99a814 (none of the 12 is a core row today). **A global adapter of `kind = "class"` is outside this
+   c99a814 (none of the 12 is a core row then); J105-BY1 made `Buffer.from`, `Buffer.alloc` and
+   `Buffer.allocUnsafe` core rows (see the dotted-function rule below). **A global adapter of `kind = "class"` is outside this
    rule** (owner ruling 2026-12-22, J105-DT1's `src/host.rs` change): the lowering selects a global class
    adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
    carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
    `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
+   **A dotted global function adapter (`Obj.method`) without `override` keeps loading too** (driver ruling
+   2026-12-22 Q-BY-1 (a), owner may override; J105-BYX's `src/host.rs` change, on the DT1 precedent): that
+   overlap exists since J105-BY1 (`buffer.from`, `buffer.alloc`, `buffer.allocUnsafe` against bantamkit's
+   `Buffer.from`, `Buffer.alloc`, `Buffer.allocUnsafe` at 7a760ea6). The lowering selects such an adapter at
+   a call before any core row of that name (`static_call` consults adapters first), so the core helper never
+   runs where the host's adapter is meant and the host's output does not move (G6). Job S adds
+   `override = true` + a proof when bantamkit's host file moves, or drops the adapter. `override = true`
+   still needs its proof; a bare-name or constant global adapter that a core row means still stops at load
+   (test `a_dotted_global_function_adapter_keeps_loading_and_wins_the_call`).
 
 ### 4.2 Community layer contract (after 0.2.0)
 
