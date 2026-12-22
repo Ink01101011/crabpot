@@ -868,8 +868,9 @@ fn kept_export_of_another_compile_call() {
         .unwrap_or_else(|l| panic!("the importer's call: {}", l.join("\n")));
     for line in [
         "from ._crabpot_adapters import pause, twice, Twicer",
-        "    return _js_add((await _js_await(_js_start(_js_invoke_kept(t, \"go\", n)))), (await _js_await(_js_start(pause(1)))))",
-        "    return _js_add((await twice(n)), (await pause(1)))",
+        // J105-FX3: an unproven `_js_add` handed back int-when-exact.
+        "    return _js_double_out(_js_add((await _js_await(_js_start(_js_invoke_kept(t, \"go\", n)))), (await _js_await(_js_start(pause(1))))))",
+        "    return _js_double_out(_js_add((await twice(n)), (await pause(1))))",
         "def run(n):",
     ] {
         assert!(

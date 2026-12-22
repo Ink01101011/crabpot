@@ -179,6 +179,9 @@ fn strip_as_node() {
 /// before the sidecar) with `compile_modules`; the emitted code must not change (DR20.6).
 /// J105-FX2 row 2 moved three lines: `t13_callbacks`, `t14e_rest_params_edges` and `t24_live_reads`
 /// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
+/// J105-FX3 (the wide wrap) moved 22: every changed line is a value that may be an integral float
+/// handed back int-when-exact at a `return`, an arrow's body or a literal (`s if type(s) is not
+/// float else _js_double_out(s)`, `_js_double_out(_js_add(...))`), 44 lines in all.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

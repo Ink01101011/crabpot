@@ -428,6 +428,11 @@ pub struct Assume {
     /// local start (a closure one shared local cannot answer read it; `lower.rs`,
     /// `rename_block_twins`). Only grows.
     pub twins: BTreeSet<u32>,
+    /// J105-FX3: bindings some assignment binds to a number not proven an int (a native float sum
+    /// may be integral: `1.0`), whatever else the binding holds (`let r: unknown = undefined; ...
+    /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
+    /// array or object literal's element) is int-when-exact (`lower.rs`, `f64_out_of`). Only grows.
+    pub maybe_float: BTreeSet<Key>,
 }
 
 /// What one round observed, folded into the next round's assumptions.
@@ -458,6 +463,8 @@ pub struct Observed {
     pub awaiting: BTreeSet<String>,
     /// J105-MA2: see `Assume`.
     pub twins: BTreeSet<u32>,
+    /// J105-FX3: see `Assume`.
+    pub maybe_float: BTreeSet<Key>,
 }
 
 impl Observed {
@@ -545,6 +552,8 @@ impl Observed {
         awaiting.extend(self.awaiting.iter().cloned());
         let mut twins = assume.twins.clone();
         twins.extend(self.twins.iter().copied());
+        let mut maybe_float = assume.maybe_float.clone();
+        maybe_float.extend(self.maybe_float.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -559,6 +568,7 @@ impl Observed {
             concurrent,
             awaiting,
             twins,
+            maybe_float,
         }
     }
 }

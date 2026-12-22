@@ -111,6 +111,10 @@ struct Py {
     /// its `return`s, `undefined` when it can run off its end). Read only by the call it is an
     /// argument of (`.map`); never part of the value's own fact.
     returns: Option<Box<Fact>>,
+    /// J105-FX3: `_js_add(l, r)` neither operand of which is proven anything but a number (or
+    /// nothing): its float+float fast path answers the native sum, which may be integral (`1.0`
+    /// where the number model spells `1`). Never part of the value's own fact.
+    raw_add: bool,
 }
 
 impl Py {
@@ -2209,6 +2213,30 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FX3: `name` is bound to `value`, which may be an integral float the number model
+    /// would spell as an int (`s = s + 0.5`, `t = _js_add(a, b)`: `maybe_float_out` would wrap
+    /// it, or it is a proven float): its reads where a Python caller reads it as it stands are
+    /// int-when-exact (`Assume::maybe_float`, `f64_out`).
+    fn note_float(&mut self, name: &str, e: &Expression<'_>, value: &Py) {
+        if value.top {
+            return;
+        }
+        let copy = matches!(strip(e), Expression::Identifier(id)
+            if self.var_key(id.name.as_str()).is_some_and(|k| self.assume.maybe_float.contains(&k)));
+        let raw = (value.is_f64 && value.code.parse::<f64>().is_err())
+            || maybe_float_out(value.clone()).code != value.code
+            || copy && may_float(value);
+        if raw && std::env::var("FX3_DEBUG").is_ok() {
+            eprintln!(
+                "NOTE {name} <- {} num={} int={} f64={} dbl={}",
+                value.code, value.is_num, value.is_int, value.is_f64, value.is_double
+            );
+        }
+        if raw && let Some(key) = self.var_key(name) {
+            self.observed.maybe_float.insert(key);
+        }
+    }
+
     /// J87: a parameter or declared local bound to `fact` (one binding per execution).
     fn bind_decl(&mut self, name: &str, fact: Fact) {
         if let Some(key) = self.var_key(name) {
@@ -3866,21 +3894,40 @@ impl<'s> Lowerer<'s> {
     /// but a typed one (a typed twin, or the one typed body of a function only proven compiled
     /// calls reach), whose callers read its proven float as such, so the fast arithmetic around a
     /// call of it (`s += half(i)` in a loop) stays native.
-    fn f64_out(&self, value: Py) -> Py {
-        if self.typed { value } else { f64_out(value) }
+    ///
+    /// J105-FX3 (the wide wrap, owner ruling 2026-12-22): `e`'s value `value` int-when-exact too
+    /// when it may be an integral float (`maybe_float_out`: an unproven `_js_add`, `Math.max`), or
+    /// it is a read of a binding some assignment binds to such a value or a proven float
+    /// (`Assume::maybe_float`) that this read does not prove something else (an int, a string,
+    /// ...): `r if type(r) is not float else _js_double_out(r)`. A native float sum (`s += 0.5`,
+    /// `_js_add(a, b)` of two floats) may be integral (`1.0`) where Node answers `1`. In a typed
+    /// body as well (only FX1's proven-float rule is not), so a typed twin and its guarded entry
+    /// stay line for line the same where they were (J90-P2's collapse).
+    fn f64_out(&self, e: &Expression<'_>, value: Py) -> Py {
+        let value = if self.typed { value } else { f64_out(value) };
+        if value.is_f64 || value.code.starts_with("_js_double_out(") && balanced_call(&value.code) {
+            return value;
+        }
+        if let Expression::Identifier(id) = strip(e)
+            && is_name(&value.code)
+            && !value.top
+            && may_float(&value)
+            && self
+                .var_key(id.name.as_str())
+                .is_some_and(|k| self.assume.maybe_float.contains(&k))
+        {
+            return name_out(value);
+        }
+        maybe_float_out(value)
     }
 
     /// J105-FX2 row 3: `f64_out` of a returned value, and a direct call of a typed twin that
     /// answers a number not proven an int (`return _parse__typed(value)` in a body a Python caller
     /// runs) handed back int-when-exact the way the guarded entry hands it back (row 2): the twin's
     /// native product (`n * _y`) is `31557600000.0` where the number model answers an int.
-    fn ret_out(&self, value: Py) -> Py {
-        if self.typed {
-            return value;
-        }
-        let value = f64_out(value);
-        if value.is_f64 || !self.twin_float_calls.contains(&value.code) {
-            return value;
+    fn ret_out(&self, e: &Expression<'_>, value: Py) -> Py {
+        if self.typed || value.is_f64 || !self.twin_float_calls.contains(&value.code) {
+            return self.f64_out(e, value);
         }
         Py::new(
             format!(
@@ -4183,7 +4230,7 @@ impl<'s> Lowerer<'s> {
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.ret_out(value);
+                let value = self.ret_out(expr, value);
                 out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
@@ -5428,6 +5475,9 @@ impl<'s> Lowerer<'s> {
             {
                 let arg = y.argument.as_ref().expect("checked above");
                 let value = self.expr(arg);
+                // J105-FX3: a yielded value reaches the consumer (a Python caller's loop) as it
+                // stands, as a returned one does: int-when-exact the same way.
+                let value = self.ret_out(arg, value);
                 self.yields += 1;
                 out.push(format!("{p}yield {}", value.code));
             }
@@ -5491,7 +5541,7 @@ impl<'s> Lowerer<'s> {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
                     let value = self.expr(arg);
-                    let value = self.ret_out(value);
+                    let value = self.ret_out(arg, value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
                     out.push(format!("{p}return {}", value.code));
@@ -6082,6 +6132,7 @@ impl<'s> Lowerer<'s> {
                 // conditional expression), so its own walrus binds this function's scope.
                 let right = self.expr(&a.right);
                 self.check_carried(name, &right);
+                self.note_float(name, &a.right, &right);
                 self.bind(name, right.fact().shallow());
                 let code = match a.operator {
                     AssignmentOperator::LogicalNullish => format!(
@@ -6101,6 +6152,7 @@ impl<'s> Lowerer<'s> {
             }
         };
         self.check_carried(name, &combined);
+        self.note_float(name, &a.right, &combined);
         // The binding keeps the flags only (its array may be mutated after this point), and so
         // does the value: it is what `x` holds, reachable through `x` from here on.
         self.bind(name, combined.fact().shallow());
@@ -7676,6 +7728,7 @@ impl<'s> Lowerer<'s> {
             let (value, fact) = match &d.init {
                 Some(init) => {
                     let value = self.expr(init);
+                    self.note_float(id.name.as_str(), init, &value);
                     let fact = value.fact();
                     (value.code, fact)
                 }
@@ -7746,6 +7799,7 @@ impl<'s> Lowerer<'s> {
             for id in targets {
                 names.push(self.local_target(id.name.as_str(), id.span).code);
                 self.check_carried(id.name.as_str(), &value);
+                self.note_float(id.name.as_str(), &current.right, &value);
                 self.bind(id.name.as_str(), value.fact());
             }
             out.push(format!("{p}{} = {}", names.join(" = "), value.code));
@@ -7782,12 +7836,14 @@ impl<'s> Lowerer<'s> {
                     let right = self.expr(&a.right);
                     let value = arith(BinaryOperator::Addition, target.clone(), right.clone());
                     self.check_carried(id.name.as_str(), &value);
+                    self.note_float(id.name.as_str(), &a.right, &value);
                     self.bind(id.name.as_str(), value.fact());
                     out.extend(str_append(&p, &target, &right, &value, one));
                     return;
                 }
                 let value = self.assigned_value(op, target.clone(), &a.right);
                 self.check_carried(id.name.as_str(), &value);
+                self.note_float(id.name.as_str(), &a.right, &value);
                 self.bind(id.name.as_str(), value.fact());
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
@@ -9590,7 +9646,7 @@ impl<'s> Lowerer<'s> {
                         .expect("an array element is an expression");
                     // J105-FX2 row 3: an element a Python caller reads as it stands.
                     let value = self.expr(e);
-                    let value = self.f64_out(value);
+                    let value = self.f64_out(e, value);
                     facts.push(value.fact());
                     items.push(value.code);
                 }
@@ -9688,7 +9744,7 @@ impl<'s> Lowerer<'s> {
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
                         let value = self.expr(&p.value);
-                        let value = self.f64_out(value);
+                        let value = self.f64_out(&p.value, value);
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -9719,7 +9775,7 @@ impl<'s> Lowerer<'s> {
                         other => self.expr(other),
                     };
                     // J105-FX2 row 3: a property value a Python caller reads as it stands.
-                    let value = self.f64_out(value);
+                    let value = self.f64_out(&p.value, value);
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -12488,7 +12544,11 @@ impl<'s> Lowerer<'s> {
                     // an array literal's is: proven a float, it leaves int-when-exact (`k + v` of
                     // an int and a float, where the general twin's `_js_add` answers an int).
                     let value = if method == "map" {
-                        self.f64_out(value)
+                        let body = arrow
+                            .body
+                            .as_expression()
+                            .expect("inlinable_callback checked an expression body");
+                        self.f64_out(body, value)
                     } else {
                         value
                     };
@@ -15633,7 +15693,7 @@ impl<'s> Lowerer<'s> {
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.ret_out(value);
+                let value = self.ret_out(expr, value);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
@@ -18513,7 +18573,10 @@ fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
                     ..Py::new(code, prec)
                 }
             } else {
-                Py::atom(format!("_js_add({}, {})", left.code, right.code))
+                Py {
+                    raw_add: may_float(&left) && may_float(&right),
+                    ..Py::atom(format!("_js_add({}, {})", left.code, right.code))
+                }
             }
         }
         other => {
@@ -18637,6 +18700,109 @@ fn f64_out(value: Py) -> Py {
         pure: value.pure,
         ..Py::atom(format!("_js_double_out({})", value.code))
     }
+}
+
+/// J105-FX3: a read of a binding that may hold a float (`Assume::maybe_float`), int-when-exact at
+/// the cost of one `type` test for an int: `s if type(s) is not float else _js_double_out(s)`.
+fn name_out(value: Py) -> Py {
+    let c = value.code.clone();
+    Py {
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        is_num: value.is_num,
+        is_double: value.is_double,
+        ..Py::new(
+            format!("{c} if type({c}) is not float else _js_double_out({c})"),
+            TERNARY,
+        )
+    }
+}
+
+/// J105-FX3: a value that may be an integral float the number model spells as an int, not a
+/// proven float (`f64_out` handles those), int-when-exact where a Python caller reads it as it
+/// stands, through `_js_double_out(...)`: a `_js_add(l, r)` both of whose operands may be floats
+/// (`raw_add`: `(a: number, b: number) => a + b` in a nested arrow, whose float+float fast path
+/// answers the native sum `1.0`), and `Math.max` / `Math.min` (`_js_max(...)`, which answer the
+/// argument itself). A string, or anything else `_js_double_out` does not change, passes through
+/// it as it is.
+fn maybe_float_out(value: Py) -> Py {
+    if value.top
+        || value.is_f64
+        || value.is_int
+        || value.is_str
+        || value.is_bool
+        || value.is_list
+        || value.is_map
+        || value.is_bigint
+        || value.is_dict
+    {
+        return value;
+    }
+    let c = value.code.as_str();
+    let extreme = (c.starts_with("_js_max(") || c.starts_with("_js_min(")) && balanced_call(c);
+    if !(value.raw_add || extreme) {
+        return value;
+    }
+    Py {
+        is_num: value.is_num,
+        is_double: value.is_double,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        ..Py::atom(format!("_js_double_out({c})"))
+    }
+}
+
+/// J105-FX3: `p` may be a float at run time: it is proven nothing else (an int, a string, ...),
+/// and it is not an integer literal.
+fn may_float(p: &Py) -> bool {
+    !(p.is_int
+        || p.is_str
+        || p.is_bool
+        || p.is_list
+        || p.is_map
+        || p.is_bigint
+        || p.is_dict
+        || p.is_null
+        || p.is_undef
+        || is_int_literal(&p.code))
+}
+
+/// `code` is one call: its first `(` is closed by its last character.
+fn balanced_call(code: &str) -> bool {
+    let Some(open) = code.find('(') else {
+        return false;
+    };
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in code.char_indices().skip_while(|(i, _)| *i < open) {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1 == code.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn is_lead(unit: u16) -> bool {
