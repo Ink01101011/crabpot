@@ -5370,6 +5370,53 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FM2b (FM1 spec 8.1, probe p48): a hoisted function declaration `f` used (named) by a
+    /// statement of its body before a `const` / `let` / `class` of the body it names is declared:
+    /// JS reads that binding in its temporal dead zone if the call runs then (a catchable
+    /// `ReferenceError`), Python an unbound free variable (a `NameError` no `catch` sees), so it is
+    /// refused where it is first named. The scan is by text (a property of the same name counts):
+    /// a refusal, never a different answer.
+    fn tdz_hazard(&mut self, stmts: &[Statement<'_>], f: &Function<'_>) {
+        let Some(id) = &f.id else {
+            return;
+        };
+        let text = self.code_text(f.span);
+        let mut first_use = None;
+        for (i, s) in stmts.iter().enumerate() {
+            if matches!(s, Statement::FunctionDeclaration(g) if g.span == f.span) {
+                continue;
+            }
+            if first_use.is_none() && word_count(&self.code_text(s.span()), id.name.as_str()) > 0 {
+                first_use = Some((i, s.span()));
+            }
+            let Some((at, span)) = first_use else {
+                continue;
+            };
+            let late: Vec<String> = match s {
+                Statement::VariableDeclaration(v)
+                    if i >= at && v.kind != VariableDeclarationKind::Var =>
+                {
+                    let mut names = Vec::new();
+                    for d in &v.declarations {
+                        binding_names(&d.id, &mut names);
+                    }
+                    names
+                }
+                Statement::ClassDeclaration(c) if i >= at => {
+                    c.id.iter().map(|c| c.name.to_string()).collect()
+                }
+                _ => Vec::new(),
+            };
+            if let Some(name) = late.iter().find(|n| word_count(&text, n) > 0) {
+                let construct = format!(
+                    "function declaration used before a binding it reads is initialized ({name})"
+                );
+                self.refuse(span, construct);
+                return;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- statements
 
     fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
@@ -5386,6 +5433,7 @@ impl<'s> Lowerer<'s> {
             if let Statement::FunctionDeclaration(f) = s
                 && self.hoisted_fns.contains(&f.span.start)
             {
+                self.tdz_hazard(stmts, f);
                 self.nested_fn_decl(f, indent, out);
             }
         }

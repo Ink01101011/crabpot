@@ -178,3 +178,24 @@ fn a_member_callback_that_is_not_a_function_stops() {
         "crabpot: a callback that is not a function is outside the subset",
     );
 }
+
+/// Probe p48 (FM1 spec 8.1): a hoisted nested function declaration called before a `const` it
+/// reads is declared. Node throws a catchable `ReferenceError`; Python raised a `NameError` no
+/// `catch` saw (uncaught at the start SHA). It is refused at compile time; a use after the
+/// binding compiles and answers.
+#[test]
+fn a_hoisted_declaration_used_before_a_binding_it_reads_is_refused() {
+    let src = "function outer(x: number): number { const a = inner(x); function inner(y: number): number { return y * 2 + k; } const k = 1; return a; }\n\
+               export function probe(): string { try { return String(outer(3)); } catch (e) { return 'caught'; } }\n";
+    b3_support::refused(
+        &[("src/p48.ts", src)],
+        "unsupported function declaration used before a binding it reads is initialized (k)",
+    );
+    agrees(
+        "p48_after",
+        "ts",
+        "function outer(x: number): number { const k = 1; const a = inner(x); function inner(y: number): number { return y * 2 + k; } return a; }\n\
+         export function probe(): string { return String(outer(3)); }\n",
+        "7\n",
+    );
+}

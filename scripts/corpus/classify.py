@@ -127,6 +127,11 @@ NAMED = [
      "instanceof, extends)", r"^expression: new\.target",
      "`new.target` where FM2 does not compile it (a function's is `undefined`, a constructor's `new.target.name` "
      "is J103-U4's)"),
+    # J105-FM2b: probe p48, named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^function declaration used before a binding it reads is initialized",
+     "a hoisted nested function declaration named by a statement before a `const` / `let` / `class` of its body it "
+     "reads: JS reads it in its temporal dead zone (a catchable ReferenceError), Python an unbound free variable"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

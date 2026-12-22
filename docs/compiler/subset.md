@@ -2217,6 +2217,13 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   optional chain prints its `?.` as written (`memo?.attach is not a function`), and a member key
   prints as a callee (`contributors[def.check]`, `a[b['c']]` as `a[b.c]`); a key holding a call
   stays refused.
+- **A hoisted function declaration used before a binding it reads** (J105-FM2b, FM1 spec 8.1,
+  probe p48): a nested function declaration named by a statement of its body before a `const` /
+  `let` / `class` of that body it reads is refused where it is first named
+  (`function declaration used before a binding it reads is initialized (k)`, C09). JS reads the
+  binding in its temporal dead zone if the call runs then (a catchable `ReferenceError`); Python
+  would read an unbound free variable (a `NameError` no `catch` sees). The scan is by text: a
+  refusal, never a different answer.
 - **`arguments`** (J105-FM2b, FM1 spec 5.5, strict: a module is). A function (a declaration, a
   nested declaration or a function expression) whose every `arguments` is its own (its text
   holds no other `function`, no `class`, no `this` or `super`) takes its arguments as
