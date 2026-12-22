@@ -93,6 +93,14 @@ from .runtime import (  # noqa: F401
     _JS_FUNCTION_PROTOTYPE,
     _JS_NATIVE_FNS,
     _mypyc_attr,
+    _JS_GLOBAL_THIS,
+    _JsLiveIter,
+    _JsTimeBase,
+    _JsViewBase,
+    _js_iterable,
+    _js_map_entry,
+    _js_method_value,
+    _js_python_object,
 )
 
 __all__ = [
@@ -202,6 +210,11 @@ __all__ = [
     "_js_ob_issubclass",
     "_js_ob_make_reflect",
     "_JS_OB_REFLECT",
+    "_js_ob_in_symbol",
+    "_js_ob_builtin_symbol",
+    "_js_ob_get_symbol",
+    "_js_ob_weak_hold",
+    "_js_ob_weak_entries",
 ]
 
 
@@ -1829,3 +1842,134 @@ def _js_ob_make_reflect():
 
 
 _JS_OB_REFLECT: _Final = _js_ob_make_reflect()
+
+
+# ---------------------------------------------------------------- moved from the core (J105-RF2, the 455,000-byte limit)
+# symbol keys on builtin values (RF1, 4.2-4.3) and the weak tables' holders (RF2, 7.3): run only when a symbol key or a
+# weak collection is met, which loads this file.
+
+
+def _js_ob_in_symbol(key, obj):
+    """J105-CM1 (row B): `symbol in obj`; a primitive is Node's TypeError, as for any key. J105-RF1
+    (object model 4.2): an object with a side record answers its own symbol keys; a builtin value
+    answers the well-known symbols its prototype chain carries (Node v26.13.0); a plain object
+    holds none and inherits none."""
+    if obj is None or obj is _JS_UNDEFINED or isinstance(
+        obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
+    ):
+        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+        raise _JsTypeError(
+            f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
+        )
+    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
+        if key in obj._js_side.props:
+            return True
+    if isinstance(obj, (dict, _JS_OBJECT_CLASS)):
+        if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
+            return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
+        return False
+    found = _js_ob_builtin_symbol(obj, key)
+    if found is not None:
+        return found is not False
+    raise _js_python_object(obj, "a symbol in")
+
+
+def _js_ob_builtin_symbol(obj, key):
+    """J105-RF1 (object model 4.3): what a builtin value's prototype chain answers for the symbol
+    `key` (`wk.node.txt`, Node v26.13.0): `False` when it has no such property, the value when it is
+    a string tag, `True` when it is a method (which the subset does not hand out); `None` for a
+    value whose symbols are not modelled."""
+    if isinstance(obj, list):
+        return True if key is _JS_SYM_ITERATOR or key is _JS_SYM_UNSCOPABLES else False
+    if isinstance(obj, str):
+        return True if key is _JS_SYM_ITERATOR else False
+    if isinstance(obj, (_JsMap, _JsSet)):
+        if key is _JS_SYM_ITERATOR:
+            return True
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "Map" if isinstance(obj, _JsMap) else "Set"
+        return False
+    if isinstance(obj, (_JsWeakMap, _JsWeakSet)):
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "WeakMap" if isinstance(obj, _JsWeakMap) else "WeakSet"
+        return False
+    if isinstance(obj, _JsRegExp):
+        return key in (_JS_SYM_MATCH, _JS_SYM_MATCH_ALL, _JS_SYM_REPLACE, _JS_SYM_SEARCH, _JS_SYM_SPLIT)
+    if isinstance(obj, _JsTimeBase):
+        return True if key is _JS_SYM_TO_PRIMITIVE else False
+    if type(obj) is _JsSymbol:
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "Symbol"
+        return True if key is _JS_SYM_TO_PRIMITIVE else False
+    if isinstance(obj, _JsBigInt):
+        return "BigInt" if key is _JS_SYM_TO_STRING_TAG else False
+    if isinstance(obj, (bool, int, float)):
+        return False
+    if isinstance(obj, (_JsViewBase, _JsPrototype, _JsLiveIter)) or obj is _JS_GLOBAL_THIS:
+        return None
+    if callable(obj):
+        # Every function inherits `Function.prototype[@@hasInstance]`; its own symbol-keyed
+        # properties are J105-PM1's property table.
+        return True if key is _JS_SYM_HAS_INSTANCE else False
+    return None
+
+
+def _js_ob_get_symbol(obj, key):
+    """J105-RF1 (object model 4.2): `obj[key]`, `key` a symbol, `obj` anything but a `dict`: an own
+    symbol-keyed property of an object with a side record, else what its prototype chain answers
+    (a string tag as itself; a method JS answers is outside the subset, as every builtin method
+    read as a value is); `null` and `undefined` throw V8's TypeError."""
+    if obj is None or obj is _JS_UNDEFINED:
+        raise _JsTypeError(
+            f"Cannot read properties of {_js_str(obj)} (reading '{_js_symbol_text(key)}')"
+        )
+    if isinstance(obj, _JsProxyBase):
+        return obj._px_get(key, obj)
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        if obj._js_side is not None:
+            return _js_ob_get(obj, key, obj)
+        if key is _JS_SYM_ITERATOR and any("__iter__" in k.__dict__ for k in type(obj).__mro__):
+            raise _js_method_value("[Symbol.iterator]")
+        return _JS_UNDEFINED
+    reader = getattr(type(obj), "_js_read", None)
+    if reader is not None and not isinstance(obj, _JsViewBase):
+        return reader(obj, key)
+    found = _js_ob_builtin_symbol(obj, key)
+    if found is False:
+        return _JS_UNDEFINED
+    if type(found) is str:
+        return found
+    if found is True:
+        # The builtin method, as a value that answers `typeof` and comparisons (qs's
+        # `value[Symbol.toPrimitive] != null`); calling it is outside the subset.
+        return _js_ob_builtin_method(obj, key)
+    raise TypeError(
+        f"crabpot: reading {_js_symbol_text(key)} of a {type(obj).__name__} is outside the subset"
+    )
+
+
+def _js_ob_weak_hold(table, key, value):
+    """J105-RF2 (object model 7.3): `table[id(key)] = (holder, value)`. A key Python can weakly
+    reference (a `_JsObj`, a class instance, a function) is held weakly: when it is collected its
+    entry goes with it, as JS lets it. A `dict`, a `list` or a symbol cannot be (py07), so it is
+    held strongly, which keeps its `id` from being reused while the entry lives. The difference
+    shows only through collection timing, which the subset cannot observe (no size, no
+    iteration)."""
+    ident = id(key)
+    try:
+        holder = _js_weakref.ref(key, lambda _ref, ident=ident, table=table: table.pop(ident, None))
+    except TypeError:
+        holder = None
+    table[ident] = (key if holder is None else holder, value)
+
+
+def _js_ob_weak_entries(entries, add, what):
+    """`new WeakMap(iterable)` / `new WeakSet(iterable)`: each item added as V8 adds it."""
+    if entries is None or entries is _JS_UNDEFINED:
+        return
+    for entry in _js_iterable(entries):
+        if what == "map":
+            _js_map_entry(entry)
+            add(_js_get(entry, 0), _js_get(entry, 1))
+        else:
+            add(entry)
