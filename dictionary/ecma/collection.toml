@@ -88,3 +88,16 @@ names = [
     "symmetricDifference",
     "union",
 ]
+
+# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` stays the lowering's own (`_JsWeakSet()`).
+[[meaning]]
+id      = "global.WeakSet.new"
+js      = "WeakSet"
+when    = { position = "new", spread = false }
+py      = "_js_weak_set_new"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakSet.new.jsonl"
+status  = "verified"
+why     = "new WeakSet(iterable): each item added (TypeError 'Invalid value used in weak set' for a primitive or a Symbol.for symbol); null and undefined give an empty set; a value that does not iterate is V8's TypeError"

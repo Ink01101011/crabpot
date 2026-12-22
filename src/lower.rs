@@ -14286,6 +14286,12 @@ impl<'s> Lowerer<'s> {
                 // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
                 "WeakMap" | "WeakSet" => {
                     if !n.arguments.is_empty() {
+                        // J105-NG1: `new WeakSet(iterable)`, its `position = "new"` row.
+                        if name == "WeakSet"
+                            && let Some(py) = self.pick_new(name, n)
+                        {
+                            return py;
+                        }
                         return self.refuse(n.span, format!("{name} with entries"));
                     }
                     Some(
