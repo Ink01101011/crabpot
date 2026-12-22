@@ -574,3 +574,43 @@ fn private_destructuring_target() {
 fn imported_class_statics() {
     answers_as_node("imported_class_statics");
 }
+
+/// J105-SYX B3 (driver gate G6): the clash is decided along the chains an instance may have, across modules; unrelated classes sharing a name stay plain (self.k = v, property).
+#[test]
+fn field_accessor_clash_across_modules() {
+    answers_as_node("field_accessor_clash_across_modules");
+}
+
+/// J105-SYX B3 (driver gate G6): only the classes whose chains clash change shape. In the fixture
+/// above, `Sub` (field `v` over `Base`'s accessor) and `Base` (field `n` under `Sub`'s getter) do;
+/// `Other` (a getter `n`) and `Plain` (a field `v`), unrelated to them, keep `self.v = 3` and a
+/// plain `property`, as before the fix (bantamkit's generated code stays byte-identical).
+#[test]
+fn field_accessor_clash_only_along_a_chain() {
+    let owned = sources("field_accessor_clash_across_modules");
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    };
+    let modules = crabpot::compile_modules(&refs(&owned), &options).expect("compiles");
+    let code: String = modules.iter().map(|m| m.code.as_str()).collect();
+    let lines: Vec<&str> = code
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("_js_define_field(") || l.contains("= _js_shadowable("))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "_js_define_field(self, \"n\", 1)",
+            "v = _js_shadowable(v, \"v\")",
+            "_js_define_field(self, \"v\", 5)",
+            "n = _js_shadowable(n, \"n\")",
+        ],
+        "{code}"
+    );
+    assert!(
+        code.contains("self.v = 3"),
+        "Plain's field stays a plain write"
+    );
+}

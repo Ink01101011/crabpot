@@ -864,11 +864,6 @@ pub struct ModuleCtx {
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
     pub generator_methods: HashSet<String>,
-    /// J105-SYX (B3): the public instance field names of any class in any compiled module, and
-    /// its accessor (getter / setter) names: a name in both is a field that DEFINES an own
-    /// property over an accessor of the chain, and an accessor an own property shadows.
-    pub class_fields: HashSet<String>,
-    pub class_accessors: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -16073,6 +16068,10 @@ impl<'s> Lowerer<'s> {
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
+        // J105-SYX (B3): the names this class's fields must DEFINE (an accessor of that name
+        // somewhere in the chain of an instance of it) and its accessors an own property of
+        // that name may shadow (a field of that name in such a chain).
+        let (define_fields, shadowed_accessors) = self.chain_clashes(&class_key);
         let saved_class = self.cur_class.replace(class_key.clone());
         // J105-SYX (m2): an enclosing class's `super` is not this class's.
         let outer_super = self.static_super.take();
@@ -16372,7 +16371,7 @@ impl<'s> Lowerer<'s> {
                 // J105-SYX (B3): a field is [[DefineOwnProperty]]: where some class has an
                 // accessor of its name, the own dict, so no setter of the chain runs.
                 if !matches!(field.key, PropertyKey::PrivateIdentifier(_))
-                    && self.ctx.class_accessors.contains(&key)
+                    && define_fields.contains(&key)
                 {
                     out.push(format!(
                         "        _js_define_field(self, {}, {value})",
@@ -16420,7 +16419,7 @@ impl<'s> Lowerer<'s> {
                 ) && !matches!(m.key, PropertyKey::PrivateIdentifier(_))
             })
             .filter_map(|m| property_key_name(&m.key))
-            .filter(|k| self.ctx.class_fields.contains(k))
+            .filter(|k| shadowed_accessors.contains(k))
             .collect();
         for m in methods {
             let key = self.element_key(&m.key).expect("checked by member_name");
@@ -16770,6 +16769,64 @@ impl<'s> Lowerer<'s> {
         }
         let members = members.difference(&callables).cloned().collect();
         (members, callables, accessors)
+    }
+
+    /// J105-SYX (B3): the base of compiled class `key`, resolved in its module.
+    fn class_base_key(&self, key: &str) -> Option<String> {
+        let info = self.ctx.class_infos.get(key)?;
+        let base = info.base.as_deref().filter(|b| !b.is_empty())?;
+        let (module, _) = key.rsplit_once('#')?;
+        self.ctx
+            .modules
+            .get(module)
+            .and_then(|m| m.class_keys.get(base).cloned())
+            .or_else(|| {
+                let local = format!("{module}#{base}");
+                self.ctx.class_infos.contains_key(&local).then_some(local)
+            })
+    }
+
+    /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.
+    fn class_chain(&self, key: &str) -> Vec<String> {
+        let mut chain = vec![key.to_string()];
+        while chain.len() < 64
+            && let Some(base) = self.class_base_key(chain.last().unwrap())
+        {
+            if chain.contains(&base) {
+                break;
+            }
+            chain.push(base);
+        }
+        chain
+    }
+
+    /// J105-SYX (B3): over every chain an instance of class `key` may have (its own and its
+    /// subclasses'), the names of `key`'s fields some class there has an accessor for, and the
+    /// names of `key`'s accessors some class there has a field for.
+    fn chain_clashes(&self, key: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+        let Some(own) = self.ctx.class_infos.get(key) else {
+            return Default::default();
+        };
+        let mut fields = BTreeSet::new();
+        let mut accessors = BTreeSet::new();
+        for other in self.ctx.class_infos.keys() {
+            let chain = self.class_chain(other);
+            if !chain.iter().any(|k| k == key) {
+                continue;
+            }
+            for k in &chain {
+                if k == key {
+                    continue;
+                }
+                if let Some(info) = self.ctx.class_infos.get(k) {
+                    fields.extend(info.field_names.iter().cloned());
+                    accessors.extend(info.accessor_names.iter().cloned());
+                }
+            }
+        }
+        let define = own.field_names.intersection(&accessors).cloned().collect();
+        let shadowed = own.accessor_names.intersection(&fields).cloned().collect();
+        (define, shadowed)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
@@ -19800,51 +19857,6 @@ pub fn generator_methods(program: &Program<'_>) -> HashSet<String> {
         }
     }
     out
-}
-
-/// J105-SYX (B3): the public instance field names and accessor names of the classes `program`
-/// declares at its top level.
-pub fn fields_and_accessors(program: &Program<'_>) -> (HashSet<String>, HashSet<String>) {
-    let mut fields = HashSet::new();
-    let mut accessors = HashSet::new();
-    let mut visit = |c: &Class<'_>| {
-        for element in &c.body.body {
-            match element {
-                ClassElement::PropertyDefinition(p)
-                    if !p.r#static && !matches!(p.key, PropertyKey::PrivateIdentifier(_)) =>
-                {
-                    fields.extend(property_key_name(&p.key));
-                }
-                ClassElement::MethodDefinition(m)
-                    if !m.r#static
-                        && matches!(
-                            m.kind,
-                            MethodDefinitionKind::Get | MethodDefinitionKind::Set
-                        )
-                        && !matches!(m.key, PropertyKey::PrivateIdentifier(_)) =>
-                {
-                    accessors.extend(property_key_name(&m.key));
-                }
-                _ => {}
-            }
-        }
-    };
-    for stmt in &program.body {
-        let decl = match stmt {
-            Statement::ExportDeclaration(e) => Some(&e.declaration),
-            Statement::ExportDefaultDeclaration(e) => {
-                if let ExportDefaultDeclarationKind::ClassDeclaration(c) = &e.declaration {
-                    visit(c);
-                }
-                None
-            }
-            _ => stmt.as_declaration(),
-        };
-        if let Some(Declaration::ClassDeclaration(c)) = decl {
-            visit(c);
-        }
-    }
-    (fields, accessors)
 }
 
 fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {

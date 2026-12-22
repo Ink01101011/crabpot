@@ -1059,10 +1059,6 @@ pub fn compile_modules(
         // J105-SY1 (row 5): every generator method's name, for its calls in any module.
         ctx.generator_methods
             .extend(lower::generator_methods(program));
-        // J105-SYX (B3): every class field's and accessor's name, for a clash across modules.
-        let (fields, accessors) = lower::fields_and_accessors(program);
-        ctx.class_fields.extend(fields);
-        ctx.class_accessors.extend(accessors);
         private_methods.insert(display_path.to_string(), private);
         let decls = types::TypeDecls::read(program);
         ctx.promise_fns.extend(decls.promise_fns);
