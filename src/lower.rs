@@ -15840,7 +15840,11 @@ impl<'s> Lowerer<'s> {
         }
 
         // __init__: base, then fields, then the constructor body.
-        if !fields.is_empty() || constructor.is_some() || !is_error {
+        let brand = self
+            .privates
+            .last()
+            .and_then(|scope| scope.values().find_map(|p| p.brand.clone()));
+        if !fields.is_empty() || constructor.is_some() || !is_error || brand.is_some() {
             out.push(String::new());
             let (params, locals, body): (Vec<(String, String)>, HashSet<String>, &[Statement<'_>]) =
                 match constructor {
@@ -15989,6 +15993,10 @@ impl<'s> Lowerer<'s> {
                     self.block(opening, 2, out);
                     self.super_base = None;
                 }
+            }
+            // J105-SY1 (row 4): the private methods' brand, before the fields, as JS adds it.
+            if let Some(brand) = &brand {
+                out.push(format!("        self.__dict__[{}] = True", py_str(brand)));
             }
             for field in &fields {
                 let key = self
@@ -16434,8 +16442,17 @@ impl<'s> Lowerer<'s> {
                     kind,
                     class_py: class_py.to_string(),
                     derived,
+                    brand: None,
                 },
             );
+        }
+        let methods = out
+            .values()
+            .any(|p| matches!(p.kind, PrivateKind::Method | PrivateKind::Accessor));
+        if derived && methods {
+            for private in out.values_mut() {
+                private.brand = Some(format!("_js_p_{hash:08x}_"));
+            }
         }
         out
     }
@@ -16484,14 +16501,21 @@ impl<'s> Lowerer<'s> {
                 let construct = method_as_value(&format!("#{name}"));
                 self.refuse(p.span, construct)
             }
-            PrivateKind::Field | PrivateKind::Accessor if this => Py::atom(format!("self.{attr}")),
+            PrivateKind::Field if this => Py::atom(format!("self.{attr}")),
+            PrivateKind::Accessor if this && private.brand.is_none() => {
+                Py::atom(format!("self.{attr}"))
+            }
             PrivateKind::Accessor => {
-                let object = self.expr(&p.object);
+                let object = if this {
+                    "self".to_string()
+                } else {
+                    self.expr(&p.object).code
+                };
                 Py::atom(format!(
-                    "_js_private_accessor(getattr, {}, {}, {})",
-                    object.code,
+                    "_js_private_accessor(getattr, {object}, {}, {}, {})",
                     private.class_py,
-                    py_str(attr)
+                    py_str(attr),
+                    private.brand_arg()
                 ))
             }
             PrivateKind::Field | PrivateKind::StaticField => {
@@ -16519,12 +16543,15 @@ impl<'s> Lowerer<'s> {
             (PrivateKind::Field, None) if stmt && !private.derived => {
                 format!("self.{attr} = {value}")
             }
-            (PrivateKind::Accessor, None) if stmt => format!("self.{attr} = {value}"),
+            (PrivateKind::Accessor, None) if stmt && private.brand.is_none() => {
+                format!("self.{attr} = {value}")
+            }
             (PrivateKind::Accessor, o) => format!(
-                "_js_private_accessor(setattr, {}, {}, {}, {value})",
+                "_js_private_accessor(setattr, {}, {}, {}, {}, {value})",
                 o.unwrap_or("self"),
                 private.class_py,
-                py_str(attr)
+                py_str(attr),
+                private.brand_arg()
             ),
             (_, o) => format!(
                 "_js_private_set({}, {}, {value})",
@@ -16573,11 +16600,18 @@ impl<'s> Lowerer<'s> {
             }
         };
         let read = match (&object, private.kind) {
+            (None, PrivateKind::Accessor) if private.brand.is_some() => format!(
+                "_js_private_accessor(getattr, self, {}, {}, {})",
+                private.class_py,
+                py_str(&private.attr),
+                private.brand_arg()
+            ),
             (None, _) => format!("self.{}", private.attr),
             (Some(o), PrivateKind::Accessor) => format!(
-                "_js_private_accessor(getattr, {o}, {}, {})",
+                "_js_private_accessor(getattr, {o}, {}, {}, {})",
                 private.class_py,
-                py_str(&private.attr)
+                py_str(&private.attr),
+                private.brand_arg()
             ),
             (Some(o), _) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
         };
@@ -16712,16 +16746,17 @@ impl<'s> Lowerer<'s> {
             return self.refuse(p.span, "expression");
         };
         let object = self.expr(&p.right);
-        let brand = match private.kind {
+        let class = match private.kind {
             PrivateKind::Method | PrivateKind::Accessor => private.class_py.clone(),
             _ => "None".to_string(),
         };
         Py {
             is_bool: true,
             ..Py::atom(format!(
-                "_js_private_in({}, {}, {brand})",
+                "_js_private_in({}, {}, {class}, {})",
                 object.code,
-                py_str(&private.attr)
+                py_str(&private.attr),
+                private.brand_arg()
             ))
         }
     }
@@ -16740,14 +16775,18 @@ impl<'s> Lowerer<'s> {
         let attr = private.attr.clone();
         let this = self.instance_this(&p.object);
         let callee = match private.kind {
-            PrivateKind::Method if this => format!("self.{attr}"),
+            PrivateKind::Method if this && private.brand.is_none() => format!("self.{attr}"),
             PrivateKind::Method => {
-                let object = self.expr(&p.object);
+                let object = if this {
+                    "self".to_string()
+                } else {
+                    self.expr(&p.object).code
+                };
                 format!(
-                    "_js_private_method({}, {}, {})",
-                    object.code,
+                    "_js_private_method({object}, {}, {}, {})",
                     private.class_py,
-                    py_str(&attr)
+                    py_str(&attr),
+                    private.brand_arg()
                 )
             }
             PrivateKind::StaticMethod => {
@@ -19198,6 +19237,16 @@ struct Private {
     /// The class extends a compiled class, whose constructor may run the class's code on an
     /// instance its fields are not on yet: a write to `this.#x` checks the brand there.
     derived: bool,
+    /// For such a class with private methods or accessors: the slot (`_js_p_<hash>_`) its
+    /// constructor writes where JS adds the methods' brand (before the fields), which a call
+    /// or an accessor checks (`None`: being an instance of the class is the brand).
+    brand: Option<String>,
+}
+
+impl Private {
+    fn brand_arg(&self) -> String {
+        self.brand.as_deref().map_or("None".to_string(), py_str)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

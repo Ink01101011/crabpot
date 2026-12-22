@@ -265,3 +265,59 @@ fn r3_null_receiver() {
 fn r3_json_loud() {
     loud("r3_json_loud", "JSON.stringify of _J is outside the subset");
 }
+
+// ---------------------------------------------------------------- row 4: private methods
+
+/// Private methods called from public ones (the YAMLMap shape), not own keys.
+#[test]
+fn r4_methods() {
+    answers_as_node("r4_methods");
+}
+
+/// A private method on another instance, a subclass instance, a foreign object and null.
+#[test]
+fn r4_foreign_call() {
+    answers_as_node("r4_foreign_call");
+}
+
+/// #m in o for a class with private methods only.
+#[test]
+fn r4_in_method() {
+    answers_as_node("r4_in_method");
+}
+
+/// Private getters and setters, a getter alone and a setter alone.
+#[test]
+fn r4_accessors() {
+    answers_as_node("r4_accessors");
+}
+
+/// Static private methods on the class, a subclass and a foreign object.
+#[test]
+fn r4_static_method() {
+    answers_as_node("r4_static_method");
+}
+
+/// A private method is not dispatched; a subclass's own #m is another method.
+#[test]
+fn r4_dispatch() {
+    answers_as_node("r4_dispatch");
+}
+
+/// A private accessor, method and static method through null, undefined or a primitive.
+#[test]
+fn r4_null_accessor() {
+    answers_as_node("r4_null_accessor");
+}
+
+/// A subclass's private method called from its base constructor before its brand exists.
+#[test]
+fn r4_derived_brand() {
+    answers_as_node("r4_derived_brand");
+}
+
+/// A private method read as a value stays refused (FM's method-value rules).
+#[test]
+fn r4_method_value() {
+    refused("r4_method_value", "method .#m read as a value");
+}

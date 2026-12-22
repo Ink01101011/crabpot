@@ -3775,7 +3775,7 @@ def _js_private_update(obj, attr, delta, prefix):
     return new if prefix else old
 
 
-def _js_private_in(obj, attr, cls):
+def _js_private_in(obj, attr, cls, brand=None):
     """`#x in obj`: a field's slot (`cls` None), else an instance of `cls` (a method or accessor);
     V8's TypeError for a primitive."""
     if obj is None or obj is _JS_UNDEFINED or isinstance(obj, (bool, int, float, str, _JsBigInt)):
@@ -3783,7 +3783,7 @@ def _js_private_in(obj, attr, cls):
             f"Cannot use 'in' operator to search for '#{attr[15:]}' in {_js_str(obj)}"
         )
     if cls is not None:
-        return isinstance(obj, cls)
+        return isinstance(obj, cls) and (brand is None or brand in obj.__dict__)
     own = getattr(obj, "__dict__", None)
     return own is not None and attr in own
 
@@ -3791,13 +3791,15 @@ def _js_private_in(obj, attr, cls):
 def _js_private_receiver(obj, cls, attr):
     """V8's TypeError for a private method or accessor of `cls` reached through `obj`."""
     if obj is None or obj is _JS_UNDEFINED:
-        return _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '#{attr[15:]}')")
+        # V8 names the class's brand here, not the member.
+        return _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{cls._js_name}')")
     return _JsTypeError(f"Receiver must be an instance of class {cls._js_name}")
 
 
-def _js_private_method(obj, cls, attr):
-    """`obj.#m` of an instance method, to be called."""
-    if isinstance(obj, cls):
+def _js_private_method(obj, cls, attr, brand=None):
+    """`obj.#m` of an instance method, to be called. `brand`: the slot a class that extends a
+    compiled class writes once its constructor has added the methods (none: an instance is)."""
+    if isinstance(obj, cls) and (brand is None or brand in obj.__dict__):
         return getattr(obj, attr)
     raise _js_private_receiver(obj, cls, attr)
 
@@ -3806,15 +3808,13 @@ def _js_private_static_method(obj, cls, attr):
     """`obj.#m` of a static method of `cls` (only `cls` itself has it), to be called."""
     if obj is cls:
         return getattr(cls, attr)
-    if obj is None or obj is _JS_UNDEFINED:
-        raise _js_private_receiver(obj, cls, attr)
     raise _JsTypeError(f"Receiver must be class {cls._js_name}")
 
 
-def _js_private_accessor(op, obj, cls, attr, *value):
+def _js_private_accessor(op, obj, cls, attr, brand, *value):
     """`obj.#x` of a private accessor, read (`op` is `getattr`) or written (`setattr`, answering
-    the value written)."""
-    if not isinstance(obj, cls):
+    the value written); `brand` as for `_js_private_method`."""
+    if not (isinstance(obj, cls) and (brand is None or brand in obj.__dict__)):
         raise _js_private_receiver(obj, cls, attr)
     if value:
         setattr(obj, attr, value[0])
