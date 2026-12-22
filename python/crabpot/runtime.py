@@ -4429,6 +4429,70 @@ def _js_not_defined(name):
     raise _JsReferenceError(f"{name} is not defined")
 
 
+def _js_loaded_module(package, ref):
+    """J105-MO1: the loaded module the relative reference `ref` (`.x`, `..a.x`) names from
+    `package`, or `None` when it is not loaded (yet)."""
+    dots = len(ref) - len(ref.lstrip("."))
+    parts = package.split(".")
+    base = ".".join(parts[: len(parts) - dots + 1])
+    return _js_sys.modules.get(f"{base}.{ref[dots:]}" if ref[dots:] else base)
+
+
+def _js_cycle_getattr(module_globals, names, live):
+    """J105-MO1: the `__getattr__` of a module of an ordered import cycle, for a name it does not
+    hold yet. A re-export (`live`: Python name -> (relative module reference, attribute)) reads
+    the module it names among the loaded modules, whoever loaded it (one not loaded yet has not
+    initialized it); an export not initialized yet (`names`: Python name -> JS name) is Node's
+    ReferenceError."""
+
+    def __getattr__(name):
+        if name in live:
+            ref, attr = live[name]
+            module = _js_loaded_module(module_globals["__package__"], ref)
+            if module is not None:
+                try:
+                    return getattr(module, attr)
+                except (_JsReferenceError, AttributeError):
+                    if name not in names:
+                        raise
+        if name in names:
+            raise _JsReferenceError(f"Cannot access '{names[name]}' before initialization")
+        raise AttributeError(f"module {module_globals['__name__']!r} has no attribute {name!r}")
+
+    return __getattr__
+
+
+class _JsPendingModule:
+    """J105-MO1: a module of an ordered import cycle, read before this module's import of it has
+    bound it (the cycle is still loading): each read looks it up among the loaded modules; one not
+    loaded yet has initialized nothing (`names`: Python name -> JS name, Node's ReferenceError).
+    The import then binds the module itself in its place."""
+
+    __slots__ = ("_js_package", "_js_ref", "_js_names")
+
+    def __init__(self, package, ref, names):
+        self._js_package = package
+        self._js_ref = ref
+        self._js_names = names
+
+    def __getattr__(self, attr):
+        module = _js_loaded_module(self._js_package, self._js_ref)
+        if module is not None:
+            return getattr(module, attr)
+        raise _JsReferenceError(
+            f"Cannot access '{self._js_names.get(attr, attr)}' before initialization"
+        )
+
+
+def _js_cycle_get(module, attr, name):
+    """J105-MO1: `module.attr` for an importer whose local name is `name`: Node's ReferenceError
+    names the importer's binding."""
+    try:
+        return getattr(module, attr)
+    except _JsReferenceError:
+        raise _JsReferenceError(f"Cannot access '{name}' before initialization") from None
+
+
 def _js_make_uri_error(message=_JS_UNDEFINED):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
     return _JsUriError(message)

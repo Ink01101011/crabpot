@@ -913,6 +913,26 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   every side of the cycle, so Python can import the cycle from either side with no name unbound. A
   name of the cycle may not be read while a module is executed (a module-level `const` / `let`
   initializer): refused, `module-level use of <name>, imported in an import cycle`.
+  J105-MO1 (C02, fixtures `mo1/r4_*`, `modules_esm/cycle_module_level`, `ms1/p34`): such a read is
+  compiled by ordering the cycle as Node does (an **ordered cycle**, `ModuleCtx::ordered_cycle`:
+  every module of a cycle one of whose modules reads a name of the cycle at module level; a
+  cycle with no such read keeps the J90-2 form above, so its output does not move). Node links
+  every module, then evaluates them in the post-order of the import graph from the entry; Python's
+  import runs the same depth-first order when every import stands before the body in source order,
+  so in an ordered cycle each module writes, in this order: its `var`s (`undefined`), its function
+  declarations (Node initializes both when it links the module), a stand-in for each module of the
+  cycle it reads (`_JsPendingModule`, which looks the module up among the loaded ones until the
+  import binds it), its `__getattr__` (`_js_cycle_getattr`), then its imports (`# noqa: E402`), then
+  the rest of its body. A binding of a module of the cycle is read through that module's object at
+  every read (`_jsm_<leaf>.<name>`, every fact kept); one its module has not initialized yet is
+  missing there, and the module's `__getattr__` raises Node's `ReferenceError: Cannot access '<name>'
+  before initialization`, naming the importer's own binding (a renamed import or a namespace member
+  reads through `_js_cycle_get`, which names it). A re-export of a module of the cycle is an
+  indirect binding served by `__getattr__` from the module it names, looked up among the loaded
+  modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
+  module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry). Still
+  loud: in a cycle that is not ordered, a function called at module time that reads a name of the
+  cycle before its module ran raises Python's `NameError` (Node: the value or its ReferenceError).
 - J90-3: a RE-EXPORT, `export { a, type T } from './m.js'` (`storage/index.ts`), binds each value
   name as `import { a } from './m.js'` would (a compiled module of the run, at the end of the module
   when it is in a cycle, or an adapter row) and exports it; a type is dropped. A renamed re-export,

@@ -1,5 +1,5 @@
 // A live binding of a module in an import cycle read at module time (Node: the cycle has run `a`
-// first, so it reads 0); refused (a module-level use of an import in a cycle).
+// first, so it reads 0); J105-MO1: an ordered cycle, as Node's.
 import { hits, hit } from "./a.ts";
 
 let bumps = 0;

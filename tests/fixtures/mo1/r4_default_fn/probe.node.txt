@@ -1,0 +1,1 @@
+ReferenceError: Cannot access 'D' before initialization;ReferenceError: Cannot access 'a' before initialization;ReferenceError: Cannot access 'k' before initialization|4

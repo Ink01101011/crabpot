@@ -186,13 +186,18 @@ fn an_import_cycle_read_in_functions_answers_as_node() {
     assert_eq!(run("cycle"), node("cycle"));
 }
 
-/// C02: a module-level read of a binding imported in a cycle stays refused: Node's answer depends
-/// on which module runs first (a ReferenceError from `main.js`, `"ab"` from `b.js`).
+/// C02 (J105-MO1): a module-level read of a binding imported in a cycle runs in Node's order:
+/// `main.js` imports `a.js`, which runs `b.js` first, whose `A + 'b'` reads `A` before `a.js`
+/// initializes it: Node's ReferenceError.
 #[test]
-fn a_module_level_read_in_a_cycle_is_refused() {
-    assert_refused(
-        "cycle_module_level",
-        "cycle_module_level/b.js:2:14: unsupported module-level use of A, imported in an import cycle: B = A + 'b'",
+fn a_module_level_read_in_a_cycle_is_nodes_reference_error() {
+    assert_eq!(
+        node("cycle_module_level"),
+        "throws: ReferenceError: Cannot access 'A' before initialization\n"
+    );
+    assert_eq!(
+        run("cycle_module_level"),
+        "raised: pkg._crabpot_runtime._JsReferenceError: Cannot access 'A' before initialization\n"
     );
 }
 

@@ -219,3 +219,49 @@ fn r2_neighbours_stay_refused() {
     );
     refused("r2_tag", "global Symbol");
 }
+
+// ---- row 4: module-level reads in an import cycle, in Node's evaluation order
+
+/// A two-module cycle, each module as the entry: Node evaluates the one imported second first;
+/// a module-level read of a binding not initialized yet is Node's ReferenceError, a function
+/// declaration is initialized before any module runs, and Python's order follows whichever module
+/// is imported first.
+#[test]
+fn r4_two_modules_each_entry() {
+    answers_as_node("r4_ab_entry_a");
+    answers_as_node("r4_ab_entry_b");
+}
+
+/// A three-module cycle, each module as the entry.
+#[test]
+fn r4_three_modules_each_entry() {
+    answers_as_node("r4_abc_a");
+    answers_as_node("r4_abc_b");
+    answers_as_node("r4_abc_c");
+}
+
+/// Node names the importer's own binding (a renamed import, a namespace member); a default
+/// export, a hoisted function reading a binding of the cycle, and a `let`.
+#[test]
+fn r4_reference_errors_name_the_importers_binding() {
+    answers_as_node("r4_renamed");
+    answers_as_node("r4_default_fn");
+}
+
+/// Re-exports through a barrel of the cycle (`export { X } from`, `export *`), from two entries.
+#[test]
+fn r4_re_exports_in_a_cycle_are_indirect_bindings() {
+    answers_as_node("r4_reexport");
+    answers_as_node("r4_reexport_x");
+    answers_as_node("r4_star");
+}
+
+/// A class extending an Error class of the cycle at module level (TDZ when its base's module has
+/// not run), a live `let` of the cycle, and a cycle whose reads are all inside functions.
+#[test]
+fn r4_class_bases_live_lets_and_function_reads() {
+    answers_as_node("r4_error_extends");
+    answers_as_node("r4_error_extends_use");
+    answers_as_node("r4_let_live");
+    answers_as_node("r4_fn_only");
+}

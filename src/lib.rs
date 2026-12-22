@@ -1319,122 +1319,145 @@ pub fn compile_modules(
     // first finds which ones are assigned (`Lowerer::let_writes`), the second reads each through
     // its module object (`ModuleExports::live`). Writes are the declaring module's own, so they
     // do not depend on how an importer reads: two passes settle.
-    for _pass in 0..2 {
-        for _ in 0..MAX_COMPILE_ROUNDS {
-            settled.clear();
-            let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
-            for ((display_path, source), program) in sources.iter().zip(&programs) {
-                let cyclic_imports: HashSet<String> = edges
-                    .get(*display_path)
-                    .map(|targets| {
-                        targets
-                            .iter()
-                            .filter(|t| reaches(t, display_path))
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let mut module_ctx = lower::ModuleCtx {
-                    path: display_path.to_string(),
-                    cyclic_imports,
-                    esm: desugared.get(*display_path).cloned().unwrap_or_default(),
-                    ..ctx.clone()
-                };
-                // ADLC B3 (#27): imports start from this module's package in the package layout.
-                if let Some(layout) = layouts.get(*display_path) {
-                    let package = layout.package();
-                    module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
-                    module_ctx.package = Some(package);
-                }
-                if let Some(private) = private_methods.get(*display_path) {
-                    module_ctx.class_methods.extend(private.iter().cloned());
-                }
-                module_ctx.read_methods = read_methods.get(*display_path).cloned();
-                // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
-                module_ctx.rebound = options
-                    .host
-                    .rebound
-                    .iter()
-                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                    .map(|r| r.name.clone())
-                    .collect();
-                // J103-UM1: the functions of this module kept async or crossing into one.
-                if let Some(rows) = async_rows.get(*display_path) {
-                    module_ctx.kept_fns = rows.kept.clone();
-                    module_ctx.boundary_fns = rows.boundary.clone();
-                    module_ctx.kept_public = rows.public.clone();
-                }
-                // J103-U4: the classes of this module a `[[python_args]]` row names.
-                module_ctx.python_args = options
-                    .host
-                    .python_args
-                    .iter()
-                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                    .map(|r| (r.name.clone(), r.doc.clone()))
-                    .collect();
-                // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
-                // under the facts the last one left standing, until a round observes exactly what it
-                // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
-                let mut assume = types::Assume::default();
-                let mut rounds = 0;
-                let (lowerer, body) = loop {
-                    let mut lowerer =
-                        lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
-                    let body = lowerer.program(program);
-                    let next = lowerer.next_assume();
-                    rounds += 1;
-                    if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
-                        break (lowerer, body);
+    // J105-MO1 (C02): the modules of an ordered import cycle (`ModuleCtx::ordered_cycle`): a
+    // module whose lowering met a module-level read of a name imported in a cycle, and every
+    // module of its cycle; the passes run again until no new one is found.
+    let mut ordered: HashSet<String> = HashSet::new();
+    loop {
+        for _pass in 0..2 {
+            for _ in 0..MAX_COMPILE_ROUNDS {
+                settled.clear();
+                let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
+                for ((display_path, source), program) in sources.iter().zip(&programs) {
+                    let cyclic_imports: HashSet<String> = edges
+                        .get(*display_path)
+                        .map(|targets| {
+                            targets
+                                .iter()
+                                .filter(|t| reaches(t, display_path))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let mut module_ctx = lower::ModuleCtx {
+                        path: display_path.to_string(),
+                        cyclic_imports,
+                        ordered_cycle: ordered.contains(*display_path),
+                        esm: desugared.get(*display_path).cloned().unwrap_or_default(),
+                        ..ctx.clone()
+                    };
+                    // ADLC B3 (#27): imports start from this module's package in the package layout.
+                    if let Some(layout) = layouts.get(*display_path) {
+                        let package = layout.package();
+                        module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                        module_ctx.package = Some(package);
                     }
-                    assume = next;
-                };
-                proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
-                settled.push((lowerer, body, rounds));
+                    if let Some(private) = private_methods.get(*display_path) {
+                        module_ctx.class_methods.extend(private.iter().cloned());
+                    }
+                    module_ctx.read_methods = read_methods.get(*display_path).cloned();
+                    // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
+                    module_ctx.rebound = options
+                        .host
+                        .rebound
+                        .iter()
+                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                        .map(|r| r.name.clone())
+                        .collect();
+                    // J103-UM1: the functions of this module kept async or crossing into one.
+                    if let Some(rows) = async_rows.get(*display_path) {
+                        module_ctx.kept_fns = rows.kept.clone();
+                        module_ctx.boundary_fns = rows.boundary.clone();
+                        module_ctx.kept_public = rows.public.clone();
+                    }
+                    // J103-U4: the classes of this module a `[[python_args]]` row names.
+                    module_ctx.python_args = options
+                        .host
+                        .python_args
+                        .iter()
+                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                        .map(|r| (r.name.clone(), r.doc.clone()))
+                        .collect();
+                    // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
+                    // under the facts the last one left standing, until a round observes exactly what it
+                    // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
+                    let mut assume = types::Assume::default();
+                    let mut rounds = 0;
+                    let (lowerer, body) = loop {
+                        let mut lowerer =
+                            lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
+                        let body = lowerer.program(program);
+                        let next = lowerer.next_assume();
+                        rounds += 1;
+                        if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
+                            break (lowerer, body);
+                        }
+                        assume = next;
+                    };
+                    proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                    settled.push((lowerer, body, rounds));
+                }
+                let same = ctx
+                    .modules
+                    .iter()
+                    .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
+                if same {
+                    break;
+                }
+                for (path, m) in ctx.modules.iter_mut() {
+                    m.rets = proved.remove(path).unwrap_or_default();
+                }
             }
-            let same = ctx
-                .modules
+
+            // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
+            // import copies it once, which is its live value only when its module assigns it nowhere
+            // after its declaration. Every assignment to it is a module function's `global` write
+            // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
+            // `let` its module writes is refused here, where it stands.
+            let let_writes: HashMap<String, BTreeSet<String>> = sources
                 .iter()
-                .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
-            if same {
+                .zip(&settled)
+                .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
+                .collect();
+            let stale = settled.iter().any(|(lowerer, _, _)| {
+                lowerer.let_imports.iter().any(|(origin, name, _)| {
+                    let_writes.get(origin).is_some_and(|w| w.contains(name))
+                        && !ctx
+                            .modules
+                            .get(origin)
+                            .is_some_and(|m| m.live.contains(name))
+                })
+            });
+            if !stale {
                 break;
             }
             for (path, m) in ctx.modules.iter_mut() {
-                m.rets = proved.remove(path).unwrap_or_default();
+                if let Some(writes) = let_writes.get(path) {
+                    m.live = m
+                        .lets
+                        .iter()
+                        .filter(|n| writes.contains(*n))
+                        .cloned()
+                        .collect();
+                }
             }
         }
-
-        // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
-        // import copies it once, which is its live value only when its module assigns it nowhere
-        // after its declaration. Every assignment to it is a module function's `global` write
-        // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
-        // `let` its module writes is refused here, where it stands.
-        let let_writes: HashMap<String, BTreeSet<String>> = sources
-            .iter()
-            .zip(&settled)
-            .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
-            .collect();
-        let stale = settled.iter().any(|(lowerer, _, _)| {
-            lowerer.let_imports.iter().any(|(origin, name, _)| {
-                let_writes.get(origin).is_some_and(|w| w.contains(name))
-                    && !ctx
-                        .modules
-                        .get(origin)
-                        .is_some_and(|m| m.live.contains(name))
-            })
-        });
-        if !stale {
+        let mut grown: HashSet<String> = HashSet::new();
+        for ((path, _), (lowerer, _, _)) in sources.iter().zip(&settled) {
+            if !lowerer.cycle_eval_use || ordered.contains(*path) {
+                continue;
+            }
+            for (other, _) in sources.iter() {
+                if other == path || (reaches(path, other) && reaches(other, path)) {
+                    grown.insert(other.to_string());
+                }
+            }
+        }
+        grown.retain(|m| !ordered.contains(m));
+        if grown.is_empty() {
             break;
         }
-        for (path, m) in ctx.modules.iter_mut() {
-            if let Some(writes) = let_writes.get(path) {
-                m.live = m
-                    .lets
-                    .iter()
-                    .filter(|n| writes.contains(*n))
-                    .cloned()
-                    .collect();
-            }
-        }
+        ordered.extend(grown);
     }
     let let_writes: HashMap<String, BTreeSet<String>> = sources
         .iter()
@@ -1700,6 +1723,10 @@ fn emit(
             None => {}
         }
     }
+    // J105-MO1 (C02): an ordered cycle's module writes its imports where its body marks them
+    // (`lower::IMPORTS_MARK`), after what it binds before them.
+    let marked = body.contains(lower::IMPORTS_MARK);
+    let mut imp = String::new();
     for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
         let names: Vec<String> = names
@@ -1716,12 +1743,15 @@ fn emit(
                 }
             })
             .collect();
-        out.push_str(&format!("from {module} import {}\n", names.join(", ")));
+        imp.push_str(&format!("from {module} import {}\n", names.join(", ")));
     }
     // J90-P7: an imported class or function a shim rebinds is an `Any` variable, which mypyc reads
     // from the module's globals at each use (it binds an imported name to its definition).
     for name in &bound_imports {
-        out.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
+        imp.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
+    }
+    if !marked {
+        out.push_str(&imp);
     }
     match &options.runtime_module {
         None => out.push_str("\n\n"),
@@ -1739,7 +1769,15 @@ fn emit(
     if keeps {
         out.push_str("_js_kept_module(__name__)\n\n\n");
     }
-    out.push_str(body);
+    if marked {
+        let imp: String = imp
+            .lines()
+            .map(|l| format!("{l}  # noqa: E402\n"))
+            .collect();
+        out.push_str(&body.replacen(lower::IMPORTS_MARK, &imp, 1));
+    } else {
+        out.push_str(body);
+    }
     // J90-2: the imports of an import cycle, after every name of this module is bound (so the
     // cycle imports in either order); the body reads them only when a function runs.
     if !lowerer.late_imports.is_empty() {

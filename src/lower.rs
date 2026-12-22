@@ -743,6 +743,22 @@ pub struct ModuleExports {
 }
 
 impl ModuleExports {
+    /// J105-MO1 (C02): the name a module of an ordered import cycle (`ModuleCtx::ordered_cycle`)
+    /// gives its export bound as `py` in its `ReferenceError` before that binding is initialized
+    /// (its module's `__getattr__`, `_js_cycle_getattr`): the declared name of the first export
+    /// (in source-name order) bound as `py`. An importer whose local name differs reads through
+    /// `_js_cycle_get`, which names its own.
+    pub fn cycle_name(&self, py: &str) -> Option<String> {
+        let mut exported: Vec<&String> = self
+            .names
+            .iter()
+            .filter(|(_, (p, _))| p == py)
+            .map(|(n, _)| n)
+            .collect();
+        exported.sort();
+        exported.first().map(|n| self.declared(n).to_string())
+    }
+
     /// ADLC B3 (#27): the name the module declares for an export: `default` is the name
     /// `export default <name>` names, any other export is itself.
     pub fn declared<'a>(&'a self, exported: &'a str) -> &'a str {
@@ -771,6 +787,14 @@ pub fn origin_of(
 }
 
 pub type ClassBase = (String, String, Option<(String, String)>);
+
+/// J105-MO1: a module of an ordered cycle read through a stand-in (`Lowerer::pending_objects`):
+/// its alias, its relative reference and its export table (Python name, JS name).
+type PendingObject = (String, String, Vec<(String, String)>);
+
+/// J105-MO1 (C02): where an ordered cycle's module body places its imports (`lib.rs` writes them
+/// there): after its functions, `var`s and `__getattr__`, before the rest of its body.
+pub const IMPORTS_MARK: &str = "# crabpot: imports\n";
 
 /// J94-8: each top-level class of `program` that extends a plain name: (the class, that name,
 /// and where the name is imported from when it is: the resolved module path and the name that
@@ -883,6 +907,15 @@ pub struct ModuleCtx {
     /// import cycle, as `hotindex.ts` and `memory/store.ts` are). Their names are imported at
     /// the END of the Python module (`late_imports`), when every name of this one is bound.
     pub cyclic_imports: HashSet<String>,
+    /// J105-MO1 (C02): this module is in an import cycle one of whose modules reads, at module
+    /// level, a binding imported from the cycle (`lib.rs`: the modules whose first lowering met
+    /// such a read, `Lowerer::cycle_eval_use`, and every module of their cycles). Then Node's
+    /// evaluation order is Python's: every import is written where Node links it (before the
+    /// body, in source order; a cyclic one as its module object, `_jsm_<leaf>`, each read
+    /// `_jsm_<leaf>.<name>`), the module's functions and `var`s are bound before its imports
+    /// (Node initializes them when it links the module), and a read of a binding its module has
+    /// not initialized yet is Node's `ReferenceError` (the module's `__getattr__`).
+    pub ordered_cycle: bool,
     /// G8-2 (J96-X): this module's Python names a `[[rebound]]` row names. A call of one from
     /// this module runs its guarded entry by name (read from the module's globals at call time),
     /// never its typed body, and proves nothing of its answer: a hand-written shim may have
@@ -1174,6 +1207,12 @@ pub struct Lowerer<'s> {
     /// J90-2: the Python names `late_imports` binds; none may be read while the module itself is
     /// being executed (a module-level initializer, an `extends`), when it may not be bound yet.
     cyclic_py: HashSet<String>,
+    /// J105-MO1: a module-level read of a name imported in a cycle was met (`module_eval_use`):
+    /// `lib.rs` lowers the module's cycle again as an ordered cycle (`ModuleCtx::ordered_cycle`).
+    pub cycle_eval_use: bool,
+    /// J105-MO1: in an ordered cycle, each module object of the cycle this module reads: (its
+    /// alias, its relative reference, its export table for `_JsPendingModule`).
+    pending_objects: Vec<PendingObject>,
     /// J86: the class whose body is being lowered.
     class_ctx: Option<ClassCtx>,
     /// J103-U4: the constructor being lowered (its depth in `rets`, and whether its class extends
@@ -1762,6 +1801,8 @@ impl<'s> Lowerer<'s> {
             module_aliases: HashMap::new(),
             late_imports: BTreeMap::new(),
             cyclic_py: HashSet::new(),
+            cycle_eval_use: false,
+            pending_objects: Vec::new(),
             class_ctx: None,
             ctor: None,
             python_args_ctor: false,
@@ -2105,7 +2146,25 @@ impl<'s> Lowerer<'s> {
             }
         };
         let entry = format!("{leaf} as {alias}");
-        let into = if self.ctx.cyclic_imports.contains(path) {
+        // J105-MO1 (C02): in an ordered cycle, a module of the cycle is read through a pending
+        // stand-in until its import binds it (`_JsPendingModule`).
+        if self.ctx.ordered_cycle
+            && self.ctx.cyclic_imports.contains(path)
+            && !self.pending_objects.iter().any(|(a, _, _)| *a == alias)
+        {
+            let mut table: Vec<(String, String)> = m
+                .names
+                .values()
+                .map(|(py, _)| py.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|py| m.cycle_name(&py).map(|n| (py, n)))
+                .collect();
+            table.sort();
+            self.pending_objects
+                .push((alias.clone(), target.clone(), table));
+        }
+        let into = if self.ctx.cyclic_imports.contains(path) && !self.ctx.ordered_cycle {
             self.cyclic_py.insert(alias.clone());
             &mut self.late_imports
         } else {
@@ -3370,6 +3429,32 @@ impl<'s> Lowerer<'s> {
                 fn_items.push(is_function_declaration(stmt));
             }
         }
+        // J105-MO1 (C02): in an ordered cycle, `__getattr__` (`_js_cycle_getattr`) serves the
+        // live re-exports too: only their table is written, first after the imports.
+        let ordered = self.ctx.ordered_cycle && cjs.is_none();
+        // Each entry names its module by its relative reference (`.x`), looked up among the
+        // loaded modules at the read: an indirect binding reads its module whoever loaded it, and
+        // a module not loaded yet has not initialized it.
+        let mut live_pairs: Vec<String> = Vec::new();
+        if ordered && !self.live_exports.is_empty() {
+            let mut live = std::mem::take(&mut self.live_exports);
+            live.sort();
+            live.dedup();
+            for (py, alias, attr) in &live {
+                let target = self
+                    .module_aliases
+                    .iter()
+                    .find(|(_, a)| *a == alias)
+                    .map(|(t, _)| t.clone())
+                    .expect("a live re-export's module object has an alias");
+                live_pairs.push(format!(
+                    "{}: ({}, {})",
+                    py_str(py),
+                    py_str(&target),
+                    py_str(attr)
+                ));
+            }
+        }
         // J105-MS1: the live bindings this module re-exports, read from their module objects.
         if !self.live_exports.is_empty() {
             let mut live = std::mem::take(&mut self.live_exports);
@@ -3393,7 +3478,22 @@ impl<'s> Lowerer<'s> {
             fn_items.push(false);
         }
         let tdz = self.tdz_names(&items, &fn_items);
-        let mut items = hoist_function_items(items, &fn_items);
+        // J105-MO1 (C02): an ordered cycle's functions are bound before its imports (Node binds
+        // them when it links the module), so they are written first, in source order.
+        let mut fn_part: Vec<Vec<String>> = Vec::new();
+        let mut items = if ordered {
+            let mut rest = Vec::new();
+            for (item, is_fn) in items.into_iter().zip(&fn_items) {
+                if *is_fn {
+                    fn_part.push(item);
+                } else {
+                    rest.push(item);
+                }
+            }
+            rest
+        } else {
+            hoist_function_items(items, &fn_items)
+        };
         if !tdz.is_empty() {
             let pairs: Vec<String> = tdz
                 .iter()
@@ -3428,6 +3528,80 @@ impl<'s> Lowerer<'s> {
             self.exports.push(py);
         }
 
+        // J105-MO1 (C02): an ordered cycle's prelude: its `var`s, TDZ table and functions, then
+        // `__getattr__` (Node's ReferenceError for an export read before it is initialized, and
+        // the live re-exports), then the imports (`IMPORTS_MARK`), then the rest of the body.
+        if ordered {
+            let mut head: Vec<Vec<String>> = Vec::new();
+            let mut first = 0;
+            if !self.module_vars.is_empty() {
+                first += 1;
+            }
+            if !tdz.is_empty() {
+                first += 1;
+            }
+            head.extend(items.drain(..first));
+            let mut pending = self.pending_objects.clone();
+            pending.sort();
+            for (alias, target, table) in &pending {
+                let pairs: Vec<String> = table
+                    .iter()
+                    .map(|(py, n)| format!("{}: {}", py_str(py), py_str(n)))
+                    .collect();
+                head.push(vec![format!(
+                    "{alias} = _JsPendingModule(__package__, {}, {{{}}})",
+                    py_str(target),
+                    pairs.join(", ")
+                )]);
+            }
+            head.extend(fn_part);
+            let me = self
+                .ctx
+                .modules
+                .get(&self.ctx.path)
+                .cloned()
+                .unwrap_or_default();
+            let mut table: Vec<(String, String)> = me
+                .names
+                .values()
+                .map(|(py, _)| py.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|py| me.cycle_name(&py).map(|n| (py, n)))
+                .collect();
+            table.sort();
+            let pairs: Vec<String> = table
+                .iter()
+                .map(|(py, n)| format!("{}: {}", py_str(py), py_str(n)))
+                .collect();
+            head.push(vec![format!(
+                "__getattr__ = _js_cycle_getattr(globals(), {{{}}}, {{{}}})",
+                pairs.join(", "),
+                live_pairs.join(", ")
+            )]);
+            let mut rest = Vec::new();
+            rest.append(&mut items);
+            let mut body = String::new();
+            for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
+                body.push_str(&format!(
+                    "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
+                    py_str(source),
+                    py_str(flags)
+                ));
+            }
+            if !self.regex_programs.is_empty() {
+                body.push_str("\n\n");
+            }
+            let blocks: Vec<String> = head.iter().map(|l| l.join("\n") + "\n").collect();
+            body.push_str(&blocks.join("\n\n"));
+            body.push_str("\n\n");
+            body.push_str(IMPORTS_MARK);
+            items = rest;
+            body.push_str("\n\n");
+            let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
+            body.push_str(&blocks.join("\n\n"));
+            return body;
+        }
         let mut body = String::new();
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
             body.push_str(&format!(
@@ -3468,6 +3642,7 @@ impl<'s> Lowerer<'s> {
             .collect();
         hit.sort();
         if let Some(py) = hit.first() {
+            self.cycle_eval_use = true;
             let construct = format!("module-level use of {py}, imported in an import cycle");
             self.refuse(span, construct);
         }
@@ -14772,6 +14947,61 @@ impl<'s> Lowerer<'s> {
             self.live_reads.insert(local.to_string());
             return;
         }
+        // J105-MO1 (C02): in an ordered cycle, a binding of a module of the cycle is read
+        // through its module object at every read (`ModuleCtx::ordered_cycle`); every fact of it
+        // is kept.
+        let cycle_read = if self.ctx.ordered_cycle
+            && kept.is_none()
+            && inplace.is_none()
+            && !module.cjs
+            && let Some(path) = resolved
+                .as_ref()
+                .filter(|p| self.ctx.cyclic_imports.contains(*p))
+        {
+            let object = self.module_object(path, &module);
+            let attr = module
+                .names
+                .get(imported)
+                .map_or(py.clone(), |(p, _)| p.clone());
+            let named = if alias.is_some() { imported } else { local };
+            let read = if alias.is_none() && module.cycle_name(&attr).as_deref() == Some(local) {
+                format!("{object}.{attr}")
+            } else {
+                format!(
+                    "_js_cycle_get({object}, {}, {})",
+                    py_str(&attr),
+                    py_str(named)
+                )
+            };
+            Some(read)
+        } else {
+            None
+        };
+        if let Some(read) = cycle_read {
+            if let Some(path) = &resolved {
+                self.import_sources
+                    .insert(local.to_string(), (path.clone(), imported.to_string()));
+                self.imported_from
+                    .insert(local.to_string(), (origin.clone(), declared.to_string()));
+            }
+            self.globals.insert(local.to_string(), read.clone());
+            if let Some(fact) = origin_module.rets.get(declared) {
+                self.imported_rets.insert(local.to_string(), fact.clone());
+            }
+            if origin_module.generators.contains(declared) {
+                self.generator_fns.insert(local.to_string());
+            }
+            if origin_module.asyncs.contains(declared) {
+                self.async_fns.insert(local.to_string());
+            }
+            if is_class && origin_module.error_classes.contains(declared) {
+                self.error_classes.insert(local.to_string());
+            }
+            if is_class {
+                self.classes.insert(local.to_string(), read);
+            }
+            return;
+        }
         let binding = resolved
             .as_deref()
             .and_then(|path| self.binding_of(Some(path), imported));
@@ -15028,6 +15258,22 @@ impl<'s> Lowerer<'s> {
                     }
                     continue;
                 }
+                // J105-MO1 (C02): in an ordered cycle, a re-export of a module of the cycle is
+                // served by `__getattr__` from its module object (Node's indirect binding).
+                if self.ctx.ordered_cycle
+                    && let Some(path) = resolved.as_ref()
+                    && self.ctx.cyclic_imports.contains(path)
+                    && !module.cjs
+                {
+                    let object = self.module_object(path, &module);
+                    self.live_exports.push((py.clone(), object, py.clone()));
+                    let binding = self.binding_of(resolved.as_deref(), local);
+                    self.claim_binding(exported, &py, binding, specifier.span);
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
+                    continue;
+                }
                 if let Some(path) = resolved.as_ref() {
                     self.note_let(path, local, specifier.span);
                 }
@@ -15203,6 +15449,17 @@ impl<'s> Lowerer<'s> {
                 }
                 continue;
             }
+            // J105-MO1 (C02): in an ordered cycle, served by `__getattr__` (`re_export`).
+            if self.ctx.ordered_cycle && self.ctx.cyclic_imports.contains(&path) && !module.cjs {
+                let object = self.module_object(&path, &module);
+                self.live_exports.push((py.clone(), object, py.clone()));
+                let binding = self.binding_of(Some(&path), &name);
+                self.claim_binding(&name, &py, binding, e.span);
+                if !self.exports.contains(&py) {
+                    self.exports.push(py);
+                }
+                continue;
+            }
             self.note_let(&path, &name, e.span);
             let into = if self.ctx.cyclic_imports.contains(&path) {
                 self.cyclic_py.insert(py.clone());
@@ -15276,6 +15533,16 @@ impl<'s> Lowerer<'s> {
                     && let Some((alias, attr)) = self.live_binding(&path, &imported)
                 {
                     self.live_exports.push((py.clone(), alias, attr));
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
+                    continue;
+                }
+                // J105-MO1 (C02): in an ordered cycle, served by `__getattr__` (`re_export`).
+                if self.ctx.ordered_cycle && self.ctx.cyclic_imports.contains(&path) && !module.cjs
+                {
+                    let object = self.module_object(&path, &module);
+                    self.live_exports.push((py.clone(), object, py.clone()));
                     if !self.exports.contains(&py) {
                         self.exports.push(py);
                     }
