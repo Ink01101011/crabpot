@@ -4250,14 +4250,23 @@ def _js_takes_this(function):
 def _js_call_this(fn, this, args):
     """J105-FM3 (FM1 spec 3.2): `fn` called with `this` and `args`: a function that reads its own
     `this` gets it; a bound function keeps its own; any other function never reads it."""
+    if type(fn) is _js_types.FunctionType:
+        # J105-FM4: a Python function first (one type test, its code read once). Called as JS
+        # calls it: `undefined` for a parameter not passed, an argument not declared dropped
+        # (date-fns' `constructFrom.bind(null, d)` mapped over dates).
+        code = fn.__code__
+        if code in _JS_THIS_FNS:
+            return fn(*args, _js_this=this)
+        if code.co_flags & 4 or code.co_argcount == len(args):
+            return fn(*args)
+        return _js_call_loose(fn, args)
     if _js_takes_this(fn):
         return fn(*args, _js_this=this)
     if type(fn) is _JsMethodValue:
         return fn._js_apply(this, args)
     if isinstance(fn, type):
         raise TypeError("crabpot: calling a class without new is outside the subset")
-    # J105-FM4 (row 4, date-fns' `constructFrom.bind(null, d)` mapped over dates): as JS calls it,
-    # with `undefined` for a parameter not passed and an argument not declared dropped.
+    # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
     return _js_call_loose(fn, args)
 
 
