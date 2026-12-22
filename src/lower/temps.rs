@@ -445,6 +445,10 @@ impl Lowerer<'_> {
         }
         // The declared-member check and the receiver (`self`), each as the statement has them.
         let current = self.this_member(name, m.span);
+        if self.class_ctx.is_none() {
+            // `this` outside a class: one refusal (`this_member`'s), not a second for the receiver.
+            return Some(current);
+        }
         let object = self.expr(&m.object);
         let key = py_str(name);
         let value_of = |code: String, of: Py| Py {
