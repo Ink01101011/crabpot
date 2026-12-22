@@ -144,3 +144,11 @@ fn get_prototype_of_root_class() {
 fn proto_literal_key() {
     agree(&[fixture!("proto_key_null_table"), fixture!("proto_key_forms")]);
 }
+
+/// The merge: picomatch's `Object.assign(picomatch, pico)` (two functions) compiles since PM1 and
+/// main. `Object.assign` onto a function sets its expandos; a function as a source gives its own
+/// enumerable expandos (a getter runs with the function as `this`).
+#[test]
+fn object_assign_functions() {
+    agree(&[fixture!("object_assign_functions")]);
+}

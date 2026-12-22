@@ -9940,9 +9940,10 @@ def _js_date_utc(value, part):
 
 
 def _js_object_assign(target, *sources):
-    """`Object.assign(target, ...sources)` onto a class instance (an Error) or a plain object: each
-    source's own enumerable properties [[Set]] in key order; `null`/`undefined` sources skipped."""
-    if not isinstance(target, (_JS_OBJECT_CLASS, dict)):
+    """`Object.assign(target, ...sources)` onto a class instance (an Error), a plain object or
+    (J105-PMX) a function: each source's own enumerable properties [[Set]] in key order (a
+    function's are its expandos); `null`/`undefined` sources skipped."""
+    if not isinstance(target, (_JS_OBJECT_CLASS, dict)) and type(target) is not _js_types.FunctionType:
         raise TypeError("crabpot: Object.assign onto anything but an object is outside the subset")
     for source in sources:
         if source is None or source is _JS_UNDEFINED:
@@ -9950,6 +9951,11 @@ def _js_object_assign(target, *sources):
         if (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None:
             # J105-RF1 (3.2, o07): [[Get]] then [[Set]], key by key, symbols too.
             _js_ob_assign_from(target, source)
+            continue
+        if type(source) is _js_types.FunctionType:
+            # J105-PMX: a function's own enumerable properties are its expandos (6.7).
+            if source in _JS_FN_PROPS:
+                _js_ob_assign_from(target, _JS_FN_PROPS[source], source)
             continue
         if not isinstance(source, dict):
             raise TypeError(

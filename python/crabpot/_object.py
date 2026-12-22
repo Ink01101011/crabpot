@@ -697,14 +697,15 @@ def _js_ob_enumerable_entries(obj):
     return out
 
 
-def _js_ob_assign_from(target, source):
+def _js_ob_assign_from(target, source, receiver=None):
     """`Object.assign`'s copy of one source with a side record (o07): for each own key (strings,
-    then symbols) still own and enumerable at its turn, [[Get]] from the source (a getter runs),
+    then symbols) still own and enumerable at its turn, [[Get]] from the source (a getter runs,
+    `this` the source, or `receiver`: J105-PMX, a function whose property table `source` is),
     then [[Set]] on the target (a setter runs)."""
     for key in _js_ob_own_keys(source, True, True, False):
         prop = _js_ob_own(source, key)
         if prop is not None and prop.enumerable:
-            _js_put(target, key, _js_ob_get(source, key, source))
+            _js_put(target, key, _js_ob_get(source, key, source if receiver is None else receiver))
 
 
 def _js_ob_to_primitive(value, hint):
