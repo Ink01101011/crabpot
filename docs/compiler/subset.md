@@ -1042,10 +1042,15 @@ J103's.
 | an unhandled rejection (none handled by the end of the job checkpoint) | a compiled program entry prints Node's line on stderr and exits 1 (`_js_p_main`, the footer `if __name__ == "__main__"`) | a16, b19 |
 | a Python caller of an export | gets a `JsPromise` (owner ruling Q-P6-1 (B)): `.result()`, `await` (asyncio), `run_loop()`; a rejection raises the very Error, or `JsRejected(reason)`; `JsNeverSettles` when nothing can settle it; work left queued when an importing interpreter exits is not run, and one stderr line names it (Q-AS0-1) | `tests/as1_promises.rs` |
 
-Still refused in package mode (AS2 lifts them): an async arrow, an async member or a
-Promise-callable binding read as a value, `setTimeout` and the other timers, `queueMicrotask`,
-`for await`, async generators. `Promise` itself as a value (`typeof Promise.try`,
-`Promise.prototype.then.call(...)`) and `class X extends Promise` are refused.
+| an async arrow, an async object-literal method, an async member or a Promise-callable binding read as a value (J105-AS2) | an ordinary function value: a nested `def` (or a module-level `def`) whose body is a generator, answering `_js_async(...)`; `Object.prototype.toString` and `.constructor.name` answer `AsyncFunction` | a32, a45, a46, a52, c01-c05, c14 |
+| `setTimeout`, `setInterval`, `setImmediate`, `clearTimeout`, `clearInterval`, `clearImmediate`, `queueMicrotask` (J105-AS2) | the `_async` runtime's `_js_p_set_timeout` ... on the agent loop: Node's timers phase (one list per duration, `listOnTimeout`'s fixed `now`, a microtask checkpoint after every callback), then its check phase (a snapshot of the immediates); a `Timeout` has `ref`, `unref`, `hasRef`, `refresh`, `close` and `+t` as its id; an arrow handed to a timer is lowered as a handler; a program entry waits 1 ms before its loop when it made timers (Node's ES-module start-up) | t01-t07, t11, t14-t19, t26, t27, c06-c12, c15 |
+| a delay Node warns about (`< 0`, `NaN`, `> 2**31 - 1`) | a loud `TypeError` until NG's `process.emitWarning` is in the runtime; then Node's warning and a delay of 1 | t08, t20 |
+
+Still refused in package mode: `for await`, async generators and `Symbol.asyncIterator`;
+`process.nextTick` (NG); `Promise` itself as a value (`typeof Promise.try`,
+`Promise.prototype.then.call(...)`) and `class X extends Promise`. Two orders Node itself does not
+fix (a `setTimeout(f, 0)` made in an immediate against the next immediate, two lists due in the
+same millisecond) follow the heap: due time, then creation.
 
 **R1 as amended by the owner (2026-12-12, mixed mode 4): async erasure by default; a function the
 host file marks kept, because its TS runs work at once, is `async def` in Python, reached from sync

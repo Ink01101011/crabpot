@@ -115,6 +115,7 @@ fn async_arrows_answer_promises_as_node() {
         "c02_async_arrow_closures",
         "c03_async_arrow_handlers",
         "c05_curried_async_factory",
+        "c14_async_arrow_reduce_chain",
     ]);
 }
 
@@ -165,6 +166,7 @@ fn microtasks_and_promises_meet_the_timers_as_node() {
         "a56_held_rejection_awaited_after_timer",
         "t26_await_timer_promise",
         "c08_sleep_and_race",
+        "c15_interval_with_async_body",
     ]);
 }
 
