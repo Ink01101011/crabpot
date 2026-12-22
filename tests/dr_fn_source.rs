@@ -203,10 +203,16 @@ fn strip_as_node() {
 /// Merge of main a4f632d into CF (J105-CFX2): regenerated with `generate_code_hashes`; against
 /// main the same 7 CFX2 fixtures move, each compiled diff exactly its CFX2 lines (FX3's lines
 /// unchanged beside them).
+/// J105-FX4 (the wide wrap at the remaining exit sites) moved 13: every changed line is a value
+/// that may be an integral float handed back int-when-exact where a container keeps it or it
+/// leaves through a conditional's branch or a callback's answer (a `push`ed or field-written
+/// `_js_add`, `_js_max`, `_js_min` or inline guarded add, `o.k += x`, a `reduce` call's answer),
+/// 50 lines in all.
 /// J105-FM3 row 5 moved `t06_optional_call` and `t06b_optional_call_words`: only their optional
 /// calls of a member (`m?.briefContext?.(...)`, `o.z?.(...)`, `o.w[k]?.(...)`), whose callee is now
 /// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
-/// regenerated with `generate_code_hashes`.
+/// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
+/// (J105-FM3): regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
