@@ -1283,7 +1283,7 @@ def _js_ob_define(obj, key, desc, throw):
         if (
             key == "name"
             and isinstance(obj, type)
-            and (_js_ob_issubclass(obj) or issubclass(obj, _JS_ERROR_CLASS))
+            and (_js_ob_issubclass(obj) or _js_b_issubclass(obj, _JS_ERROR_CLASS))
             and type(desc.value) is str
             and desc.get is _JS_OB_ABSENT
             and desc.set is _JS_OB_ABSENT
@@ -2927,7 +2927,7 @@ def _js_ob_construct(ctor, text, *args):
             return obj
         return result
     if isinstance(ctor, type):
-        if _js_ob_issubclass(ctor) or issubclass(ctor, _JS_ERROR_CLASS):
+        if _js_ob_issubclass(ctor) or _js_b_issubclass(ctor, _JS_ERROR_CLASS):
             return ctor(*args)
         raise TypeError(f"crabpot: new of {ctor.__name__} as a value is outside the subset")
     if type(ctor) is _JsBound:
@@ -3088,7 +3088,7 @@ def _js_ob_class_extends(base, name):
     """`class Name extends base {}` (an empty body) as a value (6.6, ClassDefinitionEvaluation):
     a Python subclass of a compiled or Error class, its own JS name `name`; `null` and a
     constructor function stay outside the subset; any other value is V8's TypeError."""
-    if isinstance(base, type) and (_js_ob_issubclass(base) or issubclass(base, _JS_ERROR_CLASS)):
+    if isinstance(base, type) and (_js_ob_issubclass(base) or _js_b_issubclass(base, _JS_ERROR_CLASS)):
         return type(base.__name__, (base,), {"_js_name": name, "__module__": base.__module__})
     if base is None or _js_ob_callable(base):
         raise TypeError("crabpot: a class that extends null or a function is outside the subset")
