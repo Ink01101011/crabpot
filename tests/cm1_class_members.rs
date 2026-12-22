@@ -12,28 +12,48 @@ fn dir(probe: &str) -> PathBuf {
         .join(probe)
 }
 
-fn source(probe: &str) -> String {
-    std::fs::read_to_string(dir(probe).join("main.ts")).unwrap()
+/// The fixture's modules, as `(src/<file>, text)`, sorted by file name.
+fn sources(probe: &str) -> Vec<(String, String)> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir(probe))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            (format!("src/{name}"), std::fs::read_to_string(&p).unwrap())
+        })
+        .collect()
+}
+
+fn refs(owned: &[(String, String)]) -> Vec<(&str, &str)> {
+    owned
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect()
 }
 
 fn answers_as_node(probe: &str) {
-    let text = source(probe);
+    let owned = sources(probe);
     let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
     assert_eq!(
-        b3_support::run(probe, &[("src/main.ts", text.as_str())], "main"),
+        b3_support::run(probe, &refs(&owned), "main"),
         node,
         "{probe}"
     );
 }
 
 fn refused(probe: &str, expected: &str) {
-    let text = source(probe);
-    b3_support::refused(&[("src/main.ts", text.as_str())], expected);
+    let owned = sources(probe);
+    b3_support::refused(&refs(&owned), expected);
 }
 
 fn loud(probe: &str, expected: &str) {
-    let text = source(probe);
-    match b3_support::try_run(probe, &[("src/main.ts", text.as_str())], "main") {
+    let owned = sources(probe);
+    match b3_support::try_run(probe, &refs(&owned), "main") {
         Ok(out) => panic!("{probe}: answered {out:?}, not refused at run time"),
         Err(stderr) => assert!(stderr.contains(expected), "{probe}: {stderr}"),
     }
@@ -48,7 +68,10 @@ fn p04_read_before_assign() {
 /// Row 1: a name the class never assigns stays refused.
 #[test]
 fn p05_never_assigned() {
-    refused("p05_never_assigned", "this.valeu for a member the class does not declare");
+    refused(
+        "p05_never_assigned",
+        "this.valeu for a member the class does not declare",
+    );
 }
 
 /// Row 1: members named like Python or dict attributes are plain attributes.
@@ -60,37 +83,55 @@ fn p06_python_names() {
 /// Row 1: a member named like an Object.prototype member stays refused.
 #[test]
 fn p07_named_constructor() {
-    refused("p07_named_constructor", "this.constructor for a member the class does not declare");
+    refused(
+        "p07_named_constructor",
+        "this.constructor for a member the class does not declare",
+    );
 }
 
 /// Row 1: a toString member stays refused (read before assignment JS answers the inherited one).
 #[test]
 fn p07_named_tostring() {
-    refused("p07_named_toString", "this.toString for a member the class does not declare");
+    refused(
+        "p07_named_toString",
+        "this.toString for a member the class does not declare",
+    );
 }
 
 /// Row 1: a __proto__ member stays refused.
 #[test]
 fn p07_named_proto_() {
-    refused("p07_named___proto__", "this.__proto__ for a member the class does not declare");
+    refused(
+        "p07_named___proto__",
+        "this.__proto__ for a member the class does not declare",
+    );
 }
 
 /// Row 1: a runtime _js name stays refused.
 #[test]
 fn p07_named_js_name() {
-    refused("p07_named__js_name", "this._js_name for a member the class does not declare");
+    refused(
+        "p07_named__js_name",
+        "this._js_name for a member the class does not declare",
+    );
 }
 
 /// Row 1: a Python dunder name stays refused.
 #[test]
 fn p07_named_dict_() {
-    refused("p07_named___dict__", "this.__dict__ for a member the class does not declare");
+    refused(
+        "p07_named___dict__",
+        "this.__dict__ for a member the class does not declare",
+    );
 }
 
 /// Row 1: a Python keyword stays refused.
 #[test]
 fn p07_named_class() {
-    refused("p07_named_class", "this.class for a member the class does not declare");
+    refused(
+        "p07_named_class",
+        "this.class for a member the class does not declare",
+    );
 }
 
 /// Row 1: an arrow-valued member is called with its lexical this.
@@ -126,7 +167,10 @@ fn p14_call_unassigned() {
 /// Row 1: a member named like a static method stays refused.
 #[test]
 fn p18_static_same_name() {
-    refused("p18_static_same_name", "this.make for a member the class does not declare");
+    refused(
+        "p18_static_same_name",
+        "this.make for a member the class does not declare",
+    );
 }
 
 /// Row 1: members holding instances, arrays and Maps keep their typeof and methods.
@@ -162,13 +206,19 @@ fn p29_string_mention_clean() {
 /// Row 2: Object.assign from an instance stays refused at run time.
 #[test]
 fn p01_two_paths_order() {
-    loud("p01_two_paths_order", "Object.assign from anything but a plain object is outside the subset");
+    loud(
+        "p01_two_paths_order",
+        "Object.assign from anything but a plain object is outside the subset",
+    );
 }
 
 /// Row 2: JSON.stringify of an instance stays refused at run time.
 #[test]
 fn p03_json_members() {
-    loud("p03_json_members", "JSON.stringify of _Rec is outside the subset");
+    loud(
+        "p03_json_members",
+        "JSON.stringify of _Rec is outside the subset",
+    );
 }
 
 /// Row 2: Object.freeze(this) then a member write is the strict TypeError.
@@ -228,7 +278,10 @@ fn p16_shadow_not_callable() {
 /// Row 3: o.m() of a shadowing member holding a string is refused at run time.
 #[test]
 fn p17_shadow_external_call() {
-    loud("p17_shadow_external_call", "an own member holding no function that shadows its method, is outside the subset");
+    loud(
+        "p17_shadow_external_call",
+        "an own member holding no function that shadows its method, is outside the subset",
+    );
 }
 
 /// Row 3: a method read as a value stays refused at run time.
@@ -247,4 +300,34 @@ fn p15_shadow_method() {
 #[test]
 fn p19_getter_write() {
     answers_as_node("p19_getter_write");
+}
+
+/// Row 4: a subclass reads and reassigns a member its base Error class assigns.
+#[test]
+fn p09_error_inherit_order() {
+    answers_as_node("p09_error_inherit_order");
+}
+
+/// Row 4: a subclass member named like a base method stays refused.
+#[test]
+fn p20_sub_shadows_base_method() {
+    refused(
+        "p20_sub_shadows_base_method",
+        "this.info for a member the class does not declare",
+    );
+}
+
+/// Row 4: a subclass of an Error class imported from another module reads its base member.
+#[test]
+fn p34_imported_base() {
+    answers_as_node("p34_imported_base");
+}
+
+/// Row 4: a base class reading a member only its subclass assigns stays refused.
+#[test]
+fn p21_base_reads_sub_member() {
+    refused(
+        "p21_base_reads_sub_member",
+        "this.detail for a member the class does not declare",
+    );
 }

@@ -702,6 +702,12 @@ own member holding no function that shadows its method, is outside the subset`: 
 names the call's text, which the helper does not have). A write `this.g = v` to the class's
 getter-only accessor is `_js_put`'s strict TypeError (`Cannot set property g of #<C> which has only
 a getter`), not Python's AttributeError.
+A subclass of a compiled Error class sees the members its bases assign or declare as data
+(`ClassInfo::assigned`, `ClassInfo::fields`, followed through the class keys of the call, so a
+base imported from another compiled module counts): it reads and reassigns them, and its own come
+after them in key order. A subclass member named like a base's method or getter stays refused, and
+so does a base's read of a member only a subclass assigns (fixtures `cm1/p09`, `p20`, `p21`,
+`p34`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython

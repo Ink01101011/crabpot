@@ -1220,6 +1220,9 @@ pub struct ClassInfo {
     /// assignment operator, `++` / `--` too), read from its source text (`assigned_this_members`).
     /// Their type facts are unknown: nothing types them.
     pub assigned: BTreeSet<String>,
+    /// J105-CM1: every name its instances answer from the class itself (methods, getters,
+    /// setters, declared fields), so a subclass sees what its base declares.
+    pub declared: BTreeSet<String>,
 }
 
 /// J105-CM1 (C05): the member names `text` (a class's source) assigns through `this.<name>`
@@ -1438,6 +1441,7 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
         }
         info.fields = candidates.difference(&callable).cloned().collect();
         info.ref_fields.retain(|name, _| !callable.contains(name));
+        info.declared = callable.union(&candidates).cloned().collect();
         info.assigned = assigned_this_members(c.span.source_text(program.source_text));
         out.insert(id.name.to_string(), info);
     }

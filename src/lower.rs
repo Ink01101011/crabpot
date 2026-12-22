@@ -14912,8 +14912,15 @@ impl<'s> Lowerer<'s> {
             }
             ctx.methods.insert("toString".to_string());
         }
-        // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`), none of
-        // them typed (`ClassInfo::assigned`).
+        // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`) and those a
+        // compiled base class assigns or declares, none of them typed (`ClassInfo::assigned`).
+        let (inherited, base_callables) = match (&c.heritage, &error_base) {
+            (Some(h), Some(_)) => match strip(&h.expression) {
+                Expression::Identifier(b) => self.inherited_members(b.name.as_str()),
+                _ => (BTreeSet::new(), BTreeSet::new()),
+            },
+            _ => (BTreeSet::new(), BTreeSet::new()),
+        };
         let static_names: BTreeSet<String> = statics
             .iter()
             .filter_map(|m| property_key_name(&m.key))
@@ -14921,6 +14928,7 @@ impl<'s> Lowerer<'s> {
         let usable = |name: &String| {
             bag_name_ok(name, is_error)
                 && !static_names.contains(name)
+                && !base_callables.contains(name)
                 && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
         };
         let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
@@ -14933,6 +14941,10 @@ impl<'s> Lowerer<'s> {
             } else {
                 ctx.bag.insert(name.clone());
             }
+            ctx.members.insert(name.clone());
+        }
+        for name in inherited.iter().filter(|n| usable(n) && !own.contains(*n)) {
+            ctx.bag.insert(name.clone());
             ctx.members.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
@@ -15357,6 +15369,34 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         Some(name)
+    }
+
+    /// J105-CM1 (C05): what the compiled base class `name` (and its compiled bases) give a
+    /// subclass: the members they assign or declare as data, and the names they answer from the
+    /// class (methods, getters), which a subclass's assigned member may not shadow.
+    fn inherited_members(&self, name: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut members = BTreeSet::new();
+        let mut callables = BTreeSet::new();
+        let mut key = self.class_key(name);
+        let mut depth = 0;
+        while let Some(k) = key.take()
+            && depth < 64
+        {
+            depth += 1;
+            let Some(info) = self.ctx.class_infos.get(&k) else {
+                break;
+            };
+            members.extend(info.assigned.iter().cloned());
+            members.extend(info.fields.iter().cloned());
+            callables.extend(info.declared.difference(&info.fields).cloned());
+            if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
+                && let Some((module, _)) = k.rsplit_once('#')
+            {
+                key = Some(format!("{module}#{base}"));
+            }
+        }
+        let members = members.difference(&callables).cloned().collect();
+        (members, callables)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
