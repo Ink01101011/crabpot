@@ -7,6 +7,7 @@
 {"id": "off-float", "canon": "1.5"}
 {"id": "off-neg-zero", "canon": "-0"}
 {"id": "off-beyond", "canon": "9007199254740992"}
+{"id": "off-past", "canon": "9007199254740994"}
 {"id": "off-string", "canon": "12"}
 {"id": "gen.arg0.0", "canon": "1"}
 {"id": "gen.arg0.1", "canon": "0"}

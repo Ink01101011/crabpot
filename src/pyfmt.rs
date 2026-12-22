@@ -457,13 +457,14 @@ fn push_char(out: &mut String, c: char) {
     }
 }
 
-/// A JS number literal as a Python literal: an integral value below 2^53 is an `int`, anything
+/// A JS number literal as a Python literal: an integral value within 2^53 (2^53 itself included,
+/// the number model's int range: `9007199254740993` rounds to it) is an `int`, -0 and anything
 /// else a float spelled by Rust's shortest round-trip formatting. `None` for a non-finite value.
 pub fn py_number(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
     }
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+    if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_992.0 {
         if value == 0.0 && value.is_sign_negative() {
             return Some("-0.0".to_string());
         }
