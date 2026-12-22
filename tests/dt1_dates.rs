@@ -91,7 +91,8 @@ fn prints_what_node_prints(name: &str, source: &str, tz: &str, node: &str) {
         format!("import sys; sys.path.insert(0, '.'); from pkg.{name} import probe; probe()");
     for python in pythons() {
         for split in [false, true] {
-            let (stdout, stderr, ok) = run(name, &[(&path, source)], split, &python, Some(tz), &script);
+            let (stdout, stderr, ok) =
+                run(name, &[(&path, source)], split, &python, Some(tz), &script);
             assert!(ok, "{python} split={split} TZ={tz}:\n{stderr}");
             assert_eq!(stdout, node, "{python} split={split} TZ={tz}");
         }
@@ -146,15 +147,30 @@ fn local_time_outside_what_is_proven_is_refused() {
         let script = format!(
             "import sys; sys.path.insert(0, '.'); from pkg.local import probe; print(probe({year}))"
         );
-        let (stdout, stderr, ok) = run("local", &[("src/local.ts", LOCAL)], true, python, tz, &script);
+        let (stdout, stderr, ok) = run(
+            "local",
+            &[("src/local.ts", LOCAL)],
+            true,
+            python,
+            tz,
+            &script,
+        );
         assert!(
             !ok && stderr.contains("is outside the subset") && stdout.is_empty(),
             "TZ={tz:?} {year}: {stdout}{stderr}"
         );
     }
     // UTC answers need no zone: the same year in New York's proven range answers.
-    let script = "import sys; sys.path.insert(0, '.'); from pkg.local import probe; print(probe(2026))";
-    let (stdout, stderr, ok) = run("local", &[("src/local.ts", LOCAL)], true, python, Some("America/New_York"), script);
+    let script =
+        "import sys; sys.path.insert(0, '.'); from pkg.local import probe; print(probe(2026))";
+    let (stdout, stderr, ok) = run(
+        "local",
+        &[("src/local.ts", LOCAL)],
+        true,
+        python,
+        Some("America/New_York"),
+        script,
+    );
     assert!(ok, "{stderr}");
     assert_eq!(stdout, "[1784520000000, 1784520000000]\n");
 }

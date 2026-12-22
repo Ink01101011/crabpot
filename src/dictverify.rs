@@ -653,7 +653,11 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
         let tz = match obj.get("tz") {
             None => None,
             Some(Json::Str(z)) if !z.is_empty() && !z.contains(['\0', '\n']) => Some(z.clone()),
-            Some(_) => return Err(at("`tz` is a time zone name (a non-empty string)".to_string())),
+            Some(_) => {
+                return Err(at(
+                    "`tz` is a time zone name (a non-empty string)".to_string()
+                ));
+            }
         };
         let (body, receiver_class) = if let Some(p) = obj.get("program") {
             let Json::Str(body) = p else {

@@ -104,8 +104,10 @@ fn date_proof(ny_zone: bool) -> String {
         r#"{"id": "fields", "args": [2026, 0, 1]}"#.to_string(),
         r#"{"id": "epoch", "args": [0]}"#.to_string(),
         r#"{"id": "two-digit", "args": [99, 0]}"#.to_string(),
-        r#"{"id": "iso-local-ny", "args": ["2026-12-21T00:00"], "tz": "America/New_York"}"#.to_string(),
-        r#"{"id": "no-argument", "guard": false, "program": "result = typeof new Date();"}"#.to_string(),
+        r#"{"id": "iso-local-ny", "args": ["2026-12-21T00:00"], "tz": "America/New_York"}"#
+            .to_string(),
+        r#"{"id": "no-argument", "guard": false, "program": "result = typeof new Date();"}"#
+            .to_string(),
     ]
     .join("\n")
         + "\n"
