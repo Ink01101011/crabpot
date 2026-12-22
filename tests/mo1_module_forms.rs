@@ -365,6 +365,17 @@ fn x2_an_exported_var_is_a_live_binding() {
     }
 }
 
+/// J105-MOX (MOR, qs closure `gopd`): a `var` / `let` a require initializes that the module writes
+/// again (in a `catch` at module level, from a function, `++`) is the module's own binding; a
+/// parameter of the same name is untouched. At START the write was refused (`assignment to a
+/// module-level name`).
+#[test]
+fn g1_a_require_var_the_module_writes_again_is_its_own() {
+    for case in ["g1_require_var_written", "g2_require_var_fn_write"] {
+        answers_as_node(case);
+    }
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as

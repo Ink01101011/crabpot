@@ -15,7 +15,8 @@
 //!   CommonJS module of the call: `import X from './m';` (the same bytes or fewer), whose import
 //!   the lowering writes WHERE the statement stands (`CjsInfo::inplace`), not hoisted: `m` runs
 //!   there, once (Python's module cache is Node's), and `X` is `m`'s `module.exports` as it is
-//!   then (a copy of the binding, as `require` returns a value).
+//!   then (a copy of the binding, as `require` returns a value). J105-MOX: a `var` / `let` the
+//!   module writes again is bound through a fresh name instead (`var X = _rq0`), as below.
 //! - **`const { a, b: c } = require('./m')`** and **`module.exports = { k: require('./m'), .. }`**:
 //!   each `require('./m')` becomes a fresh name (`_rq0`, ...) bound by an import of `m`'s
 //!   `module.exports` written where the statement stands (`CjsInfo::synthetic`).
@@ -40,7 +41,7 @@ use std::collections::BTreeSet;
 
 use oxc_ast::ast::{
     Argument, AssignmentOperator, AssignmentTarget, BindingPattern, Expression, ObjectPropertyKind,
-    Program, Statement,
+    Program, Statement, VariableDeclarationKind,
 };
 use oxc_parser::{Kind, Token};
 use oxc_span::GetSpan;
@@ -1017,8 +1018,31 @@ pub fn rewrite(
             if !cjs_target(&target) {
                 continue;
             }
+            // J105-MOX (MOR, gopd): a `var` / `let` the module writes again (`$g = null` in a
+            // `catch`) stays a module binding the require's value initializes: the require is a
+            // fresh import name, as a destructuring one is, so the write is the module's own.
+            let written = |name: &str| {
+                tokens.iter().enumerate().any(|(at, t)| {
+                    t.kind().is_identifier_name()
+                        && !after_member(at)
+                        && text(t) == name
+                        && t.start() != v.declarations[0].id.span().start
+                        && (tokens.get(at + 1).is_some_and(|n| {
+                            n.kind().is_assignment_operator() || n.kind().is_update_operator()
+                        }) || (at > 0 && tokens[at - 1].kind().is_update_operator()))
+                })
+            };
+            let id = match &v.declarations[0].id {
+                BindingPattern::BindingIdentifier(id)
+                    if v.kind != VariableDeclarationKind::Const && written(&id.name) =>
+                {
+                    None
+                }
+                BindingPattern::BindingIdentifier(id) => Some(id),
+                _ => None,
+            };
             match &v.declarations[0].id {
-                BindingPattern::BindingIdentifier(id) => {
+                BindingPattern::BindingIdentifier(_) if let Some(id) = id => {
                     let with = format!("import {} from {raw};", id.name);
                     let end = stmt.span().end as usize;
                     if overwrite(&mut bytes, stmt_start as usize, end, &with) {
@@ -1028,7 +1052,7 @@ pub fn rewrite(
                         changed = true;
                     }
                 }
-                BindingPattern::ObjectPattern(_) => {
+                BindingPattern::ObjectPattern(_) | BindingPattern::BindingIdentifier(_) => {
                     let name = fresh(source);
                     let span = init.span();
                     if overwrite(&mut bytes, span.start as usize, span.end as usize, &name) {

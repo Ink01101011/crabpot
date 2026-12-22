@@ -870,6 +870,11 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
     `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
+    J105-MOX (MOR, qs closure `gopd`): a `var` or `let` such a require initializes that the module
+    writes again (an assignment or `++`/`--` of the name, outside a member access, anywhere in the
+    module: `$gOPD = null` in a `catch`) is bound through a fresh name as well (`var X = _rq0`), so
+    it is the module's own binding and the write is its own (until J105-MOX refused as `assignment
+    to a module-level name`); fixtures `mo1/g1_require_var_written`, `mo1/g2_require_var_fn_write`.
   - **`module.exports = E`** as a module's only CommonJS export is its `default` (an importer keeps
     what it knows of a class, function or `const` `E`). Any other use of `exports` /
     `module.exports` (`exports.x = v`, `module.exports.x = v`, `exports = module.exports = {}`,
