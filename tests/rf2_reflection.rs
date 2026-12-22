@@ -55,4 +55,69 @@ node! {
     s08_create_null_define;
     /// Row 4: a promoted null-prototype object: no inherited names, no ToPrimitive.
     s08b_create_null_promoted;
+    /// Row 5 (7.3, o64): object, array, frozen, function and symbol keys; delete and has.
+    s10_weakmap_keys;
+    /// Row 5: a primitive or registered-symbol key is V8's TypeError.
+    s11_weakmap_bad_keys;
+    /// Row 5: a primitive lookup answers `undefined` / `false` without throwing.
+    s12_weakmap_lookup_primitives;
+    /// Row 5: WeakSet, from an iterable too, with its texts.
+    s13_weakset;
+    /// Row 5: `new WeakRef(target).deref()`, and the invalid-target text.
+    s14b_weakref_deref;
+    /// Row 5: the tag text, JSON `{}` and no own keys.
+    s15b_weak_text;
+    /// Row 5: `new WeakMap(entries)` and the entry-object text.
+    s16_weakmap_ctor_entries;
+    /// Row 5: a WeakMap memo keyed by class instances.
+    s17b_weakmap_memo;
+}
+
+/// Row 5 (7.3): a key Python can weakly reference (a `_JsObj`, a function) leaves the WeakMap when
+/// it is collected; a `dict` key (not weakly referable, py07) is held, so its `id` is never reused.
+#[test]
+fn weak_keys_are_held_weakly_where_python_can() {
+    let script = r#"
+import gc, sys
+ns = {}
+exec(sys.stdin.read(), ns)
+wm, ws = ns['_JsWeakMap'](), ns['_JsWeakSet']()
+a, d = ns['_JsObj'](), {}
+f = lambda: 1
+wm.set(a, 1).set(d, 2).set(f, 3)
+ws.add(a)
+r = ns['_JsWeakRef'](a)
+before = (len(wm._entries), len(ws._items), r.deref() is a)
+del a, f
+gc.collect()
+print(before, len(wm._entries), len(ws._items), r.deref() is ns['_JS_UNDEFINED'], wm.get(d))
+"#;
+    let mut child = std::process::Command::new(
+        std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()),
+    )
+    .args(["-I", "-c", script])
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped())
+    .spawn()
+    .unwrap();
+    {
+        use std::io::Write;
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(crabpot::runtime_single().as_bytes())
+            .unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "(3, 1, True) 1 0 True 2\n"
+    );
 }

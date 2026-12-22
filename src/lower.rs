@@ -15354,16 +15354,17 @@ impl<'s> Lowerer<'s> {
                     )
                 }
                 "RegExp" => return self.dynamic_regex(n),
-                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
-                "WeakMap" | "WeakSet" => {
-                    if !n.arguments.is_empty() {
-                        return self.refuse(n.span, format!("{name} with entries"));
+                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed. J105-RF2 (object
+                // model 7.3): built from an iterable too, and `WeakRef`.
+                "WeakMap" | "WeakSet" | "WeakRef" => {
+                    if n.arguments.len() > 1 {
+                        return self.refuse(n.span, format!("argument count for new {name}"));
                     }
                     Some(
-                        if name == "WeakMap" {
-                            "_JsWeakMap"
-                        } else {
-                            "_JsWeakSet"
+                        match name {
+                            "WeakMap" => "_JsWeakMap",
+                            "WeakSet" => "_JsWeakSet",
+                            _ => "_JsWeakRef",
                         }
                         .to_string(),
                     )

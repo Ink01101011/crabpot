@@ -19,6 +19,7 @@ import sys as _js_sys
 import time as _js_time
 import types as _js_types
 import unicodedata as _js_unicodedata
+import weakref as _js_weakref
 from typing import TYPE_CHECKING as _JS_TYPE_CHECKING
 from typing import Any as _JsAny  # noqa: F401 -- re-exported to the generated modules
 from typing import ClassVar as _ClassVar
@@ -510,6 +511,9 @@ def _js_str(value):
         return "[object Map]"
     if isinstance(value, _JsSet):
         return "[object Set]"
+    if isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
+        # J105-RF2: `Object.prototype.toString`'s tag (object model 7.3).
+        return f"[object {type(value).__name__[3:]}]"
     if isinstance(value, _JsNullProto):
         raise _JsTypeError("Cannot convert object to primitive value")
     if isinstance(value, dict):
@@ -1586,9 +1590,12 @@ _JS_BOUND_METHOD: _Final = _js_types.MethodType
 def _js_weak_key(key):
     """ADLC B3 (#27): a value JS lets be a weak key: an object, array, Map, Set, class instance or
     function (never a primitive). A bound method is made afresh at every access in Python (JS
-    answers one function), so identity could not be kept: outside the subset."""
+    answers one function), so identity could not be kept: outside the subset. J105-RF2 (object
+    model 7.3, o30): a symbol that `Symbol.for` did not register is one too."""
     if isinstance(key, (dict, list, _JsMap, _JsSet, _JS_OBJECT_CLASS)):
         return True
+    if type(key) is _JsSymbol:
+        return _JS_SYMBOL_REGISTRY.get(key.description) is not key
     if callable(key):
         if isinstance(key, _JS_BOUND_METHOD):
             raise TypeError("crabpot: a bound method as a WeakMap/WeakSet key is outside the subset")
@@ -1596,16 +1603,43 @@ def _js_weak_key(key):
     return False
 
 
+def _js_weak_hold(table, key, value):
+    """J105-RF2 (object model 7.3): `table[id(key)] = (holder, value)`. A key Python can weakly
+    reference (a `_JsObj`, a class instance, a function) is held weakly: when it is collected its
+    entry goes with it, as JS lets it. A `dict`, a `list` or a symbol cannot be (py07), so it is
+    held strongly, which keeps its `id` from being reused while the entry lives. The difference
+    shows only through collection timing, which the subset cannot observe (no size, no
+    iteration)."""
+    ident = id(key)
+    try:
+        holder = _js_weakref.ref(key, lambda _ref, ident=ident, table=table: table.pop(ident, None))
+    except TypeError:
+        holder = None
+    table[ident] = (key if holder is None else holder, value)
+
+
+def _js_weak_entries(entries, add, what):
+    """`new WeakMap(iterable)` / `new WeakSet(iterable)`: each item added as V8 adds it."""
+    if entries is None or entries is _JS_UNDEFINED:
+        return
+    for entry in _js_iterable(entries):
+        if what == "map":
+            _js_map_entry(entry)
+            add(_js_get(entry, 0), _js_get(entry, 1))
+        else:
+            add(entry)
+
+
 class _JsWeakMap:
-    """ADLC B3 (#27): `WeakMap`, keyed by identity. A `dict` or `list` cannot be held weakly in
-    Python, so each key stays alive while it is in the map (its `id` stays unique, never reused for
-    another object); what JS lets the collector drop is never observable through the subset (no
-    size, no iteration)."""
+    """ADLC B3 (#27): `WeakMap`, keyed by identity; J105-RF2 (object model 7.3): a key is held
+    weakly where Python can (`_js_weak_hold`), a symbol key is allowed, and the constructor takes
+    an iterable of entries."""
 
-    __slots__ = ("_entries",)
+    __slots__ = ("_entries", "__weakref__")
 
-    def __init__(self):
+    def __init__(self, entries=None):
         self._entries = {}
+        _js_weak_entries(entries, self.set, "map")
 
     def __iter__(self):
         raise TypeError("crabpot: iterating a WeakMap is outside the subset")
@@ -1617,7 +1651,7 @@ class _JsWeakMap:
     def set(self, key, value):
         if not _js_weak_key(key):
             raise _JsTypeError("Invalid value used as weak map key")
-        self._entries[id(key)] = (key, value)
+        _js_weak_hold(self._entries, key, value)
         return self
 
     def has(self, key):
@@ -1628,12 +1662,13 @@ class _JsWeakMap:
 
 
 class _JsWeakSet:
-    """ADLC B3 (#27): `WeakSet`, by identity, its items kept alive as `_JsWeakMap`'s keys are."""
+    """ADLC B3 (#27): `WeakSet`, by identity, its items held as `_JsWeakMap`'s keys are."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "__weakref__")
 
-    def __init__(self):
+    def __init__(self, items=None):
         self._items = {}
+        _js_weak_entries(items, self.add, "set")
 
     def __iter__(self):
         raise TypeError("crabpot: iterating a WeakSet is outside the subset")
@@ -1641,7 +1676,7 @@ class _JsWeakSet:
     def add(self, item):
         if not _js_weak_key(item):
             raise _JsTypeError("Invalid value used in weak set")
-        self._items[id(item)] = item
+        _js_weak_hold(self._items, item, True)
         return self
 
     def has(self, item):
@@ -1649,6 +1684,34 @@ class _JsWeakSet:
 
     def delete(self, item):
         return _js_weak_key(item) and self._items.pop(id(item), None) is not None
+
+
+class _JsWeakRef:
+    """J105-RF2 (object model 7.3): `new WeakRef(target)`; `deref()` answers the target while it
+    lives. A target Python cannot weakly reference (a `dict`, a `list`, a symbol) is held strongly:
+    JS may keep it as long, so `deref()` answering it is always a JS answer."""
+
+    __slots__ = ("_ref", "_strong")
+
+    def __init__(self, target=_JS_UNDEFINED):
+        if not _js_weak_key(target):
+            raise _JsTypeError("WeakRef: invalid target")
+        try:
+            self._ref, self._strong = _js_weakref.ref(target), None
+        except TypeError:
+            self._ref, self._strong = None, target
+
+    def _js_read(self, key):
+        # J105-RF2: `ref.deref` read as a value is a method value (FM's), any other key `undefined`.
+        if key == "deref":
+            raise _js_method_value(key)
+        return _JS_UNDEFINED
+
+    def deref(self):
+        if self._ref is None:
+            return self._strong
+        target = self._ref()
+        return _JS_UNDEFINED if target is None else target
 
 
 def _js_outside(method, receiver):
@@ -2381,7 +2444,7 @@ def _js_json(value):
     if isinstance(value, list):
         parts = [_js_json(item) for item in value]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
-    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
+    if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsWeakRef, _JsRegExp)):
         return "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
@@ -3846,6 +3909,8 @@ _JS_SET_METHODS: _Final = _JS_OBJECT_PROTO_NAMES | frozenset(
 _JS_NUMBER_METHODS: _Final = _JS_OBJECT_PROTO_NAMES | frozenset(
     "toExponential toFixed toPrecision".split()
 )
+# J105-RF2: a weak collection's methods read as values stay refused (FM's method values).
+_JS_WEAK_METHODS: _Final = _JS_OBJECT_PROTO_NAMES | frozenset("add delete deref get has set".split())
 _JS_REGEXP_METHODS: _Final = _JS_OBJECT_PROTO_NAMES | frozenset("compile exec test".split())
 
 
@@ -3858,6 +3923,8 @@ def _js_methods_of(obj):
         return _JS_NUMBER_METHODS
     if isinstance(obj, _JsRegExp):
         return _JS_REGEXP_METHODS
+    if isinstance(obj, (_JsWeakMap, _JsWeakSet)):
+        return _JS_WEAK_METHODS
     return _JS_OBJECT_PROTO_NAMES
 
 
@@ -4197,6 +4264,9 @@ def _js_call_member(receiver, key, text):
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
+    if type(receiver) is _JsWeakRef and key == "deref":
+        # J105-RF2 (object model 7.3): `ref.deref()`.
+        return receiver.deref
     fn = _js_get(receiver, key)
     # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
     # (a Python function first: the common case, one type test).
@@ -4326,6 +4396,12 @@ def _js_object_tag(value):
         tag = "Array"
     elif type(value) is dict or type(value) is _JsNullProto:
         tag = "Object"
+    elif type(value) is _JsObj:
+        # J105-RF2: a promoted object's own string @@toStringTag names it (object model 4.3).
+        own = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value) if value._js_side is not None else None
+        tag = own if type(own) is str else "Object"
+    elif isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
+        tag = type(value).__name__[3:]
     elif isinstance(value, _JsBigInt):
         tag = "BigInt"
     elif type(value) is _JsSymbol:
@@ -5155,7 +5231,7 @@ _JsObj._js_proto = _JS_OBJECT_PROTOTYPE
 # `g`), a Map or Set, a prototype stand-in, or a callable (a function, a bound method, a class).
 _JS_SUBSET_LEAVES: _Final = (
     bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsPrototype,
-    _JsRegExp, _JsSymbol,
+    _JsRegExp, _JsSymbol, _JsWeakMap, _JsWeakSet, _JsWeakRef,
 )
 
 
@@ -5244,6 +5320,9 @@ def _js_own_property_names(value):
         raise _JsTypeError("Cannot convert undefined or null to object")
     # DR-T12F1: a RegExp's own `lastIndex` is not enumerable, so it has no own keys.
     if isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsRegExp)):
+        return []
+    if isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
+        # J105-RF2: a weak collection has no own keys (object model 7.3).
         return []
     if isinstance(value, _JsViewBase):
         return value._js_keys()
@@ -7378,7 +7457,7 @@ def _js_json_full(value, replacer, gap):
             return _js_json_quote(value)
         if isinstance(value, _JsBigInt):
             raise _JsTypeError("Do not know how to serialize a BigInt")
-        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
+        if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsWeakRef, _JsRegExp)):
             items = []
         elif isinstance(value, (list, dict)):
             items = None
