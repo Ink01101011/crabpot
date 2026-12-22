@@ -155,10 +155,8 @@ fn p04_a_module_statement_writing_the_dead_zone_is_refused() {
 /// does inside a function.
 #[test]
 fn p18_a_closure_over_a_module_loop_head_keeps_its_refusal() {
-    refused(
-        "p18_module_for_let_closure",
-        "function defined inside a loop: it reads `i`, a binding of a `for (;;)` head",
-    );
+    // J105-SC1: a closure over a `for (let ...;;)` head reads its iteration's copy now.
+    answers_as_node("p18_module_for_let_closure");
 }
 
 /// Row 4: a CommonJS export statement keeps its refusal (C01, job MS2).
@@ -193,10 +191,8 @@ fn p20_closures_over_a_loop_var_share_it() {
 /// Row 3: the same beside a `for (let ...)` closure keeps R2.9's refusal for the `let`.
 #[test]
 fn p06_a_let_head_beside_a_var_keeps_its_refusal() {
-    refused(
-        "p06_loop_var_closure",
-        "function defined inside a loop: it reads `j`, a binding of a `for (;;)` head",
-    );
+    // J105-SC1: a closure over a `for (let ...;;)` head reads its iteration's copy now.
+    answers_as_node("p06_loop_var_closure");
 }
 
 /// Rows 3 and 4: a module-level `for (var ...)` binds a module `var` that closures, functions and
@@ -286,11 +282,14 @@ fn p12_p15_p34_live_bindings_that_stay_refused() {
         "namespace import read as a value, of a module whose let count is assigned",
     );
     refused(
-        "p34_live_cycle_module_time",
-        "module-level use of _jsm_a, imported in an import cycle",
-    );
-    refused(
         "p15_import_write",
         "assignment to a module-level name: count",
     );
+}
+
+/// J105-MO1 (C02): a live binding of a module in an import cycle read at module time: the cycle
+/// is ordered as Node's (the entry's import of `a` runs `a` first), so it reads 0.
+#[test]
+fn p34_a_live_binding_read_at_module_time_in_a_cycle() {
+    answers_as_node("p34_live_cycle_module_time");
 }

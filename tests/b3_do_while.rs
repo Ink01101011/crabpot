@@ -80,14 +80,16 @@ fn t17_continue_runs_the_test() {
     assert_eq!(got.trim_end(), PROBE_NODE);
 }
 
-/// A loop-body binding is refused for a closure exactly as in a `while` body.
+/// A loop-body binding follows the loop rules for a closure exactly as in a `while` body. J105-SCX
+/// (SCR M2): a `let` the iteration assigns after a closure reads it is a per-iteration cell, so this
+/// compiles (it was refused, `a \`let\` the loop assigns after declaring it`); Node v26.13.0's
+/// answer is recorded in the fixture.
 #[test]
 fn t17_body_closures_follow_the_loop_rules() {
-    let source = "export function probe(): string {\n  const fs: Array<() => number> = [];\n  let n = 0;\n  do { let v = n; fs.push(() => v); n++; v = 9; } while (n < 2);\n  return String(fs.length);\n}\n";
-    b3_support::refused(
-        &[("src/t17r.ts", source)],
-        "a `let` the loop assigns after declaring it",
-    );
+    const SOURCE: &str = include_str!("fixtures/b3/t17c_do_while_body_closures.ts");
+    const NODE: &str = include_str!("fixtures/b3/t17c_do_while_body_closures.node.txt");
+    let got = b3_support::run("t17c", &[("src/t17c.ts", SOURCE)], "t17c");
+    assert_eq!(got.trim_end(), NODE.trim_end());
 }
 
 /// J105-CF1 (C10): a labelled do-while compiles; `continue label` from a nested loop runs its test

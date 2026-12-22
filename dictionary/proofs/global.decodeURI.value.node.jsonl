@@ -1,0 +1,10 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "identity", "canon": "[true,true]"}
+{"id": "name", "canon": "\"decodeURI\""}
+{"id": "length", "canon": "1"}
+{"id": "passed", "canon": "true"}
+{"id": "call", "canon": "[\"a b%2F\\u00fc\",\"undefined\"]"}
+{"id": "in-table", "canon": "[true,\"function\"]"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "<function>"}

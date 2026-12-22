@@ -1,0 +1,1 @@
+a:start,a:bf=bf,b:start,b:af=af|function|ReferenceError: Cannot access 'B' before initialization|bf

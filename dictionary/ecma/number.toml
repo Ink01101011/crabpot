@@ -91,3 +91,84 @@ names = [
     "toFixed",
     "toPrecision",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "number.isInteger.value"
+js      = "Number.isInteger"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER_ISINTEGER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.isInteger.value.jsonl"
+status  = "verified"
+why     = "the Number.isInteger row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "number.isNaN.value"
+js      = "Number.isNaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER_ISNAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.isNaN.value.jsonl"
+status  = "verified"
+why     = "the Number.isNaN row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "number.isFinite.value"
+js      = "Number.isFinite"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER_ISFINITE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.isFinite.value.jsonl"
+status  = "verified"
+why     = "the Number.isFinite row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "number.isSafeInteger.value"
+js      = "Number.isSafeInteger"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER_ISSAFEINTEGER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.isSafeInteger.value.jsonl"
+status  = "verified"
+why     = "the Number.isSafeInteger row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-FM4: `Number.parseInt` and `Number.parseFloat` are the global functions themselves (`=== parseInt`).
+[[meaning]]
+id      = "number.parseInt.value"
+js      = "Number.parseInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEINT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.parseInt.value.jsonl"
+status  = "verified"
+why     = "the global parseInt itself as a value (Number.parseInt === parseInt), called with JS's arguments"
+
+[[meaning]]
+id      = "number.parseFloat.value"
+js      = "Number.parseFloat"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEFLOAT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/number.parseFloat.value.jsonl"
+status  = "verified"
+why     = "the global parseFloat itself as a value (Number.parseFloat === parseFloat), called with JS's arguments"

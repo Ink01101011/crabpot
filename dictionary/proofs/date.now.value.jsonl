@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Date.now;"}
+{"id": "identity", "program": "const a = Date.now; result = [a === Date.now, Date.now === Date.now];"}
+{"id": "name", "program": "result = Date.now.name;"}
+{"id": "length", "program": "result = Date.now.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Date.now) === Date.now;"}
+{"id": "call", "program": "const f = Date.now; result = typeof f();"}
+{"id": "off-shadowed-name", "program": "const Date = { now: 1 }; result = Date.now;", "guard": false, "note": "a binding of the name never reaches the value row"}

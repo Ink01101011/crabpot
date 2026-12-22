@@ -212,7 +212,20 @@ fn strip_as_node() {
 /// calls of a member (`m?.briefContext?.(...)`, `o.z?.(...)`, `o.w[k]?.(...)`), whose callee is now
 /// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
 /// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
-/// (J105-FM3): regenerated with `generate_code_hashes`.
+/// (J105-FM3): regenerated with `generate_code_hashes`. J105-FM4 (driver note 3): every arrow's
+/// parameters are spelled `=_JS_UNDEFINED` (an arrow called with fewer arguments reads `undefined`);
+/// regenerated with `generate_code_hashes`. J105-FMX (B1) moved 7 (`r02_fix1`, `t05_field_call`,
+/// `t05b_field_call_order`, `t07_object_method`, `t10_class_field_arrow`, `t14g_spread_everywhere`,
+/// `t23a_method_comment`): each changed line is a member call `_js_call_member(o, k, text)(...)`
+/// that now passes the call's argument count, `_js_call_member(o, k, text, n)(...)`, and nothing
+/// else; regenerated with `generate_code_hashes`.
+/// J105-SCX (SCR n32 / n34, G6 class `destructure-guard`) moved `r02_fix1`: one line, the guard
+/// `_js_destructure_guard(g, "g", "year")` added before its object pattern's first read.
+/// Merge of main 3264386 into FM (J105-FMX): regenerated; only `r02_fix1` differs from both sides,
+/// holding FMX's argument counts and SCX's guard line together.
+/// J105-FMX (driver ruling `def-arity-head`): `r01_replace`, `r02_fix1`, `s01_strip`,
+/// `t13_callbacks` and `t15e_switch_block_edges` regenerated: only the `def` heads of functions read
+/// as a value change (each parameter `=_JS_UNDEFINED`, `*_js_extra` appended).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -377,7 +390,9 @@ export function probe(): string {
     let sidecar = module.sidecar.expect("plain has an entry");
     assert!(sidecar.contains("\"qualname\": \"_plain\""), "{sidecar}");
     assert!(
-        sidecar.contains("\"qualname\": \"_declares\", \"line\": 14, \"text\": null,"),
+        // J105-FMX (`def-arity-head`): line 15 since `declares`, read as a value, spells its
+        // parameters `=_JS_UNDEFINED`, and the runtime import block names `_JS_UNDEFINED` too.
+        sidecar.contains("\"qualname\": \"_declares\", \"line\": 15, \"text\": null,"),
         "{sidecar}"
     );
 }

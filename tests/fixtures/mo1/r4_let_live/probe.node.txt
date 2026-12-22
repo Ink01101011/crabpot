@@ -1,0 +1,1 @@
+b sees a=ReferenceError: Cannot access 'a' before initialization;0|2

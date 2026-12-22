@@ -1,0 +1,36 @@
+1.4142135623730951
+0.9999999999999999
+1.3407807929942596e+154
+366.69815372687503
+2.74906631347547
+0
+Infinity
+NaN
+NaN
+NaN
+1
+Infinity
+-Infinity
+-Infinity
+0
+-0
+2.6881038582144647e+43
+1e+22
+0.00001
+12157665459056929000
+8
+0
+NaN
+9
+3
+18446744073709551616n
+-27n
+RangeError: Exponent must be positive
+TypeError: Cannot mix BigInt and other types, use explicit conversions
+TypeError: Cannot mix BigInt and other types, use explicit conversions
+1024n
+1n
+1.2100000000000002
+125n
+2
+NaN

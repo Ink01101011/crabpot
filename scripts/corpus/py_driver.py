@@ -100,12 +100,15 @@ def canon(v, seen=()):
         return "Date(" + ("Invalid" if t != t else runtime._js_date_to_iso(t)) + ")"
     if isinstance(v, runtime._JsViewBase):  # J105-VR3: binary data, as node_driver.mjs prints it
         kind = v._js_kind
-        if kind in ("ArrayBuffer", "Crypto"):  # no own keys: `<constructor name>{}`
+        if kind in ("ArrayBuffer", "Crypto", "URL", "URLSearchParams"):  # no own keys: `<constructor name>{}` (J105-NG2: URL)
             return kind + "{}"
+        if kind == "Function":  # J105-NG2: `URL` / `URLSearchParams` read as a value
+            return "<function>"
         if kind == "DataView":  # `Array.from` of a DataView is empty
             return "DataView[]"
         return kind + "[" + ",".join(canon(x) for x in v) + "]"
-    if callable(v) and not isinstance(v, (BaseException, dict, list)) and not hasattr(v, "_js_name"):
+    # J105-FM4: a class (a compiled one, a builtin Error read as a value) is a function too.
+    if callable(v) and not isinstance(v, (BaseException, dict, list)) and (isinstance(v, type) or not hasattr(v, "_js_name")):
         return "<function>"
     if id(v) in seen:
         return "<cycle>"

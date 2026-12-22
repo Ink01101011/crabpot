@@ -540,3 +540,57 @@ node    = "26.13.0"
 proof   = "proofs/method.toLocaleString.jsonl"
 status  = "verified"
 why     = "Date.prototype.toLocaleString() with no argument in the en-US locale: `1/2/2026, 3:04:05 PM` in local time, `Invalid Date` when invalid; with an argument, in another locale, another zone or outside 1970..2037 in New York, refused"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.Date.value"
+js      = "Date"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Date.value.jsonl"
+status  = "verified"
+why     = "new of it is the Date row's `new`; Date.now/parse/UTC read through it"
+
+[[meaning]]
+id      = "date.now.value"
+js      = "Date.now"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATE_NOW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/date.now.value.jsonl"
+status  = "verified"
+why     = "the Date.now row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "date.parse.value"
+js      = "Date.parse"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATE_PARSE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/date.parse.value.jsonl"
+status  = "verified"
+why     = "the Date.parse row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "date.UTC.value"
+js      = "Date.UTC"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATE_UTC"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/date.UTC.value.jsonl"
+status  = "verified"
+why     = "the Date.UTC row's function as a value: one object (===), called with JS's arguments, Node's name and length"

@@ -15,13 +15,15 @@ from .runtime import (  # noqa: F401
     _JS_ERROR_CLASS,
     _JS_FROZEN,
     _JS_FUNCTION_PROTOTYPE,
+    _JS_GENERATOR_TYPE,
     _JS_GLOBAL_THIS,
     _JS_HOLEY_CLASS,
+    _JS_ITER_TYPES,
     _JS_MATCH_ARRAY_CLASS,
-    _JS_NATIVE_FNS,
     _JS_NUMBER_METHODS,
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
+    _JS_OBJECT_PROTO_FACES,
     _JS_OBJECT_PROTO_NAMES,
     _JS_STRING_METHODS,
     _JS_SYMBOL_REGISTRY,
@@ -61,6 +63,8 @@ from .runtime import (  # noqa: F401
     _JsWeakRef,
     _JsWeakSet,
     _js_b_issubclass,
+    _js_b_next,
+    _js_b_StopIteration,
     _js_b_tuple,
     _js_call_loose,
     _js_call_member,
@@ -86,6 +90,8 @@ from .runtime import (  # noqa: F401
     _js_object_get,
     _js_object_has_own,
     _js_object_is,
+    _js_object_proto_has_own_property,
+    _js_object_proto_property_is_enumerable,
     _js_object_proto_tostring,
     _js_own_callable,
     _js_own_keys,
@@ -187,13 +193,11 @@ __all__ = [
     "_js_ob_symbol_key_for",
     "_JsObSymbolFn",
     "_JS_OB_SYMBOL",
-    "_js_ob_proto_has_own_property",
     "_js_ob_proto_is_prototype_of",
     "_js_ob_proto_property_is_enumerable",
     "_js_ob_proto_to_locale_string",
     "_js_ob_proto_value_of",
     "_js_ob_fn_proto_tostring",
-    "_js_ob_hashable",
     "_js_ob_m_member",
     "_js_m_hasOwnProperty",
     "_js_m_propertyIsEnumerable",
@@ -1392,6 +1396,10 @@ def _js_ob_iterate(obj):
     if not _js_ob_callable(method):
         return None
     iterator = _js_ob_call(method, obj, ())
+    if isinstance(iterator, _JS_ITER_TYPES):
+        # J105-RFX: a generator method (`*[Symbol.iterator]() {...}`) answers a generator, which
+        # steps itself.
+        return iterator
     if not _js_ob_is_object(iterator):
         raise _JsTypeError("Result of the Symbol.iterator method is not an object")
     step = _js_get(iterator, "next")
@@ -1453,6 +1461,18 @@ def _js_ob_destructure(obj, count):
     if not _js_ob_callable(method):
         return None
     iterator = _js_ob_call(method, obj, ())
+    if isinstance(iterator, _JS_ITER_TYPES):
+        # J105-RFX: a generator method's generator, one step per name; IteratorClose is its
+        # `return()` (a generator's `finally` runs) unless it is done.
+        items = []
+        for _ in range(count):
+            try:
+                items.append(_js_b_next(iterator))
+            except _js_b_StopIteration:
+                return items + [_JS_UNDEFINED] * (count - len(items))
+        if isinstance(iterator, _JS_GENERATOR_TYPE):
+            iterator.close()
+        return items
     if not _js_ob_is_object(iterator):
         raise _JsTypeError("Result of the Symbol.iterator method is not an object")
     step = _js_get(iterator, "next")
@@ -1598,13 +1618,6 @@ _JS_OB_SYMBOL: _Final = _JsObSymbolFn()
 # ---------------------------------------------------------------- builtin prototypes as values (5.5, 7.2)
 
 
-def _js_ob_proto_has_own_property(key=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
-    """`Object.prototype.hasOwnProperty(key)`: ToPropertyKey, then ToObject(this) (V8's order)."""
-    key = _js_ob_key(key)
-    _js_ob_to_object(_js_this)
-    return _js_object_has_own(_js_this, key)
-
-
 def _js_ob_proto_is_prototype_of(value=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
     """`Object.prototype.isPrototypeOf(value)`: whether `this` is on `value`'s prototype chain."""
     if not _js_ob_is_object(value):
@@ -1619,7 +1632,9 @@ def _js_ob_proto_is_prototype_of(value=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED)
 
 
 def _js_ob_proto_property_is_enumerable(key=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
-    """`Object.prototype.propertyIsEnumerable(key)`: an own enumerable property."""
+    """`Object.prototype.propertyIsEnumerable(key)` of an object with a side record or a proxy (the
+    core's `_js_object_proto_property_is_enumerable`, the one value, sends those here): an own
+    enumerable property."""
     key = _js_ob_key(key)
     _js_ob_to_object(_js_this)
     prop = _js_ob_own(_js_this, key)
@@ -1645,24 +1660,13 @@ def _js_ob_fn_proto_tostring(*_args, _js_this=_JS_UNDEFINED):
     a bound function's and `Function.prototype`'s `function () { [native code] }`, a compiled
     function's or class's source text (DR20's sidecar); a non-function is V8's TypeError."""
     fn = _js_this
-    native = _JS_NATIVE_FNS.get(fn) if _js_ob_hashable(fn) else None
-    if native is not None:
-        return f"function {native[0]}() {{ [native code] }}"
-    if fn is _JS_FUNCTION_PROTOTYPE or type(fn) is _JsBound:
-        return "function () { [native code] }"
+    if fn is _JS_FUNCTION_PROTOTYPE:
+        return _js_function_source(fn)
     if not callable(fn) or _js_typeof(fn) != "function" or isinstance(fn, _JsPrototype):
         raise _JsTypeError("Function.prototype.toString requires that 'this' be a Function")
     if isinstance(fn, type) and fn.__dict__.get("_js_native") is not None:
         return f"function {fn._js_native}() {{ [native code] }}"
     return _js_function_source(fn)
-
-
-def _js_ob_hashable(value):
-    try:
-        hash(value)
-    except TypeError:
-        return False
-    return True
 
 
 def _js_ob_m_member(receiver, key, builtin, args, text=None):
@@ -1691,20 +1695,22 @@ def _js_ob_m_member(receiver, key, builtin, args, text=None):
 
 def _js_m_hasOwnProperty(receiver, *args, _js_text=None):
     """`receiver.hasOwnProperty(key)` (`_js_ob_m_member`)."""
-    return _js_ob_m_member(receiver, "hasOwnProperty", _js_ob_proto_has_own_property, args, _js_text)
+    return _js_ob_m_member(receiver, "hasOwnProperty", _js_object_proto_has_own_property, args, _js_text)
 
 
 def _js_m_propertyIsEnumerable(receiver, *args, _js_text=None):
     """`receiver.propertyIsEnumerable(key)` (`_js_ob_m_member`)."""
-    return _js_ob_m_member(receiver, "propertyIsEnumerable", _js_ob_proto_property_is_enumerable, args, _js_text)
+    return _js_ob_m_member(
+        receiver, "propertyIsEnumerable", _js_object_proto_property_is_enumerable, args, _js_text
+    )
 
 
 # The members `Object.prototype` answers as values (5.5); `constructor` (the `Object` value) is
 # J105-FM4's, `__proto__` and the legacy accessors J105-PM1's: those stay the inherited refusal.
 _JS_OB_PROTO_MEMBERS: _Final = {
-    "hasOwnProperty": _js_ob_proto_has_own_property,
+    "hasOwnProperty": _js_object_proto_has_own_property,
     "isPrototypeOf": _js_ob_proto_is_prototype_of,
-    "propertyIsEnumerable": _js_ob_proto_property_is_enumerable,
+    "propertyIsEnumerable": _js_object_proto_property_is_enumerable,
     "toString": _js_object_proto_tostring,
     "toLocaleString": _js_ob_proto_to_locale_string,
     "valueOf": _js_ob_proto_value_of,
@@ -1712,14 +1718,15 @@ _JS_OB_PROTO_MEMBERS: _Final = {
 
 
 def _js_ob_register_natives():
-    """Each builtin method value reads its `this`, and its text, `name` and `length` are V8's."""
+    """Each builtin method value reads its `this`, and its text, `name` and `length` are V8's: the
+    core's one table of them (`_JS_OBJECT_PROTO_FACES`, J105-FMX), which `_js_function_source` and
+    `_js_function_face` read; the core's own entries are kept."""
     for name, fn in _JS_OB_PROTO_MEMBERS.items():
-        if fn is not _js_object_proto_tostring:
+        if fn not in _JS_OBJECT_PROTO_FACES:
             _js_this_fn(fn)
-            _JS_NATIVE_FNS[fn] = (name, 0 if name in ("toLocaleString", "valueOf") else 1)
+            _JS_OBJECT_PROTO_FACES[fn] = (name, 0 if name in ("toLocaleString", "valueOf") else 1)
     _js_this_fn(_js_ob_fn_proto_tostring)
-    _JS_NATIVE_FNS[_js_ob_fn_proto_tostring] = ("toString", 0)
-    _JS_NATIVE_FNS[_js_object_proto_tostring] = ("toString", 0)
+    _JS_OBJECT_PROTO_FACES[_js_ob_fn_proto_tostring] = ("toString", 0)
 
 
 _js_ob_register_natives()
@@ -2056,6 +2063,10 @@ def _js_ob_builtin_symbol(obj, key):
     if isinstance(obj, _JsBigInt):
         return "BigInt" if key is _JS_SYM_TO_STRING_TAG else False
     if isinstance(obj, (bool, int, float)):
+        return False
+    if isinstance(obj, _JsViewBase) and all(key is not known for known in _JS_OB_WELL_KNOWN.values()):
+        # J105-RFX (merge of FM4 row 4, date-fns' `constructFromSymbol in date`): a binary view
+        # holds no symbol made by `Symbol()` / `Symbol.for()`; its well-known ones are not modelled.
         return False
     if isinstance(obj, (_JsViewBase, _JsPrototype, _JsLiveIter)) or obj is _JS_GLOBAL_THIS:
         return None

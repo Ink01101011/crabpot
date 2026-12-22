@@ -135,3 +135,15 @@ node    = "26.13.0"
 proof   = "proofs/op.truthy.jsonl"
 status  = "verified"
 why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are falsy; every object ([] and {} too) truthy, a BigInt falsy only as 0n"
+
+# ---- ** (Number::exponentiate, BigInt::exponentiate) ---------------------------------------------
+
+[[meaning]]
+id      = "op.pow"
+js      = "op:**"
+py      = "_js_pow"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.pow.jsonl"
+status  = "verified"
+why     = "J105-BIX (owner ruling 2026-12-22): ToNumeric of each operand; two numbers as V8's math::pow (NaN exponent and (+-1) ** +-Infinity NaN, x ** 2 is x * x, x ** 0.5 is sqrt(x + 0), else the host's C pow, as Node's std::pow), proven on 1,816,907 double pairs by bits; two BigInts exactly (Exponent must be positive, Maximum BigInt size exceeded up front); a BigInt with anything else the mixing TypeError"

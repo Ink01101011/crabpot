@@ -1,0 +1,40 @@
+{"node": "26.13.0", "flags": []}
+{"id": "plain", "canon": "\"abc\""}
+{"id": "space", "canon": "\"a%20b\""}
+{"id": "reserved", "canon": "\"%3B%2F%3F%3A%40%26%3D%2B%24%2C%23\""}
+{"id": "unreserved", "canon": "\"-_.!~*'()\""}
+{"id": "percent", "canon": "\"100%25\""}
+{"id": "two-byte", "canon": "\"%C3%A9\""}
+{"id": "three-byte", "canon": "\"%E0%B8%81\""}
+{"id": "astral", "canon": "\"%F0%9F%98%84\""}
+{"id": "lone-high", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "lone-low", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "pair-units", "canon": "\"%F0%9F%98%84\""}
+{"id": "high-then-char", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "number", "canon": "\"42\""}
+{"id": "undefined", "canon": "\"undefined\""}
+{"id": "null", "canon": "\"null\""}
+{"id": "no-argument", "canon": "\"undefined\""}
+{"id": "array", "canon": "\"1%2Ca%20b\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "controls", "canon": "\"%0A%09%00\""}
+{"id": "unicode-mix", "canon": "\"a%20%C3%BC%2F%E0%B8%81%3Fx%3D1%26y%3D%F0%9F%98%84%23h\""}
+{"id": "thrown-and-caught", "canon": "[\"URIError\",\"URI malformed\",true]"}
+{"id": "off-spread", "canon": "\"x%20y\""}
+{"id": "gen.arg0.0", "canon": "\"1\""}
+{"id": "gen.arg0.1", "canon": "\"0\""}
+{"id": "gen.arg0.2", "canon": "\"abc\""}
+{"id": "gen.arg0.3", "canon": "\"\""}
+{"id": "gen.arg0.4", "canon": "\"true\""}
+{"id": "gen.arg0.5", "canon": "\"false\""}
+{"id": "gen.arg0.6", "canon": "\"1%2C2%2C3\""}
+{"id": "gen.arg0.7", "canon": "\"\""}
+{"id": "gen.arg0.8", "canon": "\"%5Bobject%20Object%5D\""}
+{"id": "gen.arg0.9", "canon": "\"%5Bobject%20Object%5D\""}
+{"id": "gen.arg0.10", "canon": "\"1\""}
+{"id": "gen.arg0.11", "canon": "\"0\""}
+{"id": "gen.arg0.12", "canon": "\"%5Bobject%20Map%5D\""}
+{"id": "gen.arg0.13", "canon": "\"%5Bobject%20Map%5D\""}
+{"id": "gen.arg0.14", "canon": "\"undefined\""}
+{"id": "gen.arg0.15", "canon": "\"null\""}
+{"id": "gen.min-arity", "canon": "\"undefined\""}

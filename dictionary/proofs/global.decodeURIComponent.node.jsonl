@@ -1,0 +1,45 @@
+{"node": "26.13.0", "flags": []}
+{"id": "plain", "canon": "\"abc\""}
+{"id": "space", "canon": "\"a b\""}
+{"id": "reserved-escapes", "canon": "\";/?:@&=+$,#\""}
+{"id": "lower-hex", "canon": "\"\\u00e9\""}
+{"id": "two-byte", "canon": "\"\\u00e9\""}
+{"id": "three-byte", "canon": "\"\\u0e01\""}
+{"id": "astral", "canon": "\"\\ud83d\\ude04\""}
+{"id": "bare-percent", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "short-escape", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "bad-hex", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "lone-continuation", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "truncated", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "missing-continuation", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "bad-continuation", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "overlong", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "encoded-surrogate", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "past-max", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "f8-lead", "canon": "throw(\"URIError\",\"URI malformed\")"}
+{"id": "percent-text", "canon": "\"100%\""}
+{"id": "plus", "canon": "\"a+b\""}
+{"id": "undefined", "canon": "\"undefined\""}
+{"id": "null", "canon": "\"null\""}
+{"id": "number", "canon": "\"7\""}
+{"id": "no-argument", "canon": "\"undefined\""}
+{"id": "mixed", "canon": "\"x \\u0e01=%y\""}
+{"id": "round-trip", "canon": "[\"a \\u00fc/\\u0e01?x=1&y=\\ud83d\\ude04#h\",\"a \\u00fc/\\u0e01?x=1&y=\\ud83d\\ude04#h\"]"}
+{"id": "off-spread", "canon": "\"x\""}
+{"id": "gen.arg0.0", "canon": "\"1\""}
+{"id": "gen.arg0.1", "canon": "\"0\""}
+{"id": "gen.arg0.2", "canon": "\"abc\""}
+{"id": "gen.arg0.3", "canon": "\"\""}
+{"id": "gen.arg0.4", "canon": "\"true\""}
+{"id": "gen.arg0.5", "canon": "\"false\""}
+{"id": "gen.arg0.6", "canon": "\"1,2,3\""}
+{"id": "gen.arg0.7", "canon": "\"\""}
+{"id": "gen.arg0.8", "canon": "\"[object Object]\""}
+{"id": "gen.arg0.9", "canon": "\"[object Object]\""}
+{"id": "gen.arg0.10", "canon": "\"1\""}
+{"id": "gen.arg0.11", "canon": "\"0\""}
+{"id": "gen.arg0.12", "canon": "\"[object Map]\""}
+{"id": "gen.arg0.13", "canon": "\"[object Map]\""}
+{"id": "gen.arg0.14", "canon": "\"undefined\""}
+{"id": "gen.arg0.15", "canon": "\"null\""}
+{"id": "gen.min-arity", "canon": "\"undefined\""}

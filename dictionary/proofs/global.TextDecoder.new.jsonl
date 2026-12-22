@@ -1,0 +1,16 @@
+{"id": "decode", "program": "const d = new TextDecoder(); result = [d.decode(new Uint8Array([104, 195, 169, 108, 108, 111])), d.encoding, d.fatal, d.ignoreBOM];"}
+{"id": "labels", "program": "result = ['utf-8', 'UTF8', ' utf-8 ', 'unicode-1-1-utf-8', 'utf-16le', 'UTF-16', 'ucs-2', 'unicode'].map((l) => new TextDecoder(l).encoding);"}
+{"id": "bom", "program": "const b = new Uint8Array([0xef, 0xbb, 0xbf, 0x41]); const d = new TextDecoder(); const k = new TextDecoder('utf-8', { ignoreBOM: true }); result = [JSON.stringify(d.decode(b)), JSON.stringify(k.decode(b)), k.ignoreBOM];"}
+{"id": "invalid-bytes", "program": "const d = new TextDecoder(); result = JSON.stringify(d.decode(new Uint8Array([0xff, 0x41, 0xc3, 0x28, 0xe2, 0x82])));"}
+{"id": "fatal", "program": "const d = new TextDecoder('utf-8', { fatal: true }); result = [d.fatal, d.decode(new Uint8Array([97]))]; try { d.decode(new Uint8Array([0xff])); } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code, String(x)]; }"}
+{"id": "inputs", "program": "const d = new TextDecoder(); const ab = new Uint8Array([97, 98, 99]).buffer; result = [d.decode(ab), d.decode(new DataView(ab, 1, 1)), d.decode(Buffer.from('xyz')), d.decode(), d.decode(undefined)];"}
+{"id": "utf16", "program": "const d = new TextDecoder('utf-16le'); result = [d.decode(new Uint8Array([0x3d, 0xd8, 0x04, 0xde, 0x41, 0x00])), JSON.stringify(d.decode(new Uint8Array([0x41, 0x00, 0x42]))), JSON.stringify(d.decode(new Uint8Array([0xff, 0xfe, 0x41, 0x00])))];"}
+{"id": "utf16-lone", "program": "const d = new TextDecoder('utf-16le'); result = JSON.stringify(d.decode(new Uint8Array([0x3d, 0xd8, 0x41, 0x00])));"}
+{"id": "bad-input", "program": "const d = new TextDecoder(); result = ['abc', 5, null, [1]].map((v) => { try { d.decode(v as unknown as Uint8Array); return 'none'; } catch (e) { const x = e as Error & { code: string }; return [x.name, x.message, x.code]; } });"}
+{"id": "stream", "program": "result = new TextDecoder().decode(new Uint8Array([97]), { stream: true });", "expect": "refused", "note": "streaming decode keeps state between calls: outside the subset"}
+{"id": "other-label", "program": "result = new TextDecoder('windows-1252').encoding;", "expect": "refused"}
+{"id": "unknown-label", "program": "result = new TextDecoder('nonsense').encoding;", "note": "Node throws RangeError ERR_ENCODING_NOT_SUPPORTED (J105-BYX, BYR m1: the WHATWG label table is modelled)"}
+{"id": "off-spread", "program": "const a: any[] = ['utf-8']; result = new TextDecoder(...a).encoding;", "guard": false, "expect": "refused"}
+{"id": "real-label-unported", "program": "result = new TextDecoder('latin1').encoding;", "expect": "refused", "note": "J105-BYX: a WHATWG label whose decoder this port lacks stops loudly"}
+{"id": "options-checked-first", "program": "new TextDecoder('nonsense', 5 as unknown as object);", "note": "J105-BYX: Node checks the options before the label"}
+{"id": "null-options", "program": "result = new TextDecoder('utf8', null as unknown as object).encoding;", "note": "J105-BYX: null options are allowed"}

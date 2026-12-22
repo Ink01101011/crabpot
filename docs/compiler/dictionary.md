@@ -93,7 +93,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
 | `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
-| `node:<module>.<name>`, `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using them is a load error in 0.2.0. |
+| `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core holds no `node/` group yet; the seam's test loads `tests/fixtures/dictionary/node/buffer.toml`. |
+| `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using one is a load error in 0.2.0. |
 
 ### 2.3 `emit`
 
@@ -409,11 +410,21 @@ They meet at two points:
    `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
    DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
    `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
-   c99a814 (none of the 12 is a core row today). **A global adapter of `kind = "class"` is outside this
+   c99a814 (none of the 12 is a core row then); J105-BY1 made `Buffer.from`, `Buffer.alloc` and
+   `Buffer.allocUnsafe` core rows (see the dotted-function rule below). **A global adapter of `kind = "class"` is outside this
    rule** (owner ruling 2026-12-22, J105-DT1's `src/host.rs` change): the lowering selects a global class
    adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
    carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
    `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
+   **A dotted global function adapter (`Obj.method`) without `override` keeps loading too** (owner ruling
+   2026-12-22 Q-BY-1 (a); J105-BYX's `src/host.rs` change, on the DT1 precedent): that
+   overlap exists since J105-BY1 (`buffer.from`, `buffer.alloc`, `buffer.allocUnsafe` against bantamkit's
+   `Buffer.from`, `Buffer.alloc`, `Buffer.allocUnsafe` at 7a760ea6). The lowering selects such an adapter at
+   a call before any core row of that name (`static_call` consults adapters first), so the core helper never
+   runs where the host's adapter is meant and the host's output does not move (G6). Job S adds
+   `override = true` + a proof when bantamkit's host file moves, or drops the adapter. `override = true`
+   still needs its proof; a bare-name or constant global adapter that a core row means still stops at load
+   (test `a_dotted_global_function_adapter_keeps_loading_and_wins_the_call`).
 
 ### 4.2 Community layer contract (after 0.2.0)
 
@@ -639,9 +650,9 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   for `.entries`, `.keys` and `.values` (an array receiver answers a fresh list, which a direct print shows differently from
   Node's Array Iterator; the array receiver is proven through spread, `for-of` and `Array.from`).
 - **A nondeterministic row** (a hand case with `property`) has no generated cases and no two-seed comparison of the clock.
-- **Buffer rows.** A Buffer exists in a program only through an adapter and the compiler declares none, so a proof compile
-  declares one row, `Buffer.from` (`src/dictverify.rs`, `proof_host`), whose Python builds a `bytearray`. It supplies receivers
-  only; the answer under proof is the row's helper on those bytes, against Node's own Buffer.
+- **Buffer rows.** J105-BY1: a proof compile declares no adapter. `Buffer.from` is a dictionary row (`buffer.toml`), so the
+  rows that need a Buffer receiver (`method.subarray`, `method.equals`, `method.toString`) are proven on the Buffers the
+  row itself makes, against Node's own Buffer.
 - **`[[names]]` lists** (5.6): each `builtin-methods` name must be an own function of its prototype in Node 26.13.0 (the
   functions Node has that no list holds are counted, not failed: a list holds the names the lowering refuses to read as
   values); `object-prototype` must equal `Object.prototype`'s own names plus `__proto__` and the runtime's
@@ -697,6 +708,33 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Moved proofs.** `array.isArray`'s `typed-array` case answers now (it expected a refusal); `tests/radix_constructs.rs`' fill-with-a-range refusal is `method.fill`'s `array-holes-range` case;
   the refusal twins of `tests/dictionary_guards.rs` and `tests/j103_ux2.rs` are `Int8Array` now.
 
+### 5.4b4a What J105-BY1 added (Buffer, TextEncoder, TextDecoder, `Uint8Array.fromBase64`: C12a binary data)
+
+- **Rows** (`ecma/buffer.toml`, 13): `global.Buffer.value` and `global.Uint8Array.value` (the constructor read as a value:
+  `typeof Buffer`, `Buffer === x`; both are the runtime's classes, `_JS_BIN_BUFFER`, `_JS_BIN_UINT8ARRAY`),
+  `global.atob.value` and `global.btoa.value`, `uint8array.fromBase64.value` (a static member read as a value is named
+  `<ns>.<name>.value`: `tests/dictionary.rs` allows that one id suffix and that one guard), `buffer.from`, `buffer.alloc`,
+  `buffer.allocUnsafe`, `buffer.allocUnsafeSlow`, `buffer.isBuffer`, `uint8array.fromBase64`, `global.TextEncoder.new`,
+  `global.TextDecoder.new`. `method.toString`'s arity is `[0, 3]` for a Buffer's `toString(encoding, start, end)`.
+- **Buffer is a `Uint8Array`** (`_JsBinBuffer(_JsBinUint8Array)`, kind `Buffer`): a view over an `ArrayBuffer`. `Buffer.from`
+  of a string copies; of an `ArrayBuffer` shares it (`byteOffset`, `length`, Node's RangeError words); of an array, array-like
+  or typed array copies. `subarray` and `slice` are views.
+- **The pool.** Node 26.13.0's `Buffer.poolSize` is 65536 and the pool's `ArrayBuffer` is 65600 bytes. `allocUnsafe`, an
+  array, a typed array and a string below 32768 bytes (a string by the estimate `units` or its UTF-8 size) are cut from it at
+  an offset aligned to 8; a new pool starts when the next does not fit. `alloc`, `allocUnsafeSlow` and a larger value own
+  their `ArrayBuffer`. The first `byteOffset` of a run is unspecified in Node (it depends on what ran before), so only the
+  shape (equal buffers, offsets 8 apart for 1..8 bytes) is proven; the contents of `allocUnsafe` are unspecified too, so its
+  proof is `property` cases (a hand case with `property` has no generated cases).
+- **Refused, loudly**: `Buffer.allocUnsafe(n, alignment)`, a fractional `allocUnsafe` size, any buffer over 2**28 bytes, a
+  streaming `TextDecoder` (`{stream: true}`), a label other than `utf-8` and `utf-16le` (and their aliases), an `inspect`
+  string that is not simple, and `new Uint8Array(x)` where `Uint8Array` is an imported binding (lodash: `root.Uint8Array`).
+- **Errors** are Node's: `ERR_INVALID_ARG_TYPE` with its `Received ...` words, `ERR_OUT_OF_RANGE` (numeric separators above
+  2**32), `ERR_UNKNOWN_ENCODING`, `ERR_BUFFER_OUT_OF_BOUNDS`. `String(e)` is `TypeError [CODE]: message` for Node's own errors
+  and plain `TypeError: message` for `TextDecoder`'s `ERR_ENCODING_INVALID_ENCODED_DATA` (C++ made), as Node prints them.
+- **`method.toString`** now reads its radix only for a number or a BigInt; a string, boolean, array or object ignores every
+  argument, as JS does (Python raised the radix RangeError first).
+- The proof-only `Buffer.from` adapter of `proof_host` is gone (5.4b).
+
 ### 5.4b5 What J105-DT1 added (the Date value, C12c `Date`)
 
 5 verified core rows, all in `date.toml` (7 rows there now), helpers in the lazily loaded `_date` submodule (`docs/compiler/architecture.md`, "`_date`"):
@@ -730,6 +768,40 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   (`C`, `POSIX` and `en_US` with an optional plain codeset; none set; anything else, an empty value or lower-case `posix` is refused).
 - **Proofs** run in `UTC` and `America/New_York` (`tz`): 1970..2037 in New York for the local ones, with refused cases outside; the UTC ones also run in New York past 2037.
 - `method.getFullYear` etc. are not in a `builtin-methods` list; `tests/dictionary.rs` names them (`DATE_METHODS`).
+
+### 5.4b7 What J105-NG2 added (URL and URLSearchParams, C12c `URL`)
+
+10 verified core rows in `url.toml`, helpers in the lazily loaded `_url` submodule (`docs/compiler/architecture.md`, "`_url`"):
+
+- **`global.URL.value`**, **`global.URLSearchParams.value`** (`emit = "value"`, `_JS_URL`, `_JS_URL_SEARCH_PARAMS`):
+  `typeof URL`, `URL` held or passed.
+- **`global.URL.new`** (arity `[0, 2]`), **`global.URLSearchParams.new`** (`[0, 1]`); **`global.URL.call`**,
+  **`global.URLSearchParams.call`** (Node's `Class constructor X cannot be invoked without 'new'`).
+- **`url.canParse`**, **`url.parse`** (`URL.canParse(input, base)`, `URL.parse(input, base)`), and
+  **`url.canParse.value`**, **`url.parse.value`**: the first `Ns.name` rows of position `value` (`typeof URL.canParse`,
+  `const f = URL.parse`), named `<ns>.<name>.value` as a global's value row is (`tests/dictionary.rs` names the shape).
+- **`method.has`, `method.delete`** take a second argument (arity `[1, 2]`): a URLSearchParams' value to match; a
+  Map or a Set ignores it, as JS does. `method.delete` keeps `returns = "boolean"`: a URLSearchParams' `delete`
+  answers `undefined`, which every boolean use the probes tried reads as Node does (`typeof`, `!`, `?:`, `||`,
+  `??`, `===`, `String`, template).
+- **The harness** prints a URL `URL{}` and a URLSearchParams `URLSearchParams{}` on both sides, as `node_driver.mjs`
+  does: the proofs read their answers through `href`, `toString()` and the getters.
+
+### 5.4b8 What J105-NG2X changed (the J105-NG2R findings)
+
+- **`method.set.one`** (`collection.toml`, helper `_js_m_set1`, arity `[1, 1]`, `when = { arity = [1, 1], spread =
+  false }`): `x.set(key)` with one argument. A URLSearchParams throws `ERR_MISSING_ARGS`, a Map stores `undefined`, a
+  typed array copies at offset 0. `method.set` then answers only two arguments, so `params.set(name, undefined)`
+  writes `"undefined"`; its one-argument cases are `"guard": false`. The first method row split by its argument
+  count: named `method.<name>.<count>` and guarded by `arity` and `spread = false` alone (`tests/dictionary.rs`,
+  `arity_spread_guard`), so a spread argument is still a builtin call (C12).
+- **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
+  receiver proven a list (sort) or a list, Map or Set (delete) (`src/lower.rs` `receiver_ret`, the DTX precedent): a
+  URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
+  does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
+- **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
+  right-to-left host case answers (`rtl-host`), with cases for the joiners, Ada's normalization and the code points
+  Node always fails (J105-NG2X M2, m4); **`global.URLSearchParams.new`**'s `set-undefined` answers.
 
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
@@ -870,10 +942,13 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 
 ### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
 
-- **The operators** (`src/dictionary.rs` `OPERATORS`): `==` and `!=` (two operands), `unary+`, `void`
-  and `truthy` (one). An `op:` row of another operator, or with more `when.args` than its operator
+- **The operators** (`src/dictionary.rs` `OPERATORS`): `==`, `!=` and `**` (two operands), `unary+`,
+  `void` and `truthy` (one). J105-BIX added `**`: `exponent()` in `src/lower.rs` now consults the
+  `op.pow` row (`_js_pow`, proven against V8's `Math.pow` in `docs/compiler/bigint.md` section 4)
+  before its own folding, so a host `op:**` row can take that site like any other operator row.
+  An `op:` row of another operator, or with more `when.args` than its operator
   has operands, is a load error (`js "op:%": the lowering consults only the operators == != unary+
-  void truthy`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
+  void truthy **`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
   The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
 - **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
   right; their proven facts and literals make the `Site`, and the most specific row holding there

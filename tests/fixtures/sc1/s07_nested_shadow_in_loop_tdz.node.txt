@@ -1,0 +1,1 @@
+5,ReferenceError: Cannot access 'x' before initialization,5,ReferenceError: Cannot access 'x' before initialization|5

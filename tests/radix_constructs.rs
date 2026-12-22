@@ -29,9 +29,27 @@ fn refused(source: &str, expected: &str) {
 
 #[test]
 fn the_radix_constructs_answer_as_node() {
-    let modules = crabpot::compile_modules(&[("t.ts", SOURCE)], &options())
+    assert_eq!(run(SOURCE), NODE);
+}
+
+// J105-SY2 (driver gate on feat/class-syntax): an update of a private field (`this.#n++`, `++this.#n`,
+// `this.#n--` as a value, on a string field, on another instance) compiles since J105-SY1/SYX. Node
+// v26.13.0's answer, recorded by the SY2 probes r01-r06.
+const PRIVATE_UPDATE: &str = "class C {\n  #n = 5;\n  #s: any = '5';\n  post(): number { return this.#n++; }\n  pre(): number { return ++this.#n; }\n  dec(): number { return this.#n--; }\n  bump(o: C): number { o.#n++; this.#s++; return o.#n; }\n  get n(): number { return this.#n; }\n  get s(): any { return this.#s; }\n}\nexport function probe(): string {\n  const c = new C();\n  const a = c.post();\n  const b = c.pre();\n  const d = c.dec();\n  const o = new C();\n  return JSON.stringify([a, b, d, c.n, c.bump(o), o.n, c.s, typeof c.s]);\n}\n";
+const PRIVATE_UPDATE_NODE: &str = "[5,7,7,6,6,6,6,\"number\"]\n";
+
+#[test]
+fn a_private_field_update_answers_as_node() {
+    assert_eq!(run(PRIVATE_UPDATE), PRIVATE_UPDATE_NODE);
+}
+
+fn run(source: &str) -> String {
+    let modules = crabpot::compile_modules(&[("t.ts", source)], &options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let dir = std::env::temp_dir().join(format!("crabpot-radix-{}", std::process::id()));
+    // One directory per call: the tests run in parallel threads of one process.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("crabpot-radix-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
@@ -53,7 +71,7 @@ fn the_radix_constructs_answer_as_node() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), NODE);
+    String::from_utf8(out.stdout).unwrap()
 }
 
 #[test]
@@ -63,18 +81,17 @@ fn the_rest_stays_refused() {
         "export function g(): number;\n",
         "unsupported function overload signature",
     );
-    // `new Array` with other than one argument (`tests/holey_array.rs` has one).
-    refused(
-        "export function f(): number[] { return new Array<number>(1, 2); }\n",
-        "unsupported new Array",
-    );
+    // `new Array` with other than one argument (`tests/holey_array.rs` has one) is J105-FM4's builtin
+    // value's `new` (`tests/fm4_builtins.rs`).
     // `.fill` with a range was refused here until J105-VR3's `method.fill` row, whose proof holds it
     // (`dictionary/proofs/method.fill.jsonl`, `array-holes-range`).
     // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);
-    // an update of an element of `this` stays refused.
+    // J105-EX1: so is an update of an element of `this` (fixture `ex1/m07`). J105-SY1/SYX: so is an
+    // update of a private field (`a_private_field_update_answers_as_node` above); an update of a
+    // private accessor with no setter stays refused.
     refused(
-        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\n",
-        "unsupported update of anything but a local name or an element of a local",
+        "class C {\n  get #g(): number {\n    return 1;\n  }\n  f(): void {\n    this.#g++;\n  }\n}\n",
+        "unsupported assignment target",
     );
     // A Math function taking more than one argument.
     refused(

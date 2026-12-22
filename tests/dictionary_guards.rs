@@ -171,7 +171,8 @@ fn a_refuse_row_refuses_the_site() {
 /// Where no row applies, today's refusal text stays exactly (spec 4.3, last sentence).
 #[test]
 fn no_row_keeps_todays_refusal() {
-    let src = "export function a(): unknown {\n  return Math.floor;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\nexport function c(): unknown {\n  return Function;\n}\n";
+    // J105-FM4: `Math.floor` has a value row now (`math.floor.value`); `Math.hypot` has none.
+    let src = "export function a(): unknown {\n  return Math.hypot;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\nexport function c(): unknown {\n  return Function;\n}\n";
     assert_eq!(
         refused(src),
         [

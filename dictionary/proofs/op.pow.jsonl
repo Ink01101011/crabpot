@@ -1,0 +1,75 @@
+{"id": "sqrt-two", "args": [2, 0.5], "note": "1.4142135623730951"}
+{"id": "ten", "args": [2, 10], "note": "1024"}
+{"id": "negative-power", "args": [2, -1], "note": "0.5"}
+{"id": "zero-power-nan-base", "args": [{"$": "NaN"}, 0], "note": "1"}
+{"id": "one-nan", "args": [1, {"$": "NaN"}], "note": "NaN: C says 1"}
+{"id": "nan-power-one", "args": [{"$": "NaN"}, 1], "note": "NaN"}
+{"id": "nan-nan", "args": [{"$": "NaN"}, {"$": "NaN"}]}
+{"id": "cube-root-of-negative", "args": [-8, 0.3333333333333333], "note": "NaN"}
+{"id": "negative-base-fraction", "args": [-2, 0.5], "note": "NaN"}
+{"id": "one-infinity", "args": [1, {"$": "Infinity"}], "note": "NaN: C says 1"}
+{"id": "minus-one-negative-infinity", "args": [-1, {"$": "-Infinity"}], "note": "NaN"}
+{"id": "minus-one-infinity", "args": [-1, {"$": "Infinity"}], "note": "NaN"}
+{"id": "two-infinity", "args": [2, {"$": "Infinity"}], "note": "Infinity"}
+{"id": "half-infinity", "args": [0.5, {"$": "Infinity"}], "note": "0"}
+{"id": "two-negative-infinity", "args": [2, {"$": "-Infinity"}], "note": "0"}
+{"id": "half-negative-infinity", "args": [0.5, {"$": "-Infinity"}], "note": "Infinity"}
+{"id": "zero-negative", "args": [0, -1], "note": "Infinity: Python raises"}
+{"id": "negative-zero-odd-negative", "args": [{"$": "-0"}, -1], "note": "-Infinity"}
+{"id": "negative-zero-even-negative", "args": [{"$": "-0"}, -2], "note": "Infinity"}
+{"id": "negative-zero-odd", "args": [{"$": "-0"}, 3], "note": "-0"}
+{"id": "negative-zero-even", "args": [{"$": "-0"}, 2], "note": "0"}
+{"id": "negative-zero-half", "args": [{"$": "-0"}, 0.5], "note": "0"}
+{"id": "zero-zero", "args": [0, 0], "note": "1"}
+{"id": "negative-zero-zero", "args": [{"$": "-0"}, 0], "note": "1"}
+{"id": "negative-cube", "args": [-2, 3], "note": "-8"}
+{"id": "negative-square", "args": [-2, 2], "note": "4"}
+{"id": "negative-infinity-odd", "args": [{"$": "-Infinity"}, 3], "note": "-Infinity"}
+{"id": "negative-infinity-negative-odd", "args": [{"$": "-Infinity"}, -3], "note": "-0"}
+{"id": "negative-infinity-half", "args": [{"$": "-Infinity"}, 0.5], "note": "Infinity"}
+{"id": "infinity-negative", "args": [{"$": "Infinity"}, -1], "note": "0"}
+{"id": "overflow", "args": [2, 1024], "note": "Infinity"}
+{"id": "negative-overflow-odd", "args": [-2, 1025], "note": "-Infinity"}
+{"id": "underflow", "args": [2, -1075], "note": "0"}
+{"id": "denormal", "args": [2, -1074], "note": "5e-324"}
+{"id": "exact-2-53", "args": [2, 53], "note": "an int"}
+{"id": "past-2-53", "args": [2, 54], "note": "a float"}
+{"id": "ten-21", "args": [10, 21], "note": "1e21"}
+{"id": "ten-negative", "args": [10, -5], "note": "0.00001"}
+{"id": "sqrt-discriminator", "args": [173.31578761703537, 0.5], "note": "V8 answers sqrt(x); the platform pow is an ulp off"}
+{"id": "square-discriminator", "args": [457.45838516763905, 2], "note": "V8 answers x * x; the platform pow is an ulp off"}
+{"id": "fraction", "args": [1.1, 100]}
+{"id": "small-fraction", "args": [0.1, 3]}
+{"id": "strings", "args": ["2", "3"], "note": "ToNumber on both: 8"}
+{"id": "null-base", "args": [null, 2], "note": "0"}
+{"id": "undefined-zero", "args": [{"$": "undefined"}, 0], "note": "1"}
+{"id": "undefined-one", "args": [{"$": "undefined"}, 1], "note": "NaN"}
+{"id": "booleans", "args": [true, true], "note": "1"}
+{"id": "array-base", "args": [[3], 2], "note": "9"}
+{"id": "bad-string", "args": ["x", 2], "note": "NaN"}
+{"id": "one-any", "args": [1, 12345], "note": "1"}
+{"id": "seven-negative-two", "args": [7, -2]}
+{"id": "huge-base", "args": [1e+300, 2], "note": "Infinity"}
+{"id": "beyond-2-53-base", "args": [9007199254740993, 1], "note": "2^53"}
+{"id": "bigint-base", "args": [{"$": "bigint", "v": "2"}, 2], "note": "TypeError"}
+{"id": "bigint-power", "args": [2, {"$": "bigint", "v": "2"}], "note": "TypeError"}
+{"id": "off-spread", "program": "const a = [2, 3]; result = Math.pow(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}
+{"id": "ulp-largest-half", "args": [1.7976931348623157e+308, 0.5], "note": "1.3407807929942596e154: sqrt, where C pow is one ulp up"}
+{"id": "ulp-near-one-half", "args": [0.9999999999999999, 0.5], "note": "0.9999999999999999: sqrt, C pow says 1"}
+{"id": "ulp-square", "args": [-19.149364316521712, 2], "note": "366.69815372687503: x * x, C pow one ulp up"}
+{"id": "ulp-half-2", "args": [7.55736559588561, 0.5]}
+{"id": "neg-zero-half", "args": [{"$": "-0"}, 0.5], "note": "+0: sqrt(x + 0)"}
+{"id": "neg-infinity-half", "args": [{"$": "-Infinity"}, 0.5], "note": "Infinity"}
+{"id": "neg-zero-odd-negative", "args": [{"$": "-0"}, -3], "note": "-Infinity"}
+{"id": "overflow-odd-negative", "args": [-2, 1025], "note": "-Infinity"}
+{"id": "underflow-negative-zero", "args": [-2, -1075], "note": "-0"}
+{"id": "big-integer-power", "args": [3, 40], "note": "12157665459056929000, past 2**53"}
+{"id": "string-operands", "args": ["2", "3"], "note": "8: ToNumeric"}
+{"id": "undefined-base", "args": [{"$": "undefined"}, 2]}
+{"id": "bigints", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "64"}], "note": "18446744073709551616n"}
+{"id": "bigint-negative-base", "args": [{"$": "bigint", "v": "-3"}, {"$": "bigint", "v": "3"}]}
+{"id": "bigint-negative-exponent", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "-1"}], "note": "RangeError Exponent must be positive"}
+{"id": "bigint-zero-zero", "args": [{"$": "bigint", "v": "0"}, {"$": "bigint", "v": "0"}]}
+{"id": "bigint-too-big", "args": [{"$": "bigint", "v": "3"}, {"$": "bigint", "v": "678000000"}], "note": "RangeError Maximum BigInt size exceeded, up front"}
+{"id": "mix-bigint-number", "args": [{"$": "bigint", "v": "2"}, 1], "note": "TypeError Cannot mix BigInt and other types"}
+{"id": "mix-number-bigint", "args": [2, {"$": "bigint", "v": "1"}]}

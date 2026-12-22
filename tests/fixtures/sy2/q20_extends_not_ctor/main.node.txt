@@ -1,0 +1,1 @@
+TypeError: Class extends value 5 is not a constructor or null

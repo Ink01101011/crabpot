@@ -1,0 +1,129 @@
+# crabpot core dictionary: ecma/url.toml (docs/compiler/dictionary.md). J105-NG2 (C12c `URL`): the WHATWG URL Standard as
+# Node v26.13.0 implements it (Ada), made and answered by the lazily loaded `_url` submodule (docs/compiler/architecture.md,
+# "`_url`"). A URL and a URLSearchParams are `"any"` to the compiler: their getters, setters and methods are read where
+# they are used (`_js_get`, `_js_put`, `_js_call_member`, and the `.get`/`.has`/`.delete`/`.set`/`.keys`/`.values`/
+# `.entries`/`.forEach`/`.sort`/`.toString` rows, whose helpers ask the value), so they need no rows of their own.
+
+[[meaning]]
+id      = "global.URL.value"
+js      = "URL"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_URL"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URL.value.jsonl"
+status  = "verified"
+why     = "URL read as a value: typeof 'function', === to itself, its canParse and parse read and called; calling it without new throws Node's TypeError; any other property is refused"
+
+[[meaning]]
+id      = "global.URL.new"
+js      = "URL"
+when    = { position = "new", spread = false }
+py      = "_js_url_new"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URL.new.jsonl"
+status  = "verified"
+why     = "new URL(input[, base]): the WHATWG basic URL parser as Ada answers (special schemes and default ports, IPv4 number forms, IPv6 compression, percent-encode sets, dot segments, file: drive letters, opaque paths); a failure is TypeError 'Invalid URL' with code ERR_INVALID_URL, input (and base); an ASCII host is lowercased, a non-ASCII one mapped by Node's recorded per-code-point answers and Punycode-encoded, and a host code point outside that table is refused"
+
+[[meaning]]
+id      = "global.URL.call"
+js      = "URL"
+when    = { position = "call", spread = false }
+py      = "_js_url_call"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URL.call.jsonl"
+status  = "verified"
+why     = "URL(...) without new: Node's TypeError 'Class constructor URL cannot be invoked without 'new''"
+
+[[meaning]]
+id      = "url.canParse"
+js      = "URL.canParse"
+when    = { spread = false }
+py      = "_js_url_can_parse"
+arity   = [0, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/url.canParse.jsonl"
+status  = "verified"
+why     = "URL.canParse(input[, base]): whether new URL would succeed; no argument is Node's ERR_MISSING_ARGS TypeError"
+
+[[meaning]]
+id      = "url.parse"
+js      = "URL.parse"
+when    = { spread = false }
+py      = "_js_url_parse"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/url.parse.jsonl"
+status  = "verified"
+why     = "URL.parse(input[, base]): the URL new URL would make, or null where it would throw"
+
+[[meaning]]
+id      = "url.canParse.value"
+js      = "URL.canParse"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_url_can_parse"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/url.canParse.value.jsonl"
+status  = "verified"
+why     = "URL.canParse read as a value: a function (typeof 'function') that answers as the call"
+
+[[meaning]]
+id      = "url.parse.value"
+js      = "URL.parse"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_url_parse"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/url.parse.value.jsonl"
+status  = "verified"
+why     = "URL.parse read as a value: a function (typeof 'function') that answers as the call"
+
+[[meaning]]
+id      = "global.URLSearchParams.value"
+js      = "URLSearchParams"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_URL_SEARCH_PARAMS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URLSearchParams.value.jsonl"
+status  = "verified"
+why     = "URLSearchParams read as a value: typeof 'function', === to itself; calling it without new throws Node's TypeError; its properties are refused"
+
+[[meaning]]
+id      = "global.URLSearchParams.new"
+js      = "URLSearchParams"
+when    = { position = "new", spread = false }
+py      = "_js_url_params_new"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URLSearchParams.new.jsonl"
+status  = "verified"
+why     = "new URLSearchParams(init): a string (one leading ? dropped) parsed as application/x-www-form-urlencoded, a list of [name, value] pairs (any other pair is ERR_INVALID_TUPLE), a plain object, a Map or another URLSearchParams; append/delete/get/getAll/has/set/sort/toString/forEach/keys/values/entries/size and iteration as Node; any other init object is refused"
+
+[[meaning]]
+id      = "global.URLSearchParams.call"
+js      = "URLSearchParams"
+when    = { position = "call", spread = false }
+py      = "_js_url_params_call"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.URLSearchParams.call.jsonl"
+status  = "verified"
+why     = "URLSearchParams(...) without new: Node's TypeError 'Class constructor URLSearchParams cannot be invoked without 'new''"

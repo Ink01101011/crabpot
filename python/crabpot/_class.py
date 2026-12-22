@@ -1,0 +1,111 @@
+# crabpot runtime submodule `_class` (J105-SY2, C06 class heritage): what a class that extends a compiled class
+# needs beyond Python's own inheritance. `super.x` in an instance member is [[Get]] of `x` from the base's
+# prototype on, with `this` as the receiver. A program loads this file only when one of these helpers runs.
+# Every name here is also a name of the core (`__all__`).
+from .runtime import (  # noqa: F401
+    _JS_ERROR_CLASS,
+    _JS_OBJECT_CLASS,
+    _JS_UNDEFINED,
+    _js_b_classmethod,
+    _js_b_hasattr,
+    _js_b_issubclass,
+    _js_b_property,
+    _js_b_staticmethod,
+    _js_get,
+    _js_num_str,
+    _js_typeof,
+    _JsTypeError,
+)
+
+__all__ = [
+    "_js_cls_super_get",
+    "_js_cls_heritage",
+    "_js_cls_super_static",
+    "_js_cls_ctor_return",
+]
+
+
+def _js_cls_super_get(cls, obj, key):
+    """`super.key` read in an instance member of compiled class `cls`, `obj` its `this`: the member
+    `key` of the first class after `cls` (in JS, the base's prototype chain) that declares it, a
+    getter run on `obj`, a method as a function value; past the compiled classes, Object.prototype's
+    member (or `undefined`). `super.constructor` is the base class."""
+    for klass in cls.__mro__[1:]:
+        if klass is _JS_OBJECT_CLASS or klass is _JS_ERROR_CLASS:
+            break
+        own = klass.__dict__.get("_js_own")
+        if own is None or key not in own or key not in klass.__dict__:
+            continue
+        member = klass.__dict__[key]
+        if isinstance(member, _js_b_property):
+            return _JS_UNDEFINED if member.fget is None else member.fget(obj)
+        if isinstance(member, (_js_b_staticmethod, _js_b_classmethod)):
+            continue
+        if _js_b_hasattr(member, "__get__"):
+            return member.__get__(obj, type(obj))
+        return member
+    if key == "constructor":
+        return cls.__mro__[1]
+    if _js_b_issubclass(cls, _JS_ERROR_CLASS):
+        # Error.prototype's own `name` and `message`; its `toString`, run on `obj`.
+        if key == "name":
+            return "Error"
+        if key == "message":
+            return ""
+        if key == "toString":
+            return _JS_ERROR_CLASS.toString.__get__(obj, type(obj))
+    return _js_get({}, key)
+
+
+def _js_cls_heritage(value, text):
+    """`class C extends <value>` where the compiler does not know `value` as a class: a compiled class
+    is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
+    plain object `#<Object>`, an instance `#<Class>`, an Error `name: message`, an array `[object Array]`). A function or a
+    builtin that is not a compiled class is outside the subset."""
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
+        return value
+    if value is _JS_UNDEFINED or isinstance(value, (str, bool)):
+        shown = "undefined" if value is _JS_UNDEFINED else ("true" if value is True else "false" if value is False else value)
+    elif isinstance(value, (int, float)):
+        shown = _js_num_str(value)
+    elif type(value) is dict:
+        shown = "#<Object>"
+    elif type(value) is list:
+        shown = "[object Array]"
+    elif isinstance(value, _JS_ERROR_CLASS):
+        # J105-SY2X (SY2R B2): V8 names an Error by its `name: message` (Error.prototype.toString's
+        # text), not `#<Error>`.
+        shown = _JS_ERROR_CLASS.toString(value)
+    elif isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, type) and not callable(value):
+        shown = f"#<{value._js_name}>"
+    else:
+        raise TypeError(f"crabpot: class extends {text} (not a compiled class) is outside the subset")
+    raise _JsTypeError(f"Class extends value {shown} is not a constructor or null")
+
+
+def _js_cls_super_static(cls, key):
+    """`super.key` in a static method of compiled class `cls`: `key` of the first class after `cls`
+    that has it as a static member (a static method bound to `cls` as its `this`, a static field's
+    value); `undefined` past the compiled classes."""
+    for klass in cls.__mro__[1:]:
+        if klass is _JS_OBJECT_CLASS or klass is _JS_ERROR_CLASS:
+            break
+        names = klass.__dict__
+        slot = "_js_s_" + key
+        if slot in names:
+            member = names[slot]
+            return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") and not callable(member) else member
+        if key in names and key not in names.get("_js_own", ()):
+            member = names[key]
+            return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") else member
+    return _JS_UNDEFINED
+
+
+def _js_cls_ctor_return(this, value):
+    """`return value` in the constructor of a class that extends no other (J105-SY2X, SY2R B1): `None`
+    (`__init__`'s answer, `this` stays the result of `new`) for `this` itself and for a primitive, as
+    JS ignores those; an object would be the answer of `new`, for this class and for every class that
+    extends it, which a Python constructor cannot give: outside the subset, loudly."""
+    if value is this or value is None or _js_typeof(value) not in ("object", "function"):
+        return None
+    raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")

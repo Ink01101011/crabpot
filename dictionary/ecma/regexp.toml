@@ -34,3 +34,18 @@ names = [
     "exec",
     "test",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.RegExp.value"
+js      = "RegExp"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_REGEXP"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.RegExp.value.jsonl"
+status  = "verified"
+why     = "RegExp(p, f) and new RegExp(p, f); RegExp(re) is re itself"

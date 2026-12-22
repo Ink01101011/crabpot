@@ -1,0 +1,1 @@
+THROW TypeError: Class extends value TypeError: te is not a constructor or null

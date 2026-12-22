@@ -22,15 +22,16 @@ fn spread_args() {
 
 #[test]
 fn regexp_call() {
+    // J105-FM4 (FM1 spec 7.1): `RegExp(p)` is the builtin read as a value, called (`new RegExp(p)`, or
+    // `p` itself when it is a RegExp and no flags are given; `dictionary/proofs/global.RegExp.value.jsonl`).
     let src = "export function f(p: string): RegExp {\n  return RegExp(p);\n}\n";
     match crabpot::compile_modules(&[("src/a.ts", src)], &b3_support::options()) {
-        Ok(_) => panic!("RegExp(p) compiled"),
-        Err(lines) => assert!(
-            lines
-                .iter()
-                .any(|l| l == "src/a.ts:2:10: unsupported global RegExp: RegExp"),
-            "{lines:?}"
+        Ok(out) => assert!(
+            out.iter().any(|m| m.code.contains("_JS_V_REGEXP(p)")),
+            "{}",
+            out[0].code
         ),
+        Err(lines) => panic!("RegExp(p) refused: {lines:?}"),
     }
 }
 

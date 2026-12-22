@@ -125,8 +125,8 @@ def main():
     cur = os.path.join(cur_dir, "_crabpot_runtime.py")
     emit_runtime(args.compiler, cur)
     runtime_source = os.path.join(ROOT, "python/crabpot/runtime.py")
-    row("runtime bytes (RUNTIME)", os.path.getsize(runtime_source), "B", 455_000)
-    row("shipped bytes (--emit-runtime)", os.path.getsize(cur), "B", 309_000)
+    row("runtime bytes (RUNTIME)", os.path.getsize(runtime_source), "B", 560_000)
+    row("shipped bytes (--emit-runtime)", os.path.getsize(cur), "B", 380_000)
 
     if wanted("import"):
         now = import_ms(cur_dir)

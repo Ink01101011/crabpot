@@ -325,6 +325,7 @@ fn packages(args: &[String]) -> Result<(Vec<crate::Package>, Roots), String> {
         list.push(crate::Package {
             name: key,
             exports: Vec::new(),
+            json: None,
         });
     }
     for arg in args {
