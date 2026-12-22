@@ -5060,7 +5060,7 @@ impl<'s> Lowerer<'s> {
             };
             self.pm_check_lambdas(&out[head_at..at], span);
             let wrapper = if agen {
-                pm_agen_wrap(&mut out[head_at], name)
+                pm_agen_wrap(&mut out[head_at], name, false)
             } else {
                 pm_async_wrap(&mut out[head_at], name, yields, false)
             };
@@ -17574,7 +17574,12 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                     // J103-C1: an async method is a plain method; its calls are awaited.
-                    if m.value.generator {
+                    // J105-AS2: in package mode an `async *m()` is an async generator method.
+                    if m.value.generator
+                        && !(self.ctx.promise_model
+                            && m.value.r#async
+                            && m.kind == MethodDefinitionKind::Method)
+                    {
                         self.refuse(m.span, "generator method");
                         continue;
                     }
@@ -17988,10 +17993,9 @@ impl<'s> Lowerer<'s> {
             self.in_kept_method = mode == AsyncMode::Kept;
             // J105-AS1: a package-mode async method: its body a generator read through its class,
             // its name a method answering the promise (`pm_async_wrap`).
-            let pm = self.ctx.promise_model
-                && f.r#async
-                && !f.generator
-                && m.kind == MethodDefinitionKind::Method;
+            let pm = self.ctx.promise_model && f.r#async && m.kind == MethodDefinitionKind::Method;
+            // J105-AS2: an async generator method's body is an async generator's (`pm_agen`).
+            let agen = pm && f.generator;
             // J105-FM3 (CMR M2): an async method's `return` adopts a thenable.
             let saved_async_ret = std::mem::replace(
                 &mut self.async_ret_depth,
@@ -18002,6 +18006,7 @@ impl<'s> Lowerer<'s> {
                 pm.then_some((self.rets.len(), self.lambda_caps.len())),
             );
             let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+            let saved_agen = std::mem::replace(&mut self.pm_agen, agen.then_some(self.rets.len()));
             if pm {
                 self.pm_used = true;
             }
@@ -18044,12 +18049,20 @@ impl<'s> Lowerer<'s> {
             if !ends_in_exit(statements) {
                 out.push("        return _JS_UNDEFINED".to_string());
             }
+            if agen && self.pm_yields == 0 {
+                out.push("        yield  # an async *method() is a generator".to_string());
+            }
             if pm {
                 self.pm_check_lambdas(&out[method_def_at..], m.span);
-                let wrapper = pm_async_wrap(&mut out[method_def_at], &py, self.pm_yields > 0, true);
+                let wrapper = if agen {
+                    pm_agen_wrap(&mut out[method_def_at], &py, true)
+                } else {
+                    pm_async_wrap(&mut out[method_def_at], &py, self.pm_yields > 0, true)
+                };
                 out.extend(wrapper);
             }
             self.pm_async = saved_pm;
+            self.pm_agen = saved_agen;
             self.pm_yields = saved_pm_yields;
             // J103-UM4: a row is held to what the body does, as a function's is.
             if let Some((_, _, _, 0)) = self.async_fn
@@ -25134,7 +25147,7 @@ fn pm_async_wrap(head: &mut String, name: &str, yields: bool, method: bool) -> V
 /// J105-AS2 (async-model.md 6): an `async function*`'s `def` becomes its body `_js_ab_<name>`, a
 /// generator, and `<name>` a `def` of the same parameters answering the async generator object
 /// (`_js_p_agen`); the body starts at the first `next()`.
-fn pm_agen_wrap(head: &mut String, name: &str) -> Vec<String> {
+fn pm_agen_wrap(head: &mut String, name: &str, method: bool) -> Vec<String> {
     let indent: String = head.chars().take_while(|c| *c == ' ').collect();
     let open = head.find('(').expect("a def line");
     let close = balanced_close(head, open).expect("a def line closes its parameters");
@@ -25146,7 +25159,11 @@ fn pm_agen_wrap(head: &mut String, name: &str) -> Vec<String> {
     vec![
         String::new(),
         wrapper,
-        format!("{indent}    return _js_p_agen({body}({args}))"),
+        if method {
+            format!("{indent}    return _js_p_agen(__class__.{body}({args}))")
+        } else {
+            format!("{indent}    return _js_p_agen({body}({args}))")
+        },
     ]
 }
 

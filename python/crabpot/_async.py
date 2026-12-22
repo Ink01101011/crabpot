@@ -1974,6 +1974,9 @@ class _JsAsyncGenerator(_JsViewBase):
             _js_p_ag_step(self, 1, reason, False)
         return p
 
+    def _js_text(self):
+        return "[object AsyncGenerator]"
+
     def _js_keys(self):
         raise TypeError("crabpot: the keys of an async generator are outside the subset")
 
