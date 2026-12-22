@@ -234,3 +234,52 @@ fn a_write_before_a_shadowing_declaration_stays_refused() {
         "before its shadowing declaration",
     );
 }
+
+// ------------------------------- rows 1-2: neighbours (counted loops, catch, facts, writes)
+
+node_probe!(
+    t01_nested_same_name_counted_loops,
+    "t01_nested_same_name_counted_loops"
+);
+node_probe!(
+    t02_shadow_assigned_in_nested_def,
+    "t02_shadow_assigned_in_nested_def"
+);
+node_probe!(
+    t03_shadow_update_and_shorthand,
+    "t03_shadow_update_and_shorthand"
+);
+node_probe!(
+    t04_catch_inside_shadow_block,
+    "t04_catch_inside_shadow_block"
+);
+node_probe!(
+    t05_destructure_shadow_module,
+    "t05_destructure_shadow_module"
+);
+node_probe!(
+    t06_shadow_typeof_after_block,
+    "t06_shadow_typeof_after_block"
+);
+node_probe!(t07_shadow_string_facts, "t07_shadow_string_facts");
+node_probe!(
+    t09_param_shadowed_in_block_closure,
+    "t09_param_shadowed_in_block_closure"
+);
+node_probe!(
+    t10_while_body_shadow_closure,
+    "t10_while_body_shadow_closure"
+);
+node_probe!(
+    t11_shadow_module_array_frozen,
+    "t11_shadow_module_array_frozen"
+);
+node_probe!(t12_tdz_in_own_initializer, "t12_tdz_in_own_initializer");
+node_probe!(
+    t13_block_let_in_catch_same_name,
+    "t13_block_let_in_catch_same_name"
+);
+node_probe!(
+    t14_nested_fn_local_named_like_catch,
+    "t14_nested_fn_local_named_like_catch"
+);

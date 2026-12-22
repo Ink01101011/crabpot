@@ -1108,6 +1108,10 @@ pub struct Lowerer<'s> {
     /// J87-3: the enclosing `catch (e)` bindings, innermost last: (source name, the temporary
     /// holding what was caught). The only use accepted is rethrowing it (`throw e`).
     catch_params: Vec<(String, String)>,
+    /// J105-SC1: per entry of `catch_params`, how many renames were in force when it was bound:
+    /// a rename of its name pushed since (a block `let` of the same name in the handler) is the
+    /// binding a reference reaches (`catch_param`).
+    catch_depths: Vec<(usize, usize)>,
     /// Python names of exported bindings.
     pub exports: Vec<String>,
     /// Local scopes, innermost last: a function's locals, then each enclosing lambda's params.
@@ -1511,6 +1515,9 @@ pub struct Lowerer<'s> {
     /// J105-SC1: the declarations `declare_pattern` found shadowing an enclosing block's binding
     /// or a module-level name in the function being collected (`push_scope` renames them).
     shadow_sites: Vec<ShadowSite>,
+    /// J105-SC1: the catch bindings of the handlers being collected (a block declaration of one's
+    /// name shadows it).
+    collect_catches: Vec<String>,
     /// J105-SC1: the shadowing declarations of a `for` / for-of / for-in head, by the loop's start
     /// (a `{ ... }` block's are in `block_renames`).
     head_renames: HashMap<u32, Vec<(String, String)>>,
@@ -1805,6 +1812,7 @@ impl<'s> Lowerer<'s> {
             codepoint_fns: HashSet::new(),
             hash_fns: HashSet::new(),
             catch_params: Vec::new(),
+            catch_depths: Vec::new(),
             exports: Vec::new(),
             scopes: Vec::new(),
             scope_redecl: Vec::new(),
@@ -1963,6 +1971,7 @@ impl<'s> Lowerer<'s> {
             sort_elem: None,
             pattern_ids: Vec::new(),
             shadow_sites: Vec::new(),
+            collect_catches: Vec::new(),
             head_renames: HashMap::new(),
             shadow_py: HashMap::new(),
         }
@@ -5145,7 +5154,16 @@ impl<'s> Lowerer<'s> {
                     {
                         self.refuse_block_shadow(id.name.as_str(), id.span);
                     }
+                    // J105-SC1: the catch binding is a binding of the handler's scope, so a
+                    // declaration of its name in a block inside shadows it (`rename_shadows`).
+                    let depth = self.collect_catches.len();
+                    if let Some(param) = &handler.param
+                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
+                    {
+                        self.collect_catches.push(id.name.to_string());
+                    }
                     self.collect_block(&handler.body.body, stack, all);
+                    self.collect_catches.truncate(depth);
                 }
                 if let Some(finalizer) = &t.finalizer {
                     self.collect_block(&finalizer.body, stack, all);
@@ -5249,7 +5267,8 @@ impl<'s> Lowerer<'s> {
                         .last()
                         .copied()
                         .unwrap_or((0, u32::MAX, false, false));
-                let outer = stack.iter().any(|b| b.contains(&name));
+                let outer =
+                    stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
                 let module = !outer
                     && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
                 // J105-SC1: a binding of its own (`rename_shadows`), except directly in a `switch`
@@ -5341,7 +5360,7 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
-        if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
+        if let Some(index) = self.catch_param(name) {
             for frame in &mut self.def_frames {
                 if index < frame.catches {
                     frame.catch_read = true;
@@ -6220,18 +6239,13 @@ impl<'s> Lowerer<'s> {
             // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is.
             Statement::ThrowStatement(t)
                 if matches!(strip(&t.argument), Expression::Identifier(id)
-                    if self.catch_params.iter().any(|(name, _)| name == id.name.as_str())) =>
+                    if self.catch_param(id.name.as_str()).is_some()) =>
             {
                 let Expression::Identifier(id) = strip(&t.argument) else {
                     unreachable!("matched above")
                 };
-                let caught = self
-                    .catch_params
-                    .iter()
-                    .rev()
-                    .find(|(name, _)| name == id.name.as_str())
-                    .map(|(_, tmp)| tmp.clone())
-                    .expect("matched above");
+                let index = self.catch_param(id.name.as_str()).expect("matched above");
+                let caught = self.catch_params[index].1.clone();
                 self.unobserved_before(t.span);
                 out.push(format!("{p}raise {caught}"));
             }
@@ -8193,6 +8207,8 @@ impl<'s> Lowerer<'s> {
                     }
                     self.catch_params
                         .push((id.name.to_string(), caught.clone()));
+                    self.catch_depths
+                        .push((self.renames.len(), self.scopes.len()));
                     bound = true;
                 }
                 other => {
@@ -8207,10 +8223,31 @@ impl<'s> Lowerer<'s> {
         }
         if bound {
             self.catch_params.pop();
+            self.catch_depths.pop();
         }
         if let Some(hidden) = hidden {
             self.unhide_name(hidden);
         }
+    }
+
+    /// J105-SC1: the innermost `catch` binding of `name` a reference here reaches: none when a
+    /// declaration of the name inside the handler (its own local, in `renames`) is in force, or
+    /// a function made inside the handler binds the name itself (a scope opened since).
+    fn catch_param(&self, name: &str) -> Option<usize> {
+        let index = self.catch_params.iter().rposition(|(n, _)| n == name)?;
+        let (renames, scopes) = self.catch_depths.get(index).copied().unwrap_or((0, 0));
+        if self
+            .renames
+            .iter()
+            .rposition(|(n, _)| n == name)
+            .is_some_and(|at| at >= renames)
+            || self.scopes[scopes.min(self.scopes.len())..]
+                .iter()
+                .any(|scope| scope.contains(name))
+        {
+            return None;
+        }
+        Some(index)
     }
 
     /// J105-SC1: take `name` out of every scope that binds it and, if it is a module-level name,
@@ -16838,8 +16875,17 @@ impl<'s> Lowerer<'s> {
             }
             return self.refuse(span, "assignment to a module-level name");
         };
+        // J105-SC1: a write outside every block that declares a shadowing `const` of the name
+        // reaches the binding it shadows (a parameter, an enclosing function's), not a `const`.
         if let Some(sites) = self.scope_const.get(index).and_then(|c| c.get(name))
-            && DeclSite::resolve(sites, span.start).is_none_or(|site| site.konst)
+            && match DeclSite::resolve(sites, span.start) {
+                Some(site) => site.konst,
+                None => !sites.iter().any(|site| {
+                    self.renamed_at
+                        .get(&site.at)
+                        .is_some_and(|py| self.shadow_py.contains_key(py))
+                }),
+            }
         {
             return self.refuse(span, format!("assignment to the const binding `{name}`"));
         }
