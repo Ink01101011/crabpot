@@ -733,11 +733,13 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 
 ### 5.4b7 What J105-NG1 added (the Node globals, C12c `process`, `console`, `navigator`)
 
-15 verified core rows (`global.toml` 47 rows, `collection.toml` 7) and a lazily loaded `_inspect` submodule (`util.inspect`, `util.format`, prefixes
-`_js_insp_`, `_JsInsp`, `_JS_INSP_`):
+15 verified core rows (`global.toml` 47 rows, `collection.toml` 7) and two lazily loaded submodules: `_inspect` (`util.inspect`, `util.format`,
+prefixes `_js_insp_`, `_JsInsp`, `_JS_INSP_`) and `_node` (the host objects, `getColorDepth`, `escape` / `unescape`, `crypto.randomUUID`, prefixes
+`_js_node_`, `_JsNode`, `_JS_NODE_`). A program that reads none of them imports neither; the core keeps the console's calls and `_JsHostObject`,
+the base `_js_in` and `_js_delete` test for:
 
-- **Values** (position `value`, `emit = "value"` or a call): `global.process.value` (`_JS_PROCESS`), `global.navigator.value`, `global.console.value`,
-  `global.global.value` (`_JS_GLOBAL_THIS`), `global.self.value` (`_js_not_defined_self()`: Node's ReferenceError), `global.escape.value`,
+- **Values** (position `value`, `emit = "value"` or a call): `global.process.value` (`_JS_NODE_PROCESS`), `global.navigator.value`, `global.console.value`,
+  `global.global.value` (`_JS_GLOBAL_THIS`), `global.self.value` (`_js_node_not_defined_self()`: Node's ReferenceError), `global.escape.value`,
   `global.unescape.value` and `crypto.randomUUID.value` (a position-guarded static row, named `<ns>.<name>.value` as a guarded global row is). The
   host objects are `_JsHostObject`s (`_JsViewBase`): `_js_get`, `_js_put`, `in`, `delete`, `String`, `Object.keys` and `JSON.stringify` reach them;
   what they do not model is a loud refusal. Owner ruling Q-P6-4: values that name Node (`process.version`, `navigator.userAgent`) are the pinned
@@ -749,7 +751,7 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   (`static_call` takes a spread for a row of any number of arguments), and objects print through `_inspect` (the `-refused` proof cases became
   answers). Printed bytes are pinned by `tests/vr2_console.rs` and `tests/ng1_globals.rs` (fixtures `tests/fixtures/ng1/`, recorded from Node
   v26.13.0, plain and under `FORCE_COLOR=1`).
-- **Without a host row**, `process.env.K`, `process.env` and `process.pid` read the core (`_JS_PROCESS_ENV`, `_js_process_pid()`); a declared host
+- **Without a host row**, `process.env.K`, `process.env` and `process.pid` read the core (`_JS_NODE_ENV`, `_js_node_pid()`); a declared host
   adapter still wins. A member of `process` the core does not model is refused at compile time with the existing sentence `global process`
   (class C12c), so no refusal sentence is new.
 - **The harness** prints a WeakSet / WeakMap `WeakSet{}` / `WeakMap{}` on the Python side as `node_driver.mjs` does (`scripts/corpus/py_driver.py`).

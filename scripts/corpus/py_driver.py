@@ -84,10 +84,10 @@ def num(x):
 
 # J105-NG1: the runtime's host objects, each printed as one opaque value (node_driver.mjs prints Node's the same way).
 HOST_OBJECTS = {
-    "_JsProcess": "<process>",
-    "_JsProcessEnv": "<process.env>",
-    "_JsNavigator": "<navigator>",
-    "_JsConsole": "<console>",
+    "_JsNodeProcess": "<process>",
+    "_JsNodeEnv": "<process.env>",
+    "_JsNodeNavigator": "<navigator>",
+    "_JsNodeConsole": "<console>",
 }
 
 

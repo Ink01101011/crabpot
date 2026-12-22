@@ -47,6 +47,7 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
     ("_inspect", include_str!("../python/crabpot/_inspect.py")),
+    ("_node", include_str!("../python/crabpot/_node.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.

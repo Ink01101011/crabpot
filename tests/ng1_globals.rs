@@ -137,3 +137,71 @@ fn an_unmodelled_process_member_is_refused_at_compile_time() {
         }
     }
 }
+
+#[test]
+fn the_core_loads_node_and_inspect_only_when_a_program_needs_them() {
+    // `_node.py` (the host objects) and `_inspect.py` (util.inspect) are lazy submodules: printing primitives and
+    // a WeakSet load neither; reading process.env loads `_node` only; printing an object loads `_inspect` only.
+    let sources = [
+        (
+            "src/prims.ts",
+            "export function probe(): void { console.log('a', 1, true, null); console.error(-0); }",
+        ),
+        (
+            "src/env.ts",
+            "export function probe(): void { console.log(typeof process.env.NG1_PRESET_A, escape('a b')); }",
+        ),
+        (
+            "src/obj.ts",
+            "export function probe(): void { console.log({ a: [1, 'x'] }); }",
+        ),
+    ];
+    let modules = crabpot::compile_modules(&sources, &options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-ng1-lazy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    for module in &modules {
+        std::fs::write(
+            package.join(format!("{}.py", module.py_module)),
+            &module.code,
+        )
+        .unwrap();
+    }
+    let status = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+        .arg("--emit-runtime")
+        .arg(package.join("_crabpot_runtime.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let mut seen = String::new();
+    for module in &modules {
+        let script = format!(
+            "import sys\nfrom pkg.{0} import probe\nprobe()\n\
+             print([m for m in ('pkg._node', 'pkg._inspect') if m in sys.modules])",
+            module.py_module
+        );
+        let out = Command::new(&python)
+            .current_dir(&dir)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("NG1_PRESET_A", "1")
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        seen.push_str(&String::from_utf8(out.stdout).unwrap());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        seen,
+        "a 1 true null\n[]\nstring a%20b\n['pkg._node']\n{ a: [ 1, 'x' ] }\n['pkg._inspect']\n"
+    );
+}

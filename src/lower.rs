@@ -9233,12 +9233,12 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
-                // J105-NG1: without a host row, the live view of the environment (`_JsProcessEnv`).
+                // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
                 return Py {
                     pure: true,
                     no_null: true,
                     no_undef: true,
-                    ..Py::atom("_JS_PROCESS_ENV")
+                    ..Py::atom("_JS_NODE_ENV")
                 };
             };
             self.imports
@@ -9255,7 +9255,7 @@ impl<'s> Lowerer<'s> {
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
                 // J105-NG1: without a host row, the running process's id.
-                return returned(Ret::Num, "_js_process_pid()".to_string());
+                return returned(Ret::Num, "_js_node_pid()".to_string());
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -9265,7 +9265,7 @@ impl<'s> Lowerer<'s> {
         }
         // J105-NG1: a member of `process` the core does not model (`argv`, `exitCode`, `versions`,
         // `cwd`, ...) is refused where it is written, as `process` itself was before; the modelled
-        // ones read `_JS_PROCESS` (the row `global.process.value`).
+        // ones read `_JS_NODE_PROCESS` (the row `global.process.value`).
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "process"
             && self.is_host_global("process")
@@ -10041,12 +10041,12 @@ impl<'s> Lowerer<'s> {
 
     /// J87-3: a read of the process environment (`adapters.rs`, `process.env`): a string, or
     /// `undefined` when the variable is unset. J105-NG1: without a host row, the core's live view
-    /// of `os.environ` (`_JsProcessEnv`).
+    /// of `os.environ` (`_JsNodeEnv`).
     fn process_env_read(&mut self, key: String, _span: Span) -> Py {
         let Some(adapter) = self.ctx.adapters.global("process.env") else {
             return Py {
                 no_null: true,
-                ..Py::atom(format!("_js_get(_JS_PROCESS_ENV, {key})"))
+                ..Py::atom(format!("_js_get(_JS_NODE_ENV, {key})"))
             };
         };
         self.imports

@@ -189,12 +189,13 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 5
+        lines.len() == 6
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
             && lines[2].starts_with("_binary ")
             && lines[3].starts_with("_date ")
-            && lines[4].starts_with("_inspect "),
+            && lines[4].starts_with("_inspect ")
+            && lines[5].starts_with("_node "),
         "{out}"
     );
 }

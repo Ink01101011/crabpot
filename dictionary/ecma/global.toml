@@ -470,7 +470,7 @@ id      = "global.process.value"
 js      = "process"
 when    = { position = "value" }
 emit    = "value"
-py      = "_JS_PROCESS"
+py      = "_JS_NODE_PROCESS"
 arity   = [0, 0]
 returns = "any"
 node    = "26.13.0"
@@ -482,7 +482,7 @@ why     = "process: typeof 'object'; env a live view of os.environ (a missing na
 id      = "process.emitWarning"
 js      = "process.emitWarning"
 when    = { spread = false }
-py      = "_js_process_emit_warning"
+py      = "_js_node_emit_warning"
 arity   = [1, 4]
 returns = "any"
 node    = "26.13.0"
@@ -495,7 +495,7 @@ id      = "global.navigator.value"
 js      = "navigator"
 when    = { position = "value" }
 emit    = "value"
-py      = "_JS_NAVIGATOR"
+py      = "_JS_NODE_NAVIGATOR"
 arity   = [0, 0]
 returns = "any"
 node    = "26.13.0"
@@ -508,7 +508,7 @@ id      = "global.console.value"
 js      = "console"
 when    = { position = "value" }
 emit    = "value"
-py      = "_JS_CONSOLE"
+py      = "_JS_NODE_CONSOLE"
 arity   = [0, 0]
 returns = "any"
 node    = "26.13.0"
@@ -533,7 +533,7 @@ why     = "global is globalThis (the same opaque global object, global === globa
 id      = "global.self.value"
 js      = "self"
 when    = { position = "value" }
-py      = "_js_not_defined_self"
+py      = "_js_node_not_defined_self"
 arity   = [0, 0]
 returns = "any"
 node    = "26.13.0"
@@ -545,7 +545,7 @@ why     = "self is not defined in Node: reading it throws ReferenceError 'self i
 id      = "global.escape"
 js      = "escape"
 when    = { spread = false }
-py      = "_js_escape"
+py      = "_js_node_escape"
 arity   = [0, 1]
 returns = "string"
 node    = "26.13.0"
@@ -557,7 +557,7 @@ why     = "escape (Annex B): ToString, each UTF-16 code unit outside A-Za-z0-9@*
 id      = "global.unescape"
 js      = "unescape"
 when    = { spread = false }
-py      = "_js_unescape"
+py      = "_js_node_unescape"
 arity   = [0, 1]
 returns = "string"
 node    = "26.13.0"
@@ -569,7 +569,7 @@ why     = "unescape (Annex B): ToString, %uXXXX and %XX of hex digits become tha
 id      = "crypto.randomUUID"
 js      = "crypto.randomUUID"
 when    = { spread = false }
-py      = "_js_crypto_random_uuid"
+py      = "_js_node_random_uuid"
 arity   = [0, "inf"]
 returns = "string"
 node    = "26.13.0"
@@ -582,7 +582,7 @@ id      = "crypto.randomUUID.value"
 js      = "crypto.randomUUID"
 when    = { position = "value" }
 emit    = "value"
-py      = "_js_crypto_random_uuid_detached"
+py      = "_js_node_random_uuid_detached"
 arity   = [0, 0]
 returns = "function"
 node    = "26.13.0"
@@ -619,7 +619,7 @@ id      = "global.escape.value"
 js      = "escape"
 when    = { position = "value" }
 emit    = "value"
-py      = "_js_escape"
+py      = "_js_node_escape"
 arity   = [0, 0]
 returns = "function"
 node    = "26.13.0"
@@ -632,7 +632,7 @@ id      = "global.unescape.value"
 js      = "unescape"
 when    = { position = "value" }
 emit    = "value"
-py      = "_js_unescape"
+py      = "_js_node_unescape"
 arity   = [0, 0]
 returns = "function"
 node    = "26.13.0"
