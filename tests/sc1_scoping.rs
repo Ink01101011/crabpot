@@ -98,3 +98,38 @@ fn a_default_naming_a_later_binding_stays_refused() {
         "destructuring default that names its own binding",
     );
 }
+
+// ------------------------------------------- row 5: a closure over a `for (let ...;;)` binding
+
+node_probe!(
+    for_let_closure_reads_its_iteration,
+    "l01_closure_per_iteration"
+);
+node_probe!(
+    for_let_body_write_before_the_closure,
+    "l03_body_assigns_before_closure"
+);
+node_probe!(for_let_closure_with_continue, "l04_continue");
+node_probe!(for_let_nested_loops_each_with_a_closure, "l05_nested_loops");
+node_probe!(
+    for_let_callbacks_nested_in_callbacks,
+    "l06_callback_called_at_once"
+);
+node_probe!(for_let_closure_beside_body_const, "l09_const_body_and_head");
+
+/// A write in the body after the closure is made (or in a loop around both), and a closure in
+/// the head itself, stay refused: the iteration's copy would not see the write.
+#[test]
+fn for_let_closures_that_a_default_cannot_bind_stay_refused() {
+    let cases = [
+        "for (let i = 0; i < 6; i++) { fs.push(() => i); i += 1; }",
+        "for (let i = 0; i < 20; i++) { for (let k = 0; k < 2; k++) { fs.push(() => i); i += 1; } }",
+        "for (let i = 0, g = () => i; i < 2; i++) { fs.push(g); }",
+    ];
+    for body in cases {
+        let source = format!(
+            "export function probe(): string {{\n  const fs: Array<() => any> = [];\n  {body}\n  return String(fs.length);\n}}\n"
+        );
+        b3_support::refused(&[("src/r5.ts", &source)], "function defined inside a loop");
+    }
+}

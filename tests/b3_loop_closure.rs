@@ -31,9 +31,11 @@ fn t09_refuses_what_a_default_cannot_bind() {
             "for (const a of [1, 2]) { fs.push(() => b + a); const b = a; }",
             "before its declaration is complete",
         ),
+        // J105-SC1: a closure over a `for (let ...;;)` head binding reads its iteration's copy
+        // (sc1 fixtures); one the body assigns after the closure is made stays refused.
         (
-            "for (let i = 0; i < 2; i++) { fs.push(() => i); }",
-            "a binding of a `for (;;)` head",
+            "for (let i = 0; i < 2; i++) { fs.push(() => i); i += 1; }",
+            "head binding the body assigns after the function is made",
         ),
         (
             "for (const a of [1]) { try { throw new Error('e'); } catch (e) { fs.push(() => String(e) + a); } }",

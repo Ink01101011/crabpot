@@ -1660,6 +1660,14 @@ struct LoopFrame {
     decls: HashMap<String, Vec<LoopDecl>>,
     assigned: HashSet<(String, u32)>,
     captures: Vec<(String, u32, Span)>,
+    /// J105-SC1: the loop statement's source range, and a C-style `for`'s body's.
+    span: (u32, u32),
+    body: Option<(u32, u32)>,
+    /// J105-SC1: where each write to a declaration of the loop stands (name, declaration end,
+    /// position), and per capture of a `for (let ...;;)` head binding (name, declaration end, the
+    /// function's span) the ranges of the loops between the head's loop and the function.
+    assigned_at: Vec<(String, u32, u32)>,
+    head_captures: Vec<(String, u32, Span, Vec<(u32, u32)>)>,
 }
 
 /// ADLC B3 (#27), J105-CP1: one declaration of a name in a function: the source range of the
@@ -5592,10 +5600,18 @@ impl<'s> Lowerer<'s> {
         if is_loop {
             let mut decls = HashMap::new();
             loop_decls(s, &mut decls);
+            let body = match s {
+                Statement::ForStatement(f) => Some((f.body.span().start, f.body.span().end)),
+                _ => None,
+            };
             self.loops.push(LoopFrame {
                 decls,
                 assigned: HashSet::new(),
                 captures: Vec::new(),
+                span: (s.span().start, s.span().end),
+                body,
+                assigned_at: Vec::new(),
+                head_captures: Vec::new(),
             });
         }
         // J105-CF1: a loop carries the labels of the statement that labels it (none otherwise).
@@ -5611,6 +5627,25 @@ impl<'s> Lowerer<'s> {
         self.jump_checks(finished, start, indent, out);
         if is_loop {
             let frame = self.loops.pop().expect("pushed above");
+            // J105-SC1: a closure over a `for (let ...;;)` head binding binds the iteration's
+            // value; a write the body makes after the closure is made (or in a loop around both)
+            // would reach JS's binding but not that copy.
+            for (name, end, span, inner) in &frame.head_captures {
+                let (start, stop) = frame.body.unwrap_or(frame.span);
+                let late = frame.assigned_at.iter().any(|(n, e, at)| {
+                    n == name
+                        && e == end
+                        && start <= *at
+                        && *at < stop
+                        && (*at > span.start || inner.iter().any(|(s, e)| s <= at && at < e))
+                });
+                if late {
+                    let why = format!(
+                        "it reads `{name}`, a `for (let ...;;)` head binding the body assigns after the function is made"
+                    );
+                    self.refuse_loop_def(*span, &why);
+                }
+            }
             for (name, end, span) in &frame.captures {
                 let konst = frame.decls[name]
                     .iter()
@@ -16223,7 +16258,13 @@ impl<'s> Lowerer<'s> {
             self.refuse(a.span, construct);
             return None;
         }
-        let in_loop = self.breaks.contains(&BreakTarget::Loop);
+        // J105-SC1: or in the head of a `for (let ...;;)` (its init, test or update), where a
+        // function reading the head's binding is refused (`loop_binds`).
+        let in_loop = self.breaks.contains(&BreakTarget::Loop)
+            || self
+                .loops
+                .iter()
+                .any(|l| l.decls.values().flatten().any(|d| d.head));
         let mut names = self.params(a.params);
         if loose {
             for (_, py) in names.iter_mut() {
@@ -16382,8 +16423,37 @@ impl<'s> Lowerer<'s> {
             if frame.assigns.contains(name) {
                 self.refuse_loop_def(span, &format!("it assigns `{name}`, declared in the loop"));
             } else if decl.head {
-                let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
-                self.refuse_loop_def(span, &why);
+                // J105-SC1: JS gives each iteration its own copy of the head binding, made before
+                // the update runs: a function defined in the body reads that copy, which holds the
+                // value it has when the function is made unless the body assigns it afterwards
+                // (checked when the loop is done). One defined in the head stays refused.
+                let in_body = self.loops.iter().position(|l| {
+                    l.body.is_some_and(|(s, e)| {
+                        s <= span.start
+                            && span.start < e
+                            && l.span.0 < decl.end
+                            && decl.end <= l.span.1
+                    }) && l.decls.get(name.as_str()).is_some_and(|d| {
+                        d.iter()
+                            .any(|d| d.end == decl.end && d.head && d.depth == 1)
+                    })
+                });
+                match in_body {
+                    Some(at) => {
+                        let inner: Vec<(u32, u32)> =
+                            self.loops[at + 1..].iter().map(|l| l.span).collect();
+                        self.loops[at]
+                            .head_captures
+                            .push((name.clone(), decl.end, span, inner));
+                        let py = self.local_py(name);
+                        binds.push(format!("{py}={py}"));
+                        continue;
+                    }
+                    None => {
+                        let why = format!("it reads `{name}`, a binding of a `for (;;)` head");
+                        self.refuse_loop_def(span, &why);
+                    }
+                }
             } else if decl.end > span.start {
                 let why = format!("it reads `{name}` before its declaration is complete");
                 self.refuse_loop_def(span, &why);
@@ -16446,6 +16516,9 @@ impl<'s> Lowerer<'s> {
                 .and_then(|d| LoopDecl::resolve(d, span.start))
             {
                 frame.assigned.insert((name.to_string(), decl.end));
+                frame
+                    .assigned_at
+                    .push((name.to_string(), decl.end, span.start));
             }
         }
         // J87: an assignment rebinds the name, so its UTF-16 view may not be hoisted; a compound
