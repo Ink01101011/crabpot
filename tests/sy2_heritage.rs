@@ -412,3 +412,38 @@ fn base_ctor_return_this_or_a_primitive_answers_as_node() {
     answers_as_node("b1_base_ctor_return_primitives");
     answers_as_node("b1_ctor_arrow_return_is_its_own");
 }
+
+// J105-SY2X (SY2R B2): `class X extends <an Error>` names the value as V8 does, `name: message`
+// (`name` or `message` alone when the other is empty), not `#<Error>`.
+#[test]
+fn heritage_error_instance_text() {
+    for probe in [
+        "b2_heritage_error_instance",
+        "b2_heritage_error_subclass_instance",
+        "b2_heritage_type_error_instance",
+        "b2_heritage_error_empty_message",
+        "b2_heritage_error_name_changed",
+        "b2_heritage_error_empty_name",
+    ] {
+        throws_as_node(probe);
+    }
+    answers_as_node("b2_heritage_error_class");
+}
+
+/// A fixture whose module throws as it loads: Node recorded `THROW <Name>: <message>`; Python raises
+/// the runtime's `_Js<Name>` with that message.
+fn throws_as_node(probe: &str) {
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    let thrown = node
+        .trim_end()
+        .strip_prefix("THROW ")
+        .unwrap_or_else(|| panic!("{probe}: Node did not throw: {node}"));
+    let owned = sources(probe);
+    match b3_support::try_run(probe, &refs(&owned), "main") {
+        Ok(out) => panic!("{probe}: answered {out:?}, Node threw {thrown}"),
+        Err(stderr) => assert!(
+            stderr.contains(&format!("_Js{thrown}")),
+            "{probe}: {stderr}"
+        ),
+    }
+}

@@ -60,7 +60,7 @@ def _js_cls_super_get(cls, obj, key):
 def _js_cls_heritage(value, text):
     """`class C extends <value>` where the compiler does not know `value` as a class: a compiled class
     is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
-    plain object `#<Object>`, an instance `#<Class>`, an array `[object Array]`). A function or a
+    plain object `#<Object>`, an instance `#<Class>`, an Error `name: message`, an array `[object Array]`). A function or a
     builtin that is not a compiled class is outside the subset."""
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
         return value
@@ -72,6 +72,10 @@ def _js_cls_heritage(value, text):
         shown = "#<Object>"
     elif type(value) is list:
         shown = "[object Array]"
+    elif isinstance(value, _JS_ERROR_CLASS):
+        # J105-SY2X (SY2R B2): V8 names an Error by its `name: message` (Error.prototype.toString's
+        # text), not `#<Error>`.
+        shown = _JS_ERROR_CLASS.toString(value)
     elif isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, type) and not callable(value):
         shown = f"#<{value._js_name}>"
     else:
