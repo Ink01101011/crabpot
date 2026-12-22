@@ -202,3 +202,10 @@ fn m1_x01_error_in_keys() {
 fn m1_x02_error_sub_in_keys() {
     answers_as_node("x02_error_sub_in_keys");
 }
+
+/// m2: a DECLARED `stack` field of an Error subclass stays allowed (`member_name`): JS's class
+/// field redefines V8's `stack` as an enumerable `undefined`, as crabpot's field is.
+#[test]
+fn m2_declared_stack_field() {
+    answers_as_node("m2_declared_stack_field");
+}

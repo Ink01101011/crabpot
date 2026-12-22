@@ -15476,6 +15476,13 @@ impl<'s> Lowerer<'s> {
     /// runtime shows a `_`-prefixed instance attribute to JS only when the class lists it in
     /// `_js_own` (`_js_object_get`, `_js_put`, `_js_own_property_names`, `_js_in`). A `__`-prefix
     /// stays refused: Python mangles `self.__x` inside a class body.
+    ///
+    /// J105-CMX (CMR m2): the attribute bag's own check (`bag_name_ok`) refuses more: `stack` on an
+    /// Error subclass and `then` on any class. A declared field is an own, enumerable property
+    /// from construction on in both: JS's class field redefines V8's non-enumerable `stack` as
+    /// `undefined` (fixture `cmx/m2_declared_stack_field`). Only an undeclared member, absent until
+    /// assigned, differs from JS there. Keep the two lists apart: a bag-only name goes in
+    /// `bag_name_ok` alone.
     fn member_name(&mut self, key: &PropertyKey<'_>, span: Span, is_error: bool) -> Option<String> {
         let Some(name) = property_key_name(key) else {
             self.refuse(span, "class member key");
