@@ -10,6 +10,11 @@ from .runtime import (  # noqa: F401
     _Final,
     _js_array_from,
     _js_b_bytearray,
+    _js_b_bytes,
+    _js_base64,
+    _js_code_units,
+    _js_from_units,
+    _JsMap,
     _js_b_map,
     _js_b_memoryview,
     _js_get,
@@ -27,6 +32,7 @@ from .runtime import (  # noqa: F401
     _JsBigInt,
     _JsError,
     _JsRangeError,
+    _JsSyntaxError,
     _JsSet,
     _JsTypedBase,
     _JsTypeError,
@@ -71,6 +77,67 @@ __all__ = [
     "_js_bin_get_random_values",
     "_JsBinCrypto",
     "_JS_BIN_CRYPTO",
+    "_JS_BIN_POOL_SIZE",
+    "_JS_BIN_POOL_BYTES",
+    "_JS_BIN_POOL",
+    "_JS_BIN_SIZE_MAX",
+    "_JS_BIN_ENCODINGS",
+    "_JS_BIN_HEX",
+    "_JS_BIN_B64_ALPHABET",
+    "_JS_BIN_B64_VALUES",
+    "_JS_BIN_B64_ASCII",
+    "_JsBinNodeTypeError",
+    "_JsBinNodeRangeError",
+    "_JsBinCodedTypeError",
+    "_js_bin_node_error",
+    "_js_bin_inspect_string",
+    "_js_bin_received",
+    "_js_bin_invalid_arg_type",
+    "_js_bin_unknown_encoding",
+    "_js_bin_separated",
+    "_js_bin_encoding",
+    "_js_bin_utf8",
+    "_js_bin_low_bytes",
+    "_js_bin_hex_bytes",
+    "_js_bin_base64_bytes",
+    "_js_bin_encode",
+    "_js_bin_decode",
+    "_js_bin_estimate",
+    "_js_bin_pooled",
+    "_js_bin_own_buffer",
+    "_js_bin_empty_buffer",
+    "_js_bin_from_string",
+    "_js_bin_from_items",
+    "_js_bin_out_of_bounds",
+    "_js_bin_from_arraybuffer",
+    "_js_bin_buffer_from",
+    "_js_bin_size",
+    "_js_bin_buffer_alloc_unsafe",
+    "_js_bin_buffer_alloc_unsafe_slow",
+    "_js_bin_fill",
+    "_js_bin_buffer_alloc",
+    "_js_bin_buffer_is_buffer",
+    "_JsBinBuffer",
+    "_JS_BIN_BUFFER",
+    "_JS_BIN_UINT8ARRAY",
+    "_JS_BIN_B64_SPACE",
+    "_JS_BIN_B64_STRIP",
+    "_JS_BIN_B64_STD",
+    "_JS_BIN_B64_URL",
+    "_JS_BIN_B64_ERR_CHAR",
+    "_JS_BIN_B64_ERR_SINGLE",
+    "_JS_BIN_B64_ERR_BITS",
+    "_js_bin_base64_options",
+    "_js_bin_base64_chunk",
+    "_js_bin_base64_decode",
+    "_js_bin_base64_decode_text",
+    "_js_bin_uint8array_from_base64",
+    "_JsBinTextEncoder",
+    "_js_bin_textencoder_new",
+    "_JS_BIN_UTF8_LABELS",
+    "_JS_BIN_UTF16_LABELS",
+    "_JsBinTextDecoder",
+    "_js_bin_textdecoder_new",
 ]
 
 # The most bytes one buffer may hold in the subset (Node allocates more; past this the subset stops loudly rather
@@ -222,6 +289,8 @@ class _JsBinTyped(_JsTypedBase):
             return self._js_buffer
         if key == "BYTES_PER_ELEMENT":
             return self._js_size
+        if key == "toBase64":
+            return _JS_UNDEFINED  # J105-BY1: only a Uint8Array (and a Buffer) has it
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
     def _js_write(self, key, value):
@@ -270,6 +339,8 @@ class _JsBinTyped(_JsTypedBase):
             raise _JsRangeError("offset is out of bounds")
         if isinstance(source, _JsBinTyped):
             items = list(source._js_view)
+        elif isinstance(source, _JS_BYTES):
+            items = list(source)
         else:
             items = _js_bin_array_like(source)
         if len(items) + at > self._js_length:
@@ -299,6 +370,28 @@ class _JsBinUint8Array(_JsBinTyped):
     _js_format = "B"
     _js_modulo = 256
 
+    def _js_read(self, key):
+        # J105-BY1: `typeof bytes.toBase64 === 'function'` (a Uint8Array and a Buffer have it; a Uint32Array has not).
+        if key == "toBase64":
+            return self._js_method(key)
+        return _JsBinTyped._js_read(self, key)
+
+    def _js_method(self, key):
+        if key == "toBase64":
+            return self._js_to_base64
+        return _JsBinTyped._js_method(self, key)
+
+    def _js_to_base64(self, options=_JS_UNDEFINED, *_rest):
+        """`bytes.toBase64(options)`: `alphabet` (`base64`, `base64url`) and `omitPadding`."""
+        alphabet, _handling, omit = _js_bin_base64_options(options, True)
+        text = _js_base64.b64encode(_js_b_bytes(self._js_view)).decode("ascii")
+        if alphabet == "base64url":
+            text = text.replace("+", "-").replace("/", "_")
+        return text.rstrip("=") if omit else text
+
+    def _js_bytes(self):
+        return _js_b_bytes(self._js_view)
+
 
 @_mypyc_attr(native_class=False)
 class _JsBinUint32Array(_JsBinTyped):
@@ -316,6 +409,10 @@ def _js_bin_array_like(source):
     if source is None or source is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     if isinstance(source, list):
+        return list(source)
+    if isinstance(source, _JsBinTyped):
+        return list(source._js_view)
+    if isinstance(source, _JS_BYTES):
         return list(source)
     if isinstance(source, str):
         return [_js_get(source, index) for index in range(_js_len(source))]
@@ -364,6 +461,8 @@ def _js_bin_typed_new(cls, args):
         return _js_bin_typed_view(cls, first, offset, args[2] if len(args) > 2 else _JS_UNDEFINED)
     if isinstance(first, _JsBinTyped):
         items = list(first._js_view)
+    elif isinstance(first, _JS_BYTES):
+        items = list(first)  # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
     elif isinstance(first, (list, dict, _JsSet)):
         items = _js_bin_typed_items(first)
     elif first is None or first is _JS_UNDEFINED or isinstance(first, (bool, int, float, str, _JsBigInt)):
@@ -670,3 +769,845 @@ class _JsBinCrypto(_JsViewBase):
 
 
 _JS_BIN_CRYPTO: _Final = _JsBinCrypto()
+
+
+# ---------------------------------------------------------------- J105-BY1 (C12a): Buffer, TextEncoder,
+# TextDecoder, Uint8Array.fromBase64 / toBase64. A `Buffer` is a Uint8Array whose class says so (Node's is a
+# subclass), its bytes in an ArrayBuffer that other views share. Node cuts small buffers out of one shared pool
+# (`Buffer.poolSize` 65,536; its ArrayBuffer is 65,600 bytes on v26.13.0, MEASURED), so `buf.buffer` of a small
+# `Buffer.from` / `allocUnsafe` is that pool and `byteOffset` is a position in it; where in the pool is whatever
+# earlier allocations of the process left (Node's own startup uses it too), so only its shape is reproduced:
+# 8-byte aligned, increasing, a new pool when one does not fit.
+_JS_BIN_POOL_SIZE: _Final = 65536
+_JS_BIN_POOL_BYTES: _Final = 65600
+_JS_BIN_POOL: _Final = [None, 0]
+_JS_BIN_SIZE_MAX: _Final = 2**53 - 1
+
+_JS_BIN_ENCODINGS: _Final = {
+    "": "utf8",
+    "utf8": "utf8",
+    "utf-8": "utf8",
+    "ucs2": "ucs2",
+    "ucs-2": "ucs2",
+    "utf16le": "ucs2",
+    "utf-16le": "ucs2",
+    "latin1": "latin1",
+    "binary": "latin1",
+    "base64": "base64",
+    "base64url": "base64url",
+    "hex": "hex",
+    "ascii": "ascii",
+}
+_JS_BIN_HEX: _Final = frozenset("0123456789abcdefABCDEF")
+_JS_BIN_B64_ALPHABET: _Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+_JS_BIN_B64_VALUES: _Final = {char: index for index, char in enumerate(_JS_BIN_B64_ALPHABET)}
+# Node's decoder reads both alphabets whichever one is asked for.
+_JS_BIN_B64_VALUES["-"] = 62
+_JS_BIN_B64_VALUES["_"] = 63
+_JS_BIN_B64_ASCII: _Final = {
+    code: ("+" if chr(code) == "-" else "/" if chr(code) == "_" else chr(code))
+    if chr(code) in _JS_BIN_B64_VALUES
+    else None
+    for code in range(128)
+}
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinNodeTypeError(_JsTypeError):
+    """A `TypeError` Node throws with a `code` (`TypeError [ERR_X]: message` as a string)."""
+
+    _js_own = frozenset({"code"})
+    code = ""
+
+    def toString(self):
+        return f"TypeError [{self.code}]: {self.message}"
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinNodeRangeError(_JsRangeError):
+    """A `RangeError` Node throws with a `code`."""
+
+    _js_own = frozenset({"code"})
+    code = ""
+
+    def toString(self):
+        return f"RangeError [{self.code}]: {self.message}"
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinCodedTypeError(_JsTypeError):
+    """A `TypeError` with a `code` whose string form has none (what Node's C++-made errors look like)."""
+
+    _js_own = frozenset({"code"})
+    code = ""
+
+
+def _js_bin_node_error(cls, code, message):
+    error = cls(message)
+    error.code = code
+    return error
+
+
+def _js_bin_inspect_string(text):
+    """Node's `inspect` of a string, for the simple case (printable, no quote clash): single quotes; a string it
+    would escape is outside the subset."""
+    for char in text:
+        if char < " " or char == "\x7f" or char == "\\" or "\ud800" <= char <= "\udfff":
+            raise TypeError("crabpot: an argument error naming a string that Node escapes is outside the subset")
+    if "'" not in text:
+        return "'" + text + "'"
+    if '"' not in text:
+        return '"' + text + '"'
+    if "`" not in text:
+        return "`" + text + "`"
+    raise TypeError("crabpot: an argument error naming a string with all three quotes is outside the subset")
+
+
+def _js_bin_received(value):
+    """The end of Node's ERR_INVALID_ARG_TYPE message: what was received (`type number (1)`, `an instance of
+    Object`, `null`)."""
+    if value is None:
+        return "null"
+    if value is _JS_UNDEFINED:
+        return "undefined"
+    if isinstance(value, bool):
+        return f"type boolean ({'true' if value else 'false'})"
+    if isinstance(value, (int, float)):
+        text = "-0" if value == 0 and repr(value).startswith("-") else _js_num_str(value)
+        return f"type number ({text})"
+    if isinstance(value, _JsBigInt):
+        return f"type bigint ({value.value}n)"
+    if isinstance(value, str):
+        text = _js_bin_inspect_string(value)
+        if _js_len(text) > 28:
+            text = _js_from_units(_js_code_units(text)[:25]) + "..."
+        return f"type string ({text})"
+    if isinstance(value, list):
+        return "an instance of Array"
+    if type(value) is dict:
+        return "an instance of Object"
+    if isinstance(value, _JsMap):
+        return "an instance of Map"
+    if isinstance(value, _JsSet):
+        return "an instance of Set"
+    if isinstance(value, (_JsBinTyped, _JsBinArrayBuffer, _JsBinDataView)):
+        return f"an instance of {value._js_kind}"
+    raise TypeError("crabpot: an argument error naming this kind of value is outside the subset")
+
+
+def _js_bin_invalid_arg_type(what, value):
+    return _js_bin_node_error(_JsBinNodeTypeError, "ERR_INVALID_ARG_TYPE", f"{what}. Received {_js_bin_received(value)}")
+
+
+def _js_bin_unknown_encoding(encoding):
+    return _js_bin_node_error(_JsBinNodeTypeError, "ERR_UNKNOWN_ENCODING", f"Unknown encoding: {_js_str(encoding)}")
+
+
+def _js_bin_separated(value):
+    """Node's `addNumericalSeparator` of an integer above 2**32 (`9_007_199_254_740_992`)."""
+    text = _js_num_str(value)
+    start = 1 if text[0] == "-" else 0
+    out = ""
+    at = len(text)
+    while at >= start + 4:
+        out = "_" + text[at - 3 : at] + out
+        at -= 3
+    return text[:at] + out
+
+
+def _js_bin_encoding(encoding):
+    """Node's `getEncodingOps` name of an encoding (case does not matter), or None when it is none."""
+    return _JS_BIN_ENCODINGS.get(_js_str(encoding).lower())
+
+
+def _js_bin_utf8(text):
+    """UTF-8 as Node writes it: a lone surrogate is U+FFFD (EF BF BD)."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        units = _js_code_units(text)
+        out = bytearray()
+        at = 0
+        count = len(units)
+        while at < count:
+            unit = ord(units[at])
+            if 0xD800 <= unit < 0xDC00 and at + 1 < count and 0xDC00 <= ord(units[at + 1]) < 0xE000:
+                unit = 0x10000 + ((unit - 0xD800) << 10) + (ord(units[at + 1]) - 0xDC00)
+                at += 1
+            elif 0xD800 <= unit < 0xE000:
+                unit = 0xFFFD
+            out += chr(unit).encode("utf-8")
+            at += 1
+        return _js_b_bytes(out)
+
+
+def _js_bin_low_bytes(text):
+    """`latin1` / `ascii` as Node writes them: each UTF-16 code unit's low byte."""
+    if text.isascii():
+        return text.encode("ascii")
+    return _js_b_bytes(ord(char) & 255 for char in _js_code_units(text))
+
+
+def _js_bin_hex_bytes(text):
+    """`hex` as Node reads it: pairs of hex digits until the first pair that is not one (an odd last digit is
+    dropped)."""
+    pairs = len(text) // 2
+    if text.isascii() and text.isalnum():
+        try:
+            return _js_b_bytes.fromhex(text[: pairs * 2])
+        except ValueError:
+            pass
+    out = bytearray()
+    for index in range(pairs):
+        high = text[2 * index]
+        low = text[2 * index + 1]
+        if high not in _JS_BIN_HEX or low not in _JS_BIN_HEX:
+            break
+        out.append(int(high + low, 16))
+    return _js_b_bytes(out)
+
+
+def _js_bin_base64_bytes(text):
+    """`base64` / `base64url` as Node reads them: either alphabet, anything else skipped, the first `=` the end,
+    whitespace and a last single character dropped."""
+    text = text.split("=", 1)[0]
+    if text.isascii():
+        text = text.translate(_JS_BIN_B64_ASCII)
+    else:
+        text = "".join(_JS_BIN_B64_ASCII[ord(char)] or "" if ord(char) < 128 else "" for char in text)
+    rest = len(text) % 4
+    if rest == 1:
+        text = text[:-1]
+        rest = 0
+    text += "=" * ((4 - len(text) % 4) % 4)
+    return _js_base64.b64decode(text)
+
+
+def _js_bin_encode(text, encoding):
+    """The bytes of a string in a Node encoding (`_JS_BIN_ENCODINGS`'s canonical name)."""
+    if encoding == "utf8":
+        return _js_bin_utf8(text)
+    if encoding == "ucs2":
+        return text.encode("utf-16-le", "surrogatepass")
+    if encoding == "latin1" or encoding == "ascii":
+        return _js_bin_low_bytes(text)
+    if encoding == "hex":
+        return _js_bin_hex_bytes(text)
+    return _js_bin_base64_bytes(text)
+
+
+def _js_bin_decode(data, encoding):
+    """The string a Node encoding reads from bytes."""
+    if encoding == "utf8":
+        return data.decode("utf-8", "replace")
+    if encoding == "latin1":
+        return data.decode("latin-1")
+    if encoding == "ascii":
+        return _js_b_bytes(byte & 127 for byte in data).decode("ascii")
+    if encoding == "hex":
+        return data.hex()
+    if encoding == "base64":
+        return _js_base64.b64encode(data).decode("ascii")
+    if encoding == "base64url":
+        return _js_base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+    return data[: len(data) // 2 * 2].decode("utf-16-le", "surrogatepass")
+
+
+def _js_bin_estimate(text, encoding, units, data):
+    """Node's `byteLength` of a string, the size it asks the pool for (`data` the bytes actually written)."""
+    if encoding == "utf8":
+        return len(data)
+    if encoding == "ucs2":
+        return units * 2
+    if encoding == "hex":
+        return units >> 1
+    if encoding == "latin1" or encoding == "ascii":
+        return units
+    count = units
+    if count and text[-1] == "=":
+        count -= 1
+        if count > 1 and text[-2] == "=":
+            count -= 1
+    return (count * 3) >> 2
+
+
+def _js_bin_pooled(estimate, size):
+    """A Buffer of `size` bytes cut from the pool (a new pool when `estimate` bytes do not fit)."""
+    pool = _JS_BIN_POOL
+    if pool[0] is None or estimate > _JS_BIN_POOL_SIZE - pool[1]:
+        pool[0] = _JsBinArrayBuffer(_JS_BIN_POOL_BYTES)
+        pool[1] = 0
+    at = pool[1]
+    pool[1] = (at + size + 7) & ~7
+    return _JsBinBuffer(pool[0], at, size)
+
+
+def _js_bin_own_buffer(data):
+    """A Buffer with an ArrayBuffer of its own holding `data`."""
+    buffer = _js_bin_buffer(len(data))
+    buffer._js_data[:] = data
+    return _JsBinBuffer(buffer, 0, len(data))
+
+
+def _js_bin_empty_buffer():
+    return _JsBinBuffer(_js_bin_buffer(0), 0, 0)
+
+
+def _js_bin_from_string(text, encoding):
+    """`Buffer.from(string, encoding)`: a name that is not an encoding is Node's TypeError (even for an empty
+    string), a value that is no string means UTF-8; a string of 32,768 or more characters or bytes gets an
+    ArrayBuffer of its own, a smaller one a place in the pool."""
+    if isinstance(encoding, str) and encoding != "":
+        name = _js_bin_encoding(encoding)
+        if name is None:
+            raise _js_bin_unknown_encoding(encoding)
+    else:
+        name = "utf8"
+    if text == "":
+        return _js_bin_empty_buffer()
+    data = _js_bin_encode(text, name)
+    units = _js_len(text)
+    half = _JS_BIN_POOL_SIZE >> 1
+    if units >= half:
+        return _js_bin_own_buffer(data)
+    estimate = _js_bin_estimate(text, name, units, data)
+    if estimate >= half:
+        return _js_bin_own_buffer(data)
+    out = _js_bin_pooled(estimate, len(data))
+    out._js_view[:] = data
+    return out
+
+
+def _js_bin_from_items(source):
+    """`Buffer.from(array | typed array | array-like)`: a copy, each element converted by ToUint8."""
+    items = _js_bin_array_like(source)
+    count = len(items)
+    if count <= 0:
+        return _js_bin_empty_buffer()
+    if count < _JS_BIN_POOL_SIZE >> 1:
+        out = _js_bin_pooled(count, count)
+    else:
+        out = _JsBinBuffer(_js_bin_buffer(count), 0, count)
+    try:
+        out._js_view[:] = _js_b_bytes(items)
+    except (TypeError, ValueError):
+        view = out._js_view
+        for index, value in enumerate(items):
+            view[index] = out._js_convert(value)
+    return out
+
+
+def _js_bin_out_of_bounds(name):
+    return _js_bin_node_error(_JsBinNodeRangeError, "ERR_BUFFER_OUT_OF_BOUNDS", f'"{name}" is outside of buffer bounds')
+
+
+def _js_bin_from_arraybuffer(buffer, offset, length):
+    """`Buffer.from(arrayBuffer, byteOffset, length)`: a view sharing the bytes, bounds checked as Node does."""
+    if offset is _JS_UNDEFINED:
+        start = 0
+    else:
+        start = _js_bin_number(offset)
+        if start != start:
+            start = 0
+    room = len(buffer._js_data) - start
+    if room < 0:
+        raise _js_bin_out_of_bounds("offset")
+    if length is _JS_UNDEFINED:
+        count = room
+    else:
+        count = _js_bin_number(length)
+        if count > 0:
+            if count > room:
+                raise _js_bin_out_of_bounds("length")
+        else:
+            count = 0
+    return _js_bin_typed_view(_JsBinBuffer, buffer, start, count)
+
+
+def _js_bin_buffer_from(value=_JS_UNDEFINED, encoding=_JS_UNDEFINED, length=_JS_UNDEFINED):
+    """`Buffer.from(value, encodingOrOffset, length)`: a string (with an encoding), an ArrayBuffer (shared), an
+    array, typed array or array-like (copied), `{type: 'Buffer', data}`; anything else is Node's TypeError."""
+    if isinstance(value, str):
+        return _js_bin_from_string(value, encoding)
+    if isinstance(value, _JsBinArrayBuffer):
+        return _js_bin_from_arraybuffer(value, encoding, length)
+    if isinstance(value, (list, _JsBinTyped)) or isinstance(value, _JS_BYTES):
+        return _js_bin_from_items(value)
+    if type(value) is dict:
+        if "valueOf" in value:
+            raise TypeError("crabpot: Buffer.from of an object with its own valueOf is outside the subset")
+        size = value.get("length", _JS_UNDEFINED)
+        if size is not _JS_UNDEFINED or isinstance(value.get("buffer"), _JsBinArrayBuffer):
+            if not isinstance(size, (int, float)) or isinstance(size, bool):
+                return _js_bin_empty_buffer()
+            return _js_bin_from_items(value)
+        data = value.get("data")
+        if value.get("type") == "Buffer" and isinstance(data, list):
+            return _js_bin_from_items(data)
+    elif isinstance(value, _JsBinDataView):
+        return _js_bin_empty_buffer()
+    elif not (value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet))):
+        raise TypeError(f"crabpot: Buffer.from of a {type(value).__name__} is outside the subset")
+    raise _js_bin_invalid_arg_type(
+        "The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an "
+        "Array-like Object",
+        value,
+    )
+
+
+def _js_bin_size(size):
+    """Node's `validateNumber(size, 'size', 0, kMaxLength)`; answers the integer the length is. A size past what
+    the subset allocates (`_JS_BIN_LIMIT` bytes) is refused."""
+    if isinstance(size, bool) or not isinstance(size, (int, float)):
+        raise _js_bin_invalid_arg_type('The "size" argument must be of type number', size)
+    if size != size or size < 0 or size > _JS_BIN_SIZE_MAX:
+        shown = _js_bin_separated(size) if size == size and size - size == 0 and int(size) == size and abs(size) > 2**32 else (
+            "-0" if size == 0 and repr(size).startswith("-") else _js_num_str(size)
+        )
+        raise _js_bin_node_error(
+            _JsBinNodeRangeError,
+            "ERR_OUT_OF_RANGE",
+            f'The value of "size" is out of range. It must be >= 0 && <= {_JS_BIN_SIZE_MAX}. Received {shown}',
+        )
+    count = int(size)
+    if count > _JS_BIN_LIMIT:
+        raise TypeError(f"crabpot: a buffer of more than {_JS_BIN_LIMIT} bytes is outside the subset")
+    return count
+
+
+def _js_bin_buffer_alloc_unsafe(size=_JS_UNDEFINED, *rest):
+    """`Buffer.allocUnsafe(size)`: `size` bytes of unspecified content (zeros here); under 32,768 bytes a place
+    in the pool. An alignment argument is outside the subset."""
+    if rest:
+        raise TypeError("crabpot: Buffer.allocUnsafe with an alignment is outside the subset")
+    count = _js_bin_size(size)
+    if count <= 0:
+        return _js_bin_empty_buffer()
+    if isinstance(size, float) and size != count:
+        raise TypeError("crabpot: Buffer.allocUnsafe of a fractional size is outside the subset")
+    if count < _JS_BIN_POOL_SIZE >> 1:
+        return _js_bin_pooled(count, count)
+    return _JsBinBuffer(_js_bin_buffer(count), 0, count)
+
+
+def _js_bin_buffer_alloc_unsafe_slow(size=_JS_UNDEFINED):
+    """`Buffer.allocUnsafeSlow(size)`: as `allocUnsafe`, never from the pool."""
+    count = _js_bin_size(size)
+    return _JsBinBuffer(_js_bin_buffer(count), 0, count)
+
+
+def _js_bin_fill(buffer, value, encoding):
+    """`Buffer.alloc`'s fill (Node's `_fill` over the whole buffer): a number or other non-string is ToUint8 (a
+    boolean 1 or 0), a string is written in its encoding and repeated (one that writes no bytes is Node's
+    ERR_INVALID_ARG_VALUE), a Buffer or Uint8Array repeated."""
+    count = buffer._js_length
+    if isinstance(value, str):
+        if encoding is _JS_UNDEFINED or encoding is None:
+            name = "utf8"
+        elif isinstance(encoding, str):
+            name = _js_bin_encoding(encoding)
+            if name is None:
+                raise _js_bin_unknown_encoding(encoding)
+        else:
+            raise _js_bin_invalid_arg_type('The "encoding" argument must be of type string', encoding)
+        if value == "":
+            return
+        if len(value) == 1 and (name == "utf8" and ord(value) < 128 or name == "latin1"):
+            buffer._js_view[:] = _js_b_bytes([ord(value) & 255]) * count
+            return
+        pattern = _js_bin_encode(value, name)
+        if not pattern:
+            raise _js_bin_node_error(
+                _JsBinNodeTypeError,
+                "ERR_INVALID_ARG_VALUE",
+                f"The argument 'value' is invalid. Received {_js_bin_inspect_string(value)}",
+            )
+    elif isinstance(value, _JsBinUint8Array) or isinstance(value, _JS_BYTES):
+        pattern = _js_b_bytes(value._js_view if isinstance(value, _JsBinTyped) else value)
+        if not pattern:
+            raise TypeError("crabpot: Buffer.alloc filled with an empty buffer is outside the subset")
+    elif isinstance(value, _JsBinTyped) or isinstance(value, (dict, _JsMap, _JsSet)):
+        raise TypeError("crabpot: Buffer.alloc filled with this kind of value is outside the subset")
+    else:
+        buffer._js_view[:] = _js_b_bytes([buffer._js_convert(value)]) * count
+        return
+    buffer._js_view[:] = (pattern * (count // len(pattern) + 1))[:count]
+
+
+def _js_bin_buffer_alloc(size=_JS_UNDEFINED, fill=_JS_UNDEFINED, encoding=_JS_UNDEFINED):
+    """`Buffer.alloc(size, fill, encoding)`: zeroed (or filled) bytes in an ArrayBuffer of their own."""
+    count = _js_bin_size(size)
+    out = _JsBinBuffer(_js_bin_buffer(count), 0, count)
+    if fill is not _JS_UNDEFINED and not (type(fill) is int and fill == 0) and count > 0:
+        _js_bin_fill(out, fill, encoding)
+    return out
+
+
+def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED):
+    """`Buffer.isBuffer(value)`: a Buffer (one a host handed over included)."""
+    return isinstance(value, _JsBinBuffer) or isinstance(value, _JS_BYTES)
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinBuffer(_JsBinUint8Array):
+    """A Node `Buffer`: a Uint8Array with Node's methods (`toString(encoding, start, end)`, `equals`, a `slice` that
+    is a view). It prints `Buffer[...]` in the harness as Node's constructor name does."""
+
+    __slots__ = ()
+    _js_kind = "Buffer"
+
+    def _js_text(self):
+        return _js_b_bytes(self._js_view).decode("utf-8", "replace")
+
+    def _js_to_string(self, encoding, rest):
+        """`buf.toString(encoding, start, end)` as lib/buffer.js reads its arguments."""
+        size = self._js_length
+        start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
+        end = rest[1] if len(rest) > 1 else _JS_UNDEFINED
+        first = _js_bin_number(start) if start is not _JS_UNDEFINED else float("nan")
+        if first <= 0:
+            first = 0
+        elif first >= size:
+            return ""
+        else:
+            first = int(first) if first == first else 0
+        if end is _JS_UNDEFINED or _js_bin_number(end) > size:
+            last = size
+        else:
+            last = _js_bin_number(end)
+            last = int(last) if last == last and last - last == 0 else 0
+        if last <= first:
+            return ""
+        if encoding is _JS_UNDEFINED:
+            name = "utf8"
+        else:
+            name = _js_bin_encoding(encoding)
+            if name is None:
+                raise _js_bin_unknown_encoding(encoding)
+        return _js_bin_decode(_js_b_bytes(self._js_view[first:last]), name)
+
+    def _js_json_text(self):
+        return '{"type":"Buffer","data":[' + ",".join(_js_b_map(str, self._js_view)) + "]}"
+
+    def _js_slice(self, start, end):
+        """`buf.slice(start, end)`: a view over the same bytes (Node's, not a typed array's copy)."""
+        return self._js_subarray(start, end)
+
+    def _js_equals(self, other):
+        if isinstance(other, _JsBinUint8Array):
+            data = _js_b_bytes(other._js_view)
+        elif isinstance(other, _JS_BYTES):
+            data = _js_b_bytes(other)
+        else:
+            raise _js_bin_invalid_arg_type('The "otherBuffer" argument must be an instance of Buffer or Uint8Array', other)
+        return _js_b_bytes(self._js_view) == data
+
+
+_JS_BIN_BUFFER: _Final = _JsBinBuffer
+_JS_BIN_UINT8ARRAY: _Final = _JsBinUint8Array
+
+
+# --- base64 as TC39 `Uint8Array.fromBase64` / `toBase64` read it (V8's SyntaxError words).
+_JS_BIN_B64_SPACE: _Final = " \t\n\f\r"
+_JS_BIN_B64_STRIP: _Final = {ord(c): None for c in _JS_BIN_B64_SPACE}
+_JS_BIN_B64_STD: _Final = frozenset(_JS_BIN_B64_ALPHABET)
+_JS_BIN_B64_URL: _Final = frozenset(_JS_BIN_B64_ALPHABET.replace("+/", "-_"))
+_JS_BIN_B64_ERR_CHAR: _Final = "Found a character that cannot be part of a valid base64 string."
+_JS_BIN_B64_ERR_SINGLE: _Final = "The base64 input terminates with a single character, excluding padding (=)."
+_JS_BIN_B64_ERR_BITS: _Final = "The base64 input terminates with non-zero padding bits."
+
+
+def _js_bin_base64_options(options, writing):
+    """The options of `fromBase64` / `toBase64`: an object or undefined (else V8's `invalid_argument`), `alphabet`
+    (`base64` or `base64url`), `lastChunkHandling` (reading only: `loose`, `strict`, `stop-before-partial`) and
+    `omitPadding` (writing only). A value of the wrong kind is outside the subset; a string that names no choice
+    is V8's `invalid option`."""
+    alphabet = "base64"
+    handling = "loose"
+    omit = False
+    if options is _JS_UNDEFINED:
+        return alphabet, handling, omit
+    if not isinstance(options, (dict, list)):
+        raise _JsTypeError("invalid_argument")
+    value = _js_get(options, "alphabet")
+    if value is not _JS_UNDEFINED:
+        if not isinstance(value, str):
+            raise TypeError("crabpot: a base64 option that is not a string is outside the subset")
+        if value not in ("base64", "base64url"):
+            raise _JsTypeError(f"invalid option {value}")
+        alphabet = value
+    if writing:
+        omit = _js_truthy(_js_get(options, "omitPadding"))
+    else:
+        value = _js_get(options, "lastChunkHandling")
+        if value is not _JS_UNDEFINED:
+            if not isinstance(value, str):
+                raise TypeError("crabpot: a base64 option that is not a string is outside the subset")
+            if value not in ("loose", "strict", "stop-before-partial"):
+                raise _JsTypeError(f"invalid option {value}")
+            handling = value
+    return alphabet, handling, omit
+
+
+def _js_bin_base64_chunk(values, strict):
+    """The bytes of a chunk of 2 or 3 sextets (4 is whole); `strict` insists the dropped bits are zero."""
+    count = len(values)
+    held = 0
+    for value in values:
+        held = (held << 6) | value
+    if count == 2:
+        if strict and held & 15:
+            raise _JsSyntaxError(_JS_BIN_B64_ERR_BITS)
+        return [held >> 4]
+    if count == 3:
+        if strict and held & 3:
+            raise _JsSyntaxError(_JS_BIN_B64_ERR_BITS)
+        return [held >> 10, (held >> 2) & 255]
+    return [held >> 16, (held >> 8) & 255, held & 255]
+
+
+def _js_bin_base64_decode(text, alphabet, handling):
+    """V8 words an error of a text with both whitespace and `=` in it by a second path (which of the two SyntaxErrors
+    depends on where the whitespace sits); that is not modelled, so such an error stops loudly."""
+    try:
+        return _js_bin_base64_decode_text(text, alphabet, handling)
+    except _JsSyntaxError:
+        if "=" in text and any(c in text for c in _JS_BIN_B64_SPACE):
+            raise TypeError(
+                "crabpot: the error of a base64 text with both whitespace and padding in it is outside the subset"
+            ) from None
+        raise
+
+
+def _js_bin_base64_decode_text(text, alphabet, handling):
+    """`Uint8Array.fromBase64` as V8 (simdutf) decodes and words it, measured on Node 26.13.0: whitespace is skipped,
+    up to two trailing `=` are padding, a data character outside the alphabet or an `=` anywhere else is the
+    "character" error, a last chunk of one is the "single character" error; `strict` wants the padding that fills the
+    chunk and zero spare bits, `loose` takes a chunk of 2 or 3 without or with its padding, `stop-before-partial`
+    drops a chunk that is not whole."""
+    url = alphabet == "base64url"
+    body = text.translate(_JS_BIN_B64_STRIP)
+    data = body.rstrip("=")
+    pad = len(body) - len(data)
+    if pad > 2 or not (_JS_BIN_B64_URL if url else _JS_BIN_B64_STD).issuperset(data):
+        raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
+    rest = len(data) % 4
+    whole = len(data) - rest
+    out = bytearray(_js_base64.b64decode(data[:whole], altchars=b"-_" if url else None)) if whole else bytearray()
+    if rest == 0:
+        if pad:
+            raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
+        return out
+    if rest == 1:
+        if pad or handling != "stop-before-partial":
+            raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
+        return out
+    full = 2 if rest == 2 else 1  # the padding that fills the chunk
+    if pad == full:
+        return out + bytes(_js_bin_base64_chunk([_JS_BIN_B64_VALUES[c] for c in data[whole:]], handling == "strict"))
+    if pad and (handling == "loose" or pad > full):
+        raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
+    if handling == "loose":
+        return out + bytes(_js_bin_base64_chunk([_JS_BIN_B64_VALUES[c] for c in data[whole:]], False))
+    if handling == "strict":
+        raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
+    return out
+
+
+def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED):
+    """`Uint8Array.fromBase64(string, options)`: a Uint8Array (never a Buffer, even called on Buffer)."""
+    if not isinstance(text, str):
+        raise _JsTypeError("input argument must be a string")
+    alphabet, handling, _omit = _js_bin_base64_options(options, False)
+    data = _js_b_bytes(_js_bin_base64_decode(text, alphabet, handling))
+    out = _JsBinUint8Array(_js_bin_buffer(len(data)), 0, len(data))
+    out._js_view[:] = data
+    return out
+
+
+# --- TextEncoder / TextDecoder (UTF-8 and UTF-16LE).
+@_mypyc_attr(native_class=False)
+class _JsBinTextEncoder(_JsViewBase):
+    """A `TextEncoder`: `encoding` is `utf-8`; `encode(string)` is a Uint8Array of UTF-8 (a lone surrogate is
+    U+FFFD) and `encodeInto(string, uint8array)` writes whole characters while they fit."""
+
+    __slots__ = ()
+    _js_kind = "TextEncoder"
+
+    def _js_read(self, key):
+        if key == "encoding":
+            return "utf-8"
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of a TextEncoder is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of a TextEncoder is outside the subset")
+
+    def _js_method(self, key):
+        if key == "encode":
+
+            def encode(text=_JS_UNDEFINED, *_rest):
+                data = _js_bin_utf8("" if text is _JS_UNDEFINED else _js_str(text))
+                out = _JsBinUint8Array(_js_bin_buffer(len(data)), 0, len(data))
+                out._js_view[:] = data
+                return out
+
+            return encode
+        if key == "encodeInto":
+
+            def encode_into(text=_JS_UNDEFINED, target=_JS_UNDEFINED, *_rest):
+                if not isinstance(text, str):
+                    raise _js_bin_invalid_arg_type('The "src" argument must be of type string', text)
+                if not isinstance(target, _JsBinUint8Array):
+                    raise _js_bin_invalid_arg_type('The "dest" argument must be an instance of Uint8Array', target)
+                room = target._js_length
+                written = 0
+                read = 0
+                units = _js_code_units(text)
+                at = 0
+                while at < len(units):
+                    width = 1
+                    unit = ord(units[at])
+                    if 0xD800 <= unit < 0xDC00 and at + 1 < len(units) and 0xDC00 <= ord(units[at + 1]) < 0xE000:
+                        width = 2
+                    piece = _js_bin_utf8(_js_from_units(units[at : at + width]))
+                    if written + len(piece) > room:
+                        break
+                    target._js_view[written : written + len(piece)] = piece
+                    written += len(piece)
+                    read += width
+                    at += width
+                return {"read": read, "written": written}
+
+            return encode_into
+        raise TypeError(f"crabpot: calling {_js_str(key)!r} of a TextEncoder is outside the subset")
+
+    def _js_text(self):
+        return "[object TextEncoder]"
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return "{}"
+
+
+def _js_bin_textencoder_new(*args):
+    """`new TextEncoder()` (an argument is ignored, as Node ignores it)."""
+    return _JsBinTextEncoder()
+
+
+_JS_BIN_UTF8_LABELS: _Final = frozenset({"utf-8", "utf8", "unicode-1-1-utf-8"})
+_JS_BIN_UTF16_LABELS: _Final = frozenset({"utf-16le", "utf-16", "ucs-2", "unicode", "csunicode", "iso-10646-ucs-2", "unicodefeff"})
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinTextDecoder(_JsViewBase):
+    """A `TextDecoder` for UTF-8 and UTF-16LE: `encoding`, `fatal`, `ignoreBOM`, and `decode(input)` (a leading
+    byte order mark is dropped unless `ignoreBOM`; `fatal` makes invalid data Node's TypeError). A streaming
+    `decode` and any other label are outside the subset."""
+
+    __slots__ = ("_js_label", "_js_fatal", "_js_ignore_bom")
+    _js_kind = "TextDecoder"
+
+    def __init__(self, label, fatal, ignore_bom):
+        self._js_label = label
+        self._js_fatal = fatal
+        self._js_ignore_bom = ignore_bom
+
+    def _js_read(self, key):
+        if key == "encoding":
+            return self._js_label
+        if key == "fatal":
+            return self._js_fatal
+        if key == "ignoreBOM":
+            return self._js_ignore_bom
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of a TextDecoder is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of a TextDecoder is outside the subset")
+
+    def _js_method(self, key):
+        if key != "decode":
+            raise TypeError(f"crabpot: calling {_js_str(key)!r} of a TextDecoder is outside the subset")
+
+        def decode(data=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
+            if options is not _JS_UNDEFINED:
+                if not isinstance(options, dict):
+                    raise TypeError("crabpot: TextDecoder.decode with these options is outside the subset")
+                if _js_truthy(options.get("stream", _JS_UNDEFINED)):
+                    raise TypeError("crabpot: a streaming TextDecoder.decode is outside the subset")
+            if data is _JS_UNDEFINED:
+                return ""
+            if isinstance(data, _JsBinTyped):
+                raw = _js_b_bytes(data._js_view)
+            elif isinstance(data, _JsBinArrayBuffer):
+                raw = _js_b_bytes(data._js_data)
+            elif isinstance(data, _JsBinDataView):
+                start = data._js_buffer._js_data
+                raw = _js_b_bytes(start[data._js_offset : data._js_offset + data._js_length])
+            elif isinstance(data, _JS_BYTES):
+                raw = _js_b_bytes(data)
+            else:
+                raise _js_bin_node_error(
+                    _JsBinCodedTypeError,
+                    "ERR_INVALID_ARG_TYPE",
+                    'The "list" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.',
+                )
+            return self._js_decode(raw)
+
+        return decode
+
+    def _js_decode(self, raw):
+        if self._js_label == "utf-8":
+            if self._js_fatal:
+                try:
+                    text = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise _js_bin_node_error(
+                        _JsBinCodedTypeError,
+                        "ERR_ENCODING_INVALID_ENCODED_DATA",
+                        "The encoded data was not valid for encoding utf-8",
+                    ) from None
+            else:
+                text = raw.decode("utf-8", "replace")
+            if not self._js_ignore_bom and text[:1] == "\ufeff":
+                text = text[1:]
+            return text
+        if self._js_fatal:
+            raise TypeError("crabpot: a fatal UTF-16LE TextDecoder is outside the subset")
+        text = raw.decode("utf-16-le", "replace")
+        if not self._js_ignore_bom and text[:1] == "\ufeff":
+            text = text[1:]
+        return text
+
+    def _js_text(self):
+        return "[object TextDecoder]"
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return "{}"
+
+
+def _js_bin_textdecoder_new(label=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
+    """`new TextDecoder(label, {fatal, ignoreBOM})` for the UTF-8 and UTF-16LE labels; another label is outside
+    the subset."""
+    name = "utf-8"
+    if label is not _JS_UNDEFINED:
+        if not isinstance(label, str):
+            raise TypeError("crabpot: a TextDecoder label that is not a string is outside the subset")
+        key = label.strip(" \t\n\f\r").lower()
+        if key in _JS_BIN_UTF8_LABELS:
+            name = "utf-8"
+        elif key in _JS_BIN_UTF16_LABELS:
+            name = "utf-16le"
+        else:
+            raise TypeError(f"crabpot: a TextDecoder for the label {label!r} is outside the subset")
+    fatal = ignore = False
+    if options is not _JS_UNDEFINED:
+        if not isinstance(options, dict):
+            raise TypeError("crabpot: TextDecoder options that are no plain object are outside the subset")
+        fatal = _js_truthy(options.get("fatal", _JS_UNDEFINED))
+        ignore = _js_truthy(options.get("ignoreBOM", _JS_UNDEFINED))
+    return _JsBinTextDecoder(name, fatal, ignore)

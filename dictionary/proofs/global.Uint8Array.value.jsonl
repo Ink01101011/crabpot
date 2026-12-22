@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof Uint8Array;"}
+{"id": "feature-test", "program": "result = typeof Uint8Array === 'function' ? 'yes' : 'no';"}
+{"id": "same", "program": "const a = Uint8Array; result = [a === Uint8Array, a === a];"}
+{"id": "truthy", "program": "result = Uint8Array ? 'yes' : 'no';"}
+{"id": "in-array", "program": "result = [Uint8Array].length;"}
+{"id": "off-shadowed-name", "program": "const Uint8Array = 5; result = Uint8Array;", "guard": false}

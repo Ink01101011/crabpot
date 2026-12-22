@@ -1,0 +1,64 @@
+{"node": "26.13.0", "flags": []}
+{"id": "zeros", "canon": "[\"000000\",3,0,3]"}
+{"id": "zero-length", "canon": "[0,0]"}
+{"id": "fill-number", "canon": "[\"010101\",\"010101\",\"010101\",\"ffffff\",\"000000\",\"000000\"]"}
+{"id": "fill-string", "canon": "[\"aba\",\"abca\",\"000000\",\"c3a9c3\",\"c3a9e282ac\"]"}
+{"id": "fill-string-encoding", "canon": "[\"616261\",\"61616161\",\"000000\",\"61616161\"]"}
+{"id": "fill-buffer", "canon": "[\"xyxyx\",\"010201\"]"}
+{"id": "fill-other", "canon": "[\"010101\",\"000000\",\"000000\",\"000000\"]"}
+{"id": "fill-bad-string", "canon": "[\"TypeError\",\"The argument 'value' is invalid. Received 'zz'\",\"ERR_INVALID_ARG_VALUE\"]"}
+{"id": "fill-unknown-encoding", "canon": "[\"TypeError\",\"Unknown encoding: xyz\"]"}
+{"id": "fraction-size", "canon": "[1,0,0]"}
+{"id": "size-not-number", "canon": "[[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type string ('3')\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received undefined\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received null\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Object\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type boolean (true)\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type bigint (1n)\",\"ERR_INVALID_ARG_TYPE\"]]"}
+{"id": "size-out-of-range", "canon": "[[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received NaN\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received Infinity\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -Infinity\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received 9_007_199_254_740_992\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -8_589_934_592\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1.5\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -0.5\",\"ERR_OUT_OF_RANGE\"]]"}
+{"id": "size-error-string", "canon": "\"RangeError [ERR_OUT_OF_RANGE]: The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1\""}
+{"id": "too-big", "canon": "1099511627776"}
+{"id": "off-spread", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "Buffer[0]"}
+{"id": "gen.arg0.1", "canon": "Buffer[]"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type string ('abc')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type string ('')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type boolean (true)\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type boolean (false)\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Array\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Array\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Object\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Object\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type bigint (1n)\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type bigint (0n)\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Map\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received an instance of Map\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received null\")"}
+{"id": "gen.arg1.0", "canon": "Buffer[1]"}
+{"id": "gen.arg1.1", "canon": "Buffer[0]"}
+{"id": "gen.arg1.2", "canon": "Buffer[97]"}
+{"id": "gen.arg1.3", "canon": "Buffer[0]"}
+{"id": "gen.arg1.4", "canon": "Buffer[1]"}
+{"id": "gen.arg1.5", "canon": "Buffer[0]"}
+{"id": "gen.arg1.6", "canon": "Buffer[0]"}
+{"id": "gen.arg1.7", "canon": "Buffer[0]"}
+{"id": "gen.arg1.8", "canon": "Buffer[0]"}
+{"id": "gen.arg1.9", "canon": "Buffer[0]"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "Buffer[0]"}
+{"id": "gen.arg1.13", "canon": "Buffer[0]"}
+{"id": "gen.arg1.14", "canon": "Buffer[0]"}
+{"id": "gen.arg1.15", "canon": "Buffer[0]"}
+{"id": "gen.arg2.0", "canon": "Buffer[1]"}
+{"id": "gen.arg2.1", "canon": "Buffer[1]"}
+{"id": "gen.arg2.2", "canon": "Buffer[1]"}
+{"id": "gen.arg2.3", "canon": "Buffer[1]"}
+{"id": "gen.arg2.4", "canon": "Buffer[1]"}
+{"id": "gen.arg2.5", "canon": "Buffer[1]"}
+{"id": "gen.arg2.6", "canon": "Buffer[1]"}
+{"id": "gen.arg2.7", "canon": "Buffer[1]"}
+{"id": "gen.arg2.8", "canon": "Buffer[1]"}
+{"id": "gen.arg2.9", "canon": "Buffer[1]"}
+{"id": "gen.arg2.10", "canon": "Buffer[1]"}
+{"id": "gen.arg2.11", "canon": "Buffer[1]"}
+{"id": "gen.arg2.12", "canon": "Buffer[1]"}
+{"id": "gen.arg2.13", "canon": "Buffer[1]"}
+{"id": "gen.arg2.14", "canon": "Buffer[1]"}
+{"id": "gen.arg2.15", "canon": "Buffer[1]"}

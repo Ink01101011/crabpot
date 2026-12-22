@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Buffer;"}
+{"id": "feature-test", "program": "result = typeof Buffer === 'function' ? 'yes' : 'no';"}
+{"id": "same", "program": "const a = Buffer; const b = Buffer; result = [a === b, a === Buffer];"}
+{"id": "truthy", "program": "result = Buffer ? 'yes' : 'no';"}
+{"id": "in-array", "program": "result = [Buffer].length;"}
+{"id": "call-as-function", "program": "result = (Buffer as unknown as (n: number) => unknown)(1) !== undefined;", "expect": "refused", "note": "Buffer(1) is deprecated and outside the subset"}
+{"id": "off-shadowed-name", "program": "const Buffer = 5; result = Buffer;", "guard": false, "note": "a binding of the name never reaches the global row"}

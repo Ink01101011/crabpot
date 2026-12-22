@@ -1,0 +1,15 @@
+{"id": "zeros", "program": "const b = Buffer.alloc(3); result = [b.toString('hex'), b.length, b.byteOffset, b.buffer.byteLength];", "note": "an ArrayBuffer of its own"}
+{"id": "zero-length", "program": "const b = Buffer.alloc(0); result = [b.length, b.buffer.byteLength];"}
+{"id": "fill-number", "program": "result = [Buffer.alloc(3, 1).toString('hex'), Buffer.alloc(3, 257).toString('hex'), Buffer.alloc(3, 1.9).toString('hex'), Buffer.alloc(3, -1).toString('hex'), Buffer.alloc(3, NaN).toString('hex'), Buffer.alloc(3, 0).toString('hex')];"}
+{"id": "fill-string", "program": "result = [Buffer.alloc(3, 'ab').toString(), Buffer.alloc(4, 'abc').toString(), Buffer.alloc(3, '').toString('hex'), Buffer.alloc(3, 'é').toString('hex'), Buffer.alloc(5, 'é€').toString('hex')];", "note": "the encoded bytes repeated, cut at the end"}
+{"id": "fill-string-encoding", "program": "result = [Buffer.alloc(3, '6162', 'hex').toString('hex'), Buffer.alloc(4, 'a', 'latin1').toString('hex'), Buffer.alloc(3, 'Ā', 'latin1').toString('hex'), Buffer.alloc(4, 'YQ==', 'base64').toString('hex')];"}
+{"id": "fill-buffer", "program": "result = [Buffer.alloc(5, Buffer.from('xy')).toString(), Buffer.alloc(3, new Uint8Array([1, 2])).toString('hex')];"}
+{"id": "fill-other", "program": "result = [Buffer.alloc(3, true as unknown as number).toString('hex'), Buffer.alloc(3, undefined).toString('hex'), Buffer.alloc(3, null as unknown as number).toString('hex'), Buffer.alloc(3, [1, 2] as unknown as number).toString('hex')];", "note": "ToUint8 of the value; undefined is no fill"}
+{"id": "fill-bad-string", "program": "try { Buffer.alloc(3, 'zz', 'hex'); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code]; }"}
+{"id": "fill-unknown-encoding", "program": "try { Buffer.alloc(3, 'a', 'xyz' as BufferEncoding); result = 'none'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "fraction-size", "program": "result = [Buffer.alloc(1.5).length, Buffer.alloc(0.9).length, Buffer.alloc(-0).length];"}
+{"id": "size-not-number", "program": "result = ['3', undefined, null, {}, true, 1n].map((v) => { try { Buffer.alloc(v as unknown as number); return 'none'; } catch (e) { const x = e as Error & { code: string }; return [x.name, x.message, x.code]; } });"}
+{"id": "size-out-of-range", "program": "result = [-1, NaN, Infinity, -Infinity, 2 ** 53, -(2 ** 33), -1.5, -0.5].map((v) => { try { return Buffer.alloc(v).length; } catch (e) { const x = e as Error & { code: string }; return [x.name, x.message, x.code]; } });", "note": "-0.5 is fine (length 0); the rest are the RangeError with its digit separators"}
+{"id": "size-error-string", "program": "try { Buffer.alloc(-1); result = 'none'; } catch (e) { result = String(e); }"}
+{"id": "too-big", "program": "result = Buffer.alloc(2 ** 40).length;", "expect": "refused", "note": "Node allocates it lazily; the subset stops loudly past 2**28 bytes"}
+{"id": "off-spread", "program": "const a: any[] = [2]; result = Buffer.alloc(...a).length;", "guard": false, "expect": "refused"}

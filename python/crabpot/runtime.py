@@ -3446,15 +3446,19 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         return _js_buffer_to_string(receiver, radix)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).
-        return receiver._js_text()
+        # J105-BY1: a Buffer's takes an encoding and a range.
+        return receiver._js_to_string(radix, rest)
     if callable(receiver):
         return _js_function_source(receiver)
-    base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
-    if not 2 <= base <= 36:
-        raise _JsRangeError("toString() radix argument must be between 2 and 36")
     if isinstance(receiver, _JsBigInt):
+        base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
+        if not 2 <= base <= 36:
+            raise _JsRangeError("toString() radix argument must be between 2 and 36")
         return _js_int_to_radix(receiver.value, int(base))
     if _js_is_number(receiver):
+        base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
+        if not 2 <= base <= 36:
+            raise _JsRangeError("toString() radix argument must be between 2 and 36")
         if base == 10:
             return _js_num_str(receiver)
         value = _js_num(receiver)
@@ -3465,6 +3469,7 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         if type(value) is int and -(2**53) <= value <= 2**53:
             return _js_int_to_radix(value, int(base))
         return _js_double_to_radix(float(value), int(base))
+    # J105-BY1: only a number or a BigInt reads its radix; any other receiver ignores the arguments, as JS does.
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
@@ -4876,6 +4881,17 @@ class _JsViewBase:
     def _js_fill(self, value, start, end):
         raise _js_outside("fill", self)
 
+    def _js_to_string(self, radix, rest):
+        # J105-BY1: `x.toString(...)`: a typed array's is Array's join; a Buffer's takes an encoding.
+        return self._js_text()
+
+    def _js_equals(self, other):
+        raise _js_outside("equals", self)
+
+    def _js_bytes(self):
+        # J105-BY1: the bytes of a Uint8Array or a Buffer (`buf.equals(other)`); None for any other value.
+        return None
+
     def __iter__(self):
         raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]
 
@@ -5656,9 +5672,14 @@ def _js_m_equals(receiver, other):
     """`buf.equals(other)` (J90-3): whether two Buffers hold the same bytes; anything but two
     Buffers is outside the subset (Node throws ERR_INVALID_ARG_TYPE for a second not a Buffer)."""
     if not isinstance(receiver, _JS_BYTES):
+        if isinstance(receiver, _JsViewBase):
+            # J105-BY1: a Buffer made by `Buffer.from` (`_binary`).
+            return receiver._js_equals(other)
         raise _js_outside("equals", receiver)
     if not isinstance(other, _JS_BYTES):
-        raise TypeError("crabpot: Buffer.equals of anything but a Buffer is outside the subset")
+        other = other._js_bytes() if isinstance(other, _JsViewBase) else None
+        if other is None:
+            raise TypeError("crabpot: Buffer.equals of anything but a Buffer is outside the subset")
     return _js_b_bytes(receiver) == _js_b_bytes(other)
 
 
