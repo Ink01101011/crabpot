@@ -73,18 +73,8 @@ fn the_rest_stays_refused() {
         "export function f(o: { a?: number }): number {\n  const { a = a } = o;\n  return a;\n}\n",
         "unsupported destructuring default that names its own binding",
     );
-    // A default in an array pattern, and a nested pattern.
-    refused(
-        "export function f(xs: number[]): number {\n  const [a = 1] = xs;\n  return a;\n}\n",
-        "unsupported",
-    );
-    refused(
-        "export function f(o: { a: { b: number } }): number {\n  const { a: { b } } = o;\n  return b;\n}\n",
-        "unsupported nested, computed or defaulted destructuring",
-    );
-    // `hasOwnProperty.call` with a key not proven a string or a number.
-    refused(
-        "export function f(o: object, k: unknown): boolean {\n  return Object.prototype.hasOwnProperty.call(o, k);\n}\n",
-        "unsupported Object.prototype.hasOwnProperty.call with a key not proven a string or a number",
-    );
+    // J105-SC1: a default in an array pattern and a nested pattern compile now
+    // (`tests/sc1_scoping.rs`); J105-SCX: a computed key too (`tests/scx_scoping.rs`, c16, n31).
+    // J105-TF1: `hasOwnProperty.call` with a key not proven a string or a number compiles
+    // (`_js_has_own`, `tests/tf1_type_facts.rs`); it is no longer refused here.
 }

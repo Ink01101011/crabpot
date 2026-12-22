@@ -1,0 +1,1 @@
+{ "name": "pk", "exports": { "node-addons": "./a.js", "default": "./b.js" } }

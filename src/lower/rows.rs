@@ -19,7 +19,10 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::{ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, ret_of, returned, row_ret, strip};
+use super::{
+    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, receiver_ret, ret_of, returned, row_ret,
+    strip,
+};
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
     V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
@@ -60,6 +63,8 @@ pub(super) enum Phrase<'n> {
     Static(&'n str, &'n str),
     /// A global `name`.
     Global(&'n str),
+    /// J105-MO1: `node:<module>.<name>`, called through its import's local binding.
+    Node(&'n str, &'n str),
 }
 
 /// One dictionary site: the phrase, where it stands and its operands.
@@ -78,6 +83,7 @@ impl Phrase<'_> {
             Phrase::Method(m, _) => format!(".{m}"),
             Phrase::Static(ns, m) => format!("{ns}.{m}"),
             Phrase::Global(g) => (*g).to_string(),
+            Phrase::Node(m, n) => format!("node:{m}.{n}"),
         }
     }
 
@@ -88,6 +94,8 @@ impl Phrase<'_> {
             (Phrase::Static(ns, m), _) => format!("{ns}.{m}"),
             (Phrase::Global(g), Position::New) => format!("new {g}"),
             (Phrase::Global(g), _) => format!("{g}()"),
+            (Phrase::Node(m, n), Position::New) => format!("new {n} of node:{m}"),
+            (Phrase::Node(m, n), _) => format!("{n}() of node:{m}"),
         }
     }
 
@@ -99,6 +107,7 @@ impl Phrase<'_> {
             (Phrase::Static(ns, m), _) => format!("builtin call {ns}.{m}"),
             (Phrase::Global(g), Position::New) => format!("new {g}"),
             (Phrase::Global(g), _) => format!("global {g}"),
+            (Phrase::Node(m, n), _) => format!("import of {n} from node:{m}"),
         };
         format!("{what} (no dictionary row's guard holds here)")
     }
@@ -327,6 +336,12 @@ impl Lowerer<'_> {
             self.rows.warnings.push((call.span, warn.clone()));
         }
         let optimistic = receiver.as_ref().is_some_and(|r| r.top) || args.iter().any(|a| a.top);
+        let receiver_fact = receiver.as_ref().map(|r| Py {
+            is_list: r.is_list,
+            is_map: r.is_map,
+            own: r.own,
+            ..Py::atom(String::new())
+        });
         let py = row.helper();
         let code = match row.emit {
             // Every argument is a literal (the load rule of 2.3), so dropping them drops no
@@ -368,7 +383,12 @@ impl Lowerer<'_> {
                 no_undef: true,
                 ..Py::atom(code)
             },
-            _ => returned(row_ret(row), code),
+            _ => match (call.phrase, &receiver_fact) {
+                // J105-NG2X (NG2R B1): `.sort` / `.delete` claim their type only for a receiver
+                // that answers it (`receiver_ret`).
+                (Phrase::Method(m, _), Some(r)) => returned(receiver_ret(m, r, row_ret(row)), code),
+                _ => returned(row_ret(row), code),
+            },
         };
         let result = if row.emit == Emit::Value && receiver_free(call) {
             Py {
@@ -614,6 +634,8 @@ fn base_writes(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
     match call.phrase {
         Phrase::Method(m, _) => row.helper().strip_prefix("_js_m_") == Some(m),
         Phrase::Static(..) | Phrase::Global(_) => true,
+        // J105-MO1: no code of the lowering writes a `node:` export: its row does.
+        Phrase::Node(..) => false,
     }
 }
 

@@ -105,6 +105,7 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         "ecma/string.toml",
         include_str!("../dictionary/ecma/string.toml"),
     ),
+    ("ecma/url.toml", include_str!("../dictionary/ecma/url.toml")),
 ];
 
 /// What the compiler may assume of a row's answer (spec 2.1 `returns`).
@@ -336,6 +337,10 @@ pub enum Js {
     Global(String),
     /// `op:<operator>`.
     Op(String),
+    /// J105-MO1 (C02): `node:<module>.<name>`, the export `name` of the Node builtin module
+    /// `node:<module>`, read through an import (`import { name } from 'node:<module>'`). Its rows live
+    /// in the row group `node/<module>.toml` only.
+    Node(String, String),
 }
 
 /// One argument's guard: its value classes and its literal (kind, value).
@@ -432,6 +437,8 @@ pub struct Dictionary {
     reserved_globals: HashSet<String>,
     /// J105-GE1: every row of a phrase (its `js` text), guarded or not, verified or `refuse`.
     by_js: HashMap<String, Vec<usize>>,
+    /// J105-MO1: every module a `node:` row group holds rows of (`node/<module>.toml`).
+    node_modules: HashSet<String>,
 }
 
 impl Dictionary {
@@ -505,6 +512,12 @@ impl Dictionary {
     /// `name` is in the `object-prototype` list (the former `OBJECT_PROTO_NAMES`).
     pub fn is_object_proto_name(&self, name: &str) -> bool {
         self.object_proto.contains(name)
+    }
+
+    /// J105-MO1 (C02): the Node builtin module `module` (`node:<module>` without `node:`) has a row
+    /// group, so an import of it binds its exports to their rows.
+    pub fn is_node_module(&self, module: &str) -> bool {
+        self.node_modules.contains(module)
     }
 
     /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
@@ -589,6 +602,38 @@ fn helper_name(s: &str) -> bool {
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
     }
     false
+}
+
+/// J105-MO1 (C02): the module of a `node:` row group's file (`node/<module>.toml`), if `file` is one.
+pub fn node_group(file: &str) -> Option<&str> {
+    let module = file.strip_prefix("node/")?.strip_suffix(".toml")?;
+    let ok = !module.is_empty()
+        && module.split('/').all(|seg| {
+            !seg.is_empty()
+                && seg
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        });
+    ok.then_some(module)
+}
+
+/// `parse_js` for a row of `file`: a `node:<module>.<name>` row loads from the row group
+/// `node/<module>.toml` (J105-MO1), and only there; every other file reads `parse_js`.
+fn parse_js_in(js: &str, file: &str) -> Result<Js, String> {
+    let Some(rest) = js.strip_prefix("node:") else {
+        return parse_js(js);
+    };
+    let Some(group) = node_group(file) else {
+        return parse_js(js);
+    };
+    match rest.rsplit_once('.') {
+        Some((module, name)) if module == group && is_ident(name) => {
+            Ok(Js::Node(module.to_string(), name.to_string()))
+        }
+        _ => Err(format!(
+            "js {js:?}: a row of node/{group}.toml means node:{group}.<name>, an export of node:{group}"
+        )),
+    }
 }
 
 fn parse_js(js: &str) -> Result<Js, String> {
@@ -931,7 +976,7 @@ fn check_meaning(
     if !valid_id(&raw.id) {
         return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
     }
-    let js = parse_js(&raw.js).map_err(row)?;
+    let js = parse_js_in(&raw.js, file).map_err(row)?;
     let guard = parse_guard(raw.when.as_ref(), &js).map_err(row)?;
     let op = matches!(js, Js::Op(_));
     let arity = match (&raw.arity, op) {
@@ -1211,6 +1256,9 @@ impl Dictionary {
                 Js::Global(name) => {
                     self.global_names.insert(name.clone());
                 }
+                Js::Node(module, _) => {
+                    self.node_modules.insert(module.clone());
+                }
                 _ => {}
             }
             if row.guarded || row.status != Status::Verified {
@@ -1226,7 +1274,7 @@ impl Dictionary {
                 Js::Global(name) => {
                     self.globals.insert(name.clone(), i);
                 }
-                Js::Op(_) => {}
+                Js::Op(_) | Js::Node(..) => {}
             }
         }
         for list in &self.names {

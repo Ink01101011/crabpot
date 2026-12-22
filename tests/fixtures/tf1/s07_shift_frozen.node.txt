@@ -1,0 +1,1 @@
+TypeError: Cannot assign to read only property '0' of object '[object Array]'|TypeError: Cannot delete property '0' of [object Array]|TypeError: Cannot assign to read only property 'length' of object '[object Array]'

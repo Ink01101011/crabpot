@@ -112,8 +112,10 @@ def canon(v, seen=()):
         return "Date(" + ("Invalid" if t != t else runtime._js_date_to_iso(t)) + ")"
     if isinstance(v, runtime._JsViewBase):  # J105-VR3: binary data, as node_driver.mjs prints it
         kind = v._js_kind
-        if kind in ("ArrayBuffer", "Crypto"):  # no own keys: `<constructor name>{}`
+        if kind in ("ArrayBuffer", "Crypto", "URL", "URLSearchParams"):  # no own keys: `<constructor name>{}` (J105-NG2: URL)
             return kind + "{}"
+        if kind == "Function":  # J105-NG2: `URL` / `URLSearchParams` read as a value
+            return "<function>"
         if kind == "DataView":  # `Array.from` of a DataView is empty
             return "DataView[]"
         return kind + "[" + ",".join(canon(x) for x in v) + "]"

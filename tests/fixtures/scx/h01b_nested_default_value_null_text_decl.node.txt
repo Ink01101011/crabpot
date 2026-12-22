@@ -1,0 +1,1 @@
+TypeError: Cannot destructure property 'b' of '{}' as it is null. / TypeError: Cannot destructure property 'c' of '{}' as it is null. / TypeError: Cannot destructure property 'd' of '{(intermediate value)}' as it is null.

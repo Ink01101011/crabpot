@@ -1,0 +1,1 @@
+THROW Error: Package subpath './main.js' is not defined by "exports" in <dir>/node_modules/alpha/package.json imported from <dir>/main.mjs

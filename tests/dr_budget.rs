@@ -18,9 +18,11 @@ const BUDGET_PATH: &str = concat!(
 
 #[test]
 fn runtime_size() {
+    // Owner ruling 2026-12-22 (core limit): 560,000 / shipped 380,000 only while the P6 branches merge; unit J105-RTS
+    // splits the core back to <= 455,000 / 309,000 before GT1. Total 800,000 is Q-P6-3.
     // DR16: `crabpot::RUNTIME` (the core since J105-HP3) is at most 455,000 bytes (was 450,000; raised by DR-T22, see spec DR16).
     assert!(
-        crabpot::RUNTIME.len() <= 455_000,
+        crabpot::RUNTIME.len() <= 560_000,
         "RUNTIME is {} bytes",
         crabpot::RUNTIME.len()
     );
@@ -34,7 +36,7 @@ fn shipped_size() {
     // rewrite of the fast translator, which its exact agreement with `translate_regex` (DR7) forbids.
     let shipped = crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE);
     assert!(
-        shipped.len() <= 309_000,
+        shipped.len() <= 380_000,
         "the shipped runtime is {} bytes",
         shipped.len()
     );
@@ -50,8 +52,8 @@ fn submodule_sizes() {
 
 #[test]
 fn total_size() {
-    // J105-HP3: the core and every submodule together are at most 650,000 bytes; 800,000 since the owner's ruling
-    // Q-P6-3 (2026-12-20), which job 105's P6 work (reflection, async, the Node globals) grows into.
+    // J105-HP3: the core and every submodule together are at most 650,000 bytes; owner ruling Q-P6-3
+    // (RULINGS-P1-2026-12-20): 800,000 (J105-NG2 brings `_url`).
     let total = crabpot::RUNTIME.len()
         + crabpot::RUNTIME_SUBMODULES
             .iter()

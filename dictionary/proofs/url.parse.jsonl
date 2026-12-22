@@ -1,0 +1,7 @@
+{"id": "fails", "args": ["nope"]}
+{"id": "relative", "program": "const u = URL.parse('x', 'http://h/a/'); result = u === null ? null : u.href;"}
+{"id": "bad-base", "args": ["http://h", "nope"]}
+{"id": "absolute", "program": "const u = URL.parse('HTTPS://EX.com:443/p?q#h'); result = u === null ? null : [u.href, u.port];"}
+{"id": "nullish", "program": "result = URL.parse('nope') ?? 2;"}
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { URL.parse(); } catch (e) { const x = e as Error & { code: string }; r = [x.message, x.code]; } result = r;"}
+{"id": "value-form", "guard": false, "program": "const f = URL.parse; result = typeof f;", "note": "read as a value: url.parse.value"}
