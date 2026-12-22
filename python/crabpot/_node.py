@@ -20,13 +20,20 @@ from .runtime import (  # noqa: F401
     _js_inherited,
     _JS_HEX_DIGITS,
     _js_json,
+    _js_math,
+    _js_num_str,
+    _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTO_NAMES,
+    _JS_PROGRAM_STATUS,
+    _js_program_end,
+    _js_to_number,
     _js_os,
     _js_re,
     _js_str,
     _js_sys,
     _JS_UNDEFINED,
     _JsHostObject,
+    _JsRangeError,
     _JsReferenceError,
     _JsSymbol,
     _JsTypeError,
@@ -47,6 +54,16 @@ __all__ = [
     "_js_node_pid",
     "_js_node_emit_warning",
     "_JS_NODE_PROCESS_REFUSED",
+    "_JsNodeRecord",
+    "_JS_NODE_VERSIONS",
+    "_JS_NODE_RELEASE",
+    "_js_node_program",
+    "_JS_NODE_ARGV",
+    "_JS_NODE_EXIT_CODE",
+    "_js_node_argv",
+    "_js_node_specific_type",
+    "_js_node_coded",
+    "_js_node_exit_code_set",
     "_JsNodeProcess",
     "_JS_NODE_PROCESS",
     "_JsNodeNavigator",
@@ -251,17 +268,182 @@ def _js_node_emit_warning(*_args):
 
 
 _JS_NODE_PROCESS_REFUSED: _Final = {
-    "argv": "process.argv (the Node command line: a Python caller has none)",
-    "exitCode": "process.exitCode (the exit status Node sets when its loop ends)",
-    "versions": "process.versions (an object of read-only properties)",
-    "release": "process.release (an object of read-only properties)",
+    "argv": "process.argv outside a compiled program entry (a package imported by Python has no Node command line;"
+    " a host file may declare process.argv)",
+    "exitCode": "process.exitCode outside a compiled program entry (a package imported by Python has no exit"
+    " status of its own)",
 }
 
 
 @_mypyc_attr(native_class=False)
+class _JsNodeRecord(_JsHostObject):
+    """`process.versions` / `process.release`: an ordinary object (extensible) whose pinned Node v26.13.0
+    properties are read-only data properties (enumerable, configurable): assigning one is V8's strict-mode
+    TypeError, a new name is stored, `delete` removes; keys in Node's order; JSON and inspect as a plain object."""
+
+    __slots__ = ("_js_data", "_js_fixed")
+    _js_kind = "a process record"
+    _js_record = True
+
+    def __init__(self, data):
+        self._js_data = dict(data)
+        self._js_fixed = set(data)
+
+    def _js_name(self, key):
+        if type(key) is _JsSymbol:
+            raise self._js_outside("a Symbol key")
+        return key if type(key) is str else _js_str(key)
+
+    def _js_read(self, key):
+        name = self._js_name(key)
+        value = self._js_data.get(name, _JS_UNDEFINED)
+        if value is _JS_UNDEFINED and name in _JS_OBJECT_PROTO_NAMES:
+            raise _js_inherited(name)
+        return value
+
+    def _js_write(self, key, value):
+        name = self._js_name(key)
+        if name in self._js_fixed and name in self._js_data:
+            raise _JsTypeError(f"Cannot assign to read only property '{name}' of object '#<Object>'")
+        self._js_data[name] = value
+
+    def _js_has(self, key):
+        name = self._js_name(key)
+        return name in self._js_data or name in _JS_OBJECT_PROTO_NAMES
+
+    def _js_has_own(self, key):
+        return self._js_name(key) in self._js_data
+
+    def _js_remove(self, key):
+        self._js_data.pop(self._js_name(key), None)
+        return True
+
+    def _js_keys(self):
+        return list(self._js_data)
+
+    def _js_entries(self):
+        return dict(self._js_data)
+
+    def _js_json_text(self):
+        return _js_json(self._js_data)
+
+
+# `process.versions` and `process.release` of the pinned Node v26.13.0 (Q-P6-4), recorded from it
+# (`J105-NGX-scripts/versions.txt`).
+_JS_NODE_VERSIONS: _Final = _JsNodeRecord({
+    "node": "26.13.0", "acorn": "8.19.0", "ada": "4.0.0", "amaro": "1.1.11", "ares": "1.34.9", "brotli": "1.2.0",
+    "cldr": "48.0", "icu": "78.3", "libffi": "3.8.0", "lief": "1.0.0", "llhttp": "9.4.3", "merve": "1.2.2",
+    "modules": "147", "napi": "10", "nbytes": "0.1.4", "ncrypto": "0.0.1", "nghttp2": "1.70.0", "nghttp3": "",
+    "ngtcp2": "", "openssl": "3.5.9", "simdjson": "5.0.3", "simdutf": "7.7.0", "sqlite": "3.54.0", "tz": "2026e",
+    "undici": "8.12.2", "unicode": "17.0", "uv": "1.52.1", "uvwasi": "0.0.23", "v8": "14.6.202.34-node.40",
+    "zlib": "1.3.2.1-motley-456ae73", "zstd": "1.5.7",
+})
+_JS_NODE_RELEASE: _Final = _JsNodeRecord({
+    "name": "node",
+    "lts": "Lithium",
+    "sourceUrl": "https://nodejs.org/download/release/v26.13.0/node-v26.13.0.tar.gz",
+    "headersUrl": "https://nodejs.org/download/release/v26.13.0/node-v26.13.0-headers.tar.gz",
+})
+
+
+def _js_node_program():
+    """A compiled program entry is running: `__main__` is a compiled module that ends with the program trailer (its
+    globals hold the runtime's `_js_program_end`, `lib.rs`), so the exit status can be applied."""
+    main = _js_sys.modules.get("__main__")
+    return main is not None and getattr(main, "_js_program_end", None) is _js_program_end
+
+
+_JS_NODE_ARGV: _Final = []
+_JS_NODE_EXIT_CODE: _Final = [_JS_UNDEFINED]
+
+
+def _js_node_argv():
+    """`process.argv` in a compiled program entry: Node's `[execPath, scriptPath, ...args]`, from `sys.executable`,
+    the absolute path of `sys.argv[0]` and the rest of `sys.argv`; one array, as Node's (`argv === argv`)."""
+    if not _js_node_program():
+        raise TypeError(f"crabpot: {_JS_NODE_PROCESS_REFUSED['argv']} is outside the subset")
+    if not _JS_NODE_ARGV:
+        script = _js_sys.argv[0] if _js_sys.argv else ""
+        _JS_NODE_ARGV.extend([_js_sys.executable, _js_os.path.abspath(script), *_js_sys.argv[1:]])
+    return _JS_NODE_ARGV
+
+
+def _js_node_specific_type(value):
+    """Node's `determineSpecificType` (lib/internal/errors.js), the `Received ...` of ERR_INVALID_ARG_TYPE."""
+    if value is None:
+        return "null"
+    if value is _JS_UNDEFINED:
+        return "undefined"
+    if type(value) is bool:
+        return f"type boolean ({'true' if value else 'false'})"
+    if type(value) is str:
+        if len(_js_code_units(value)) > 28:
+            value = _js_from_units(_js_code_units(value)[:25]) + "..."
+        return f"type string ('{value}')" if "'" not in value else f"type string ({_js_json(value)})"
+    if type(value) is _JsSymbol:
+        return f"type symbol ({_js_str(value)})"
+    if type(value) is dict:
+        return "an instance of Object"
+    if type(value) is list:
+        return "an instance of Array"
+    raise TypeError("crabpot: process.exitCode of this value is outside the subset (Node's error text)")
+
+
+def _js_node_coded(error, code):
+    error.code = code
+    return error
+
+
+def _js_node_exit_code_set(value):
+    """`process.exitCode = value` in a compiled program entry, as Node's setter: `null` / `undefined` clear it, a
+    string of an integer is that number, anything else must be a safe integer (ERR_INVALID_ARG_TYPE /
+    ERR_OUT_OF_RANGE, Node's texts); the exit status is the value modulo 256."""
+    if not _js_node_program():
+        raise TypeError(f"crabpot: {_JS_NODE_PROCESS_REFUSED['exitCode']} is outside the subset")
+    if value is None or value is _JS_UNDEFINED:
+        _JS_NODE_EXIT_CODE[0] = _JS_UNDEFINED
+        _JS_PROGRAM_STATUS[0] = 0
+        return
+    number = value
+    if type(value) is str and value != "":
+        converted = _js_to_number(value)
+        if converted == converted and converted not in (_js_math.inf, -_js_math.inf) and converted == int(converted):
+            number = converted
+    if type(number) is bool or not isinstance(number, (int, float)):
+        raise _js_node_coded(
+            _JsTypeError(f'The "code" argument must be of type number. Received {_js_node_specific_type(number)}'),
+            "ERR_INVALID_ARG_TYPE",
+        )
+    if number != number or number in (_js_math.inf, -_js_math.inf) or number != int(number):
+        raise _js_node_coded(
+            _JsRangeError(f'The value of "code" is out of range. It must be an integer. Received {_js_num_str(number)}'),
+            "ERR_OUT_OF_RANGE",
+        )
+    if not -9007199254740991 <= number <= 9007199254740991:
+        text = _js_num_str(number)
+        start = 1 if text.startswith("-") else 0
+        i = len(text)
+        grouped = ""
+        while i >= start + 4:
+            grouped = "_" + text[i - 3 : i] + grouped
+            i -= 3
+        raise _js_node_coded(
+            _JsRangeError(
+                'The value of "code" is out of range. It must be >= -9007199254740991 && <= 9007199254740991.'
+                f" Received {text[:i]}{grouped}"
+            ),
+            "ERR_OUT_OF_RANGE",
+        )
+    stored = int(number) if type(number) is float and number != 0 else number
+    _JS_NODE_EXIT_CODE[0] = stored
+    _JS_PROGRAM_STATUS[0] = int(number) & 0xFF
+
+
+@_mypyc_attr(native_class=False)
 class _JsNodeProcess(_JsHostObject):
-    """`process`: `env`, `platform`, `stdout`, `stderr`, `pid` of the running process; `version` is the pinned Node's
-    (`v26.13.0`); `emitWarning` is a function whose call is refused (`_js_node_emit_warning`)."""
+    """`process`: `env`, `platform`, `stdout`, `stderr`, `pid` of the running process; `version`, `versions` and
+    `release` are the pinned Node's (`v26.13.0`); `argv` and `exitCode` by mode (Q-NGR-1 = A): a compiled program
+    entry's, refused in a package; `emitWarning` is a function whose call is refused (`_js_node_emit_warning`)."""
 
     __slots__ = ()
     _js_kind = "process"
@@ -282,10 +464,26 @@ class _JsNodeProcess(_JsHostObject):
             return "v26.13.0"
         if key == "emitWarning":
             return _js_node_emit_warning
-        what = _JS_NODE_PROCESS_REFUSED.get(key) if type(key) is str else None
-        if what is not None:
-            raise TypeError(f"crabpot: {what} is outside the subset")
+        if key == "versions":
+            return _JS_NODE_VERSIONS
+        if key == "release":
+            return _JS_NODE_RELEASE
+        if key == "argv":
+            return _js_node_argv()
+        if key == "exitCode":
+            if not _js_node_program():
+                raise TypeError(f"crabpot: {_JS_NODE_PROCESS_REFUSED['exitCode']} is outside the subset")
+            return _JS_NODE_EXIT_CODE[0]
         raise self._js_outside(f"reading {_js_str(key)!r}")
+
+    def _js_write(self, key, value):
+        if key == "exitCode":
+            _js_node_exit_code_set(value)
+            return
+        if key in ("versions", "release", "version", "pid", "platform"):
+            # Accessors or read-only data properties of `process`: a strict-mode assignment throws.
+            raise _JsTypeError(f"Cannot assign to read only property '{key}' of object '#<process>'")
+        raise self._js_outside(f"assigning {_js_str(key)!r}")
 
 
 _JS_NODE_PROCESS: _Final = _JsNodeProcess()

@@ -1,0 +1,15 @@
+4 true string true [ 'one', '--two' ]
+undefined
+number 7
+ERR_OUT_OF_RANGE RangeError The value of "code" is out of range. It must be an integer. Received 1.5
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received type string ('a')
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received type boolean (true)
+set undefined
+ERR_OUT_OF_RANGE RangeError The value of "code" is out of range. It must be >= -9007199254740991 && <= 9007199254740991. Received 9_007_199_254_740_992
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received type string ("it's")
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received type string ('a much longer string than...')
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received an instance of Array
+ERR_INVALID_ARG_TYPE TypeError The "code" argument must be of type number. Received an instance of Object
+300
+--stderr--
+--exit 44

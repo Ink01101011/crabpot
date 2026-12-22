@@ -226,6 +226,10 @@ def _js_insp_value(ctx, value, recurse):
     text = _js_insp_prim(ctx, value)
     if text is not None:
         return text
+    if getattr(type(value), "_js_record", False):
+        # J105-NGX: `process.versions` / `process.release` (`_node`'s `_JsNodeRecord`) print as the plain object
+        # of their properties.
+        value = value._js_data
     for seen in ctx.seen:
         if seen is value:
             for known, number in ctx.circular:

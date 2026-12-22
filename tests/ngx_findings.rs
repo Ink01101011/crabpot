@@ -1,7 +1,8 @@
 //! J105-NGX: the review findings of J105-NGR on the Node globals, each a fixture `tests/fixtures/ngx/<name>.ts`
 //! whose Node v26.13.0 answer is `<name>.node.txt` (stdout, `--stderr--`, stderr, `--exit <status>`), recorded in
 //! the environment its header names: `// env: K=V ...` beside PATH, HOME and LANG, `// python: <args>` for the
-//! Python side only (`-X cpu_count=2` stands for what a Node process does not read). Python runs WITHOUT `-I`, as a
+//! Python side only (`-X cpu_count=2` stands for what a Node process does not read), `// program: <args>` for a
+//! program entry (`node file.ts args` / `python -m pkg.<module> args`: its top-level statements run, no `probe()`). Python runs WITHOUT `-I`, as a
 //! host program does, so a `PYTHON*` variable reaches it (J105-NGR's B4 blind spot).
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -72,10 +73,16 @@ pub fn run_fixture(name: &str) -> String {
         command.env_remove(key);
     }
     command.args(header(&source, "python"));
-    command.args([
-        "-c",
-        &format!("from pkg.{} import probe; probe()", modules[0].py_module),
-    ]);
+    if source.lines().any(|line| line.starts_with("// program:")) {
+        // A program entry: `python -m pkg.<module> args`, as `node file.ts args` (its top-level statements run).
+        command.args(["-m", &format!("pkg.{}", modules[0].py_module)]);
+        command.args(header(&source, "program"));
+    } else {
+        command.args([
+            "-c",
+            &format!("from pkg.{} import probe; probe()", modules[0].py_module),
+        ]);
+    }
     let out = command.output().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     let err = String::from_utf8(out.stderr).unwrap();
@@ -305,4 +312,47 @@ fn m2_the_crypto_member_hook_answers_random_uuid() {
         got,
         "True\n_JsTypeError Value of \"this\" must be of type Crypto\nNone None\n"
     );
+}
+
+/// Q-NGR-1 = (A): a compiled program entry answers argv in Node's shape and exits with exitCode; a package refuses
+/// both loudly.
+#[test]
+fn q1_argv_and_exit_code_by_mode() {
+    assert_node("q1_program_argv_exit");
+    assert_loud("q1_package_argv");
+    assert_loud("q1_package_exit_code");
+}
+
+/// Q-P6-4: process.versions / process.release are the pinned Node's.
+#[test]
+fn p64_versions_and_release_are_the_pinned_nodes() {
+    assert_node("p64_versions_release");
+}
+
+/// Q-NGR-1 = (A): a host file may declare `process.argv` for a package (a function row, as `process.pid`).
+#[test]
+fn q1_a_host_row_declares_argv_for_a_package() {
+    let dir = std::env::temp_dir().join(format!("crabpot-ngx-argv-host-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("adapters.py"),
+        "def process_argv():\n    return ['node', '/app/main.js']\n",
+    )
+    .unwrap();
+    let toml = "generator = \"crabpot (test host)\"\nadapter_source = \"adapters.py\"\n\n[[adapter]]\nname = \"process.argv\"\npy_name = \"process_argv\"\nkind = \"function\"\nwhy = \"test: the host's own command line\"\n";
+    let host = crabpot::Host::parse_named(toml, &dir, "crabpot.toml", false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let hosted = crabpot::Options {
+        host: std::sync::Arc::new(host),
+        ..options()
+    };
+    let py = crabpot::compile(
+        "export function args(): string[] {\n  return process.argv.slice(2);\n}\n",
+        "src/args.ts",
+        &hosted,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(py.contains("process_argv()"), "{py}");
+    assert!(!py.contains("_JS_NODE_PROCESS"), "{py}");
 }

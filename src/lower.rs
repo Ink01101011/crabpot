@@ -1165,6 +1165,10 @@ pub struct Lowerer<'s> {
     /// declaration's span. Decided at the end of the module
     /// (`block_shadow_reads`).
     block_shadows: Vec<(String, (u32, u32), (u32, u32), Span)>,
+    /// J105-NGX (Q-NGR-1 = A): the module names `process`, so it ends with the program-entry trailer
+    /// (`if __name__ == "__main__": _js_program_end()`, `lib.rs`), which applies `process.exitCode` as the exit
+    /// status when the module runs as a program.
+    pub program_end: bool,
     /// J105-MA2 (CP1's cause B, the `let` side): the Python local of each block declaration that
     /// gets its own, by the block's range (`block`), and the ones in force while lowering.
     block_renames: HashMap<u32, Vec<(String, String)>>,
@@ -1791,6 +1795,7 @@ impl<'s> Lowerer<'s> {
             decl_sites: HashMap::new(),
             collect_ranges: Vec::new(),
             block_shadows: Vec::new(),
+            program_end: false,
             block_renames: HashMap::new(),
             renamed_at: HashMap::new(),
             scope_twins: Vec::new(),
@@ -3484,6 +3489,7 @@ impl<'s> Lowerer<'s> {
         }
 
         self.block_shadow_reads(program.span);
+        self.program_end = !identifier_offsets(&self.code_text(program.span), "process").is_empty();
         let mut body = String::new();
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
             body.push_str(&format!(
@@ -9363,15 +9369,40 @@ impl<'s> Lowerer<'s> {
                 .insert(adapter.py_name.to_string());
             return returned(Ret::Num, format!("{}()", adapter.py_name));
         }
-        // J105-NG1: a member of `process` the core does not model (`argv`, `exitCode`, `versions`,
-        // `cwd`, ...) is refused where it is written, as `process` itself was before; the modelled
-        // ones read `_JS_NODE_PROCESS` (the row `global.process.value`).
+        // J105-NGX (Q-NGR-1 = A): `process.argv` declared by the host (`process.argv`, a function row answering
+        // the array), as `process.pid` is; without one the core answers it in a compiled program entry only.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && m.property.name == "argv"
+            && !self.is_local("process")
+            && let Some(adapter) = self.ctx.adapters.global("process.argv")
+        {
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return returned(Ret::Any, format!("{}()", adapter.py_name));
+        }
+        // J105-NG1: a member of `process` the core does not model (`cwd`, `exit`, ...) is refused where it is
+        // written, as `process` itself was before; the modelled ones read `_JS_NODE_PROCESS` (the row
+        // `global.process.value`). J105-NGX: `argv` / `exitCode` (by mode, Q-NGR-1), `versions` / `release`
+        // (pinned, Q-P6-4) are decided at run time.
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "process"
             && self.is_host_global("process")
             && !matches!(
                 m.property.name.as_str(),
-                "env" | "platform" | "stdout" | "stderr" | "pid" | "version" | "emitWarning"
+                "env"
+                    | "platform"
+                    | "stdout"
+                    | "stderr"
+                    | "pid"
+                    | "version"
+                    | "emitWarning"
+                    | "argv"
+                    | "exitCode"
+                    | "versions"
+                    | "release"
             )
         {
             return self.refuse(id.span, "global process");

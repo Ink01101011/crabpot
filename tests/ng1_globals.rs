@@ -121,10 +121,11 @@ fn what_is_not_reproduced_is_refused_at_run_time() {
     }
 }
 
-/// A member of `process` the core does not model is refused where it is written.
+/// A member of `process` the core does not model is refused where it is written. (J105-NGX: `argv` / `exitCode`
+/// by mode and `versions` / `release` pinned are modelled now, `ngx_findings`.)
 #[test]
 fn an_unmodelled_process_member_is_refused_at_compile_time() {
-    for (member, column) in [("argv", 10), ("exitCode", 10), ("versions", 10)] {
+    for (member, column) in [("cwd", 10), ("execPath", 10), ("hrtime", 10)] {
         let source = format!("export function f(): unknown {{\n  return process.{member};\n}}\n");
         match crabpot::compile(&source, "t.ts", &options()) {
             Ok(_) => panic!("process.{member} compiled"),

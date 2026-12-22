@@ -5043,6 +5043,21 @@ def _js_console_dir(value=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
     return _JS_UNDEFINED
 
 
+# J105-NGX (Q-NGR-1 = A): the exit status `process.exitCode` set in a compiled program entry (`_node`), which the
+# entry's trailer applies.
+_JS_PROGRAM_STATUS: _Final = [0]
+
+
+def _js_program_end():
+    """The end of a compiled program entry (`if __name__ == "__main__":`, after the module ran): Node exits with
+    `process.exitCode` (modulo 256) when its loop ends; an uncaught exception never reaches here (status 1)."""
+    status = _JS_PROGRAM_STATUS[0]
+    if status:
+        _js_sys.stdout.flush()
+        _js_sys.stderr.flush()
+        raise SystemExit(status)
+
+
 @_mypyc_attr(native_class=False)
 class _JsHostObject(_JsViewBase):
     """J105-NG1: the base of the Node host objects. Reading a property the subset does not model, writing one, its
