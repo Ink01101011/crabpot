@@ -130,7 +130,7 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "this-call", "swap-tuple", "destructure-guard")
+         "this-call", "swap-tuple", "destructure-guard", "def-arity-head")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -177,6 +177,8 @@ def load_allow(path):
             item["const"], item["method"] = rule["const"], rule["method"]
         elif kind == "pair":
             item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
+        elif kind == "def-arity-head":
+            item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "swap-tuple", "destructure-guard"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
@@ -580,7 +582,58 @@ def unchecked_lines(ref_text, out_text, rules):
     return len(zone_leftovers(ref_text, out_text, rules, lambda line: normalise(line, rules, bases))[1])
 
 
-def classify_file(ref_text, out_text, rules):
+DEF_HEAD = re.compile(r"^(\s*)((?:async )?def )(\w+)\((.*)\):$")
+
+
+def _head_params(text):
+    return [p.strip() for p in text.split(",")] if text.strip() else []
+
+
+def def_arity_heads(ref_text, out_text, rules, name):
+    """J105-FMX (driver ruling `def-arity-head`): -> (output text, {class: lines}). An output `def` head line of a function the
+    rule names for file `name` (a module function read as a value; its `__typed` twin too), whose parameters are each
+    `<p>=_JS_UNDEFINED` followed by `*_js_extra`, is put back to the reference head line of the same indent, keyword and name
+    whose parameters are the same names in the same order, each bare or `=_JS_UNDEFINED`. Nothing else changes: any other
+    default, a renamed or reordered parameter, a body line or a function the rule does not name is left to the line rule (and
+    stays unexplained)."""
+    own = [(r["class"], set(r["functions"].get(name, ()))) for r in rules if r["kind"] == "def-arity-head"]
+    own = [(cls, fns) for cls, fns in own if fns]
+    if not own:
+        return out_text, {}
+    heads = collections.defaultdict(list)
+    for line in ref_text.splitlines():
+        m = DEF_HEAD.match(line)
+        if m:
+            heads[m.group(1, 2, 3)].append((line, _head_params(m.group(4))))
+    hits = collections.Counter()
+    lines = out_text.splitlines(keepends=True)
+    for i, raw in enumerate(lines):
+        body = raw.rstrip("\n")
+        m = DEF_HEAD.match(body)
+        if not m:
+            continue
+        fn = m.group(3)
+        bases = {fn}
+        if fn.endswith("__typed"):
+            bases |= {fn[:-7], fn[1:-7]} if fn.startswith("_") else {fn[:-7]}
+        cls = next((c for c, fns in own if bases & fns), None)
+        params = _head_params(m.group(4))
+        if cls is None or not params or params[-1] != "*_js_extra":
+            continue
+        named = [re.fullmatch(r"(\w+)=_JS_UNDEFINED", p) for p in params[:-1]]
+        if not all(named):
+            continue
+        names = [x.group(1) for x in named]
+        for ref_line, ref_params in heads.get(m.group(1, 2, 3), []):
+            if len(ref_params) == len(names) and all(
+                    rp in (nm, f"{nm}=_JS_UNDEFINED") for rp, nm in zip(ref_params, names)):
+                lines[i] = ref_line + raw[len(body):]
+                hits[cls] += 1
+                break
+    return "".join(lines), dict(hits)
+
+
+def classify_file(ref_text, out_text, rules, name=None):
     """-> ({class: hunks}, [unexplained lines as (side, line number, text)], import_block_differs).
 
     Per changed LINE, never per hunk. In each difflib hunk both sides are normalised by the `unwrap` and `rewrite` rules (the
@@ -598,6 +651,7 @@ def classify_file(ref_text, out_text, rules):
     reordering inside any body leaves lines over; a `line` rule explains only a PURE addition or deletion, never a move. The
     position of a pure addition is the rule's own claim (`anchor_leftovers`: `next`, `ascending`).
     """
+    out_text, head_hits = def_arity_heads(ref_text, out_text, rules, name)
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
     base_text, new_text = [line for _, line in base], [line for _, line in new]
@@ -707,10 +761,11 @@ def classify_file(ref_text, out_text, rules):
     seen = {(side, number) for side, number, _ in unexplained}
     unexplained += [item for item in zone_leftovers(ref_text, out_text, rules, n)[0] + anchor_leftovers(out_text, rules)
                     if item[:2] not in seen]
+    counts.update(head_hits)
     return dict(counts), unexplained, base_block != new_block
 
 
-def classify_text(ref_text, out_text, rules, order_class=None):
+def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
     canonical = undo_import_order(ref_text, out_text) if order_class else None
@@ -718,7 +773,8 @@ def classify_text(ref_text, out_text, rules, order_class=None):
         if canonical == ref_text:
             return {order_class: 1}, [], False, 0, True
         out_text = canonical
-    counts, unexplained, block = classify_file(ref_text, out_text, rules)
+    counts, unexplained, block = classify_file(ref_text, out_text, rules, name)
+    out_text = def_arity_heads(ref_text, out_text, rules, name)[0]
     if canonical is not None:
         counts[order_class] = 1
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
@@ -799,7 +855,7 @@ def classify(out, reference, allow, rules):
             per_class[alone]["files"] += 1
             per_class[alone]["hunks"] += 1
             continue
-        counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class)
+        counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class, name)
         unchecked += file_unchecked
         if only_order:
             order_only.append(name)
@@ -1212,6 +1268,57 @@ def selftest_destructure_guard(allow, rules):
     return problems
 
 
+DEFHEAD_REF = """def pick(a, b=_JS_UNDEFINED):
+    return a
+
+
+def _pick__typed(a, b=_JS_UNDEFINED):
+    return a
+
+
+def other(x):
+    return x
+"""
+DEFHEAD_OUT = (DEFHEAD_REF.replace("def pick(a, b=_JS_UNDEFINED):", "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):")
+               .replace("def _pick__typed(a, b=_JS_UNDEFINED):",
+                        "def _pick__typed(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"))
+
+
+def selftest_def_arity_head(allow, rules):
+    """J105-FMX (driver ruling `def-arity-head`): the class explains only the `def` head of a function it names for the file
+    (and its twin), each parameter gaining `=_JS_UNDEFINED` and `*_js_extra` appended; a renamed or reordered parameter, another
+    default, a body line or a function it does not name is red."""
+    name = "def-arity-head"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    if not any(r["kind"] == name for r in rules):
+        return [f"no {name} rule in the allow-list"]
+    mine = [r for r in rules if r["kind"] != name] + [{"class": name, "kind": name, "functions": {"t.py": ["pick"]}}]
+    problems = []
+    counts, unexplained, _ = classify_file(DEFHEAD_REF, DEFHEAD_OUT, mine, "t.py")
+    if unexplained or counts.get(name) != 2:
+        problems.append(f"the def heads are not explained: {counts} {unexplained}")
+    counts, unexplained, _ = classify_file(DEFHEAD_REF, DEFHEAD_OUT, mine, "u.py")
+    if not unexplained:
+        problems.append(f"a file the class does not name is explained: {counts}")
+    head = "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"
+    for out, label in (
+        (DEFHEAD_OUT.replace(head, "def pick(c=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"), "a renamed parameter"),
+        (DEFHEAD_OUT.replace(head, "def pick(b=_JS_UNDEFINED, a=_JS_UNDEFINED, *_js_extra):"), "reordered parameters"),
+        (DEFHEAD_OUT.replace(head, "def pick(a=_JS_UNDEFINED, b=None, *_js_extra):"), "another default value"),
+        (DEFHEAD_OUT.replace(head, "def pick(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_more):"), "another rest name"),
+        (DEFHEAD_OUT.replace(head + "\n    return a", head + "\n    return a, *_js_extra"), "a body line"),
+        (DEFHEAD_OUT.replace("def other(x):", "def other(x=_JS_UNDEFINED, *_js_extra):"), "a function not read as a value"),
+    ):
+        if out == DEFHEAD_OUT:
+            problems.append(f"the near miss {label} did not change the output")
+            continue
+        counts, unexplained, _ = classify_file(DEFHEAD_REF, out, mine, "t.py")
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1243,7 +1350,7 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
-            + selftest_swap_tuple(allow, rules))
+            + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules))
 
 
 def f_is_sidecar(entry):

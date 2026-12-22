@@ -42,6 +42,11 @@
 #                                   indent = false the match ignores leading indentation (block-scoped closures).
 #   this-call                       (J105-FMX B2) `_js_call_member(self, "<f>", "this.<f>", <n>)(<args>)` becomes
 #                                   `self.<f>(<args>)`, only when <n> is the number of <args> (never a spread's `-1`).
+#   def-arity-head                  (J105-FMX, driver ruling `def-arity-head`) `functions` = {file: [names]}: in that file, a
+#                                   `def` head of a named function (or its `__typed` twin) whose parameters are each
+#                                   `<p>=_JS_UNDEFINED` then `*_js_extra` is put back to the reference head with the same names
+#                                   in the same order (each bare or `=_JS_UNDEFINED`); no body line (member_bantamkit.py
+#                                   `def_arity_heads`).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
 #   destructure-guard  (no fields)   J105-SCX: a pure ADDITION of one line of the fixed shape
@@ -132,6 +137,11 @@ files = 47
 name = "this-field-call"
 reason = "J105-FMX B2 (J105-FMR): `this.f(...)` where `f` is a field holding a function (a clock the constructor was given) is `_js_call_member(self, \"f\", \"this.f\", <n>)(...)`, where it was `self.f(...)`: JS passes the instance as `this`, and since FM3 a compiled function may read it (it was `undefined` there, silently), and the call takes JS's arity. A function that reads no `this` is called as before. The `this-call` rule turns only that exact form back into `self.f(...)`, and only when <n> is the number of arguments; anything else on the line stays unexplained. Measured at the pin: eventlog 1 line (`this.clock()`), store 5 lines (`this.now()`, `this.today()`), each with its import line (runtime-emission's)."
 files = 2
+
+[[class]]
+name = "def-arity-head"
+reason = "J105-FMX (FM4 leftover 1; driver ruling 2026-12-22, RULINGS-P1 `def-arity-head`): a module function declaration read as a value (passed, stored, aliased; anything but a direct callee) may be called by a caller the type checker does not hold to its parameters with fewer or more arguments, so its `def` head (and its `__typed` twin's) spells each parameter `=_JS_UNDEFINED` and appends `*_js_extra`: a missing argument reads `undefined` and an extra one is dropped, as in JS (it was Python's TypeError: probes a08, r49, fm4_38). A function only ever called directly keeps its head. The rule explains only those head lines of the functions it names, file by file; no body line changes. Measured at the pin: 18 files, 39 functions: bashturn.py: _code_point_cmp; coldindex.py: _owns_name; docread.py: column_letter, extract_docx, extract_html, extract_mhtml, extract_text, extract_xlsx; dream.py: _truthy; eventlog.py: _default_clock; factfile.py: _well_formed_value; logsegment.py: _refuse_non_finite, dumps_line; mcpreport.py: _bucket_order, _call_order, _event_order, _group_order, _matched_order, _record_order, _session_order; retention.py: _regular, hook_log_reducer; retrieval.py: doc_terms, py_round9; shiftwork.py: _accounting_schema; skillaudit.py: _cmp_parts; skillfile.py: _fsync_seam, _mkdir_temp, _rename_seam, _temp_seam, _well_formed_deep, _write_seam; skillinstallcore.py: _auto_ready; skillminecore.py: _piece_from, _valid_record, piece_dict; skillpromote.py: _default_symlink; skillreport.py: _item; store.py: utc_now."
+files = 18
 
 [[class]]
 name = "arrow-param-defaults"
@@ -524,3 +534,27 @@ kind = "this-call"
 [[rule]]
 class = "destructure-guard"
 kind = "destructure-guard"
+
+[[rule]]
+class = "def-arity-head"
+kind = "def-arity-head"
+
+[rule.functions]
+"bashturn.py" = ["_code_point_cmp"]
+"coldindex.py" = ["_owns_name"]
+"docread.py" = ["column_letter", "extract_docx", "extract_html", "extract_mhtml", "extract_text", "extract_xlsx"]
+"dream.py" = ["_truthy"]
+"eventlog.py" = ["_default_clock"]
+"factfile.py" = ["_well_formed_value"]
+"logsegment.py" = ["_refuse_non_finite", "dumps_line"]
+"mcpreport.py" = ["_bucket_order", "_call_order", "_event_order", "_group_order", "_matched_order", "_record_order", "_session_order"]
+"retention.py" = ["_regular", "hook_log_reducer"]
+"retrieval.py" = ["doc_terms", "py_round9"]
+"shiftwork.py" = ["_accounting_schema"]
+"skillaudit.py" = ["_cmp_parts"]
+"skillfile.py" = ["_fsync_seam", "_mkdir_temp", "_rename_seam", "_temp_seam", "_well_formed_deep", "_write_seam"]
+"skillinstallcore.py" = ["_auto_ready"]
+"skillminecore.py" = ["_piece_from", "_valid_record", "piece_dict"]
+"skillpromote.py" = ["_default_symlink"]
+"skillreport.py" = ["_item"]
+"store.py" = ["utc_now"]

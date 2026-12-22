@@ -223,6 +223,9 @@ fn strip_as_node() {
 /// `_js_destructure_guard(g, "g", "year")` added before its object pattern's first read.
 /// Merge of main 3264386 into FM (J105-FMX): regenerated; only `r02_fix1` differs from both sides,
 /// holding FMX's argument counts and SCX's guard line together.
+/// J105-FMX (driver ruling `def-arity-head`): `r01_replace`, `r02_fix1`, `s01_strip`,
+/// `t13_callbacks` and `t15e_switch_block_edges` regenerated: only the `def` heads of functions read
+/// as a value change (each parameter `=_JS_UNDEFINED`, `*_js_extra` appended).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -387,7 +390,9 @@ export function probe(): string {
     let sidecar = module.sidecar.expect("plain has an entry");
     assert!(sidecar.contains("\"qualname\": \"_plain\""), "{sidecar}");
     assert!(
-        sidecar.contains("\"qualname\": \"_declares\", \"line\": 14, \"text\": null,"),
+        // J105-FMX (`def-arity-head`): line 15 since `declares`, read as a value, spells its
+        // parameters `=_JS_UNDEFINED`, and the runtime import block names `_JS_UNDEFINED` too.
+        sidecar.contains("\"qualname\": \"_declares\", \"line\": 15, \"text\": null,"),
         "{sidecar}"
     );
 }

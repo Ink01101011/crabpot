@@ -58,6 +58,19 @@ fn leftover1_cast_static_call() {
     agree(&[fixture!("cast_static_arity")]);
 }
 
+/// FM4 leftover 1, def side (driver ruling `def-arity-head`): a module function declaration read
+/// as a value (passed, stored, aliased; TS-annotated or not) and called through it with fewer or
+/// more arguments reads `undefined` for each missing one and drops an extra one, as JS does. At
+/// 7aff71fa each raised Python's TypeError (FMR a08, r49; FM4 fm4_38: LOUD-PYTHROW).
+#[test]
+fn leftover1_fn_value_arity() {
+    agree(&[
+        fixture!("fn_value_arity_annotated"),
+        fixture!("fn_value_arity_pad_cut"),
+        fixture!("fn_value_fewer_args"),
+    ]);
+}
+
 /// B2: `this.f()` and `this.f?.()` in a class, `f` a field holding a function that reads `this`
 /// (a field initializer, a constructor-given clock): the instance is its `this`.
 #[test]

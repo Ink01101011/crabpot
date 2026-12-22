@@ -441,6 +441,10 @@ pub struct Assume {
     /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
     /// array or object literal's element) is int-when-exact (`lower.rs`, `f64_out_of`). Only grows.
     pub maybe_float: BTreeSet<Key>,
+    /// J105-FMX (FM4 leftover 1): module functions read as a value (anything but a direct
+    /// callee): a caller the type checker does not hold to their parameters may call them with
+    /// fewer or more arguments. Only grows.
+    pub fn_values: BTreeSet<String>,
 }
 
 /// What one round observed, folded into the next round's assumptions.
@@ -477,6 +481,8 @@ pub struct Observed {
     pub catch_writes: BTreeSet<String>,
     /// J105-FX3: see `Assume`.
     pub maybe_float: BTreeSet<Key>,
+    /// J105-FMX: see `Assume`.
+    pub fn_values: BTreeSet<String>,
 }
 
 impl Observed {
@@ -570,6 +576,8 @@ impl Observed {
         catch_writes.extend(self.catch_writes.iter().cloned());
         let mut maybe_float = assume.maybe_float.clone();
         maybe_float.extend(self.maybe_float.iter().cloned());
+        let mut fn_values = assume.fn_values.clone();
+        fn_values.extend(self.fn_values.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -587,6 +595,7 @@ impl Observed {
             cells,
             catch_writes,
             maybe_float,
+            fn_values,
         }
     }
 }

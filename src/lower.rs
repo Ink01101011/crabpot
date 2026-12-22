@@ -5255,6 +5255,21 @@ impl<'s> Lowerer<'s> {
         if matches!(source, FnSource::Arrow(_)) {
             default_all(&mut names);
         }
+        // J105-FMX (FM4 leftover 1; driver ruling `def-arity-head`): so is a module function
+        // declaration read as a value (`const g: any = two; g(1)`): its entry and typed body read
+        // `undefined` for a missing argument and drop one it does not declare (`*_js_extra`), as
+        // JS's do. A function only ever called directly keeps its parameters as written.
+        let value_fn = matches!(source, FnSource::Decl(_))
+            && self.cur_fn.as_ref().is_some_and(|(f, _)| {
+                self.assume.fn_values.contains(f)
+                    && self
+                        .sigs
+                        .get(f)
+                        .is_some_and(|sig| sig.py == name || sig.typed_py == name)
+            });
+        if value_fn {
+            default_all(&mut names);
+        }
         let mut locals = self.param_locals(params, &names);
         if let Some(statements) = statements {
             let mut stack = vec![locals.clone()];
@@ -5305,10 +5320,11 @@ impl<'s> Lowerer<'s> {
         if takes_args {
             out.push(format!("{def} {name}(*_js_args):"));
         } else {
-            out.push(format!(
-                "{def} {name}({}):",
-                join_params(&self.extra_params(&names))
-            ));
+            let mut names = self.extra_params(&names);
+            if value_fn && !names.iter().any(|(_, py)| py.starts_with('*')) {
+                names.push((String::new(), "*_js_extra".to_string()));
+            }
+            out.push(format!("{def} {name}({}):", join_params(&names)));
         }
         let def_at = out.len();
         if takes_args {
@@ -6396,6 +6412,9 @@ impl<'s> Lowerer<'s> {
         let py = self.globals[name].clone();
         if self.sigs.get(name).is_some_and(Sig::typed) {
             self.observed.wrapped.insert(name.to_string());
+        }
+        if self.sigs.contains_key(name) {
+            self.observed.fn_values.insert(name.to_string());
         }
         if escapes && self.frozen.contains(name) {
             self.observed.escaped.insert(name.to_string());

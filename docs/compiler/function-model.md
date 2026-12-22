@@ -247,6 +247,15 @@ An arrow never takes `_js_this` and is never in `_JS_THIS_FNS`, so `.call`, `.ap
 `thisArg` cannot change its `this` (p75: `lex`; p16: an arrow given `thisArg` still sees its
 enclosing function's `this`, here `undefined`).
 
+Arity of a function value (J105-FM4 for arrows; J105-FMX, driver ruling `def-arity-head`, for
+module function declarations). TypeScript checks a direct call's argument count, but a function
+read as a value (passed, stored, aliased, cast) can be called with fewer or more arguments. So an
+arrow's parameters are all `=_JS_UNDEFINED`. A module function declaration that is read as a value
+anywhere in its module has the same parameters, and its `def` head also gets `*_js_extra`. Its
+`__typed` twin has the same head. A missing argument then reads `undefined` and an extra one is
+dropped, as in JavaScript (FMR a08 and r49, FM4 fm4_38). A function that is only ever called
+directly keeps the head it was written with, so it costs nothing.
+
 ### 3.6 A compiled-class method read as a value and called later
 
 `_js_method_of(K, "m")` is a `_JsMethodValue` holding `K.m` (the Python function, `self` first).
