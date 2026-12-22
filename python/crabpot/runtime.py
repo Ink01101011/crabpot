@@ -6254,14 +6254,21 @@ def _js_in(key, obj):
 
 
 def _js_in_symbol(key, obj):
-    """`symbol in obj` (J105-CM1, J105-RF1; `_object.py`)."""
-    _js_submodule("_object")
+    """`symbol in obj` (J105-CM1, J105-RF1; `_object.py`); a plain object or an array answers here."""
+    kind = type(obj)
+    if kind is dict:
+        return False
+    if kind is list:
+        return key is _JS_SYM_ITERATOR or key is _JS_SYM_UNSCOPABLES
+    if "_object" not in _JS_LOADED:
+        _js_submodule("_object")
     return _js_ob_in_symbol(key, obj)
 
 
 def _js_get_symbol(obj, key):
     """`obj[key]`, `key` a symbol (J105-RF1; `_object.py`)."""
-    _js_submodule("_object")
+    if "_object" not in _JS_LOADED:
+        _js_submodule("_object")
     return _js_ob_get_symbol(obj, key)
 
 
