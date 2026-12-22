@@ -147,9 +147,11 @@ fn other_refusals() {
         "export const X = 4 ** 0.5;\n",
         "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 4 ** 0.5",
     );
+    // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
+    // `tests/fm2_functions.rs`); a member read there does not.
     assert_refused(
-        "export function f(xs: number[]): unknown {\n  const g = (x: number) => x;\n  return xs.map(g);\n}\n",
-        "t.ts:3:17: unsupported callback that is not an inline arrow function: g",
+        "export function f(xs: number[], o: { g: (x: number) => number }): unknown {\n  return xs.map(o.g);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: o.g",
     );
     // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
     // `def` would be hoisted out of reach of the lambda's parameters).

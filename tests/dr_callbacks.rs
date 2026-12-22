@@ -79,12 +79,13 @@ print(out)
 
 #[test]
 fn named_function_values_in_other_slots_stay_compile_refusals() {
-    // A function value that is not an inline arrow or a module function by name cannot be known
-    // at compile time; `map(alias)` is refused, loudly, as before.
+    // J105-FM2: a function value by name (`map(alias)`) compiles now, through `_js_callback`
+    // (cut to its declared arguments, a loud stop on a non-function; `tests/fm2_functions.rs`).
+    // A value read off an object there is still refused, loudly, as before.
     b3_support::refused(
         &[(
             "src/a.ts",
-            "function f(a: number, b: number, c: number): number {\n  return a + b + c;\n}\nexport function g(): number[] {\n  const alias = f;\n  return [1].map(alias as never);\n}\n",
+            "export function g(o: { f: (a: number) => number }): number[] {\n  return [1].map(o.f);\n}\n",
         )],
         "callback that is not an inline arrow function",
     );

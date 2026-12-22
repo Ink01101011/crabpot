@@ -566,13 +566,15 @@ fn array_from_calls_its_map_fn_as_js_does_compiled() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The refused twin: a mapFn the compiler cannot see the parameters of (a value).
+/// The refused twin: a mapFn read off an object (a member read). J105-FM2: a mapFn that is a
+/// value by name (a parameter) compiles, cut to its declared arguments at run time
+/// (`_js_callback`).
 #[test]
 fn array_from_refuses_a_map_fn_that_is_a_value() {
     let lines = crabpot::compile_modules(
         &[(
             "src/main.ts",
-            "export function f(x: string[], g: (v: string) => string): string[] {\n  return Array.from(x, g);\n}\n",
+            "export function f(x: string[], o: { g: (v: string) => string }): string[] {\n  return Array.from(x, o.g);\n}\n",
         )],
         &cross_options(""),
     )
@@ -580,7 +582,20 @@ fn array_from_refuses_a_map_fn_that_is_a_value() {
     .unwrap_err();
     assert_eq!(
         lines,
-        ["src/main.ts:2:24: unsupported callback that is not an inline arrow function: g"]
+        ["src/main.ts:2:24: unsupported callback that is not an inline arrow function: o.g"]
+    );
+    let modules = crabpot::compile_modules(
+        &[(
+            "src/main.ts",
+            "export function f(x: string[], g: (v: string) => string): string[] {\n  return Array.from(x, g);\n}\n",
+        )],
+        &cross_options(""),
+    )
+    .expect("a mapFn by name compiles (J105-FM2)");
+    assert!(
+        modules[0].code.contains("_js_callback(g)"),
+        "{}",
+        modules[0].code
     );
 }
 // ---- end M3 ----
