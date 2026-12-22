@@ -183,3 +183,39 @@ fn r1_neighbours_stay_refused() {
     );
     refused("r1_cjs_shim", "global module");
 }
+
+// ---- row 2: `export * as ns` and namespace objects
+
+/// `export * as ns` re-exports the namespace object: keys in code-unit order, `default` among
+/// them, values as the module's, writes refused with Node's TypeError, `Object.isFrozen` false.
+#[test]
+fn r2_export_star_as_is_the_namespace_object() {
+    answers_as_node("r2_keys");
+    answers_as_node("r2_write");
+    answers_as_node("r2_frozen2");
+}
+
+/// One namespace object per module, as Node's: two importers, two `import * as` of one module,
+/// and an `export * as` re-export all read the same object.
+#[test]
+fn r2_one_namespace_object_per_module() {
+    answers_as_node("r2_identity");
+    answers_as_node("r2_reexport_identity");
+    answers_as_node("r2_ns_import_two");
+}
+
+/// `export * as ns` binds no local name: a module that spells `ns` elsewhere is refused (the
+/// rewrite into an import would bind it); `Symbol.toStringTag` of a namespace is not modelled.
+#[test]
+fn r2_neighbours_stay_refused() {
+    assert_eq!(node("r2_uncompiled"), "undefined\n");
+    refused(
+        "r2_uncompiled",
+        "export * as a namespace, locales, which the module also spells as a name",
+    );
+    refused(
+        "r2_default_key",
+        "export * as a namespace, everything, which the module also spells as a name",
+    );
+    refused("r2_tag", "global Symbol");
+}

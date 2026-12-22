@@ -889,6 +889,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   only when it escapes a module's evaluation to the loader (an uncaught crash, or a dynamic
   `import()`, which the subset does not compile): no compiled JavaScript can observe the
   decorated text, so the crash's printed message is the plain one.
+- J105-MO1 (C02, fixtures `mo1/r2_*`): **one namespace object per module**, as Node's: every
+  `import * as ns` and `export * as ns` of a module reads the one object the module holds
+  (`_js_module_ns`, made on first use), so `a === b` of two importers' namespaces is `true`.
+  `export * as ns` binds no local name: a module that also spells `ns` as a name is refused
+  (`export * as a namespace, ns, which the module also spells as a name (export * as binds no local
+  name)`), and one of a module not compiled in the call is `export * as a namespace of a module not
+  compiled in the same call` (zod's `export * as locales from "../locales/index.js"`: the corpus
+  vendors zod's `v4/core` only). `ns[Symbol.toStringTag]` (`"Module"`) is not modelled: refused.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source

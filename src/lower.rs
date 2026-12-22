@@ -14920,15 +14920,21 @@ impl<'s> Lowerer<'s> {
                 entries.push(format!("{}: {py}", py_str(name)));
             }
         }
+        // J105-MO1 (C02): one namespace object per module, as Node's: every importer (and every
+        // `export * as`) reads the one the module object holds (`_js_module_ns`).
+        let Some(path) = resolved.as_ref() else {
+            return;
+        };
+        let target = self.module_object(path, &module);
         self.claim(ns, &ns_py, span);
         self.globals.insert(ns.to_string(), ns_py.clone());
         if exported && !self.exports.contains(&ns_py) {
             self.exports.push(ns_py.clone());
         }
-        self.ns_lines
-            .entry(at)
-            .or_default()
-            .push(format!("{ns_py} = _JsModuleNs({{{}}})", entries.join(", ")));
+        self.ns_lines.entry(at).or_default().push(format!(
+            "{ns_py} = _js_module_ns({target}, {{{}}})",
+            entries.join(", ")
+        ));
     }
 
     /// J89-5: a type imported from a compiled module of the call (`import type { Fact }`,
@@ -15118,8 +15124,25 @@ impl<'s> Lowerer<'s> {
     /// `export { a, b } from './m'` would be. `export * as ns`, an import attribute, a source
     /// that is no compiled module of the call, and a kept async function are refused.
     fn export_star(&mut self, e: &ExportAllDeclaration<'_>) {
-        if e.exported.is_some() {
-            self.refuse(e.span, "export * as a namespace");
+        // J105-MO1 (C02): `export * as ns` of a compiled module is rewritten into the namespace
+        // import it exports (`esm::desugar`); what is left here is refused, saying why.
+        if let Some(exported) = &e.exported {
+            let name = exported.name();
+            let construct = if self.ctx.esm.ns_spelled.contains(name.as_str()) {
+                format!(
+                    "export * as a namespace, {name}, which the module also spells as a name (export * as binds no local name)"
+                )
+            } else if e.with_clause.is_some() {
+                "export * as a namespace with an import attribute".to_string()
+            } else if self
+                .resolve_compiled(e.source.value.as_str().unwrap_or_default())
+                .is_some_and(|p| self.ctx.modules.contains_key(&p))
+            {
+                "export * as a namespace whose name is not a plain identifier".to_string()
+            } else {
+                "export * as a namespace of a module not compiled in the same call".to_string()
+            };
+            self.refuse(e.span, construct);
             return;
         }
         if e.with_clause.is_some() {

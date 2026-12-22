@@ -46,6 +46,9 @@ pub struct Desugar {
     pub ns_values: BTreeSet<String>,
     /// The namespaces `export * as ns` exports.
     pub ns_exported: BTreeSet<String>,
+    /// J105-MO1: the names of an `export * as ns` that the module spells elsewhere too (not
+    /// rewritten: `export * as` binds no local name).
+    pub ns_spelled: BTreeSet<String>,
     /// The Python name of the `const` `export default <expression>` makes (`_jsd_<module>`, set
     /// by `lib.rs` once the module's Python name is known): distinct in every module, so that
     /// modules re-exporting several defaults never bind one name twice.
@@ -159,7 +162,19 @@ pub fn desugar(
                     resolve_module(path, spec, packages, known).is_some_and(|m| known(&m));
                 let name = exported.name();
                 let start = e.span.start as usize;
+                // J105-MO1 (C02): `export * as ns` binds no local name, so a module that spells
+                // `ns` anywhere else (another binding, or a global) is not rewritten into the
+                // import that would bind it: refused (`lower::export_star`).
+                let spelled_elsewhere = tokens.iter().any(|t| {
+                    t.kind().is_identifier_name()
+                        && t.start() != exported.span().start
+                        && &source[t.start() as usize..t.end() as usize] == name.as_str()
+                });
+                if spelled_elsewhere {
+                    out.ns_spelled.insert(name.to_string());
+                }
                 if compiled
+                    && !spelled_elsewhere
                     && e.with_clause.is_none()
                     && is_plain_name(name.as_str())
                     && &source[start..start + 6] == "export"

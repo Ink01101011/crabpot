@@ -432,6 +432,15 @@ class _JsModuleNs(_JsNullProto):
         self.__setitem__(key, value)
 
 
+def _js_module_ns(module, entries):
+    """J105-MO1: the namespace object of the compiled `module` (`import * as ns`), made once from
+    `entries` and kept on the module, so that every importer reads the same object, as Node's."""
+    ns = module.__dict__.get("_js_ns_object")
+    if ns is None:
+        ns = module._js_ns_object = _JsModuleNs(entries)
+    return ns
+
+
 def _js_is_primitive(value):
     return (
         value is None
