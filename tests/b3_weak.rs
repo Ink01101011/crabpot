@@ -29,14 +29,21 @@ fn raises_outside(name: &str, body: &str) {
 
 #[test]
 fn constructor_entries_are_refused() {
-    for ctor in [
-        "new WeakMap<object, number>([[{}, 1]])",
-        "new WeakSet<object>([{}])",
-    ] {
-        let source =
-            format!("export function probe(): string {{ const w = {ctor}; return String(w); }}\n");
-        b3_support::refused(&[("src/t19r.ts", &source)], "with entries");
-    }
+    // J105-NG1: `new WeakSet(iterable)` is the row `global.WeakSet.new`; `WeakMap` with entries
+    // stays refused.
+    let source = "export function probe(): string { const w = new WeakMap<object, number>([[{}, 1]]); return String(w); }\n";
+    b3_support::refused(&[("src/t19r.ts", source)], "with entries");
+}
+
+/// J105-NG1: `new WeakSet(iterable)` adds each member (Node 26.13.0: `true false`).
+#[test]
+fn weak_set_entries_answer_as_node() {
+    let got = run_body(
+        "t19e",
+        "const o = {}; const w = new WeakSet<object>([o]); return w.has(o) + ' ' + w.has({});",
+    )
+    .unwrap();
+    assert_eq!(got.trim_end(), "true false");
 }
 
 /// No size, no iteration, no clear in the subset: each stops, none answers.

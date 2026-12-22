@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof escape;"}
+{"id": "replacer", "program": "result = 'a b+c'.replace(/[ +]/g, escape);"}
+{"id": "map", "program": "result = ['a b', 'é'].map(escape);", "expect": "refused", "note": "map passes (value, index, array): the callback rule names inline arrows and module functions"}
+{"id": "bound", "program": "const f = escape; result = f('a b');"}
+{"id": "truthy", "program": "result = !!escape;"}
+{"id": "off-call", "program": "result = escape('x y');", "guard": false, "note": "a call: global.escape"}

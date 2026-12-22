@@ -32,7 +32,7 @@
 {"id": "null-comes-back-null", "module": "colors.mjs", "call": "red", "args": [null], "src": "kleur/test/colors.js:94", "doc": "null"}
 {"id": "no-argument-returns-undefined", "module": "colors.mjs", "call": "red", "args": [], "src": "kleur/test/colors.js:93", "doc": "undefined"}
 {"id": "float-argument", "module": "colors.mjs", "call": "green", "args": [0.5], "src": "kleur/colors.mjs:20 (`'' + txt`)", "doc": "\"\\u001b[32m0.5\\u001b[39m\""}
-{"id": "enabled-flag-by-default", "module": "colors.mjs", "call": "$", "args": [], "src": "kleur/test/colors.js:9", "doc": "{\"enabled\":true}"}
+{"id": "enabled-flag-by-default", "module": "colors.mjs", "call": "$", "py_call": "_jsx_24", "args": [], "src": "kleur/test/colors.js:9", "doc": "{\"enabled\":true}"}
 {"id": "wrap-red-bold", "src": "kleur/test/colors.js:28", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return red(bold('~foo~'));\n}\n", "doc": "\"\\u001b[31m\\u001b[1m~foo~\\u001b[22m\\u001b[39m\""}
 {"id": "wrap-four-deep", "src": "kleur/test/colors.js:33", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return bold(yellow(bgRed(italic('~foo~'))));\n}\n", "doc": "\"\\u001b[1m\\u001b[33m\\u001b[41m\\u001b[3m~foo~\\u001b[23m\\u001b[49m\\u001b[39m\\u001b[22m\""}
 {"id": "nested-same-close-code-reopens-outer", "src": "kleur/test/colors.js:43", "program": "import { red, bold, yellow, cyan, bgRed, dim, italic, underline, $ } from \"./colors.mjs\";\n\nexport function main(): unknown {\n  return red(`foo ${yellow('bar')} baz`);\n}\n", "doc": "\"\\u001b[31mfoo \\u001b[33mbar\\u001b[39m\\u001b[31m baz\\u001b[39m\""}

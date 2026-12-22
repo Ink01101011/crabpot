@@ -300,8 +300,10 @@ fn g1_refusals() {
         "export class A { async f() { return 1; } }\nexport class B extends A {}\n",
         "t.ts:2:24: unsupported extends anything but an Error class: A",
     );
+    // J105-NGX (Q-NGR-1 = A): `process.argv` compiles (a program entry answers it; a package is refused at run time,
+    // `tests/ngx_findings.rs`); a member no row models stays refused.
     assert_refused(
-        "export function f(): unknown {\n  return process.argv;\n}\n",
+        "export function f(): unknown {\n  return process.execPath;\n}\n",
         "t.ts:2:10: unsupported global process: process",
     );
 }

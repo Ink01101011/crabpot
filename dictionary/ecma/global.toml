@@ -377,56 +377,51 @@ why     = "URIError(message): the message is ToString of the argument and none w
 # J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
 # proof harness compares (it compares answers), so the printed bytes are pinned by tests/vr2_console.rs against
 # tests/fixtures/vr2/console.node.*.txt, recorded from Node v26.13.0; the proofs here show the answer (undefined) and the
-# loud refusals. `spread = false`: a spread argument (`console.log(...args)`) holds no row, so it is refused as the phrase's own
-# `builtin call console.log (no dictionary row's guard holds here)` (class C12c); the unguarded rows' own text, `spread argument`,
-# is in no class of the corpus table (C14).
+# loud refusals. J105-NG1: unguarded (VR2's `spread = false` is gone): a spread argument (`console.log(...args)`) is iterated
+# as JS iterates it (`_js_spread_args`), as a row of any number of arguments takes one.
 [[meaning]]
 id      = "console.log"
 js      = "console.log"
-when    = { spread = false }
 py      = "_js_console_log"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.log.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.info"
 js      = "console.info"
-when    = { spread = false }
 py      = "_js_console_info"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.info.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.error"
 js      = "console.error"
-when    = { spread = false }
 py      = "_js_console_error"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.error.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.warn"
 js      = "console.warn"
-when    = { spread = false }
 py      = "_js_console_warn"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.warn.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 # J105-VR2: atob / btoa (latin-1 only). A character above U+00FF in btoa, and a bad character, padding or length in atob, is
 # the DOMException `InvalidCharacterError` Node throws.
@@ -517,6 +512,185 @@ node    = "26.13.0"
 proof   = "proofs/symbol.for.jsonl"
 status  = "verified"
 why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"
+
+# J105-NG1 (C12c): the Node host globals. Host values (the environment, the platform, a terminal, the process id) are
+# the running Python process's, as Node reads its own; values that name Node itself are the pinned v26.13.0's (owner
+# ruling Q-P6-4). Each is one runtime object reached through `_js_get` (`_JsHostObject`); what it does not model is a
+# loud refusal at run time.
+[[meaning]]
+id      = "global.process.value"
+js      = "process"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_PROCESS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.process.value.jsonl"
+status  = "verified"
+why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
+
+[[meaning]]
+id      = "process.emitWarning"
+js      = "process.emitWarning"
+when    = { spread = false }
+py      = "_js_node_emit_warning"
+arity   = [1, 4]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.emitWarning.jsonl"
+status  = "verified"
+why     = "process.emitWarning(warning): Node prints the warning on a later tick (process.nextTick), which a synchronous Python call does not have: the call is refused at run time, after its arguments ran; typeof process.emitWarning is 'function'"
+
+[[meaning]]
+id      = "global.navigator.value"
+js      = "navigator"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_NAVIGATOR"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.navigator.value.jsonl"
+status  = "verified"
+why     = "navigator: userAgent 'Node.js/26', platform as Node maps the OS (MacIntel, Win32, Linux x86_64), hardwareConcurrency on macOS, any other name undefined; language, languages and locks (ICU's locale, a lock manager) are refused"
+
+[[meaning]]
+id      = "global.console.value"
+js      = "console"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_CONSOLE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.console.value.jsonl"
+status  = "verified"
+why     = "console read as a value: typeof 'object', truthy; its log, info, debug, error, warn and dir are the functions the calls run; any other member is refused"
+
+[[meaning]]
+id      = "global.global.value"
+js      = "global"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.global.value.jsonl"
+status  = "verified"
+why     = "global is globalThis (the same opaque global object, global === globalThis); reading its properties is refused as globalThis's are"
+
+[[meaning]]
+id      = "global.self.value"
+js      = "self"
+when    = { position = "value" }
+py      = "_js_node_not_defined_self"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.self.value.jsonl"
+status  = "verified"
+why     = "self is not defined in Node: reading it throws ReferenceError 'self is not defined'; typeof self is 'undefined'"
+
+[[meaning]]
+id      = "global.escape"
+js      = "escape"
+when    = { spread = false }
+py      = "_js_node_escape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.escape.jsonl"
+status  = "verified"
+why     = "escape (Annex B): ToString, each UTF-16 code unit outside A-Za-z0-9@*_+-./ as %XX below 256 and %uXXXX above, upper-case hex"
+
+[[meaning]]
+id      = "global.unescape"
+js      = "unescape"
+when    = { spread = false }
+py      = "_js_node_unescape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.jsonl"
+status  = "verified"
+why     = "unescape (Annex B): ToString, %uXXXX and %XX of hex digits become that code unit, any other % stays; two halves of a pair join into one character"
+
+[[meaning]]
+id      = "crypto.randomUUID"
+js      = "crypto.randomUUID"
+when    = { spread = false }
+py      = "_js_node_random_uuid"
+arity   = [0, "inf"]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID(): Web Crypto's, which reads no argument; a version 4 UUID of 16 random bytes (os.urandom), lower-case 8-4-4-4-12 hex, version nibble 4, variant bits 10"
+
+[[meaning]]
+id      = "crypto.randomUUID.value"
+js      = "crypto.randomUUID"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_random_uuid_detached"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.value.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID read as a value (a feature test): a function, typeof 'function', truthy; called apart from crypto it throws Node's TypeError (ERR_INVALID_THIS)"
+
+# J105-NG1: console.debug and console.dir. Objects print as Node's util.inspect prints them (`_inspect.py`); a spread
+# argument (`console.error('X', ...args)`) is iterated as JS iterates it (`_js_spread_args`).
+[[meaning]]
+id      = "console.debug"
+js      = "console.debug"
+py      = "_js_console_debug"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.debug.jsonl"
+status  = "verified"
+why     = "console.debug(...args): console.log's line on stdout"
+
+[[meaning]]
+id      = "console.dir"
+js      = "console.dir"
+py      = "_js_console_dir"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.dir.jsonl"
+status  = "verified"
+why     = "console.dir(value, options): util.inspect(value, { customInspect: false, ...options }) on stdout; depth (null: no limit), breakLength, compact, maxArrayLength and maxStringLength are followed, colors and showHidden are refused"
+
+[[meaning]]
+id      = "global.escape.value"
+js      = "escape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_escape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.escape.value.jsonl"
+status  = "verified"
+why     = "escape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
+
+[[meaning]]
+id      = "global.unescape.value"
+js      = "unescape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_unescape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.value.jsonl"
+status  = "verified"
+why     = "unescape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
 
 # J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
 # called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).

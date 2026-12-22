@@ -57,6 +57,11 @@ function canon(v, seen = []) {
   }
   // J105-VR2: the global object, which the subset holds as one opaque value (`_JS_GLOBAL_THIS`).
   if (v === globalThis) return "<globalThis>";
+  // J105-NG1: the host objects, each one opaque value (their members are read through `_js_get`).
+  if (v === process) return "<process>";
+  if (v === process.env) return "<process.env>";
+  if (v === globalThis.navigator) return "<navigator>";
+  if (v === console) return "<console>";
   if (seen.includes(v)) return "<cycle>";
   seen = [...seen, v];
   if (v instanceof Error) return `Error(${escape(v.name)},${escape(v.message)})`;
