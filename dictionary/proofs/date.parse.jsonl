@@ -9,3 +9,224 @@
 {"id": "leap-day", "args": ["2024-02-29T00:00:00Z"]}
 {"id": "not-leap", "args": ["2023-02-29T00:00:00Z"], "note": "runs into March"}
 {"id": "negative-year", "args": ["-000001-01-01T00:00:00Z"], "note": "expanded year"}
+{"id": "local-utc", "args": ["2026-07-01T12:00"], "note": "J105-DT1: a date-time with no Z or offset is local time"}
+{"id": "local-ny", "args": ["2026-07-01T12:00"], "tz": "America/New_York", "note": "local noon in New York, EDT"}
+{"id": "local-gap-ny", "args": ["2026-03-08T02:30"], "tz": "America/New_York", "note": "in the spring gap: forward"}
+{"id": "local-overlap-ny", "args": ["2026-11-01T01:30:00.5"], "tz": "America/New_York", "note": "in the fall overlap: the earlier instant"}
+{"id": "local-t24-ny", "args": ["2026-07-01T24:00"], "tz": "America/New_York", "note": "24:00 is the next local midnight"}
+{"id": "local-before-1970-ny", "args": ["1969-07-20T20:17"], "tz": "America/New_York", "expect": "refused", "note": "local time before 1970 in New York is not proven"}
+{"id": "zoned-ny", "args": ["2026-07-01T12:00Z"], "tz": "America/New_York", "note": "Z is that instant in every zone"}
+{"id": "p-junk-x", "args": ["x"], "note": "no digit: NaN (date-fns toDate('x'))"}
+{"id": "p-junk-x-ny", "args": ["x"], "tz": "America/New_York", "note": "no digit: NaN (date-fns toDate('x'))"}
+{"id": "p-empty", "args": [""], "note": "empty string: NaN (date-fns docs new Date(''))"}
+{"id": "p-empty-ny", "args": [""], "tz": "America/New_York", "note": "empty string: NaN (date-fns docs new Date(''))"}
+{"id": "p-word-only", "args": ["Dec"], "note": "a month name alone has no digit: NaN"}
+{"id": "p-word-only-ny", "args": ["Dec"], "tz": "America/New_York", "note": "a month name alone has no digit: NaN"}
+{"id": "p-words-nodigit", "args": ["next Monday morning"], "note": "no ASCII digit: NaN"}
+{"id": "p-words-nodigit-ny", "args": ["next Monday morning"], "tz": "America/New_York", "note": "no ASCII digit: NaN"}
+{"id": "p-slash-ymd", "args": ["2026/12/21"], "note": "local midnight"}
+{"id": "p-slash-ymd-ny", "args": ["2026/12/21"], "tz": "America/New_York", "note": "local midnight"}
+{"id": "p-slash-short", "args": ["2026/1/5"], "note": "one-digit month and day"}
+{"id": "p-slash-short-ny", "args": ["2026/1/5"], "tz": "America/New_York", "note": "one-digit month and day"}
+{"id": "p-slash-time", "args": ["2026/12/21 10:00"], "note": "local"}
+{"id": "p-slash-time-ny", "args": ["2026/12/21 10:00"], "tz": "America/New_York", "note": "local"}
+{"id": "p-slash-time-sec", "args": ["2026/12/21 10:00:30"], "note": "local"}
+{"id": "p-slash-time-sec-ny", "args": ["2026/12/21 10:00:30"], "tz": "America/New_York", "note": "local"}
+{"id": "p-slash-time-frac", "args": ["2026/12/21 01:02:03.456789"], "note": "fraction cut to milliseconds"}
+{"id": "p-slash-time-frac-ny", "args": ["2026/12/21 01:02:03.456789"], "tz": "America/New_York", "note": "fraction cut to milliseconds"}
+{"id": "p-slash-time-z", "args": ["2026/12/21 10:00Z"], "note": "Z is UTC"}
+{"id": "p-slash-time-z-ny", "args": ["2026/12/21 10:00Z"], "tz": "America/New_York", "note": "Z is UTC"}
+{"id": "p-slash-time-gmt", "args": ["2026/12/21 10:00 GMT"], "note": "GMT is UTC"}
+{"id": "p-slash-time-gmt-ny", "args": ["2026/12/21 10:00 GMT"], "tz": "America/New_York", "note": "GMT is UTC"}
+{"id": "p-slash-feb30", "args": ["2026/02/30"], "note": "a day to 31 runs into the next month"}
+{"id": "p-slash-feb30-ny", "args": ["2026/02/30"], "tz": "America/New_York", "note": "a day to 31 runs into the next month"}
+{"id": "p-slash-month13", "args": ["2026/13/01"], "note": "month 13: NaN"}
+{"id": "p-slash-month13-ny", "args": ["2026/13/01"], "tz": "America/New_York", "note": "month 13: NaN"}
+{"id": "p-slash-day0", "args": ["2026/12/00"], "note": "day 0: NaN"}
+{"id": "p-slash-day0-ny", "args": ["2026/12/00"], "tz": "America/New_York", "note": "day 0: NaN"}
+{"id": "p-slash-day32", "args": ["2026/12/32"], "note": "day 32: NaN"}
+{"id": "p-slash-day32-ny", "args": ["2026/12/32"], "tz": "America/New_York", "note": "day 32: NaN"}
+{"id": "p-slash-hour24", "args": ["2026/12/21 24:00"], "note": "24:00 is the next midnight"}
+{"id": "p-slash-hour24-ny", "args": ["2026/12/21 24:00"], "tz": "America/New_York", "note": "24:00 is the next midnight"}
+{"id": "p-slash-hour25", "args": ["2026/12/21 25:00"], "note": "hour 25: NaN"}
+{"id": "p-slash-hour25-ny", "args": ["2026/12/21 25:00"], "tz": "America/New_York", "note": "hour 25: NaN"}
+{"id": "p-us-mdy", "args": ["12/21/2026"], "note": "local midnight"}
+{"id": "p-us-mdy-ny", "args": ["12/21/2026"], "tz": "America/New_York", "note": "local midnight"}
+{"id": "p-us-time", "args": ["12/21/2026 10:00"], "note": "local"}
+{"id": "p-us-time-ny", "args": ["12/21/2026 10:00"], "tz": "America/New_York", "note": "local"}
+{"id": "p-us-month13", "args": ["13/21/2026"], "note": "month 13: NaN"}
+{"id": "p-us-month13-ny", "args": ["13/21/2026"], "tz": "America/New_York", "note": "month 13: NaN"}
+{"id": "p-space-time", "args": ["2026-12-21 10:00"], "note": "space instead of T: local"}
+{"id": "p-space-time-ny", "args": ["2026-12-21 10:00"], "tz": "America/New_York", "note": "space instead of T: local"}
+{"id": "p-space-time-sec", "args": ["2026-12-21 10:00:00"], "note": "local"}
+{"id": "p-space-time-sec-ny", "args": ["2026-12-21 10:00:00"], "tz": "America/New_York", "note": "local"}
+{"id": "p-space-time-frac", "args": ["2026-12-21 10:00:00.123"], "note": "local with milliseconds"}
+{"id": "p-space-time-frac-ny", "args": ["2026-12-21 10:00:00.123"], "tz": "America/New_York", "note": "local with milliseconds"}
+{"id": "p-space-z", "args": ["2026-12-21 10:00:00Z"], "note": "Z"}
+{"id": "p-space-z-ny", "args": ["2026-12-21 10:00:00Z"], "tz": "America/New_York", "note": "Z"}
+{"id": "p-space-offset-colon", "args": ["2026-12-21 10:00:00+05:30"], "note": "offset with a colon"}
+{"id": "p-space-offset-colon-ny", "args": ["2026-12-21 10:00:00+05:30"], "tz": "America/New_York", "note": "offset with a colon"}
+{"id": "p-space-offset", "args": ["2026-12-21 10:00+0530"], "note": "offset without a colon"}
+{"id": "p-space-offset-ny", "args": ["2026-12-21 10:00+0530"], "tz": "America/New_York", "note": "offset without a colon"}
+{"id": "p-space-offset-neg", "args": ["2026-12-21 10:00-0500"], "note": "negative offset"}
+{"id": "p-space-offset-neg-ny", "args": ["2026-12-21 10:00-0500"], "tz": "America/New_York", "note": "negative offset"}
+{"id": "p-space-onedigit-hour", "args": ["2026-12-21 1:02"], "note": "one-digit hour"}
+{"id": "p-space-onedigit-hour-ny", "args": ["2026-12-21 1:02"], "tz": "America/New_York", "note": "one-digit hour"}
+{"id": "p-space-hour24", "args": ["2026-12-21 24:00"], "note": "24:00"}
+{"id": "p-space-hour24-ny", "args": ["2026-12-21 24:00"], "tz": "America/New_York", "note": "24:00"}
+{"id": "p-space-hour24-sec", "args": ["2026-12-21 24:00:01"], "note": "24:00:01: NaN"}
+{"id": "p-space-hour24-sec-ny", "args": ["2026-12-21 24:00:01"], "tz": "America/New_York", "note": "24:00:01: NaN"}
+{"id": "p-space-hour25", "args": ["2026-12-21 25:00"], "note": "hour 25: NaN"}
+{"id": "p-space-hour25-ny", "args": ["2026-12-21 25:00"], "tz": "America/New_York", "note": "hour 25: NaN"}
+{"id": "p-space-month13", "args": ["2026-13-01 10:00"], "note": "month 13: NaN"}
+{"id": "p-space-month13-ny", "args": ["2026-13-01 10:00"], "tz": "America/New_York", "note": "month 13: NaN"}
+{"id": "p-space-day32", "args": ["2026-12-32 10:00"], "note": "day 32: NaN"}
+{"id": "p-space-day32-ny", "args": ["2026-12-32 10:00"], "tz": "America/New_York", "note": "day 32: NaN"}
+{"id": "p-space-feb30", "args": ["2026-02-30 10:00"], "note": "runs into March"}
+{"id": "p-space-feb30-ny", "args": ["2026-02-30 10:00"], "tz": "America/New_York", "note": "runs into March"}
+{"id": "p-space-gap-ny", "args": ["2026-03-08 02:30"], "note": "the spring gap, local: forward"}
+{"id": "p-space-gap-ny-ny", "args": ["2026-03-08 02:30"], "tz": "America/New_York", "note": "the spring gap, local: forward"}
+{"id": "p-space-overlap-ny", "args": ["2026-11-01 01:30"], "note": "the fall overlap: the earlier instant"}
+{"id": "p-space-overlap-ny-ny", "args": ["2026-11-01 01:30"], "tz": "America/New_York", "note": "the fall overlap: the earlier instant"}
+{"id": "p-rfc-gmt", "args": ["Mon, 21 Dec 2026 10:00:00 GMT"], "note": "RFC 2822, Date.prototype.toUTCString"}
+{"id": "p-rfc-gmt-ny", "args": ["Mon, 21 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "RFC 2822, Date.prototype.toUTCString"}
+{"id": "p-rfc-wrong-weekday", "args": ["Tue, 21 Dec 2026 10:00:00 GMT"], "note": "V8 ignores the weekday"}
+{"id": "p-rfc-wrong-weekday-ny", "args": ["Tue, 21 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "V8 ignores the weekday"}
+{"id": "p-rfc-sunday", "args": ["Sun, 21 Dec 2026 10:00:00 GMT"], "note": "V8 ignores the weekday"}
+{"id": "p-rfc-sunday-ny", "args": ["Sun, 21 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "V8 ignores the weekday"}
+{"id": "p-rfc-offset", "args": ["Mon, 21 Dec 2026 10:00:00 +0530"], "note": "numeric zone"}
+{"id": "p-rfc-offset-ny", "args": ["Mon, 21 Dec 2026 10:00:00 +0530"], "tz": "America/New_York", "note": "numeric zone"}
+{"id": "p-rfc-offset-neg", "args": ["Mon, 21 Dec 2026 10:00:00 -0500"], "note": "negative numeric zone"}
+{"id": "p-rfc-offset-neg-ny", "args": ["Mon, 21 Dec 2026 10:00:00 -0500"], "tz": "America/New_York", "note": "negative numeric zone"}
+{"id": "p-rfc-zero-offset", "args": ["Mon, 21 Dec 2026 10:00:00 +0000"], "note": "+0000"}
+{"id": "p-rfc-zero-offset-ny", "args": ["Mon, 21 Dec 2026 10:00:00 +0000"], "tz": "America/New_York", "note": "+0000"}
+{"id": "p-rfc-no-zone", "args": ["Mon, 21 Dec 2026 10:00:00"], "note": "no zone: local"}
+{"id": "p-rfc-no-zone-ny", "args": ["Mon, 21 Dec 2026 10:00:00"], "tz": "America/New_York", "note": "no zone: local"}
+{"id": "p-rfc-no-weekday", "args": ["21 Dec 2026 10:00:00 GMT"], "note": "no weekday"}
+{"id": "p-rfc-no-weekday-ny", "args": ["21 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "no weekday"}
+{"id": "p-rfc-no-seconds", "args": ["Mon, 21 Dec 2026 10:00 GMT"], "note": "no seconds"}
+{"id": "p-rfc-no-seconds-ny", "args": ["Mon, 21 Dec 2026 10:00 GMT"], "tz": "America/New_York", "note": "no seconds"}
+{"id": "p-rfc-one-digit-day", "args": ["Mon, 1 Dec 2026 10:00:00 GMT"], "note": "one-digit day"}
+{"id": "p-rfc-one-digit-day-ny", "args": ["Mon, 1 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "one-digit day"}
+{"id": "p-rfc-lower-case", "args": ["mon, 21 dec 2026 10:00:00 gmt"], "note": "lower case month, weekday and zone"}
+{"id": "p-rfc-lower-case-ny", "args": ["mon, 21 dec 2026 10:00:00 gmt"], "tz": "America/New_York", "note": "lower case month, weekday and zone"}
+{"id": "p-rfc-feb31", "args": ["Mon, 31 Feb 2026 10:00:00 GMT"], "note": "runs into March"}
+{"id": "p-rfc-feb31-ny", "args": ["Mon, 31 Feb 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "runs into March"}
+{"id": "p-rfc-day32", "args": ["Mon, 32 Dec 2026 10:00:00 GMT"], "note": "day 32: NaN"}
+{"id": "p-rfc-day32-ny", "args": ["Mon, 32 Dec 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "day 32: NaN"}
+{"id": "p-tostring-gmt", "args": ["Mon Dec 21 2026 10:00:00 GMT+0000"], "note": "Date.prototype.toString in UTC"}
+{"id": "p-tostring-gmt-ny", "args": ["Mon Dec 21 2026 10:00:00 GMT+0000"], "tz": "America/New_York", "note": "Date.prototype.toString in UTC"}
+{"id": "p-tostring-gmt-name", "args": ["Mon Dec 21 2026 10:00:00 GMT+0000 (Coordinated Universal Time)"], "note": "the zone name in parentheses is ignored"}
+{"id": "p-tostring-gmt-name-ny", "args": ["Mon Dec 21 2026 10:00:00 GMT+0000 (Coordinated Universal Time)"], "tz": "America/New_York", "note": "the zone name in parentheses is ignored"}
+{"id": "p-tostring-offset", "args": ["Mon Dec 21 2026 10:00:00 GMT+0530"], "note": "toString with an offset"}
+{"id": "p-tostring-offset-ny", "args": ["Mon Dec 21 2026 10:00:00 GMT+0530"], "tz": "America/New_York", "note": "toString with an offset"}
+{"id": "p-tostring-ny", "args": ["Mon Dec 21 2026 10:00:00 GMT-0500 (Eastern Standard Time)"], "note": "toString in New York"}
+{"id": "p-tostring-ny-ny", "args": ["Mon Dec 21 2026 10:00:00 GMT-0500 (Eastern Standard Time)"], "tz": "America/New_York", "note": "toString in New York"}
+{"id": "p-tostring-date", "args": ["Mon Dec 21 2026"], "note": "toDateString: local midnight"}
+{"id": "p-tostring-date-ny", "args": ["Mon Dec 21 2026"], "tz": "America/New_York", "note": "toDateString: local midnight"}
+{"id": "p-tostring-no-zone", "args": ["Mon Dec 21 2026 10:00:00"], "note": "no zone: local"}
+{"id": "p-tostring-no-zone-ny", "args": ["Mon Dec 21 2026 10:00:00"], "tz": "America/New_York", "note": "no zone: local"}
+{"id": "p-tostring-date-gmt", "args": ["Mon Dec 21 2026 GMT+0530"], "note": "date and zone only"}
+{"id": "p-tostring-date-gmt-ny", "args": ["Mon Dec 21 2026 GMT+0530"], "tz": "America/New_York", "note": "date and zone only"}
+{"id": "p-named-plain", "args": ["Dec 21 2026"], "note": "local midnight"}
+{"id": "p-named-plain-ny", "args": ["Dec 21 2026"], "tz": "America/New_York", "note": "local midnight"}
+{"id": "p-named-comma", "args": ["Dec 21, 2026"], "note": "comma after the day"}
+{"id": "p-named-comma-ny", "args": ["Dec 21, 2026"], "tz": "America/New_York", "note": "comma after the day"}
+{"id": "p-named-full", "args": ["December 21, 2026"], "note": "full month name"}
+{"id": "p-named-full-ny", "args": ["December 21, 2026"], "tz": "America/New_York", "note": "full month name"}
+{"id": "p-named-full-time", "args": ["December 21, 2026 10:00"], "note": "full name and time"}
+{"id": "p-named-full-time-ny", "args": ["December 21, 2026 10:00"], "tz": "America/New_York", "note": "full name and time"}
+{"id": "p-named-time", "args": ["Dec 21 2026 10:00:00"], "note": "local"}
+{"id": "p-named-time-ny", "args": ["Dec 21 2026 10:00:00"], "tz": "America/New_York", "note": "local"}
+{"id": "p-named-gmt", "args": ["Dec 21 2026 10:00:00 GMT"], "note": "GMT"}
+{"id": "p-named-gmt-ny", "args": ["Dec 21 2026 10:00:00 GMT"], "tz": "America/New_York", "note": "GMT"}
+{"id": "p-named-utc", "args": ["Dec 21 2026 10:00 UTC"], "note": "UTC"}
+{"id": "p-named-utc-ny", "args": ["Dec 21 2026 10:00 UTC"], "tz": "America/New_York", "note": "UTC"}
+{"id": "p-named-z", "args": ["Dec 21 2026 10:00 Z"], "note": "Z"}
+{"id": "p-named-z-ny", "args": ["Dec 21 2026 10:00 Z"], "tz": "America/New_York", "note": "Z"}
+{"id": "p-named-offset", "args": ["Dec 21 2026 10:00 +0530"], "note": "offset"}
+{"id": "p-named-offset-ny", "args": ["Dec 21 2026 10:00 +0530"], "tz": "America/New_York", "note": "offset"}
+{"id": "p-named-day-first", "args": ["21 Dec 2026"], "note": "day first"}
+{"id": "p-named-day-first-ny", "args": ["21 Dec 2026"], "tz": "America/New_York", "note": "day first"}
+{"id": "p-named-lower", "args": ["dec 21 2026"], "note": "lower case month"}
+{"id": "p-named-lower-ny", "args": ["dec 21 2026"], "tz": "America/New_York", "note": "lower case month"}
+{"id": "p-named-upper", "args": ["DEC 21 2026"], "note": "upper case month"}
+{"id": "p-named-upper-ny", "args": ["DEC 21 2026"], "tz": "America/New_York", "note": "upper case month"}
+{"id": "p-named-one-digit-day", "args": ["Dec 1 2026"], "note": "one-digit day"}
+{"id": "p-named-one-digit-day-ny", "args": ["Dec 1 2026"], "tz": "America/New_York", "note": "one-digit day"}
+{"id": "p-named-day31-short-month", "args": ["Nov 31 2026"], "note": "runs into December"}
+{"id": "p-named-day31-short-month-ny", "args": ["Nov 31 2026"], "tz": "America/New_York", "note": "runs into December"}
+{"id": "p-named-feb30", "args": ["Feb 30 2026"], "note": "runs into March"}
+{"id": "p-named-feb30-ny", "args": ["Feb 30 2026"], "tz": "America/New_York", "note": "runs into March"}
+{"id": "p-named-feb29-non-leap", "args": ["Feb 29 2026"], "note": "runs into March"}
+{"id": "p-named-feb29-non-leap-ny", "args": ["Feb 29 2026"], "tz": "America/New_York", "note": "runs into March"}
+{"id": "p-named-day0", "args": ["Dec 0 2026"], "note": "day 0: NaN"}
+{"id": "p-named-day0-ny", "args": ["Dec 0 2026"], "tz": "America/New_York", "note": "day 0: NaN"}
+{"id": "p-named-day32", "args": ["Dec 32 2026"], "note": "day 32: NaN"}
+{"id": "p-named-day32-ny", "args": ["Dec 32 2026"], "tz": "America/New_York", "note": "day 32: NaN"}
+{"id": "p-named-hour24", "args": ["Dec 21 2026 24:00"], "note": "next midnight"}
+{"id": "p-named-hour24-ny", "args": ["Dec 21 2026 24:00"], "tz": "America/New_York", "note": "next midnight"}
+{"id": "p-named-hour24-min", "args": ["Dec 21 2026 24:01"], "note": "24:01: NaN"}
+{"id": "p-named-hour24-min-ny", "args": ["Dec 21 2026 24:01"], "tz": "America/New_York", "note": "24:01: NaN"}
+{"id": "p-named-hour25", "args": ["Dec 21 2026 25:00"], "note": "hour 25: NaN"}
+{"id": "p-named-hour25-ny", "args": ["Dec 21 2026 25:00"], "tz": "America/New_York", "note": "hour 25: NaN"}
+{"id": "p-named-year-1000", "args": ["Dec 21 1000"], "note": "year 1000 (UTC only: before 1970 local is refused in New York)"}
+{"id": "p-named-year-9999", "args": ["Dec 21 9999"], "note": "year 9999"}
+{"id": "p-named-frac", "args": ["Mon Dec 21 2026 10:00:00.123 GMT"], "note": "fraction"}
+{"id": "p-named-frac-ny", "args": ["Mon Dec 21 2026 10:00:00.123 GMT"], "tz": "America/New_York", "note": "fraction"}
+{"id": "p-named-spring-gap", "args": ["Mar 8 2026 02:30"], "note": "the spring gap, local"}
+{"id": "p-named-spring-gap-ny", "args": ["Mar 8 2026 02:30"], "tz": "America/New_York", "note": "the spring gap, local"}
+{"id": "r-two-digit-year", "args": ["Dec 21 26"], "expect": "refused", "note": "V8 reads 26 as 2026"}
+{"id": "r-two-digit-year-ny", "args": ["Dec 21 26"], "expect": "refused", "tz": "America/New_York", "note": "V8 reads 26 as 2026"}
+{"id": "r-two-digit-year-50", "args": ["Dec 21 50"], "expect": "refused", "note": "V8 reads 50 as 1950"}
+{"id": "r-two-digit-year-50-ny", "args": ["Dec 21 50"], "expect": "refused", "tz": "America/New_York", "note": "V8 reads 50 as 1950"}
+{"id": "r-us-two-digit-year", "args": ["12/21/26"], "expect": "refused", "note": "two-digit year"}
+{"id": "r-us-two-digit-year-ny", "args": ["12/21/26"], "expect": "refused", "tz": "America/New_York", "note": "two-digit year"}
+{"id": "r-minute-60", "args": ["Dec 21 2026 10:60"], "expect": "refused", "note": "V8 reads minute 60 oddly"}
+{"id": "r-minute-60-ny", "args": ["Dec 21 2026 10:60"], "expect": "refused", "tz": "America/New_York", "note": "V8 reads minute 60 oddly"}
+{"id": "r-am-pm", "args": ["Dec 21 2026 10:00 PM"], "expect": "refused", "note": "AM/PM"}
+{"id": "r-am-pm-ny", "args": ["Dec 21 2026 10:00 PM"], "expect": "refused", "tz": "America/New_York", "note": "AM/PM"}
+{"id": "r-zone-est", "args": ["Dec 21 2026 10:00 EST"], "expect": "refused", "note": "a named zone"}
+{"id": "r-zone-est-ny", "args": ["Dec 21 2026 10:00 EST"], "expect": "refused", "tz": "America/New_York", "note": "a named zone"}
+{"id": "r-gmt-short-offset", "args": ["Dec 21 2026 10:00 GMT+5"], "expect": "refused", "note": "one-digit offset"}
+{"id": "r-gmt-short-offset-ny", "args": ["Dec 21 2026 10:00 GMT+5"], "expect": "refused", "tz": "America/New_York", "note": "one-digit offset"}
+{"id": "r-year-3-digit", "args": ["Dec 21 0099"], "expect": "refused", "note": "year with a leading zero"}
+{"id": "r-year-3-digit-ny", "args": ["Dec 21 0099"], "expect": "refused", "tz": "America/New_York", "note": "year with a leading zero"}
+{"id": "r-year-5-digit", "args": ["Dec 21 10000"], "expect": "refused", "note": "five-digit year"}
+{"id": "r-year-5-digit-ny", "args": ["Dec 21 10000"], "expect": "refused", "tz": "America/New_York", "note": "five-digit year"}
+{"id": "r-lone-digit", "args": ["1"], "expect": "refused", "note": "V8 reads it as a month of 2001"}
+{"id": "r-lone-digit-ny", "args": ["1"], "expect": "refused", "tz": "America/New_York", "note": "V8 reads it as a month of 2001"}
+{"id": "r-junk-with-year", "args": ["foo 2026"], "expect": "refused", "note": "V8 skips the word and reads 2026"}
+{"id": "r-junk-with-year-ny", "args": ["foo 2026"], "expect": "refused", "tz": "America/New_York", "note": "V8 skips the word and reads 2026"}
+{"id": "r-trailing-space", "args": ["2026/12/21 "], "expect": "refused", "note": "whitespace around the string"}
+{"id": "r-trailing-space-ny", "args": ["2026/12/21 "], "expect": "refused", "tz": "America/New_York", "note": "whitespace around the string"}
+{"id": "r-leading-space", "args": [" Dec 21 2026"], "expect": "refused", "note": "whitespace around the string"}
+{"id": "r-leading-space-ny", "args": [" Dec 21 2026"], "expect": "refused", "tz": "America/New_York", "note": "whitespace around the string"}
+{"id": "r-dash-name", "args": ["Dec-21-2026"], "expect": "refused", "note": "dashes between the parts"}
+{"id": "r-dash-name-ny", "args": ["Dec-21-2026"], "expect": "refused", "tz": "America/New_York", "note": "dashes between the parts"}
+{"id": "r-month-prefix", "args": ["Decx 21 2026"], "expect": "refused", "note": "V8 reads a month by its first three letters"}
+{"id": "r-month-prefix-ny", "args": ["Decx 21 2026"], "expect": "refused", "tz": "America/New_York", "note": "V8 reads a month by its first three letters"}
+{"id": "r-long-weekday", "args": ["Monday, December 21, 2026"], "expect": "refused", "note": "a full weekday name"}
+{"id": "r-long-weekday-ny", "args": ["Monday, December 21, 2026"], "expect": "refused", "tz": "America/New_York", "note": "a full weekday name"}
+{"id": "r-offset-24", "args": ["Mon, 21 Dec 2026 10:00:00 +2400"], "expect": "refused", "note": "offset past 23:59"}
+{"id": "r-offset-24-ny", "args": ["Mon, 21 Dec 2026 10:00:00 +2400"], "expect": "refused", "tz": "America/New_York", "note": "offset past 23:59"}
+{"id": "r-rfc-bad-month", "args": ["Mon, 21 Dxx 2026 10:00:00 GMT"], "expect": "refused", "note": "V8 answers NaN for a non-month; not proven in general, refused"}
+{"id": "r-rfc-bad-month-ny", "args": ["Mon, 21 Dxx 2026 10:00:00 GMT"], "expect": "refused", "tz": "America/New_York", "note": "V8 answers NaN for a non-month; not proven in general, refused"}
+{"id": "r-named-ordinal", "args": ["Dec 21st 2026"], "expect": "refused", "note": "V8 answers NaN; refused"}
+{"id": "r-named-ordinal-ny", "args": ["Dec 21st 2026"], "expect": "refused", "tz": "America/New_York", "note": "V8 answers NaN; refused"}
+{"id": "r-compact", "args": ["20261221"], "expect": "refused", "note": "no separators: V8 answers NaN, not proven here"}
+{"id": "r-compact-ny", "args": ["20261221"], "expect": "refused", "tz": "America/New_York", "note": "no separators: V8 answers NaN, not proven here"}
+{"id": "r-arabic-digit", "args": ["٢٠٢٦/12/21"], "expect": "refused", "note": "non-ASCII digits"}
+{"id": "r-arabic-digit-ny", "args": ["٢٠٢٦/12/21"], "expect": "refused", "tz": "America/New_York", "note": "non-ASCII digits"}
+{"id": "r-named-bare-offset", "args": ["Dec 21 2026 +0530"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-bare-offset-ny", "args": ["Dec 21 2026 +0530"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-day-first-bare-offset", "args": ["21 Dec 2026 +0000"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-day-first-bare-offset-ny", "args": ["21 Dec 2026 +0000"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-weekday-bare-offset", "args": ["Mon, 23 Sep 2007 -0500"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-weekday-bare-offset-ny", "args": ["Mon, 23 Sep 2007 -0500"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "p-named-gmt-offset-no-time", "args": ["Dec 21 2026 GMT+0530"], "note": "J105-DTX (DTR B1): GMT+HHMM with no time is an offset"}
+{"id": "p-named-gmt-offset-no-time-ny", "args": ["Dec 21 2026 GMT+0530"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): GMT+HHMM with no time is an offset"}
+{"id": "p-named-z-no-time", "args": ["Dec 21 2026 Z"], "note": "J105-DTX (DTR B1): Z with no time is UTC"}
+{"id": "p-named-z-no-time-ny", "args": ["Dec 21 2026 Z"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): Z with no time is UTC"}
+{"id": "p-named-time-bare-offset", "args": ["Dec 21 2026 10:00 +0530"], "note": "J105-DTX (DTR B1): a bare offset after a time"}
+{"id": "p-named-time-bare-offset-ny", "args": ["Dec 21 2026 10:00 +0530"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): a bare offset after a time"}

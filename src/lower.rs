@@ -580,6 +580,18 @@ fn is_mapped_global(name: &str) -> bool {
 
 /// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
 /// has no fact yet.
+/// J105-DTX (DTR M1, driver ruling 2026-12-22): what a row's site claims of its answer. A method
+/// row of `Date.prototype` (`protos = ["Date"]`) claims its `returns` only for a Date: on any other
+/// receiver its helper calls the receiver's own method and passes the answer through, as Node
+/// does, and no receiver is proven a Date here, so the site claims no type.
+fn row_ret(row: &dictionary::Meaning) -> Ret {
+    if matches!(row.protos.as_slice(), [p] if p == "Date") {
+        Ret::Any
+    } else {
+        ret_of(row.returns)
+    }
+}
+
 fn ret_of(returns: Option<Returns>) -> Ret {
     match returns {
         Some(Returns::Boolean) => Ret::Bool,
@@ -12424,8 +12436,10 @@ impl<'s> Lowerer<'s> {
                     rows::Pick::None => None,
                 };
                 // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
-                // `if (a instanceof Date) { a.getTime() ... }`): a Date value, which the subset
-                // never holds (`_js_is_date`), so `_js_date_method` refuses it at run time.
+                // `if (a instanceof Date) { a.getTime() ... }`): J105-DT1: a Date's own method
+                // (`_js_date_method`); any other receiver is refused at run time. When a compiled
+                // class declares the name, the call is `_js_invoke` below, which runs a Date's own
+                // method too (J105-DTX, DTR m1).
                 if !class_method
                     && c.arguments.is_empty()
                     && matches!(method, "getTime" | "toISOString")
@@ -12485,8 +12499,7 @@ impl<'s> Lowerer<'s> {
                     let construct = format!("builtin method .{method}");
                     return self.refuse(c.span, construct);
                 };
-                let ((min, max), callback, ret) =
-                    (row.min_max(), row.callback, ret_of(row.returns));
+                let ((min, max), callback, ret) = (row.min_max(), row.callback, row_ret(row));
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
                 if !class_method && (c.arguments.len() < min || c.arguments.len() > max) {

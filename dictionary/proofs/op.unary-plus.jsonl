@@ -18,3 +18,9 @@
 {"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "TypeError: Cannot convert a BigInt value to a number"}
 {"id": "float", "args": [2.5]}
 {"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "date-utc", "program": "const d = new Date(Date.UTC(2026, 11, 21, 10, 0, 0, 5)); result = +d;", "note": "J105-DTX: +date (ToPrimitive hint number: the time value)"}
+{"id": "date-invalid", "program": "const d = new Date(NaN); result = +d;", "note": "J105-DTX: +date (ToPrimitive hint number: the time value); NaN when invalid"}
+{"id": "date-unknown", "program": "const d: unknown = new Date(0); result = +(d as number);", "note": "J105-DTX: +date (ToPrimitive hint number: the time value); an operand of no proven type"}
+{"id": "date-max", "program": "const d = new Date(8.64e15); result = +d;", "note": "J105-DTX: +date (ToPrimitive hint number: the time value); the largest time value"}
+{"id": "date-local-ny", "program": "const d = new Date(2026, 2, 8, 2, 30); result = +d;", "tz": "America/New_York", "note": "J105-DTX: +date (ToPrimitive hint number: the time value); a local time in the spring gap"}
+{"id": "date-local-utc", "program": "const d = new Date(2026, 2, 8, 2, 30); result = +d;", "tz": "UTC", "note": "J105-DTX: +date (ToPrimitive hint number: the time value); the same fields in UTC"}

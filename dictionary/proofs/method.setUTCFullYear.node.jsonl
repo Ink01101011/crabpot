@@ -1,0 +1,70 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[1915148800000,1915148800000]"}
+{"id": "value-1", "canon": "[936841600000,936841600000]"}
+{"id": "value-2", "canon": "[-62145440000000,-62145440000000]"}
+{"id": "value-3", "canon": "[-59021302400000,-59021302400000]"}
+{"id": "value-4", "canon": "[-62303292800000,-62303292800000]"}
+{"id": "all-args", "canon": "[1930268800000,1930268800000]"}
+{"id": "extra-args", "canon": "[1930268800000,1930268800000]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[-62145440000000,-62145440000000]"}
+{"id": "fraction", "canon": "[-62082368000000,-62082368000000]"}
+{"id": "neg-fraction", "canon": "[-62208598400000,-62208598400000]"}
+{"id": "string", "canon": "[-61766748800000,-61766748800000]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[-62145440000000,-62145440000000]"}
+{"id": "true", "canon": "[-62113904000000,-62113904000000]"}
+{"id": "object-valueof", "canon": "[-62050832000000,-62050832000000]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[-62009366400000,-62009366400000]"}
+{"id": "on-nan-date-all", "canon": "[1930262400000,1930262400000]"}
+{"id": "on-max-time", "canon": "[-61987334400000,-61987334400000]"}
+{"id": "on-min-time", "canon": "[-61999948800000,-61999948800000]"}
+{"id": "on-neg-year", "canon": "[-62009366400000,-62009366400000]"}
+{"id": "ny-independent", "canon": "[2224000000000,2224000000000]"}
+{"id": "ny-utc-fields", "canon": "[1915148800000,1915148800000]"}
+{"id": "feb29-to-2025", "canon": "[1740830400000,1740830400000]"}
+{"id": "feb29-to-2028", "canon": "[1835438400000,1835438400000]"}
+{"id": "feb29-setfullyear-month", "canon": "[1740744000000,1740744000000]"}
+{"id": "feb29-year-0", "canon": "[-62162078400000,-62162078400000]"}
+{"id": "feb29-year-neg", "canon": "[-62193614400000,-62193614400000]"}
+{"id": "chain", "canon": "[-62019209600000,-62019209600000,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setUTCFullYear is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCFullYear')\")"}
