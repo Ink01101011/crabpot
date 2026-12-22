@@ -1,0 +1,1 @@
+THROW TypeError: Class extends value #<Base> is not a constructor or null

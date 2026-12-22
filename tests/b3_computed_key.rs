@@ -32,8 +32,16 @@ fn keys_evaluate_in_source_order_and_stringify_as_node() {
     );
 }
 
+/// J105-SY2 (PM2 q07): a plain method under a computed key compiles (`tests/sy2_heritage.rs`,
+/// `q07_computed_method_key`). J105-FMX (merge of SY #87 into FM): since FM3 an object method that
+/// names `this` compiles too (FM1 spec 3.2), so under a computed key it answers as Node: `this` is
+/// the receiver of a member call, and a detached call reads `undefined`'s property (TypeError).
 #[test]
-fn a_computed_method_key_is_still_refused() {
-    let source = "export const o = { ['m'](): number { return 1; } };\n";
-    b3_support::refused(&[("src/t08m.ts", source)], "computed property key");
+fn a_computed_method_key_that_uses_this_answers_as_node() {
+    let source = "export const o = { n: 1, ['m'](): number { return this.n; } };\nexport function probe(): string {\n  const f = o.m;\n  let r = '';\n  try { r = String(f()); } catch (e) { r = 'E:' + (e as Error).constructor.name; }\n  return [o.m(), o['m'](), r].join(',');\n}\n";
+    // Node v26.13.0 answered `1,1,E:TypeError` (probe x10 of J105-FMX).
+    assert_eq!(
+        b3_support::run("t08m_this", &[("src/t08m.ts", source)], "t08m"),
+        "1,1,E:TypeError\n"
+    );
 }

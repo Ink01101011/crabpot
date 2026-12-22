@@ -107,7 +107,8 @@ fn appendix_a_counts() {
         ("ecma/collection.toml", 9),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
-        ("ecma/global.toml", 61),
+        // J105-BI1: + 3 rows.
+        ("ecma/global.toml", 64),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
@@ -124,9 +125,10 @@ fn appendix_a_counts() {
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
     // J105-FM4: + the builtin value rows (statics and globals). Merged in J105-FMX: both sides' additions.
+    // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 82);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 77);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 84);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 78);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -173,7 +175,7 @@ const DATE_METHODS: &[&str] = &[
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 11;
+const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
@@ -478,8 +480,9 @@ fn every_verified_row_is_proven() {
     // J105-FM2b row 5: + global.Boolean.
     // J105-FM4: + 54 builtin value rows (row 1) and 11 rows of driver note 3 (the URI functions and
     // AggregateError, calls and values).
+    // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    assert_eq!(seen, 229 + OP_ROWS + DATE_METHODS.len());
+    assert_eq!(seen, 232 + OP_ROWS + DATE_METHODS.len());
 }

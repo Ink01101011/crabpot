@@ -1,0 +1,53 @@
+{"node": "26.13.0", "flags": []}
+{"id": "wrap", "canon": "-1n"}
+{"id": "fits", "canon": "-128n"}
+{"id": "sign-bit", "canon": "-128n"}
+{"id": "zero-width", "canon": "0n"}
+{"id": "one-bit", "canon": "-1n"}
+{"id": "int64-min", "canon": "-9223372036854775808n"}
+{"id": "wide", "canon": "-18446744073709551616n"}
+{"id": "width-string", "canon": "-1n"}
+{"id": "width-fraction", "canon": "-1n"}
+{"id": "width-undefined", "canon": "0n"}
+{"id": "width-negative", "canon": "throw(\"RangeError\",\"Invalid value: not (convertible to) a safe integer\")"}
+{"id": "width-past-safe", "canon": "throw(\"RangeError\",\"Invalid value: not (convertible to) a safe integer\")"}
+{"id": "value-number", "canon": "throw(\"TypeError\",\"Cannot convert 5 to a BigInt\")"}
+{"id": "value-string", "canon": "-1n"}
+{"id": "value-bad-string", "canon": "throw(\"SyntaxError\",\"Cannot convert 1.5 to a BigInt\")"}
+{"id": "value-boolean", "canon": "1n"}
+{"id": "value-undefined", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "no-arguments", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "off-spread", "canon": "\"-1\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot convert 1 to a BigInt\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot convert 0 to a BigInt\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"SyntaxError\",\"Cannot convert abc to a BigInt\")"}
+{"id": "gen.arg1.3", "canon": "0n"}
+{"id": "gen.arg1.4", "canon": "-1n"}
+{"id": "gen.arg1.5", "canon": "0n"}
+{"id": "gen.arg1.6", "canon": "throw(\"SyntaxError\",\"Cannot convert 1,2,3 to a BigInt\")"}
+{"id": "gen.arg1.7", "canon": "0n"}
+{"id": "gen.arg1.8", "canon": "throw(\"SyntaxError\",\"Cannot convert [object Object] to a BigInt\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"SyntaxError\",\"Cannot convert [object Object] to a BigInt\")"}
+{"id": "gen.arg1.10", "canon": "-1n"}
+{"id": "gen.arg1.11", "canon": "0n"}
+{"id": "gen.arg1.12", "canon": "throw(\"SyntaxError\",\"Cannot convert [object Map] to a BigInt\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"SyntaxError\",\"Cannot convert [object Map] to a BigInt\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot convert null to a BigInt\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot convert undefined to a BigInt\")"}

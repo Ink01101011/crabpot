@@ -1294,6 +1294,12 @@ pub struct ClassInfo {
     pub this_free: BTreeSet<String>,
     /// J105-FM3 (FM1 spec 5.2): each own sync method's JS `length`.
     pub lengths: BTreeMap<String, u32>,
+    /// J105-SYX (B3): its public instance fields (a `declare` one excepted: it defines nothing)
+    /// and its public getter / setter names, for a field / accessor clash along a chain.
+    pub field_names: BTreeSet<String>,
+    pub accessor_names: BTreeSet<String>,
+    /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
+    pub getter_names: BTreeSet<String>,
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1487,6 +1493,15 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         continue;
                     };
                     callable.insert(name.clone());
+                    if matches!(
+                        m.kind,
+                        MethodDefinitionKind::Get | MethodDefinitionKind::Set
+                    ) {
+                        info.accessor_names.insert(name.clone());
+                    }
+                    if m.kind == MethodDefinitionKind::Get {
+                        info.getter_names.insert(name.clone());
+                    }
                     if m.kind != MethodDefinitionKind::Method {
                         continue;
                     }
@@ -1534,6 +1549,9 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     let Some(name) = signature_key(&p.key) else {
                         continue;
                     };
+                    if !p.declare {
+                        info.field_names.insert(name.clone());
+                    }
                     // A field typed by a bare name that is no data type of this module may name
                     // a class: `lib.rs` keeps it when the name resolves to one (`ref_fields`).
                     if let Some(a) = &p.type_annotation

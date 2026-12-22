@@ -480,6 +480,9 @@ _JS_BIN_DATAVIEW_TYPES: _Final = {
     "Uint16": (2, False),
     "Int32": (4, True),
     "Uint32": (4, False),
+    # J105-BI1: the BigInt element types (a getter answers a BigInt, a setter takes ToBigInt).
+    "BigInt64": (8, True),
+    "BigUint64": (8, False),
 }
 
 
@@ -531,14 +534,19 @@ class _JsBinDataView(_JsViewBase):
                 if index + size > length:
                     raise _js_bin_dataview_offset_error(index)
                 start = base + index
-                return int.from_bytes(data[start : start + size], order, signed=signed)
+                number = int.from_bytes(data[start : start + size], order, signed=signed)
+                return _JsBigInt(number) if size == 8 else number
 
             return get
 
         def put(offset=_JS_UNDEFINED, value=_JS_UNDEFINED, little=_JS_UNDEFINED, *_rest):
             index = _js_bin_index(offset, _js_bin_dataview_offset_error)
-            n = _js_bin_number(value)
-            number = 0 if n != n or n - n != 0 else int(n) % (1 << (8 * size))
+            if size == 8:
+                # J105-BI1: ToBigInt of the value (a number is V8's TypeError), modulo 2**64.
+                number = _JsBigInt._js_of(value).value % (1 << 64)
+            else:
+                n = _js_bin_number(value)
+                number = 0 if n != n or n - n != 0 else int(n) % (1 << (8 * size))
             order = "little" if _js_truthy(little) else "big"
             if index + size > length:
                 raise _js_bin_dataview_offset_error(index)
