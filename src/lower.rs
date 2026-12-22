@@ -8213,7 +8213,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         // J105-EX1: `this[k]` too (`_js_update_at(self, k, ...)`, as `this[k] = v` is `_js_put`).
-        if m.optional || self.typed_array(&m.object).is_some() {
+        if m.optional {
             return None;
         }
         let delta = if u.operator == UpdateOperator::Increment {
