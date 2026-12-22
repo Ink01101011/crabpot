@@ -187,3 +187,28 @@ print(before, len(wm._entries), len(ws._items), r.deref() is ns['_JS_UNDEFINED']
         "(3, 1, True) 1 0 True 2\n"
     );
 }
+
+/// Row 1 (5.5): a write, definition or deletion on a builtin prototype stops loudly; Node lets each
+/// one through and changes every object of the program, which the runtime's prototypes do not model.
+#[test]
+fn writes_to_builtin_prototypes_stop_loudly() {
+    for (body, expected) in [
+        (
+            "Object.defineProperty(Object.prototype, 'zz', { value: 1 }); return 1;",
+            "a property definition on a _JsPrototype is outside the subset",
+        ),
+        (
+            "(Function.prototype as any).zz = 1; return 1;",
+            "outside the subset",
+        ),
+        (
+            "delete (Object.prototype as any).toString; return 1;",
+            "outside the subset",
+        ),
+    ] {
+        let source = format!("export function probe(): any {{ {body} }}\n");
+        let err = b3_support::try_run("rf2_proto_write", &[("src/main.ts", &source)], "main")
+            .expect_err(body);
+        assert!(err.contains(expected), "{body}: {err}");
+    }
+}
