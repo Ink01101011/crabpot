@@ -12612,17 +12612,29 @@ impl<'s> Lowerer<'s> {
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
         // J105-SY1 (row 5): a generator method's object is iterated where it is made, as a
         // generator function's is (a JS `break` closes it; a Python one leaves it open).
+        // J105-SYX (M3): decided by the receiver at run time, not by the name: a call of a name
+        // some class declares `*name()` for answers as it does unless the value it answers is a
+        // generator (`_js_no_generator`), so `m.entries()` of a Map stays exact. A call whose
+        // value is discarded makes nothing run, in JS as in Python.
         if !generator_ok
+            && !as_statement
             && let Expression::StaticMemberExpression(m) = strip(&c.callee)
             && self
                 .ctx
                 .generator_methods
                 .contains(m.property.name.as_str())
         {
-            return self.refuse(
-                c.span,
-                "generator function called anywhere but as a for-of's iterable or an array spread",
-            );
+            let text = self.text(strip(&c.callee).span()).to_string();
+            self.generator_call_ok = true;
+            let inner = self.call_inner(c);
+            if inner.code == "None" {
+                return inner;
+            }
+            return Py::atom(format!(
+                "_js_no_generator({}, {})",
+                inner.code,
+                py_str(&text)
+            ));
         }
         if as_statement {
             self.rows.statements.insert(c.span.start);

@@ -5063,6 +5063,19 @@ class _JsTimeBase(_JsViewBase):
         raise TypeError("crabpot: a Date without a time value is outside the subset")
 
 
+def _js_no_generator(value, text):
+    """J105-SYX (M3): the value of a call `x.m(...)`, `m` a name some compiled class declares a
+    generator method for, used anywhere but as a for-of's iterable or an array spread. A JS
+    `break` out of a for-of closes a generator; a Python one leaves it open, so a held generator
+    object is outside the subset. Any other value (a Map's `entries()`) is answered as it is."""
+    if type(value) is _JS_GENERATOR_TYPE:
+        raise TypeError(
+            f"crabpot: the generator {text}() answers, used anywhere but as a for-of's iterable"
+            " or an array spread, is outside the subset"
+        )
+    return value
+
+
 class _JsIterable:
     """J105-SY1 (row 5): the mixin of a compiled class with `*[Symbol.iterator]()` (its
     `__iter__`): for-of, spread, `Array.from` and destructuring of an instance iterate what a

@@ -366,12 +366,13 @@ fn r5_drain() {
     answers_as_node("r5_drain");
 }
 
-/// A generator method's object held in a variable stays refused, as a generator function's is.
+/// A generator method's object held in a variable stays refused (J105-SYX M3: at run time, by
+/// the value the call answers), as a generator function's is.
 #[test]
 fn r5_gen_method_value() {
-    refused(
+    loud(
         "r5_gen_method_value",
-        "generator function called anywhere but as a for-of's iterable or an array spread",
+        "used anywhere but as a for-of's iterable or an array spread, is outside the subset",
     );
 }
 
@@ -452,8 +453,15 @@ fn private_generator_iterated() {
 /// SYR p68 (B2): a string-keyed generator method (`*['walk']()`) is a generator method too: its object held is refused.
 #[test]
 fn computed_generator_method_held_is_refused() {
-    refused(
+    loud(
         "computed_generator_method_held_is_refused",
-        "generator function called anywhere but as a for-of's iterable or an array spread",
+        "used anywhere but as a for-of's iterable or an array spread, is outside the subset",
     );
+}
+
+/// SYR p25/p26 (M3): a class's *entries() does not refuse a Map's entries() held; a generator method iterated twice from fresh calls.
+#[test]
+fn generator_name_does_not_refuse_other_receivers() {
+    answers_as_node("generator_name_does_not_refuse_other_receivers_1");
+    answers_as_node("generator_name_does_not_refuse_other_receivers_2");
 }
