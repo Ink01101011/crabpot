@@ -215,3 +215,31 @@ fn a_literal_at_two_to_the_53_is_an_int() {
         include_str!("fixtures/tf2/literals.node.txt"),
     );
 }
+
+/// TF2X (TF2R M1): a typed body's proven float stored by a statement (`xs.push(v);`,
+/// `o.k = v;`, `xs[i] = v;`, `m.set(k, v);`, `unshift`, `splice`) leaves through the inline
+/// `(_js_f if not (_js_f := v).is_integer() else _js_double_out(_js_f))`: no call for a value that
+/// is not integral. Every answer is still Node's: integral, -0, NaN, the infinities, past 2^53, in a
+/// loop, a closure, a method, a conditional; a store used as a value keeps `_js_double_out`.
+#[test]
+fn a_typed_store_wraps_its_float_inline() {
+    let source = include_str!("fixtures/tf2/stores.ts");
+    answers_as_node(
+        "stores",
+        &[("src/stores.ts", source)],
+        include_str!("fixtures/tf2/stores.node.txt"),
+    );
+    let code = crabpot::compile(source, "src/stores.ts", &crabpot::Options::default()).unwrap();
+    assert!(
+        code.contains(
+            "out.append((_js_f if not (_js_f := s - 1).is_integer() else _js_double_out(_js_f)))"
+        ),
+        "{code}"
+    );
+    assert!(
+        code.contains(
+            "_js_put(o, \"a\", (_js_f if not (_js_f := s * 2).is_integer() else _js_double_out(_js_f)))"
+        ),
+        "{code}"
+    );
+}

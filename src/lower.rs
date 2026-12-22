@@ -1514,6 +1514,14 @@ pub struct Lowerer<'s> {
     exit_typed: bool,
     /// J105-TF2: `exit_typed` as `expr` took it, beside `exit_now`.
     exit_typed_now: bool,
+    /// J105-TF2X (TF2R M1): the next `exit_expr` is the value of a statement-level store in a
+    /// typed body (`xs.push(v);`, `o.k = v;`, `xs[i] = v;`, `m.set(k, v);`), never inside a
+    /// comprehension's iterable or a class body, so a proven float leaves through the inline
+    /// `(_js_f if not (_js_f := v).is_integer() else _js_double_out(_js_f))` (`f64_walrus`): no
+    /// call for a value that is not integral. `exit_expr_at` takes it, so no inner exit sees it.
+    exit_walrus: bool,
+    /// J105-TF2X: `exit_walrus` for each exit argument of the call being lowered (`args_py`).
+    exit_walrus_args: bool,
     /// J105-FX4: the inline arrow of the `reduce` call being lowered, and whether its answer may be
     /// an integral float (`call` wraps the call's answer then, not each step).
     reduce_cb: Option<(Span, bool)>,
@@ -2223,6 +2231,8 @@ impl<'s> Lowerer<'s> {
             exit_now: false,
             exit_typed: false,
             exit_typed_now: false,
+            exit_walrus: false,
+            exit_walrus_args: false,
             exit_args: None,
             reduce_cb: None,
             spread_call: false,
@@ -10365,7 +10375,7 @@ impl<'s> Lowerer<'s> {
                 }
                 let object = self.expr(&m.object);
                 // J105-FX4: a property a Python caller reads as it stands.
-                let value = self.exit_expr(&a.right);
+                let value = self.store_expr(&a.right);
                 let helper = self.write_helper("_js_put", a.span.start);
                 out.push(format!(
                     "{p}{helper}({}, {}, {})",
@@ -10434,7 +10444,7 @@ impl<'s> Lowerer<'s> {
                     let py = self.local_py(id.name.as_str());
                     let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     // J105-FX4: an element a Python caller reads as it stands.
-                    let value = self.exit_expr(&a.right);
+                    let value = self.store_expr(&a.right);
                     // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
                     out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
                     out.push(format!("{p}{py}[{var}] = {}", value.code));
@@ -10444,7 +10454,7 @@ impl<'s> Lowerer<'s> {
                 let object = self.expr(&m.object);
                 let key = self.expr(&m.expression);
                 // J105-FX4: an element or a property a Python caller reads as it stands.
-                let value = self.exit_expr(&a.right);
+                let value = self.store_expr(&a.right);
                 let helper = self.write_helper("_js_put", a.span.start);
                 let code = format!("{helper}({}, {}, {})", object.code, key.code, value.code);
                 match self.hot_stmt(&code, &p, since) {
@@ -10986,12 +10996,24 @@ impl<'s> Lowerer<'s> {
 
     /// J105-TF2: `exit_expr`, `typed_ret` true for a branch of a typed body's own `return`.
     fn exit_expr_at(&mut self, e: &Expression<'_>, typed_ret: bool) -> Py {
+        let walrus = std::mem::take(&mut self.exit_walrus);
         self.exit_wrap = true;
         self.exit_typed = typed_ret;
         let value = self.expr(e);
         self.exit_wrap = false;
         self.exit_typed = false;
+        if walrus && !typed_ret && self.typed && value.is_f64 && !value.top {
+            return f64_walrus(value);
+        }
         self.f64_out_at(e, value, typed_ret)
+    }
+
+    /// J105-TF2X: `exit_expr` of a statement-level store's value (`exit_walrus`).
+    fn store_expr(&mut self, e: &Expression<'_>) -> Py {
+        self.exit_walrus = self.typed;
+        let value = self.exit_expr(e);
+        self.exit_walrus = false;
+        value
     }
 
     /// J90-P6: guarded inline expansion of a hot helper call (RULES.md, *J90-P6 rules*). Inside a
@@ -13613,6 +13635,7 @@ impl<'s> Lowerer<'s> {
         let spread_list = std::mem::take(&mut self.spread_list);
         let spread_call = std::mem::take(&mut self.spread_call);
         let exit_from = self.exit_args.take();
+        let walrus = std::mem::take(&mut self.exit_walrus_args);
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
@@ -13851,7 +13874,9 @@ impl<'s> Lowerer<'s> {
                     }
                 }
             } else if exit_from.is_some_and(|from| i >= from) {
+                self.exit_walrus = walrus;
                 out.push(self.exit_expr(e));
+                self.exit_walrus = false;
             } else {
                 out.push(self.expr(e));
             }
@@ -16336,6 +16361,8 @@ impl<'s> Lowerer<'s> {
                     "splice" => Some(2),
                     _ => None,
                 };
+                // J105-TF2X: a statement's store (`xs.push(v);`) binds its proven float inline.
+                self.exit_walrus_args = as_statement && self.typed && self.exit_args.is_some();
                 let lowered = self.args_py(call_args, callback, method == "push" || splice_spread);
                 self.exit_args = None;
                 self.callback_this = None;
@@ -25786,6 +25813,29 @@ fn f64_out(value: Py) -> Py {
         pure: value.pure,
         canon: true,
         ..Py::atom(format!("_js_double_out({})", value.code))
+    }
+}
+
+/// J105-TF2X (TF2R M1): `f64_out` of a proven float (`type(v) is float`) where a walrus may bind
+/// (`exit_walrus`): `(_js_f if not (_js_f := v).is_integer() else _js_double_out(_js_f))`. A
+/// non-integral float, NaN or an infinity (`is_integer()` false) leaves as it is with no call;
+/// an integral one takes `_js_double_out`'s own test (the int, or -0 and a float past 2^53).
+fn f64_walrus(value: Py) -> Py {
+    if value.code.parse::<f64>().is_ok() {
+        return value;
+    }
+    Py {
+        is_num: true,
+        is_double: true,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        canon: true,
+        ..Py::atom(format!(
+            "(_js_f if not (_js_f := {}).is_integer() else _js_double_out(_js_f))",
+            value.code
+        ))
     }
 }
 
