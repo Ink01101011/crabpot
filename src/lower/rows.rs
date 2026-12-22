@@ -354,12 +354,14 @@ impl Lowerer<'_> {
             },
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
-                let dispatch = dispatches(call, row);
-                // J105-RFX (TF2R m1): when TF2 (type facts) merges, keep RF's original guard here,
-                // `!dispatch` from `dispatches(call, row)`, so that `null_proto_text_arg` does not
-                // run for a receiver TF2 proves is an array.
+                // J105-RFX (TF2R m1, merge of TF2 #94): `null_proto_text_arg` keeps RF's original
+                // guard, `dispatches()` alone, so it does not run for a receiver TF2 proves is an
+                // array; TF2's `receiver_not_instance` narrows only the dispatch itself.
+                let rf_dispatch = dispatches(call, row);
+                let dispatch = rf_dispatch
+                    && !receiver_not_instance(receiver.as_ref(), args.len(), row, spread);
                 let text = match (call.phrase, &receiver, call.callee) {
-                    (Phrase::Method(m, _), Some(r), Some(callee)) if !dispatch => {
+                    (Phrase::Method(m, _), Some(r), Some(callee)) if !rf_dispatch => {
                         self.null_proto_text_arg(m, r, callee)
                     }
                     _ => None,
@@ -707,20 +709,41 @@ fn base_writes(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
 /// dispatch does. A row whose receiver guard lies within the primitive, array, map, match, null and
 /// undefined classes never holds for a class instance.
 fn dispatches(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
-    let not_instance = V_STR
-        | V_INDEX
-        | V_INT
-        | V_FINITE_FLOAT
-        | V_NONFINITE
-        | V_BOOL
-        | V_BIGINT
-        | V_ARRAY
-        | V_MAP
-        | V_MATCH
-        | V_NULL
-        | V_UNDEF;
     matches!(call.phrase, Phrase::Method(_, true))
-        && row.guard.receiver_values() & !not_instance != 0
+        && row.guard.receiver_values() & !NOT_INSTANCE != 0
+}
+
+/// J105-GEX: the values no class instance is (`dispatches`).
+const NOT_INSTANCE: u16 = V_STR
+    | V_INDEX
+    | V_INT
+    | V_FINITE_FLOAT
+    | V_NONFINITE
+    | V_BOOL
+    | V_BIGINT
+    | V_ARRAY
+    | V_MAP
+    | V_MATCH
+    | V_NULL
+    | V_UNDEF;
+
+/// J105-TF2 row 2: a dispatched site (`dispatches`) whose receiver is proven an array
+/// (`never_instance`: a fresh array, a callee's proven answer, a narrowing) is the row's helper
+/// itself: `_js_dispatch` would hand it to the builtin. Only where the arguments fit the row's
+/// arity (the dispatch would cut extra ones; the helper would raise).
+fn receiver_not_instance(receiver: Option<&Py>, args: usize, row: &Meaning, spread: bool) -> bool {
+    let (min, max) = row.min_max();
+    receiver.is_some_and(|r| !r.top && never_instance(&r.fact()))
+        && !spread
+        && (min..=max).contains(&args)
+}
+
+/// J105-TF2 row 2: `f` proves an array (a list or a match array, else `null` or `undefined`),
+/// which no class instance is. Narrowed to arrays by the G6 rule: a string's or a Map's dispatch
+/// (`replace`, `get`, `has` in the pinned member) moves generated lines no class explains; it
+/// waits on the owner's ruling on a narrow class.
+pub(super) fn never_instance(f: &Fact) -> bool {
+    !f.top && values_of(f) & !(V_ARRAY | V_MATCH | V_NULL | V_UNDEF) == 0
 }
 
 /// The site has no receiver to evaluate (a value row's loanword is then a pure read).

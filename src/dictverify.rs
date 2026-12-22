@@ -944,6 +944,9 @@ enum Item {
     Num(f64),
     Str(Vec<u16>),
     Other(String),
+    /// J105-TF2X: `float:<repr>`, py_driver's spelling of an integral float within 2^53, which Node
+    /// never answers (its integer is the number model's `int`): a leak under any property.
+    FloatLeak(String),
 }
 
 /// The elements of a canonical array text, or `None` when the text is not an array.
@@ -985,8 +988,8 @@ fn canon_items(text: &str) -> Option<Vec<Item>> {
                 i += 1;
             }
             let t = &inner[start..i];
-            let t = t.strip_prefix("float:").unwrap_or(t);
             items.push(match t.parse::<f64>() {
+                _ if t.starts_with("float:") => Item::FloatLeak(t.to_string()),
                 Ok(n) if !t.is_empty() => Item::Num(n),
                 _ => Item::Other(t.to_string()),
             });
@@ -1005,6 +1008,11 @@ fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option
     };
     if items.len() != repeat {
         return Some(format!("{} answers, {repeat} expected", items.len()));
+    }
+    if let Some(Item::FloatLeak(t)) = items.iter().find(|i| matches!(i, Item::FloatLeak(_))) {
+        return Some(format!(
+            "an answer is an integral float ({t}) where Node answers an int (the number model)"
+        ));
     }
     for prop in props {
         match prop {
@@ -2607,7 +2615,25 @@ mod tests {
         let len = [Prop::Length(2), Prop::UnitsIn("ab".into())];
         assert_eq!(check_props(&len, "[\"ab\",\"ba\"]", 2, 0.0), None);
         assert!(check_props(&len, "[\"ab\",\"bc\"]", 2, 0.0).is_some());
-        assert_eq!(check_props(&[Prop::Integer], "[1,float:2.0]", 2, 0.0), None);
+        assert_eq!(check_props(&[Prop::Integer], "[1,2]", 2, 0.0), None);
+        // J105-TF2X: an integral float within 2^53 (`float:2.0`, py_driver's spelling) is a leak of
+        // the number model where Node answers an int, under any property, never a pass.
+        for props in [
+            vec![Prop::Integer],
+            vec![Prop::Type("number".into())],
+            vec![],
+        ] {
+            assert!(
+                check_props(&props, "[1,float:2.0]", 2, 0.0)
+                    .unwrap()
+                    .contains("float:2.0"),
+                "{props:?}"
+            );
+        }
+        assert_eq!(
+            check_props(&[Prop::Type("number".into())], "[0.5,-0]", 2, 0.0),
+            None
+        );
         assert_eq!(
             check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1005]", 2, 1000.0),
             None

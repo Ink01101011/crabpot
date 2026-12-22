@@ -226,6 +226,11 @@ fn strip_as_node() {
 /// J105-FMX (driver ruling `def-arity-head`): `r01_replace`, `r02_fix1`, `s01_strip`,
 /// `t13_callbacks` and `t15e_switch_block_edges` regenerated: only the `def` heads of functions read
 /// as a value change (each parameter `=_JS_UNDEFINED`, `*_js_extra` appended).
+/// J105-TF2 row 1 (the `canon` fact) moved 3: `t13_callbacks` and `t14e_rest_params_edges` lose a
+/// guarded entry's hand-back (`return _js_ret if type(_js_ret := f__typed(...)) is not float else
+/// _js_double_out(_js_ret)` is `return f__typed(...)`) where every return of the typed body is a
+/// `_js_num(...)`; `t11_assign_operands` loses `_js_double_out(...)` around a `Math.max` of two int
+/// literals. Regenerated with `generate_code_hashes`.
 /// J105-AS1 moved `t11_promise_handler_loop` only: it stays refused, its refusal now the one async
 /// arrow (AS2's) where package mode lifted its three `Promise.race` lines; regenerated with
 /// `generate_code_hashes`.
@@ -236,6 +241,8 @@ fn strip_as_node() {
 /// callback's answer is no Python coroutine (an untyped parameter, or one typed to answer `void`,
 /// `unknown` or a Promise); regenerated with `generate_code_hashes`.
 /// Merge of main b2e2629 (FM #91) into feat/async-model (J105-ASX): regenerated with
+/// `generate_code_hashes` (both sides' lines together).
+/// Merge of main 81d873d (AS #93) into feat/type-facts-2 (J105-TF2, driver): regenerated with
 /// `generate_code_hashes` (both sides' lines together).
 #[test]
 fn code_unchanged() {

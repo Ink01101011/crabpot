@@ -5,5 +5,6 @@
 {"id": "sum", "program": "const a = 2;\nconst b = 3;\nresult = Number(a + b);"}
 {"id": "off-float", "args": [1.5], "guard": false, "note": "a float: the core row"}
 {"id": "off-neg-zero", "args": [{"$": "-0"}], "guard": false}
-{"id": "off-beyond", "args": [9007199254740993], "guard": false, "note": "J105-GE1 probe: under args = [\"number\"] with _js_identity this answered a float where crabpot answers an int"}
+{"id": "off-beyond", "args": [9007199254740993], "note": "J105-TF2X (TF2R M2): the literal rounds to 2^53, which the compiler now spells as the int the number model holds, so the int guard holds (J105-GE1 probe: under args = [\"number\"] with _js_identity this once answered a float)"}
+{"id": "off-past", "args": [9007199254740994], "guard": false, "note": "J105-TF2X: 2^53 + 2 is past the int range, a float: the core row"}
 {"id": "off-string", "args": ["12"], "guard": false, "note": "a string: the core row converts it"}

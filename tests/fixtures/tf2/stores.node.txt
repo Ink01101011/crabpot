@@ -1,0 +1,31 @@
+pushVals(2) => [i:0,i:0,i:2,f:Infinity,i:0,f:NaN]
+pushVals(3) => [f:0.5,i:0,i:3,f:Infinity,i:0,f:NaN]
+pushVals(0) => [i:-1,i:0,i:0,f:NaN,i:0,f:NaN]
+pushNegZero(2) => [f:-0]
+pushBig(1) => [i:9007199254740992,f:9007199254740994,i:9007199254740990]
+pushBig(2) => [f:18014398509481984,f:18014398509481988,f:18014398509481980]
+propVals(2) => {a:i:2,b:f:0.75,c:i:2}
+propVals(3) => {a:i:3,b:f:1.25,c:i:3}
+elemVals(2) => [i:1,i:2,i:3]
+elemVals(3) => [f:1.5,i:3,f:4.5]
+mapVals(2) => Map{"a"=>i:2,"b"=>f:1.25}
+mapVals(3) => Map{"a"=>i:3,"b"=>f:1.75}
+unshiftVals(2) => [i:4,i:9]
+unshiftVals(3) => [i:6,i:9]
+spliceVals(2) => [i:1,i:4,f:0.875,i:2]
+spliceVals(3) => [i:1,i:6,f:1.375,i:2]
+loopPush(2) => [f:0.5,i:0,i:1,f:0.5,i:2,f:1.5,i:4,f:3.5,i:8,f:7.5,i:16,f:15.5]
+loopPush(3) => [f:0.75,f:0.25,f:2.25,f:1.75,f:6.75,f:6.25,f:20.25,f:19.75,f:60.75,f:60.25,f:182.25,f:181.75]
+closurePush(2) => [i:2,i:3]
+closurePush(3) => [i:3,f:4.5]
+forOfPush(2) => [i:1,i:2,i:3]
+forOfPush(3) => [f:1.5,i:3,f:4.5]
+pushThenMap(2) => [i:4,i:2]
+pushThenMap(3) => [i:6,i:3]
+nestedPush(2) => [[i:2],[i:2]]
+nestedPush(3) => [[i:3],[i:3]]
+pushExprValue(2) => i:3
+condPush(2, true) => [i:2]
+condPush(3, false) => [f:1.25]
+methodPush(2) => [i:2]
+methodPush(3) => [i:3]
