@@ -98,3 +98,22 @@ fn b3_y01_static_get_outside_write() {
 fn b3_y02_static_get_throw_outside_write() {
     answers_as_node("y02_static_get_throw_outside_write");
 }
+
+/// B4: a bag member `then` made the instance a thenable in JS (`await` calls it, Node answers
+/// `number`); crabpot's `await` answered the instance (`object`).
+#[test]
+fn b4_s10_then_member() {
+    refused(
+        "s10_then_member",
+        "this.then for a member the class does not declare",
+    );
+}
+
+/// B4: the same through an async function's return.
+#[test]
+fn b4_s11_then_member_resolve() {
+    refused(
+        "s11_then_member_resolve",
+        "this.then for a member the class does not declare",
+    );
+}

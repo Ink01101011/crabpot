@@ -622,6 +622,9 @@ fn is_object_proto_name(name: &str) -> bool {
 /// non-enumerable `stack` string from construction on, so JS reads it as a string and `in` answers
 /// true before any assignment, and an assignment keeps it out of own keys and spread; a bag member
 /// is `undefined` until assigned and enumerable after.
+///
+/// J105-CMX (B4): `then` is refused on every class: a callable `then` makes the instance a
+/// thenable, which JS's `await` and an async return call, and crabpot's `await` does not.
 fn bag_name_ok(name: &str, is_error: bool) -> bool {
     let mut chars = name.chars();
     chars
@@ -629,6 +632,7 @@ fn bag_name_ok(name: &str, is_error: bool) -> bool {
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !is_py_keyword(name)
+        && name != "then"
         && !name.starts_with("__")
         && !name.to_ascii_lowercase().starts_with("_js")
         && !(is_error && matches!(name, "args" | "with_traceback" | "add_note" | "stack"))

@@ -689,7 +689,8 @@ are unknown: no first assignment types it. `this.f(...)` of such a member reads 
 from the class's source text (`types::assigned_this_members`): a mention in a template literal's
 text may add a name, which then reads `undefined` as JS reads a property never assigned. Refused,
 with `this.<x> for a member the class does not declare`: a name no code of the class assigns, a
-name that is not an ASCII Python identifier, a Python keyword, a `__` or `_js` name, a name
+name that is not an ASCII Python identifier, a Python keyword, `then` (a callable one makes the
+instance a thenable, which crabpot's `await` does not call: J105-CMX), a `__` or `_js` name, a name
 `Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
 assignment), on an Error subclass `args` / `with_traceback` / `add_note` / `stack` (V8 gives every Error an
 own, non-enumerable `stack` string from construction on: J105-CMX), and a name of a static
