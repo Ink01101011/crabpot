@@ -660,7 +660,7 @@ seeded inputs, malformed ones included.
 | method `m(p) { ... }` | `def m(self, p):` | a body that can run off its end returns `undefined` |
 | getter `get g() { ... }` | `@property def g(self):` | |
 | `class E extends Error {}` (J87-3: or `extends` an adapter Error class such as `BantamError`, or a class declared above that extends one) | `class E(_JsError):` (`class E(BantamError):`) | `e.message` is the argument (as `String()`), `e.name` is `"Error"` (inherited, as JS gives every subclass that does not set its own), `String(e)` is `name: message`; `e.name = "X"` makes an own `name`, and so does a class field `override name = 'X'` (J89-5a: set after the base constructor, as JS defines a field once `super` returns); a `_JsError` is a Python exception, `_JsTypeError` also a Python `TypeError` |
-| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
+| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`; on an Error subclass the object is named as V8's no-side-effect ErrorToString names it, `'Error: msg'`, J105-CMX) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
 decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
@@ -677,6 +677,64 @@ it); its abstract methods and properties are type-only and emit nothing (fixture
 the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance attribute to JS
 reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
 `ma3/t36_underscore_members`).
+
+**Untyped members, the attribute bag (J105-CM1, C05).** A member no declaration names, which the
+class's own code assigns (`this.x = e`, any compound operator, `++` / `--`, in the constructor, a
+method, a getter or an arrow nested in one), is a member of the class: an instance attribute that
+exists only once assigned, so own keys, spread and `in` see each instance's assignment order,
+as JS's own properties do (`JSON.stringify` of an instance stays refused, below); it is never pre-initialised in `__init__`. Its name is
+listed in `_js_own` (so a `_x` member is visible), and a read before its assignment is `undefined`
+(`_JsObject.__getattr__` answers `undefined` for a listed name no attribute holds). Its type facts
+are unknown: no first assignment types it. `this.f(...)` of such a member reads it, then calls it
+(`_js_call_value`: Node's `this.f is not a function` for any other value). The members are read
+from the class's source text (`types::assigned_this_members`): a mention in a template literal's
+text may add a name, which then reads `undefined` as JS reads a property never assigned. Refused,
+with `this.<x> for a member the class does not declare`: a name no code of the class assigns, a
+name that is not an ASCII Python identifier, a Python keyword, `then` (a callable one makes the
+instance a thenable, which crabpot's `await` does not call: J105-CMX), a `__` or `_js` name, a name
+`Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
+assignment), on an Error subclass `args` / `with_traceback` / `add_note` / `stack` (V8 gives every Error an
+own, non-enumerable `stack` string from construction on: J105-CMX), and a name of a static
+method of the class (fixtures `cm1/`). `k in x` on an instance (`_js_in`) is true for an
+instance attribute only once it is assigned (a member assigned `undefined` is in; one never
+assigned is not), and always for a method or getter, as JS's prototype lookup answers; `'stack'`
+is in every Error (V8's own `stack`, J105-CMX).
+`Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
+(at run time, or by the compiler), as before; `for-in` is job CF's.
+A member named like a method of the same class shadows it once assigned, as an own property
+shadows a prototype method: `this.m` reads `_js_object_get(self, "m")` (the own value, else the
+method read as a value, refused at run time), `this.m(...)` is `_js_call_value(self.m, ...)` (the
+method until the assignment), and `x.m(...)` from outside (`_js_invoke`, `_js_dispatch`) calls the
+own value when it is a function and refuses any other at run time (`crabpot: calling 'm' of C, an
+own member holding no function that shadows its method, is outside the subset`: Node's message
+names the call's text, which the helper does not have). A write `this.g = v` to the class's
+getter-only accessor is `_js_put`'s strict TypeError (`Cannot set property g of #<C> which has only
+a getter`), not Python's AttributeError.
+A subclass of a compiled Error class sees the members its bases assign or declare as data
+(`ClassInfo::assigned`, `ClassInfo::fields`, followed through the class keys of the call, so a
+base imported from another compiled module counts): it reads and reassigns them, and its own come
+after them in key order. A subclass member named like a base's method or getter stays refused, and
+so does a base's read of a member only a subclass assigns (fixtures `cm1/p09`, `p20`, `p21`,
+`p34`).
+
+**Static getters (J105-CM1, row A).** `static get X() { ... }` with no parameter (not async) is a
+`@_js_static_get` member: each read `C.X` runs the body (`_js_get` on a compiled class reads it
+through the class), so identity holds as the body's answer does; an instance does not see it. Its
+body is lowered as a static method's (no `this`: refused). `C.X = v` is refused at run time (JS
+throws a TypeError whose message prints the class's source), as is `Object.keys(C)`; a static
+method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
+static member (a static field, a static setter or async getter) stays refused.
+
+**Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `symbol.for`).**
+`Symbol(description)` is a new `_JsSymbol` at each call and `Symbol.for(key)` the registry's one for
+ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
+(ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
+object, array, instance, Map or Set; Node's TypeError on a primitive). Converting a symbol to a string
+(`String(s)`, `s.toString()`, a template literal, `+`), `JSON.stringify` of one and a symbol used as
+a property key are refused at run time (`crabpot: converting a Symbol to a string is outside the
+subset`): one helper serves `String()` and the implicit conversions, which JS answers differently
+(`Symbol(a)` for the first, a TypeError for the others). `new Symbol` and `Symbol` as a value stay
+refused (fixtures `cm1/pb*`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython

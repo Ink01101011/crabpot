@@ -1226,6 +1226,109 @@ pub struct ClassInfo {
     /// Fields typed by a bare type name that may be a class (`lib.rs` resolves them: a field
     /// holding a class instance is data).
     pub ref_fields: BTreeMap<String, String>,
+    /// J105-CM1 (C05): the names its own code assigns through `this.<name> = ...` (any
+    /// assignment operator, `++` / `--` too), read from its source text (`assigned_this_members`).
+    /// Their type facts are unknown: nothing types them.
+    pub assigned: BTreeSet<String>,
+    /// J105-CM1: every name its instances answer from the class itself (methods, getters,
+    /// setters, declared fields), so a subclass sees what its base declares.
+    pub declared: BTreeSet<String>,
+}
+
+/// J105-CM1 (C05): the member names `text` (a class's source) assigns through `this.<name>`
+/// with an assignment operator (`=`, `+=`, `??=`, ...) or `++` / `--`. Comments and quoted
+/// strings are skipped. The scan may over-approximate (a `this.x = 1` in a template literal or
+/// a nested class): such a name reads `undefined` until assigned, which is what JS reads for a
+/// property never assigned, so it changes no answer. It may under-approximate (a destructuring
+/// target): a read of such a name stays refused.
+pub fn assigned_this_members(text: &str) -> BTreeSet<String> {
+    let b = text.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    let skip_ws = |mut i: usize| {
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        i
+    };
+    let mut out = BTreeSet::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                i += 1;
+            }
+            i += 2;
+            continue;
+        }
+        if c == b'\'' || c == b'"' {
+            i += 1;
+            while i < b.len() && b[i] != c && b[i] != b'\n' {
+                i += if b[i] == b'\\' { 2 } else { 1 };
+            }
+            i += 1;
+            continue;
+        }
+        let word = b[i..].starts_with(b"this")
+            && (i == 0 || !(ident(b[i - 1]) || b[i - 1] == b'.'))
+            && !b.get(i + 4).is_some_and(|&n| ident(n));
+        if !word {
+            i += 1;
+            continue;
+        }
+        let before = i;
+        i += 4;
+        let dot = skip_ws(i);
+        if b.get(dot) != Some(&b'.') {
+            continue;
+        }
+        let start = skip_ws(dot + 1);
+        let mut end = start;
+        while end < b.len() && ident(b[end]) {
+            end += 1;
+        }
+        if end == start {
+            continue;
+        }
+        let name = &text[start..end];
+        let rest = &b[skip_ws(end)..];
+        let prefix = before >= 2 && matches!(&b[before - 2..before], b"++" | b"--");
+        let assigns = prefix
+            || rest.starts_with(b"++")
+            || rest.starts_with(b"--")
+            || (rest.first() == Some(&b'=') && !matches!(rest.get(1), Some(b'=') | Some(b'>')))
+            || [
+                &b"+="[..],
+                b"-=",
+                b"*=",
+                b"/=",
+                b"%=",
+                b"**=",
+                b"<<=",
+                b">>=",
+                b">>>=",
+                b"&=",
+                b"|=",
+                b"^=",
+                b"&&=",
+                b"||=",
+                b"??=",
+            ]
+            .iter()
+            .any(|op| rest.starts_with(op));
+        if assigns {
+            out.insert(name.to_string());
+        }
+        i = end;
+    }
+    out
 }
 
 /// J103-U5: the top-level classes of `program` (exported or not), by name.
@@ -1348,6 +1451,8 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
         }
         info.fields = candidates.difference(&callable).cloned().collect();
         info.ref_fields.retain(|name, _| !callable.contains(name));
+        info.declared = callable.union(&candidates).cloned().collect();
+        info.assigned = assigned_this_members(c.span.source_text(program.source_text));
         out.insert(id.name.to_string(), info);
     }
     out
