@@ -1,0 +1,17 @@
+node v26.13.0
+--- stdout ---
+typeof object function [object AsyncGenerator]
+sync end
+got a
+fresh rejected Error: early
+fresh next {"value":"<undefined>","done":true}
+r1 {"value":0,"done":false}
+gen caught Error: boom
+r2 {"value":1,"done":false}
+counter finally
+r3 {"value":"recovered","done":false}
+r4 {"value":"<undefined>","done":true}
+r5 {"value":"bye","done":true}
+r6 {"value":"<undefined>","done":true}
+--- stderr ---
+--- exit 0 ---

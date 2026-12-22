@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+keys ["promise","resolve","reject"]
+sync end
+resolved first
+rejected Error: r2
+--- stderr ---
+--- exit 0 ---

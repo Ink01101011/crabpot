@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+sync end
+empty AggregateError 0 All promises were rejected
+name AggregateError message All promises were rejected isAgg true true
+errors 2 Error: e1 RangeError: e2
+String AggregateError: All promises were rejected
+any value y
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+work sync part
+caller continues
+caller still sync
+work continuation
+settled done
+--- stderr ---
+--- exit 0 ---

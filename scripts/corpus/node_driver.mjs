@@ -118,16 +118,23 @@ for (const c of plan.cases) {
     const ns = await import(pathToFileURL(c.file).href);
     let value;
     if (c.program) {
-      value = await ns.main();
+      value = ns.main();
     } else {
       const [parent, fn] = resolve(ns, c.call);
       const args = (c.args ?? []).map(decode);
       if (typeof fn !== "function") value = fn;
       else if (c.new) value = new fn(...args);
       else value = fn.apply(parent, args);
-      if (value instanceof Promise) value = await value;
     }
-    text = canon(value);
+    // J105-AS1 (async-model.md 5): a case marked `"async": true` answers a promise, and only such
+    // a case does; the promise is awaited.
+    const promised = value instanceof Promise;
+    if (promised !== Boolean(c.async)) {
+      text = `harness-error(${escape(promised ? "a promise answered a case not marked async" : "a case marked async answered no promise")})`;
+    } else {
+      if (promised) value = await value;
+      text = canon(value);
+    }
   } catch (e) {
     text = e && typeof e === "object" && "name" in e ? `throw(${escape(String(e.name))},${escape(String(e.message))})` : `throw(${escape(typeof e)},${escape(String(e))})`;
   }

@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+timer 7
+results [0,1,2] final {"value":"ticker done","done":true}
+empty {"value":"<undefined>","done":true}
+values [0,10,20,30]
+all [{"value":0,"done":false},{"value":1,"done":false},{"value":"ticker done","done":true},{"value":"<undefined>","done":true}]
+main done
+--- stderr ---
+--- exit 0 ---

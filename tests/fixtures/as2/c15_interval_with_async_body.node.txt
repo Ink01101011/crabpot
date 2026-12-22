@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+tick start 1
+tick end 1
+tick start 2
+tick end 2
+tick start 3
+tick end 3
+--- stderr ---
+--- exit 0 ---

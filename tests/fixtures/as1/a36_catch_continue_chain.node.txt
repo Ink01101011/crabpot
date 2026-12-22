@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end
+catch Error: one
+then recovered
+catch2 SyntaxError: two true
+--- stderr ---
+--- exit 0 ---

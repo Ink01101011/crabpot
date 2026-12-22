@@ -226,6 +226,17 @@ fn strip_as_node() {
 /// J105-FMX (driver ruling `def-arity-head`): `r01_replace`, `r02_fix1`, `s01_strip`,
 /// `t13_callbacks` and `t15e_switch_block_edges` regenerated: only the `def` heads of functions read
 /// as a value change (each parameter `=_JS_UNDEFINED`, `*_js_extra` appended).
+/// J105-AS1 moved `t11_promise_handler_loop` only: it stays refused, its refusal now the one async
+/// arrow (AS2's) where package mode lifted its three `Promise.race` lines; regenerated with
+/// `generate_code_hashes`.
+/// J105-AS2 moved `t11_promise_handler_loop` only: package mode lifts its async arrow, so it now
+/// compiles (its compiled program prints Node's line); regenerated with `generate_code_hashes`.
+/// J105-ASX (ASR M1) moved 17: each calls a parameter of a module-level function (a test
+/// helper's `f()`, `visit(id)`), now `_js_host_answer(f())`, the package-mode check that a host
+/// callback's answer is no Python coroutine (an untyped parameter, or one typed to answer `void`,
+/// `unknown` or a Promise); regenerated with `generate_code_hashes`.
+/// Merge of main b2e2629 (FM #91) into feat/async-model (J105-ASX): regenerated with
+/// `generate_code_hashes` (both sides' lines together).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

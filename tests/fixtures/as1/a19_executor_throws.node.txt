@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+executor runs at once
+new Promise(5) TypeError: Promise resolver 5 is not a function
+Promise() without new TypeError: Promise constructor cannot be invoked without 'new'
+sync end
+p rejected Error: exec
+q fulfilled first
+--- stderr ---
+--- exit 0 ---

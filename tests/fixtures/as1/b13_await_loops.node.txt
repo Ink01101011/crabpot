@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+par started
+sync end
+seq step 1
+seq step 2
+par [3,6]
+while 1
+while 2
+seq [2,4]
+--- stderr ---
+--- exit 0 ---

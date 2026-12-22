@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+caught TypeError: x is not async iterable
+caught TypeError: Cannot read properties of null (reading 'Symbol(Symbol.asyncIterator)')
+caught TypeError: x is not async iterable
+sync end
+v a
+v b
+--- stderr ---
+--- exit 0 ---

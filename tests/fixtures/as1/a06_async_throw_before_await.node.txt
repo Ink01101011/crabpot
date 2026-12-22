@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+f body 1
+call returned true
+sync end
+rejected with TypeError: bad 1 true
+--- stderr ---
+--- exit 0 ---

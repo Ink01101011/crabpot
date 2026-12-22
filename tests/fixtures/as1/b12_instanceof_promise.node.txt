@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+async result true
+resolve true
+then result true
+thenable false
+number false
+null false
+all true
+new true
+--- stderr ---
+--- exit 0 ---

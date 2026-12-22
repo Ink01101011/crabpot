@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end
+not callable then 5
+caught Error: assigned then rejects
+after
+--- stderr ---
+--- exit 0 ---

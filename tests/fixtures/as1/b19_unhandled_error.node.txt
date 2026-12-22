@@ -1,0 +1,13 @@
+node v26.13.0
+--- stdout ---
+sync end
+--- stderr ---
+<dir>/main.mjs:9
+async function boom() { await null; throw new Error('boom'); }
+                                          ^
+
+Error: boom
+    at boom (<dir>/main.mjs:9:43)
+
+Node.js v26.13.0
+--- exit 1 ---

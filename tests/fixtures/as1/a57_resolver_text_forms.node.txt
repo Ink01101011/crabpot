@@ -1,0 +1,14 @@
+node v26.13.0
+--- stdout ---
+TypeError: Promise resolver undefined is not a function
+TypeError: Promise resolver null is not a function
+TypeError: Promise resolver 5 is not a function
+TypeError: Promise resolver str is not a function
+TypeError: Promise resolver #<Object> is not a function
+TypeError: Promise resolver [object Array] is not a function
+TypeError: Promise resolver Symbol(s) is not a function
+TypeError: Promise resolver 10 is not a function
+TypeError: Promise resolver true is not a function
+sync end
+--- stderr ---
+--- exit 0 ---

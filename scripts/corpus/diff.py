@@ -18,7 +18,7 @@ the package by relative path and exports `main()`). Optional keys: `package` (pe
 of call), `py_call` (the Python attribute path when it is not the snake-case of `call`), `py_module`, `src` (where
 in the package's README or tests the case comes from: file:line), `doc` (the answer that source documents, in the
 canonical text; Node must print exactly it), `doc_by_tz` (`doc` for a documented answer that depends on the zone), `doc_json` (the same as JSON, when the source does not say in which
-order an object's keys come), `doc_throws` (the source only says that it throws), `note`. `async` (true on a program whose `main()` is async: a MARKER ONLY today, nothing reads it; Node awaits `main()`, but py_driver.py does not await yet (job AS), so such a case is `refused` until the package compiles and the Python side can await). Arguments are JSON; `{"$":"undefined"}` and
+order an object's keys come), `doc_throws` (the source only says that it throws), `note`. `async` (true on a case whose answer is a promise: a program whose `main()` is async, or a call of an async export; both drivers await it, node_driver.mjs a Promise and py_driver.py a JsPromise with `.result()`, and a case marked async that answers no promise, or the reverse, is a `harness-error`, J105-AS1). Arguments are JSON; `{"$":"undefined"}` and
 `{"$":"num","v":"-0"|"NaN"|"Infinity"|"-Infinity"}` stand for the values JSON cannot write.
 
 Canonical text (the same grammar on both sides): `undefined null true false NaN Infinity -Infinity -0 1.5 12n`,
@@ -401,7 +401,8 @@ def main(argv=None):
         for stem, group in by_file.items():
             for tz in sorted({z for c in group for z in c["_tz"]}):
                 plan_cases = [{"key": f"{c['id']}|{tz}", "file": str(node_file(c)), "call": c.get("call"),
-                               "args": c.get("args", []), "new": c.get("new", False), "program": "program" in c}
+                               "args": c.get("args", []), "new": c.get("new", False), "program": "program" in c,
+                               "async": c.get("async", False)}
                               for c in group if tz in c["_tz"]]
                 out, secs, cmd = run_node(args.node, group[0]["_flags"], plan_cases, tz, work, f"{safe(stem)}-{safe(tz)}")
                 node_out[(stem, tz)] = out
@@ -436,7 +437,8 @@ def main(argv=None):
                         mod = c["_program_file"][:-3] if "program" in c else c.get("py_module") or re.sub(r"\.(ts|tsx|js|mjs|cjs)$", "", c["module"]).replace("/", ".")
                         runnable.append({"key": f"{c['id']}|{tz}", "module": mod, "call": c.get("call"),
                                          "py_call": c.get("py_call"), "args": c.get("args", []),
-                                         "new": c.get("new", False), "program": "program" in c})
+                                         "new": c.get("new", False), "program": "program" in c,
+                                         "async": c.get("async", False)})
                     for seed in SEEDS:
                         res = run_python(args.python, parent, name, runnable, tz, seed, work, f"{safe(unit)}-{safe(tz)}-{seed}")
                         for key, text in res.items():

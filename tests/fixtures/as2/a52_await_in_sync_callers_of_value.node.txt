@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync [2,3]
+async is promise true
+sync end
+async [2,3,4]
+--- stderr ---
+--- exit 0 ---

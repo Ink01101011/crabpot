@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end
+first wins 1
+rej first Error: rej first
+locked in adopted
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+typeof function 2 "af" 1 "aa" function 1
+toString tag [object AsyncFunction] [object AsyncFunction]
+ctor name AsyncFunction AsyncFunction
+String async function af(a, b) {} async (x) => x
+call true true
+sync end
+--- stderr ---
+--- exit 0 ---

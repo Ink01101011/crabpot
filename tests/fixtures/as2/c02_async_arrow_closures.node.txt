@@ -1,0 +1,15 @@
+node v26.13.0
+--- stdout ---
+sync end
+inc a 1 3
+inc b 5 5
+inc a 2 3
+a get 3
+ok 1
+caught RangeError: big 2
+expr 42
+a1 3
+b1 5
+a2 3
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end
+any(undefined) TypeError: undefined is not iterable (cannot read property Symbol(Symbol.iterator))
+allSettled(3) TypeError: number 3 is not iterable (cannot read property Symbol(Symbol.iterator))
+race({}) TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+--- stderr ---
+--- exit 0 ---

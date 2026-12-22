@@ -1,0 +1,17 @@
+node v26.13.0
+--- stdout ---
+gen start
+sync end
+t1
+got 1
+gen after 1
+t2
+t3
+t4
+got 2
+gen end
+t5
+f done
+t6
+--- stderr ---
+--- exit 0 ---
