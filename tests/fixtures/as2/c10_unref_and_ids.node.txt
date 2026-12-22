@@ -1,0 +1,12 @@
+node v26.13.0
+--- stdout ---
+hasRef false
+id number true true
+immediates 2 object
+sync end
+imm 1
+imm 2
+refreshed fires
+ref again fires
+--- stderr ---
+--- exit 0 ---

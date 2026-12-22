@@ -1,0 +1,6 @@
+node v26.13.0
+--- stdout ---
+refreshed
+fired after refresh, elapsed >= 30 true
+--- stderr ---
+--- exit 0 ---

@@ -1490,12 +1490,17 @@ pub struct Lowerer<'s> {
     /// J105-AS1: the `yield`s (awaits) the current package-mode async body wrote.
     pm_yields: usize,
     /// J105-AS1: the module uses the promise model: a compiled program entry drains it.
-    pm_used: bool,
+    /// J105-AS1: the module uses the promise model, so a program entry ends by running the loop
+    /// (`lib.rs`, `program_trailer`).
+    pub pm_used: bool,
     /// J105-AS1: the next `nested_def_closure` is a package-mode async declaration's.
     next_pm_async: bool,
     /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
     /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
     next_pm_handler: bool,
+    /// J105-AS2: arrows handed to a timer global of package mode (`setTimeout(() => ..., d)`):
+    /// each runs later, as a promise handler does (`handler`).
+    timer_args: HashSet<Span>,
     /// J105-AS1: the `rets` depth of the promise job function being lowered.
     pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
@@ -1969,6 +1974,7 @@ impl<'s> Lowerer<'s> {
             pm_yields: 0,
             pm_used: false,
             next_pm_async: false,
+            timer_args: HashSet::new(),
             next_pm_handler: false,
             pm_throw_depth: None,
             next_this_fn: false,
@@ -3585,10 +3591,8 @@ impl<'s> Lowerer<'s> {
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
         body.push_str(&blocks.join("\n\n"));
         // J105-AS1 (async-model.md 4.4): a compiled program's entry runs the JS loop to its end
-        // after its body, as Node does; an imported module does not drain at import.
-        if self.pm_used {
-            body.push_str("\n\nif __name__ == \"__main__\":\n    _js_p_main()\n");
-        }
+        // after its body, as Node does; an imported module does not drain at import. J105-AS2:
+        // the trailer is written last, after a cycle's late imports (`lib.rs`, `program_trailer`).
         body
     }
 
@@ -5434,6 +5438,14 @@ impl<'s> Lowerer<'s> {
                     "_JS_INFINITY"
                 })
             };
+        }
+        // J105-AS2 (async-model.md 4): in package mode the timers and `queueMicrotask` are the
+        // loop's (`_async`); a compile with a host file keeps refusing them (G6).
+        if self.ctx.promise_model
+            && let Some(py) = pm_timer_global(name)
+        {
+            self.pm_used = true;
+            return Py::atom(py);
         }
         let construct = format!("global {name}");
         self.refuse(span, construct)
@@ -10252,6 +10264,12 @@ impl<'s> Lowerer<'s> {
             // before the statement, which closes over the enclosing locals as the arrow does;
             // refused inside a callback lambda (whose parameters the `def` could not see) and,
             // by `nested_def`, inside a loop.
+            // J105-AS2: a timer's callback runs later, as a promise handler does.
+            Expression::ArrowFunctionExpression(a)
+                if self.timer_args.contains(&a.span) && a.body.as_expression().is_some() =>
+            {
+                self.handler(a)
+            }
             Expression::ArrowFunctionExpression(a) => self.hoisted_arrow(a),
             Expression::ThisExpression(t) => {
                 if self.before_super {
@@ -13371,6 +13389,20 @@ impl<'s> Lowerer<'s> {
     /// float+float fast path keeps every step (the wrap of each step would hand it an int and a
     /// float instead).
     fn call(&mut self, c: &CallExpression<'_>) -> Py {
+        // J105-AS2: the arrows a timer global of package mode is handed.
+        if self.ctx.promise_model
+            && let Expression::Identifier(id) = strip(&c.callee)
+            && pm_timer_global(id.name.as_str()).is_some()
+            && !self.is_local(id.name.as_str())
+            && !self.globals.contains_key(id.name.as_str())
+        {
+            for arg in &c.arguments {
+                if let Some(Expression::ArrowFunctionExpression(a)) = arg.as_expression().map(strip)
+                {
+                    self.timer_args.insert(a.span);
+                }
+            }
+        }
         let reduce_cb = match strip(&c.callee) {
             Expression::StaticMemberExpression(m)
                 if matches!(m.property.name.as_str(), "reduce" | "reduceRight") =>
@@ -24145,6 +24177,19 @@ fn pass_params(params: &str) -> Vec<String> {
 /// function itself, under the same parameters, answering the promise `_js_async` (or, with no
 /// `await`, `_js_async_sync`) makes. `method`: a class method's body is read through the class
 /// that defines it (`__class__`), never a subclass's override.
+/// J105-AS2: the runtime function of a timer global of package mode (`_async`).
+fn pm_timer_global(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "setTimeout" => "_js_p_set_timeout",
+        "setInterval" => "_js_p_set_interval",
+        "clearTimeout" | "clearInterval" => "_js_p_clear_timeout",
+        "setImmediate" => "_js_p_set_immediate",
+        "clearImmediate" => "_js_p_clear_immediate",
+        "queueMicrotask" => "_js_p_queue_microtask",
+        _ => return None,
+    })
+}
+
 fn pm_async_wrap(head: &mut String, name: &str, yields: bool, method: bool) -> Vec<String> {
     let indent: String = head.chars().take_while(|c| *c == ' ').collect();
     let open = head.find('(').expect("a def line");

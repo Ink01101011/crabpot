@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+qm 0
+qm 1
+let 2
+let 1
+let 0
+out ["x","y","imm x","imm y"]
+--- stderr ---
+--- exit 0 ---

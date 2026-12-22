@@ -1,0 +1,18 @@
+node v26.13.0
+--- stdout ---
+sync end
+before
+immediate
+throws
+--- stderr ---
+<dir>/main.mjs:12
+setTimeout(() => { log('throws'); throw new TypeError('bad timer'); }, 5);
+                                  ^
+
+TypeError: bad timer
+    at Timeout._onTimeout (<dir>/main.mjs:12:41)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+
+Node.js v26.13.0
+--- exit 1 ---

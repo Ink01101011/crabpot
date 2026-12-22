@@ -737,6 +737,11 @@ def _js_to_primitive(value, hint="number"):
     if hint == "number" and isinstance(value, _JsTimeBase):
         # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
         return value._js_time()
+    if isinstance(value, _JsViewBase):
+        # J105-AS2: a Timeout's / Immediate's @@toPrimitive answers its id for every hint.
+        primitive = getattr(value, "_js_primitive", None)
+        if primitive is not None:
+            return primitive(hint)
     return _js_str(value)
 
 
@@ -7340,6 +7345,9 @@ def _js_constructor_of(value):
     if isinstance(value, _JS_OBJECT_CLASS) or (
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
+        return type(value)
+    if isinstance(value, _JsViewBase) and _js_b_hasattr(type(value), "_js_ctor_name"):
+        # J105-AS2: a Timeout's / Immediate's class (its `name` read through `_js_constructor_name`).
         return type(value)
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 

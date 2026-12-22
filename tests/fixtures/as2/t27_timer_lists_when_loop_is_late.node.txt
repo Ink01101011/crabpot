@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end at ~14ms
+A: 1ms list, started at 0
+B: 1ms list, started at 9
+C: 5ms list, started at 0
+--- stderr ---
+--- exit 0 ---

@@ -12,6 +12,7 @@ from .runtime import (  # noqa: F401
     _Final,
     _js_b_GeneratorExit,
     _js_b_hasattr,
+    _js_b_next,
     _js_b_StopIteration,
     _js_b_tuple,
     _js_call_member,
@@ -19,8 +20,11 @@ from .runtime import (  # noqa: F401
     _js_iterable,
     _js_loosen,
     _js_str,
+    _js_module_getattr,
     _js_symbol_text,
     _js_sys,
+    _js_to_number,
+    _js_typeof,
     _js_then_of,
     _js_with_this,
     _JsBigInt,
@@ -29,6 +33,7 @@ from .runtime import (  # noqa: F401
     _JsSymbol,
     _JsThrownValue,
     _JsTypeError,
+    _JsViewBase,
     _mypyc_attr,
 )
 
@@ -105,13 +110,45 @@ __all__ = [
     "run_loop",
     "_js_p_enqueue",
     "_js_p_microtask_job",
+    "_js_p_next_tick",
+    "_JS_P_TIMEOUT_MAX",
+    "_js_p_now",
+    "_js_p_received",
+    "_js_p_check_callback",
+    "_js_p_warn",
+    "_js_p_delay",
+    "_JsAsyncTimerList",
+    "_JsTimeout",
+    "_js_p_insert",
+    "_js_p_unenroll",
+    "_js_p_new_timer",
+    "_js_p_set_timeout",
+    "_js_p_set_interval",
+    "_js_p_clear_timeout",
+    "_js_p_ref",
+    "_js_p_refresh",
+    "_js_p_close",
+    "_js_p_call",
+    "_js_p_process_timers",
+    "_js_p_list_on_timeout",
+    "_JsImmediate",
+    "_js_p_set_immediate",
+    "_js_p_ref_immediate",
+    "_js_p_clear_immediate",
+    "_js_p_process_immediates",
+    "_js_p_queue_microtask",
+    "_js_p_iteration",
     "_js_p_main",
+    "_js_p_forget",
     "_js_p_exit_note",
 ]
 
 import atexit as _js_p_atexit  # noqa: E402
 import collections as _js_p_collections  # noqa: E402
+import heapq as _js_p_heapq  # noqa: E402
 import threading as _js_p_threading  # noqa: E402
+import time as _js_p_time  # noqa: E402
+import traceback as _js_p_traceback  # noqa: E402
 
 _JS_P_PENDING: _Final = 0
 _JS_P_FULFILLED: _Final = 1
@@ -140,6 +177,21 @@ class _JsAsyncAgent(_js_p_threading.local):
         self.jobs = _js_p_collections.deque()
         self.rejections = []
         self.draining = False
+        # J105-AS2 (async-model.md 4): process.nextTick's queue, run before the jobs at each
+        # checkpoint; the timer lists (one per duration, `lib/internal/timers.js`'s
+        # `timerListMap`) and their heap keyed by (expiry, list id); the ref'd timers; the
+        # immediate queue and its ref'd count; the timers a number or string id names
+        # (`knownTimersById`); the monotonic clock's origin.
+        self.ticks = _js_p_collections.deque()
+        self.lists = {}
+        self.heap = []
+        self.list_ids = 0
+        self.timer_ids = 0
+        self.timer_refs = 0
+        self.immediates = _js_p_collections.deque()
+        self.immediate_refs = 0
+        self.known = {}
+        self.origin = _js_p_time.monotonic_ns()
 
 
 _JS_P_AGENT: _Final = _JsAsyncAgent()
@@ -949,11 +1001,20 @@ def _js_p_checkpoint():
     if agent.draining:
         raise TypeError(_JS_P_REENTRY)
     jobs = agent.jobs
+    ticks = agent.ticks
     agent.draining = True
     try:
-        while jobs:
-            fn, a, b = jobs.popleft()
-            fn(a, b)
+        # J105-AS2: Node's processTicksAndRejections: the nextTick queue, then the microtasks,
+        # again while a microtask queued a tick.
+        while True:
+            while ticks:
+                fn, a, b = ticks.popleft()
+                fn(a, b)
+            while jobs:
+                fn, a, b = jobs.popleft()
+                fn(a, b)
+            if not ticks:
+                break
     finally:
         agent.draining = False
     rejections = agent.rejections
@@ -967,19 +1028,25 @@ def _js_p_checkpoint():
 
 
 def _js_p_drive(p):
-    """Run this thread's JS work until `p` settles or nothing is left to run."""
+    """Run this thread's JS work until `p` settles or nothing is left to run: the jobs, then the
+    loop's iterations (timers, then immediates, a checkpoint after each callback), sleeping until
+    the next timer is due when nothing else is there."""
     _js_p_checkpoint()
-    # AS2: the timers and immediates run here, a checkpoint after each callback.
+    while p.state == _JS_P_PENDING and _js_p_iteration(_JS_P_AGENT):
+        pass
 
 
 def run_loop():
-    """Run this thread's JS jobs (and, with AS2, timers and immediates) until nothing is left: the
-    point where Node would exit."""
+    """Run this thread's JS jobs, timers and immediates until nothing ref'd is left: the point
+    where Node would exit."""
     _js_p_checkpoint()
+    agent = _JS_P_AGENT
+    while _js_p_iteration(agent):
+        pass
 
 
 def _js_p_enqueue(callback):
-    """A test-only microtask (AS2's `queueMicrotask` replaces it)."""
+    """A microtask that calls `callback()` (a test's; JS's `queueMicrotask` is `_js_p_queue_microtask`)."""
     _JS_P_AGENT.jobs.append((_js_p_microtask_job, callback, None))
 
 
@@ -987,26 +1054,511 @@ def _js_p_microtask_job(callback, _unused):
     callback()
 
 
+def _js_p_next_tick(callback, a, b):
+    """J105-AS2: queue `callback(a, b)` on the nextTick queue (`process.nextTick`'s; J105-NGX's
+    `process.emitWarning` prints through it): it runs at the next checkpoint, before the jobs."""
+    _JS_P_AGENT.ticks.append((callback, a, b))
+
+
+# ---- timers (async-model.md 4; Node v26.13.0's lib/internal/timers.js and lib/timers.js)
+_JS_P_TIMEOUT_MAX: _Final = 2**31 - 1
+
+
+def _js_p_now(agent):
+    """libuv's loop time: monotonic milliseconds since the agent began."""
+    return (_js_p_time.monotonic_ns() - agent.origin) // 1_000_000
+
+
+def _js_p_received(value):
+    """The `Received ...` tail of Node's ERR_INVALID_ARG_TYPE message."""
+    if value is _JS_UNDEFINED:
+        return "Received undefined"
+    if value is None:
+        return "Received null"
+    if type(value) is bool or type(value) is int or type(value) is float:
+        return f"Received type number ({_js_str(value)})" if type(value) is not bool else (
+            f"Received type boolean ({_js_str(value)})"
+        )
+    if type(value) is str:
+        shown = value if len(value) <= 28 else value[:25] + "..."
+        return f"Received type string ('{shown}')"
+    if type(value) is dict:
+        return "Received an instance of Object"
+    if type(value) is list:
+        return "Received an instance of Array"
+    raise TypeError(
+        f"crabpot: the text Node prints for a {type(value).__name__} timer callback is outside the subset"
+    )
+
+
+def _js_p_check_callback(callback):
+    """`validateFunction(callback, 'callback')`: Node's TypeError, code ERR_INVALID_ARG_TYPE."""
+    if _js_typeof(callback) != "function":
+        error = _JsTypeError(
+            f'The "callback" argument must be of type function. {_js_p_received(callback)}'
+        )
+        error.code = "ERR_INVALID_ARG_TYPE"
+        raise error
+
+
+def _js_p_warn(text, kind):
+    """A timer delay Node warns about: `process.emitWarning(text, kind)` (J105-NGX's row, in
+    `_node`); until that row is in the runtime, the delay is refused loudly."""
+    try:
+        emit = _js_module_getattr("_js_node_emit_warning")
+    except AttributeError:
+        raise TypeError(
+            f"crabpot: a timer delay Node warns about ({kind}) is outside the subset until "
+            "process.emitWarning's row is in the runtime"
+        ) from None
+    emit(text, kind)
+
+
+def _js_p_delay(after):
+    """The Timeout constructor's delay: `undefined` is 1; otherwise ToNumber, and a value that is
+    not in [1, 2^31-1] is 1 (with Node's warning for one above, below 0, or NaN)."""
+    if after is _JS_UNDEFINED:
+        return 1
+    if type(after) is not int and type(after) is not float:
+        after = _js_to_number(after)
+    if not (1 <= after <= _JS_P_TIMEOUT_MAX):
+        if after > _JS_P_TIMEOUT_MAX:
+            _js_p_warn(
+                f"{_js_str(after)} does not fit into a 32-bit signed integer.\n"
+                "Timeout duration was set to 1.",
+                "TimeoutOverflowWarning",
+            )
+        elif after < 0:
+            _js_p_warn(
+                f"{_js_str(after)} is a negative number.\nTimeout duration was set to 1.",
+                "TimeoutNegativeWarning",
+            )
+        elif after != after:
+            _js_p_warn(
+                f"{_js_str(after)} is not a number.\nTimeout duration was set to 1.",
+                "TimeoutNaNWarning",
+            )
+        after = 1
+    return after
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncTimerList:
+    """One duration's timers in creation order (a dict used as an ordered set), with the list's
+    expiry and id (the heap's key)."""
+
+    __slots__ = ("msecs", "expiry", "id", "timers")
+
+    def __init__(self, agent, expiry, msecs):
+        self.msecs = msecs
+        self.expiry = expiry
+        self.id = agent.list_ids
+        agent.list_ids += 1
+        self.timers = {}
+
+
+@_mypyc_attr(native_class=False)
+class _JsTimeout(_JsViewBase):
+    """A `Timeout` (async-model.md 4.2): `typeof` object, `hasRef`/`ref`/`unref`/`refresh`/`close`
+    answering the object, its id as its primitive value (`+t`; `clearTimeout(id)` then finds it)."""
+
+    __slots__ = ("callback", "args", "msecs", "repeat", "start", "refed", "destroyed", "id", "known", "lst")
+    _js_kind = "Timeout"
+    _js_tag = "Object"
+    _js_ctor_name = "Timeout"
+
+    def _js_read(self, key):
+        if key in ("hasRef", "ref", "unref", "refresh", "close"):
+            return self._js_method(key)
+        raise TypeError(f"crabpot: reading {key!r} of a Timeout is outside the subset")
+
+    def _js_method(self, key):
+        if key == "hasRef":
+            return lambda *_a: self.refed
+        if key == "ref":
+            return lambda *_a: _js_p_ref(self, True)
+        if key == "unref":
+            return lambda *_a: _js_p_ref(self, False)
+        if key == "refresh":
+            return lambda *_a: _js_p_refresh(self)
+        if key == "close":
+            return lambda *_a: _js_p_close(self)
+        raise TypeError(f"crabpot: .{key}() of a Timeout is outside the subset")
+
+    def _js_primitive(self, _hint):
+        if not self.known:
+            self.known = True
+            _JS_P_AGENT.known[_js_str(self.id)] = self
+        return self.id
+
+    def _js_text(self):
+        return _js_str(self._js_primitive("string"))
+
+    def _js_keys(self):
+        raise TypeError("crabpot: the keys of a Timeout are outside the subset")
+
+    def _js_json_text(self):
+        raise TypeError("crabpot: JSON of a Timeout is outside the subset")
+
+
+def _js_p_insert(agent, timer, msecs, start):
+    """`insert(item, msecs, start)`: append the timer to its duration's list (made, and put on the
+    heap, when there is none)."""
+    msecs = int(msecs)
+    timer.start = start
+    if timer.lst is not None:
+        del timer.lst.timers[timer]
+    lst = agent.lists.get(msecs)
+    if lst is None:
+        lst = _JsAsyncTimerList(agent, start + msecs, msecs)
+        agent.lists[msecs] = lst
+        _js_p_heapq.heappush(agent.heap, (lst.expiry, lst.id, lst))
+    lst.timers[timer] = None
+    timer.lst = lst
+
+
+def _js_p_unenroll(agent, timer):
+    """`unenroll(item)`: the timer leaves its list (an emptied list leaves the heap) for good."""
+    if timer.destroyed:
+        return
+    timer.destroyed = True
+    if timer.known:
+        agent.known.pop(_js_str(timer.id), None)
+    lst = timer.lst
+    if lst is not None:
+        del lst.timers[timer]
+        timer.lst = None
+        if not lst.timers and agent.lists.get(lst.msecs) is lst:
+            del agent.lists[lst.msecs]
+            lst.expiry = None
+    if timer.refed:
+        agent.timer_refs -= 1
+    timer.msecs = -1
+
+
+def _js_p_new_timer(callback, after, args, repeat):
+    _js_p_check_callback(callback)
+    agent = _JS_P_AGENT
+    timer = _JsTimeout()
+    timer.callback = callback
+    timer.args = args
+    timer.msecs = _js_p_delay(after)
+    timer.repeat = timer.msecs if repeat else None
+    timer.refed = True
+    timer.destroyed = False
+    agent.timer_ids += 1
+    timer.id = agent.timer_ids
+    timer.known = False
+    timer.lst = None
+    agent.timer_refs += 1
+    _js_p_insert(agent, timer, timer.msecs, _js_p_now(agent))
+    return timer
+
+
+def _js_p_set_timeout(callback=_JS_UNDEFINED, after=_JS_UNDEFINED, *args):
+    """`setTimeout(callback, after, ...args)`."""
+    return _js_p_new_timer(callback, after, args, False)
+
+
+def _js_p_set_interval(callback=_JS_UNDEFINED, after=_JS_UNDEFINED, *args):
+    """`setInterval(callback, after, ...args)`: re-armed after each run from the time it ran."""
+    return _js_p_new_timer(callback, after, args, True)
+
+
+def _js_p_clear_timeout(timer=_JS_UNDEFINED, *_args):
+    """`clearTimeout(t)` / `clearInterval(t)`: a Timeout stops; a number or string id stops the
+    timer whose primitive value was read; anything else does nothing."""
+    agent = _JS_P_AGENT
+    if type(timer) is _JsTimeout:
+        if timer.callback is not None:
+            timer.callback = None
+            _js_p_unenroll(agent, timer)
+        return _JS_UNDEFINED
+    if type(timer) is int or type(timer) is float or type(timer) is str:
+        found = agent.known.get(_js_str(timer) if type(timer) is not str else timer)
+        if found is not None:
+            found.callback = None
+            _js_p_unenroll(agent, found)
+    return _JS_UNDEFINED
+
+
+def _js_p_ref(timer, refed):
+    agent = _JS_P_AGENT
+    if timer.refed != refed:
+        timer.refed = refed
+        if not timer.destroyed:
+            agent.timer_refs += 1 if refed else -1
+    return timer
+
+
+def _js_p_refresh(timer):
+    """`timeout.refresh()`: the delay starts again from now (a timer that ran is armed again)."""
+    agent = _JS_P_AGENT
+    if timer.msecs is not None and timer.msecs >= 0 and timer.callback is not None:
+        _js_p_insert(agent, timer, timer.msecs, _js_p_now(agent))
+        if timer.destroyed:
+            timer.destroyed = False
+            if timer.refed:
+                agent.timer_refs += 1
+    return timer
+
+
+def _js_p_close(timer):
+    _js_p_clear_timeout(timer)
+    return timer
+
+
+def _js_p_call(callback, this, args):
+    _js_with_this(callback, this)(*args)
+
+
+def _js_p_process_timers(agent, now):
+    """`processTimers(now)`: run every due list, each with `listOnTimeout`, a checkpoint between
+    two callbacks; a list whose first timer is not yet due is put back with a new id."""
+    heap = agent.heap
+    ran_list = False
+    while heap:
+        expiry, list_id, lst = heap[0]
+        if lst.expiry != expiry or lst.id != list_id:
+            _js_p_heapq.heappop(heap)
+            continue
+        if expiry > now:
+            return
+        if ran_list:
+            _js_p_checkpoint()
+        ran_list = True
+        _js_p_list_on_timeout(agent, lst, now)
+
+
+def _js_p_list_on_timeout(agent, lst, now):
+    msecs = lst.msecs
+    ran = False
+    timers = lst.timers
+    while timers:
+        timer = _js_b_next(iter(timers))
+        if now - timer.start < msecs:
+            lst.expiry = max(timer.start + msecs, now + 1)
+            lst.id = agent.list_ids
+            agent.list_ids += 1
+            _js_p_heapq.heapreplace(agent.heap, (lst.expiry, lst.id, lst))
+            return
+        if ran:
+            _js_p_checkpoint()
+        ran = True
+        del timers[timer]
+        timer.lst = None
+        callback = timer.callback
+        if callback is None:
+            if not timer.destroyed:
+                timer.destroyed = True
+                if timer.refed:
+                    agent.timer_refs -= 1
+            continue
+        start = _js_p_now(agent) if timer.repeat is not None else 0
+        try:
+            _js_p_call(callback, timer, timer.args)
+        finally:
+            if timer.repeat is not None and timer.msecs != -1:
+                timer.msecs = timer.repeat
+                _js_p_insert(agent, timer, timer.msecs, start)
+            elif timer.lst is None and not timer.destroyed:
+                timer.destroyed = True
+                if timer.refed:
+                    agent.timer_refs -= 1
+                if timer.known:
+                    agent.known.pop(_js_str(timer.id), None)
+    if agent.lists.get(msecs) is lst:
+        del agent.lists[msecs]
+        lst.expiry = None
+        _js_p_heapq.heappop(agent.heap)
+
+
+@_mypyc_attr(native_class=False)
+class _JsImmediate(_JsViewBase):
+    """An `Immediate`: run in the check phase of the loop iteration after the one that made it."""
+
+    __slots__ = ("callback", "args", "refed", "destroyed", "id")
+    _js_kind = "Immediate"
+    _js_tag = "Object"
+    _js_ctor_name = "Immediate"
+
+    def _js_read(self, key):
+        if key in ("hasRef", "ref", "unref"):
+            return self._js_method(key)
+        raise TypeError(f"crabpot: reading {key!r} of an Immediate is outside the subset")
+
+    def _js_method(self, key):
+        if key == "hasRef":
+            return lambda *_a: self.refed
+        if key == "ref":
+            return lambda *_a: _js_p_ref_immediate(self, True)
+        if key == "unref":
+            return lambda *_a: _js_p_ref_immediate(self, False)
+        raise TypeError(f"crabpot: .{key}() of an Immediate is outside the subset")
+
+    def _js_primitive(self, _hint):
+        return self.id
+
+    def _js_text(self):
+        return "[object Object]"
+
+    def _js_keys(self):
+        raise TypeError("crabpot: the keys of an Immediate are outside the subset")
+
+    def _js_json_text(self):
+        raise TypeError("crabpot: JSON of an Immediate is outside the subset")
+
+
+def _js_p_set_immediate(callback=_JS_UNDEFINED, *args):
+    """`setImmediate(callback, ...args)`."""
+    _js_p_check_callback(callback)
+    agent = _JS_P_AGENT
+    immediate = _JsImmediate()
+    immediate.callback = callback
+    immediate.args = args
+    immediate.refed = True
+    immediate.destroyed = False
+    agent.timer_ids += 1
+    immediate.id = agent.timer_ids
+    agent.immediate_refs += 1
+    agent.immediates.append(immediate)
+    return immediate
+
+
+def _js_p_ref_immediate(immediate, refed):
+    agent = _JS_P_AGENT
+    if immediate.refed != refed:
+        immediate.refed = refed
+        if not immediate.destroyed:
+            agent.immediate_refs += 1 if refed else -1
+    return immediate
+
+
+def _js_p_clear_immediate(immediate=_JS_UNDEFINED, *_args):
+    """`clearImmediate(i)`: an Immediate not yet run never runs; `undefined`/`null` do nothing."""
+    if immediate is _JS_UNDEFINED or immediate is None:
+        return _JS_UNDEFINED
+    if type(immediate) is not _JsImmediate:
+        raise TypeError("crabpot: clearImmediate of anything but an Immediate is outside the subset")
+    if not immediate.destroyed:
+        immediate.destroyed = True
+        immediate.callback = None
+        if immediate.refed:
+            _JS_P_AGENT.immediate_refs -= 1
+    return _JS_UNDEFINED
+
+
+def _js_p_process_immediates(agent):
+    """`processImmediate()`: the queue as it stands (one added meanwhile waits for the next
+    iteration), a checkpoint after each callback."""
+    queue = agent.immediates
+    agent.immediates = _js_p_collections.deque()
+    ran = False
+    while queue:
+        immediate = queue.popleft()
+        if immediate.destroyed:
+            continue
+        if ran:
+            _js_p_checkpoint()
+        ran = True
+        immediate.destroyed = True
+        if immediate.refed:
+            agent.immediate_refs -= 1
+        callback = immediate.callback
+        immediate.callback = None
+        try:
+            _js_p_call(callback, immediate, immediate.args)
+        except BaseException:
+            # the rest wait for the next iteration, as Node keeps them queued
+            queue.extend(agent.immediates)
+            agent.immediates = queue
+            raise
+    if ran:
+        _js_p_checkpoint()
+
+
+def _js_p_queue_microtask(callback=_JS_UNDEFINED, *_args):
+    """`queueMicrotask(callback)`: `callback()` as a job (a throw is an uncaught exception)."""
+    _js_p_check_callback(callback)
+    _JS_P_AGENT.jobs.append((_js_p_microtask_job, callback, None))
+    return _JS_UNDEFINED
+
+
+def _js_p_iteration(agent):
+    """One loop iteration: the timers phase, then the check phase (the immediates). Before it,
+    when nothing ref'd is left, the loop has ended (False). With no immediate waiting, it first
+    sleeps until the next timer list is due (the poll phase's wait)."""
+    if not agent.immediate_refs and not agent.timer_refs:
+        return False
+    if not agent.immediates:
+        heap = agent.heap
+        while heap and (heap[0][2].expiry != heap[0][0] or heap[0][2].id != heap[0][1]):
+            _js_p_heapq.heappop(heap)
+        if heap:
+            wait = heap[0][0] - _js_p_now(agent)
+            if wait > 0:
+                _js_p_time.sleep(wait / 1000)
+    now = _js_p_now(agent)
+    _js_p_process_timers(agent, now)
+    _js_p_checkpoint()
+    if agent.immediates:
+        _js_p_process_immediates(agent)
+    return True
+
+
 def _js_p_main():
     """A compiled program's entry, after its module body ran: run the loop to its end as Node does.
-    An unhandled rejection prints Node's line on stderr and exits with status 1."""
+    An unhandled rejection prints Node's line on stderr and exits with status 1. J105-AS2: so does
+    a JS exception thrown out of a callback (a timer's, an immediate's, a microtask's): Python's
+    traceback, then Node's `<name>: <message>` line."""
+    agent = _JS_P_AGENT
+    if agent.lists:
+        # Node's ES-module entry reaches its loop at least a millisecond after the module body
+        # ends, so a `setTimeout(f, 0)` it made is due at the first timers phase, before the
+        # first immediates (async-model.md 4.1: t01 40 of 40 runs, t07).
+        _js_p_time.sleep(0.001)
     try:
         run_loop()
     except JsUnhandledRejection as error:
-        _JS_P_AGENT.jobs.clear()
+        _js_p_forget(_JS_P_AGENT)
         _js_sys.stdout.flush()
         _js_sys.stderr.write(f"{error}\n")
         _js_sys.stderr.flush()
         raise SystemExit(1) from None
+    except (_JsError, _JsThrownValue) as error:
+        _js_p_forget(_JS_P_AGENT)
+        _js_sys.stdout.flush()
+        _js_p_traceback.print_exc()
+        line = (
+            _js_p_error_line(error)
+            if isinstance(error, _JsError)
+            else f"Uncaught {_js_p_nsts(error.value)}"
+        )
+        _js_sys.stderr.write(f"\n{line}\n")
+        _js_sys.stderr.flush()
+        raise SystemExit(1) from None
+
+
+def _js_p_forget(agent):
+    """The process ends: nothing queued is left to name at exit."""
+    agent.jobs.clear()
+    agent.ticks.clear()
+    agent.immediates.clear()
+    agent.lists.clear()
+    agent.heap.clear()
+    agent.timer_refs = 0
+    agent.immediate_refs = 0
 
 
 def _js_p_exit_note():
     """Owner ruling Q-AS0-1: JS work left queued when an importing interpreter exits is not run;
     one stderr line names it."""
-    jobs = len(_JS_P_AGENT.jobs)
-    if jobs:
+    agent = _JS_P_AGENT
+    jobs = len(agent.jobs) + len(agent.ticks)
+    timers = agent.timer_refs + agent.immediate_refs
+    if jobs or timers:
         _js_sys.stderr.write(
-            f"crabpot: {jobs} JS jobs and 0 timers were left unrun at exit "
+            f"crabpot: {jobs} JS jobs and {timers} timers were left unrun at exit "
             "(call run_loop() to run them as Node would)\n"
         )
 

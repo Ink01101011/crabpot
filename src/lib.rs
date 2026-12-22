@@ -1632,6 +1632,7 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        || (*n == "_js_p_main" && lowerer.pm_used)
                 })
                 .collect();
             if !used.is_empty() {
@@ -1749,6 +1750,31 @@ fn emit(
                 names.join(", ")
             ));
         }
+    }
+    out.push_str(&program_trailer(lowerer.pm_used));
+    out
+}
+
+/// J105-AS1/AS2 (async-model.md 4.4): the trailer of a module run as a program (`python -m
+/// pkg.main`): the calls its `if __name__ == "__main__":` block makes, in order, after the module
+/// body and a cycle's late imports ran (so every function the loop calls can read its imports).
+///
+/// Integration hook for J105-NGX (Q-NGR-1 = A): its `_js_program_end()` (which applies
+/// `process.exitCode` as the exit status) goes in `calls` *after* `_js_p_main()`, so the status
+/// applies once the loop has ended, as in Node: push `"_js_program_end()"` when
+/// `lowerer.program_end` and pass that flag here. `_js_p_main()` exits with status 1 itself on an
+/// unhandled rejection or an uncaught exception in a callback (Node's status there too).
+fn program_trailer(promise_model: bool) -> String {
+    let mut calls: Vec<&str> = Vec::new();
+    if promise_model {
+        calls.push("_js_p_main()");
+    }
+    if calls.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n\nif __name__ == \"__main__\":\n");
+    for call in calls {
+        out.push_str(&format!("    {call}\n"));
     }
     out
 }
