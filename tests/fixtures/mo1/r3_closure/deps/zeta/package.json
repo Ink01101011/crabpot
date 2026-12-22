@@ -1,0 +1,1 @@
+{ "name": "zeta", "main": "index.js", "exports": { ".": "./index.js", "./ToObject": "./ToObject.js" } }

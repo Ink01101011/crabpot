@@ -286,11 +286,14 @@ fn p12_p15_p34_live_bindings_that_stay_refused() {
         "namespace import read as a value, of a module whose let count is assigned",
     );
     refused(
-        "p34_live_cycle_module_time",
-        "module-level use of _jsm_a, imported in an import cycle",
-    );
-    refused(
         "p15_import_write",
         "assignment to a module-level name: count",
     );
+}
+
+/// J105-MO1 (C02): a live binding of a module in an import cycle read at module time: the cycle
+/// is ordered as Node's (the entry's import of `a` runs `a` first), so it reads 0.
+#[test]
+fn p34_a_live_binding_read_at_module_time_in_a_cycle() {
+    answers_as_node("p34_live_cycle_module_time");
 }

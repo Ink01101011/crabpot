@@ -1,0 +1,1 @@
+x sees YY=ReferenceError: Cannot access 'YY' before initialization;y sees X=X|XY

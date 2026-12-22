@@ -1,0 +1,1 @@
+THROW ReferenceError: Cannot access 'bv' before initialization

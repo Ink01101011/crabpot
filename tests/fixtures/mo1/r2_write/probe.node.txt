@@ -1,0 +1,1 @@
+TypeError: Cannot assign to property 'a' of [object Module]
