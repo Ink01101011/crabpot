@@ -7304,6 +7304,26 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("{p}return"));
                 }
             }
+            // J105-SY2X (SY2R B1): a value returned from a base class's constructor. JS answers it from
+            // `new` when it is an object, and from `new` of every class that extends this one (whose
+            // `super()` it becomes); a primitive, and `this` itself, leave `this` the answer. Python's
+            // `__init__` can answer neither (a `super().__init__()` drops it), so `this` and a
+            // primitive end `__init__`, and an object other than `this` is refused at run time.
+            Statement::ReturnStatement(r)
+                if let Some((depth, _)) = self.ctor
+                    && depth == self.rets.len()
+                    && let Some(arg) = &r.argument =>
+            {
+                if matches!(strip_parens(arg), Expression::ThisExpression(_)) {
+                    out.push(format!("{p}return"));
+                } else {
+                    let value = self.expr(arg);
+                    out.push(format!(
+                        "{p}return _js_cls_ctor_return(self, {})",
+                        value.code
+                    ));
+                }
+            }
             Statement::ReturnStatement(r) => match &r.argument {
                 Some(arg) => {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).

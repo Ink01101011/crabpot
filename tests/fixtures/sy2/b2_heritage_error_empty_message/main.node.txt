@@ -1,0 +1,1 @@
+THROW TypeError: Class extends value Error is not a constructor or null
