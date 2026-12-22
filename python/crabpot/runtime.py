@@ -4484,6 +4484,31 @@ class _JsPendingModule:
         )
 
 
+_JS_CJS_GLOBAL_LIKE = ("require", "module", "exports", "__filename", "__dirname")
+
+
+def _js_esm_scope(error):
+    """J105-MOX (MOR M3): Node's decoration of an error that escapes a module's evaluation
+    (`explainCommonJSGlobalLikeNotDefinedError`, Node 26): a JS error whose `name` reads
+    `ReferenceError` and whose `message` is exactly `<g> is not defined`, `g` a CommonJS global,
+    gets ` in ES module scope` (and `, you can use import instead` for `require`), on the same
+    object; the decorated text no longer matches, so an outer module leaves it. Node's further
+    hint for a root `.js` file under `"type": "module"` names the host's package.json path: not
+    reproduced (docs/compiler/subset.md)."""
+    if not isinstance(error, _JS_ERROR_CLASS):
+        return
+    if _js_get(error, "name") != "ReferenceError":
+        return
+    message = _js_get(error, "message")
+    if not isinstance(message, str) or message not in [f"{g} is not defined" for g in _JS_CJS_GLOBAL_LIKE]:
+        return
+    message += " in ES module scope"
+    if message.startswith("require "):
+        message += ", you can use import instead"
+    _js_put(error, "message", message)
+    error.args = (message,)
+
+
 def _js_tdz_put(module_globals, name, js_name, value):
     """J105-MOX (MOR M1): a write of a module-level `let` from a function a cycle partner may run
     before the declaration does: Node's ReferenceError (after the value is evaluated, as PutValue

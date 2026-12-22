@@ -907,11 +907,22 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   tests) is the string `"undefined"`, written as such (no read), and a read throws Node's
   `ReferenceError: module is not defined` where it stands (`_js_not_defined`), before the rest of
   its expression runs (`exports.x = f()` never calls `f`, `require(g())` never calls `g`), which a
-  `catch` sees as Node's. An assignment to the name stays refused. Node adds ` in ES module scope`
-  (and for `.js` files a hint naming the package.json's absolute path) to such an error's message
-  only when it escapes a module's evaluation to the loader (an uncaught crash, or a dynamic
-  `import()`, which the subset does not compile): no compiled JavaScript can observe the
-  decorated text, so the crash's printed message is the plain one.
+  `catch` sees as Node's. An assignment to the name stays refused. J105-MOX (MOR M3): Node adds
+  ` in ES module scope` (and `, you can use import instead` for `require`) to a `ReferenceError`
+  whose message is exactly `<g> is not defined`, `g` one of `require`, `module`, `exports`,
+  `__filename`, `__dirname`, when it escapes a module's evaluation (the error object is changed in
+  place; a `catch` inside the module sees the plain text). A compiled module whose module-time
+  code may raise one (its own code reads such a global or spells `is not defined`, or it imports a
+  module with such a site in a function, transitively) runs its top level inside `try: ... except
+  BaseException as _js_escaped: _js_esm_scope(_js_escaped); raise`, which makes the same change;
+  a module with no such site is written as before (bantamkit's output does not move). Fixtures
+  `mo1/r1_module_level_throw`, `mo1/m3_*`. Two parts of Node's text stay out: the further hint Node
+  adds when the job's root module is a `.js` file under `"type": "module"` names that
+  package.json's absolute path on the host (`This file is being treated as an ES module because
+  ...`), which a Python program has no counterpart of (loud: the printed message lacks it); and
+  the form for a module with top-level await (ERR_AMBIGUOUS_MODULE_SYNTAX), which the subset does
+  not compile. A message that is computed (`"exports is not" + " defined"`) is not seen as a site:
+  loud as well (the printed message lacks the suffix).
 - J105-MO1 (C02, fixtures `mo1/r2_*`): **one namespace object per module**, as Node's: every
   `import * as ns` and `export * as ns` of a module reads the one object the module holds
   (`_js_module_ns`, made on first use), so `a === b` of two importers' namespaces is `true`.

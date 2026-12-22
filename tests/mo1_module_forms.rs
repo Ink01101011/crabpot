@@ -196,6 +196,26 @@ fn r1_neighbours_stay_refused() {
     refused("r1_cjs_shim", "global module");
 }
 
+/// J105-MOX (MOR M3): an error escaping a module's evaluation gets Node's ` in ES module scope`
+/// (`require`: `, you can use import instead`), raised in the module or in a function of another
+/// module its module-time code calls, or thrown as made; inside a `catch` the text is plain; a
+/// `TypeError` of the same text is not changed; two wrapped modules change it once. At START the
+/// escaping message was the plain one.
+#[test]
+fn r1_an_escaping_error_reads_es_module_scope_as_on_node() {
+    for case in [
+        "r1_module_level_throw",
+        "m3_require",
+        "m3_cross",
+        "m3_caught",
+        "m3_thrown",
+        "m3_not_reference",
+        "m3_two_levels",
+    ] {
+        answers_as_node(case);
+    }
+}
+
 // ---- row 2: `export * as ns` and namespace objects
 
 /// `export * as ns` re-exports the namespace object: keys in code-unit order, `default` among

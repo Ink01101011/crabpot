@@ -1504,6 +1504,45 @@ pub fn compile_modules(
         }
     }
 
+    // J105-MOX (MOR M3): the modules whose module-time code may raise the ReferenceError Node
+    // decorates when it escapes a module's evaluation (`<g> is not defined` for a CommonJS global
+    // in an ES module): one whose own code holds a site (a read of a CommonJS global in an ES
+    // module, `_js_not_defined`, or the text `is not defined`, which an error it makes and throws
+    // must spell), or that imports a module with a site in a function (which its module-time code
+    // may call), transitively. Only those are wrapped (`emit`), so a module with no such site, as
+    // every module of the G6 member, does not move.
+    let site = |body: &str| uses(body, "_js_not_defined") || body.contains("is not defined");
+    let fn_site: HashSet<&str> = sources
+        .iter()
+        .zip(&settled)
+        .filter(|(_, (_, body, _))| body.lines().any(|l| l.starts_with([' ', '\t']) && site(l)))
+        .map(|((path, _), _)| *path)
+        .collect();
+    let mut fn_site_reach: HashSet<String> = fn_site.iter().map(|p| p.to_string()).collect();
+    loop {
+        let grown: Vec<String> = edges
+            .iter()
+            .filter(|(path, targets)| {
+                !fn_site_reach.contains(*path) && targets.iter().any(|t| fn_site_reach.contains(t))
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        if grown.is_empty() {
+            break;
+        }
+        fn_site_reach.extend(grown);
+    }
+    let esm_scope: HashSet<&str> = sources
+        .iter()
+        .zip(&settled)
+        .filter(|((path, _), (_, body, _))| {
+            site(body)
+                || edges
+                    .get(*path)
+                    .is_some_and(|targets| targets.iter().any(|t| fn_site_reach.contains(t)))
+        })
+        .map(|((path, _), _)| *path)
+        .collect();
     let mut out = Vec::new();
     for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
@@ -1532,7 +1571,8 @@ pub fn compile_modules(
         }
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
-        let code = emit(source, display_path, options, depth, &lowerer, &body);
+        let wrap = esm_scope.contains(*display_path);
+        let code = emit(source, display_path, options, depth, &lowerer, &body, wrap);
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1577,6 +1617,7 @@ fn emit(
     depth: usize,
     lowerer: &lower::Lowerer<'_>,
     body: &str,
+    esm_scope: bool,
 ) -> String {
     let mut exports = lowerer.exports.clone();
     exports.sort();
@@ -1686,6 +1727,7 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        || (*n == "_js_esm_scope" && esm_scope)
                 })
                 .collect();
             if !used.is_empty() {
@@ -1776,6 +1818,9 @@ fn emit(
     for name in &bound_imports {
         imp.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
     }
+    // J105-MOX (MOR M3): what the module runs, wrapped (`esm_scope`) so that an error escaping its
+    // evaluation gets Node's decoration (`_js_esm_scope`).
+    let header_end = out.len();
     if !marked {
         out.push_str(&imp);
     }
@@ -1818,6 +1863,23 @@ fn emit(
                 names.join(", ")
             ));
         }
+    }
+    if esm_scope {
+        let run = out.split_off(header_end);
+        let run = run.trim_start_matches('\n');
+        out.push_str("try:\n");
+        for line in run.trim_end_matches('\n').split('\n') {
+            if line.is_empty() {
+                out.push('\n');
+            } else {
+                out.push_str("    ");
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out.push_str("except BaseException as _js_escaped:\n");
+        out.push_str("    _js_esm_scope(_js_escaped)\n");
+        out.push_str("    raise\n");
     }
     out
 }
