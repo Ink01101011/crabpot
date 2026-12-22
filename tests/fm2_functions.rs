@@ -64,8 +64,8 @@ fn a_function_expression_is_a_value() {
 }
 
 /// Row 2: what stays refused, at compile time. A function expression that reads `this` is FM3's;
-/// an assignment to a function's prototype or a property of a function is the prototype model
-/// (C06b, after 1.0.0), refused where it is written, not at run time; a named function
+/// a function expression assigned to a function's prototype or to a property of a function is the
+/// prototype model (C06b, after 1.0.0), refused where it is written, not at run time; a named function
 /// expression made in a loop that reads its own name would read a later iteration's `def`.
 #[test]
 fn what_a_function_expression_still_refuses() {
@@ -86,14 +86,14 @@ fn what_a_function_expression_still_refuses() {
     b3_support::refused(
         &[(
             "src/t.mjs",
-            "function F() {}\nF.prototype = { m: 1 };\nexport const f = F;",
+            "function F() {}\nF.prototype['k'] = function () { return 1 };\nexport const f = F;",
         )],
         "unsupported assignment to a function's prototype (prototype model)",
     );
     b3_support::refused(
         &[(
             "src/t.mjs",
-            "function visit() { return 1 }\nvisit.SKIP = 'skip';\nexport const v = visit;",
+            "function visit() { return 1 }\nvisit.skip = function () { return 2 };\nexport const v = visit;",
         )],
         "unsupported property assignment on a function (expando)",
     );
@@ -103,5 +103,41 @@ fn what_a_function_expression_still_refuses() {
             "export function f(xs) { const out = []; for (const x of xs) { out.push(function g(n) { return n ? g(n - 1) : x }) } return out }",
         )],
         "unsupported function defined inside a loop: it reads its own name",
+    );
+}
+
+/// Row 4 (FM1 spec 8.1, 8.2): a function declaration at the top level of a function body is
+/// hoisted (callable before its line, recursing through its name, reading the enclosing `let`
+/// live); a callback a builtin method runs at once in a loop may assign the iteration's `let`s and
+/// read a `for (;;)` head's (semver's `ranges/min-version.js`, zod's `compile.ts`). At the start
+/// SHA: `nested function declaration`, `function defined inside a loop: it assigns ...`.
+#[test]
+fn nested_declarations_and_loop_callbacks() {
+    agrees(
+        "nested",
+        "mjs",
+        fixture!("nested.mjs"),
+        fixture!("nested.node.txt"),
+    );
+}
+
+/// Row 4: a function made in a loop that outlives its iteration (stored, not a builtin's callback)
+/// keeps R2.9's refusals; a declaration in a block or a loop body stays refused (C09's block
+/// bindings are not modelled for it).
+#[test]
+fn kept_loop_closures_and_block_declarations_stay_refused() {
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "export function f() { const c = []; for (let j = 0; j < 3; j++) { c.push(function () { return j; }); } return c }",
+        )],
+        "unsupported function defined inside a loop: it reads `j`",
+    );
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "export function f() { let n = 0; if (n === 0) { function g() { return 1 } n = g() } return n }",
+        )],
+        "unsupported nested function declaration",
     );
 }

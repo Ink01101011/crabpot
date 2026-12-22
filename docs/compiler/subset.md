@@ -2143,8 +2143,20 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   that name is refused (`assignment to the const binding`), as is a named one made in a loop that
   reads its own name (`function defined inside a loop: it reads its own name`: each iteration's
   `def` is rebound). An async or generator function expression, and one that reads `this`, stay
-  refused (`function expression`; `this` is J105-FM3's). `F.prototype = ...`, `F.prototype.m = ...`
-  and a property assignment on a module function are refused at compile time (C06b, above).
+  refused (`function expression`; `this` is J105-FM3's). A function expression assigned to
+  `F.prototype.m` (or `F.prototype[k]`) or to a property of a module function is refused at
+  compile time (C06b, above); any other value assigned there keeps today's run-time stop.
+- **Nested function declarations and functions made in a loop** (FM1 spec 8.1, 8.2). A plain
+  function declaration at the top level of a function body (not in a block, a loop or a `switch`;
+  not async, a generator, or one that names `this` or `arguments`) is the loose `def` of its own
+  name, made before the body's first statement: callable before its line, recursing through its
+  name, reading the enclosing bindings live (a `const` read before its line is Python's `NameError`,
+  loud, where Node throws its TDZ `ReferenceError`). One in a block or a loop stays refused
+  (`nested function declaration`). A callback a builtin method runs before it returns and does not
+  keep (`xs.forEach((v) => { low = v })` in a loop; no compiled class declares a method of that
+  name) may read and assign the iteration's own bindings and a `for (;;)` head's: it runs inside
+  the iteration, where the binding and the function's Python local hold the same value. A function
+  made in a loop that outlives its iteration keeps R2.9's refusals.
 - **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
   makes it (an index key: reflective reads answer it first, J105-MA3).
 
@@ -2283,8 +2295,8 @@ on any C14 line.
 | `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 | `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
-| `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | an assignment to `F.prototype` or `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): the prototype model is after 1.0.0; refused where it is written now that function expressions compile (FM1 spec 1.2) |
-| `property assignment on a function (expando)` (J105-FM2) | C06b | a property assignment on a name proven a function (a module function: `visit.SKIP = 'skip'`): expandos are after 1.0.0 (QUESTIONS-P1 Q7); a function not proven at compile time keeps the run-time stop `property assignment on a non-object` |
+| `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | a function expression assigned to `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): the prototype model is after 1.0.0; refused where it is written now that function expressions compile (FM1 spec 1.2). Any other value assigned to a prototype keeps the run-time stop `reading 'prototype' of a function` |
+| `property assignment on a function (expando)` (J105-FM2) | C06b | a function expression assigned to a property of a name proven a function (a module function: `EventEmitter.init = function () ...`): expandos are after 1.0.0 (QUESTIONS-P1 Q7); any other expando keeps the run-time stop `property assignment on a non-object` |
 | `global arguments`, `arguments read as a value` (J105-FM2) | C06 | `arguments` outside a function, or read as anything but the strict forms FM2 compiles; `global arguments` classified as C13 until J105-FM2 |
 | `expression: new.target` (J105-FM2) | C06 | `new.target` where FM2 does not compile it; it classified as C14 until J105-FM2 |
 

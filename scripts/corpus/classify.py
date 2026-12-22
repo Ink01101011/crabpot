@@ -117,8 +117,8 @@ NAMED = [
      "an assignment to `F.prototype` or `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): "
      "the prototype model is after 1.0.0; refused where it is written now that function expressions compile"),
     (C06B, r"^property assignment on a function \(expando\)",
-     "a property assignment on a name proven a function (`visit.SKIP = 'skip'`): an expando, after 1.0.0 "
-     "(QUESTIONS-P1 Q7 ruling); a function not proven at compile time stops at run time"),
+     "a function expression assigned to a property of a name proven a function (`EventEmitter.init = function "
+     "...`): an expando, after 1.0.0 (QUESTIONS-P1 Q7 ruling); any other expando stops at run time"),
     ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
      "instanceof, extends)", r"^(global arguments|arguments read as a value)(:|$)",
      "`arguments` outside a function, or read as anything but the five strict forms FM2 compiles (`arguments.length`, "

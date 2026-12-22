@@ -1055,6 +1055,15 @@ pub struct Lowerer<'s> {
     /// Python name of its `def`, and the index its own scope has in `scopes`: inside it (and not
     /// shadowed there), the name is the function itself.
     self_names: Vec<(String, String, usize)>,
+    /// J105-FM2 (FM1 spec 8.1): where each nested function declaration this lowering hoists
+    /// starts (one at the top level of a function body, collected by `collect_stmt`).
+    hoisted_fns: HashSet<u32>,
+    /// J105-FM2 (FM1 spec 8.2): the function about to be made is a callback a builtin method
+    /// calls before it returns and does not keep (`args_py`'s callback slot).
+    sync_slot: bool,
+    /// J105-FM2: the call whose arguments are being lowered is a builtin method's (no compiled
+    /// class declares a method of its name), so its callback slot is a `sync_slot`.
+    slot_sync: bool,
     rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
     collect_decl_end: u32,
@@ -1662,6 +1671,9 @@ impl<'s> Lowerer<'s> {
             twin_candidates: Vec::new(),
             renames: Vec::new(),
             self_names: Vec::new(),
+            hoisted_fns: HashSet::new(),
+            sync_slot: false,
+            slot_sync: false,
             rename_count: 0,
             collect_decl_end: 0,
             scope_const: Vec::new(),
@@ -4748,6 +4760,33 @@ impl<'s> Lowerer<'s> {
                 self.collect_ranges.pop();
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
+            // J105-FM2 (FM1 spec 8.1): a function declaration at the top level of a function
+            // body is a binding of the body, made before its first statement (`block`).
+            Statement::FunctionDeclaration(f)
+                if stack.len() == 2
+                    && self.collect_loops == 0
+                    && self.collect_ranges.len() == 1
+                    && nested_fn_ok(f)
+                    && !names_receiver(&self.code_text(f.span)) =>
+            {
+                if let Some(id) = &f.id {
+                    let name = id.name.to_string();
+                    if stack.iter().any(|block| block.contains(&name))
+                        || self.globals.contains_key(&name)
+                        || self.esm_namespaces.contains(&name)
+                        || is_mapped_global(&name)
+                    {
+                        return;
+                    }
+                    self.claim_local(&name, id.span);
+                    self.hoisted_fns.insert(f.span.start);
+                    stack
+                        .last_mut()
+                        .expect("a block is open")
+                        .insert(name.clone());
+                    all.insert(name);
+                }
+            }
             Statement::ForOfStatement(f) => {
                 self.collect_loops += 1;
                 self.collect_ranges
@@ -5241,6 +5280,15 @@ impl<'s> Lowerer<'s> {
             let py = self.local_py(&name);
             self.bind(&name, Fact::default());
             out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
+        // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
+        // (callable before their line, reading the enclosing bindings live through the closure).
+        for s in stmts {
+            if let Statement::FunctionDeclaration(f) = s
+                && self.hoisted_fns.contains(&f.span.start)
+            {
+                self.nested_fn_decl(f, indent, out);
+            }
         }
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
@@ -5788,6 +5836,8 @@ impl<'s> Lowerer<'s> {
             }
             Statement::EmptyStatement(_) => {}
             Statement::TSTypeAliasDeclaration(_) | Statement::TSInterfaceDeclaration(_) => {}
+            // J105-FM2: a hoisted one was made at the top of its body (`block`).
+            Statement::FunctionDeclaration(f) if self.hoisted_fns.contains(&f.span.start) => {}
             Statement::FunctionDeclaration(f) => {
                 self.refuse(f.span, "nested function declaration");
             }
@@ -6144,7 +6194,7 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
-        if let Some(construct) = self.function_property_target(&a.left) {
+        if let Some(construct) = self.function_property_target(a) {
             return self.refuse(a.span, construct);
         }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
@@ -7833,7 +7883,7 @@ impl<'s> Lowerer<'s> {
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
         // J105-FM2 (FM1 spec 1.2, 5.7): the prototype model and expandos come after 1.0.0.
-        if let Some(construct) = self.function_property_target(&a.left) {
+        if let Some(construct) = self.function_property_target(a) {
             self.refuse(a.span, construct);
             return;
         }
@@ -10510,11 +10560,21 @@ impl<'s> Lowerer<'s> {
             };
             if callback == Some(i) {
                 match strip(e) {
-                    Expression::ArrowFunctionExpression(a) => out.push(self.callback(a)),
+                    Expression::ArrowFunctionExpression(a) => {
+                        self.sync_slot = self.slot_sync;
+                        let value = self.callback(a);
+                        self.sync_slot = false;
+                        out.push(value);
+                    }
                     // J105-FM2 (FM1 spec 3.4): a function expression is the loose nested `def`
                     // a block-bodied arrow is (`function_value`); it reads no `this`, so the
                     // `thisArg` a callback method passes is not observed.
-                    Expression::FunctionExpression(f) => out.push(self.function_value(f)),
+                    Expression::FunctionExpression(f) => {
+                        self.sync_slot = self.slot_sync;
+                        let value = self.function_value(f);
+                        self.sync_slot = false;
+                        out.push(value);
+                    }
                     // J88-2: a module function by name (`rows.map(dumpsLine)`): called with as
                     // many of the callback's arguments as it declares parameters, as JS binds
                     // them (the rest JS passes are ignored by a function that declares none).
@@ -12734,8 +12794,10 @@ impl<'s> Lowerer<'s> {
                             if !matches!(a.body, ArrowFunctionBody::FunctionBody(_))
                     ))
                 .then(|| element_param(&receiver));
+                self.slot_sync = !class_method;
                 let lowered =
                     self.args_py(&c.arguments, callback, method == "push" || splice_spread);
+                self.slot_sync = false;
                 self.sort_elem = None;
                 let Some(args) = lowered else {
                     return Py::atom("None");
@@ -15753,15 +15815,21 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-FM2 (FM1 spec 1.2, 5.7): the C06b refusal of an assignment whose target is a
-    /// function's prototype (`F.prototype = ...`, `F.prototype.m = ...`, `F.prototype[k] = ...`)
-    /// or a property of a name proven a function (`f.x = v`, `f` a module function): the
-    /// prototype model and expandos come after 1.0.0, and a function expression compiling now
-    /// must not leave them to stop at run time.
-    fn function_property_target(&self, left: &AssignmentTarget<'_>) -> Option<&'static str> {
+    /// J105-FM2 (FM1 spec 1.2, 5.7): the C06b refusal of an assignment of a function expression
+    /// whose target is a function's prototype (`F.prototype.m = function ...`, `F.prototype[k] =
+    /// function ...`) or a property of a name proven a function (`f.x = function ...`, `f` a module
+    /// function): the prototype model and expandos come after 1.0.0, and a function expression
+    /// compiling now must not turn those lines (events' prototype methods) into run-time stops.
+    /// Any other value assigned there keeps today's run-time stop (`reading 'prototype' of a
+    /// function`, `property assignment on a non-object`), which a compile-time refusal would only
+    /// move.
+    fn function_property_target(&self, a: &AssignmentExpression<'_>) -> Option<&'static str> {
         const PROTOTYPE: &str = "assignment to a function's prototype (prototype model)";
         const EXPANDO: &str = "property assignment on a function (expando)";
-        let (object, key) = match left {
+        if !matches!(strip(&a.right), Expression::FunctionExpression(_)) {
+            return None;
+        }
+        let (object, key) = match &a.left {
             AssignmentTarget::StaticMemberExpression(m) => {
                 (&m.object, Some(m.property.name.as_str()))
             }
@@ -15789,6 +15857,36 @@ impl<'s> Lowerer<'s> {
             }
         }
         None
+    }
+
+    /// J105-FM2 (FM1 spec 8.1): a nested function declaration (`nested_fn_ok`) as the `def` of its
+    /// own name, a local of the enclosing function, as a loose arrow value's is.
+    fn nested_fn_decl(&mut self, f: &Function<'_>, indent: usize, out: &mut Vec<String>) {
+        let (Some(id), Some(body)) = (&f.id, f.body.as_ref()) else {
+            return;
+        };
+        let py = self.local_py(id.name.as_str());
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: py.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            module_level: false,
+        });
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let mut lines = Vec::new();
+        self.nested_def_closure(&py, &closure, indent, &mut lines, true);
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.extend(pre);
+        out.extend(lines);
+        self.bind(id.name.as_str(), Fact::default());
     }
 
     /// J105-FM2: the `def` a named function expression's own name reads, where `name` is that
@@ -15946,6 +16044,7 @@ impl<'s> Lowerer<'s> {
         // J103-UM2: an async arrow is an `async def` only in a kept function.
         // J103-UM3: or as a host callback, or held in a const for one.
         let host = std::mem::take(&mut self.host_async);
+        let sync = std::mem::take(&mut self.sync_slot);
         if a.is_async && !self.in_kept() && !host {
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
@@ -16033,7 +16132,11 @@ impl<'s> Lowerer<'s> {
         self.pop_scope();
         self.loops = saved_loops;
         let frame = self.def_frames.pop().expect("pushed above");
-        let mut binds = if in_loop {
+        // J105-FM2 (FM1 spec 8.2): a callback a builtin method runs before it returns and does
+        // not keep (`sync_slot`) runs inside the iteration that made it, where the iteration's
+        // binding and the function's one Python local hold the same value: one that reads or
+        // assigns what a kept closure could not (`loop_def_hazard`) closes over the local itself.
+        let mut binds = if in_loop && !(sync && self.loop_def_hazard(a.span, &frame)) {
             self.loop_binds(a.span, &frame)
         } else {
             Vec::new()
@@ -16128,6 +16231,26 @@ impl<'s> Lowerer<'s> {
             binds.push(format!("{py}={py}"));
         }
         binds
+    }
+
+    /// J105-FM2: whether `loop_binds` would refuse the function made at `span` (read without
+    /// refusing anything).
+    fn loop_def_hazard(&self, span: Span, frame: &DefFrame) -> bool {
+        if frame.catch_read {
+            return true;
+        }
+        frame.reads.union(&frame.assigns).any(|name| {
+            self.loops
+                .iter()
+                .find_map(|l| {
+                    l.decls
+                        .get(name.as_str())
+                        .and_then(|d| LoopDecl::resolve(d, span.start))
+                })
+                .is_some_and(|decl| {
+                    frame.assigns.contains(name) || decl.head || decl.end > span.start
+                })
+        })
     }
 
     /// An assignment target that is a name: it must be a local (a module-level binding is a
@@ -18755,6 +18878,12 @@ fn canonical_temps(lines: &[&String]) -> Vec<String> {
 
 fn pad(indent: usize) -> String {
     "    ".repeat(indent)
+}
+
+/// J105-FM2 (FM1 spec 8.1): a nested function declaration FM2 hoists: a plain (not async, not
+/// generator) function with a body that names no `this`, `super`, `arguments` or `new.target`.
+fn nested_fn_ok(f: &Function<'_>) -> bool {
+    f.id.is_some() && !f.r#async && !f.generator && f.this_param.is_none() && f.body.is_some()
 }
 
 /// J105-FM2: whether parameter `p` is spelled with `=_JS_UNDEFINED`: JS passes `undefined` for a
