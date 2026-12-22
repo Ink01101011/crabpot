@@ -1,7 +1,7 @@
 //! J105-VR3 (C12a core): typed arrays, ArrayBuffer, DataView and `crypto.getRandomValues` print what Node v26.13.0
 //! prints. Each fixture under `tests/fixtures/vr3/` prints strings only (`console.log`), so its bytes compare with
 //! the `.node.stdout.txt` recorded beside it. Every Python the environment names runs it (`CRABPOT_PYTHON`, and
-//! `CRABPOT_FLOOR_PYTHON` / `CRABPOT_B3_PYTHON` when set: 3.10, 3.12 and 3.15 give the same bytes), with the runtime
+//! `CRABPOT_FLOOR_PYTHON` / `CRABPOT_B3_PYTHON` when set: 3.11, 3.12 and 3.15 give the same bytes), with the runtime
 //! as one file and as the core with its submodules beside it, where `_binary.py` loads only when a value needs it.
 use std::process::Command;
 
