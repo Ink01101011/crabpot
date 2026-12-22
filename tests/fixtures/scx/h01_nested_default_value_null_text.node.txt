@@ -1,0 +1,1 @@
+TypeError: Cannot destructure property 'b' of '{}' as it is null. / TypeError: Cannot destructure property 'c' of '{}' as it is null. / TypeError: Cannot destructure property 'd' of '{}' as it is null. / TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
