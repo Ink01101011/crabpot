@@ -746,10 +746,15 @@ static member (a static field, a static setter or async getter) stays refused.
 ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
 (ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
 object, array, instance, Map or Set; Node's TypeError on a primitive). Converting a symbol to a string
-(`String(s)`, `s.toString()`, a template literal, `+`), `JSON.stringify` of one and a symbol used as
+(`String(s)`, `s.toString()`, a template literal), `JSON.stringify` of one and a symbol used as
 a property key are refused at run time (`crabpot: converting a Symbol to a string is outside the
 subset`): one helper serves `String()` and the implicit conversions, which JS answers differently
-(`Symbol(a)` for the first, a TypeError for the others). `new Symbol` and `Symbol` as a value stay
+(`Symbol(a)` for the first, a TypeError for the others). J105-TF1X (B3): ToPrimitive treats a
+Symbol as the primitive it is, so a `toString` / `valueOf` that answers one is the result; ToString
+of it (`+` with a string, a template literal or `String()` of such an object, String.prototype's
+argument conversions) is Node's TypeError `Cannot convert a Symbol value to a string`, ToNumber of it
+(arithmetic, comparison, `Number()`, numeric arguments) `Cannot convert a Symbol value to a number`,
+`BigInt()` of it `Cannot convert Symbol(d) to a BigInt`, and `==` compares it by identity. `new Symbol` and `Symbol` as a value stay
 refused (fixtures `cm1/pb*`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must

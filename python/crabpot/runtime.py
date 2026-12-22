@@ -284,6 +284,14 @@ def _js_loose_eq(left, right):
     nullish_r = right is None or right is _JS_UNDEFINED
     if nullish_l or nullish_r:
         return nullish_l and nullish_r
+    if kind_l is _JsSymbol or kind_r is _JsSymbol:
+        # J105-TF1X (B3): a Symbol is a primitive equal only to itself; against an object, that
+        # object's ToPrimitive (hint default), which may answer a Symbol.
+        other = right if kind_l is _JsSymbol else left
+        if type(other) is _JsSymbol or _js_is_primitive(other):
+            return left is right
+        other = _js_to_primitive(other, "default")
+        return (left is other) if kind_l is _JsSymbol else (other is right)
     prim_l, prim_r = _js_is_primitive(left), _js_is_primitive(right)
     if not prim_l and not prim_r:
         return left is right
@@ -454,7 +462,17 @@ def _js_own_callable(obj, name):
 
 def _js_dict_to_string(obj):
     """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`."""
-    return _js_str(_js_to_primitive(obj, "string"))
+    return _js_to_string(obj)
+
+
+def _js_to_string(value):
+    """J105-TF1X (B3): ToString: ToPrimitive with the hint `string`, then the primitive's text; a
+    Symbol (one a `toString` / `valueOf` answered, or the value itself) is JS's TypeError, as a
+    template literal, `+` and String.prototype's methods throw it."""
+    value = _js_to_primitive(value, "string")
+    if type(value) is _JsSymbol:
+        raise _JsTypeError("Cannot convert a Symbol value to a string")
+    return _js_str(value)
 
 
 def _js_str(value):
@@ -586,6 +604,9 @@ def _js_add(left, right):
     left = _js_to_primitive(left, "default")
     right = _js_to_primitive(right, "default")
     if isinstance(left, str) or isinstance(right, str):
+        if type(left) is _JsSymbol or type(right) is _JsSymbol:
+            # J105-TF1X (B3): ToString of a Symbol primitive (a `toString` may answer one).
+            raise _JsTypeError("Cannot convert a Symbol value to a string")
         return _js_cat(_js_str(left), _js_str(right))
     if _js_is_number(left) and _js_is_number(right):
         return _js_num(_js_num(left) + _js_num(right))
@@ -621,6 +642,9 @@ def _js_to_number(value):
         return 0
     if isinstance(value, bool):
         return int(value)
+    if type(value) is _JsSymbol:
+        # J105-TF1X (B3): ToNumber of a Symbol (one a `valueOf` / `toString` answered, too).
+        raise _JsTypeError("Cannot convert a Symbol value to a number")
     text = value.strip(_JS_WHITESPACE)
     if text == "":
         return 0
@@ -640,8 +664,11 @@ def _js_to_primitive(value, hint="number"):
     `Object.prototype`) or answers an object is skipped, and a primitive answer is the result
     as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
     with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
-    `String()`; the `groups` of a match has neither method, a TypeError."""
-    if _js_is_primitive(value):
+    `String()`; the `groups` of a match has neither method, a TypeError. J105-TF1X (B3): a Symbol
+    is a primitive here, as in ECMA-262 (a Symbol is its own ToPrimitive, and a `toString` /
+    `valueOf` answering one is the result); each caller converts it with its own error
+    (`_js_to_number`, `_js_to_string`, a property key)."""
+    if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
     if type(value) is dict or isinstance(value, _JS_OBJECT_CLASS):
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
@@ -651,7 +678,7 @@ def _js_to_primitive(value, hint="number"):
                     return "[object Object]"
                 continue
             result = _js_call_loose(method, [])
-            if _js_is_primitive(result):
+            if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
     if hint == "number" and isinstance(value, _JsTimeBase):
@@ -1740,10 +1767,10 @@ def _js_m_split(receiver, separator):
     if isinstance(receiver, str) and separator is _JS_UNDEFINED:
         # J105-TF1: no separator: the whole string, one part.
         return [receiver]
-    if isinstance(receiver, str) and type(separator) is not _JsSymbol:
+    if isinstance(receiver, str):
         # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
-        # ToString (an object's through ToPrimitive with the string hint).
-        return _js_m_split(receiver, _js_str(_js_to_primitive(separator, "string")))
+        # ToString (an object's through ToPrimitive with the string hint; a Symbol throws).
+        return _js_m_split(receiver, _js_to_string(separator))
     raise _js_outside("split", receiver)
 
 
@@ -1770,9 +1797,7 @@ def _js_split_limit(receiver, separator, limit):
     if isinstance(separator, _JsRegExp):
         return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
     if separator is not _JS_UNDEFINED and not isinstance(separator, str):
-        if type(separator) is _JsSymbol:
-            raise _js_outside("split", receiver)
-        separator = _js_str(_js_to_primitive(separator, "string"))
+        separator = _js_to_string(separator)
     if lim == 0:
         return []
     parts = _js_m_split(receiver, separator)
@@ -3683,7 +3708,8 @@ def _js_bigint(value):
         if text[:2].lower() in ("0x", "0o", "0b"):
             return _JsBigInt(int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()]))
         return _JsBigInt(int(text))
-    raise _JsTypeError(f"Cannot convert {_js_str(value)} to a BigInt")
+    text = _js_symbol_text(value) if type(value) is _JsSymbol else _js_str(value)
+    raise _JsTypeError(f"Cannot convert {text} to a BigInt")
 
 
 def _js_bigint_less(left, right):
@@ -3940,7 +3966,7 @@ def _js_held_read(obj, key):
 
 def _js_object_to_string(obj):
     """`String(obj)` of a compiled class instance: OrdinaryToPrimitive with the hint `string`."""
-    return _js_str(_js_to_primitive(obj, "string"))
+    return _js_to_string(obj)
 
 
 def _js_shadowing(receiver, name):
@@ -6462,7 +6488,7 @@ def _js_m_concat(receiver, *items):
         if not items:
             return receiver
         return receiver + "".join(
-            item if type(item) is str else _js_concat_text(item) for item in items
+            item if type(item) is str else _js_to_string(item) for item in items
         )
     elif receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
@@ -6477,14 +6503,6 @@ def _js_m_concat(receiver, *items):
         else:
             out.append(item)
     return out
-
-
-def _js_concat_text(item):
-    """ToString of one argument of String.prototype.concat (an object's through ToPrimitive with
-    the string hint; a Symbol is Node's TypeError)."""
-    if type(item) is _JsSymbol:
-        raise _JsTypeError("Cannot convert a Symbol value to a string")
-    return _js_str(_js_to_primitive(item, "string"))
 
 
 def _js_own_method_call(receiver, key, args):

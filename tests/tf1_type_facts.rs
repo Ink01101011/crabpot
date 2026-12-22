@@ -98,6 +98,16 @@ node_probe!(r25_shift_frozen_holey2, "r25_shift_frozen_holey2");
 node_probe!(r26_shift_frozen_holey1, "r26_shift_frozen_holey1");
 node_probe!(r27_shift_frozen_hole_at1, "r27_shift_frozen_hole_at1");
 node_probe!(r74_shift_frozen_hole_first, "r74_shift_frozen_hole_first");
+// J105-TF1X (B3): ToPrimitive answers a Symbol where ECMA-262 does (a Symbol is a primitive);
+// each conversion then throws its own TypeError (ToString, ToNumber) or uses it (a property key).
+node_probe!(r37_split_symbol_limit, "r37_split_symbol_limit");
+node_probe!(r55_has_tostring_symbol_key, "r55_has_tostring_symbol_key");
+node_probe!(r63_concat_tostring_symbol, "r63_concat_tostring_symbol");
+node_probe!(r64_split_sep_tostring_symbol, "r64_split_sep_tostring_symbol");
+node_probe!(r71_tmpl_tostring_symbol, "r71_tmpl_tostring_symbol");
+node_probe!(tp_symbol_conversions, "tp_symbol_conversions");
+node_probe!(tp_rows, "tp_rows");
+node_probe!(tp_symbol_plus, "tp_symbol_plus");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");
