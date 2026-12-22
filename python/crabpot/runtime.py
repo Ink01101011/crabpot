@@ -5095,7 +5095,35 @@ def _js_object_has_own(obj, key):
         return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
+    if isinstance(obj, _JS_OBJECT_CLASS) and not isinstance(obj, _JS_ERROR_CLASS):
+        # J105-TF1: a compiled class instance owns its fields (what `Object.keys` lists: every own
+        # property of one is enumerable); its methods and accessors are its prototype's.
+        return key in _js_own_property_names(obj)
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
+
+
+def _js_has_own(obj, key):
+    """J105-TF1: `Object.prototype.hasOwnProperty.call(obj, key)` for a key not proven a string or
+    a number. The key is converted first (ToPropertyKey: an object through ToPrimitive with the
+    string hint, so its `toString` runs before a nullish receiver throws), then the receiver
+    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test. No value of
+    the subset holds a symbol key, so a symbol is never an own key of an object (a nullish
+    receiver still throws)."""
+    if type(key) is not str:
+        if type(key) is not _JsSymbol and not _js_is_primitive(key):
+            key = _js_to_primitive(key, "string")
+        if type(key) is _JsSymbol:
+            if obj is None or obj is _JS_UNDEFINED:
+                raise _JsTypeError("Cannot convert undefined or null to object")
+            if isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol)) or (
+                isinstance(obj, _JS_OBJECT_CLASS)
+            ):
+                return False
+            raise TypeError(
+                f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset"
+            )
+        key = _js_str(key)
+    return _js_object_has_own(obj, key)
 
 
 def _js_own_get(obj, key):

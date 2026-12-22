@@ -6674,8 +6674,10 @@ impl<'s> Lowerer<'s> {
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
     /// `Object.hasOwn(o, k)`: `_js_object_has_own`. The two convert `o` and `k` in the other order,
-    /// which no one sees unless converting `k` runs code, so `k` must be proven a string or a
-    /// number.
+    /// which no one sees unless converting `k` runs code, so that form needs `k` proven a string or
+    /// a number. J105-TF1: any other `k` is `_js_has_own(o, k)`, which converts `k` first
+    /// (ToPropertyKey: an object's `toString` runs before a nullish `o` throws), as
+    /// `hasOwnProperty` does.
     fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
             return None;
@@ -6709,15 +6711,14 @@ impl<'s> Lowerer<'s> {
         };
         let object = self.expr(object);
         let key = self.expr(key);
-        if !(key.is_str || key.is_num) {
-            return Some(self.refuse(
-                c.span,
-                "Object.prototype.hasOwnProperty.call with a key not proven a string or a number",
-            ));
-        }
+        let helper = if key.is_str || key.is_num {
+            "_js_object_has_own"
+        } else {
+            "_js_has_own"
+        };
         Some(Py {
             is_bool: true,
-            ..Py::atom(format!("_js_object_has_own({}, {})", object.code, key.code))
+            ..Py::atom(format!("{helper}({}, {})", object.code, key.code))
         })
     }
 
