@@ -18,14 +18,14 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 369231,
-  "shipped": 235130,
-  "submodule_max": 131833,
-  "total": 550329
+  "runtime": 379718,
+  "shipped": 241555,
+  "submodule_max": 131985,
+  "total": 595295
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1256,
+   "refusal_lines": 1242,
    "classes": {
     "C01": 28,
     "C02": 13,
@@ -40,13 +40,13 @@
     "C11": 92,
     "C12a": 23,
     "C12b": 120,
-    "C12c": 123,
+    "C12c": 109,
     "C13": 163
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1507,
+   "refusal_lines": 1493,
    "classes": {
     "C01": 240,
     "C02": 13,
@@ -62,7 +62,7 @@
     "C11": 92,
     "C12a": 23,
     "C12b": 120,
-    "C12c": 117,
+    "C12c": 103,
     "C13": 196
    },
    "c14": 0
@@ -122,8 +122,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 418,
-   "rename_refusal_lines": 418,
+   "as_is_refusal_lines": 417,
+   "rename_refusal_lines": 417,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -134,8 +134,8 @@
    "files": 22,
    "loc": 2301,
    "compiles": false,
-   "as_is_refusal_lines": 15,
-   "rename_refusal_lines": 15,
+   "as_is_refusal_lines": 6,
+   "rename_refusal_lines": 6,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 32,
@@ -146,8 +146,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 257,
-   "rename_refusal_lines": 257,
+   "as_is_refusal_lines": 256,
+   "rename_refusal_lines": 256,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -158,8 +158,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 321,
-   "rename_refusal_lines": 321,
+   "as_is_refusal_lines": 318,
+   "rename_refusal_lines": 318,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -439,9 +439,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 72,
+  "outputs": 73,
   "imports": {
-   "modules": 72,
+   "modules": 73,
    "failed": 0
   },
   "identical": 6,
@@ -461,12 +461,15 @@
   ],
   "classes": {
    "b3-lowering": 58,
+   "builtin-alias": 1,
    "class-tostring": 2,
+   "host-class-method-dispatch": 1,
    "import-order": 18,
+   "int-when-exact": 15,
    "regex-engine": 53,
-   "runtime-emission": 65,
+   "runtime-emission": 66,
    "sidecar": 65,
-   "typed-twin": 41
+   "typed-twin": 45
   },
   "ok": true
  },
@@ -518,7 +521,7 @@
   }
  },
  "dictionary": {
-  "rows": 152,
+  "rows": 195,
   "failed": 0
  },
  "known": {

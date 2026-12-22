@@ -218,11 +218,11 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | Gate | What | Now | 0.2.0 target |
 |---|---|---|---|
 | G1 | packages compiling with 0 refusals and matching Node on their case file | 2 / 16 | >= 8 / 16 packages |
-| G2 | corpus refusal lines (as-is; rename device) | 1,256; 1,507 | <= 600 lines |
+| G2 | corpus refusal lines (as-is; rename device) | 1,242; 1,493 | <= 600 lines |
 | G3 | lines classified C14 "other" (as-is; rename device) | 0; 0 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (9/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 72/72; 6 identical, 63 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 73/73; 6 identical, 63 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | refused: 13 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python refused | B3 61/61, R16 72/72, methodologies all match |
 
@@ -232,10 +232,10 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | semver | 48 | 2,917 | no | 11 | 231 | 0 / 54 |
 | uuid | 23 | 1,241 | no | 8 | 8 | - |
 | nanoid | 3 | 211 | no | 3 | 3 | 0 / 26 |
-| zod-v4-core | 21 | 17,253 | no | 418 | 418 | - |
-| date-fns(10 fns) | 22 | 2,301 | no | 15 | 15 | 0 / 32 |
-| lodash-es(10 fns) | 212 | 6,082 | no | 257 | 257 | - |
-| yaml | 76 | 10,587 | no | 321 | 321 | - |
+| zod-v4-core | 21 | 17,253 | no | 417 | 417 | - |
+| date-fns(10 fns) | 22 | 2,301 | no | 6 | 6 | 0 / 32 |
+| lodash-es(10 fns) | 212 | 6,082 | no | 256 | 256 | - |
+| yaml | 76 | 10,587 | no | 318 | 318 | - |
 | picomatch | 6 | 2,471 | no | 12 | 33 | 0 / 21 |
 | kleur | 2 | 163 | no | 36 | 36 | 0 / 43 |
 | dequal | 2 | 113 | no | 15 | 15 | 0 / 33 |
@@ -261,10 +261,10 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C11 | 92 | 92 |
 | C12a | 23 | 23 |
 | C12b | 120 | 120 |
-| C12c | 123 | 117 |
+| C12c | 109 | 103 |
 | C13 | 163 | 196 |
 
-Runtime sizes: RUNTIME (the core) 369,231 B of 455,000, shipped 235,130 B of 309,000, largest submodule 131,833 B of 150,000, core and submodules 550,329 B of 650,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 379,718 B of 455,000, shipped 241,555 B of 309,000, largest submodule 131,985 B of 150,000, core and submodules 595,295 B of 650,000. Gate Python 3.12.13.
 
 Unmasked (refusal lines that rose because new code became visible): corpus as_is 1489 -> 2712: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus as_is C14 20 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package semver as_is 48 -> 550: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 3 -> 19: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core as_is C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is 212 -> 644: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package picomatch as_is 6 -> 117: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package kleur as_is 2 -> 38: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package dequal as_is 2 -> 26: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is 2 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package events-old-prototype as_is 1 -> 63: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package qs-old-cjs as_is 5 -> 112: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package minimist-old-cjs as_is 1 -> 4: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus rename C14 25 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core rename C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns rename C14 2 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename 5 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random); package nanoid rename 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random)
 
