@@ -5,5 +5,5 @@
 {"id": "optional-chain", "program": "result = navigator?.userAgent?.includes('Cloudflare');"}
 {"id": "hardware", "program": "result = [typeof navigator.hardwareConcurrency, navigator.hardwareConcurrency > 0];"}
 {"id": "string", "program": "result = String(navigator);"}
-{"id": "language-refused", "program": "result = navigator.language;", "expect": "refused", "note": "ICU's locale"}
+{"id": "language", "program": "result = [navigator.language, navigator.languages.length, navigator.languages[0] === navigator.language];", "note": "ICU's default locale from LC_ALL / LC_MESSAGES / LANG (owner ruling Q-NGR-2, J105-NGX)"}
 {"id": "off-shadowed-name", "program": "const navigator = { userAgent: 'x' }; result = navigator.userAgent;", "guard": false, "note": "a binding of the name never reaches the global row"}

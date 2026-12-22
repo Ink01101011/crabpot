@@ -6,6 +6,6 @@
 {"id": "optional-chain", "canon": "false"}
 {"id": "hardware", "canon": "[\"number\",true]"}
 {"id": "string", "canon": "\"[object Object]\""}
-{"id": "language-refused", "canon": "\"en-US\""}
+{"id": "language", "canon": "[\"en-US\",1,true]"}
 {"id": "off-shadowed-name", "canon": "\"x\""}
 {"id": "gen.min-arity", "canon": "<navigator>"}
