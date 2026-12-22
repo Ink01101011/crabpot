@@ -59,3 +59,32 @@ fn m1_a_default_reading_a_later_binding_stays_refused() {
         b3_support::refused(&[("src/m1.ts", src)], "default");
     }
 }
+
+// B3 (with m3 and m1's empty nested object): a nested pattern's `null` / `undefined` is worded as
+// V8 words it: with the default's source, the declaration's initializer, or the value's kind.
+node_probe!(
+    b3_nested_default_null_texts,
+    "h01_nested_default_value_null_text"
+);
+node_probe!(
+    b3_nested_default_null_texts_decl,
+    "h01b_nested_default_value_null_text_decl"
+);
+node_probe!(
+    b3_nested_default_null_decl_only,
+    "h01c_nested_default_null_decl_only"
+);
+node_probe!(
+    b3_parameter_nested_default_null,
+    "h02_param_nested_default_null"
+);
+node_probe!(b3_null_is_not_defaulted, "c04_null_not_defaulted_nested");
+node_probe!(b3_default_sources_as_v8_prints_them, "n03_render_more");
+node_probe!(
+    m3_nested_array_without_default_texts,
+    "n04_nested_no_default_texts"
+);
+node_probe!(
+    m1_empty_object_element_of_an_array_pattern,
+    "n06_empty_in_array"
+);

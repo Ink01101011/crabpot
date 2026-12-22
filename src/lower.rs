@@ -52,8 +52,39 @@ enum PatternSource<'a, 'b> {
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
     ForOf(&'a str),
     /// J105-SC1: the temporary holding what an enclosing pattern's element or property read, for
-    /// a nested pattern; `true` when that enclosing pattern is an object pattern.
-    Nested(&'a str, bool),
+    /// a nested pattern, and how V8 words a value there that does not iterate (`Nest`).
+    Nested(&'a str, Nest<'a>),
+}
+
+/// J105-SCX (SCR B3, m1, m3): how V8 words the value of a nested array pattern that does not
+/// iterate (and of an empty nested object pattern that is `null` / `undefined`).
+#[derive(Clone, Copy)]
+enum Nest<'a> {
+    /// In an array pattern, or after a default: by the value's kind (`_js_destructure`).
+    Kind,
+    /// Directly in a declaration's object pattern whose initializer V8 prints as this text
+    /// (`v8_render`): `Cannot destructure property 'Symbol(Symbol.iterator)' of 'src' ...`,
+    /// `src is not iterable ...`.
+    Src(&'a str),
+    /// Directly in an object pattern parameter: `null` / `undefined` worded by its kind.
+    Param,
+    /// Deeper in object patterns: by the value's kind; `null` / `undefined` a run-time refusal.
+    Deep,
+    /// Where V8 prints a source the subset does not render: a run-time refusal.
+    Unknown,
+}
+
+impl Nest<'_> {
+    /// The arguments `_js_destructure_nested` / `_js_destructure_open` take for it.
+    fn args(self) -> String {
+        match self {
+            Nest::Kind => String::new(),
+            Nest::Src(text) => format!(", text={}", py_str(text)),
+            Nest::Param => ", how=\"param\"".to_string(),
+            Nest::Deep => ", how=\"deep\"".to_string(),
+            Nest::Unknown => ", how=None".to_string(),
+        }
+    }
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -17220,21 +17251,22 @@ impl<'s> Lowerer<'s> {
                 )
             }
             // J105-SC1: an array pattern nested in an array pattern: worded by the value's kind;
-            // in an object pattern V8 words a non-iterable with the enclosing pattern's source,
-            // which `_js_destructure_nested` refuses at run time.
-            (None, PatternSource::Nested(temp, in_object)) => {
+            // in an object pattern V8 words a non-iterable as `Nest` says (J105-SCX).
+            (None, PatternSource::Nested(temp, nest)) => {
                 for source in sources.iter().flatten() {
                     self.bind(source, Fact::default());
                 }
-                let helper = if in_object {
-                    "_js_destructure_nested"
-                } else {
-                    "_js_destructure"
-                };
-                format!(
-                    "{} = {helper}({temp}, {count}{rest_arg})",
-                    unpack_target(&names)
-                )
+                match nest {
+                    Nest::Kind => format!(
+                        "{} = _js_destructure({temp}, {count}{rest_arg})",
+                        unpack_target(&names)
+                    ),
+                    _ => format!(
+                        "{} = _js_destructure_nested({temp}, {count}{rest_arg}{})",
+                        unpack_target(&names),
+                        nest.args()
+                    ),
+                }
             }
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
             (None, PatternSource::ForOf(_)) => unreachable!("a for-of item is an object pattern"),
@@ -17283,9 +17315,11 @@ impl<'s> Lowerer<'s> {
                 "_js_destructure_open({temp}, param={})",
                 if after_object { "True" } else { "False" }
             ),
-            (None, PatternSource::Nested(temp, false)) => format!("_js_destructure_open({temp})"),
-            (None, PatternSource::Nested(temp, true)) => {
-                format!("_js_destructure_open({temp}, nested=True)")
+            (None, PatternSource::Nested(temp, Nest::Kind)) => {
+                format!("_js_destructure_open({temp})")
+            }
+            (None, PatternSource::Nested(temp, nest)) => {
+                format!("_js_destructure_open({temp}, nested=True{})", nest.args())
             }
             (None, PatternSource::Init(_) | PatternSource::ForOf(_)) => {
                 self.refuse(a.span, "nested or defaulted destructuring");
@@ -17318,10 +17352,11 @@ impl<'s> Lowerer<'s> {
                 }
             };
             out.push(format!("{q}{slot} = {it}.step()"));
-            if let Some(default) = default
-                && !self.pattern_default(element.span(), target, default, &slot, inner, out)
-            {
-                return;
+            if let Some(default) = default {
+                if !self.pattern_default(element.span(), target, default, &slot, inner, out) {
+                    return;
+                }
+                self.nested_default_guard(target, default, &slot, inner, out);
             }
             match target {
                 BindingPattern::BindingIdentifier(id) => {
@@ -17329,14 +17364,21 @@ impl<'s> Lowerer<'s> {
                 }
                 BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
                     o,
-                    PatternSource::Nested(&slot, false),
+                    PatternSource::Nested(
+                        &slot,
+                        if default.is_some() {
+                            Nest::Kind
+                        } else {
+                            Nest::Deep
+                        },
+                    ),
                     o.span,
                     inner,
                     out,
                 ),
                 BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
                     n,
-                    PatternSource::Nested(&slot, false),
+                    PatternSource::Nested(&slot, Nest::Kind),
                     n.span,
                     inner,
                     out,
@@ -17387,6 +17429,68 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{}if {slot} is _JS_UNDEFINED:", pad(indent)));
         out.push(format!("{}{slot} = {}", pad(indent + 1), value.code));
         true
+    }
+
+    /// J105-SCX (SCR B3): a nested object pattern with a default, whose value (after the default)
+    /// is `null` / `undefined`: V8 words its TypeError with the default's source as it prints it
+    /// (`Cannot destructure property 'b' of '{}' as it is null.`; `v8_render`, else a run-time
+    /// refusal) and the first property (none when the pattern has none, or its first key is
+    /// computed). With a default on the first property V8 words it as a property read, which
+    /// `_js_get` raises. A nested array pattern after a default is worded by the value's kind.
+    fn nested_default_guard(
+        &mut self,
+        target: &BindingPattern<'_>,
+        default: &Expression<'_>,
+        slot: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let BindingPattern::ObjectPattern(o) = target else {
+            return;
+        };
+        let first = o.properties.first();
+        if first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+            return;
+        }
+        let key = first
+            .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
+            .map_or_else(|| "None".to_string(), |k| py_str(&k));
+        let text = v8_render(default).map_or_else(|| "None".to_string(), |t| py_str(&t));
+        out.push(format!(
+            "{}_js_destructure_guard({slot}, {text}, {key})",
+            pad(indent)
+        ));
+    }
+
+    /// J105-SCX (SCR m1): an empty nested object pattern `{ a: {} }` reads nothing; V8 throws for
+    /// `null` / `undefined` worded with the enclosing declaration's initializer and the property
+    /// (`Cannot destructure property 'a' of 'src' as it is undefined.`), or in a parameter with
+    /// the value's kind (`of 'object null'`); deeper, as a property read with no property.
+    fn empty_nested_guard(
+        &mut self,
+        span: Span,
+        nest: Nest<'_>,
+        slot: &str,
+        key: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let line = match nest {
+            Nest::Src(text) => format!(
+                "_js_destructure_guard({slot}, {}, {})",
+                py_str(text),
+                py_str(key)
+            ),
+            Nest::Param => format!("_js_destructure_param_guard({slot}, {})", py_str(key)),
+            // Deeper V8 words it as a property read with no property: `Cannot read properties of
+            // undefined`.
+            Nest::Deep => format!("_js_destructure_empty({slot})"),
+            Nest::Kind | Nest::Unknown => {
+                self.refuse(span, "nested object pattern with no property");
+                return;
+            }
+        };
+        out.push(format!("{}{line}", pad(indent)));
     }
 
     /// J87: `<names> = <value>` through the iterator, binding each name to what the value proves of
@@ -17466,11 +17570,35 @@ impl<'s> Lowerer<'s> {
         };
         // J105-SC1: a nested object pattern reads its first property first, and that read raises
         // V8's TypeError on `undefined` / `null` (`Cannot read properties of undefined (reading
-        // 'k')`); with no property to read, V8 words it with the enclosing pattern's source.
-        if matches!(source, PatternSource::Nested(..)) && o.properties.is_empty() {
-            self.refuse(o.span, "nested object pattern with no property");
+        // 'k')`); with no property to read, V8 words it with the enclosing pattern's source, which
+        // the enclosing pattern guards where it can say it (`empty_nested_guard`, J105-SCX).
+        if let PatternSource::Nested(temp, nest) = source
+            && o.properties.is_empty()
+            && o.rest.is_none()
+        {
+            // After a default the enclosing pattern guards it (`nested_default_guard`); an
+            // element of an array pattern is V8's property read with no property.
+            match nest {
+                Nest::Kind => {}
+                Nest::Deep => out.push(format!("{}_js_destructure_empty({temp})", pad(indent))),
+                _ => {
+                    self.refuse(o.span, "nested object pattern with no property");
+                }
+            }
             return;
         }
+        // J105-SCX: how V8 words what a nested pattern of this one reads (`Nest`).
+        let render = match source {
+            PatternSource::Init(Some(init)) => v8_render(init),
+            _ => None,
+        };
+        let child = match (source, &render) {
+            (PatternSource::Init(_), Some(text)) => Nest::Src(text),
+            (PatternSource::Init(_), None) => Nest::Unknown,
+            (PatternSource::Param(..), _) => Nest::Param,
+            (PatternSource::ForOf(_), _) => Nest::Unknown,
+            (PatternSource::Nested(..), _) => Nest::Deep,
+        };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
         let rest = match &o.rest {
             None => None,
@@ -17577,22 +17705,34 @@ impl<'s> Lowerer<'s> {
                         pad(indent),
                         py_str(&key)
                     ));
-                    if let Some(default) = default
-                        && !self.pattern_default(property.span, target, default, &tmp, indent, out)
-                    {
-                        continue;
-                    }
+                    let nest = if let Some(default) = default {
+                        if !self.pattern_default(property.span, target, default, &tmp, indent, out)
+                        {
+                            continue;
+                        }
+                        self.nested_default_guard(target, default, &tmp, indent, out);
+                        Nest::Kind
+                    } else {
+                        if let BindingPattern::ObjectPattern(n) = target
+                            && n.properties.is_empty()
+                            && n.rest.is_none()
+                        {
+                            self.empty_nested_guard(n.span, child, &tmp, &key, indent, out);
+                            continue;
+                        }
+                        child
+                    };
                     match target {
                         BindingPattern::ObjectPattern(n) => self.object_pattern_decl(
                             n,
-                            PatternSource::Nested(&tmp, true),
+                            PatternSource::Nested(&tmp, nest),
                             n.span,
                             indent,
                             out,
                         ),
                         BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
                             n,
-                            PatternSource::Nested(&tmp, true),
+                            PatternSource::Nested(&tmp, nest),
                             n.span,
                             indent,
                             out,
@@ -18031,6 +18171,76 @@ fn printable_source(e: &Expression<'_>) -> Option<String> {
         )),
         Expression::TSNonNullExpression(n) => printable_source(&n.expression),
         Expression::ParenthesizedExpression(p) => printable_source(&p.expression),
+        _ => None,
+    }
+}
+
+/// J105-SCX (SCR B3): an expression's source as V8's CallPrinter prints it in a destructuring
+/// TypeError (`'{}'`, `'{(intermediate value)}'`, `'[1,"x"]'`, `'K.x'`, `'mk(...)'`, `'"s"'`),
+/// for the forms recorded against Node v26.13.0; None for any other form.
+fn v8_render(e: &Expression<'_>) -> Option<String> {
+    match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        Expression::BooleanLiteral(b) => Some(b.value.to_string()),
+        Expression::NumericLiteral(n) => {
+            let v = n.value;
+            (v.is_finite() && v.fract() == 0.0 && v.abs() < 1e15)
+                .then(|| format!("{}", v as i64))
+                .or_else(|| {
+                    let s = format!("{v}");
+                    (v.is_finite()
+                        && v.abs() >= 1e-6
+                        && v.abs() < 1e15
+                        && s.parse::<f64>() == Ok(v))
+                    .then_some(s)
+                })
+        }
+        Expression::StringLiteral(s) => s.value.as_str().map(|v| format!("\"{v}\"")),
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() && t.quasis.len() == 1 => t
+            .quasis[0]
+            .value
+            .cooked
+            .as_ref()
+            .and_then(|v| v.as_str())
+            .map(|v| format!("\"{v}\"")),
+        Expression::UnaryExpression(u)
+            if u.operator == UnaryOperator::UnaryNegation
+                && matches!(u.argument, Expression::NumericLiteral(_)) =>
+        {
+            Some(format!("-{}", v8_render(&u.argument)?))
+        }
+        Expression::ObjectExpression(o) => Some(if o.properties.is_empty() {
+            "{}".to_string()
+        } else {
+            "{(intermediate value)}".to_string()
+        }),
+        Expression::ArrayExpression(a) => {
+            let mut items = Vec::new();
+            for element in &a.elements {
+                items.push(v8_render(element.as_expression()?)?);
+            }
+            Some(format!("[{}]", items.join(",")))
+        }
+        Expression::StaticMemberExpression(m) if !m.optional => {
+            Some(format!("{}.{}", v8_render(&m.object)?, m.property.name))
+        }
+        Expression::ComputedMemberExpression(m) if !m.optional => match &m.expression {
+            Expression::StringLiteral(k) => {
+                Some(format!("{}.{}", v8_render(&m.object)?, k.value.as_str()?))
+            }
+            _ => None,
+        },
+        Expression::CallExpression(c) if !c.optional => {
+            Some(format!("{}(...)", v8_render(&c.callee)?))
+        }
+        Expression::ChainExpression(_) | Expression::NewExpression(_) => {
+            Some("(intermediate value)".to_string())
+        }
+        Expression::TSNonNullExpression(n) => v8_render(&n.expression),
+        Expression::TSAsExpression(a) => v8_render(&a.expression),
+        Expression::TSSatisfiesExpression(a) => v8_render(&a.expression),
+        Expression::ParenthesizedExpression(p) => v8_render(&p.expression),
         _ => None,
     }
 }

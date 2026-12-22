@@ -5305,20 +5305,51 @@ class _JsPatternIter:
         self._js_done = True
 
 
-def _js_destructure_nested(value, count, rest=False):
-    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern. V8 words a
-    value there that does not iterate with the enclosing pattern's source (`Cannot destructure
-    property 'Symbol(Symbol.iterator)' of 'o' as it is undefined.`), which the call does not
-    pass: a run-time refusal."""
+def _js_destructure_nested(value, count, rest=False, text=None, how=None):
+    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern, where V8
+    words a value that does not iterate as `_js_nested_not_iterable` says (J105-SCX)."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return _js_destructure(value, count, rest=rest)
+    _js_nested_not_iterable(value, text, how)
+
+
+def _js_destructure_empty(value):
+    """J105-SCX (SCR m1): an empty object pattern nested in a nested object pattern (or in an
+    array pattern's object element), given `null` / `undefined`: V8 words it as a property read
+    with no property."""
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
+
+
+def _js_nested_not_iterable(value, text, how):
+    """J105-SCX (SCR m1, m3): V8's TypeError for a nested array pattern's value that does not
+    iterate. Directly in a declaration's object pattern it is worded with the initializer's
+    source `text`; in a parameter's (`how == "param"`), `null` / `undefined` by its kind; deeper
+    (`how == "deep"`) and in a parameter, any other value by its kind (`_js_destructure`). The
+    rest (`how` None, or `null` / `undefined` deeper) is a run-time refusal."""
+    nullish = value is None or value is _JS_UNDEFINED
+    if text is not None:
+        if nullish:
+            raise _JsTypeError(
+                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is"
+                f" {_js_str(value)}."
+            )
+        raise _JsTypeError(f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))")
+    if nullish and how == "param":
+        what = "undefined" if value is _JS_UNDEFINED else "object null"
+        raise _JsTypeError(
+            f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{what}' as it is"
+            f" {_js_str(value)}."
+        )
+    if not nullish and how is not None:
+        _js_destructure(value, 0)
     raise TypeError(
         "crabpot: an array pattern nested in an object pattern, given a value that does not"
         " iterate, is outside the subset"
     )
 
 
-def _js_destructure_open(value, text=None, call=False, param=None, nested=False):
+def _js_destructure_open(value, text=None, call=False, param=None, nested=False, how=None):
     """J105-SC1: the iteration an array pattern with a default or a nested pattern steps
     (`_JsPatternIter`), or V8's TypeError for a value that does not iterate, worded as
     `_js_destructure` words a declaration's (`text`, `call`) or, for a parameter (`param` is
@@ -5326,7 +5357,7 @@ def _js_destructure_open(value, text=None, call=False, param=None, nested=False)
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return _JsPatternIter(value)
     if nested:
-        _js_destructure_nested(value, 0)
+        _js_nested_not_iterable(value, text, how)
     if param is not None:
         _js_destructure_param(value, 0, param)
     _js_destructure(value, 0, text, call)
