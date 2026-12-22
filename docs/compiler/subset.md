@@ -200,7 +200,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `for (const { a, b: c = d, ...r } of xs)` (J105-MA2) | `for _js_itemN in xs:` + the object pattern a parameter's is (`a = _js_get(_js_itemN, "a")` ...) | an item that is `undefined` / `null` throws V8's TypeError (`Cannot destructure property 'a' of '.for' as it is undefined.`; after a default on the first property, a property read's); defaults only for `undefined`; nested patterns stay refused |
 | `for (x of xs)`, `for (var x of xs)`, `x` a `let`, a `var` or a parameter declared outside the loop (J105-CF1, C10) | `for x in xs:` (the binding itself, `global` / `nonlocal` as any assignment of it); an iterable not proven an array, a string or a Map: `for x in _js_for_of(xs, "xs", False):` | the one binding every turn writes: after the loop it holds the last item, the item of a `break`, or its old value when the loop ran no turn; closures made in the loop share it. `_js_for_of` is the iterable itself when it iterates and V8's TypeError when not (`xs is not iterable`; `f is not a function or its return value is not iterable` for a call; a literal operand V8 prints as its value, `true is not iterable`, `5 is not iterable` (J105-CFX: a boolean, `null`, or a number from 1e-6 up to 1e21 or 0, a `-` / `+` of one folded in); a plain object's keys are not its items). Refused: a member or pattern target (`for-of over an existing binding`), a `const` declared outside. Run-time refusal: a non-iterable operand V8 prints in a form the subset does not model |
 | `for (const k in o)`, `for (let k in o)`, `for (var k in o)`, `for (k in o)` (J105-CF1, C10) | `for k in _js_for_in(o):` | the keys JS visits, each a string: own enumerable string keys in `Object.keys` order (integer-like keys below 2^32 - 1 ascending, then the rest in insertion order; an array's indices without its holes; a RegExp match array's indices, then `index`, `input`, `groups` and, under `d`, `indices` (its `indices` array: indices, then `groups`; J105-CFX); a string's UTF-16 indices; a class instance's own fields, never its methods), each visited only if it is still there when its turn comes (a key deleted before then is skipped, a key added during the loop is not visited, as V8 does); `null` / `undefined`, a number, a boolean, a BigInt, a Map, a Set, a RegExp, a function and a compiled class (its methods, static methods and accessors are not enumerable; J105-CFX) visit nothing. A `const` / `let` head binds per iteration (closures as R2.9); a `var` head, a parameter or a `let` declared outside is the one binding every iteration writes (after the loop: the last key, or the old value when no key was visited). Refused at compile time: a member or pattern head (`unsupported for-in`). Run-time refusals: a typed array or `DataView`, a function or class carrying keys of its own, an Error class (V8 visits its inherited `Error.stackTraceLimit`; J105-CFX), any value whose keys the subset does not model |
-| `function* g(...) { ... yield v; ... }` (module level, J89-4a) | a Python generator function: `yield v` as a statement, `return;` as `return`; a body with no `yield` ends `yield` (still a generator) | lazy, as a JS generator: the body runs as the consumer pulls. Its call is allowed only as a for-of's iterable or an array spread's argument (in its own module and in any module of the call that imports it), so the object is never held: a JS `break` closes the generator, a Python `break` leaves it open, and no compiled code can iterate it again. A `yield` inside a `try` (JS closes at the `break`, Python at collection, with a GeneratorExit at the `yield`), a `yield` whose value is read, `yield*`, `return v`, a generator method or arrow, and a typed body are refused |
+| `function* g(...) { ... yield v; ... }` (module level, J89-4a) | a Python generator function: `yield v` as a statement, `return;` as `return`; a body with no `yield` ends `yield` (still a generator) | lazy, as a JS generator: the body runs as the consumer pulls. Its call is allowed only as a for-of's iterable or an array spread's argument (in its own module and in any module of the call that imports it), so the object is never held: a JS `break` closes the generator, a Python `break` leaves it open, and no compiled code can iterate it again. A `yield` inside a `try` (JS closes at the `break`, Python at collection, with a GeneratorExit at the `yield`), a `yield` whose value is read, `yield*`, `return v`, a generator arrow, and a typed body are refused. A generator METHOD (`*m()`) compiles under the same rule (*Class syntax*, J105-SY1 / J105-SYX) |
 | `break` / `continue` (unlabelled) | `break` / `continue` | |
 | `L: <loop>`, `L: switch`, `break L`, `continue L` (J105-CF1, C10) | the loop or switch as it lowers alone; a jump whose target is the innermost Python loop is Python's `break` / `continue`; one that leaves Python loops nested inside its target sets `_js_jumpN = True` and breaks, and after each loop it leaves `if _js_jumpN: break` (still inside the target), or at the target `if _js_jumpN: _js_jumpN = False` / `continue` (`break` for `break L`); `_js_jumpN = False` before the target | a C-style `for`'s update and a do-while's test run on `continue L` (the update or test moves to the top of the loop, as for an unlabelled `continue`); every `finally` between the jump and its target runs, innermost first (Python's `break` runs it); a flag rather than an exception or `for ... else` (`J105-CF1-scripts/bench_labels.py`: an exception costs about twice as much per jump on 3.11, 3.12 and 3.15; `for ... else` reaches one target from directly nested `for` loops only). A jump to a label no enclosing statement carries stays refused (`labelled break` / `labelled continue`), and so does a `break` / `continue` with no loop or switch to leave, a JS SyntaxError the parser lets through (`break` / `continue`, C10; J105-CFX). On Python 3.14 and later a jump inside a `finally` (labelled, as `_js_jumpN = True; break`, or not) makes Python print `SyntaxWarning: 'break' in a 'finally' block` (PEP 765) to stderr when it compiles the module; the answer is unchanged (J105-CFR m4) |
 | `L: { ... break L; ... }`, a label on an `if`, a `try`, any other statement (J105-CF1, C10) | `while True:` / the statement / `break`, a Python loop whose `break` is `break L` (the statement alone when no `break L` leaves it) | as above: an unlabelled `break` / `continue` inside still reaches its loop or switch (a flag leaves this loop first) |
@@ -681,7 +681,8 @@ seeded inputs, malformed ones included.
 | `class E extends Error {}` (J87-3: or `extends` an adapter Error class such as `BantamError`, or a class declared above that extends one) | `class E(_JsError):` (`class E(BantamError):`) | `e.message` is the argument (as `String()`), `e.name` is `"Error"` (inherited, as JS gives every subclass that does not set its own), `String(e)` is `name: message`; `e.name = "X"` makes an own `name`, and so does a class field `override name = 'X'` (J89-5a: set after the base constructor, as JS defines a field once `super` returns); a `_JsError` is a Python exception, `_JsTypeError` also a Python `TypeError` |
 | `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`; on an Error subclass the object is named as V8's no-side-effect ErrorToString names it, `'Error: msg'`, J105-CMX) |
 
-Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
+Refused in a class (the class syntax J105-SY1 / J105-SYX lowers is in *Class syntax* below, with
+what it still refuses): a computed key that is not a string literal, an `accessor` property,
 decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
 class declared above extending one), in a class that extends `Error` a constructor whose first
 statement is not `super(...)`, a second or nested `super(...)`, `this` in `super`'s arguments and a
@@ -738,13 +739,58 @@ after them in key order. A subclass member named like a base's method or getter 
 so does a base's read of a member only a subclass assigns (fixtures `cm1/p09`, `p20`, `p21`,
 `p34`).
 
-**Static getters (J105-CM1, row A).** `static get X() { ... }` with no parameter (not async) is a
-`@_js_static_get` member: each read `C.X` runs the body (`_js_get` on a compiled class reads it
-through the class), so identity holds as the body's answer does; an instance does not see it. Its
-body is lowered as a static method's (no `this`: refused). `C.X = v` is refused at run time (JS
-throws a TypeError whose message prints the class's source), as is `Object.keys(C)`; a static
-method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
-static member (a static field, a static setter or async getter) stays refused.
+**Static getters (J105-CM1, row A; J105-SYX M1).** `static get X() { ... }` with no parameter (not
+async) is half of a `_js_static_accessor` (*Class syntax*, statics): each read `C.X` runs the body,
+so identity holds as the body's answer does; an instance does not see it. Its body is lowered as a
+static method's (no `this`: refused). `C.X = v` with no static setter is V8's TypeError
+(`Cannot set property X of <the class's source> which has only a getter`); `Object.keys(C)` lists
+the static fields only. A static method read as a value is refused (by the compiler on a class it
+knows, at run time through `_js_get`). An async static getter stays refused.
+
+**Class syntax (J105-SY1, C04; review fixes J105-SYX).** Fixtures `sy1/`; the 48-case
+member-kind matrix (a base and a subclass each declaring `k` as none, a field, a method, a getter,
+a setter, an accessor pair or a static) is `sy1_class_syntax::member_kind_matrix_base_sub`.
+
+| Construct | Lowering | Preserved |
+|---|---|---|
+| method / constructor overload signatures, `declare` fields, `declare namespace` and type-only namespaces | erased; a `declare` instance field is an attribute-bag member; a read of an ambient name is V8's `ReferenceError` (`_js_not_defined`), its `typeof` `"undefined"` | no own property until written, as with `useDefineForClassFields` |
+| a string-literal computed key (`['k'] = 1`, `['m']() {}`, `*['walk']() {}`) | the name | as the identifier key |
+| `set x(v) { ... }` (with or without a getter) | a `property` setter; a setter alone reads `undefined` | |
+| a field and an accessor of one name in a chain (J105-SYX B3) | where any class's field shares a name with any class's accessor: the field is `_js_define_field(self, "k", v)` (the own dict) and the accessor `k = _js_shadowable(k, "k")` | a field is [[DefineOwnProperty]]: no setter of the chain runs, and the own property answers later reads and writes first (V8's getter-only TypeError where the accessor has no setter) |
+| a base's getter / setter (J105-SYX M4) | a declared member of every subclass: `this.v = x` runs the setter (through `_js_put`) | |
+| `static x = e`, `static { ... }` | after the class statement, in source order, `this` the class; a static field lives under `_js_s_<name>` (J105-SYX B4), read `getattr(C, "_js_s_x", _JS_UNDEFINED)`, written `C._js_s_x = v` where the class is known, else through `_js_get` / `_js_put` (`_js_class_get` / `_js_class_put` walk the class chain for `_js_s_<key>`) | a static and an instance member of one name stay apart (in one class or across a chain); a subclass sees, then shadows on write, its base's static; `undefined` before the initializer runs |
+| `static get x()` / `static set x(v)` (J105-SYX M1) | `@staticmethod` halves `_js_sg_x` / `_js_ss_x`, joined as a `_js_static_accessor` under `_js_s_x` | a getter alone: V8's getter-only TypeError on write (its text prints the class's source); a setter alone reads `undefined` |
+| `C.name`, `C.length`, `static name` / `static length` (J105-SYX m1) | the class's own `_js_name`; the constructor's parameters before a default or rest (read off the lowered `__init__`, `_js_length` where a TS `x?` makes them differ); a static field of either name on its class only | a subclass has its own `name` and `length` |
+| `(C as any).k = v` (J105-SYX m4), `Object.keys(C)`, `'k' in C` (J105-SYX B6) | an expando under `_js_s_k`; the static fields and expandos in definition order; `_js_class_in`: static fields, accessors and methods along the chain, a function's own and `Function.prototype` names, `Object.prototype`'s | as on a JS constructor |
+| `super.x` in a static initializer or block (J105-SYX m2) | `_js_get(Base, "x")` | |
+| `#x` fields, `#m()` methods, `get #x` / `set #x`, `static #x`, `static #m()` | an attribute `_js_p_<hash>_x` no reflective read sees; foreign, `null` and primitive receivers through `_js_private_get` / `_set` / `_update` / `_method` / `_accessor` | V8's brand TypeErrors and texts; a write before the field's initializer ran (`Private.checked`: a derived class, or a non-inert initializer before it, J105-SYX B1) is V8's TypeError; `Object.freeze` does not reach a private slot |
+| `#x in o` | `_js_private_in` | V8's TypeError for a primitive, a symbol included (J105-SYX B5) |
+| `[this.#a, this.#b] = xs` (a statement, private fields of the class; J105-SYX m3) | into temporaries, then each target written in source order | a write that throws leaves the later targets unwritten |
+| `*m() { ... }` (also `*#m()`, `*['m']()`) | a Python generator method | its call stands only where a generator function's may (a for-of's iterable, an array spread); a held object is refused (`generator function called anywhere but as a for-of's iterable or an array spread`). A public name is decided by the value (J105-SYX M3): `x.m(...)` elsewhere is `_js_no_generator(...)`, refused at run time only when it answers a generator object, so a `Map`'s `entries()` is unaffected |
+| `*[Symbol.iterator]() { ... }` | `__iter__`; the class mixes in `_JsIterable` | for-of, spread, `Array.from` and destructuring start a fresh walk each |
+
+Still refused, each LOUD, with its reason:
+- **A static or async generator method** (`static or computed method`, `generator method`): an
+  async generator is an async iterator (job AS); a static one would need the generator-call rule on
+  class receivers, and no corpus line has one.
+- **A `yield` inside a `try`**: JS closes a generator at a `break` and runs its `finally`; Python
+  closes it at collection, with a `GeneratorExit` at the `yield` (J105-AS0).
+- **A method, private method or static method read as a value** (`method .m read as a value`):
+  the prototype model (a bound or unbound function value) is after 0.2.0.
+- **A computed key that is not a string literal** (`static, computed or declared class field`,
+  `class member key`): the name is a run-time value.
+- **`super` in a static method, and `super.m()` in an instance method** (`expression`): in a
+  static method `this` is refused too (FM3); instance `super` property access is the prototype
+  model.
+- **`duplicate class member`**: a static field and a static method or accessor of one name, two
+  static members of a name (a getter / setter pair excepted), a static field named `toString` or
+  `valueOf` (which `String(C)` would call): one slot per name per class.
+- **Assigning a class's `name`, `length` or `prototype` it did not declare as a static field, or a
+  static method** (at run time: `assigning 'name' of a class`, `assigning the static method 'm'`):
+  read-only in JS, or the method model.
+- **A private accessor, private method or another receiver than `this` as a destructuring target**
+  (`destructuring assignment target`): an accessor's setter would run in a different order than
+  JS's.
 
 **Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `symbol.for`).**
 `Symbol(description)` is a new `_JsSymbol` at each call and `Symbol.for(key)` the registry's one for
@@ -1859,8 +1905,8 @@ Refused, one sentence each:
 | host file: `public` not one of the two words; `public` on an `[[async_boundary]]` row; an `async def` function adapter no kept row names | `async_kept <name> of <module>: public must be "boundary" or "none", not "<word>"`, `async_boundary <name> of <module>: public is a field of async_kept rows (a boundary is the public sync name itself)`, `adapter <name> of <module>: the adapter module defines async def <py_name>(...) and no async_kept row names it (an erased call would drop its coroutine: give it the row, or for a kept export compiled in another call the exporter's row)` |
 
 **Not in the subset.** A kept export as a host callback value (hand the host an async arrow that
-awaits it). A class extending a compiled class of another module (`extends anything but an Error
-class`), so a kept method is not overridden across modules. A namespace import of a module with a
+awaits it). A class extending a compiled class whose chain has an async method (`extends anything
+but an Error class`), so a kept method is never overridden (J105-SY2 lifted every other compiled base). A namespace import of a module with a
 kept export (`namespace import`).
 
 ## ADLC B3 (#27): constructs added for the ex-workflow closure
@@ -2408,7 +2454,7 @@ on any C14 line.
 | `assignment to `x` in another clause of the switch that declares it` (J105-SCX, SCR M3; no corpus line) | C09 | a write from one `case` to a declaration made directly in another `case` of the same `switch`: the clause that declares it may not have run (TDZ). J105-SCX (SCR M4): a write before its shadowing declaration is no longer refused (Node's ReferenceError) |
 | `assignment to a catch binding from a nested function` (J105-SCX, SCR m4; no corpus line) | C09 | a function made in a catch block assigns the catch binding: the local holding what was caught is not the function's to rebind |
 | `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF). J105-CF1 lowers it (*Statements*): no line remains |
-| `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
+| `generator method` | C04 | an async generator method (`async *m()`): an async iterator (job AS); plain generator methods compile (J105-SY1) |
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
 | `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
 | `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
@@ -2462,3 +2508,20 @@ Each item below is a case the compiler or the runtime refuses although Node give
 - **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
 - **`structuredClone` nesting deeper than 1000 levels.** Past 1000 levels (the root is level 1) the clone raises `crabpot: structuredClone nesting deeper than 1000 levels is outside the subset`. Node 26.13.0 answered 2000 levels of plain object / array nesting and threw `RangeError` at 5000 in the probe of B3-T22F1; its limit depends on the stack size.
 - **The `__proto__` key.** Assigning `__proto__` (`o["__proto__"] = v`) is refused at run time, where Node answers.
+
+## J105-SY2: class heritage
+
+Pinned against Node 26.13.0 by `tests/sy2_heritage.rs` (fixtures `tests/fixtures/sy2/`).
+
+| JS | Python | Notes |
+|---|---|---|
+| `class B extends A {}`, `A` a class compiled in this program (declared above, or imported) whose chain has no async method | `class _B(_A):` (a base imported in an import cycle: `class _B(_jsm_a.A):`, the cycle ordered as Node evaluates it, J105-MO1; an Error base too) | Python's MRO is JS's prototype chain: inherited methods, getters, setters and statics; `instanceof`; the base constructor runs first, then the class's fields, then the rest of the body (the base constructor sees a subclass override, whose fields are still `undefined`); a class with no constructor forwards its arguments; `Object.getPrototypeOf(B)` is `A` |
+| `super.m(...)` / `super.x` in a constructor, field initializer, method or accessor | `super(_B, self).m(...)` for a method of the base chain; else `_js_cls_super_get(_B, self, "x")` (`_class.py`) | a getter runs on `this`; a field is `undefined` (it is an own property, not the base's); past the compiled classes `constructor` is the base, an Error base's `name` / `message` / `toString` are Error.prototype's; Object.prototype's other members stay refused at run time |
+| a base its import cycle has not initialized when the class statement runs | Node's `ReferenceError: Cannot access 'A' before initialization`, raised at import | the module that runs first decides, as in Node |
+| `super.m(...)` / `super.x` in a static method | `super(_B, _B).m(...)` (a static method of this module's base chain) or `_js_get(_A, "m")` | |
+| `class C extends <expr> {...}` (a call, a member, a local holding a class) | `class _C(_js_cls_heritage(<expr>, "<text>")):` | evaluated once, when the class statement runs; a compiled class is the base; any other value is V8's `Class extends value <v> is not a constructor or null` (a primitive as its string, `#<Object>`, `#<Class>`, `[object Array]`); a function or builtin that is no compiled class is refused at run time. A global name (`Array`, `Map`, ...) stays refused at compile time |
+| `class N extends null {...}` with no constructor | `class _N(_JsObject):` whose `__init__` raises | `new N()` is Node's `TypeError: Super constructor null of N is not a constructor`; its statics work; with a constructor, refused |
+| `this.constructor` in an instance member | `type(self)` | the class that built the instance (a class may not declare a field named `constructor`) |
+| `{ [k]() {...} }`, a method that names no `this` under a computed key | `{_js_property_key(k): <the method>}` | as a computed data key (PM2 q07) |
+| a derived constructor whose statements before `super(...)` name `this` | refused (`constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return`) | Node throws its ReferenceError there |
+

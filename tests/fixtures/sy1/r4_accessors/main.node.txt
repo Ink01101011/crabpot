@@ -1,0 +1,1 @@
+[[2,10,7,3,"'#ro' was defined without a setter","'#wo' was defined without a getter"],[]]
