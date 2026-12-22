@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.search;"}
+{"id": "to-string", "program": "result = Symbol.search.toString();"}
+{"id": "description", "program": "result = Symbol.search.description;"}
+{"id": "identity", "program": "result = Symbol.search === Symbol.search;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.search) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.search] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { search: 'mine' }; result = Symbol.search;", "guard": false}

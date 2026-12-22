@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol;"}
+{"id": "identity", "program": "const S = Symbol; result = S === Symbol;"}
+{"id": "qs-check", "program": "result = typeof Symbol === 'function' && typeof Symbol.toPrimitive === 'symbol';"}
+{"id": "call-through", "program": "const S: any = Symbol; result = typeof S('x');"}
+{"id": "members", "program": "const S: any = Symbol; result = [S.iterator === Symbol.iterator, S.for('k') === Symbol.for('k'), S.keyFor(Symbol.for('k'))];"}
+{"id": "new", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const S: any = Symbol; result = t(() => new S());", "expect": "refused", "note": "new of a value the compiler does not know as a constructor is refused at compile time; Node: Symbol is not a constructor"}
+{"id": "off-shadowed-name", "program": "const Symbol = 5; result = Symbol;", "guard": false}

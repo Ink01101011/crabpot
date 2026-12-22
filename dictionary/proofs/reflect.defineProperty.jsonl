@@ -1,0 +1,5 @@
+{"id": "new", "program": "const o: any = {}; result = [Reflect.defineProperty(o, 'x', { value: 1 }), o.x];"}
+{"id": "redefine", "program": "const o: any = {}; Reflect.defineProperty(o, 'x', { value: 1 }); result = [Reflect.defineProperty(o, 'x', { value: 2 }), Reflect.defineProperty(o, 'x', { value: 1 })];"}
+{"id": "frozen", "program": "result = Reflect.defineProperty(Object.freeze({}), 'n', { value: 1 });"}
+{"id": "bad-descriptor", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.defineProperty({}, 'a', 1 as any));"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.defineProperty(1 as any, 'a', {}));"}

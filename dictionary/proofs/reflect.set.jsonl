@@ -1,0 +1,5 @@
+{"id": "new", "program": "const o: any = {}; result = [Reflect.set(o, 'a', 1), o.a];"}
+{"id": "read-only", "program": "const o: any = {}; Object.defineProperty(o, 'r', { value: 1 }); result = [Reflect.set(o, 'r', 2), o.r];"}
+{"id": "frozen", "program": "const o: any = Object.freeze({ a: 1 }); result = [Reflect.set(o, 'a', 2), o.a];"}
+{"id": "getter-only", "program": "const o: any = {}; Object.defineProperty(o, 'g', { get: () => 1 }); result = Reflect.set(o, 'g', 2);"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.set('s' as any, 'a', 1));"}

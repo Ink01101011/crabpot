@@ -1,0 +1,5 @@
+{"id": "plain", "program": "result = Reflect.getPrototypeOf({}) === Object.getPrototypeOf({});"}
+{"id": "two", "program": "result = Reflect.getPrototypeOf({ a: 1 }) === Reflect.getPrototypeOf({});"}
+{"id": "primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.getPrototypeOf(1 as any));"}
+{"id": "null", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.getPrototypeOf(null as any));"}
+{"id": "typeof", "program": "result = typeof Reflect.getPrototypeOf({});"}

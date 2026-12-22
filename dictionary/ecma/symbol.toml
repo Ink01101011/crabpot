@@ -1,0 +1,225 @@
+# crabpot core dictionary: ecma/symbol.toml (docs/compiler/dictionary.md; docs/compiler/object-model.md 4).
+# J105-RF1: `Symbol` read as a value (a function: typeof 'function', name 'Symbol'), `Symbol.keyFor`, and the 15
+# well-known symbols of Node v26.13.0, each one runtime singleton (`Symbol(Symbol.iterator)` as a string). A symbol
+# key lives in an object's side record (`_object.py`), never in a plain `dict`. `Symbol(...)` and `Symbol.for` are
+# global.toml's rows (J105-CM1).
+
+[[meaning]]
+id      = "global.Symbol.value"
+js      = "Symbol"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_SYMBOL"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Symbol.value.jsonl"
+status  = "verified"
+why     = "Symbol as a value: typeof 'function', === to itself; calling it makes a symbol; its well-known members and for/keyFor read through it."
+
+[[meaning]]
+id      = "symbol.keyFor"
+js      = "Symbol.keyFor"
+when    = { spread = false }
+py      = "_js_ob_symbol_key_for"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.keyFor.jsonl"
+status  = "verified"
+why     = "Symbol.keyFor: the registry key of a Symbol.for symbol, undefined for any other symbol (a well-known one too); a non-symbol throws '<value> is not a symbol'."
+
+[[meaning]]
+id      = "symbol.asyncDispose"
+js      = "Symbol.asyncDispose"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_ASYNC_DISPOSE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.asyncDispose.jsonl"
+status  = "verified"
+why     = "Symbol.asyncDispose: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.asyncDispose)', description 'Symbol.asyncDispose', not in the registry."
+
+[[meaning]]
+id      = "symbol.asyncIterator"
+js      = "Symbol.asyncIterator"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_ASYNC_ITERATOR"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.asyncIterator.jsonl"
+status  = "verified"
+why     = "Symbol.asyncIterator: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.asyncIterator)', description 'Symbol.asyncIterator', not in the registry."
+
+[[meaning]]
+id      = "symbol.dispose"
+js      = "Symbol.dispose"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_DISPOSE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.dispose.jsonl"
+status  = "verified"
+why     = "Symbol.dispose: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.dispose)', description 'Symbol.dispose', not in the registry."
+
+[[meaning]]
+id      = "symbol.hasInstance"
+js      = "Symbol.hasInstance"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_HAS_INSTANCE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.hasInstance.jsonl"
+status  = "verified"
+why     = "Symbol.hasInstance: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.hasInstance)', description 'Symbol.hasInstance', not in the registry."
+
+[[meaning]]
+id      = "symbol.isConcatSpreadable"
+js      = "Symbol.isConcatSpreadable"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_IS_CONCAT_SPREADABLE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.isConcatSpreadable.jsonl"
+status  = "verified"
+why     = "Symbol.isConcatSpreadable: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.isConcatSpreadable)', description 'Symbol.isConcatSpreadable', not in the registry."
+
+[[meaning]]
+id      = "symbol.iterator"
+js      = "Symbol.iterator"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_ITERATOR"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.iterator.jsonl"
+status  = "verified"
+why     = "Symbol.iterator: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.iterator)', description 'Symbol.iterator', not in the registry."
+
+[[meaning]]
+id      = "symbol.match"
+js      = "Symbol.match"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_MATCH"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.match.jsonl"
+status  = "verified"
+why     = "Symbol.match: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.match)', description 'Symbol.match', not in the registry."
+
+[[meaning]]
+id      = "symbol.matchAll"
+js      = "Symbol.matchAll"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_MATCH_ALL"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.matchAll.jsonl"
+status  = "verified"
+why     = "Symbol.matchAll: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.matchAll)', description 'Symbol.matchAll', not in the registry."
+
+[[meaning]]
+id      = "symbol.replace"
+js      = "Symbol.replace"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_REPLACE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.replace.jsonl"
+status  = "verified"
+why     = "Symbol.replace: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.replace)', description 'Symbol.replace', not in the registry."
+
+[[meaning]]
+id      = "symbol.search"
+js      = "Symbol.search"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_SEARCH"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.search.jsonl"
+status  = "verified"
+why     = "Symbol.search: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.search)', description 'Symbol.search', not in the registry."
+
+[[meaning]]
+id      = "symbol.species"
+js      = "Symbol.species"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_SPECIES"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.species.jsonl"
+status  = "verified"
+why     = "Symbol.species: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.species)', description 'Symbol.species', not in the registry."
+
+[[meaning]]
+id      = "symbol.split"
+js      = "Symbol.split"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_SPLIT"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.split.jsonl"
+status  = "verified"
+why     = "Symbol.split: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.split)', description 'Symbol.split', not in the registry."
+
+[[meaning]]
+id      = "symbol.toPrimitive"
+js      = "Symbol.toPrimitive"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_TO_PRIMITIVE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.toPrimitive.jsonl"
+status  = "verified"
+why     = "Symbol.toPrimitive: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.toPrimitive)', description 'Symbol.toPrimitive', not in the registry."
+
+[[meaning]]
+id      = "symbol.toStringTag"
+js      = "Symbol.toStringTag"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_TO_STRING_TAG"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.toStringTag.jsonl"
+status  = "verified"
+why     = "Symbol.toStringTag: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.toStringTag)', description 'Symbol.toStringTag', not in the registry."
+
+[[meaning]]
+id      = "symbol.unscopables"
+js      = "Symbol.unscopables"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_SYM_UNSCOPABLES"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/symbol.unscopables.jsonl"
+status  = "verified"
+why     = "Symbol.unscopables: the one well-known symbol, typeof 'symbol', String() 'Symbol(Symbol.unscopables)', description 'Symbol.unscopables', not in the registry."

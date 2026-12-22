@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.unscopables;"}
+{"id": "to-string", "program": "result = Symbol.unscopables.toString();"}
+{"id": "description", "program": "result = Symbol.unscopables.description;"}
+{"id": "identity", "program": "result = Symbol.unscopables === Symbol.unscopables;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.unscopables) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.unscopables] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { unscopables: 'mine' }; result = Symbol.unscopables;", "guard": false}

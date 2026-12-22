@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Symbol.split;"}
+{"id": "to-string", "program": "result = Symbol.split.toString();"}
+{"id": "description", "program": "result = Symbol.split.description;"}
+{"id": "identity", "program": "result = Symbol.split === Symbol.split;"}
+{"id": "not-registered", "program": "result = Symbol.keyFor(Symbol.split) === undefined;"}
+{"id": "as-key", "program": "const o: any = {}; o[Symbol.split] = 1; result = [Object.keys(o).length, Object.getOwnPropertySymbols(o).length, JSON.stringify(o)];"}
+{"id": "off-shadowed-name", "program": "const Symbol = { split: 'mine' }; result = Symbol.split;", "guard": false}

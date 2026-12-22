@@ -34,6 +34,18 @@ fn spread_only_guard(file: &str, id: &str) -> bool {
     when.is_some_and(|w| w.len() == 1 && w.get("spread").and_then(|v| v.as_bool()) == Some(false))
 }
 
+/// J105-RF1: the row's `when` is exactly `{ position = "value" }`.
+fn value_only_guard(file: &str, id: &str) -> bool {
+    let text = CORE_FILES.iter().find(|(f, _)| *f == file).unwrap().1;
+    let doc: toml::Table = text.parse().unwrap();
+    let rows = doc["meaning"].as_array().unwrap();
+    let row = rows.iter().find(|r| r["id"].as_str() == Some(id)).unwrap();
+    let when = row.get("when").and_then(|w| w.as_table());
+    when.is_some_and(|w| {
+        w.len() == 1 && w.get("position").and_then(|v| v.as_str()) == Some("value")
+    })
+}
+
 #[test]
 fn the_core_dictionary_loads() {
     dictionary::check_core().unwrap();
@@ -72,7 +84,10 @@ fn appendix_a_counts() {
     let expected: BTreeMap<&str, usize> = [
         ("ecma/string.toml", 30),
         ("ecma/array.toml", 24),
-        ("ecma/object.toml", 11),
+        // J105-RF1: + 10 descriptor and integrity rows.
+        ("ecma/object.toml", 21),
+        ("ecma/reflect.toml", 14),
+        ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 6),
@@ -89,8 +104,10 @@ fn appendix_a_counts() {
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 37);
+    // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols)
+    // and + 2 globals (`Reflect`, `Symbol` as values); J105-FM2b: + global.Boolean.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 86);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 39);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -174,11 +191,14 @@ fn every_row_has_the_keys_the_spec_requires() {
         // `spread = false` console rows are guarded, and `global.eval.value` is the one core refuse row.
         // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
         // is refused as a builtin call (C12) and not as `spread argument` (C14).
+        // J105-RF1: a static member read as a value (`Symbol.iterator`, the 15 well-known symbols) is guarded
+        // by `position = "value"` alone, like the global value rows.
         assert!(
             !row.guarded
                 || matches!(row.js, Js::Global(_))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
-                || spread_only_guard(&row.file, id),
+                || spread_only_guard(&row.file, id)
+                || (matches!(row.js, Js::Static(..)) && value_only_guard(&row.file, id)),
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
@@ -398,5 +418,6 @@ fn every_verified_row_is_proven() {
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
     // J105-FM2b row 5: + global.Boolean.
-    assert_eq!(seen, 147 + OP_ROWS + DATE_METHODS.len());
+    // J105-RF1: + 41 (object 10, reflect 14, symbol 17).
+    assert_eq!(seen, 147 + 41 + OP_ROWS + DATE_METHODS.len());
 }

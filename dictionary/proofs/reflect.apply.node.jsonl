@@ -1,0 +1,55 @@
+{"node": "26.13.0", "flags": []}
+{"id": "array", "canon": "5"}
+{"id": "array-like", "canon": "4"}
+{"id": "empty", "canon": "0"}
+{"id": "not-function", "canon": "\"TypeError: Function.prototype.apply was called on 1, which is a number and not a function\""}
+{"id": "not-list", "canon": "\"TypeError: CreateListFromArrayLike called on non-object\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 0, which is a number and not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on abc, which is a string and not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on , which is a string and not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on true, which is a boolean and not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on false, which is a boolean and not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on [object Array], which is an object and not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on [object Array], which is an object and not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on #<Object>, which is an object and not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on #<Object>, which is an object and not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a bigint and not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 0, which is a bigint and not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on #<Map>, which is an object and not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on #<Map>, which is an object and not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on undefined, which is undefined and not a function\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on null, which is null and not a function\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.0", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.1", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.2", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.3", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.4", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.5", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.6", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.7", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.8", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.9", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.12", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.13", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.14", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.arg2.15", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on undefined, which is undefined and not a function\")"}

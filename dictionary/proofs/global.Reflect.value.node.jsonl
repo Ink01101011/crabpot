@@ -1,0 +1,9 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"object\""}
+{"id": "tag", "canon": "\"[object Reflect]\""}
+{"id": "keys", "canon": "[[],\"{}\"]"}
+{"id": "identity", "canon": "true"}
+{"id": "method-read", "canon": "[\"function\",[\"b\",\"a\"]]"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "own-keys", "canon": "14"}
+{"id": "gen.min-arity", "canon": "{}"}

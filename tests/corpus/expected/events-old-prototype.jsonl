@@ -1,0 +1,48 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "on-and-emit-passes-arguments", "tz": "UTC", "node": "[true,[[1,\"two\",[3]]]]"}
+{"id": "emit-without-listeners-returns-false", "tz": "UTC", "node": "[false,false]"}
+{"id": "emit-calls-in-registration-order", "tz": "UTC", "node": "[\"a\",\"b\",\"c\"]"}
+{"id": "listener-this-is-the-emitter", "tz": "UTC", "node": "true"}
+{"id": "on-returns-the-emitter", "tz": "UTC", "node": "[true,true,true,true]"}
+{"id": "prepend-listener-order", "tz": "UTC", "node": "[\"p2\",\"p1\",\"a\"]"}
+{"id": "once-fires-one-time", "tz": "UTC", "node": "[true,false,1,0]"}
+{"id": "once-passes-arguments-and-this", "tz": "UTC", "node": "[[1,2,true]]"}
+{"id": "prepend-once-listener", "tz": "UTC", "node": "[\"once\",\"on\",\"on\"]"}
+{"id": "remove-listener-removes-one", "tz": "UTC", "node": "[0,1,1]"}
+{"id": "remove-listener-removes-last-added-duplicate", "tz": "UTC", "node": "[\"f\",\"g\"]"}
+{"id": "remove-listener-unknown-is-noop", "tz": "UTC", "node": "[1,0]"}
+{"id": "remove-once-listener-by-original", "tz": "UTC", "node": "[1,0]"}
+{"id": "off-is-remove-listener", "tz": "UTC", "node": "[0,true]"}
+{"id": "remove-listener-event-emitted", "tz": "UTC", "node": "[[\"x\",\"function\"]]"}
+{"id": "new-listener-event-before-add", "tz": "UTC", "node": "[[\"new\",\"x\",0],[\"new\",\"y\",0]]"}
+{"id": "new-listener-event-gets-original-of-once", "tz": "UTC", "node": "true"}
+{"id": "remove-all-listeners-one-type", "tz": "UTC", "node": "[0,1,[\"b\"]]"}
+{"id": "remove-all-listeners-everything", "tz": "UTC", "node": "[[],0,0]"}
+{"id": "remove-all-listeners-lifo-with-remove-event", "tz": "UTC", "node": "[\"removed a\",\"removed a\",\"removed b\"]"}
+{"id": "listeners-and-raw-listeners", "tz": "UTC", "node": "[2,true,true,2,true,false,\"function\",true]"}
+{"id": "listeners-returns-a-copy", "tz": "UTC", "node": "[1,2]"}
+{"id": "listeners-of-unknown-type", "tz": "UTC", "node": "[[],[]]"}
+{"id": "listener-count-static-and-method", "tz": "UTC", "node": "[2,2,0]"}
+{"id": "event-names-order-and-symbols", "tz": "UTC", "node": "[3,\"b\",\"a\",\"symbol\"]"}
+{"id": "event-names-numeric-keys-first", "tz": "UTC", "node": "[\"1\",\"2\",\"b\"]"}
+{"id": "error-without-listener-throws-the-error", "tz": "UTC", "node": "[\"RangeError\",\"bad range\"]"}
+{"id": "error-without-listener-wraps-non-error", "tz": "UTC", "node": "[\"Error\",\"Unhandled error. (undefined)\",\"plain text\"]"}
+{"id": "error-without-listener-wraps-object-with-message", "tz": "UTC", "node": "[\"Error\",\"Unhandled error. (custom)\",true]"}
+{"id": "error-without-listener-and-no-argument", "tz": "UTC", "node": "[\"Unhandled error.\",undefined]"}
+{"id": "error-with-listener-does-not-throw", "tz": "UTC", "node": "[true,\"oops\"]"}
+{"id": "add-non-function-throws", "tz": "UTC", "node": "[[\"TypeError\",\"The \\\"listener\\\" argument must be of type Function. Received type undefined\"],[\"TypeError\",\"The \\\"listener\\\" argument must be of type Function. Received type object\"],[\"TypeError\",\"The \\\"listener\\\" argument must be of type Function. Received type number\"],[\"TypeError\",\"The \\\"listener\\\" argument must be of type Function. Received type string\"],[\"TypeError\",\"The \\\"listener\\\" argument must be of type Function. Received type object\"]]"}
+{"id": "once-and-remove-non-function-throw", "tz": "UTC", "node": "[\"The \\\"listener\\\" argument must be of type Function. Received type number\",\"The \\\"listener\\\" argument must be of type Function. Received type string\",\"The \\\"listener\\\" argument must be of type Function. Received type object\",\"The \\\"listener\\\" argument must be of type Function. Received type number\"]"}
+{"id": "max-listeners-default-and-setter", "tz": "UTC", "node": "[[10,10],true,3,10]"}
+{"id": "set-max-listeners-invalid-throws", "tz": "UTC", "node": "[\"RangeError: The value of \\\"n\\\" is out of range. It must be a non-negative number. Received -1.\",\"RangeError: The value of \\\"n\\\" is out of range. It must be a non-negative number. Received NaN.\",\"RangeError: The value of \\\"n\\\" is out of range. It must be a non-negative number. Received x.\"]"}
+{"id": "default-max-listeners-setter-validates", "tz": "UTC", "node": "[\"The value of \\\"defaultMaxListeners\\\" is out of range. It must be a non-negative number. Received -5.\",20,10]"}
+{"id": "max-listeners-warning-marks-the-list", "tz": "UTC", "node": "[[\"MaxListenersExceededWarning\",\"x\",3]]"}
+{"id": "prototype-inheritance-with-class", "tz": "UTC", "node": "[true,[\"hi\"],1,true]"}
+{"id": "init-keeps-separate-listener-tables", "tz": "UTC", "node": "[1,0,true]"}
+{"id": "emit-with-modified-listener-list-uses-snapshot", "tz": "UTC", "node": "[\"first\",\"second\",\"first\"]"}
+{"id": "listener-added-during-emit-not-called", "tz": "UTC", "node": "[[\"first\",\"second\"],3]"}
+{"id": "listener-throw-stops-the-emit", "tz": "UTC", "node": "[[\"a\"],\"stop\"]"}
+{"id": "events-any-key-types", "tz": "UTC", "node": "[[true,true,false,false],[\"constructor\",\"__proto__\"]]"}
+{"id": "static-once-resolves-with-args", "tz": "UTC", "node": "[1,\"two\"]"}
+{"id": "static-once-rejects-on-error", "tz": "UTC", "node": "\"failed\""}
+{"id": "static-once-removes-the-error-listener", "tz": "UTC", "node": "[[1,1],0,0]"}
+{"id": "static-once-bad-emitter-throws", "tz": "UTC", "node": "[\"TypeError\",\"The \\\"emitter\\\" argument must be of type EventEmitter. Received type object\"]"}

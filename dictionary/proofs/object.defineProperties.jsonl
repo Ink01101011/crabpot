@@ -1,0 +1,6 @@
+{"id": "two", "program": "const o: any = {}; Object.defineProperties(o, { a: { value: 1, enumerable: true }, b: { value: 2 } }); result = [Object.keys(o), o.a, o.b];"}
+{"id": "returns-object", "program": "const o = {}; result = Object.defineProperties(o, {}) === o;"}
+{"id": "partial", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o: any = {}; Object.defineProperty(o, 'b', { value: 1 }); result = [t(() => Object.defineProperties(o, { a: { value: 1, enumerable: true }, b: { value: 2 } })), Object.keys(o)];"}
+{"id": "null-props", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.defineProperties({}, null as any));"}
+{"id": "bad-entry", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.defineProperties({}, { a: 1 } as any));"}
+{"id": "non-object", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.defineProperties(1 as any, {}));"}
