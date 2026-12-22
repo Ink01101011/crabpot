@@ -7322,10 +7322,8 @@ def _js_rows(items, n, wanted):
     for item in items:
         if type(item) is list and len(item) >= n:
             yield item if len(item) == n else item[:n]
-        elif isinstance(item, _JS_ITER_TYPES):
-            yield _js_destructure(item, n)
         else:
-            yield [_js_get(item, k) if k in wanted else None for k in range(n)]
+            yield _js_row(item, n, wanted)
 
 
 def _js_row(item, n, wanted):
@@ -7336,10 +7334,23 @@ def _js_row(item, n, wanted):
     this for every other item."""
     if type(item) is list and len(item) >= n:
         return item[:n]
-    if isinstance(item, _JS_ITER_TYPES):
+    if isinstance(item, list):
+        # A short or holey array: `undefined` past its end and at a hole, as its iterator reads.
+        return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    if isinstance(item, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
+        # J105-CF1: so do a string (by code point), a Map (its entries) and a Set.
         return _js_destructure(item, n)
-    return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    # J105-CF1 (J105-VR3's finding): what does not iterate is V8's TypeError, which V8 words
+    # `.for is not iterable` in a for-of head whatever the item.
+    if (
+        item is None
+        or item is _JS_UNDEFINED
+        or isinstance(item, (bool, int, float, _JsBigInt, dict, _JS_OBJECT_CLASS))
+        or callable(item)
+    ):
+        raise _JsTypeError(".for is not iterable")
+    raise TypeError("crabpot: destructuring this for-of item is outside the subset")
 
 
 def _js_sort_keyed(items, key, descending, compare):

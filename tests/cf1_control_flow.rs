@@ -259,3 +259,10 @@ fn for_of_into_a_member_a_pattern_or_a_const_stays_refused() {
         "assignment to the const binding `k`",
     );
 }
+
+// ------------------------------------------------------------------ extra row (J105-VR3): for-of destructuring
+
+node_probe!(
+    for_of_destructuring_an_item_that_does_not_iterate_throws,
+    "p23_for_of_destructure_items"
+);
