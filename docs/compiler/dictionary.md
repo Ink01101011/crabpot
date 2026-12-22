@@ -905,10 +905,13 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 
 ### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
 
-- **The operators** (`src/dictionary.rs` `OPERATORS`): `==` and `!=` (two operands), `unary+`, `void`
-  and `truthy` (one). An `op:` row of another operator, or with more `when.args` than its operator
+- **The operators** (`src/dictionary.rs` `OPERATORS`): `==`, `!=` and `**` (two operands), `unary+`,
+  `void` and `truthy` (one). J105-BIX added `**`: `exponent()` in `src/lower.rs` now consults the
+  `op.pow` row (`_js_pow`, proven against V8's `Math.pow` in `docs/compiler/bigint.md` section 4)
+  before its own folding, so a host `op:**` row can take that site like any other operator row.
+  An `op:` row of another operator, or with more `when.args` than its operator
   has operands, is a load error (`js "op:%": the lowering consults only the operators == != unary+
-  void truthy`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
+  void truthy **`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
   The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
 - **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
   right; their proven facts and literals make the `Site`, and the most specific row holding there

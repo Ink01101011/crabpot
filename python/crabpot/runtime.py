@@ -3720,17 +3720,17 @@ def _js_int_to_radix(value, radix):
     # J105-BIX (M3): no digit-by-digit loop over a huge value (quadratic). A power-of-two radix
     # regroups the bits `format` writes; any other is divide and conquer (`_js_big_digits`).
     if radix == 16:
-        return sign + format(value, "x")
+        return sign + _js_b_format(value, "x")
     if radix == 2:
-        return sign + format(value, "b")
+        return sign + _js_b_format(value, "b")
     if radix == 8:
-        return sign + format(value, "o")
+        return sign + _js_b_format(value, "o")
     if radix == 4:
-        return sign + format(value, "x").translate(_JS_HEX_TO_QUAD).lstrip("0")
+        return sign + _js_b_format(value, "x").translate(_JS_HEX_TO_QUAD).lstrip("0")
     if radix == 10:
         return sign + _js_big_decimal_text(value)
     if radix == 32:
-        bits = format(value, "b")
+        bits = _js_b_format(value, "b")
         bits = bits.rjust(-(-len(bits) // 5) * 5, "0")
         return sign + "".join(_JS_DIGITS[int(bits[i : i + 5], 2)] for i in range(0, len(bits), 5))
     return sign + _js_big_digits(value, radix)
