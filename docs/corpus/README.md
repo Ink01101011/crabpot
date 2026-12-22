@@ -100,7 +100,7 @@ out; crabpot's output is never the source of an expected value. Optional `doc` (
 text), `doc_json` (the same as JSON, when the source does not say in which order an object's keys come), `doc_by_tz`
 and `doc_throws` make Node's answer prove the case against that documentation (`doc-mismatch` otherwise).
 `src` names a vendored file and line (or an `@example` block in a vendored file); a README or upstream-test citation needs a `note` saying the
-source is not vendored. `async` marks a program whose `main()` is async; today it is a marker only (Node awaits it, `py_driver.py` does not yet).
+source is not vendored. `async` marks a case whose answer is a promise (a program whose `main()` is async, or a call of an async export): `node_driver.mjs` awaits the Promise and `py_driver.py` the `JsPromise` (`.result()`); a case marked async that answers no promise, or the reverse, is a harness error (J105-AS1).
 
 **Canonical text** (one grammar, printed by `node_driver.mjs` and `py_driver.py`): `undefined null true false NaN
 Infinity -Infinity -0 1.5 12n`; strings in double quotes with every UTF-16 unit outside 0x20-0x7e written `\uxxxx`

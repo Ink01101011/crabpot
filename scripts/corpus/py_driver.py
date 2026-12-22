@@ -189,9 +189,22 @@ for c in plan["cases"]:
                 target = getattr(target, part)
             args = [decode(a) for a in c.get("args", [])]
             value = target(*args) if callable(target) else target
+        # J105-AS1 (async-model.md 5): a JsPromise is what node_driver.mjs's Promise is; only a case
+        # marked `"async": true` answers one, and the agent runs until it settles (`result()`).
+        promised = type(value).__name__ == "_JsPromise"
+        if promised != bool(c.get("async")):
+            raise RuntimeError(
+                "a promise answered a case not marked async" if promised else "a case marked async answered no promise"
+            )
+        if promised:
+            value = value.result()
         text = canon(value)
     except BaseException as exc:  # noqa: BLE001 - every outcome is data
-        if isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
+        if type(exc).__name__ == "JsRejected":
+            # A rejection with a value that is not an Error: node_driver.mjs's `throw(typeof, String)`.
+            reason = exc.reason
+            text = f"throw({escape(runtime._js_typeof(reason))},{escape(runtime._js_str(reason))})"
+        elif isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
             text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"
         else:
             try:

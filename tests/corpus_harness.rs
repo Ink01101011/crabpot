@@ -1,6 +1,6 @@
 //! The corpus differential harness (`scripts/corpus/diff.py`, `docs/corpus/README.md` "The differential harness").
 //!
-//! - The self-test package (`tests/corpus/selftest`, written for this purpose, compiles with this compiler) has 26 cases
+//! - The self-test package (`tests/corpus/selftest`, written for this purpose, compiles with this compiler) has 29 cases (3 of them async, J105-AS1)
 //!   that all `match` between Node and the compiled Python, under both Python hash seeds.
 //! - Red proof: in a scratch copy only, one deliberately wrong expected value makes the harness report `mismatch`
 //!   and exit non-zero. A harness that cannot fail would prove nothing about the packages it will gate.
@@ -55,7 +55,7 @@ fn selftest_matches_node_under_both_seeds() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        stdout.contains("26 case runs: match 26"),
+        stdout.contains("29 case runs: match 29"),
         "unexpected summary:\n{stdout}"
     );
     assert!(stdout.trim_end().ends_with("OK"), "{stdout}");
@@ -106,9 +106,40 @@ fn a_wrong_expected_value_is_a_mismatch_and_a_failure() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("26 case runs: match 25, mismatch 1"),
+        stdout.contains("29 case runs: match 28, mismatch 1"),
         "{stdout}"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// J105-AS1 (async-model.md 5): the `"async"` mark is checked on both sides. A sync case marked
+/// async (and an async case not marked) is a harness error, never a match, so a sync answer cannot
+/// pass for a promise's.
+#[test]
+fn the_async_mark_must_agree_with_the_answer() {
+    let dir = scratch("async-mark");
+    let cases = dir.join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    let text = std::fs::read_to_string(root().join("tests/corpus/cases/selftest.jsonl")).unwrap();
+    let sync = r#"{"id": "sum-basic", "#;
+    let async_case = r#"{"id": "later-call", "#;
+    assert!(text.contains(sync) && text.contains(async_case));
+    let changed = text
+        .replace(sync, r#"{"id": "sum-basic", "async": true, "#)
+        .replace(
+            r#", "async": true, "src": "selftest/src/later.ts:2", "doc": "42"}"#,
+            r#", "src": "selftest/src/later.ts:2", "doc": "42"}"#,
+        );
+    assert_ne!(changed, text);
+    std::fs::write(cases.join("selftest.jsonl"), changed).unwrap();
+    let out = diff(&dir.join("work"), &["--cases-dir", cases.to_str().unwrap()]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(
+        stdout.contains("selftest:sum-basic") && stdout.contains("selftest:later-call"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("29 case runs: match 27"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

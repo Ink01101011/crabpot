@@ -25,3 +25,6 @@
 {"id": "describe-shape", "module": "text.ts", "call": "describe", "args": [3], "src": "selftest/src/text.ts:24", "doc": "{\"id\":3,\"tags\":[\"a\",\"b\"],\"ok\":true}"}
 {"id": "pair-sum-twice", "module": "pair.ts", "call": "sumTwice", "args": [[1, 2]], "src": "selftest/src/pair.ts:3", "doc": "6"}
 {"id": "program-mixed", "src": "selftest/src/numbers.ts:3", "doc": "[3,-0,undefined,null]", "program": "import { sum } from \"./numbers.ts\";\n\nexport function main(): unknown {\n  return [sum([1, 2]), -0, undefined, null];\n}\n"}
+{"id": "later-call", "module": "later.ts", "call": "twiceLater", "args": [21], "async": true, "src": "selftest/src/later.ts:2", "doc": "42"}
+{"id": "later-reject", "module": "later.ts", "call": "refuseLater", "args": [1], "async": true, "src": "selftest/src/later.ts:7", "doc": "throw(\"RangeError\",\"no 1\")"}
+{"id": "program-async", "src": "selftest/src/later.ts:2", "doc": "[2,[4,6]]", "async": true, "program": "import { twiceLater } from \"./later.ts\";\n\nexport async function main(): Promise<unknown> {\n  const a = await twiceLater(1);\n  const b = await Promise.all([twiceLater(2), twiceLater(3)]);\n  return [a, b];\n}\n"}
