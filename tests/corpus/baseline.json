@@ -759,6 +759,7 @@
    "int-when-exact": 11,
    "js-sub": 44,
    "maybe-float": 33,
+   "proven-receiver-direct": 2,
    "regex-engine": 58,
    "runtime-emission": 73,
    "sidecar": 65,

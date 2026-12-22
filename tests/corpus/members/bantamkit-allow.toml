@@ -50,6 +50,7 @@
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
+#   only_files  (J105-TF2X)         on a `rewrite` rule: it applies only in the files listed (a narrow class names its files).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
 #   destructure-guard  (no fields)   J105-SCX: a pure ADDITION of one line of the fixed shape
@@ -126,6 +127,11 @@ files = 2
 name = "host-class-method-dispatch"
 reason = "J105-DT3 row 0 (driver ruling 2026-12-22): a method name that a core row and a host global class adapter both declare is called through `_js_dispatch(x, \"<m>\", _js_m_<m>)`, the same name-based rule as `class-tostring`, where it was `_js_invoke(x, \"<m>\")` before the core Date rows (J105-DT2) existed. Only bantamkit's host adapter `Date` names them (`getFullYear`, `getMonth`, `getDate`, factfile `todayLocal`); an adapter instance runs its own method, a Date the row, the answer is the same (`tests/dt3_dispatch.rs`)."
 files = 1
+
+[[class]]
+name = "proven-receiver-direct"
+reason = "J105-TF2X row 5 (driver note, step 2): a receiver proven a `_JsMap` (`type(v) is _JsMap`, a value `new Map(...)` made, never a subclass) is no class instance, so where a class of the module also declares `get` or `has` the call takes the builtin row directly (`_js_m_get(m, k)`, or its inline `_entries` read when the key is a proven string), not `_js_dispatch(m, \"get\", _js_m_get, k)`; `_js_m_has`'s answer is a `bool`, so its `_js_truthy` wrap goes. The answer is the same (`tests/tf2_flow_facts.rs` receivers). Measured: a loop of `has` + `get` on a local Map is 60-63% faster (interleaved best of 7 on 3.11, 3.12 and 3.15; J105-TF2X-report.md step 2). Rules: `_js_dispatch(<name>, \"get\"|\"has\", _js_m_<same>, ` and the inline form (its key-type clause optional: b3-lowering's rule reads it away first) whose three reads name the same map and key; `--selftest` proves another method, another receiver or another key red. 2 files at the pin: docread.py (8 lines), queries.py (1 line)."
+files = 2
 
 [[class]]
 name = "builtin-alias"
@@ -454,6 +460,34 @@ class = "host-class-method-dispatch"
 kind = "rewrite"
 pattern = '_js_dispatch\((\w+), "(getFullYear|getMonth|getDate)", _js_m_\2\)'
 repl = '_js_invoke(\1, "\2")'
+
+[[rule]]
+class = "proven-receiver-direct"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '\(([A-Za-z_]\w*)\._entries\.get\(([A-Za-z_]\w*), _JS_UNDEFINED\) if type\(\1\) is _JsMap(?: and \(type\(\2\) is str or type\(\2\) is int and -9007199254740992 <= \2 <= 9007199254740992\))? else _js_m_get\(\1, \2\)\)'
+repl = '_js_m_get(\1, \2)'
+
+[[rule]]
+class = "proven-receiver-direct"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '\(([A-Za-z_]\w*) in ([A-Za-z_]\w*)\._entries if type\(\2\) is _JsMap(?: and \(type\(\1\) is str or type\(\1\) is int and -9007199254740992 <= \1 <= 9007199254740992\))? else _js_m_has\(\2, \1\)\)'
+repl = '_js_m_has(\2, \1)'
+
+[[rule]]
+class = "proven-receiver-direct"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '_js_dispatch\(([A-Za-z_]\w*), "(get|has)", _js_m_\2, '
+repl = '_js_m_\2(\1, '
+
+[[rule]]
+class = "proven-receiver-direct"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '_js_truthy\((_js_m_has\([A-Za-z_]\w*, [A-Za-z_]\w*\))\)'
+repl = '\1'
 
 [[rule]]
 class = "builtin-alias"
