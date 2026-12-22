@@ -23,3 +23,64 @@ node    = "26.13.0"
 proof   = "proofs/date.now.jsonl"
 status  = "verified"
 why     = "Date.now is a nondeterministic row: its answer is a number, a whole number of milliseconds, within a second of the run's clock and in the 2020..5138 range, checked on Node's and on Python's answers (50 or 100 calls each)."
+
+# J105-DT1 (C12c `Date`): the Date value, made and answered by the lazily loaded `_date` submodule
+# (docs/compiler/architecture.md, "`_date`"). A Date is `"any"` to the compiler; its methods are called where they
+# are read (`_js_call_member`), so they need no rows.
+[[meaning]]
+id      = "global.Date.new.now"
+js      = "Date"
+when    = { position = "new", spread = false }
+py      = "_js_dt_new"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Date.new.now.jsonl"
+status  = "verified"
+why     = "new Date() with no argument: the clock now, a Date of whole milliseconds; proven by properties (a Date, within a second of Date.now, getTime an integer), since the clock moves"
+
+[[meaning]]
+id      = "global.Date.new"
+js      = "Date"
+when    = { position = "new", spread = false, arity = [1, 7] }
+py      = "_js_dt_new"
+arity   = [1, 7]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Date.new.jsonl"
+status  = "verified"
+why     = "new Date(ms | Date | ISO string): TimeClip (NaN past 8.64e15, truncated toward zero, -0 is 0), a Date's own time value, a date-only string in UTC and a date-time without Z or an offset in local time; new Date(y, m[, d, h, mi, s, ms]) in local time (a year 0..99 is 1900+, months and days run over, a NaN field is an invalid Date); local time under TZ = UTC or America/New_York (1970..2037; a DST gap moves forward, an overlap takes the earlier instant); any other zone, a non-ISO string and local time outside that range are refused"
+
+[[meaning]]
+id      = "global.Date.call"
+js      = "Date"
+when    = { position = "call", spread = false }
+py      = "_js_dt_call"
+arity   = [0, 7]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.Date.call.jsonl"
+status  = "verified"
+why     = "Date() called: the clock as toString() prints it in local time with ICU's zone name (Coordinated Universal Time, Eastern Standard or Daylight Time), arguments ignored; proven by its shape, since the clock moves; any other zone is refused"
+
+[[meaning]]
+id      = "date.UTC"
+js      = "Date.UTC"
+py      = "_js_dt_utc"
+arity   = [0, 7]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/date.UTC.jsonl"
+status  = "verified"
+why     = "Date.UTC(year[, month, day, hours, minutes, seconds, ms]): the fields in UTC as ToNumber in order (a year 0..99 is 1900+, fractions truncated, months and days run over), no argument or a NaN field NaN, V8's year (1e6) and month (1e7) limits, TimeClip"
+
+[[meaning]]
+id      = "method.valueOf"
+js      = ".valueOf"
+py      = "_js_m_valueOf"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.valueOf.jsonl"
+status  = "verified"
+why     = "x.valueOf(): a Date's time value (NaN when invalid); a number, a string or a boolean is itself; any other receiver is refused"

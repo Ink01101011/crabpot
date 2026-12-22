@@ -1,0 +1,14 @@
+{"id": "year-only", "args": [2026], "note": "one argument is a year"}
+{"id": "none", "args": [], "note": "no year: NaN"}
+{"id": "two-digit", "args": [99, 0], "note": "1999"}
+{"id": "fields", "args": [2026, 11, 21, 23, 59, 59, 999]}
+{"id": "ms-fraction", "args": [2026, 0, 1, 0, 0, 0, 1.9]}
+{"id": "ms-negative", "args": [2026, 0, 1, 0, 0, 0, -1.9]}
+{"id": "undefined-month", "args": [2026, {"$": "undefined"}]}
+{"id": "strings", "args": ["2026", "1"]}
+{"id": "past-edge", "args": [275760, 8, 13, 0, 0, 0, 1], "note": "past 8.64e15: NaN"}
+{"id": "edge", "args": [275760, 8, 13]}
+{"id": "year-limit", "args": [1000001, 0, -365242000], "note": "V8's MakeDay year limit"}
+{"id": "year-carry", "args": [999999, 24, -365242500], "note": "the limit is on the year given, not after the month carries"}
+{"id": "huge-days", "args": [2026, 0, 1000000000], "note": "past TimeClip: NaN"}
+{"id": "negative-year", "args": [-5, 0, 1]}

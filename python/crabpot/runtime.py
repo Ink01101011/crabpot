@@ -4530,6 +4530,18 @@ class _JsTypedBase(_JsViewBase):
         raise TypeError("crabpot: [i] of a typed array outside _js_get is outside the subset")
 
 
+@_mypyc_attr(native_class=False)
+class _JsTimeBase(_JsViewBase):
+    """J105-DT1: the base of `_date`'s Date value. Every core helper that asks a `_JsViewBase` asks a Date too
+    (`_js_method`, `_js_text`, `_js_json_text`, `_js_keys`, `_js_read`); `_js_time` is its time value, which
+    ToPrimitive with the number hint answers (docs/compiler/architecture.md, "`_date`")."""
+
+    __slots__ = ()
+
+    def _js_time(self):
+        raise TypeError("crabpot: a Date without a time value is outside the subset")
+
+
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
@@ -4834,8 +4846,8 @@ _JS_DATE_ISO: _Final = _js_re.compile(
 
 def _js_date_parse(text):
     """`Date.parse(text)` for ECMA-262's Date Time String Format (21.4.1.32): a date-only form is
-    UTC; a date-time form needs `Z` or an offset, since without one JS reads local time, which the
-    subset does not model. A day up to 31 runs into the next month, as V8 lets it. A date-only
+    UTC; a date-time form with `Z` or an offset is that instant, and (J105-DT1) without one local
+    time, through `_date` under `TZ` (a zone it does not prove is refused). A day up to 31 runs into the next month, as V8 lets it. A date-only
     string with a field out of its ISO range is refused: V8 falls back to a local-time parse there.
     A date-time form out of range, or past the ±8.64e15 time value, is NaN in every zone. Any other
     string (V8's implementation-defined fallback formats) is refused at run time, never guessed."""
@@ -4847,10 +4859,7 @@ def _js_date_parse(text):
             f"crabpot: Date.parse of {text!r}, not an ISO date-time string, is outside the subset"
         )
     year_s, month, day, hour, minute, second, frac, zone = m.groups()
-    if hour is not None and zone is None:
-        raise TypeError(
-            "crabpot: Date.parse of a local date-time (no Z or offset) is outside the subset"
-        )
+    local = hour is not None and zone is None
     if hour is None and (
         year_s == "-000000" or not 1 <= int(month or 1) <= 12 or not 1 <= int(day or 1) <= 31
     ):
@@ -4885,13 +4894,16 @@ def _js_date_parse(text):
     doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
     days = era * 146097 + doe - 719468
     t = ((days * 24 + hour) * 60 + minute) * 60000 + second * 1000 + ms
-    if zone not in (None, "Z"):
+    if local:
+        # J105-DT1: a date-time with no `Z` or offset is local time (`_date`, under `TZ`).
+        t = _js_module_getattr("_js_dt_local_utc")(t)
+    elif zone not in (None, "Z"):
         sign = 1 if zone[0] == "+" else -1
         oh, om = int(zone[1:3]), int(zone[4:6])
         if oh > 23 or om > 59:
             return _js_math.nan
         t -= sign * (oh * 60 + om) * 60000
-    if abs(t) > 8.64e15:
+    if not abs(t) <= 8.64e15:
         return _js_math.nan
     return t
 
@@ -5942,11 +5954,23 @@ def _js_is_date(value) -> bool:
 
 def _js_date_method(value, method):
     """ADLC B3 (#27): `value.getTime()` / `value.toISOString()` of a receiver that is not
-    `new Date(...)`: in JS a Date's method (or whatever the receiver holds under that name). No
-    value of the subset is a Date (`_js_is_date`), so it is outside the subset at run time."""
+    `new Date(...)`: J105-DT1: a Date's own method; any other receiver is outside the subset at
+    run time (in JS whatever the receiver holds under that name)."""
+    if isinstance(value, _JsTimeBase):
+        return value._js_method(method)()
     raise TypeError(
         f"crabpot: .{method}() of {type(value).__name__} is outside the subset (a Date value)"
     )
+
+
+def _js_m_valueOf(receiver):
+    """J105-DT1: `x.valueOf()`: a Date's time value; a number, string or boolean is itself (its
+    wrapper's `valueOf`). Any other receiver is outside the subset."""
+    if isinstance(receiver, _JsTimeBase):
+        return receiver._js_time()
+    if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
+        return receiver
+    raise _js_outside("valueOf", receiver)
 
 
 def _js_date_to_iso(value):
@@ -5960,7 +5984,8 @@ def _js_date_to_iso(value):
     elif value is _JS_UNDEFINED:
         raise _JsRangeError("Invalid time value")  # ToNumber(undefined) is NaN
     elif not isinstance(value, (int, float)):
-        raise TypeError("crabpot: new Date() of anything but a number is outside the subset")
+        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
+        value = _js_module_getattr("_js_dt_new")(value)._js_time()
     if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
         raise _JsRangeError("Invalid time value")
     if abs(value) > 8.64e15:
@@ -5992,7 +6017,8 @@ def _js_date_utc(value, part):
     elif value is _JS_UNDEFINED:
         return _JS_NAN  # ToNumber(undefined) is NaN
     elif not isinstance(value, (int, float)):
-        raise TypeError("crabpot: new Date() of anything but a number is outside the subset")
+        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
+        value = _js_module_getattr("_js_dt_new")(value)._js_time()
     if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
         return _JS_NAN
     if abs(value) > 8.64e15:
@@ -8670,6 +8696,7 @@ _JS_SUBMODULES: _Final = {
     "_regex": ("_js_regexp_", "_js_re_", "_JsRe", "_JS_RE_", "_js_regex_", "_JS_REGEXP_"),
     "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
     "_binary": ("_js_bin_", "_JsBin", "_JS_BIN_"),
+    "_date": ("_js_dt_", "_JsDate", "_JS_DT_"),
 }
 _JS_LOADED: dict = {}
 
@@ -8713,3 +8740,4 @@ if _JS_TYPE_CHECKING:
     from ._regex import *  # noqa: F403
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
+    from ._date import *  # noqa: F403

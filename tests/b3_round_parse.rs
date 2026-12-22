@@ -18,9 +18,8 @@ fn date_parse_refuses_what_the_subset_does_not_model() {
     let dec = probe("\"Dec 18 2026\"");
     let err = b3_support::try_run("t20d", &[("src/t20.ts", &dec)], "t20").unwrap_err();
     assert!(err.contains("not an ISO date-time string"), "{err}");
-    let local = probe("\"2026-12-18T10:00\"");
-    let err = b3_support::try_run("t20l", &[("src/t20.ts", &local)], "t20").unwrap_err();
-    assert!(err.contains("local date-time"), "{err}");
+    // J105-DT1: a local date-time (no `Z` or offset) is answered in the zone `TZ` names (UTC or
+    // America/New_York) and refused in any other or with `TZ` unset: `tests/dt1_dates.rs`.
 }
 
 const RANGE: &str = include_str!("fixtures/b3/t20f1_date_range.ts");

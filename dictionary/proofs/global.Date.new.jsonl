@@ -1,0 +1,45 @@
+{"id": "epoch", "args": [0]}
+{"id": "ms-truncates-up", "args": [1.9], "note": "TimeClip truncates toward zero: 1"}
+{"id": "ms-truncates-down", "args": [-1.9], "note": "toward zero: -1"}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "TimeClip makes -0 +0"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "an invalid Date"}
+{"id": "timeclip-edge", "args": [8640000000000000]}
+{"id": "timeclip-past", "args": [8640000000000001], "note": "past 8.64e15: invalid"}
+{"id": "timeclip-neg-edge", "args": [-8640000000000000]}
+{"id": "true", "args": [true], "note": "ToNumber(true) is 1"}
+{"id": "null", "args": [null], "note": "ToNumber(null) is 0"}
+{"id": "undefined", "args": [{"$": "undefined"}], "note": "ToNumber(undefined) is NaN"}
+{"id": "iso-date-only", "args": ["2026-12-21"], "note": "a date-only form is UTC midnight"}
+{"id": "iso-date-only-ny", "args": ["2026-12-21"], "tz": "America/New_York", "note": "still UTC midnight in New York"}
+{"id": "iso-local", "args": ["2026-12-21T00:00"], "note": "a date-time without Z or an offset is local midnight"}
+{"id": "iso-local-ny", "args": ["2026-12-21T00:00"], "tz": "America/New_York", "note": "local midnight in New York is 05:00Z"}
+{"id": "iso-z", "args": ["2026-12-21T00:00:00.123Z"]}
+{"id": "iso-offset-ny", "args": ["2026-12-21T00:00+05:30"], "tz": "America/New_York", "note": "an offset is that instant in every zone"}
+{"id": "iso-bad-month", "args": ["2026-13-01T00:00Z"], "note": "out of range: invalid"}
+{"id": "legacy-string", "args": ["5"], "expect": "refused", "note": "V8's legacy parser (May 2001 local): refused, never guessed"}
+{"id": "fields", "args": [2026, 0, 1]}
+{"id": "fields-ny", "args": [2026, 0, 1], "tz": "America/New_York", "note": "local midnight, 05:00Z"}
+{"id": "all-fields", "args": [2026, 11, 21, 23, 59, 59, 999], "note": "the last ms of a day"}
+{"id": "all-fields-ny", "args": [2026, 11, 21, 23, 59, 59, 999], "tz": "America/New_York"}
+{"id": "two-digit-year", "args": [99, 0], "note": "a year 0..99 is 1900 + year: 1999"}
+{"id": "year-zero", "args": [0, 0], "note": "1900"}
+{"id": "year-100", "args": [100, 0], "note": "100 is itself"}
+{"id": "year-negative", "args": [-1, 0]}
+{"id": "day-zero", "args": [2026, 0, 0], "note": "the day before January 1: December 31"}
+{"id": "month-twelve", "args": [2026, 12], "note": "January of the next year"}
+{"id": "month-negative", "args": [2026, -1, 1], "note": "December of the year before"}
+{"id": "nan-field", "args": [2026, {"$": "NaN"}]}
+{"id": "undefined-field", "args": [2026, {"$": "undefined"}], "note": "an undefined field given is NaN, not its default"}
+{"id": "fractions", "args": [2026, 0.9, 1.5, 0.5], "note": "every field truncated toward zero"}
+{"id": "ms-fraction", "args": [2026, 0, 1, 0, 0, 0, 1.9]}
+{"id": "string-fields", "args": ["2026", "1"], "note": "fields are ToNumber"}
+{"id": "year-limit", "args": [275760, 8, 13], "note": "the last valid day, 8.64e15"}
+{"id": "v8-year-limit", "args": [1000000.9, 0, -365242500], "note": "V8's MakeDay refuses a year past 1e6 before truncation: invalid"}
+{"id": "v8-month-limit", "args": [-600000, 10000001], "note": "V8's month limit 1e7: invalid"}
+{"id": "v8-month-edge", "args": [-600000, 10000000], "note": "a month of 1e7 is still read"}
+{"id": "infinity-year", "args": [{"$": "Infinity"}, 0]}
+{"id": "copy", "program": "const a = new Date(12.5); const b = new Date(a); result = [b.getTime(), a === b];", "note": "a Date's own time value, a new object"}
+{"id": "before-1970-ny", "args": [1969, 6, 20], "tz": "America/New_York", "expect": "refused", "note": "local time before 1970 in New York is not proven"}
+{"id": "after-2037-ny", "args": [2040, 6, 1], "tz": "America/New_York", "expect": "refused", "note": "nor after 2037"}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "note": "ToNumber of a BigInt: TypeError"}
+{"id": "no-argument", "guard": false, "program": "result = typeof new Date();", "note": "new Date() with no argument is the row global.Date.new.now"}

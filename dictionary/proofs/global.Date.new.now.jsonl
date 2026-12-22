@@ -1,0 +1,6 @@
+{"id": "type", "args": [], "property": {"type": "Date"}, "repeat": 20, "note": "a Date"}
+{"id": "near-clock", "program": "const d = new Date(); result = Math.abs(d.getTime() - Date.now()) < 1000;", "note": "within a second of Date.now"}
+{"id": "whole-ms", "program": "const t = new Date().getTime(); result = [typeof t, t === Math.floor(t), t > 1600000000000];"}
+{"id": "fresh", "program": "const a = new Date(); const b = new Date(); result = [a === b, b.getTime() >= a.getTime()];"}
+{"id": "valid", "program": "result = isNaN(new Date().getTime());"}
+{"id": "with-argument", "guard": false, "program": "result = new Date(5).getTime();", "note": "an argument selects global.Date.new"}

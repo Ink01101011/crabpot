@@ -1,0 +1,7 @@
+{"node": "26.13.0", "flags": []}
+{"id": "type", "property": true}
+{"id": "near-clock", "canon": "true"}
+{"id": "whole-ms", "canon": "[\"number\",true,true]"}
+{"id": "fresh", "canon": "[false,true]"}
+{"id": "valid", "canon": "false"}
+{"id": "with-argument", "canon": "5"}

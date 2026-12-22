@@ -95,6 +95,9 @@ def canon(v, seen=()):
         return escape(v)
     if v is runtime._JS_GLOBAL_THIS:  # J105-VR2: the global object, one opaque value in the subset
         return "<globalThis>"
+    if isinstance(v, runtime._JsTimeBase):  # J105-DT1: a Date, as node_driver.mjs prints it
+        t = v._js_time()
+        return "Date(" + ("Invalid" if t != t else runtime._js_date_to_iso(t)) + ")"
     if isinstance(v, runtime._JsViewBase):  # J105-VR3: binary data, as node_driver.mjs prints it
         kind = v._js_kind
         if kind in ("ArrayBuffer", "Crypto"):  # no own keys: `<constructor name>{}`
@@ -150,6 +153,10 @@ def decode(a):
                 return UNDEFINED
             if tag == "num":
                 return -0.0 if a["v"] == "-0" else float(a["v"])
+            if tag == "date":  # J105-DT1: epoch ms ("NaN": an invalid Date), as node_driver.mjs reads it
+                return runtime._js_dt_new(float(a["v"]) if isinstance(a["v"], str) else a["v"])
+            if tag == "local":  # J105-DT1: [year, monthIndex, day, ...] in local time (TZ)
+                return runtime._js_dt_new(*a["v"])
             raise RuntimeError("corpus harness: unsupported argument tag " + tag)
         return {k: decode(x) for k, x in a.items()}
     if isinstance(a, float) and a.is_integer() and abs(a) <= 2**53:

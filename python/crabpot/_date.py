@@ -1,0 +1,265 @@
+# crabpot runtime submodule `_date` (J105-DT1, C12c `Date`): the Date value as Node 26.13 answers it. A Date is one
+# time value (`_JsDate._t`: whole milliseconds since the epoch within TimeClip's range, or the float NaN); every
+# field is computed when it is read. Local time follows ECMA-262 21.4.1.25-26 as V8 does (a gap moves forward, an
+# overlap takes the earlier instant) through `zoneinfo`'s `fold=0`, in the zone `TZ` names: `UTC` (no `zoneinfo`) or
+# `America/New_York` (proven for 1970..2037); any other zone, or a time outside that range there, is refused. The core
+# reaches a Date only through `_JsTimeBase`'s methods (docs/compiler/architecture.md, "`_date`"), and a program
+# loads this file only when a row's helper here runs. Every name here is also a name of the core (`__all__`).
+from .runtime import (  # noqa: F401
+    _JS_UNDEFINED,
+    _Final,
+    _js_civil,
+    _js_date_parse,
+    _js_date_to_iso,
+    _js_date_utc,
+    _js_importlib,
+    _js_math,
+    _js_now,
+    _js_to_number,
+    _js_to_primitive,
+    _JsTimeBase,
+    _mypyc_attr,
+)
+
+__all__ = [
+    "_JS_DT_DAY",
+    "_JS_DT_ENV",
+    "_JS_DT_FIRST",
+    "_JS_DT_LAST",
+    "_JS_DT_NAMES",
+    "_JS_DT_ZONES",
+    "_JS_DT_WEEKDAYS",
+    "_JS_DT_MONTHS",
+    "_js_dt_clip",
+    "_js_dt_day",
+    "_js_dt_make",
+    "_js_dt_fields",
+    "_js_dt_outside",
+    "_js_dt_zone",
+    "_js_dt_local",
+    "_js_dt_local_utc",
+    "_JsDate",
+    "_js_dt_new",
+    "_js_dt_call",
+    "_js_dt_utc",
+]
+
+_JS_DT_DAY: _Final = 86_400_000
+_JS_DT_ENV: _Final = _js_importlib.import_module("os").environ
+# The range of time values in which a local-time answer in a zone other than UTC is proven: a day either side of
+# 1970-01-01T00:00Z .. 2038-01-01T00:00Z, so that every local time of the years 1970..2037 is in it in any zone.
+_JS_DT_FIRST: _Final = -86_400_000
+_JS_DT_LAST: _Final = 2_145_916_800_000 + 86_400_000
+# The zones whose local time is proven, with ICU's long names (standard, daylight) as Node 26.13.0 prints them.
+_JS_DT_NAMES: _Final = {
+    "UTC": ("Coordinated Universal Time", "Coordinated Universal Time"),
+    "America/New_York": ("Eastern Standard Time", "Eastern Daylight Time"),
+}
+_JS_DT_ZONES: dict = {}
+_JS_DT_WEEKDAYS: _Final = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+_JS_DT_MONTHS: _Final = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _js_dt_clip(t):
+    """TimeClip: not finite or past 8.64e15 in magnitude is NaN; else truncated toward zero (so -0 is 0)."""
+    if t != t or t in (_js_math.inf, -_js_math.inf) or abs(t) > 8.64e15:
+        return _js_math.nan
+    return int(t)
+
+
+def _js_dt_day(year, month, day):
+    """The day number (days since 1970-01-01) of a proleptic Gregorian `year-month-day`, `month` 1..12, any `day`."""
+    y = year - (month <= 2)
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5 + day - 1
+    return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+
+
+def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
+    """MakeDate(MakeDay(year, month, day), MakeTime(hours, minutes, seconds, ms)) on numbers: NaN when any is not
+    finite or (V8) the year is past 1e6 or the month past 1e7 in magnitude, else each truncated toward zero
+    (ToIntegerOrInfinity) and a month outside 0..11 carried into the year. Exact integers before TimeClip."""
+    fields = (year, month, day, hours, minutes, seconds, ms)
+    for f in fields:
+        if f != f or f in (_js_math.inf, -_js_math.inf):
+            return _js_math.nan
+    if not (-1e6 <= year <= 1e6 and -1e7 <= month <= 1e7):
+        return _js_math.nan  # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
+    y, m, d, h, mi, s, milli = (int(f) for f in fields)
+    days = _js_dt_day(y + m // 12, m % 12 + 1, 1) + d - 1
+    return days * _JS_DT_DAY + ((h * 60 + mi) * 60 + s) * 1000 + milli
+
+
+def _js_dt_fields(args):
+    """The time value (before UTC/local and TimeClip) of `(year, month[, day, hours, minutes, seconds, ms])`, as
+    `new Date(...)` and `Date.UTC(...)` read them: every argument ToNumber in order, a missing month 0, a missing day
+    1, the rest 0, and a whole year 0..99 meaning 1900..1999."""
+    nums = [_js_to_number(_js_to_primitive(a)) for a in args]
+    year = nums[0] if nums else _js_math.nan
+    if year == year and year not in (_js_math.inf, -_js_math.inf) and 0 <= int(year) <= 99:
+        year = 1900 + int(year)
+    rest = nums[1:7] + [0, 1, 0, 0, 0, 0][len(nums[1:7]) :]
+    return _js_dt_make(year, *rest)
+
+
+def _js_dt_outside(what):
+    return TypeError(f"crabpot: {what} is outside the subset")
+
+
+def _js_dt_zone():
+    """The zone of local time, from `TZ`: None for UTC, else the cached `zoneinfo.ZoneInfo` of a proven zone
+    (imported here, the first time it is needed). Any other zone, `TZ` unset (Node takes the machine's) or empty is
+    refused: a local-time answer there is not proven."""
+    key = _JS_DT_ENV.get("TZ")
+    if key == "UTC":
+        return None
+    if key not in _JS_DT_ZONES:
+        if key not in _JS_DT_NAMES:
+            raise _js_dt_outside(
+                f"local time in TZ={key!r} (proven: {', '.join(sorted(_JS_DT_NAMES))})"
+                if key
+                else "local time with TZ unset or empty (Node takes the machine's zone)"
+            )
+        _JS_DT_ZONES[key] = _js_importlib.import_module("zoneinfo").ZoneInfo(key)
+    return _JS_DT_ZONES[key]
+
+
+def _js_dt_local(t):
+    """(offset in ms, daylight?) of local time at the time value `t` (an int): LocalTime(t) is `t + offset`."""
+    zone = _js_dt_zone()
+    if zone is None:
+        return 0, False
+    if not _JS_DT_FIRST <= t < _JS_DT_LAST:
+        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+    moment = _js_importlib.import_module("datetime").datetime.fromtimestamp(t // 1000, zone)
+    return int(moment.utcoffset().total_seconds()) * 1000, bool(moment.dst())
+
+
+def _js_dt_local_utc(local):
+    """UTC(t) of a local time value (an int, or NaN): the offset of that wall-clock time with `fold=0`, which in a gap
+    is the offset before the transition (02:30 becomes 03:30) and in an overlap the earlier instant's, as V8 answers."""
+    if local != local:
+        return local
+    zone = _js_dt_zone()
+    if zone is None:
+        return local
+    days, rest = divmod(local, _JS_DT_DAY)
+    year, month, day = _js_civil(days)
+    if not 1970 <= year <= 2037:
+        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+    wall = _js_importlib.import_module("datetime").datetime(
+        year, month, day, rest // 3_600_000, rest // 60_000 % 60, rest // 1000 % 60, tzinfo=zone, fold=0
+    )
+    t = local - int(wall.utcoffset().total_seconds()) * 1000
+    if not _JS_DT_FIRST <= t < _JS_DT_LAST:
+        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+    return t
+
+
+@_mypyc_attr(native_class=False)
+class _JsDate(_JsTimeBase):
+    """A Date: its time value `_t` (an int in TimeClip's range, or NaN for an invalid Date)."""
+
+    __slots__ = ("_t",)
+    _js_kind = "Date"
+
+    def __init__(self, t):
+        self._t = t
+
+    def _js_time(self):
+        return self._t
+
+    def _js_field(self, part, local):
+        t = self._t
+        if t != t:
+            return _js_math.nan
+        if local:
+            t += _js_dt_local(t)[0]
+        if part == "Day":
+            return (t // _JS_DT_DAY + 4) % 7
+        return _js_date_utc(t, part)
+
+    def _js_method(self, key):
+        """The method `key` of a Date, called where it is read (`_js_call_member`); its arguments are ignored."""
+        if key in ("getTime", "valueOf"):
+            return lambda *_args: self._t
+        if key.startswith("get"):
+            local = not key.startswith("getUTC")
+            part = key[3:] if local else key[6:]
+            if part in ("FullYear", "Month", "Date", "Day", "Hours", "Minutes", "Seconds", "Milliseconds"):
+                return lambda *_args: self._js_field(part, local)
+            if key == "getTimezoneOffset":
+                return lambda *_args: self._js_offset_minutes()
+        if key == "toISOString":
+            return lambda *_args: _js_date_to_iso(self._t)
+        if key == "toJSON":
+            return lambda *_args: None if self._t != self._t else _js_date_to_iso(self._t)
+        if key == "toString":
+            return lambda *_args: self._js_text()
+        raise _js_dt_outside(f"Date.prototype.{key}")
+
+    def _js_offset_minutes(self):
+        t = self._t
+        if t != t:
+            return _js_math.nan
+        offset = -_js_dt_local(t)[0]
+        return offset // 60_000 if offset % 60_000 == 0 else offset / 60_000
+
+    def _js_read(self, key):
+        raise _js_dt_outside(f"reading {key!r} of a Date")
+
+    def _js_write(self, key, value):
+        raise _js_dt_outside(f"writing {key!r} of a Date")
+
+    def _js_text(self):
+        """`Date.prototype.toString`: `Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)`, local."""
+        t = self._t
+        if t != t:
+            return "Invalid Date"
+        offset, daylight = _js_dt_local(t)
+        local = t + offset
+        days, rest = divmod(local, _JS_DT_DAY)
+        year, month, day = _js_civil(days)
+        minutes = abs(offset) // 60_000
+        return (
+            f"{_JS_DT_WEEKDAYS[(days + 4) % 7]} {_JS_DT_MONTHS[month - 1]} {day:02d} "
+            f"{'-' if year < 0 else ''}{abs(year):04d} "
+            f"{rest // 3_600_000:02d}:{rest // 60_000 % 60:02d}:{rest // 1000 % 60:02d} "
+            f"GMT{'-' if offset < 0 else '+'}{minutes // 60:02d}{minutes % 60:02d} "
+            f"({_JS_DT_NAMES[_JS_DT_ENV['TZ']][daylight]})"
+        )
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        if self._t != self._t:
+            return "null"
+        return '"' + _js_date_to_iso(self._t) + '"'
+
+
+def _js_dt_new(*args):
+    """`new Date(...)`: no argument is the clock; one is a Date's time value, else ToPrimitive (a string is
+    `Date.parse`'s, anything else ToNumber); two to seven are fields in local time. TimeClip last."""
+    if not args:
+        return _JsDate(_js_now())
+    if len(args) == 1:
+        value = args[0]
+        if isinstance(value, _JsDate):
+            return _JsDate(value._t)
+        value = _js_to_primitive(value, "default")
+        if isinstance(value, str):
+            return _JsDate(_js_dt_clip(_js_date_parse(value)))
+        return _JsDate(_js_dt_clip(_js_to_number(value)))
+    return _JsDate(_js_dt_clip(_js_dt_local_utc(_js_dt_fields(args))))
+
+
+def _js_dt_call(*_args):
+    """`Date()` called as a function: the clock's `toString()`, whatever the arguments."""
+    return _JsDate(_js_now())._js_text()
+
+
+def _js_dt_utc(*args):
+    """`Date.UTC(year[, month, day, hours, minutes, seconds, ms])`: the fields in UTC, TimeClip'd; no year is NaN."""
+    return _js_dt_clip(_js_dt_fields(args))

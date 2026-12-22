@@ -1,0 +1,9 @@
+{"id": "type", "args": [], "property": {"type": "string"}, "repeat": 5, "note": "a string"}
+{"id": "length-utc", "args": [], "property": {"length": 62}, "repeat": 5, "note": "Www Mmm dd yyyy hh:mm:ss GMT+0000 (Coordinated Universal Time)"}
+{"id": "shape-utc", "program": "result = Date().slice(16).replace(/\\d/g, '9');", "note": "the clock and the zone's name"}
+{"id": "shape-ny", "program": "result = Date().slice(16).replace(/\\d/g, '9').replace('Daylight', 'Standard').replace('-9999', 'offset');", "tz": "America/New_York", "note": "EST or EDT, as the clock is"}
+{"id": "head", "program": "result = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d\\d \\d\\d\\d\\d $/.test(Date().slice(0, 16));"}
+{"id": "arguments-ignored", "program": "result = Date(0, 1).slice(16).replace(/\\d/g, '9');", "note": "Date(...) called ignores its arguments"}
+{"id": "same-as-string", "program": "result = Date().length === String(new Date()).length;"}
+{"id": "typeof", "program": "result = typeof Date();"}
+{"id": "new-form", "guard": false, "program": "result = new Date(0).getTime();", "note": "new Date(...) is another row"}

@@ -1009,6 +1009,8 @@ fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option
                         (t.as_str(), i),
                         ("number", Item::Num(_)) | ("string", Item::Str(_))
                     ) || matches!(i, Item::Other(o) if o == t)
+                        // J105-DT1: `{"type": "Date"}` is any Date (`Date(<ISO>)`, `Date(Invalid)`).
+                        || matches!(i, Item::Other(o) if o.strip_prefix(t.as_str()).is_some_and(|r| r.starts_with('(')))
                 });
                 if !ok {
                     return Some(format!("an answer is not of type {t}"));
