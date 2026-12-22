@@ -3571,8 +3571,9 @@ def _js_neg(value):
     if isinstance(value, _JsBigInt):
         return _JsBigInt(-value.value)
     value = _js_num(value)
-    if type(value) is int and value == 0:
-        return -0.0
+    if value == 0:
+        # J105-TF2: -0 negates to the int 0 (a float +0 would leave as `0.0`), +0 to -0.
+        return -0.0 if type(value) is int or _js_math.copysign(1.0, value) > 0 else 0
     return -value
 
 

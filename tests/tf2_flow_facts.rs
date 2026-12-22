@@ -119,3 +119,18 @@ fn a_typed_body_hands_its_floats_to_containers_int_when_exact() {
         include_str!("fixtures/tf2/typed_exits.node.txt"),
     );
 }
+
+/// Row 1: the `canon` fact. A `Math.max` / `Math.min` of arguments each never an integral float
+/// (a counter, a length, `| 0`, a difference, a literal) and a guarded entry whose typed body
+/// answers `_js_num(...)` (or a wrapped binding) on every return need no hand-back; each near miss
+/// keeps it: a native float argument, a spread, a parameter, a typed callee's native float, a
+/// closure that makes the binding a float after the read, a return that depends on an argument.
+/// Neighbours: -0 (`k * -1`, `-(-0)`), NaN, 2^53, the sign of a zero under `Math.max` / `min`.
+#[test]
+fn a_canonical_number_leaves_without_a_wrap_and_every_near_miss_keeps_it() {
+    answers_as_node(
+        "canon",
+        &[("src/canon.ts", include_str!("fixtures/tf2/canon.ts"))],
+        include_str!("fixtures/tf2/canon.node.txt"),
+    );
+}

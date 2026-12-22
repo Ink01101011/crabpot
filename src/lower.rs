@@ -154,6 +154,10 @@ struct Py {
     /// nothing): its float+float fast path answers the native sum, which may be integral (`1.0`
     /// where the number model spells `1`). Never part of the value's own fact.
     raw_add: bool,
+    /// J105-TF2: never a float `_js_double_out` would change (`types::Fact::canon`): the answer of
+    /// a helper of the number model, or a wrap. `exact` adds what the other flags and a literal
+    /// prove.
+    canon: bool,
 }
 
 impl Py {
@@ -201,7 +205,29 @@ impl Py {
             bigint: self.is_bigint,
             dict_: self.is_dict,
             finite: self.is_finite,
+            canon: self.exact(),
         }
+    }
+
+    /// J105-TF2: never a float `_js_double_out` would change (`types::Fact::is_canon`): `canon`, a
+    /// value of a type that is no float, or a number literal (an integral one Python spells as an
+    /// int; one it spells as a float is not integral, -0, or past 2^53: `f64_out`).
+    fn exact(&self) -> bool {
+        !self.top
+            && (self.canon
+                || self.is_int
+                || self.is_str
+                || self.is_bool
+                || self.is_list
+                || self.is_map
+                || self.is_dict
+                || self.is_bigint
+                || self.is_match
+                || self.is_null
+                || self.is_undef
+                || self.nn.as_ref().is_some_and(|nn| nn.is_canon())
+                || is_int_literal(&self.code)
+                || float_literal_exact(&self.code))
     }
 
     /// J87: this value with `fact` proven too (None: the optimistic first round, everything).
@@ -253,6 +279,7 @@ impl Py {
                 self.is_bigint |= f.bigint || f.big;
                 self.is_dict |= f.dict_;
                 self.is_finite |= f.finite;
+                self.canon |= f.canon;
                 self.own |= f.own;
                 self.is_match |= f.match_;
                 self.no_null |= f.no_null;
@@ -298,6 +325,7 @@ impl Py {
             is_undef: both.is_undef,
             is_dict: both.dict_,
             is_finite: both.finite,
+            canon: both.canon,
             ..code
         }
     }
@@ -5103,6 +5131,7 @@ impl<'s> Lowerer<'s> {
                 no_null: value.no_null,
                 no_undef: value.no_undef,
                 pure: value.pure,
+                canon: true,
                 ..Py::atom(format!("_js_double_out({})", value.code))
             };
         }
@@ -5119,13 +5148,16 @@ impl<'s> Lowerer<'s> {
         if self.typed || value.is_f64 || !self.twin_float_calls.contains(&value.code) {
             return self.f64_out_at(e, value, typed_ret);
         }
-        Py::new(
-            format!(
-                "_js_ret if type(_js_ret := {}) is not float else _js_double_out(_js_ret)",
-                value.code
-            ),
-            TERNARY,
-        )
+        Py {
+            canon: true,
+            ..Py::new(
+                format!(
+                    "_js_ret if type(_js_ret := {}) is not float else _js_double_out(_js_ret)",
+                    value.code
+                ),
+                TERNARY,
+            )
+        }
     }
 
     /// J105-TF2: a `return` here is the typed body's own (not a closure's or a method's inside it):
@@ -5454,8 +5486,13 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             };
             let twin_f64 = twin.as_ref().is_some_and(|f| f.f64);
+            // J105-TF2: an answer proven `canon` on every return (an accumulator of `_js_num`
+            // sums, a count) is an int wherever it is integral: no hand-back.
             let twin_maybe_f64 = twin.as_ref().is_some_and(|f| {
-                !f.top && !f.int_ && (f.num || declared_number && !f.str_ && !f.bool_ && !f.list)
+                !f.top
+                    && !f.int_
+                    && !f.is_canon()
+                    && (f.num || declared_number && !f.str_ && !f.bool_ && !f.list)
             });
             if twin_f64 {
                 out.push(format!(
@@ -13200,6 +13237,7 @@ impl<'s> Lowerer<'s> {
                         is_num: value.is_num,
                         is_double: true,
                         pure: value.pure,
+                        canon: true,
                         ..Py::atom(format!("_js_neg({})", value.code))
                     };
                     return if optimistic {
@@ -13976,6 +14014,7 @@ impl<'s> Lowerer<'s> {
                 && fact.as_ref().is_some_and(|f| {
                     !f.top
                         && !f.int_
+                        && !f.is_canon()
                         && (f.num || sig.declared_number && !f.str_ && !f.bool_ && !f.list)
                 })
             {
@@ -17000,6 +17039,10 @@ impl<'s> Lowerer<'s> {
         // Python `*` over anything else, a dict's keys say, is not JS's iterator).
         if object == "Math" && (method == "max" || method == "min") {
             let mut codes = Vec::new();
+            // J105-TF2: every argument never a float `_js_double_out` would change, the answer is
+            // one of them or `_js_extreme`'s (through `_js_num` and `_js_double_out`): no wrap
+            // where it leaves (`maybe_float_out`). A spread may hold anything.
+            let mut exact = true;
             for arg in &c.arguments {
                 match arg {
                     Argument::SpreadElement(spread) => {
@@ -17016,14 +17059,20 @@ impl<'s> Lowerer<'s> {
                             "False"
                         };
                         codes.push(format!("*_js_spread_args({}, {text}, {last})", value.code));
+                        exact = false;
                     }
                     other => {
                         let e = other.as_expression().expect("not a spread");
-                        codes.push(self.expr(e).code);
+                        let value = self.expr(e);
+                        exact &= value.exact();
+                        codes.push(value.code);
                     }
                 }
             }
-            return returned(ret, format!("{helper}({})", codes.join(", ")));
+            return Py {
+                canon: exact,
+                ..returned(ret, format!("{helper}({})", codes.join(", ")))
+            };
         }
         // J103-UX3 (review 2, M3): `Array.from(items, mapFn)`'s mapFn is a callback as `.map`'s
         // is: an inline arrow or a module function by name, called with as many of (value,
@@ -25273,6 +25322,7 @@ fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
         Op::Subtraction if !(numeric(&left) && numeric(&right)) => Py {
             is_num: true,
             is_double: true,
+            canon: true,
             ..Py::atom(format!("_js_sub({}, {})", left.code, right.code))
         },
         Op::Subtraction => {
@@ -25321,8 +25371,12 @@ fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
                     ..Py::new(code, prec)
                 }
             } else {
+                // J105-TF2: one operand never a float, `_js_add` never takes its float+float fast
+                // path: every other branch answers through `_js_num`, a string or a BigInt.
+                let raw = may_float(&left) && may_float(&right);
                 Py {
-                    raw_add: may_float(&left) && may_float(&right),
+                    raw_add: raw,
+                    canon: !raw,
                     ..Py::atom(format!("_js_add({}, {})", left.code, right.code))
                 }
             }
@@ -25335,9 +25389,12 @@ fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
                 Op::Division => "_js_div",
                 _ => "_js_mod",
             };
+            // J105-TF2: each answers int-when-exact (a fuzz over ints, floats, +-0, NaN, the
+            // infinities and 2^53 found no integral float, `J105-TF2-scripts/canon`).
             Py {
                 is_num: left.is_num && right.is_num,
                 is_double: true,
+                canon: true,
                 ..Py::atom(format!("{helper}({}, {})", left.code, right.code))
             }
         }
@@ -25446,6 +25503,7 @@ fn f64_out(value: Py) -> Py {
         no_null: value.no_null,
         no_undef: value.no_undef,
         pure: value.pure,
+        canon: true,
         ..Py::atom(format!("_js_double_out({})", value.code))
     }
 }
@@ -25461,6 +25519,7 @@ fn name_out(value: Py) -> Py {
         pure: value.pure,
         is_num: value.is_num,
         is_double: value.is_double,
+        canon: true,
         ..Py::new(
             format!("{c} if type({c}) is not float else _js_double_out({c})"),
             TERNARY,
@@ -25476,7 +25535,9 @@ fn name_out(value: Py) -> Py {
 /// argument itself) and a Float64Array element read (`_js_ta_get(...)`, J105-EXX). A string, or
 /// anything else `_js_double_out` does not change, passes through it as it is.
 fn maybe_float_out(value: Py) -> Py {
+    // J105-TF2: an answer proven `canon` (a `Math.max` of canonical arguments) needs no wrap.
     if value.top
+        || value.canon
         || value.is_f64
         || value.is_int
         || value.is_str
@@ -25514,6 +25575,7 @@ fn maybe_float_out(value: Py) -> Py {
         no_null: value.no_null,
         no_undef: value.no_undef,
         pure: value.pure,
+        canon: true,
         ..Py::atom(code)
     }
 }
@@ -26307,6 +26369,7 @@ fn rounded(code: String) -> Py {
     Py {
         is_num: true,
         is_double: true,
+        canon: true,
         ..Py::atom(format!("_js_num({code})"))
     }
 }
@@ -27528,6 +27591,18 @@ fn is_name(code: &str) -> bool {
 fn is_int_literal(code: &str) -> bool {
     let digits = code.strip_prefix('-').unwrap_or(code);
     !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// J105-TF2: `code` is a float literal `_js_double_out` keeps as it is: not integral, -0, past
+/// 2^53, or not finite (the compiler spells every other number literal as an int).
+fn float_literal_exact(code: &str) -> bool {
+    is_float_literal(code)
+        && code.parse::<f64>().is_ok_and(|v| {
+            !v.is_finite()
+                || v.fract() != 0.0
+                || v.abs() > 9_007_199_254_740_992.0
+                || v == 0.0 && v.is_sign_negative()
+        })
 }
 
 fn is_float_literal(code: &str) -> bool {

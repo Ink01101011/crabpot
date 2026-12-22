@@ -82,6 +82,12 @@ pub struct Fact {
     /// J103-U3: a number `Number.isFinite` answers `true` for (never NaN or an infinity): what
     /// `Number.isFinite(x)` being true proves. Says nothing of the value's type on its own.
     pub finite: bool,
+    /// J105-TF2: never a float `_js_double_out` would answer differently (an integral float within
+    /// +-2^53 that is not -0): what the number model's helpers answer (`_js_num(...)`, `_js_sub`,
+    /// `_js_mul`, `_js_div`, `_js_mod`, `_js_neg`, an `_js_add` one of whose operands is not a
+    /// float, a wrap), a literal, or a value of another type. A native float sum (`s + 0.5`) is
+    /// not. A Python caller reads such a value as Node's number without a wrap (`is_canon`).
+    pub canon: bool,
 }
 
 impl Fact {
@@ -184,6 +190,26 @@ impl Fact {
         self.str_ || self.num || self.bool_ || self.list || self.map || self.bigint || self.dict_
     }
 
+    /// J105-TF2: `canon`, or a value no float can be: a string, a safe int, a boolean, an array,
+    /// a Map, a BigInt, a plain object, a match, `null`, `undefined`, or one of those when defined.
+    pub fn is_canon(&self) -> bool {
+        !self.top
+            && (self.canon
+                || self.str_
+                || self.int_
+                || self.idx
+                || self.bool_
+                || self.list
+                || self.map
+                || self.big
+                || self.bigint
+                || self.dict_
+                || self.match_
+                || self.is_null
+                || self.is_undef
+                || self.nn.as_ref().is_some_and(|nn| nn.is_canon()))
+    }
+
     /// Never `None`.
     pub fn never_null(&self) -> bool {
         self.top || self.no_null || self.typed_flag() || self.is_undef
@@ -214,6 +240,7 @@ impl Fact {
             bigint: self.bigint,
             dict_: self.dict_,
             finite: self.finite,
+            canon: self.canon,
             ..Fact::default()
         }
     }
@@ -259,6 +286,7 @@ impl Fact {
             bigint: self.bigint && other.bigint,
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
+            canon: self.is_canon() && other.is_canon(),
             tuple: match (&self.tuple, &other.tuple) {
                 (Some(a), Some(b)) if a.len() == b.len() => {
                     Some(a.iter().zip(b).map(|(x, y)| x.meet(y)).collect())
@@ -320,6 +348,7 @@ impl Fact {
             bigint: self.bigint && other.bigint,
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
+            canon: self.is_canon() && other.is_canon(),
         }
     }
 
