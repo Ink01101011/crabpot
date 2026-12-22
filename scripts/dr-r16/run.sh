@@ -30,7 +30,12 @@ EW=$(abs "$EW"); EF=$(abs "$EF"); ES=$(abs "$ES"); C=$(cd "$(dirname "$C")" && p
 [ -n "$S" ] || S=$(mktemp -d)
 mkdir -p "$S"; S=$(abs "$S")
 rm -rf "$S/ew" "$S/out" "$S/pkg"; mkdir -p "$S/ew" "$S/out" "$S/pkg"
-git -C "$EW" archive "$REV" src test/fixtures | tar -x -C "$S/ew"
+# J105-NG2X (NG2R m3): through a file, not a pipe: under `set -o pipefail` a tar that closed its input after the
+# end-of-archive record killed `git archive` with SIGPIPE (rc 141, no output) about once in 50 runs.
+echo "staging ex-workflow $REV"
+git -C "$EW" archive -o "$S/ew.tar" "$REV" src test/fixtures
+tar -x -C "$S/ew" -f "$S/ew.tar"
+rm -f "$S/ew.tar"
 echo "ex-workflow rev: $(git -C "$EW" rev-parse "$REV")"
 cd "$S/ew"
 FILES=()
