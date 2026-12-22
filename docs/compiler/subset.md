@@ -1013,11 +1013,31 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 
 ## Async functions (J103-C1, owner ruling R1 2026-12-11; the mixed mode, J103-UM1..UM5)
 
-**Package mode (J105-AS0 spec, built by AS1/AS2; not implemented yet).** A compile call with no host
-file will lower every async form to the promise model of [async-model.md](async-model.md): a
-`JsPromise` per call, crabpot's own job queue and timers in Node's order, and a `JsPromise` for a
-Python caller (owner ruling Q-P6-1 (B)). Everything below describes host-row mode (a call with a
-host file). It stays exactly as written.
+**Package mode (J105-AS1; [async-model.md](async-model.md)).** A compile call with no host file
+lowers the async forms below to the promise model. Everything after this table describes host-row
+mode (a call with a host file); it stays exactly as written, and its emission is byte for byte
+J103's.
+
+| TypeScript (package mode) | Python | Node's answer, kept |
+|---|---|---|
+| `async function f(...)` (module level, nested declaration, instance or static method) | the body is a generator `_js_ab_f` (`await e` is `(yield e)`); `f(...)` is a `def` of the same parameters answering `_js_async(_js_ab_f(...))`, or `_js_async_sync(_js_ab_f, ...)` for a body with no `await`; a method's body is read through its own class (`__class__._js_ab_m`) | the body runs at the call up to its first `await`; the rest runs from crabpot's job queue (ECMA-262 order: a02-a06, a30, a31, a41) |
+| `await e` | `(yield e)`; `_js_step` resumes one job after a promise or a non-thenable settles (the fast path) and two after a thenable (NewPromiseResolveThenableJob) | a02, a03, a04 |
+| `await` on the right of `&&` / `\|\|` / `??`, in a ternary, an array, an object, a template, an argument | inline (the walrus path), never a lambda; an `await` the lowering would have to write inside a lambda is refused (`await inside an expression the lowering writes as a lambda`) | b03, b22 |
+| `try { ... await ... } finally { ... }` in an async body | the `finally` runs behind a guard (`_js_finN`): a body Python drops while suspended does not run its JS `finally`, as JS never does | b02 |
+| `throw v` in an async body, an executor, a `.then`/`.catch`/`.finally` handler, `Promise.try`'s callback | an Error as itself; any other value rejects with exactly that value (`_js_p_throw`); a `catch` that would take a non-Error stays the `throw` refusal | a40, b23 |
+| `new Promise(executor)`, `Promise(...)` without `new` | `_js_p_new(executor)` (the executor runs at once; a throw after a resolve is ignored; a self resolution rejects with V8's TypeError); `_js_p_no_new(...)` raises V8's TypeError | a19, a20, a53, a57, b28, b29 |
+| `p.then(f, g)`, `p.catch(g)`, `p.finally(h)` (not optional) | `_js_p_then(p, "<callee text>", f, g)` ...: a promise's own method, any other receiver's member of that name (a user thenable), decided at run time; a non-callable handler passes the value through | a11, a12, a35, a36, a50, b17, b18 |
+| `Promise.resolve`, `reject`, `all`, `allSettled`, `race`, `any`, `withResolvers`, `try` | `_js_p_resolve` ... (any iterable; `any` rejects with an `AggregateError`, `x instanceof AggregateError`) | a09, a21, a22, a43, b05-b10 |
+| a thenable (a plain object, a class instance with a `then` method, field or a `then` assigned in its constructor) | adopted by `await`, an async `return`, `Promise.resolve` and a handler's return | a04, a29, b11, b21, b33, b34 |
+| `x instanceof Promise` | `_js_p_is(x)`: exactly a `_JsPromise` | a38, b12 |
+| a binding typed `Promise<T>`; an async call anywhere; an async function as a value | allowed: a promise is a value like any other | b16 |
+| an unhandled rejection (none handled by the end of the job checkpoint) | a compiled program entry prints Node's line on stderr and exits 1 (`_js_p_main`, the footer `if __name__ == "__main__"`) | a16, b19 |
+| a Python caller of an export | gets a `JsPromise` (owner ruling Q-P6-1 (B)): `.result()`, `await` (asyncio), `run_loop()`; a rejection raises the very Error, or `JsRejected(reason)`; `JsNeverSettles` when nothing can settle it; work left queued when an importing interpreter exits is not run, and one stderr line names it (Q-AS0-1) | `tests/as1_promises.rs` |
+
+Still refused in package mode (AS2 lifts them): an async arrow, an async member or a
+Promise-callable binding read as a value, `setTimeout` and the other timers, `queueMicrotask`,
+`for await`, async generators. `Promise` itself as a value (`typeof Promise.try`,
+`Promise.prototype.then.call(...)`) and `class X extends Promise` are refused.
 
 **R1 as amended by the owner (2026-12-12, mixed mode 4): async erasure by default; a function the
 host file marks kept, because its TS runs work at once, is `async def` in Python, reached from sync
