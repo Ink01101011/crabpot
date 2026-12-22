@@ -90,7 +90,8 @@ fn g7_4_goes_red_without_the_node_tables() {
     // CPython's own NFC: the runtime never sends a string through Node's tables.
     let mutant = |r: String| {
         // J105-PY2: the touched set is `_js_nfc_tables()[1]` (the classes are `_unidata` table 7).
-        let marker = "    if touched and not touched.isdisjoint(map(ord, text)):\n";
+        // J105-FX2: the runtime reads `map` through its alias.
+        let marker = "    if touched and not touched.isdisjoint(_js_b_map(ord, text)):\n";
         assert!(r.contains(marker), "the runtime has no `touched` test");
         r.replace(marker, "    if False:\n")
     };

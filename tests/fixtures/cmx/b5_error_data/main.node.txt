@@ -1,0 +1,5 @@
+TypeError:Cannot assign to read only property 'k' of object 'm'
+TypeError:Cannot assign to read only property 'k' of object 'm'
+TypeError:Cannot assign to read only property 'k' of object 'Error'
+TypeError:Cannot assign to read only property 'k' of object 'm'
+TypeError:Cannot assign to read only property 'k' of object 'Error: m'

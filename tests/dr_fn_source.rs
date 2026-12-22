@@ -177,6 +177,8 @@ fn strip_as_node() {
 
 /// The list in `tests/fixtures/dr/t20_code_sha256.txt` was taken at the T20 base (bb7afb6,
 /// before the sidecar) with `compile_modules`; the emitted code must not change (DR20.6).
+/// J105-FX2 row 2 moved three lines: `t13_callbacks`, `t14e_rest_params_edges` and `t24_live_reads`
+/// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

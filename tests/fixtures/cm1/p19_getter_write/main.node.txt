@@ -1,0 +1,1 @@
+[true,"Cannot set property size of #<G> which has only a getter",1]

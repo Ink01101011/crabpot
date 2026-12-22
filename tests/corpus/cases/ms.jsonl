@@ -14,9 +14,9 @@
 {"id": "readme-long-1-minute", "module": "index.ts", "py_module": "__init__", "call": "ms", "args": [60000, {"long": true}], "src": "ms/README.md:40", "doc": "\"1 minute\""}
 {"id": "readme-long-2-minutes", "module": "index.ts", "py_module": "__init__", "call": "ms", "args": [120000, {"long": true}], "src": "ms/README.md:41", "doc": "\"2 minutes\""}
 {"id": "readme-long-neg-3-minutes", "module": "index.ts", "py_module": "__init__", "call": "ms", "args": [-180000, {"long": true}], "src": "ms/README.md:42", "doc": "\"-3 minutes\""}
-{"id": "format-500-long", "module": "index.ts", "py_module": "__init__", "call": "format", "py_call": "format_", "args": [500, {"long": true}], "src": "ms/src/format.test.ts:14", "doc": "\"500 ms\""}
-{"id": "format-1200-long", "module": "index.ts", "py_module": "__init__", "call": "format", "py_call": "format_", "args": [1200, {"long": true}], "src": "ms/src/format.test.ts:21", "doc": "\"1 second\""}
-{"id": "format-neg-10-seconds-long", "module": "index.ts", "py_module": "__init__", "call": "format", "py_call": "format_", "args": [-10000, {"long": true}], "src": "ms/src/format.test.ts:26", "doc": "\"-10 seconds\""}
+{"id": "format-500-long", "module": "index.ts", "py_module": "__init__", "call": "format", "args": [500, {"long": true}], "src": "ms/src/format.test.ts:14", "doc": "\"500 ms\""}
+{"id": "format-1200-long", "module": "index.ts", "py_module": "__init__", "call": "format", "args": [1200, {"long": true}], "src": "ms/src/format.test.ts:21", "doc": "\"1 second\""}
+{"id": "format-neg-10-seconds-long", "module": "index.ts", "py_module": "__init__", "call": "format", "args": [-10000, {"long": true}], "src": "ms/src/format.test.ts:26", "doc": "\"-10 seconds\""}
 {"id": "parse-snowman-is-nan", "module": "index.ts", "py_module": "__init__", "call": "parse", "args": ["☃"], "src": "ms/src/parse.test.ts:52", "doc": "NaN"}
 {"id": "parse-10-dash-point5-is-nan", "module": "index.ts", "py_module": "__init__", "call": "parse", "args": ["10-.5"], "src": "ms/src/parse.test.ts:53", "doc": "NaN"}
 {"id": "parse-foo-is-nan", "module": "index.ts", "py_module": "__init__", "call": "parse", "args": ["foo"], "src": "ms/src/parse.test.ts:54", "doc": "NaN"}

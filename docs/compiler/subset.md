@@ -504,6 +504,10 @@ it red).
 | `BigInt(Math.trunc(x))` (J103-U3) | `x` a name, `f64` and `finite` | `_JsBigInt(int(x))`, `big` | `_js_bigint(_js_trunc(x))` |
 | `a / b` (J89-3) | both `num`, one `f64` | `a / b if b else _js_div(a, b)` (a name or literal `b`), else `_js_fdiv(a, b)`: Python's `/` but a zero divisor's JS answer | `_js_div` |
 | `return v`, an arrow's body `v` (J105-FX1) | `v` `f64` (not a literal), in a body a Python caller may run (not a typed twin, nor the one typed body of a function only proven compiled calls reach) | `_js_double_out(v)`: the int-when-exact spelling every general helper answers (`86400000 * y` is `31557600000`, not `31557600000.0`), a `num` that is no longer `f64`; a guarded entry hands back its typed body's `f64` answer the same way. Inside the function, and in a typed twin, the float stands, so the arithmetic and its loops are unchanged | the float as it is |
+| a guarded entry's `return f__typed(...)` (J105-FX2 row 2) | the typed body's answer is a `num` not proven `int` (an accumulator `let s = 0; ... s += a[i] * b[i]`), or is proven nothing in a function declared `: number` | `return _js_ret if type(_js_ret := f__typed(...)) is not float else _js_double_out(_js_ret)` (an answer proven `f64` keeps FX1's `return _js_double_out(f__typed(...))`): once per call of the entry, an int costing one `type` test, so a Python caller reads `6616750`, not `6616750.0`; the typed body and its loops are unchanged, and a typed body that calls another typed body reads its float as it is. An entry whose body is the typed body line for line still collapses into one body (J90-P2) | the twin's answer as it is |
+| `return f__typed(...)` in a body a Python caller runs (J105-FX2 row 3) | a direct call of a typed body proven by its arguments, whose answer is as in the row above (`return parse(value)` in `ms`) | the same inline hand-back as the guarded entry: `ms('1y')` is `31557600000`, not `31557600000.0` | the call as it is |
+| an array literal's element, an object literal's value, a `map` callback's element written inline (J105-FX2 row 3) | proven `f64`, in a body a Python caller may run | `_js_double_out(v)`, as FX1's `return v`: `[z + 0.5]` is `[1]`, `{ a: z * 4 }` is `{'a': 1}`, and a split form's `[1, 2].map((k) => k + v)` answers its general twin's `[1, 2]` | the float as it is |
+| `_js_num(v)` (J105-FX2 row 3) | `v` an integral float within +-2^53, not -0 | that int, as every other general helper answers: `parseFloat('0.5') + parseFloat('0.5')` (`_js_num(a + b)`) is `1`, and `parseFloat` answers `returns = "number"` | the float (a non-integral one, -0, NaN, +-Infinity) or the int as before |
 | a `str` binding indexed or `.length`-ed | a parameter or declared local never assigned again | its UTF-16 view `_jsu_<name> = _js_code_units(<name>)` beside the binding; `len(_jsu_s)`, `_jsu_s[i] if type(i) is int and 0 <= i < len(_jsu_s) else _js_str_at(s, i)`, `_js_units_at` / `_js_units_index_of` / `_js_units_slice` | the `_js_str_*` helpers |
 
 Known limits: a binding's facts are met over the whole function, so one unproven assignment
@@ -660,7 +664,7 @@ seeded inputs, malformed ones included.
 | method `m(p) { ... }` | `def m(self, p):` | a body that can run off its end returns `undefined` |
 | getter `get g() { ... }` | `@property def g(self):` | |
 | `class E extends Error {}` (J87-3: or `extends` an adapter Error class such as `BantamError`, or a class declared above that extends one) | `class E(_JsError):` (`class E(BantamError):`) | `e.message` is the argument (as `String()`), `e.name` is `"Error"` (inherited, as JS gives every subclass that does not set its own), `String(e)` is `name: message`; `e.name = "X"` makes an own `name`, and so does a class field `override name = 'X'` (J89-5a: set after the base constructor, as JS defines a field once `super` returns); a `_JsError` is a Python exception, `_JsTypeError` also a Python `TypeError` |
-| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
+| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`; on an Error subclass the object is named as V8's no-side-effect ErrorToString names it, `'Error: msg'`, J105-CMX) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
 decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a
@@ -677,6 +681,64 @@ it); its abstract methods and properties are type-only and emit nothing (fixture
 the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance attribute to JS
 reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
 `ma3/t36_underscore_members`).
+
+**Untyped members, the attribute bag (J105-CM1, C05).** A member no declaration names, which the
+class's own code assigns (`this.x = e`, any compound operator, `++` / `--`, in the constructor, a
+method, a getter or an arrow nested in one), is a member of the class: an instance attribute that
+exists only once assigned, so own keys, spread and `in` see each instance's assignment order,
+as JS's own properties do (`JSON.stringify` of an instance stays refused, below); it is never pre-initialised in `__init__`. Its name is
+listed in `_js_own` (so a `_x` member is visible), and a read before its assignment is `undefined`
+(`_JsObject.__getattr__` answers `undefined` for a listed name no attribute holds). Its type facts
+are unknown: no first assignment types it. `this.f(...)` of such a member reads it, then calls it
+(`_js_call_value`: Node's `this.f is not a function` for any other value). The members are read
+from the class's source text (`types::assigned_this_members`): a mention in a template literal's
+text may add a name, which then reads `undefined` as JS reads a property never assigned. Refused,
+with `this.<x> for a member the class does not declare`: a name no code of the class assigns, a
+name that is not an ASCII Python identifier, a Python keyword, `then` (a callable one makes the
+instance a thenable, which crabpot's `await` does not call: J105-CMX), a `__` or `_js` name, a name
+`Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
+assignment), on an Error subclass `args` / `with_traceback` / `add_note` / `stack` (V8 gives every Error an
+own, non-enumerable `stack` string from construction on: J105-CMX), and a name of a static
+method of the class (fixtures `cm1/`). `k in x` on an instance (`_js_in`) is true for an
+instance attribute only once it is assigned (a member assigned `undefined` is in; one never
+assigned is not), and always for a method or getter, as JS's prototype lookup answers; `'stack'`
+is in every Error (V8's own `stack`, J105-CMX).
+`Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
+(at run time, or by the compiler), as before; `for-in` is job CF's.
+A member named like a method of the same class shadows it once assigned, as an own property
+shadows a prototype method: `this.m` reads `_js_object_get(self, "m")` (the own value, else the
+method read as a value, refused at run time), `this.m(...)` is `_js_call_value(self.m, ...)` (the
+method until the assignment), and `x.m(...)` from outside (`_js_invoke`, `_js_dispatch`) calls the
+own value when it is a function and refuses any other at run time (`crabpot: calling 'm' of C, an
+own member holding no function that shadows its method, is outside the subset`: Node's message
+names the call's text, which the helper does not have). A write `this.g = v` to the class's
+getter-only accessor is `_js_put`'s strict TypeError (`Cannot set property g of #<C> which has only
+a getter`), not Python's AttributeError.
+A subclass of a compiled Error class sees the members its bases assign or declare as data
+(`ClassInfo::assigned`, `ClassInfo::fields`, followed through the class keys of the call, so a
+base imported from another compiled module counts): it reads and reassigns them, and its own come
+after them in key order. A subclass member named like a base's method or getter stays refused, and
+so does a base's read of a member only a subclass assigns (fixtures `cm1/p09`, `p20`, `p21`,
+`p34`).
+
+**Static getters (J105-CM1, row A).** `static get X() { ... }` with no parameter (not async) is a
+`@_js_static_get` member: each read `C.X` runs the body (`_js_get` on a compiled class reads it
+through the class), so identity holds as the body's answer does; an instance does not see it. Its
+body is lowered as a static method's (no `this`: refused). `C.X = v` is refused at run time (JS
+throws a TypeError whose message prints the class's source), as is `Object.keys(C)`; a static
+method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
+static member (a static field, a static setter or async getter) stays refused.
+
+**Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `symbol.for`).**
+`Symbol(description)` is a new `_JsSymbol` at each call and `Symbol.for(key)` the registry's one for
+ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
+(ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
+object, array, instance, Map or Set; Node's TypeError on a primitive). Converting a symbol to a string
+(`String(s)`, `s.toString()`, a template literal, `+`), `JSON.stringify` of one and a symbol used as
+a property key are refused at run time (`crabpot: converting a Symbol to a string is outside the
+subset`): one helper serves `String()` and the implicit conversions, which JS answers differently
+(`Symbol(a)` for the first, a TypeError for the others). `new Symbol` and `Symbol` as a value stay
+refused (fixtures `cm1/pb*`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
@@ -895,7 +957,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
   J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
   (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
-  (fixtures `fx1/r6_*`).
+  (fixtures `fx1/r6_*`). J105-FX2: `format` leaves it again, and no name is added for a builtin
+  only the runtime calls (`map`, `filter`, `next`, `sum`, `round`, `zip`, `tuple`, `hasattr`,
+  `open`, `bytes`, the exceptions it catches, ...): the runtime reads each through its own alias
+  `_js_b_<name>`, bound at its top before any generated code runs, and a body spells
+  `n.toString(16)` as `_js_b_format(n, "x")`. So an exported `sum`, `map` or `format` keeps its
+  public name and shadows nothing, in an inlined runtime too (`tests/fx2_builtin_aliases.rs`,
+  which also holds every runtime function to the rule; fixtures `fx2/r6d`, `fx2/a1`). A
+  dead-zone read of such a module-level name is still refused (above; `ms2/x14` is again).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name

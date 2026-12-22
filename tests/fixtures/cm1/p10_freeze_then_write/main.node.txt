@@ -1,0 +1,1 @@
+[true,"Cannot assign to read only property 'v' of object '#<Ice>'",true,"Cannot add property w, object is not extensible",1,true,["v"]]

@@ -611,6 +611,34 @@ fn is_object_proto_name(name: &str) -> bool {
     dictionary::active().is_object_proto_name(name)
 }
 
+/// J105-CM1 (C05): whether a member the class assigns but never declares may be an attribute of
+/// the attribute bag: an ASCII Python identifier (Python reads a non-ASCII one NFKC-folded, JS
+/// does not), no Python keyword, no `__` name (mangled in a class body) or runtime `_js` name,
+/// none of the attributes Python's exceptions carry on an Error subclass, and no name an object
+/// inherits from `Object.prototype` (read before its assignment, JS answers the inherited
+/// function). Any other name stays refused.
+///
+/// J105-CMX (B1): on an Error subclass `stack` is refused too. V8 gives every Error an own,
+/// non-enumerable `stack` string from construction on, so JS reads it as a string and `in` answers
+/// true before any assignment, and an assignment keeps it out of own keys and spread; a bag member
+/// is `undefined` until assigned and enumerable after.
+///
+/// J105-CMX (B4): `then` is refused on every class: a callable `then` makes the instance a
+/// thenable, which JS's `await` and an async return call, and crabpot's `await` does not.
+fn bag_name_ok(name: &str, is_error: bool) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !is_py_keyword(name)
+        && name != "then"
+        && !name.starts_with("__")
+        && !name.to_ascii_lowercase().starts_with("_js")
+        && !(is_error && matches!(name, "args" | "with_traceback" | "add_note" | "stack"))
+        && !is_object_proto_name(name)
+}
+
 fn returned(ret: Ret, code: String) -> Py {
     Py {
         is_bool: ret == Ret::Bool,
@@ -924,6 +952,15 @@ struct ClassCtx {
     members: HashSet<String>,
     /// Methods only (callable as `this.m(...)`).
     methods: HashSet<String>,
+    /// J105-CM1 (C05): the members no declaration types, which the class's code (or a compiled
+    /// base's) assigns through `this.<name> = ...`: an own property only once assigned, read
+    /// as `undefined` before (`_JsObject.__getattr__`). Their type facts are unknown.
+    bag: HashSet<String>,
+    /// J105-CM1: the class's own getters (a write to one is `_js_put`'s strict TypeError).
+    getters: HashSet<String>,
+    /// J105-CM1 (row 3): members of `bag` that are also methods of the class: an own value,
+    /// once assigned, shadows the method (`_js_object_get`, `_js_call_value`).
+    shadow: HashSet<String>,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -1145,6 +1182,10 @@ pub struct Lowerer<'s> {
     /// J87: this round's assumptions (`types::Assume`), and what this round observed.
     assume: Assume,
     observed: Observed,
+    /// J105-FX2 row 3: the code of each direct call of a typed twin, in a body a Python caller
+    /// runs, whose answer may be a float (`module_call`); `ret_out` hands one returned on
+    /// int-when-exact.
+    twin_float_calls: BTreeSet<String>,
     /// J87: the owner (the span start of the function, arrow or method) of each scope in `scopes`.
     scope_owner: Vec<u32>,
     /// J87: lowering the typed body of a module function, so its locals are keyed apart from the
@@ -1531,6 +1572,8 @@ struct Sig {
     params: Vec<Option<Fact>>,
     /// DR-T13F1: the function declares a rest parameter (not counted in `params`).
     rest: bool,
+    /// J105-FX2: the function declares it returns `number`.
+    declared_number: bool,
 }
 
 impl Sig {
@@ -1708,6 +1751,7 @@ impl<'s> Lowerer<'s> {
             breaks: Breaks::default(),
             assume,
             observed: Observed::default(),
+            twin_float_calls: BTreeSet::new(),
             scope_owner: Vec::new(),
             typed: false,
             rets: Vec::new(),
@@ -3112,7 +3156,12 @@ impl<'s> Lowerer<'s> {
                         let public = exported
                             || listed.contains(id.name.as_str())
                             || self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
-                        self.add_sig(id.name.as_str(), public, &f.params);
+                        self.add_sig(
+                            id.name.as_str(),
+                            public,
+                            &f.params,
+                            f.return_type.as_deref(),
+                        );
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
                         if f.generator
@@ -3180,7 +3229,12 @@ impl<'s> Lowerer<'s> {
                                     self.module_lets.insert(id.name.to_string());
                                 }
                                 Some(Expression::ArrowFunctionExpression(a)) => {
-                                    self.add_sig(id.name.as_str(), public, &a.params);
+                                    self.add_sig(
+                                        id.name.as_str(),
+                                        public,
+                                        &a.params,
+                                        a.return_type.as_deref(),
+                                    );
                                     if v.kind == VariableDeclarationKind::Const
                                         && is_entries_alias(a)
                                     {
@@ -3845,7 +3899,13 @@ impl<'s> Lowerer<'s> {
 
     /// J87: record a module function's signature; one whose parameters carry a provable annotation
     /// gets a typed body (and, when wrapped, a guarded entry under its own name).
-    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>) {
+    fn add_sig(
+        &mut self,
+        name: &str,
+        exported: bool,
+        params: &FormalParameters<'_>,
+        returns: Option<&TSTypeAnnotation<'_>>,
+    ) {
         let py = self.globals[name].clone();
         let facts: Vec<Option<Fact>> = params
             .items
@@ -3868,6 +3928,8 @@ impl<'s> Lowerer<'s> {
             exported,
             params: facts,
             rest: params.rest.is_some(),
+            declared_number: returns
+                .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -3916,6 +3978,27 @@ impl<'s> Lowerer<'s> {
     /// call of it (`s += half(i)` in a loop) stays native.
     fn f64_out(&self, value: Py) -> Py {
         if self.typed { value } else { f64_out(value) }
+    }
+
+    /// J105-FX2 row 3: `f64_out` of a returned value, and a direct call of a typed twin that
+    /// answers a number not proven an int (`return _parse__typed(value)` in a body a Python caller
+    /// runs) handed back int-when-exact the way the guarded entry hands it back (row 2): the twin's
+    /// native product (`n * _y`) is `31557600000.0` where the number model answers an int.
+    fn ret_out(&self, value: Py) -> Py {
+        if self.typed {
+            return value;
+        }
+        let value = f64_out(value);
+        if value.is_f64 || !self.twin_float_calls.contains(&value.code) {
+            return value;
+        }
+        Py::new(
+            format!(
+                "_js_ret if type(_js_ret := {}) is not float else _js_double_out(_js_ret)",
+                value.code
+            ),
+            TERNARY,
+        )
     }
 
     fn is_wrapped(&self, name: &str) -> bool {
@@ -4002,8 +4085,17 @@ impl<'s> Lowerer<'s> {
                 .iter()
                 .position(|l| l.starts_with("    if ") && l.ends_with(':'))
                 .filter(|&k| {
+                    // J105-FX2 row 2: the guard's call may be wrapped (`_js_double_out`).
                     untyped.get(k + 1).is_some_and(|l| {
                         l.starts_with(&format!("        return {}(", sig.typed_py))
+                            || l.starts_with(&format!(
+                                "        return _js_double_out({}(",
+                                sig.typed_py
+                            ))
+                            || l.starts_with(&format!(
+                                "        return _js_ret if type(_js_ret := {}(",
+                                sig.typed_py
+                            ))
                     })
                 });
             // J90-P3: line for line up to the compiler's own temporaries (`_js_caught3` in one
@@ -4133,18 +4225,38 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             // J105-FX1 row 5: the typed body answers its proven float as it is; the guarded
             // entry, which a Python caller runs, hands it back int-when-exact (`f64_out`).
-            let twin_f64 = match &ret {
-                Key::Ret { name, .. } => self
-                    .lookup(&Key::Ret {
-                        name: name.clone(),
-                        typed: true,
-                    })
-                    .is_some_and(|f| f.f64),
-                _ => false,
+            // J105-FX2 row 2: so for any number the typed body may answer as a float: an
+            // accumulator (`let s = 0; ... s += a[i] * b[i]; return s`) is an int or a float,
+            // proven neither, and its native sum leaked as `6666166675000.0`. A proven number not
+            // proven an int, or an answer proven nothing in a function declared `: number` (the
+            // accumulator `_js_add` sums), is handed back int-when-exact; an int, and an answer
+            // of any other declared type, as it is. Once per call of the entry; the typed body's
+            // loops are unchanged.
+            let declared_number = match &source {
+                FnSource::Decl(f) => f.return_type.as_deref(),
+                FnSource::Arrow(a) => a.return_type.as_deref(),
+            }
+            .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_)));
+            let twin = match &ret {
+                Key::Ret { name, .. } => self.lookup(&Key::Ret {
+                    name: name.clone(),
+                    typed: true,
+                }),
+                _ => None,
             };
+            let twin_f64 = twin.as_ref().is_some_and(|f| f.f64);
+            let twin_maybe_f64 = twin.as_ref().is_some_and(|f| {
+                !f.top && !f.int_ && (f.num || declared_number && !f.str_ && !f.bool_ && !f.list)
+            });
             if twin_f64 {
                 out.push(format!(
                     "        return _js_double_out({typed}({}))",
+                    bare.join(", ")
+                ));
+            } else if twin_maybe_f64 {
+                // An int (the common answer) costs one `type` test, not a call.
+                out.push(format!(
+                    "        return _js_ret if type(_js_ret := {typed}({})) is not float else _js_double_out(_js_ret)",
                     bare.join(", ")
                 ));
             } else {
@@ -4181,7 +4293,7 @@ impl<'s> Lowerer<'s> {
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.f64_out(value);
+                let value = self.ret_out(value);
                 out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
@@ -5523,7 +5635,7 @@ impl<'s> Lowerer<'s> {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
                     let value = self.expr(arg);
-                    let value = self.f64_out(value);
+                    let value = self.ret_out(value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
                     out.push(format!("{p}return {}", value.code));
@@ -7971,6 +8083,20 @@ impl<'s> Lowerer<'s> {
             Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 let value = self.assigned_value(op, target.clone(), &a.right);
+                // J105-CM1: a write to the class's getter-only accessor is Node's strict
+                // TypeError (`_js_put`), not Python's AttributeError.
+                if self
+                    .class_ctx
+                    .as_ref()
+                    .is_some_and(|class| class.getters.contains(m.property.name.as_str()))
+                {
+                    out.push(format!(
+                        "{p}_js_put(self, {}, {})",
+                        py_str(m.property.name.as_str()),
+                        value.code
+                    ));
+                    return;
+                }
                 // J103-UX (review F2): in a `[[python_args]]` class's own constructor, a Python
                 // subclass's `name` (set before `super().__init__`, a class attribute, a property)
                 // is its own, as on the v0.40 `Exception` base.
@@ -8984,6 +9110,19 @@ impl<'s> Lowerer<'s> {
             let object = self.expr(&m.object);
             return Py::atom(format!("_js_constructor_of({})", object.code));
         }
+        // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
+        // the own value once assigned, else the method read as a value (refused at run time).
+        if let Expression::ThisExpression(_) = strip(&m.object)
+            && self
+                .class_ctx
+                .as_ref()
+                .is_some_and(|class| class.shadow.contains(m.property.name.as_str()))
+        {
+            return Py::atom(format!(
+                "_js_object_get(self, {})",
+                py_str(m.property.name.as_str())
+            ));
+        }
         // J86-R finding 3: this arm is never a call's callee (`call` takes that member
         // itself), so a callable name here is a method read as a value.
         // J87: unless the receiver's declared type makes the member a data field.
@@ -9882,7 +10021,9 @@ impl<'s> Lowerer<'s> {
                     let e = other
                         .as_expression()
                         .expect("an array element is an expression");
+                    // J105-FX2 row 3: an element a Python caller reads as it stands.
                     let value = self.expr(e);
+                    let value = self.f64_out(value);
                     facts.push(value.fact());
                     items.push(value.code);
                 }
@@ -9980,6 +10121,7 @@ impl<'s> Lowerer<'s> {
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
                         let value = self.expr(&p.value);
+                        let value = self.f64_out(value);
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -10009,6 +10151,8 @@ impl<'s> Lowerer<'s> {
                         Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
                         other => self.expr(other),
                     };
+                    // J105-FX2 row 3: a property value a Python caller reads as it stands.
+                    let value = self.f64_out(value);
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -11042,7 +11186,21 @@ impl<'s> Lowerer<'s> {
             } else {
                 sig.py.clone()
             };
-            (callee, self.lookup(&ret(true)))
+            let fact = self.lookup(&ret(true));
+            // J105-FX2 row 3: the typed twin's answer, which a body a Python caller runs hands
+            // on int-when-exact when it returns it (`ret_out`), as the guarded entry does.
+            if !self.typed
+                && callee == sig.typed_py
+                && fact.as_ref().is_some_and(|f| {
+                    !f.top
+                        && !f.int_
+                        && (f.num || sig.declared_number && !f.str_ && !f.bool_ && !f.list)
+                })
+            {
+                let code = format!("{callee}({})", codes.join(", "));
+                self.twin_float_calls.insert(code);
+            }
+            (callee, fact)
         } else {
             self.observed.wrapped.insert(name.to_string());
             let typed = self.lookup(&ret(true));
@@ -11234,7 +11392,8 @@ impl<'s> Lowerer<'s> {
             // J94-4P: `n.toString(R)`, `n` a proven index (an int in `[0, 2**52]`) and `R` the
             // literal 2, 8, 10 or 16: Python's `format` of the int in that base, lower-case and
             // unprefixed, the digits `Number.prototype.toString(R)` writes for a whole number
-            // (`_js_int_to_radix`'s own answer for one).
+            // (`_js_int_to_radix`'s own answer for one). J105-FX2: through the runtime's alias
+            // `_js_b_format`, so a source `format` (a parameter, an export) shadows nothing.
             "toString"
                 if receiver.is_idx
                     && !receiver.top
@@ -11254,7 +11413,7 @@ impl<'s> Lowerer<'s> {
             {
                 Some(returned(
                     Ret::Str,
-                    format!("format({}, \"{spec}\")", receiver.code),
+                    format!("_js_b_format({}, \"{spec}\")", receiver.code),
                 ))
             }
             // J94-3P: `ch.codePointAt(0)`, `ch` the `const` of a for-of over a proven `str`
@@ -12389,6 +12548,23 @@ impl<'s> Lowerer<'s> {
                         .class_ctx
                         .as_ref()
                         .is_some_and(|class| class.members.contains(method));
+                    // J105-CM1 (C05, row 3): a member of the attribute bag (no declaration types
+                    // it), or one that shadows a method of the same name: its value is read
+                    // first (`undefined` before its assignment, the method while none shadows
+                    // it), then called, or Node's `this.f is not a function`.
+                    let bag = self.class_ctx.as_ref().is_some_and(|class| {
+                        class.bag.contains(method) || class.shadow.contains(method)
+                    });
+                    if bag {
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        let mut all =
+                            vec![format!("self.{method}"), py_str(&format!("this.{method}"))];
+                        all.extend(args);
+                        return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                    }
                     if !declared && field {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
@@ -12758,6 +12934,14 @@ impl<'s> Lowerer<'s> {
                         element_param(&receiver),
                     );
                     self.hot_comp -= 1;
+                    // J105-FX2 row 3: a `map` element is an element of the array it answers, as
+                    // an array literal's is: proven a float, it leaves int-when-exact (`k + v` of
+                    // an int and a float, where the general twin's `_js_add` answers an int).
+                    let value = if method == "map" {
+                        self.f64_out(value)
+                    } else {
+                        value
+                    };
                     // A comprehension's element may be a conditional expression; its `if` clause
                     // may not.
                     let test = |v: &Py, prec: u8| {
@@ -15109,6 +15293,7 @@ impl<'s> Lowerer<'s> {
         let mut constructor: Option<&MethodDefinition<'_>> = None;
         let mut own: BTreeSet<String> = BTreeSet::new();
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
+        let mut own_getters: BTreeSet<String> = BTreeSet::new();
         for element in &c.body.body {
             match element {
                 ClassElement::PropertyDefinition(p)
@@ -15133,8 +15318,14 @@ impl<'s> Lowerer<'s> {
                     }
                     // J88-2: a static METHOD (not a getter, not a field) is a `@staticmethod`
                     // whose body has no `this`; it is not an own member of an instance.
+                    // J105-CM1 (row A): a static GETTER (`static get X() { ... }`, no parameter,
+                    // not async) is `@_js_static_get`: `C.X` runs its body at each read.
                     if m.r#static {
-                        if m.kind != MethodDefinitionKind::Method
+                        let getter = m.kind == MethodDefinitionKind::Get
+                            && !m.value.r#async
+                            && m.value.params.items.is_empty()
+                            && m.value.params.rest.is_none();
+                        if !(m.kind == MethodDefinitionKind::Method || getter)
                             || m.value.generator
                             || m.value.body.is_none()
                         {
@@ -15182,6 +15373,8 @@ impl<'s> Lowerer<'s> {
                             }
                             if m.kind == MethodDefinitionKind::Method {
                                 own_methods.insert(key);
+                            } else {
+                                own_getters.insert(key);
                             }
                             methods.push(m);
                         }
@@ -15199,12 +15392,49 @@ impl<'s> Lowerer<'s> {
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
+        ctx.getters.extend(own_getters.iter().cloned());
         if is_error {
             for member in ["message", "name", "toString"] {
                 ctx.members.insert(member.to_string());
             }
             ctx.methods.insert("toString".to_string());
         }
+        // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`) and those a
+        // compiled base class assigns or declares, none of them typed (`ClassInfo::assigned`).
+        let (inherited, base_callables) = match (&c.heritage, &error_base) {
+            (Some(h), Some(_)) => match strip(&h.expression) {
+                Expression::Identifier(b) => self.inherited_members(b.name.as_str()),
+                _ => (BTreeSet::new(), BTreeSet::new()),
+            },
+            _ => (BTreeSet::new(), BTreeSet::new()),
+        };
+        let static_names: BTreeSet<String> = statics
+            .iter()
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
+        let usable = |name: &String| {
+            bag_name_ok(name, is_error)
+                && !static_names.contains(name)
+                && !base_callables.contains(name)
+                && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
+        };
+        let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
+            .into_iter()
+            .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
+            .collect();
+        for name in &own_bag {
+            if own_methods.contains(name) {
+                ctx.shadow.insert(name.clone());
+            } else {
+                ctx.bag.insert(name.clone());
+            }
+            ctx.members.insert(name.clone());
+        }
+        for name in inherited.iter().filter(|n| usable(n) && !own.contains(*n)) {
+            ctx.bag.insert(name.clone());
+            ctx.members.insert(name.clone());
+        }
+        let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
@@ -15235,7 +15465,7 @@ impl<'s> Lowerer<'s> {
         ));
         out.push(format!(
             "    _js_own: _ClassVar[frozenset[str]] = {}",
-            set(&own)
+            set(&own_listed)
         ));
         out.push(format!(
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",
@@ -15585,7 +15815,11 @@ impl<'s> Lowerer<'s> {
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             out.push(String::new());
-            out.push("    @staticmethod".to_string());
+            if m.kind == MethodDefinitionKind::Get {
+                out.push("    @_js_static_get".to_string());
+            } else {
+                out.push("    @staticmethod".to_string());
+            }
             out.push(format!("    def {key}({}):", join_params(&names)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
@@ -15611,6 +15845,13 @@ impl<'s> Lowerer<'s> {
     /// runtime shows a `_`-prefixed instance attribute to JS only when the class lists it in
     /// `_js_own` (`_js_object_get`, `_js_put`, `_js_own_property_names`, `_js_in`). A `__`-prefix
     /// stays refused: Python mangles `self.__x` inside a class body.
+    ///
+    /// J105-CMX (CMR m2): the attribute bag's own check (`bag_name_ok`) refuses more: `stack` on an
+    /// Error subclass and `then` on any class. A declared field is an own, enumerable property
+    /// from construction on in both: JS's class field redefines V8's non-enumerable `stack` as
+    /// `undefined` (fixture `cmx/m2_declared_stack_field`). Only an undeclared member, absent until
+    /// assigned, differs from JS there. Keep the two lists apart: a bag-only name goes in
+    /// `bag_name_ok` alone.
     fn member_name(&mut self, key: &PropertyKey<'_>, span: Span, is_error: bool) -> Option<String> {
         let Some(name) = property_key_name(key) else {
             self.refuse(span, "class member key");
@@ -15626,6 +15867,34 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         Some(name)
+    }
+
+    /// J105-CM1 (C05): what the compiled base class `name` (and its compiled bases) give a
+    /// subclass: the members they assign or declare as data, and the names they answer from the
+    /// class (methods, getters), which a subclass's assigned member may not shadow.
+    fn inherited_members(&self, name: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut members = BTreeSet::new();
+        let mut callables = BTreeSet::new();
+        let mut key = self.class_key(name);
+        let mut depth = 0;
+        while let Some(k) = key.take()
+            && depth < 64
+        {
+            depth += 1;
+            let Some(info) = self.ctx.class_infos.get(&k) else {
+                break;
+            };
+            members.extend(info.assigned.iter().cloned());
+            members.extend(info.fields.iter().cloned());
+            callables.extend(info.declared.difference(&info.fields).cloned());
+            if let Some(base) = info.base.as_deref().filter(|b| !b.is_empty())
+                && let Some((module, _)) = k.rsplit_once('#')
+            {
+                key = Some(format!("{module}#{base}"));
+            }
+        }
+        let members = members.difference(&callables).cloned().collect();
+        (members, callables)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
@@ -15899,7 +16168,7 @@ impl<'s> Lowerer<'s> {
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.f64_out(value);
+                let value = self.ret_out(value);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
@@ -19047,7 +19316,9 @@ fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
 /// value every general helper would have answered (`_js_double_out`: an integral finite value
 /// within 2^53 an `int`, -0 a float). A literal is spelled as it stands: one Python spells as a
 /// float is not integral (`0.75`), -0, or past 2^53 (`1e+21`), and `_js_double_out` keeps each.
-/// The answer is a proven number, no longer a proven float.
+/// The answer is a proven number, no longer a proven float. J105-FX2 row 3: an element of an array
+/// literal and a value of an object literal too (`[z + 0.5]`, `{ v: a * 1.5 }`), which a Python
+/// caller reads as they stand.
 fn f64_out(value: Py) -> Py {
     if !value.is_f64 || value.top || value.code.parse::<f64>().is_ok() {
         return value;
