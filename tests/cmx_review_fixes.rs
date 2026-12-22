@@ -146,3 +146,47 @@ fn b5_error_texts() {
 fn b5_error_data() {
     answers_as_node("b5_error_data");
 }
+
+/// Compiles the fixture with the runtime INLINED (it shares the module's globals) and returns what
+/// `probe()` prints, or Python's stderr.
+fn run_inline(probe: &str) -> Result<String, String> {
+    let owned = sources(probe);
+    let modules = crabpot::compile_modules(&refs(&owned), &crabpot::Options::default())
+        .unwrap_or_else(|lines| panic!("{probe}: refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-cmx-{probe}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    for module in &modules {
+        std::fs::write(
+            package.join(format!("{}.py", module.py_module)),
+            &module.code,
+        )
+        .unwrap();
+    }
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let out = std::process::Command::new(python)
+        .current_dir(&dir)
+        .args([
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, '.'); from pkg.main import probe; print(probe())",
+        ])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    if out.status.success() {
+        Ok(String::from_utf8(out.stdout).unwrap())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// B3 (follow-up): `_js_put` reads `next` through its alias, so a module's own `next` export
+/// does not replace it for an inlined runtime (the fix's first form raised Python's TypeError).
+#[test]
+fn b3_next_inline() {
+    let node = std::fs::read_to_string(dir("b3_next_inline").join("main.node.txt")).unwrap();
+    assert_eq!(run_inline("b3_next_inline"), Ok(node));
+}
