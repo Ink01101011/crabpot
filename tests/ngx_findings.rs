@@ -210,3 +210,38 @@ fn b5_a_proto_key_in_an_object_literal_is_refused_by_name() {
     }
     assert_node("b5_computed_proto_key");
 }
+
+#[test]
+fn m1_block_bindings_named_like_ng1_globals_are_ordinary_scoping() {
+    assert_node("m1_block_shadows");
+    // The one case that stays refused: the module also names the global outside the binding's scope (in the
+    // same function, or in a function nested in it, the Python local would answer for the global), with a
+    // sentence classify.py names (C09), never C14.
+    for (body, line) in [
+        (
+            "if (x > 0) { const escape = 'e'; return escape; }\n  return escape('a b');",
+            2,
+        ),
+        (
+            "{ const self = 1; x += self; }\n  const g = (): unknown => navigator;\n  { const navigator = 2; x += navigator; }\n  return String(g()) + x;",
+            4,
+        ),
+    ] {
+        let src = format!("export function f(x: number): string {{\n  {body}\n}}\n");
+        match crabpot::compile(&src, "t.ts", &options()) {
+            Ok(code) => panic!("compiled:\n{code}"),
+            Err(lines) => {
+                assert_eq!(lines.len(), 1, "{lines:?}");
+                assert!(
+                    lines[0].starts_with(&format!("t.ts:{line}:"))
+                        && lines[0].contains(
+                            "unsupported local binding that shadows a global the module also reads"
+                        ),
+                    "{lines:?}"
+                );
+                let class = classify(&lines);
+                assert!(class[0].starts_with("C09 "), "{class:?}");
+            }
+        }
+    }
+}

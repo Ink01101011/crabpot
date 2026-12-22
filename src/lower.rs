@@ -571,6 +571,38 @@ const INLINE_ASYNC_REFUSAL: &str =
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
+/// J105-NGX (NGR M1): the globals J105-NG1 made mapped (rows `global.escape`, `global.unescape`,
+/// `global.self.value`, `global.global.value`, `global.navigator.value`); a block binding of one compiled
+/// before NG1 and compiles again, unless the module names the global outside the binding's scope.
+const NG1_SCOPED_GLOBALS: [&str; 5] = ["escape", "unescape", "self", "global", "navigator"];
+
+/// J105-NGX (NGR M1): the byte offsets in `code` (comments already blanked) where `name` stands as an
+/// identifier token, except a member name after a single `.` (`...name` is a spread of it). Strings, templates
+/// and regexes are read as code too (telling a regex from a division needs the parser): their text can only add
+/// offsets, so the scan may refuse a binding it could keep, never keep one it must refuse.
+fn identifier_offsets(code: &str, name: &str) -> Vec<usize> {
+    let bytes = code.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if ident(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && ident(bytes[i]) {
+                i += 1;
+            }
+            let member =
+                start >= 1 && bytes[start - 1] == b'.' && !(start >= 2 && bytes[start - 2] == b'.');
+            if &code[start..i] == name && !member {
+                out.push(start);
+            }
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
 fn is_mapped_global(name: &str) -> bool {
     // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
     // of the core dictionary (`dictionary/ecma/global.toml`).
@@ -1128,6 +1160,11 @@ pub struct Lowerer<'s> {
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
+    /// J105-NGX (NGR M1): block-scoped bindings named like a global J105-NG1 mapped (`NG1_SCOPED_GLOBALS`): the
+    /// name, the source range its scope covers, the range of the Python function it is a local of, and the
+    /// declaration's span. Decided at the end of the module
+    /// (`block_shadow_reads`).
+    block_shadows: Vec<(String, (u32, u32), (u32, u32), Span)>,
     /// J105-MA2 (CP1's cause B, the `let` side): the Python local of each block declaration that
     /// gets its own, by the block's range (`block`), and the ones in force while lowering.
     block_renames: HashMap<u32, Vec<(String, String)>>,
@@ -1753,6 +1790,7 @@ impl<'s> Lowerer<'s> {
             decl_tally: HashMap::new(),
             decl_sites: HashMap::new(),
             collect_ranges: Vec::new(),
+            block_shadows: Vec::new(),
             block_renames: HashMap::new(),
             renamed_at: HashMap::new(),
             scope_twins: Vec::new(),
@@ -3445,6 +3483,7 @@ impl<'s> Lowerer<'s> {
             self.exports.push(py);
         }
 
+        self.block_shadow_reads(program.span);
         let mut body = String::new();
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
             body.push_str(&format!(
@@ -4902,7 +4941,14 @@ impl<'s> Lowerer<'s> {
                         && let BindingPattern::BindingIdentifier(id) = &param.pattern
                         && is_mapped_global(id.name.as_str())
                     {
-                        self.refuse_block_shadow(id.name.as_str(), id.span);
+                        self.collect_ranges.push((
+                            handler.span.start,
+                            handler.span.end,
+                            false,
+                            true,
+                        ));
+                        self.refuse_block_shadow(id.name.as_str(), id.span, false);
+                        self.collect_ranges.pop();
                     }
                     self.collect_block(&handler.body.body, stack, all);
                 }
@@ -4961,8 +5007,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        if is_mapped_global(&name) {
-            self.refuse_block_shadow(&name, id.span);
+        if is_mapped_global(&name) && self.refuse_block_shadow(&name, id.span, true) {
             return;
         }
         if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
@@ -4979,13 +5024,66 @@ impl<'s> Lowerer<'s> {
     }
 
     /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
-    fn refuse_block_shadow(&mut self, name: &str, span: Span) {
+    /// J105-NGX (NGR M1): a kept block binding of an `NG1_SCOPED_GLOBALS` name is refused if the Python
+    /// function it is a local of (the body, nested functions included) names the global outside the scopes of
+    /// its bindings of that name: one Python local per name per function, so that read would answer the
+    /// binding instead of the global. Another function's read of the global is unaffected.
+    fn block_shadow_reads(&mut self, whole: Span) {
+        if self.block_shadows.is_empty() {
+            return;
+        }
+        let code = self.code_text(whole);
+        let shadows = std::mem::take(&mut self.block_shadows);
+        let mut seen = HashSet::new();
+        for (name, _, function, decl) in &shadows {
+            if !seen.insert((name.clone(), decl.start)) {
+                continue;
+            }
+            let scopes: Vec<(u32, u32)> = shadows
+                .iter()
+                .filter(|(other, _, f, _)| other == name && f == function)
+                .map(|(_, scope, _, _)| *scope)
+                .collect();
+            let outside = identifier_offsets(&code, name).into_iter().any(|at| {
+                let at = whole.start + at as u32;
+                function.0 <= at
+                    && at < function.1
+                    && !scopes.iter().any(|(start, end)| *start <= at && at < *end)
+            });
+            if outside {
+                self.refuse(
+                    *decl,
+                    format!(
+                        "local binding that shadows a global the module also reads (`{name}`): one Python local per name per function"
+                    ),
+                );
+            }
+        }
+    }
+
+    fn refuse_block_shadow(&mut self, name: &str, span: Span, var: bool) -> bool {
+        // J105-NGX (NGR M1): a binding of a global J105-NG1 mapped is ordinary scoping, as it was before NG1: it
+        // is kept, and refused only if the module also names the global outside every such binding's scope.
+        if NG1_SCOPED_GLOBALS.contains(&name) {
+            // A `var` is the function's binding: its scope is the function's body (the first range).
+            let range = if var {
+                self.collect_ranges.first()
+            } else {
+                self.collect_ranges.last()
+            };
+            let scope = range.map_or((span.start, span.end), |r| (r.0, r.1));
+            let function = self.collect_ranges.first().map_or(scope, |r| (r.0, r.1));
+            self.block_shadows
+                .push((name.to_string(), scope, function, span));
+            return false;
+        }
         self.refuse(
             span,
             format!(
                 "block-scoped binding `{name}` shadows a global the compiler maps to a runtime helper (declare it at the function's own level or rename it)"
             ),
         );
+        true
     }
 
     fn declare_pattern(
@@ -5003,8 +5101,10 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
                 // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
-                if stack.len() > 2 && is_mapped_global(&name) {
-                    self.refuse_block_shadow(&name, id.span);
+                if stack.len() > 2
+                    && is_mapped_global(&name)
+                    && self.refuse_block_shadow(&name, id.span, false)
+                {
                     return;
                 }
                 if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
