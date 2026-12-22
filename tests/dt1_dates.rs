@@ -194,3 +194,38 @@ fn date_and_zoneinfo_load_only_when_needed() {
     assert_eq!(check("utc", utc, "UTC"), "True False\n");
     assert_eq!(check("utc", utc, "America/New_York"), "True True\n");
 }
+
+/// A host's global class adapter `Date` (a host that reads the local calendar from its own clock) loads beside the
+/// core rows `global.Date.new` / `.new.now`, and `new Date()` still constructs the host's class: the lowering selects
+/// a global class adapter before any `position = "new"` core row, and a class carries no proof, so spec 4.1 point 2
+/// (a global adapter a core row also means) does not apply to it. Before J105-DT1 no core row was named `Date`.
+#[test]
+fn a_host_class_adapter_named_date_keeps_new_date() {
+    let dir = std::env::temp_dir().join(format!("crabpot-dt1-host-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("adapters.py"), "class HostDate:\n    pass\n").unwrap();
+    let toml = "generator = \"crabpot (test host)\"\nadapter_source = \"adapters.py\"\n\n[[adapter]]\nname = \"Date\"\npy_name = \"HostDate\"\nkind = \"class\"\nmethods = [\"getFullYear\"]\nwhy = \"test: the host's own calendar class\"\n";
+    let host = crabpot::Host::parse_named(toml, &dir, "crabpot.toml", false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let hosted = crabpot::Options {
+        host: std::sync::Arc::new(host),
+        ..options()
+    };
+    let py = crabpot::compile(
+        "export function year(): number {\n  const d = new Date();\n  return d.getFullYear();\n}\n",
+        "src/year.ts",
+        &hosted,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(py.contains("HostDate()"), "{py}");
+    assert!(!py.contains("_js_dt_new"), "{py}");
+    // Without the adapter the same source is the core row.
+    let core = crabpot::compile(
+        "export function year(): number {\n  const d = new Date();\n  return d.getFullYear();\n}\n",
+        "src/year.ts",
+        &options(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(core.contains("_js_dt_new()"), "{core}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

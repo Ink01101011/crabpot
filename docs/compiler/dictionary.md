@@ -723,6 +723,9 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   a bare global's call runs its core helper and never a global adapter (an `Obj.method` adapter does
   win over the core row): `adapter <name> (a global) overrides the core row <id>, but this crabpot
   calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
+  J105-DT1: a global *class* adapter (`kind = "class"`) is outside 4.1 point 2: the lowering selects it at
+  `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class carries no proof, so
+  a host `Date` class keeps the meaning it had before the core layer gained `global.Date.new` (owner to confirm).
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
   id instead). J105-DXX (DXR M2) refused guarded, `status = "refuse"` and `op:` host rows at load
