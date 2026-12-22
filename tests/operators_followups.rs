@@ -47,3 +47,14 @@ fn bigint_against_a_long_decimal_string_answers_as_node() {
     let got = b3_support::run("opx-t02", &[("src/t02.ts", BIG_EQ)], "t02");
     assert_eq!(got, BIG_EQ_NODE);
 }
+
+const BIG_BITWISE: &str = include_str!("fixtures/opx/t03_big_bitwise.ts");
+const BIG_BITWISE_NODE: &str = include_str!("fixtures/opx/t03_big_bitwise.node.txt");
+
+/// M3: `& | ^ << >> >>>` (and their compound forms) and `++` / `--` on an unproven BigInt answer as
+/// Node: two BigInts exactly, a mix and `>>>` the catchable TypeError; numbers are as before.
+#[test]
+fn bigint_bitwise_and_update_answer_as_node() {
+    let got = b3_support::run("opx-t03", &[("src/t03.ts", BIG_BITWISE)], "t03");
+    assert_eq!(got, BIG_BITWISE_NODE);
+}

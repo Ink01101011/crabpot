@@ -1,0 +1,23 @@
+and 2 bigint | 2 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions | TypeError: Cannot mix BigInt and other types, use explicit conversions
+or 7 bigint | -7 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions
+xor 5 bigint | -6 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions
+shl 28 bigint | 3 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions | TypeError: Cannot mix BigInt and other types, use explicit conversions
+sar -4 bigint | 0 bigint | -1 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions
+ushr TypeError: BigInts have no unsigned right shift, use >> instead | TypeError: Cannot mix BigInt and other types, use explicit conversions | TypeError: Cannot mix BigInt and other types, use explicit conversions
+value 2 bigint | 16 bigint | TypeError: Cannot mix BigInt and other types, use explicit conversions
+expr 8 bigint | 14 bigint | 6 bigint | 24 bigint | -5 bigint | TypeError: BigInts have no unsigned right shift, use >> instead
+exprmix TypeError: Cannot mix BigInt and other types, use explicit conversions | TypeError: Cannot mix BigInt and other types, use explicit conversions | TypeError: Cannot mix BigInt and other types, use explicit conversions
+numbers 2 number | 5 number | 2 number | 4294967295 number | 7 number
+member 2
+member2 22 bigint
+memberushr TypeError: BigInts have no unsigned right shift, use >> instead
+elem 3 bigint
+elemval 20 bigint
+inc 2 bigint
+dec 0 bigint
+val 5bigint,7bigint,7bigint,5bigint,5bigint
+pmember 6 bigint
+pmemberval 6 6 6
+pelem 2 1 bigint
+str 6 number
+null -1

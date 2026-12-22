@@ -5620,7 +5620,7 @@ def _js_to_int32(value):
 def _js_shl(left, right):
     """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError("crabpot: << on a BigInt is outside the subset")
+        return _js_big_shl(left, right)
     n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
     return n - 0x100000000 if n >= 0x80000000 else n
 
@@ -5630,7 +5630,7 @@ def _js_sar(left, right):
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
     Int32 range is that arithmetic shift."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError("crabpot: >> on a BigInt is outside the subset")
+        return _js_big_sar(left, right)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
 
 
@@ -5639,35 +5639,45 @@ def _js_sar(left, right):
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
-def _js_bitwise_int32(op, left, right):
+def _js_bitwise_int32(left, right):
+    """The two operands as Int32, or `None` where one is a BigInt (J105-OPX: the caller answers
+    through the `_js_big_*` operator, exact for two BigInts, JS's TypeError for a mix)."""
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        raise TypeError(f"crabpot: {op} on a BigInt is outside the subset")
+        return None
     return _js_to_int32(left), _js_to_int32(right)
 
 
 def _js_band(left, right):
     """`left & right`: ToInt32 of each, their AND (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("&", left, right)
-    return a & b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_and(left, right)
+    return pair[0] & pair[1]
 
 
 def _js_bor(left, right):
     """`left | right`: ToInt32 of each, their OR (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("|", left, right)
-    return a | b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_or(left, right)
+    return pair[0] | pair[1]
 
 
 def _js_bxor(left, right):
     """`left ^ right`: ToInt32 of each, their XOR (an int in Int32 range)."""
-    a, b = _js_bitwise_int32("^", left, right)
-    return a ^ b
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_xor(left, right)
+    return pair[0] ^ pair[1]
 
 
 def _js_ushr(left, right):
     """`left >>> right`: ToUint32 of the left, the count mod 32, the zero-filling shift (an int in
     [0, 2**32))."""
-    a, b = _js_bitwise_int32(">>>", left, right)
-    return (a & 0xFFFFFFFF) >> (b & 31)
+    pair = _js_bitwise_int32(left, right)
+    if pair is None:
+        return _js_big_ushr(left, right)
+    return (pair[0] & 0xFFFFFFFF) >> (pair[1] & 31)
 
 
 def _js_bnot(value):
@@ -6332,27 +6342,30 @@ def _js_json_parse_deep(text):
 
 def _js_inc(value):
     """`x++` / `++x` as a statement: ToNumeric(x) + 1 (a string `"1"` becomes 2, never `"11"`)."""
+    value = _js_to_numeric(value)
     if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: ++ on a BigInt is outside the subset")
-    return _js_num(_js_to_number(_js_to_primitive(value)) + 1)
+        return _JsBigInt(value.value + 1)
+    return _js_num(value + 1)
 
 
 def _js_dec(value):
     """`x--` / `--x` as a statement: ToNumeric(x) - 1."""
+    value = _js_to_numeric(value)
     if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: -- on a BigInt is outside the subset")
-    return _js_num(_js_to_number(_js_to_primitive(value)) - 1)
+        return _JsBigInt(value.value - 1)
+    return _js_num(value - 1)
 
 
 def _js_prop_update(obj, key, delta, prefix):
     """ADLC B3 (#27): `o.k++` / `o.k--` / `++o.k` / `--o.k` as a value: the old value read once,
     ToNumeric'd, plus `delta` (1 or -1), written back with `_js_put`; the answer is the new
     value when `prefix`, else the old one as a number (`"5"` answers 5)."""
-    old = _js_get(obj, key)
+    old = _js_to_numeric(_js_get(obj, key))
     if isinstance(old, _JsBigInt):
-        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
-    old = _js_num(_js_to_number(_js_to_primitive(old)))
-    new = _js_num(old + delta)
+        new = _JsBigInt(old.value + delta)
+    else:
+        old = _js_num(old)
+        new = _js_num(old + delta)
     _js_put(obj, key, new)
     return new if prefix else old
 
@@ -6567,11 +6580,11 @@ def _js_update_at(obj, key, delta, prefix):
     """ADLC B3 (#27): `o[k]++` / `++o[k]` / `o[k]--` / `--o[k]`: the element read once and
     ToNumeric once, the number plus `delta` put back (`_js_put`), and the expression's value: the
     new number (prefix) or the old one (postfix)."""
-    old = _js_get(obj, key)
+    old = _js_to_numeric(_js_get(obj, key))
     if isinstance(old, _JsBigInt):
-        raise TypeError("crabpot: ++/-- on a BigInt is outside the subset")
-    old = _js_to_number(_js_to_primitive(old))
-    new = _js_num(old + delta)
+        new = _JsBigInt(old.value + delta)
+    else:
+        new = _js_num(old + delta)
     _js_put(obj, key, new)
     return new if prefix else old
 
