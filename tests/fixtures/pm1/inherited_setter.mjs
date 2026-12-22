@@ -1,0 +1,1 @@
+export function probe() { const p = {}; Object.defineProperty(p, 'v', { set(x) { this.seen = x * 2; }, get() { return 'g' + this.seen; } }); const o = Object.create(p); o.v = 4; return [o.seen, o.v, Object.hasOwn(o, 'v'), JSON.stringify(Object.keys(o))].join('|'); }

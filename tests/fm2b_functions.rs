@@ -108,17 +108,15 @@ fn arguments_in_the_five_strict_forms() {
     );
 }
 
-/// Row 3: any other read of `arguments` stays refused with one sentence (class C06): the object
-/// itself, a member other than `length` / `callee`, `typeof`, an assignment through it, and every
-/// read where the function does not own it (an arrow outside a function, a function that reads
+/// Row 3: any other read of `arguments` stays refused with one sentence (class C06): a member
+/// other than `length` / `callee` and every read where the function does not own it (J105-PM1
+/// compiled the object itself, `typeof` and a write through it, which stops loudly:
+/// `tests/pm1_prototype.rs`) (an arrow outside a function, a function that reads
 /// `this` or holds another function).
 #[test]
 fn arguments_read_otherwise_is_refused() {
     for (i, src) in [
-        "function f() { return arguments; }",
         "function f() { return arguments.caller; }",
-        "function f() { return typeof arguments; }",
-        "function f() { arguments[0] = 1; return 1; }",
         "const f = () => arguments.length;",
         "function f() { const g = function () { return 1; }; return g() + arguments.length; }",
     ]

@@ -82,6 +82,19 @@ def num(x):
     return ("-" if x < 0 else "") + body
 
 
+def proto_tag(v):
+    """J105-PM1: node_driver.mjs's tag of an object: `NullProto` with no prototype, nothing with
+    `Object.prototype`, else its constructor's name read along the chain (`Object` without one)."""
+    proto = v._js_proto
+    if proto is None:
+        return "NullProto"
+    if proto is runtime._JS_OBJECT_PROTOTYPE:
+        return ""
+    found = runtime._js_ob_chain_find(proto, "constructor")
+    name = None if found is None or found[1].accessor else runtime._js_get(found[1].value, "name")
+    return name if isinstance(name, str) and name else "Object"
+
+
 def canon(v, seen=()):
     if v is UNDEFINED:
         return "undefined"
@@ -133,8 +146,10 @@ def canon(v, seen=()):
             parts.append("<hole>" if holes is not None and i < len(holes) and holes[i] == 1 else canon(x, seen))
         return "[" + ",".join(parts) + "]"
     if type(v) is getattr(runtime, "_JsObj", None):  # J105-RF1: a promoted object prints its enumerable own keys, as Node's `Object.keys`
-        return "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
+        return proto_tag(v) + "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
     if isinstance(v, dict):
+        if type(v) is getattr(runtime, "_JsNullProto", None):  # J105-PM1: no prototype, as node_driver.mjs tags it
+            return "NullProto{" + ",".join(f"{escape(k)}:{canon(x, seen)}" for k, x in v.items()) + "}"
         if type(v) is not dict:
             return f"<unknown:{type(v).__name__}>"
         # J105-DX3b: read in OrdinaryOwnPropertyKeys order (array indices ascending first), as every observer

@@ -157,11 +157,5 @@ fn what_stays_refused() {
         )],
         "unsupported this outside a class",
     );
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "function P(x) { this.x = x; } export function f() { const B = P.bind(null, 1); return new B().x; }",
-        )],
-        "unsupported new B",
-    );
+    // `new` of a bound function was refused here until J105-PM1 (`tests/pm1_prototype.rs`).
 }

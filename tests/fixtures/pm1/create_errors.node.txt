@@ -1,0 +1,1 @@
+TypeError: Object prototype may only be an Object or null: 1|TypeError: Object prototype may only be an Object or null: undefined|TypeError: Cannot convert undefined or null to object

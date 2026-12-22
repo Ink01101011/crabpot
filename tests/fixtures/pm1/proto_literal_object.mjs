@@ -1,0 +1,1 @@
+export function probe() { const p = { greet() { return 'hi'; } }; const o = { a: 1, __proto__: p, b: 2 }; return [JSON.stringify(o), o.greet(), Object.getPrototypeOf(o) === p, Object.hasOwn(o, '__proto__')].join('|'); }

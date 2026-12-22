@@ -1,0 +1,1 @@
+export function probe() { const n = Object.create(null); n.a = 1; const d = Object.create({}, { x: { value: 7, enumerable: true }, y: { value: 8 } }); return [JSON.stringify(n), 'toString' in n, Object.getPrototypeOf(n) === null, JSON.stringify(d), d.y, JSON.stringify(Object.keys(d))].join('|'); }

@@ -1485,6 +1485,9 @@ pub struct Lowerer<'s> {
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
+    /// J105-PM1: the next nested `def` is a function declaration or expression (`Some(its JS
+    /// name)`), which `new` may construct (`_js_ctor_fn`).
+    next_ctor: Option<String>,
     /// J90-P2: the operand of `&&` being lowered cannot change an array's length (`pure_test`),
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
@@ -1952,6 +1955,7 @@ impl<'s> Lowerer<'s> {
             callback_this: None,
             async_ret_depth: None,
             next_this_fn: false,
+            next_ctor: None,
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
@@ -4605,6 +4609,7 @@ impl<'s> Lowerer<'s> {
         self.async_ret_depth = saved_async_ret;
         // J105-FM3 (FM1 spec 2.1): a declaration that reads its own `this` takes it keyword-only
         // (it has one body, untyped: `Sig::this`).
+        let mut reads_this = false;
         if saved_this.is_some_and(|saved| self.leave_this_fn(saved)) {
             // `Sig::this` gave it one untyped body; a typed one would not hand `this` on.
             if self.typed || guard.is_some() {
@@ -4616,6 +4621,22 @@ impl<'s> Lowerer<'s> {
             }
             out[head_at] = with_this_param(&out[head_at]);
             out.push(format!("_js_this_fn({name})"));
+            reads_this = true;
+        }
+        // J105-PM1 (object model 6.1): a declaration `new` may construct: one that reads its own
+        // `this`, or one the module uses as a constructor.
+        if let FnSource::Decl(f) = source
+            && !f.r#async
+            && !f.generator
+            && (reads_this
+                || f.id.as_ref().is_some_and(|id| {
+                    named_ctor(
+                        &self.code_text(Span::new(0, self.src.len() as u32)),
+                        id.name.as_str(),
+                    )
+                }))
+        {
+            out.push(format!("_js_ctor_fn({name})"));
         }
     }
 
@@ -5280,6 +5301,11 @@ impl<'s> Lowerer<'s> {
         // J105-FM2b (FM1 spec 5.5): `arguments` is read only in the five forms
         // (`arguments_form`), never as a value of its own.
         if name == "arguments" && !self.is_scoped(name) && !self.globals.contains_key(name) {
+            // J105-PM1 (object model 6.8): any other use is the arguments object itself, an
+            // unmapped array-like built from the function's `*_js_args`.
+            if self.arguments_fn {
+                return Py::atom("_js_ob_arguments(_js_args)");
+            }
             return self.refuse(span, "arguments read as a value");
         }
         let peeked = std::mem::take(&mut self.peek_read);
@@ -6758,9 +6784,6 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
-        if let Some(construct) = self.function_property_target(a) {
-            return self.refuse(a.span, construct);
-        }
         self.note_assign_binds(a);
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
@@ -8451,11 +8474,8 @@ impl<'s> Lowerer<'s> {
 
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
-        // J105-FM2 (FM1 spec 1.2, 5.7): the prototype model and expandos come after 1.0.0.
-        if let Some(construct) = self.function_property_target(a) {
-            self.refuse(a.span, construct);
-            return;
-        }
+        // J105-PM1 (object model 6.2, 6.7): `F.prototype.m = function ...` and an expando `f.x =
+        // ...` are ordinary writes (`_js_put` reaches the function's property table).
         self.note_assign_binds(a);
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
@@ -10738,6 +10758,7 @@ impl<'s> Lowerer<'s> {
         // J87: what every property value is (kept only by a frozen module object).
         let mut values: Option<Fact> = None;
         let mut spread = false;
+        let mut proto_key = false;
         for property in &o.properties {
             match property {
                 // J86: `{...x}` copies x's own enumerable properties (`_js_spread`), in place.
@@ -10834,6 +10855,15 @@ impl<'s> Lowerer<'s> {
                             continue;
                         }
                     };
+                    // J105-PM1 (object model 5.6, o34): `__proto__: p` / `'__proto__': p` (not
+                    // computed, not shorthand, not a method) sets the literal's prototype, in
+                    // source order with the other values: the `_js_ob_build` form, its marker key.
+                    if key == "__proto__" && !p.shorthand && !p.method {
+                        let value = self.exit_expr(&p.value);
+                        pairs.push(format!("(_JS_OB_PROTO_KEY, {})", value.code));
+                        proto_key = true;
+                        continue;
+                    }
                     // J105-MA3: an integer-like string key (`'0': v`) is a dict key as written:
                     // every reflective read (`_js_own_keys`) answers array indices first, ascending,
                     // as Node does, and reads by key need no order. As for a computed key, no fact
@@ -10856,10 +10886,10 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
-        if promoted {
+        if promoted || proto_key {
             // No `dict_` fact: a promoted object may gain a side record, so every read of it
             // takes `_js_get`'s path.
-            return Py::atom(if built {
+            return Py::atom(if built || proto_key {
                 format!("_js_ob_build({})", pairs.join(", "))
             } else {
                 format!("_JsObj({{{}}})", items.join(", "))
@@ -11098,6 +11128,19 @@ impl<'s> Lowerer<'s> {
                             && !self.classes.contains_key("Date")) =>
                     {
                         Py::boolean(format!("_js_is_date({})", value.code), ATOM)
+                    }
+                    // J105-PM1 (object model 6.3): a value of the program (a function constructor,
+                    // a parameter, a member): InstanceofOperator at run time. A host global
+                    // (`Uint8Array`, `Buffer`, ...) keeps its owner's refusal.
+                    None if !matches!(strip(&b.right), Expression::Identifier(id)
+                        if self.is_host_global(id.name.as_str())
+                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))) =>
+                    {
+                        let ctor = self.expr(&b.right);
+                        Py::boolean(
+                            format!("_js_ob_instance_of({}, {})", value.code, ctor.code),
+                            ATOM,
+                        )
                     }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
@@ -13672,6 +13715,40 @@ impl<'s> Lowerer<'s> {
                     };
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
+                // J105-PM1 (object model 6.7): `f.k(...)` of a module function is its expando
+                // `k` (`picomatch.test = ...`), never a builtin row of the same name; the
+                // `Function.prototype` / `Object.prototype` names stay where they are.
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && !self.is_scoped(object.name.as_str())
+                    && self.sigs.contains_key(object.name.as_str())
+                    && !self.classes.contains_key(object.name.as_str())
+                    && !matches!(
+                        method,
+                        "call"
+                            | "apply"
+                            | "bind"
+                            | "toString"
+                            | "toLocaleString"
+                            | "valueOf"
+                            | "hasOwnProperty"
+                            | "isPrototypeOf"
+                            | "propertyIsEnumerable"
+                    )
+                    && let Some(text) = callee_text(&c.callee)
+                {
+                    let receiver = self.expr(&m.object);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!(
+                        "_js_call_member({}, {}, {})({})",
+                        receiver.code,
+                        py_str(method),
+                        py_str(&text),
+                        args.join(", ")
+                    ));
+                }
                 let class_method = self.ctx.class_methods.contains(method)
                     || self.imported_methods.contains(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
@@ -15259,8 +15336,9 @@ impl<'s> Lowerer<'s> {
             return holey;
         }
         let Expression::Identifier(id) = strip(&n.callee) else {
-            let construct = format!("new {}", self.text(n.callee.span()));
-            return self.refuse(n.span, construct);
+            // J105-PM1 (object model 6.5): `new (A || B)()`, `new x.constructor(...)`, `new
+            // o.F()`: the callee evaluated, then `new` of that value.
+            return self.construct_value(n);
         };
         let name = id.name.as_str();
         if name == "Promise" && !self.is_local(name) {
@@ -15348,6 +15426,11 @@ impl<'s> Lowerer<'s> {
             }
         };
         let Some(class) = class else {
+            // J105-PM1 (object model 6.1): a name of the program (a function constructor, a
+            // parameter, an import): `new` of its value.
+            if shadowed || !self.is_host_global(name) {
+                return self.construct_value(n);
+            }
             // J105-GE1: a `position = "new"` row of the global (`rows.rs`).
             if !shadowed
                 && self.is_host_global(name)
@@ -15398,6 +15481,30 @@ impl<'s> Lowerer<'s> {
             elem,
             ..Py::atom(format!("{class}({})", args.join(", ")))
         }
+    }
+
+    /// J105-PM1 (object model 6.1, 6.5): `new <callee>(...args)` of a value the compiler does not
+    /// know as a compiled class or a builtin: `_js_ob_construct`, which constructs a compiled
+    /// class, a function constructor or a bound one, throws V8's `<text> is not a constructor`
+    /// for a value that is not a function (`text` is V8's callee text where it is reproduced, else
+    /// `None`: that error then stops loudly) and stops loudly for any other function.
+    fn construct_value(&mut self, n: &NewExpression<'_>) -> Py {
+        // `new this` (a static method's class) stays the class model's.
+        if matches!(strip(&n.callee), Expression::ThisExpression(_)) {
+            return self.refuse(n.span, "new this");
+        }
+        let callee = self.expr(&n.callee);
+        let text = match callee_text(&n.callee) {
+            Some(t) => py_str(&t),
+            None => "None".to_string(),
+        };
+        self.spread_call = true;
+        let Some(lowered) = self.args_py(&n.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        let mut all = vec![callee.code, text];
+        all.extend(lowered.into_iter().map(|a| a.code));
+        Py::atom(format!("_js_ob_construct({})", all.join(", ")))
     }
 
     /// `new RegExp(`...`)` (J86): a template literal whose every substitution is a whole `{n}`
@@ -17584,50 +17691,6 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-FM2 (FM1 spec 1.2, 5.7): the C06b refusal of an assignment of a function expression
-    /// whose target is a function's prototype (`F.prototype.m = function ...`, `F.prototype[k] =
-    /// function ...`) or a property of a name proven a function (`f.x = function ...`, `f` a module
-    /// function): the prototype model and expandos come after 1.0.0, and a function expression
-    /// compiling now must not turn those lines (events' prototype methods) into run-time stops.
-    /// Any other value assigned there keeps today's run-time stop (`reading 'prototype' of a
-    /// function`, `property assignment on a non-object`), which a compile-time refusal would only
-    /// move.
-    fn function_property_target(&self, a: &AssignmentExpression<'_>) -> Option<&'static str> {
-        const PROTOTYPE: &str = "assignment to a function's prototype (prototype model)";
-        const EXPANDO: &str = "property assignment on a function (expando)";
-        if !matches!(strip(&a.right), Expression::FunctionExpression(_)) {
-            return None;
-        }
-        let (object, key) = match &a.left {
-            AssignmentTarget::StaticMemberExpression(m) => {
-                (&m.object, Some(m.property.name.as_str()))
-            }
-            AssignmentTarget::ComputedMemberExpression(m) => (&m.object, None),
-            _ => return None,
-        };
-        let is_prototype = |e: &Expression<'_>| {
-            matches!(strip(e), Expression::StaticMemberExpression(m)
-                if m.property.name == "prototype"
-                    && matches!(strip(&m.object), Expression::Identifier(_)))
-        };
-        if key == Some("prototype") && matches!(strip(object), Expression::Identifier(_)) {
-            return Some(PROTOTYPE);
-        }
-        if is_prototype(object) {
-            return Some(PROTOTYPE);
-        }
-        if let Expression::Identifier(id) = strip(object) {
-            let name = id.name.as_str();
-            if !self.scopes.iter().any(|s| s.contains(name))
-                && self.self_name(name).is_none()
-                && self.sigs.contains_key(name)
-            {
-                return Some(EXPANDO);
-            }
-        }
-        None
-    }
-
     /// J105-FM2 (FM1 spec 8.1): a nested function declaration (`nested_fn_ok`) as the `def` of its
     /// own name, a local of the enclosing function, as a loose arrow value's is.
     fn nested_fn_decl(&mut self, f: &Function<'_>, indent: usize, out: &mut Vec<String>) {
@@ -17653,6 +17716,7 @@ impl<'s> Lowerer<'s> {
         let mut lines = Vec::new();
         self.next_arguments = Some(own_arguments(&self.code_text(f.span)));
         self.next_this_fn = true;
+        self.next_ctor = Some(id.name.to_string());
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -17727,6 +17791,11 @@ impl<'s> Lowerer<'s> {
         let indent = self.cur_indent;
         self.next_arguments = Some(own_arguments(&text));
         self.next_this_fn = true;
+        self.next_ctor = Some(
+            f.id.as_ref()
+                .map(|id| id.name.to_string())
+                .unwrap_or_default(),
+        );
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -17840,6 +17909,7 @@ impl<'s> Lowerer<'s> {
         let sync = std::mem::take(&mut self.sync_slot);
         let own_args = self.next_arguments.take();
         let this_fn = std::mem::take(&mut self.next_this_fn);
+        let ctor = self.next_ctor.take();
         let saved_arguments = self.arguments_fn;
         if let Some(own) = own_args {
             self.arguments_fn = own;
@@ -17991,6 +18061,15 @@ impl<'s> Lowerer<'s> {
         out.extend(body_out);
         if reads_this {
             out.push(format!("{}_js_this_fn({name})", pad(indent)));
+        }
+        // J105-PM1 (object model 6.1): a function declaration or expression `new` may construct.
+        if let Some(js) = ctor
+            && !a.is_async
+            && (reads_this
+                || !js.is_empty()
+                    && named_ctor(&self.code_text(Span::new(0, self.src.len() as u32)), &js))
+        {
+            out.push(format!("{}_js_ctor_fn({name})", pad(indent)));
         }
         returns.filter(|f| !f.top)
     }
@@ -23490,6 +23569,27 @@ fn word_count(text: &str, name: &str) -> usize {
                 && !text[at + name.len()..].chars().next().is_some_and(ident)
         })
         .count()
+}
+
+/// J105-PM1 (object model 6.1): `name` is used as a constructor in `text` (a module's code): `new
+/// name` or `name.prototype` appears.
+fn named_ctor(text: &str, name: &str) -> bool {
+    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(name).any(|(at, _)| {
+        let before = &text[..at];
+        let after = &text[at + name.len()..];
+        if before.chars().next_back().is_some_and(ident) || after.chars().next().is_some_and(ident)
+        {
+            return false;
+        }
+        let head = before.trim_end();
+        let is_new = head.ends_with("new")
+            && !head[..head.len() - 3]
+                .chars()
+                .next_back()
+                .is_some_and(ident);
+        is_new || after.trim_start().starts_with(".prototype")
+    })
 }
 
 /// `word` appears in `line` as a whole identifier.

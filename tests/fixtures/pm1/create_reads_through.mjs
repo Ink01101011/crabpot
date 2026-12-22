@@ -1,0 +1,1 @@
+export function probe() { const p = { x: 1, shared: 'p' }; const o = Object.create(p); o.y = 2; o.shared = 'own'; return [o.x, o.y, o.shared, p.shared, Object.hasOwn(o, 'x'), 'x' in o, JSON.stringify(Object.keys(o)), Object.getPrototypeOf(o) === p].join('|'); }

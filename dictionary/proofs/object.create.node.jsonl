@@ -1,0 +1,43 @@
+{"node": "26.13.0", "flags": []}
+{"id": "reads-through", "canon": "[1,2,\"own\",\"p\",[\"y\",\"shared\"],\"{\\\"y\\\":2,\\\"shared\\\":\\\"own\\\"}\",true,false,true]"}
+{"id": "null-prototype", "canon": "[\"{\\\"a\\\":1}\",false,true]"}
+{"id": "null-to-primitive", "canon": "\"TypeError: Cannot convert object to primitive value\""}
+{"id": "object-prototype", "canon": "[\"{\\\"k\\\":1}\",true]"}
+{"id": "with-properties", "canon": "[\"{\\\"x\\\":7}\",8,[\"x\"]]"}
+{"id": "primitive-prototype", "canon": "[\"TypeError: Object prototype may only be an Object or null: 1\",\"TypeError: Object prototype may only be an Object or null: undefined\",\"TypeError: Object prototype may only be an Object or null: s\"]"}
+{"id": "null-properties", "canon": "\"TypeError: Cannot convert undefined or null to object\""}
+{"id": "for-in-chain", "canon": "[\"c\",\"a\",\"b\"]"}
+{"id": "chain-of-two", "canon": "[\"a\",\"b\",true]"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 0\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: abc\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: \")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: true\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: false\")"}
+{"id": "gen.arg0.6", "canon": "Array{}"}
+{"id": "gen.arg0.7", "canon": "Array{}"}
+{"id": "gen.arg0.8", "canon": "Object{}"}
+{"id": "gen.arg0.9", "canon": "Object{}"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 0\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Method Map.prototype.entries called on incompatible receiver #<Map>\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Method Map.prototype.entries called on incompatible receiver #<Map>\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.15", "canon": "NullProto{}"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
