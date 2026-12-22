@@ -369,3 +369,102 @@ fn r5_node_rows_load_from_their_group_only() {
         "{other}"
     );
 }
+
+// ---- row 3: a package's dependency closure, resolved as Node resolves it
+
+/// The case's sources with each `deps/<name>/...` file printed `<name>/...` (the package `<name>`,
+/// mapped as `--package <name>=<case>/deps/<name>` maps it), and the options mapping them. The
+/// directory is `node_modules/` when Node ran it (`node.sh`; git keeps no `node_modules/`).
+fn packaged(case: &str) -> (Vec<(String, String)>, crabpot::Options) {
+    let mut names = std::collections::BTreeSet::new();
+    let out: Vec<(String, String)> = sources(case)
+        .into_iter()
+        .map(
+            |(path, text)| match path.strip_prefix(&format!("{case}/deps/")) {
+                Some(rest) => {
+                    names.insert(rest.split('/').next().unwrap().to_string());
+                    (rest.to_string(), text)
+                }
+                None => (path, text),
+            },
+        )
+        .collect();
+    let options = crabpot::Options {
+        packages: names
+            .into_iter()
+            .map(|name| crabpot::Package {
+                name,
+                exports: Vec::new(),
+                json: None,
+            })
+            .collect(),
+        exists: None,
+        ..options(case)
+    };
+    (out, options)
+}
+
+fn packaged_compile(case: &str) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
+    let (owned, options) = packaged(case);
+    let pairs: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(p, s)| (p.as_str(), s.as_str()))
+        .collect();
+    crabpot::compile_modules(&pairs, &options)
+}
+
+/// `require` of a mapped package: its `exports` with the require conditions (an `import` of it
+/// takes the import conditions), a `*` subpath pattern, a subpath of a package without `exports`
+/// as a file, `main` as a file and as a directory, a `"main": false` (ignored: `index.js`), and a
+/// directory's own package.json `main` (`require('./lib')`, `require('./')` of a package root).
+#[test]
+fn r3_requires_resolve_as_node_resolves_them() {
+    let modules = packaged_compile("r3_closure")
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-mo1-r3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    for module in &modules {
+        let target = package.join(&module.file);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, &module.code).unwrap();
+    }
+    let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .current_dir(&dir)
+        .args(["-c", "from pkg.main import probe; print(probe())"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), node("r3_closure"));
+}
+
+/// A subpath the package's `exports` does not list (Node: ERR_PACKAGE_PATH_NOT_EXPORTED) is
+/// refused, from a `require` and from an `import`.
+#[test]
+fn r3_a_subpath_not_exported_is_refused() {
+    let Err(lines) = packaged_compile("r3_not_exported") else {
+        panic!("r3_not_exported compiled");
+    };
+    for expected in [
+        "r3_not_exported/use.cjs:2:11: unsupported global require: require",
+        "r3_not_exported/main.mjs:2:8: unsupported import of default from alpha/main.js: no compiled module and no declared adapter: m",
+    ] {
+        assert!(
+            lines.iter().any(|l| l == expected),
+            "{expected:?} in\n  {}",
+            lines.join("\n  ")
+        );
+    }
+}

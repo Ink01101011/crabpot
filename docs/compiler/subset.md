@@ -842,8 +842,17 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
     `index.js`, `index.json`, `index.node`; J105-MSX: the first that exists is the one Node loads,
     so when it is not a compiled module, such as a `.json` file, an addon or a directory whose
-    `package.json` names a `main`, the require is refused (`global require: require`), never bound
-    to a later candidate; the CLI looks on disk, the library takes `Options::exists`): an import of its `module.exports`
+    `package.json` names a `main` the call has no text of, the require is refused (`global require: require`), never bound
+    to a later candidate; the CLI looks on disk, the library takes `Options::exists`. J105-MO1 (C02): a directory whose
+    package.json text the call has loads its `main` as Node does (as a file, then as a directory; a `main` naming
+    nothing falls back to `index.js`, Node's DEP0128; a `main` that is not a string is ignored), and a bare
+    `require('<package>[/sub]')` of a package the call maps (`--package <package>=DIR`, no export map given) whose
+    `package.json` it has resolves as Node's CommonJS resolver does: its `exports` matched with the conditions
+    `require`, `node`, `module-sync`, `default` in key order (strings, arrays, condition objects, subpath maps,
+    `*` patterns; a subpath it does not export is refused, Node's ERR_PACKAGE_PATH_NOT_EXPORTED), else `<sub>` as a
+    file then a directory, else `main`, else `index.js` (`cjs::package_entry`; an `import` of such a package takes
+    the conditions `import`, `node`, `module-sync`, `default`; fixtures `mo1/r3_closure`, `mo1/r3_not_exported`).
+    `scripts/corpus/run.py` compiles a vendored package's `[[dependency]]` closure in the same call this way): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
     `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.

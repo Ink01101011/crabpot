@@ -745,18 +745,45 @@ pub fn compile_modules(
     // `index.js` (`cjs::resolve_require`).
     // J105-MSX: one on disk whose text the call was not given may name one: refused too.
     let on_disk = |path: &str| options.exists.as_ref().is_some_and(|f| f(path));
-    let has_main = |dir: &str| -> bool {
+    // J105-MO1: its main, when the call has the package.json's text (`Some(Some(main))`; a
+    // `"main"` that is not a non-empty string is ignored, as Node ignores it); `Some(None)`: a
+    // package.json on disk whose text the call was not given.
+    let main_of = |dir: &str| -> Option<Option<String>> {
         let mut given = scope_files
             .iter()
             .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
             .filter(|s| s.dir == dir)
             .peekable();
         if given.peek().is_none() {
-            return on_disk(&format!("{dir}/package.json"));
+            return on_disk(&format!("{dir}/package.json")).then_some(None);
         }
-        given.any(|s| cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
+        given.find_map(|s| {
+            let json = dictverify::Json::parse(s.text.trim_start_matches('\u{feff}')).ok()?;
+            match json.get("main") {
+                Some(dictverify::Json::Str(m)) if !m.is_empty() => Some(Some(m.clone())),
+                _ => None,
+            }
+        })
     };
     let is_cjs = |path: &str| kinds.get(path) == Some(&cjs::ModuleKind::Cjs);
+    // J105-MO1 (C02): each mapped package's own package.json, when the call has it (a source, or
+    // the scope the CLI found above one of its modules), so a bare specifier of it resolves
+    // through its `exports` / `main` as Node does (`cjs::package_entry`).
+    let packages: Vec<lower::Package> = options
+        .packages
+        .iter()
+        .map(|p| {
+            let json = scope_files
+                .iter()
+                .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
+                .find(|s| s.dir == p.name)
+                .map(|s| s.text.clone());
+            lower::Package {
+                json: p.json.clone().or(json),
+                ..p.clone()
+            }
+        })
+        .collect();
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut programs = Vec::new();
     let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
@@ -826,10 +853,10 @@ pub fn compile_modules(
                 source,
                 &parsed.program,
                 &parsed.tokens,
-                &options.packages,
+                &packages,
                 &|m| sources.iter().any(|(p, _)| *p == m),
                 &on_disk,
-                &has_main,
+                &main_of,
                 &is_cjs,
             );
             cjs_info = Some(info);
@@ -863,7 +890,7 @@ pub fn compile_modules(
             base_text,
             &base_program,
             &base_tokens,
-            &options.packages,
+            &packages,
             &|m| sources.iter().any(|(p, _)| *p == m),
         );
         // J105-MO1 (C01): an ES module for certain has no `module`, `exports` or `require`.
@@ -923,7 +950,7 @@ pub fn compile_modules(
             .unwrap_or_else(|| "._crabpot_adapters".to_string()),
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
-        packages: options.packages.clone(),
+        packages: packages.clone(),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -978,7 +1005,7 @@ pub fn compile_modules(
                 }
                 stem
             }
-            Some(root) => match package_layout(display_path, root, &options.packages) {
+            Some(root) => match package_layout(display_path, root, &packages) {
                 Ok(layout) => {
                     let dotted = layout.dotted.join(".");
                     // A module `a.b` and a package `a.b` (or a module inside it) are one name in
@@ -1100,7 +1127,7 @@ pub fn compile_modules(
             .zip(&programs)
             .map(|((path, _), program)| (*path, program))
             .collect();
-        lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
+        lower::close_re_exports(&mut ctx.modules, &pairs, &packages);
     }
     // ADLC B3 (#27, owner ruling 2026-12-18): the modules a barrel loads that nothing kept needs,
     // proved load-pure (`barrel_skips`), are left out: not lowered, not written, and the names
@@ -1111,7 +1138,7 @@ pub fn compile_modules(
             .zip(&programs)
             .map(|((path, _), program)| (*path, program))
             .collect();
-        lower::barrel_skips(&ctx.modules, &pairs, &options.packages)
+        lower::barrel_skips(&ctx.modules, &pairs, &packages)
     };
     let (sources, programs, stems) = {
         let mut kept_sources: Vec<(&str, &str)> = Vec::new();
@@ -1191,7 +1218,7 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases_in(program, display_path, &options.packages, &|m| {
+                lower::class_bases_in(program, display_path, &packages, &|m| {
                     sources.iter().any(|(path, _)| *path == m)
                 }),
             )
@@ -1227,8 +1254,7 @@ pub fn compile_modules(
     // imports that lead back to it (a cycle): those are written after its body.
     let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        let mut targets =
-            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages);
+        let mut targets = lower::compiled_imports(program, display_path, &ctx.modules, &packages);
         // J105-MS2: the modules a CommonJS module's requires inside a statement load.
         if let Some(c) = desugared.get(*display_path).and_then(|d| d.cjs.as_ref()) {
             targets.extend(
@@ -1270,7 +1296,7 @@ pub fn compile_modules(
         for ((display_path, _), program) in sources.iter().zip(&programs) {
             every.insert(
                 display_path.to_string(),
-                lower::imported_modules(program, display_path, &ctx.modules, &options.packages),
+                lower::imported_modules(program, display_path, &ctx.modules, &packages),
             );
         }
         let adapter_methods: HashSet<String> = options

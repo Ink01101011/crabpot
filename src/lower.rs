@@ -17724,6 +17724,10 @@ pub struct Package {
     /// (`sorted/base`). Empty: every subpath is its path below the package. Not empty: only the
     /// subpaths listed import (Node refuses any other), each the longest listed prefix.
     pub exports: Vec<(String, String)>,
+    /// J105-MO1 (C02): the text of its own `package.json` (`<name>/package.json`), when the call
+    /// has it (`lib.rs` fills it): with no `exports` above, a bare specifier of the package
+    /// resolves through its `exports`, `main` and `index.js` as Node does (`cjs::package_entry`).
+    pub json: Option<String>,
 }
 
 /// ADLC B3 (#27): a bare specifier through the mapped packages: `name` is `<name>` (its
@@ -17770,6 +17774,14 @@ pub fn resolve_module(
     packages: &[Package],
     known: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
+    // J105-MO1 (C02): a mapped package whose package.json has `exports`: the target the import
+    // conditions select; a subpath it does not export resolves to nothing (refused).
+    if !(spec.starts_with("./") || spec.starts_with("../") || spec.starts_with("node:"))
+        && let Some(entry) =
+            crate::cjs::package_entry(spec, packages, crate::cjs::IMPORT_CONDITIONS, false, known)
+    {
+        return entry;
+    }
     // J105-MA1 (Finding 0): a specifier that names a compiled JavaScript module as it is
     // (`./x.js`, `./x.mjs`) is that module, as Node resolves it; only otherwise is `./x.js` the
     // TypeScript convention's `x.ts`.
