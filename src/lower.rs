@@ -1052,6 +1052,8 @@ struct ClassCtx {
     /// J105-CM1 (row 3): members of `bag` that are also methods of the class: an own value,
     /// once assigned, shadows the method (`_js_object_get`, `_js_call_value`).
     shadow: HashSet<String>,
+    /// J105-SY2: the class's code assigns `this.constructor` (its read is then no class).
+    constructor_assigned: bool,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -11740,10 +11742,6 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                     if p.computed {
-                        if p.method {
-                            self.refuse(p.span, "computed property key");
-                            continue;
-                        }
                         // ADLC B3 (#27), R2.8: `[expr]: value`. A Python dict display evaluates
                         // each key then its value, in source order; a later duplicate keeps the
                         // first position, as in JS. An integer-like key reads back in index order
@@ -11763,7 +11761,12 @@ impl<'s> Lowerer<'s> {
                             },
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
-                        let value = self.exit_expr(&p.value);
+                        // J105-SY2 (PM2 q07): `[k]() {...}`, a plain method (it names no `this`,
+                        // checked above) under a computed key, as a named one is.
+                        let value = match &p.value {
+                            Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
+                            other => self.exit_expr(other),
+                        };
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -14369,7 +14372,7 @@ impl<'s> Lowerer<'s> {
                 // of the base chain, called with the class as `this`; any other member is read
                 // from the base, then called.
                 if let Expression::Super(_) = &m.object
-                    && let Some((class, base)) = self.static_method_super.clone()
+                    && let Some((class, _)) = self.static_method_super.clone()
                 {
                     let known = self.base_static_method(method);
                     self.spread_call = true;
@@ -14383,7 +14386,7 @@ impl<'s> Lowerer<'s> {
                         ));
                     }
                     let mut all = vec![
-                        format!("_js_get({base}, {})", py_str(method)),
+                        format!("_js_cls_super_static({class}, {})", py_str(method)),
                         py_str(&format!("(intermediate value).{method}")),
                     ];
                     all.extend(args);
@@ -17263,6 +17266,10 @@ impl<'s> Lowerer<'s> {
         // J87-3: `extends` an Error class visible here (an adapter `ErrorClass` such as a host's
         // `AppError`, or one declared above) as well as `Error` itself.
         let mut compiled_base: Option<String> = None;
+        // J105-SY2: a heritage the compiler does not know as a class (a call, a member, a local
+        // holding a class): its Python, checked when the class statement runs.
+        let mut dynamic_base: Option<String> = None;
+        let mut null_base = false;
         let error_base: Option<String> = match &c.heritage {
             None => None,
             Some(h) => match strip(&h.expression) {
@@ -17301,6 +17308,46 @@ impl<'s> Lowerer<'s> {
                             .is_some_and(|py| self.cyclic_py.contains(py)) =>
                 {
                     compiled_base = Some(self.classes[base.name.as_str()].clone());
+                    None
+                }
+                // J105-SY2: `extends null`: a class whose instances cannot be built (its implicit
+                // constructor's `super()` is Node's TypeError); its statics work.
+                Expression::NullLiteral(_)
+                    if c.body.body.iter().all(|e| {
+                        !matches!(e, ClassElement::MethodDefinition(m)
+                        if m.kind == MethodDefinitionKind::Constructor)
+                    }) =>
+                {
+                    null_base = true;
+                    compiled_base = Some(format!("{name}.__mro__[1]"));
+                    None
+                }
+                // J105-SY2: any other heritage that is not a global name: evaluated once, as the
+                // class statement runs, and checked to be a compiled class (V8's TypeError for a
+                // value that is no constructor).
+                other
+                    if !matches!(other, Expression::NullLiteral(_))
+                        && !matches!(other, Expression::Identifier(id)
+                            if !self.is_scoped(id.name.as_str())
+                                && !self.globals.contains_key(id.name.as_str()))
+                        && !matches!(other, Expression::Identifier(id)
+                            if !self.is_scoped(id.name.as_str())
+                                && self.classes.contains_key(id.name.as_str())) =>
+                {
+                    let saved_pre = std::mem::take(&mut self.pre);
+                    let value = self.expr(other);
+                    let pre = std::mem::replace(&mut self.pre, saved_pre);
+                    if !pre.is_empty() {
+                        self.refuse(other.span(), "extends anything but an Error class");
+                        return;
+                    }
+                    let text = self.text(other.span()).to_string();
+                    dynamic_base = Some(format!(
+                        "_js_cls_heritage({}, {})",
+                        value.code,
+                        py_str(&text)
+                    ));
+                    compiled_base = Some(format!("{name}.__mro__[1]"));
                     None
                 }
                 other => {
@@ -17679,7 +17726,9 @@ impl<'s> Lowerer<'s> {
                 && !base_callables.contains(name)
                 && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
         };
-        let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
+        let assigned_here = types::assigned_this_members(self.text(c.span));
+        ctx.constructor_assigned = assigned_here.contains("constructor");
+        let own_bag: BTreeSet<String> = assigned_here
             .into_iter()
             .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
             .collect();
@@ -17741,10 +17790,17 @@ impl<'s> Lowerer<'s> {
             kind: crate::fnsrc::FnKind::Class,
             module_level: self.scopes.is_empty() && saved.is_none(),
         });
-        if iterable {
-            out.push(format!("class {name}({base}, _JsIterable):"));
+        // J105-SY2: a heritage known only at run time is evaluated once, here; a null one is
+        // no class at all (`_JsObject` stands for it: nothing reaches it).
+        let header = if null_base {
+            "_JsObject".to_string()
         } else {
-            out.push(format!("class {name}({base}):"));
+            dynamic_base.clone().unwrap_or_else(|| base.to_string())
+        };
+        if iterable {
+            out.push(format!("class {name}({header}, _JsIterable):"));
+        } else {
+            out.push(format!("class {name}({header}):"));
         }
         out.push(format!(
             "    _js_name: _ClassVar[str] = {}",
@@ -17907,7 +17963,16 @@ impl<'s> Lowerer<'s> {
             } else {
                 signature.push("*_".to_string());
             }
-            if derived && constructor.is_none() {
+            if null_base {
+                out.push("    def __init__(self, *args):".to_string());
+                out.push(format!(
+                    "        raise _JsTypeError({})",
+                    py_str(&format!(
+                        "Super constructor null of {} is not a constructor",
+                        id.name
+                    ))
+                ));
+            } else if derived && constructor.is_none() {
                 out.push("    def __init__(self, *args):".to_string());
                 out.push(format!("        {base}.__init__(self, *args)"));
             } else if forwards {
@@ -19053,6 +19118,17 @@ impl<'s> Lowerer<'s> {
             .map(|class| class.members.contains(name));
         match declared {
             None => self.refuse(span, "this outside a class"),
+            // J105-SY2: `this.constructor` of a class instance: the class that built it (what its
+            // prototype's `constructor` answers; a class may not declare a field of that name).
+            Some(false)
+                if name == "constructor"
+                    && self
+                        .class_ctx
+                        .as_ref()
+                        .is_some_and(|class| !class.constructor_assigned) =>
+            {
+                Py::atom("type(self)")
+            }
             Some(false) => {
                 let construct = format!("this.{name} for a member the class does not declare");
                 self.refuse(span, construct)

@@ -7,10 +7,14 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
     _js_get,
+    _js_num_str,
+    _JsTypeError,
 )
 
 __all__ = [
     "_js_cls_super_get",
+    "_js_cls_heritage",
+    "_js_cls_super_static",
 ]
 
 
@@ -44,3 +48,43 @@ def _js_cls_super_get(cls, obj, key):
         if key == "toString":
             return _JS_ERROR_CLASS.toString.__get__(obj, type(obj))
     return _js_get({}, key)
+
+
+def _js_cls_heritage(value, text):
+    """`class C extends <value>` where the compiler does not know `value` as a class: a compiled class
+    is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
+    plain object `#<Object>`, an instance `#<Class>`, an array `[object Array]`). A function or a
+    builtin that is not a compiled class is outside the subset."""
+    if isinstance(value, type) and issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
+        return value
+    if value is _JS_UNDEFINED or isinstance(value, (str, bool)):
+        shown = "undefined" if value is _JS_UNDEFINED else ("true" if value is True else "false" if value is False else value)
+    elif isinstance(value, (int, float)):
+        shown = _js_num_str(value)
+    elif type(value) is dict:
+        shown = "#<Object>"
+    elif type(value) is list:
+        shown = "[object Array]"
+    elif isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, type) and not callable(value):
+        shown = f"#<{value._js_name}>"
+    else:
+        raise TypeError(f"crabpot: class extends {text} (not a compiled class) is outside the subset")
+    raise _JsTypeError(f"Class extends value {shown} is not a constructor or null")
+
+
+def _js_cls_super_static(cls, key):
+    """`super.key` in a static method of compiled class `cls`: `key` of the first class after `cls`
+    that has it as a static member (a static method bound to `cls` as its `this`, a static field's
+    value); `undefined` past the compiled classes."""
+    for klass in cls.__mro__[1:]:
+        if klass is _JS_OBJECT_CLASS or klass is _JS_ERROR_CLASS:
+            break
+        names = klass.__dict__
+        slot = "_js_s_" + key
+        if slot in names:
+            member = names[slot]
+            return member.__get__(None, cls) if hasattr(member, "__get__") and not callable(member) else member
+        if key in names and key not in names.get("_js_own", ()):
+            member = names[key]
+            return member.__get__(None, cls) if hasattr(member, "__get__") else member
+    return _JS_UNDEFINED

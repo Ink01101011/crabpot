@@ -265,3 +265,108 @@ fn c05_cycle_two_level() {
 fn c06_cycle_error_base() {
     answers_as_node("c06_cycle_error_base");
 }
+
+/// J105-SY2 (match): heritage number.
+#[test]
+fn h01_heritage_number() {
+    loud(
+        "h01_heritage_number",
+        "TypeError: Class extends value 5 is not a constructor or null",
+    );
+}
+
+/// J105-SY2 (match): heritage object.
+#[test]
+fn h01_heritage_object() {
+    loud(
+        "h01_heritage_object",
+        "TypeError: Class extends value #<Base> is not a constructor or null",
+    );
+}
+
+/// J105-SY2 (match): heritage member.
+#[test]
+fn h02_heritage_member() {
+    answers_as_node("h02_heritage_member");
+}
+
+/// J105-SY2 (match): extends null static.
+#[test]
+fn h03_extends_null_static() {
+    answers_as_node("h03_extends_null_static");
+}
+
+/// J105-SY2 (match): heritage local const.
+#[test]
+fn h04_heritage_local_const() {
+    answers_as_node("h04_heritage_local_const");
+}
+
+/// J105-SY2 (match): computed method key.
+#[test]
+fn q07_computed_method_key() {
+    answers_as_node("q07_computed_method_key");
+}
+
+/// J105-SY2 (refused): hasinstance object rhs.
+#[test]
+fn q07_hasinstance_object_rhs() {
+    refused("q07_hasinstance_object_rhs", "global Symbol");
+}
+
+/// J105-SY2 (match): class instanceof plain.
+#[test]
+fn q08_class_instanceof_plain() {
+    answers_as_node("q08_class_instanceof_plain");
+}
+
+/// J105-SY2 (refused): new this static.
+#[test]
+fn q14_new_this_static() {
+    refused("q14_new_this_static", "class member named from");
+}
+
+/// J105-SY2 (refused): this constructor new.
+#[test]
+fn q16_this_constructor_new() {
+    refused("q16_this_constructor_new", "new C");
+}
+
+/// J105-SY2 (match): this constructor.
+#[test]
+fn q16_this_constructor() {
+    answers_as_node("q16_this_constructor");
+}
+
+/// J105-SY2 (refused): super pm parent.
+#[test]
+fn q18_super_pm_parent() {
+    refused("q18_super_pm_parent", "this outside a class");
+}
+
+/// J105-SY2 (match): extends expr once.
+#[test]
+fn q19_extends_expr_once() {
+    answers_as_node("q19_extends_expr_once");
+}
+
+/// J105-SY2 (refused): extends not ctor.
+#[test]
+fn q20_extends_not_ctor() {
+    refused("q20_extends_not_ctor", "class");
+}
+
+/// J105-SY2 (loud): extends null.
+#[test]
+fn q21_extends_null() {
+    loud(
+        "q21_extends_null",
+        "reading 'prototype' of a function is outside the subset",
+    );
+}
+
+/// J105-SY2 (refused): static this plain.
+#[test]
+fn q35_static_this_plain() {
+    refused("q35_static_this_plain", "new this");
+}
