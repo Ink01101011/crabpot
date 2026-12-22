@@ -2,7 +2,8 @@
 // int-when-exact, as the statement forms do (FX4): `this.k op= v`, `this.k ??= v`, `this.k = v`,
 // a member's compound value in a callback, a Float64Array element's compound value, and a
 // destructuring default written to a name and to a member. Node answers 1 for each.
-// J105-EXX: a Float64Array element kept by `||=`, `&&=` (its new value) and `??=` (EXR B1).
+// J105-EXX: a Float64Array element kept by `||=`, `&&=` (its new value) and `??=` (EXR B1), and an
+// element read handed back as it is (EXR M1).
 class C {
   n: number = 0;
   k: any = null;
@@ -32,7 +33,7 @@ export function exits(): any[] {
   ({ a = 0.5 + 0.5 } = {} as any);
   const d: any = {};
   ({ q: d.q = 0.5 + 0.5 } = {} as any);
-  return [r[1], r[2], r[3], c.n, c.g, c.k, m[0], o.a, t, a, d.q, l1, l2, l3];
+  return [r[1], r[2], r[3], c.n, c.g, c.k, m[0], o.a, t, a, d.q, l1, l2, l3, tb[0]];
 }
 export function probe(): string {
   return JSON.stringify(exits());

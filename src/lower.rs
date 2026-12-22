@@ -19709,9 +19709,9 @@ fn name_out(value: Py) -> Py {
 /// proven float (`f64_out` handles those), int-when-exact where a Python caller reads it as it
 /// stands, through `_js_double_out(...)`: a `_js_add(l, r)` both of whose operands may be floats
 /// (`raw_add`: `(a: number, b: number) => a + b` in a nested arrow, whose float+float fast path
-/// answers the native sum `1.0`), and `Math.max` / `Math.min` (`_js_max(...)`, which answer the
-/// argument itself). A string, or anything else `_js_double_out` does not change, passes through
-/// it as it is.
+/// answers the native sum `1.0`), `Math.max` / `Math.min` (`_js_max(...)`, which answer the
+/// argument itself) and a Float64Array element read (`_js_ta_get(...)`, J105-EXX). A string, or
+/// anything else `_js_double_out` does not change, passes through it as it is.
 fn maybe_float_out(value: Py) -> Py {
     if value.top
         || value.is_f64
@@ -19727,7 +19727,10 @@ fn maybe_float_out(value: Py) -> Py {
     }
     let c = value.code.as_str();
     let extreme = (c.starts_with("_js_max(") || c.starts_with("_js_min(")) && balanced_call(c);
-    if !(value.raw_add || extreme) {
+    // J105-EXX (EXR M1): an element of a Float64Array (`_js_ta_get`, a float or `undefined`,
+    // which `_js_double_out` passes through): a Python caller reads `1` where Node answers 1.
+    let typed_read = c.starts_with("_js_ta_get(") && balanced_call(c);
+    if !(value.raw_add || extreme || typed_read) {
         return value;
     }
     // J105-FX4: the inline guarded add (J90-P6, `hot`: `(a + b if type(a) is int and ... else
