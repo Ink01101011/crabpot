@@ -132,7 +132,8 @@ fn m2_adopt_faces() {
 /// value for a later `has.call(o, k)` compiled since FM4 and then stopped at run time.
 /// `hasOwnProperty` and `propertyIsEnumerable` (qs, lodash) are now function values that read
 /// their `this`, with V8's name, length, text and nullish-`this` TypeError; the other methods of
-/// `Object.prototype` read as a value are refused at compile time. A plain object's inherited
+/// `Object.prototype` read as a value were refused at compile time (J105-RFX: RF2 answers them now,
+/// see below). A plain object's inherited
 /// `constructor` read by a computed key (minimist) is `Object`, a function's (dequal) or a
 /// class's is the new `Function` builtin value, and a Uint8Array's or Buffer's is BY's class.
 /// `o.k.call(...)` / `o.k.apply(...)` reads `o.k` with `_js_member_fn`: an array's `push` read
@@ -144,13 +145,29 @@ fn gate_object_prototype_method_values() {
         fixture!("inherited_constructor"),
         fixture!("member_method_apply"),
     ]);
-    for name in ["valueOf", "isPrototypeOf", "toLocaleString"] {
+    // J105-RFX (merge of RF2, object model 5.5): these three are RF2's method values now, called
+    // on the `this` given; each answer is Node v26.13.0's, recorded on this program.
+    for (name, node) in [
+        ("valueOf", "[object Object]"),
+        ("isPrototypeOf", "false"),
+        ("toLocaleString", "[object Object]"),
+    ] {
         let source = format!(
-            "const f: any = Object.prototype.{name};\nexport function probe(): unknown {{ return f.call({{}}); }}\n"
+            "const f: any = Object.prototype.{name};\nexport function probe(): string {{ return String(f.call({{ a: 1 }})); }}\n"
         );
-        b3_support::refused(
-            &[("src/t.ts", &source)],
-            &format!("Object.prototype.{name} read as a value"),
+        let path = format!("src/proto_{name}.ts");
+        let module = format!("proto_{name}");
+        let got = b3_support::try_run_entry(
+            &format!("fmx-proto-{name}"),
+            &[(&path, &source)],
+            &module,
+            "probe",
+        )
+        .unwrap_or_else(|stderr| panic!("{name} raised where Node answers {node:?}:\n{stderr}"));
+        assert_eq!(
+            got,
+            format!("{node}\n"),
+            "Object.prototype.{name}: crabpot is not Node"
         );
     }
 }
