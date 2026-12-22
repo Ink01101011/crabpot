@@ -126,15 +126,23 @@ fn member_values_inside_a_callback_take_the_thunk_helpers() {
     );
 }
 
-/// `this.k = v` as a value is `_js_set(self, "k", v)` (the value assigned); a compound form reads
-/// `self.k` once.
+/// `this.k = v` as a value writes as the statement writes (`self.k = v`, here `setattr`) and
+/// answers the value assigned; a compound form reads `self.k` once.
 #[test]
-fn this_member_as_a_value_writes_through_js_set() {
+fn this_member_as_a_value_writes_as_the_statement_does() {
     let c = code(
         "class S {\n  d: any = null;\n  n = 0;\n  constructor(e: number) {\n    var x = this.d = { e };\n    const y = (this.n += e);\n    this.n = x.e + y;\n  }\n}\nexport function f(): number {\n  return new S(2).n;\n}\n",
     );
-    has_line(&c, "        x = _js_set(self, \"d\", {\"e\": e})");
-    has_line(&c, "        y = _js_set(self, \"n\", _js_add(self.n, e))");
+    // `setattr` (the statement's `self.k = v`) answering the value through a walrus; the sum
+    // int-when-exact as the statement's (FX4).
+    has_line(
+        &c,
+        "        x = (setattr(self, \"d\", _js_u1 := {\"e\": e}) or _js_u1)",
+    );
+    has_line(
+        &c,
+        "        y = (setattr(self, \"n\", _js_u2 := _js_double_out(_js_add(self.n, e))) or _js_u2)",
+    );
 }
 
 // ------------------------------------- row 3: destructuring assignment, as a statement and a value
@@ -168,6 +176,26 @@ node_probe!(
     array_pattern_in_an_object_pattern_words_v8s_errors,
     "d12_array_in_object"
 );
+node_probe!(proven_sources_take_the_fast_paths, "d13_proven_sources");
+
+/// A right side proven a plain object needs no check and reads each key directly; one proven an
+/// array, into names, reads by index and slices its rest.
+#[test]
+fn proven_sources_read_directly() {
+    let c = code(
+        "export function f(): number {\n  let a = 0;\n  let b = 0;\n  let r: number[] = [];\n  const o = { a: 1, b: 2 };\n  const xs = [1, 2, 3];\n  ({ a, b } = o);\n  [a, ...r] = xs;\n  return a + b + r.length;\n}\n",
+    );
+    has_line(
+        &c,
+        "    a = (_js_t1[\"a\"] if \"a\" in _js_t1 else _JS_UNDEFINED)",
+    );
+    has_line(
+        &c,
+        "    a = (_js_t2[0] if 0 < len(_js_t2) else _JS_UNDEFINED)",
+    );
+    has_line(&c, "    r = _js_t2[1:]");
+    assert!(!c.contains("_js_destructure_guard(_js_t1"), "{c}");
+}
 node_probe!(
     destructuring_in_conditions_and_short_circuits,
     "d10_in_conditions_and_loops"
@@ -241,4 +269,25 @@ fn float64_element_writes_go_through_the_typed_helpers() {
         "    _js_ta_put(ta, _js_t1, _js_add(_js_ta_get(ta, _js_t1), 2))",
     );
     has_line(&c, "    v = _js_ta_set(ta, 1, 3)");
+}
+
+// ------------------------------------------- FX4: the value forms' exits, int-when-exact
+
+node_probe!(float_exits_text, "x05_float_exits");
+
+/// Each value form this job lowers hands a Python caller an integral float sum as an `int`, as
+/// FX4's statement forms do (`x05_float_exits.ts`; Node answers 1 for each). Before the J105-EX1
+/// FX4 fix, `this.n += v`, `this.k ??= v`, `this.g = v`, the callback's `o[x] += 0.5`, the
+/// Float64Array sum and both defaults answered `1.0`.
+#[test]
+fn value_forms_leave_int_when_exact() {
+    let src = include_str!("fixtures/ex1/x05_float_exits.ts");
+    let got = b3_support::try_run_entry(
+        "ex1-x05-exits",
+        &[("src/x05_float_exits.ts", src)],
+        "x05_float_exits",
+        "exits",
+    )
+    .unwrap();
+    assert_eq!(got.trim(), "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]");
 }

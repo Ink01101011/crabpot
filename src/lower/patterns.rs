@@ -17,6 +17,12 @@
 //!
 //! `[a, ...r] = e` collects every item left (`_js_pattern_rest`).
 //!
+//! Fast paths (J105-EX1 perf): a right side proven a `dict` (`Fact::dict_`) needs no check and
+//! reads each static key as `dict_read` does (`(t["k"] if "k" in t else _JS_UNDEFINED)`); one
+//! proven a `list`, into names and holes only (no default), reads by index
+//! (`(t[i] if i < len(t) else _JS_UNDEFINED)`) and a rest as `t[n:]`: a list's iteration has no
+//! effect a name write could observe. Defaults are lowered as exits (`exit_expr`, FX4).
+//!
 //! An array pattern that is a property of the assignment's own object pattern is checked first
 //! (`_js_iterable_guard`): V8 words its TypeError with that pattern's source text.
 //!
@@ -28,7 +34,7 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use super::temps::{Place, place};
-use super::{Lowerer, Py, is_literal, pad, printable_source, py_str, strip};
+use super::{Lowerer, Py, dict_read, is_literal, pad, printable_source, py_str, strip};
 use crate::types::Fact;
 
 const VALUE_REFUSAL: &str = "assignment inside an expression";
@@ -113,10 +119,18 @@ impl Lowerer<'_> {
     /// The steps of `a` into `pat`; the code that reads the right side's value again.
     fn destructure(&mut self, a: &AssignmentExpression<'_>, pat: &mut Pat) -> Option<String> {
         let right = self.expr(&a.right);
+        let dict = right.is_dict && !right.top;
+        let list = right.is_list && !right.top;
         let source = self.pat_hold(pat, right.code);
         let done = match &a.left {
+            AssignmentTarget::ObjectAssignmentTarget(o) if dict => {
+                self.dict_pattern(o, &source, &a.right, pat)
+            }
             AssignmentTarget::ObjectAssignmentTarget(o) => {
                 self.object_pattern(o, &source, Some(&a.right), pat)
+            }
+            AssignmentTarget::ArrayAssignmentTarget(t) if list && list_names(t) => {
+                self.list_pattern(t, &source, pat)
             }
             AssignmentTarget::ArrayAssignmentTarget(t) => self.array_pattern(t, &source, pat),
             other => {
@@ -125,6 +139,98 @@ impl Lowerer<'_> {
             }
         };
         done.then_some(source)
+    }
+
+    /// The assignment's own object pattern over a source proven a `dict`: no check (a dict is an
+    /// object), each static key read as `dict_read` reads it; every other step as
+    /// `object_pattern` takes it.
+    fn dict_pattern(
+        &mut self,
+        o: &ObjectAssignmentTarget<'_>,
+        source: &str,
+        right: &Expression<'_>,
+        pat: &mut Pat,
+    ) -> bool {
+        let src = Py {
+            is_dict: true,
+            ..Py::atom(source.to_string())
+        };
+        let read = |key: &str| {
+            dict_read(&src, key)
+                .map_or_else(|| format!("_js_get({source}, {})", py_str(key)), |p| p.code)
+        };
+        let named = printable_source(right).map_or_else(|| "None".to_string(), |t| py_str(&t));
+        let mut taken = Vec::new();
+        for property in &o.properties {
+            match property {
+                AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
+                    let name = p.binding.name.as_str();
+                    taken.push(py_str(name));
+                    if !self.pat_name(&p.binding, p.init.as_ref(), read(name), pat) {
+                        return false;
+                    }
+                }
+                AssignmentTargetProperty::AssignmentTargetPropertyProperty(p)
+                    if !p.computed && static_key(&p.name).is_some() =>
+                {
+                    let key = static_key(&p.name).expect("checked");
+                    taken.push(py_str(&key));
+                    let (target, default) = maybe_default(&p.binding);
+                    // An array pattern here: V8 words its TypeError by the source text.
+                    if !self.pat_target(target, default, read(&key), pat, Some(&named)) {
+                        return false;
+                    }
+                }
+                AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
+                    let Some(e) = p.name.as_expression() else {
+                        self.refuse(p.span, "destructuring key");
+                        return false;
+                    };
+                    let k = self.expr(e);
+                    let key = self.pat_hold(pat, format!("_js_property_key({})", k.code));
+                    taken.push(key.clone());
+                    let get = format!("_js_get({source}, {key})");
+                    let (target, default) = maybe_default(&p.binding);
+                    if !self.pat_target(target, default, get, pat, Some(&named)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        if let Some(rest) = &o.rest {
+            let tuple = match taken.as_slice() {
+                [] => "()".to_string(),
+                [one] => format!("({one},)"),
+                many => format!("({})", many.join(", ")),
+            };
+            let get = format!("_js_object_rest({source}, {tuple})");
+            if !self.pat_target(&rest.target, None, get, pat, None) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// An array pattern of names and holes (no default, a rest a name) over a source proven a
+    /// `list`: each item read by index, the rest a slice.
+    fn list_pattern(&mut self, t: &ArrayAssignmentTarget<'_>, source: &str, pat: &mut Pat) -> bool {
+        for (i, element) in t.elements.iter().enumerate() {
+            if let Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) = element {
+                let get = format!("({source}[{i}] if {i} < len({source}) else _JS_UNDEFINED)");
+                if !self.pat_name(id, None, get, pat) {
+                    return false;
+                }
+            }
+        }
+        if let Some(rest) = &t.rest
+            && let AssignmentTarget::AssignmentTargetIdentifier(id) = &rest.target
+        {
+            let get = format!("{source}[{}:]", t.elements.len());
+            if !self.pat_name(id, None, get, pat) {
+                return false;
+            }
+        }
+        true
     }
 
     /// A fresh temporary holding `value` (a line, or a walrus).
@@ -343,7 +449,7 @@ impl Lowerer<'_> {
             AssignmentTarget::ObjectAssignmentTarget(o) => {
                 let held = self.pat_hold(pat, get);
                 if let Some(d) = default {
-                    let d = self.expr(d);
+                    let d = self.exit_expr(d);
                     pat.steps.push(Step::Default(held.clone(), d.code));
                 }
                 self.object_pattern(o, &held, None, pat)
@@ -352,7 +458,7 @@ impl Lowerer<'_> {
                 let held = self.pat_hold(pat, get);
                 match (default, named) {
                     (Some(d), _) => {
-                        let d = self.expr(d);
+                        let d = self.exit_expr(d);
                         pat.steps.push(Step::Default(held.clone(), d.code));
                     }
                     (None, Some(text)) => pat
@@ -392,12 +498,12 @@ impl Lowerer<'_> {
             None => pat.steps.push(Step::Bind(target, get)),
             Some(d) if is_literal(strip(d)) => {
                 pat.steps.push(Step::Bind(target.clone(), get));
-                let d = self.expr(d);
+                let d = self.exit_expr(d);
                 pat.steps.push(Step::Default(target, d.code));
             }
             Some(d) => {
                 let held = self.pat_hold(pat, get);
-                let d = self.expr(d);
+                let d = self.exit_expr(d);
                 pat.steps.push(Step::Default(held.clone(), d.code));
                 pat.steps.push(Step::Bind(target, held));
             }
@@ -457,7 +563,7 @@ impl Lowerer<'_> {
             None => get,
             Some(d) => {
                 let held = self.pat_hold(pat, get);
-                let d = self.expr(d);
+                let d = self.exit_expr(d);
                 pat.steps.push(Step::Default(held.clone(), d.code));
                 held
             }
@@ -491,4 +597,17 @@ fn static_key(key: &PropertyKey<'_>) -> Option<String> {
         PropertyKey::StringLiteral(s) => s.value.as_str().map(str::to_string),
         _ => None,
     }
+}
+
+/// J105-EX1: an array pattern of names and holes only (no default), its rest (if any) a name.
+fn list_names(t: &ArrayAssignmentTarget<'_>) -> bool {
+    t.elements.iter().all(|e| {
+        matches!(
+            e,
+            None | Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_))
+        )
+    }) && t
+        .rest
+        .as_ref()
+        .is_none_or(|r| matches!(r.target, AssignmentTarget::AssignmentTargetIdentifier(_)))
 }

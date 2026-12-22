@@ -482,22 +482,43 @@ impl Lowerer<'_> {
             returns: None,
             ..of
         };
+        // The write, as the statement writes a declared member (`self.k = v`, which runs a setter
+        // or raises for a getter-only accessor as `_js_put` does): `setattr` answering the value
+        // through a walrus, one builtin call; `_js_set` where no walrus can stand.
+        // A getter-only accessor keeps `_js_put` (Node's TypeError), as the statement (J105-CM1).
+        let walrus = self.walrus_ok()
+            && object.code == "self"
+            && !self
+                .class_ctx
+                .as_ref()
+                .is_some_and(|class| class.getters.contains(name));
+        let write = |this: &mut Self, value: &str| {
+            if walrus {
+                this.hot_tmp += 1;
+                let t = format!("_js_u{}", this.hot_tmp);
+                format!("(setattr(self, {key}, {t} := {value}) or {t})")
+            } else {
+                format!("_js_set({}, {key}, {value})", object.code)
+            }
+        };
         if a.operator == AssignmentOperator::Assign {
-            let right = self.expr(&a.right);
-            let code = format!("_js_set({}, {key}, {})", object.code, right.code);
+            // J105-FX4: a field a Python caller reads as it stands.
+            let right = self.exit_expr(&a.right);
+            let code = write(self, &right.code);
             return Some(value_of(code, right));
         }
         if let Some(op) = compound_op(a.operator) {
             let right = self.expr(&a.right);
             let value = combine_member(op, Py::atom(current.code), right);
-            let code = format!("_js_set({}, {key}, {})", object.code, value.code);
+            let value = self.f64_out(&a.right, value);
+            let code = write(self, &value.code);
             return Some(value_of(code, value));
         }
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
         let read = format!("({v} := {})", current.code);
-        let right = self.expr(&a.right);
-        let write = format!("_js_set({}, {key}, {})", object.code, right.code);
+        let right = self.exit_expr(&a.right);
+        let write = write(self, &right.code);
         let code = match a.operator {
             AssignmentOperator::LogicalNullish => {
                 format!("({v} if not _js_is_nullish({read}) else {write})")
@@ -595,7 +616,8 @@ impl Lowerer<'_> {
     ) -> Option<Py> {
         if a.operator == AssignmentOperator::Assign {
             let k = self.expr(key);
-            let right = self.expr(&a.right);
+            // J105-FX4: the value assigned, int-when-exact as an assignment's value is.
+            let right = self.exit_expr(&a.right);
             return Some(Py {
                 pure: false,
                 ..Py::atom(format!("_js_ta_set({py}, {}, {})", k.code, right.code))
@@ -606,6 +628,12 @@ impl Lowerer<'_> {
             let current = Py::atom(format!("_js_ta_get({py}, {again})"));
             let right = self.expr(&a.right);
             let value = combine_member(op, current, right);
+            // J105-FX4: the element read is a float, so the sum may be an integral float.
+            let value = if value.code.starts_with("_js_double_out(") {
+                value
+            } else {
+                Py::atom(format!("_js_double_out({})", value.code))
+            };
             return Some(Py {
                 pure: false,
                 ..Py::atom(format!("_js_ta_set({py}, {k}, {})", value.code))
@@ -617,7 +645,7 @@ impl Lowerer<'_> {
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
         let read = format!("({v} := _js_ta_get({py}, {k}))");
-        let right = self.expr(&a.right);
+        let right = self.exit_expr(&a.right);
         let write = format!("_js_ta_set({py}, {again}, {})", right.code);
         let code = match a.operator {
             AssignmentOperator::LogicalNullish => {
@@ -645,6 +673,8 @@ impl Lowerer<'_> {
             let c = format!("_js_c{}", self.tmp);
             let right = self.expr(&a.right);
             let value = combine_member(op, Py::atom(c.clone()), right);
+            // J105-FX4: a property a Python caller reads as it stands.
+            let value = self.f64_out(&a.right, value);
             let binds = self.lambda_binds();
             let params = std::iter::once(c)
                 .chain(binds)
@@ -655,7 +685,7 @@ impl Lowerer<'_> {
                 value.code
             )
         } else {
-            let right = self.expr(&a.right);
+            let right = self.exit_expr(&a.right);
             let binds = self.lambda_binds();
             let lambda = if binds.is_empty() {
                 "lambda".to_string()
