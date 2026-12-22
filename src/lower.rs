@@ -1508,6 +1508,63 @@ pub struct Lowerer<'s> {
     /// J105-SC1: the bindings of the declaration (or parameter) whose pattern is being lowered,
     /// with where each name starts: a default naming one bound at or after it is refused.
     pattern_ids: Vec<(u32, String)>,
+    /// J105-SC1: the declarations `declare_pattern` found shadowing an enclosing block's binding
+    /// or a module-level name in the function being collected (`push_scope` renames them).
+    shadow_sites: Vec<ShadowSite>,
+    /// J105-SC1: the shadowing declarations of a `for` / for-of / for-in head, by the loop's start
+    /// (a `{ ... }` block's are in `block_renames`).
+    head_renames: HashMap<u32, Vec<(String, String)>>,
+    /// J105-SC1: each shadowing declaration's Python local -> the end of its declaration and
+    /// whether it shadows a module-level name.
+    shadow_py: HashMap<String, (u32, bool)>,
+}
+
+/// J105-SC1: a `let` / `const` that shadows a binding of an enclosing block of its function (or a
+/// parameter), or a module-level name: a binding of its own, given its own Python local
+/// (`_jsb<n>_<name>`) in force over its block (`Lowerer::rename_shadows`).
+#[derive(Clone)]
+struct ShadowSite {
+    name: String,
+    at: u32,
+    start: u32,
+    block: bool,
+    decl_end: u32,
+    module: bool,
+}
+
+/// J105-SC1: a name `hide_name` took out of force, for `unhide_name` to restore.
+struct Hidden {
+    name: String,
+    scopes: Vec<usize>,
+    mask: Option<ModuleMask>,
+    renames: Vec<(String, String)>,
+}
+
+/// J105-SC1: what `enter_renames` changed, for `exit_renames` to undo.
+#[derive(Default)]
+struct RenameUndo {
+    depth: usize,
+    inserted: Vec<String>,
+    masked: Vec<ModuleMask>,
+}
+
+/// J105-SC1: a module-level name's entries in the module tables, taken out while a local of the
+/// same name is in force (`Lowerer::mask_module`), so no lookup by name can answer the module's.
+#[derive(Default)]
+struct ModuleMask {
+    name: String,
+    sets: Vec<usize>,
+    adapter_decl: Option<DeclTy>,
+    class: Option<String>,
+    sig: Option<Sig>,
+    fn_object: Option<HashMap<String, String>>,
+    int_const: Option<u64>,
+    imported_ret: Option<Fact>,
+    namespace: Option<String>,
+    kept_import: Option<String>,
+    imported_from: Option<(String, String)>,
+    import_source: Option<(String, String)>,
+    global: Option<String>,
 }
 
 /// J89-3: what `fast_loop_plan` found in a counted loop's body.
@@ -1905,6 +1962,9 @@ impl<'s> Lowerer<'s> {
             sealed_sort: false,
             sort_elem: None,
             pattern_ids: Vec::new(),
+            shadow_sites: Vec::new(),
+            head_renames: HashMap::new(),
+            shadow_py: HashMap::new(),
         }
     }
 
@@ -1972,6 +2032,7 @@ impl<'s> Lowerer<'s> {
                 .collect(),
         );
         self.twin_candidates.push(HashMap::new());
+        self.rename_shadows();
         let renamed = self.rename_block_twins(&sites);
         self.scope_twins.push(renamed);
         self.scope_const.push(
@@ -2045,6 +2106,184 @@ impl<'s> Lowerer<'s> {
             done.insert(name.clone(), (list.clone(), alone));
         }
         done
+    }
+
+    /// J105-SC1: each shadowing declaration `declare_pattern` collected gets its own Python local,
+    /// `_jsb<n>_<name>` (the `_js` prefix is the compiler's, so no source name is spelled so), in
+    /// force over the block (or loop head) it is scoped to: then the binding it shadows keeps its
+    /// own local (or its module name) everywhere else, and each closure reads the binding JS
+    /// gives it. A body lowered again (a typed and a guarded entry) keeps the names it got.
+    fn rename_shadows(&mut self) {
+        for site in std::mem::take(&mut self.shadow_sites) {
+            let py = match self.renamed_at.get(&site.at) {
+                Some(py) => py.clone(),
+                None => {
+                    let py = format!(
+                        "_jsb{}_{}",
+                        self.rename_count,
+                        py_name(&site.name, false, false)
+                    );
+                    self.rename_count += 1;
+                    self.claim(&site.name, &py, Span::new(site.at, site.at));
+                    self.renamed_at.insert(site.at, py.clone());
+                    py
+                }
+            };
+            self.shadow_py
+                .insert(py.clone(), (site.decl_end, site.module));
+            let into = if site.block {
+                &mut self.block_renames
+            } else {
+                &mut self.head_renames
+            };
+            let list = into.entry(site.start).or_default();
+            if !list.iter().any(|(n, p)| *n == site.name && *p == py) {
+                list.push((site.name, py));
+            }
+        }
+    }
+
+    /// J105-SC1: `renamed` comes in force (`block`, a loop head): each name is a local of the
+    /// function being lowered while it is (a module-level name's entries are masked meanwhile).
+    fn enter_renames(&mut self, renamed: Vec<(String, String)>) -> RenameUndo {
+        let mut undo = RenameUndo {
+            depth: self.renames.len(),
+            ..RenameUndo::default()
+        };
+        for (name, py) in &renamed {
+            let Some((_, module)) = self.shadow_py.get(py).copied() else {
+                continue;
+            };
+            if let Some(scope) = self.scopes.last_mut()
+                && scope.insert(name.clone())
+            {
+                undo.inserted.push(name.clone());
+            }
+            if module {
+                undo.masked.push(self.mask_module(name));
+            }
+        }
+        self.renames.extend(renamed);
+        undo
+    }
+
+    fn exit_renames(&mut self, undo: RenameUndo) {
+        self.renames.truncate(undo.depth);
+        for name in undo.inserted {
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.remove(&name);
+            }
+        }
+        for mask in undo.masked.into_iter().rev() {
+            self.unmask_module(mask);
+        }
+    }
+
+    /// J105-SC1: the module tables keyed by a module-level binding's source name, as sets.
+    fn module_sets(&mut self) -> [&mut HashSet<String>; 18] {
+        [
+            &mut self.error_classes,
+            &mut self.adapter_fns,
+            &mut self.codepoint_fns,
+            &mut self.hash_fns,
+            &mut self.frozen_objects,
+            &mut self.plain_objects,
+            &mut self.str_fns,
+            &mut self.bool_fns,
+            &mut self.esm_namespaces,
+            &mut self.module_consts,
+            &mut self.entries_aliases,
+            &mut self.module_lets,
+            &mut self.frozen,
+            &mut self.generator_fns,
+            &mut self.async_fns,
+            &mut self.kept_callees,
+            &mut self.implemented,
+            &mut self.live_reads,
+        ]
+    }
+
+    /// J105-SC1: take `name`'s entries out of every module table (`ModuleMask`).
+    fn mask_module(&mut self, name: &str) -> ModuleMask {
+        let mut mask = ModuleMask {
+            name: name.to_string(),
+            ..ModuleMask::default()
+        };
+        for (i, set) in self.module_sets().into_iter().enumerate() {
+            if set.remove(name) {
+                mask.sets.push(i);
+            }
+        }
+        mask.adapter_decl = self.adapter_decls.remove(name);
+        mask.class = self.classes.remove(name);
+        mask.sig = self.sigs.remove(name);
+        mask.fn_object = self.fn_objects.remove(name);
+        mask.int_const = self.int_consts.remove(name);
+        mask.imported_ret = self.imported_rets.remove(name);
+        mask.namespace = self.namespaces.remove(name);
+        mask.kept_import = self.kept_imports.remove(name);
+        mask.imported_from = self.imported_from.remove(name);
+        mask.import_source = self.import_sources.remove(name);
+        mask.global = self.globals.remove(name);
+        mask
+    }
+
+    fn unmask_module(&mut self, mask: ModuleMask) {
+        let name = mask.name;
+        for (i, set) in self.module_sets().into_iter().enumerate() {
+            if mask.sets.contains(&i) {
+                set.insert(name.clone());
+            }
+        }
+        if let Some(v) = mask.adapter_decl {
+            self.adapter_decls.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.class {
+            self.classes.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.sig {
+            self.sigs.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.fn_object {
+            self.fn_objects.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.int_const {
+            self.int_consts.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.imported_ret {
+            self.imported_rets.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.namespace {
+            self.namespaces.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.kept_import {
+            self.kept_imports.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.imported_from {
+            self.imported_from.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.import_source {
+            self.import_sources.insert(name.clone(), v);
+        }
+        if let Some(v) = mask.global {
+            self.globals.insert(name, v);
+        }
+    }
+
+    /// J105-SC1: a read of a shadowing declaration's local before its declaration is done, made
+    /// directly (not in a function made in between): always its TDZ, Node's ReferenceError.
+    fn shadow_tdz(&self, name: &str, at: usize, span: Span) -> bool {
+        let py = self.local_py(name);
+        let Some((decl_end, _)) = self.shadow_py.get(&py) else {
+            return false;
+        };
+        span.start < *decl_end
+            && !self.def_frames.iter().any(|f| at < f.scope)
+            && !self
+                .lambda_caps
+                .iter()
+                .zip(&self.lambda_start)
+                .any(|((opened, _), start)| start.is_some() && at < *opened)
     }
 
     /// J105-MA2: the Python local a reference to `name` reads where it is being lowered: the
@@ -2207,6 +2446,22 @@ impl<'s> Lowerer<'s> {
         if !self.scope_redecl.get(at).is_some_and(|r| r.contains(name)) {
             return;
         }
+        // J105-SC1: a shadowing declaration has a Python local of its own; the shared local,
+        // once every other declaration of the name has its own, belongs to one declaration too.
+        if let Some(sites) = self.scope_sites.get(at).and_then(|s| s.get(name))
+            && let Some(site) = DeclSite::resolve(sites, span.start)
+        {
+            let own = |s: &DeclSite| {
+                self.renamed_at
+                    .get(&s.at)
+                    .is_some_and(|py| self.shadow_py.contains_key(py))
+            };
+            if (own(site) || sites.iter().all(|o| o.at == site.at || own(o)))
+                && starts.iter().all(|s| site.decl_end <= *s)
+            {
+                return;
+            }
+        }
         // J105-MA2: a block declaration with its own Python local (`rename_block_twins`) is read
         // by a closure as any local is, unless the closure is made before its declaration ends
         // (it might run in the TDZ, kept refused as J105-CP1 refuses it); the shared local, once
@@ -2324,10 +2579,17 @@ impl<'s> Lowerer<'s> {
             } else {
                 0
             };
+            // J105-SC1: a shadowing declaration's facts are its own (keyed by its local).
+            let py = self.local_py(name);
+            let name = if self.shadow_py.contains_key(&py) {
+                py
+            } else {
+                name.to_string()
+            };
             return Some(Key::Var {
                 typed: self.typed,
                 owner: self.scope_owner[i],
-                name: name.to_string(),
+                name,
                 ver,
             });
         }
@@ -4977,20 +5239,42 @@ impl<'s> Lowerer<'s> {
         match pattern {
             BindingPattern::BindingIdentifier(id) => {
                 let name = id.name.to_string();
-                if stack.iter().any(|block| block.contains(&name)) {
-                    self.refuse(id.span, "shadowed binding");
-                    return;
-                }
                 // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
                 if stack.len() > 2 && is_mapped_global(&name) {
                     self.refuse_block_shadow(&name, id.span);
                     return;
                 }
-                if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
-                    self.refuse(id.span, "local binding that shadows a module-level name");
-                    return;
+                let (start, _, in_switch, block) =
+                    self.collect_ranges
+                        .last()
+                        .copied()
+                        .unwrap_or((0, u32::MAX, false, false));
+                let outer = stack.iter().any(|b| b.contains(&name));
+                let module = !outer
+                    && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
+                // J105-SC1: a binding of its own (`rename_shadows`), except directly in a `switch`
+                // body (a case may read it past its declaration) or in module-level code.
+                if outer || module {
+                    if in_switch || self.collect_module_stmt || stack.len() < 2 {
+                        let what = if outer {
+                            "shadowed binding"
+                        } else {
+                            "local binding that shadows a module-level name"
+                        };
+                        self.refuse(id.span, what);
+                        return;
+                    }
+                    self.shadow_sites.push(ShadowSite {
+                        name: name.clone(),
+                        at: id.span.start,
+                        start,
+                        block,
+                        decl_end: self.collect_decl_end,
+                        module,
+                    });
+                } else {
+                    self.claim_local(&name, id.span);
                 }
-                self.claim_local(&name, id.span);
                 let tally = self.decl_tally.entry(name.clone()).or_default();
                 tally.0 += 1;
                 tally.1 |= stack.len() > 2 && self.collect_loops == 0;
@@ -5017,7 +5301,11 @@ impl<'s> Lowerer<'s> {
                     .last_mut()
                     .expect("a block is open")
                     .insert(name.clone());
-                all.insert(name);
+                // J105-SC1: a local of a module-level name is in scope only over its block
+                // (`enter_renames`); elsewhere in the function the name is the module's.
+                if !module {
+                    all.insert(name);
+                }
             }
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
@@ -5066,6 +5354,10 @@ impl<'s> Lowerer<'s> {
                 if at < frame.scope {
                     frame.reads.insert(name.to_string());
                 }
+            }
+            // J105-SC1: a shadowing binding read in its TDZ.
+            if self.shadow_tdz(name, at, span) {
+                return Py::atom(format!("_js_tdz({})", py_str(name)));
             }
             self.check_block_capture(name, at, span, true);
             // J93-PF: a generator expression's variable read inside a lambda made in it.
@@ -5385,10 +5677,9 @@ impl<'s> Lowerer<'s> {
             .and_then(|first| self.block_renames.get(&first.span().start))
             .cloned()
             .unwrap_or_default();
-        let depth = self.renames.len();
-        self.renames.extend(renamed);
+        let undo = self.enter_renames(renamed);
         self.block_scoped(stmts, indent, out);
-        self.renames.truncate(depth);
+        self.exit_renames(undo);
     }
 
     fn block_scoped(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
@@ -5620,7 +5911,18 @@ impl<'s> Lowerer<'s> {
             std::mem::replace(&mut self.breaks.labels, next)
         });
         let finished = self.breaks.finished.len();
+        // J105-SC1: a loop head's shadowing declarations, in force over the loop statement.
+        let head = match s {
+            Statement::ForStatement(_)
+            | Statement::ForOfStatement(_)
+            | Statement::ForInStatement(_) => self.head_renames.get(&s.span().start).cloned(),
+            _ => None,
+        };
+        let undo = head.map(|renamed| self.enter_renames(renamed));
         self.stmt_inner(s, indent, out);
+        if let Some(undo) = undo {
+            self.exit_renames(undo);
+        }
         if let Some(labels) = labels {
             self.breaks.labels = labels;
         }
@@ -7880,16 +8182,18 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}    {caught} = _js_catch({error})"));
         out.push(format!("{p}if {caught} is not None:"));
         let mut bound = false;
+        let mut hidden = None;
         if let Some(param) = &handler.param {
             match &param.pattern {
                 BindingPattern::BindingIdentifier(id) => {
+                    // J105-SC1: a binding of the handler's block: the one it shadows (a local, a
+                    // module-level name) is hidden there, so the name reads only what was caught.
                     if self.is_local(id.name.as_str()) {
-                        self.refuse(id.span, "catch binding that shadows a binding");
-                    } else {
-                        self.catch_params
-                            .push((id.name.to_string(), caught.clone()));
-                        bound = true;
+                        hidden = Some(self.hide_name(id.name.as_str()));
                     }
+                    self.catch_params
+                        .push((id.name.to_string(), caught.clone()));
+                    bound = true;
                 }
                 other => {
                     self.refuse(other.span(), "destructuring catch binding");
@@ -7904,6 +8208,48 @@ impl<'s> Lowerer<'s> {
         if bound {
             self.catch_params.pop();
         }
+        if let Some(hidden) = hidden {
+            self.unhide_name(hidden);
+        }
+    }
+
+    /// J105-SC1: take `name` out of every scope that binds it and, if it is a module-level name,
+    /// out of the module tables (`mask_module`), with the renames in force for it, until
+    /// `unhide_name`.
+    fn hide_name(&mut self, name: &str) -> Hidden {
+        let scopes: Vec<usize> = self
+            .scopes
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, scope)| scope.remove(name).then_some(i))
+            .collect();
+        let mask = self
+            .globals
+            .contains_key(name)
+            .then(|| self.mask_module(name));
+        let renames: Vec<(String, String)> = self
+            .renames
+            .iter()
+            .filter(|(n, _)| n == name)
+            .cloned()
+            .collect();
+        self.renames.retain(|(n, _)| n != name);
+        Hidden {
+            name: name.to_string(),
+            scopes,
+            mask,
+            renames,
+        }
+    }
+
+    fn unhide_name(&mut self, hidden: Hidden) {
+        if let Some(mask) = hidden.mask {
+            self.unmask_module(mask);
+        }
+        for i in hidden.scopes {
+            self.scopes[i].insert(hidden.name.clone());
+        }
+        self.renames.extend(hidden.renames);
     }
 
     /// J105-MS1: `var x = v` is an assignment to the function's (or the module's) `var`, bound to
@@ -16496,6 +16842,13 @@ impl<'s> Lowerer<'s> {
             && DeclSite::resolve(sites, span.start).is_none_or(|site| site.konst)
         {
             return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
+        // J105-SC1: Node throws a ReferenceError there; Python would bind the local.
+        if self.shadow_tdz(name, index, span) {
+            return self.refuse(
+                span,
+                format!("assignment to `{name}` before its shadowing declaration"),
+            );
         }
         self.check_block_capture(name, index, span, false);
         if let Some((start, nonlocals)) = self.defs.last_mut()

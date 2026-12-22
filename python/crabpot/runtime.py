@@ -4414,6 +4414,12 @@ def _js_make_reference_error(message=_JS_UNDEFINED):
     return _JsReferenceError(message)
 
 
+def _js_tdz(name):
+    """J105-SC1: a read of a block-scoped binding before its declaration has run (its temporal
+    dead zone), which the compiler proves statically: Node's ReferenceError."""
+    raise _JsReferenceError(f"Cannot access '{name}' before initialization")
+
+
 def _js_make_uri_error(message=_JS_UNDEFINED):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
     return _JsUriError(message)

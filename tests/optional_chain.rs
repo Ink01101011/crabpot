@@ -73,13 +73,10 @@ fn the_rest_stays_refused() {
         "export function f(o: { a?: number }): number {\n  const { a = a } = o;\n  return a;\n}\n",
         "unsupported destructuring default that names its own binding",
     );
-    // A default in an array pattern, and a nested pattern.
+    // J105-SC1: a default in an array pattern and a nested pattern compile now
+    // (`tests/sc1_scoping.rs`); a computed key stays refused.
     refused(
-        "export function f(xs: number[]): number {\n  const [a = 1] = xs;\n  return a;\n}\n",
-        "unsupported",
-    );
-    refused(
-        "export function f(o: { a: { b: number } }): number {\n  const { a: { b } } = o;\n  return b;\n}\n",
+        "export function f(o: { a: number }, k: string): number {\n  const { [k]: a } = o;\n  return a;\n}\n",
         "unsupported nested, computed or defaulted destructuring",
     );
     // `hasOwnProperty.call` with a key not proven a string or a number.

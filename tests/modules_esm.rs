@@ -241,13 +241,11 @@ fn a_parameter_that_shadows_a_namespace_answers_as_node() {
     }
 }
 
-/// J105-MAX (J105-MAR B1): a for-of binding named like a namespace import is refused as a local
-/// that shadows a module-level name (as for a named import). At 589410f it silently swallowed the
-/// namespace for the whole function (`[9,9]`; Node answers `probe.node.txt`).
+/// J105-MAX (J105-MAR B1): a for-of binding named like a namespace import. At 589410f it
+/// silently swallowed the namespace for the whole function (`[9,9]`); J105-MAX refused it.
+/// J105-SC1: it is a local of its own over the loop (the namespace's entries masked there), so
+/// `L.x` after the loop reads the namespace again, as Node answers (`probe.node.txt`).
 #[test]
-fn a_loop_binding_that_shadows_a_namespace_is_refused() {
-    assert_refused(
-        "ns_shadow_forof",
-        "ns_shadow_forof/main.ts:2:70: unsupported local binding that shadows a module-level name: L",
-    );
+fn a_loop_binding_that_shadows_a_namespace_answers_as_node() {
+    assert_eq!(run("ns_shadow_forof"), node("ns_shadow_forof"));
 }

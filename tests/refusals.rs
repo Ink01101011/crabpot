@@ -147,9 +147,11 @@ fn other_refusals() {
         "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
         "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
     );
+    // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
+    // local, `tests/sc1_scoping.rs`); one directly in a `switch` body stays refused.
     assert_refused(
-        "export function f(x: number): number {\n  if (x) {\n    const x = 2;\n  }\n  return x;\n}\n",
-        "t.ts:3:11: unsupported shadowed binding: x",
+        "export function f(x: number): number {\n  switch (x) {\n    case 1:\n      let x = 2;\n      return x;\n  }\n  return x;\n}\n",
+        "t.ts:4:11: unsupported shadowed binding: x",
     );
     // J89-4a spells `\s` out (JS's set); `\B` was refused until DR8.5 (#48), and answers as Node
     // now (`tests/fixtures/dr/l01_literal.ts`).

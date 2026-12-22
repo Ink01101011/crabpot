@@ -133,3 +133,104 @@ fn for_let_closures_that_a_default_cannot_bind_stay_refused() {
         b3_support::refused(&[("src/r5.ts", &source)], "function defined inside a loop");
     }
 }
+
+// ---------------------------------------- rows 1-2: shadowing declarations and catch bindings
+
+node_probe!(
+    shadow_01_module_fn_shadow_called_earlier,
+    "s01_module_fn_shadow_called_earlier"
+);
+node_probe!(
+    shadow_02_module_shadow_tdz_read,
+    "s02_module_shadow_tdz_read"
+);
+node_probe!(shadow_03_module_shadow_closure, "s03_module_shadow_closure");
+node_probe!(
+    shadow_04_nested_block_shadow_closure,
+    "s04_nested_block_shadow_closure"
+);
+node_probe!(shadow_05_catch_shadows_outer, "s05_catch_shadows_outer");
+node_probe!(
+    shadow_06_catch_shadows_param_underscore,
+    "s06_catch_shadows_param_underscore"
+);
+node_probe!(
+    shadow_07_nested_shadow_in_loop_tdz,
+    "s07_nested_shadow_in_loop_tdz"
+);
+node_probe!(shadow_08_for_head_shadow, "s08_for_head_shadow");
+node_probe!(shadow_09_do_while_shadow, "s09_do_while_shadow");
+node_probe!(shadow_10_shadow_module_class, "s10_shadow_module_class");
+node_probe!(
+    shadow_11_shadow_module_const_object,
+    "s11_shadow_module_const_object"
+);
+node_probe!(
+    shadow_12_shadow_in_inner_block_module,
+    "s12_shadow_in_inner_block_module"
+);
+node_probe!(shadow_13_shadow_object_method, "s13_shadow_object_method");
+node_probe!(shadow_14_shadow_types_differ, "s14_shadow_types_differ");
+node_probe!(shadow_15_typeof_tdz, "s15_typeof_tdz");
+node_probe!(
+    shadow_17_catch_closure_and_after,
+    "s17_catch_closure_and_after"
+);
+node_probe!(
+    shadow_19_closure_inner_vs_outer_after_loop,
+    "s19_closure_inner_vs_outer_after_loop"
+);
+node_probe!(shadow_20_parser_like_branches, "s20_parser_like_branches");
+node_probe!(
+    shadow_21_param_default_reads_module,
+    "s21_param_default_reads_module"
+);
+node_probe!(
+    shadow_23_shadow_in_switch_case_refused,
+    "s23_shadow_in_switch_case_refused"
+);
+node_probe!(
+    shadow_24_shadow_twin_and_closure_loop,
+    "s24_shadow_twin_and_closure_loop"
+);
+node_probe!(shadow_25_module_let_shadow, "s25_module_let_shadow");
+node_probe!(
+    shadow_26_catch_param_shadows_module_name,
+    "s26_catch_param_shadows_module_name"
+);
+
+/// A namespace import and a named import, each shadowed by a local of a function (two modules).
+#[test]
+fn shadow_of_imported_names_two_modules() {
+    let main = include_str!("fixtures/sc1/m01_main.ts").replace("m01_checks.ts", "m01_checks.js");
+    let checks = include_str!("fixtures/sc1/m01_checks.ts");
+    let node = include_str!("fixtures/sc1/m01_main.node.txt");
+    let got = b3_support::run(
+        "sc1-m01",
+        &[("src/m01_main.ts", &main), ("src/m01_checks.ts", checks)],
+        "m01_main",
+    );
+    assert_eq!(got, node);
+}
+
+/// A shadowing local gets its own Python local; a read in its TDZ is Node's ReferenceError.
+#[test]
+fn shadowing_locals_write_their_own_names() {
+    let c = code(
+        "export function parse(s: string): string {\n  return s;\n}\nexport function f(n: number): string {\n  let i = n;\n  {\n    let i = 2;\n    n += i;\n  }\n  const parse = (s: string) => s + i;\n  return parse(String(n));\n}\n",
+    );
+    has_line(&c, "    _jsb0_i = 2");
+    assert!(c.contains("_jsb1_parse"), "{c}");
+}
+
+/// A write before a shadowing declaration (Node throws) stays refused.
+#[test]
+fn a_write_before_a_shadowing_declaration_stays_refused() {
+    b3_support::refused(
+        &[(
+            "src/r6.ts",
+            "export function probe(): string {\n  let v = 1;\n  {\n    v = 5;\n    let v = 2;\n    return String(v);\n  }\n}\n",
+        )],
+        "before its shadowing declaration",
+    );
+}
