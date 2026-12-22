@@ -425,3 +425,35 @@ fn private_write_before_initializer_throws() {
     answers_as_node("private_write_before_initializer_throws_3");
     answers_as_node("private_write_before_initializer_throws_4");
 }
+
+/// SYR p27/p28/p23 (B2): a private generator method's object held (reused after a break, passed on, stepped by next) is refused, as a public one's.
+#[test]
+fn private_generator_held_is_refused() {
+    refused(
+        "private_generator_held_is_refused_1",
+        "generator function called anywhere but as a for-of's iterable or an array spread",
+    );
+    refused(
+        "private_generator_held_is_refused_2",
+        "generator function called anywhere but as a for-of's iterable or an array spread",
+    );
+    refused(
+        "private_generator_held_is_refused_3",
+        "generator function called anywhere but as a for-of's iterable or an array spread",
+    );
+}
+
+/// SYR p22 (B2): a private generator method spread and iterated by for-of where it is made.
+#[test]
+fn private_generator_iterated() {
+    answers_as_node("private_generator_iterated");
+}
+
+/// SYR p68 (B2): a string-keyed generator method (`*['walk']()`) is a generator method too: its object held is refused.
+#[test]
+fn computed_generator_method_held_is_refused() {
+    refused(
+        "computed_generator_method_held_is_refused",
+        "generator function called anywhere but as a for-of's iterable or an array spread",
+    );
+}

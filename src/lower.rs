@@ -16649,6 +16649,8 @@ impl<'s> Lowerer<'s> {
                 }
                 _ => continue,
             };
+            let generator =
+                matches!(element, ClassElement::MethodDefinition(m) if m.value.generator);
             let PropertyKey::PrivateIdentifier(id) = key else {
                 continue;
             };
@@ -16677,6 +16679,7 @@ impl<'s> Lowerer<'s> {
                     class_py: class_py.to_string(),
                     derived,
                     checked,
+                    generator,
                     brand: None,
                 },
             );
@@ -17009,7 +17012,8 @@ impl<'s> Lowerer<'s> {
     /// is the method itself; any other receiver's brand is checked); a private field or accessor
     /// holding a function is read, then called (Node's `o[#f] is not a function` otherwise).
     fn private_call(&mut self, c: &CallExpression<'_>, p: &PrivateFieldExpression<'_>) -> Py {
-        self.generator_call_ok = false;
+        let generator_ok = std::mem::take(&mut self.generator_call_ok);
+        let as_statement = std::mem::take(&mut self.statement_call);
         if c.optional || p.optional {
             return self.refuse(c.span, "optional chaining");
         }
@@ -17017,6 +17021,13 @@ impl<'s> Lowerer<'s> {
         let Some(private) = self.private(name) else {
             return self.refuse(c.span, "call of a computed callee");
         };
+        // J105-SYX (B2): a private generator method's object, as a public one's (J89-4a).
+        if private.generator && !generator_ok && !as_statement {
+            return self.refuse(
+                c.span,
+                "generator function called anywhere but as a for-of's iterable or an array spread",
+            );
+        }
         let attr = private.attr.clone();
         let this = self.instance_this(&p.object);
         let callee = match private.kind {
@@ -19501,6 +19512,8 @@ struct Private {
     /// or one of its instance field initializers runs code (a call, a `new`, a getter read) that
     /// may write a later field before its initializer defined it (V8's TypeError).
     checked: bool,
+    /// J105-SYX (B2): a generator method (`*#m() {}`).
+    generator: bool,
     /// For such a class with private methods or accessors: the slot (`_js_p_<hash>_`) its
     /// constructor writes where JS adds the methods' brand (before the fields), which a call
     /// or an accessor checks (`None`: being an instance of the class is the brand).
@@ -19547,10 +19560,11 @@ pub fn generator_methods(program: &Program<'_>) -> HashSet<String> {
 
 fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {
     for element in &c.body.body {
+        // J105-SYX (B2): a string-literal computed key (`*['walk']()`) names one too.
         if let ClassElement::MethodDefinition(m) = element
             && m.value.generator
             && !m.r#static
-            && !m.computed
+            && (!m.computed || matches!(m.key, PropertyKey::StringLiteral(_)))
             && let Some(name) = property_key_name(&m.key)
         {
             out.insert(name);
