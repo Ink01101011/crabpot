@@ -138,7 +138,7 @@ const DATE_METHODS: &[&str] = &[
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 11;
+const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
