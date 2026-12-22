@@ -359,10 +359,12 @@ fn pa3_static_get_keys() {
     answers_as_node("pa3_static_get_keys");
 }
 
-/// Row 5: a static method read as a value stays refused.
+/// Row 5: a static method read as a value (refused at run time since J105-FM2b: a class read
+/// through `_js_get` runs a static getter of that name, `yaml`'s `YAMLSeq.tagName`). J105-FM3: it
+/// is the method as a value (FM1 spec 3.6), so it answers as Node.
 #[test]
 fn pa4_static_method_value() {
-    refused("pa4_static_method_value", "method .make read as a value");
+    answers_as_node("pa4_static_method_value");
 }
 
 /// Row 5: a static getter reading this stays refused.

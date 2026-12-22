@@ -3,5 +3,7 @@ true false
 undefined prim
 inner
 from-try finally 1.2.3,finally inner,finally from-try,finally try
+true true true function Version
+true true true true
 --stderr--
 --exit 0

@@ -10,8 +10,10 @@ fn map_and_set_foreach_answer_as_node() {
     assert_eq!(got, FOREACH_NODE);
 }
 
+/// J105-FM3 (FM1 spec 3.2): `forEach`'s `thisArg` is the callback's `this` (an arrow ignores it;
+/// `tests/fm3_this.rs`); one argument past it stays refused.
 #[test]
-fn foreach_with_a_this_arg_is_refused() {
-    let source = "export function probe(): string {\n  const m = new Map<string, number>();\n  m.forEach((v) => { void v; }, m);\n  return \"\";\n}\n";
+fn foreach_with_an_argument_past_this_arg_is_refused() {
+    let source = "export function probe(): string {\n  const m = new Map<string, number>();\n  m.forEach((v) => { void v; }, m, 1);\n  return \"\";\n}\n";
     b3_support::refused(&[("src/x5t.ts", source)], "forEach");
 }

@@ -128,8 +128,13 @@ fn deferred_pattern_refuses_where_evaluated() {
 fn method_read_as_value_refuses() {
     // DR-T12F1 (M5): a method read as a value on a literal's object is a loud run-time refusal,
     // never `undefined`.
+    // J105-FM2b row 1: `typeof` of it is `function`, as Node answers (`_js_typeof_get`, which
+    // does not read the method); reading the value itself still stops loudly.
     let src = "export function probe(): string {\n  const r = /x/g;\n  return String(typeof (r as any).test);\n}\n";
-    let err = b3_support::try_run("dr-mv", &[("src/a.ts", src)], "a").unwrap_err();
+    let got = b3_support::run("dr-mv", &[("src/a.ts", src)], "a");
+    assert_eq!(got, "function\n");
+    let src = "export function probe(): string {\n  const r = /x/g;\n  const f = (r as any).test;\n  return String(f === undefined);\n}\n";
+    let err = b3_support::try_run("dr-mv2", &[("src/a.ts", src)], "a").unwrap_err();
     assert!(
         err.contains("crabpot: reading the method 'test' as a value is outside the subset"),
         "{err}"

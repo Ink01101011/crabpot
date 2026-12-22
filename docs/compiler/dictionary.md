@@ -684,7 +684,7 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **The fixed phrase and the global object.** `global.Function.return-this` (proven WITHOUT the flag) and `global.globalThis.value`. Side by side, as the note after 2.5 asks: the phrase's recording
   (`proofs/global.Function.return-this.node.jsonl`, header `flags: []`) is plain Node's answer; every other eval-class recording has the flag in its header. The subset's global object is
   one opaque value (`_JS_GLOBAL_THIS`); the harness canonicalisers (`scripts/corpus/node_driver.mjs` and `py_driver.py`) both print it `<globalThis>`. A call of the phrase in one expression
-  (`Function('return this')()`) is a call of a computed callee: refused by the lowering, not by a row.
+  (`Function('return this')()`) is a call of its value (`_js_call_value`, J105-FM3; it was refused as a call of a computed callee), not a row of its own.
 - **Error constructors.** `global.<Name>.call` for the seven, `global.<Name>.new` for `SyntaxError`, `EvalError`, `ReferenceError`, `URIError` (`new Error`, `new TypeError`, `new RangeError` are the
   lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). Helpers `_js_make_*`.
 - **console.** `console.log`, `.info`, `.error`, `.warn`. The proof harness compares answers, and these answer `undefined`; what they print is pinned by `tests/vr2_console.rs` against Node's
@@ -934,8 +934,8 @@ the base `_js_in` and `_js_delete` test for:
   needs a `why` a named class matches.
 - **`returns = "function"`**: the answer is a defined value (never `null` or `undefined`) and
   nothing more. A later call of a binding holding it is that binding's call (`g(...)`, JS's
-  arguments positionally); a call where it stands (`Function('return this')()`) stays refused as
-  `call of a computed callee`.
+  arguments positionally); a call where it stands (`Function('return this')()`) is a call of
+  the value (`_js_call_value`, J105-FM3; it was refused as `call of a computed callee`).
 - **`warn`**: `Compiled::warnings` holds `<path>:<line>:<col>: warning: <warn>` per translated site,
   from the round that settled, each site once (a typed body lowered twice, several fixed-point
   rounds); the CLI prints them on stderr and the exit status does not change. A compile that is

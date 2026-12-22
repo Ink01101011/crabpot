@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Number.isInteger;"}
+{"id": "identity", "program": "const a = Number.isInteger; result = [a === Number.isInteger, Number.isInteger === Number.isInteger];"}
+{"id": "name", "program": "result = Number.isInteger.name;"}
+{"id": "length", "program": "result = Number.isInteger.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Number.isInteger) === Number.isInteger;"}
+{"id": "call", "program": "const f = Number.isInteger; result = [f(1), f(1.5)];"}
+{"id": "off-shadowed-name", "program": "const Number = { isInteger: 1 }; result = Number.isInteger;", "guard": false, "note": "a binding of the name never reaches the value row"}

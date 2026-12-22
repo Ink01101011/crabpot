@@ -353,10 +353,14 @@ fn q16_this_constructor() {
     answers_as_node("q16_this_constructor");
 }
 
-/// J105-SY2 (refused): super pm parent.
+/// J105-SY2 (refused): super pm parent. J105-FMX (merge of SY #87 into FM): since FM3 the
+/// function's `this` compiles; the prototype model (C06b) is what stays refused.
 #[test]
 fn q18_super_pm_parent() {
-    refused("q18_super_pm_parent", "this outside a class");
+    refused(
+        "q18_super_pm_parent",
+        "assignment to a function's prototype (prototype model)",
+    );
 }
 
 /// J105-SY2 (match): extends expr once.

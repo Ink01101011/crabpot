@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Object.freeze;"}
+{"id": "identity", "program": "const a = Object.freeze; result = [a === Object.freeze, Object.freeze === Object.freeze];"}
+{"id": "name", "program": "result = Object.freeze.name;"}
+{"id": "length", "program": "result = Object.freeze.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object.freeze) === Object.freeze;"}
+{"id": "call", "program": "const f = Object.freeze; result = Object.isFrozen(f({ a: 1 }));"}
+{"id": "off-shadowed-name", "program": "const Object = { freeze: 1 }; result = Object.freeze;", "guard": false, "note": "a binding of the name never reaches the value row"}

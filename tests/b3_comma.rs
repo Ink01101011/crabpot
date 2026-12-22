@@ -109,10 +109,8 @@ fn operands_run_in_order_and_the_last_is_the_value() {
 #[test]
 fn refused_where_exactness_is_out_of_reach() {
     let cases = [
-        (
-            "const o = { m: (): number => 1 }; return JSON.stringify([(0, o.m)()]);",
-            "unsupported call of a computed callee",
-        ),
+        // J105-FM2 (FM1 spec 9.3): `(0, o.m)()` is a call of the value (`_js_call_value`), so it compiles
+        // (already at 4a5da73; re-pinned by J105-FM4).
         (
             "let a = 0; const r = [1, 2].map((v) => (a = v, v)); return JSON.stringify([r, a]);",
             "unsupported assignment inside an expression",

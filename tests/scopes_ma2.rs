@@ -33,12 +33,22 @@ fn t27_the_def_moves_only_when_read_early() {
     );
 }
 
-/// #52: a function declaration nested in a function body stays refused at compile time (never a
-/// `NameError` at run time).
+/// #52: a function declaration nested in a function body is never a `NameError` at run time.
+/// J105-FM2 (FM1 spec 8.1): one at the top level of the body is hoisted (made before the body's
+/// first statement, so `inner` is read before its line as Node reads it); one in a block stays
+/// refused at compile time.
 #[test]
 fn a_nested_function_declaration_stays_refused() {
     let src = "export function outer(): string {\n  const a = inner;\n  function inner(): string { return \"in\"; }\n  return a();\n}\n";
-    b3_support::refused(&[("src/n.ts", src)], "nested function declaration");
+    let modules = crabpot::compile_modules(&[("src/n.ts", src)], &b3_support::options())
+        .expect("a body-level declaration compiles (J105-FM2)");
+    let code = &modules[0].code;
+    assert!(
+        code.find("def inner(").unwrap() < code.find("a = inner").unwrap(),
+        "{code}"
+    );
+    let block = "export function outer(n: number): string {\n  if (n) {\n    function inner(): string { return \"in\"; }\n    return inner();\n  }\n  return \"out\";\n}\n";
+    b3_support::refused(&[("src/n.ts", block)], "nested function declaration");
 }
 
 const ARROW_DEFAULT: &str = include_str!("fixtures/b3/t28_arrow_default.ts");

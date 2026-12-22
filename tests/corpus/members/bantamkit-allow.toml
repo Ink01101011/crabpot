@@ -40,6 +40,13 @@
 #                                   `ascending` = the first group, an integer, grows along the file (numbered definitions).
 #   relocate    pattern, indent     the file may move or copy lines (context: a changed line matches `pattern`); with
 #                                   indent = false the match ignores leading indentation (block-scoped closures).
+#   this-call                       (J105-FMX B2) `_js_call_member(self, "<f>", "this.<f>", <n>)(<args>)` becomes
+#                                   `self.<f>(<args>)`, only when <n> is the number of <args> (never a spread's `-1`).
+#   def-arity-head                  (J105-FMX, driver ruling `def-arity-head`) `functions` = {file: [names]}: in that file, a
+#                                   `def` head of a named function (or its `__typed` twin) whose parameters are each
+#                                   `<p>=_JS_UNDEFINED` then `*_js_extra` is put back to the reference head with the same names
+#                                   in the same order (each bare or `=_JS_UNDEFINED`); no body line (member_bantamkit.py
+#                                   `def_arity_heads`).
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
@@ -95,8 +102,8 @@ files = 58
 
 [[class]]
 name = "typed-twin"
-reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47."
-files = 47
+reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47. J105-FM4 (arrow-param-defaults): 47 -> 49 files, graph.py and replynative.py, whose typed twin of a module-level arrow (`_writable_of__typed`) now changes only by its parameters' `=_JS_UNDEFINED`, so the twin-names rule fires on that `def` line too; no new twin. J105-FMX (this-field-call): 49 -> 50 files, eventlog.py, whose `obj = _record_object(self.clock(), ...)` line now changes by the field call alone, and `_record_object` has a twin, so the twin-names rule reads it the same on both sides and is counted too; no new twin."
+files = 50
 
 [[class]]
 name = "sort-claim"
@@ -139,6 +146,21 @@ files = 12
 name = "for-of-wrap"
 reason = "J105-CFX2 row 2 (driver ruling 2026-12-22 'CFX leftovers' 2): a declaration-head for-of over a value the compiler does not prove an array, a string or a Map iterates what `_js_for_of` hands back (the value when it iterates; V8's `xs is not iterable` when not), where it iterated the raw value (a plain object's keys, Python's own TypeError). A bare-name operand tests its exact type inline first: `for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):`; any other operand `_js_for_of(<expr>, <text or None>, <True or False>)`, also inside `_js_rows(...)`. The rules remove ONLY that wrapper (the unwrap needs exactly a text or None and a bool after the operand; the inline test needs the same name three times); every other change on the line stays unexplained. A guarded entry whose body differs from its typed body only by such wrappers stays one body (no new twin). Measured at the pin: 402 output lines in 47 files (174 with the inline test, 228 the call alone); no new twin, order-unchecked lines unchanged (5)."
 files = 47
+
+[[class]]
+name = "this-field-call"
+reason = "J105-FMX B2 (J105-FMR): `this.f(...)` where `f` is a field holding a function (a clock the constructor was given) is `_js_call_member(self, \"f\", \"this.f\", <n>)(...)`, where it was `self.f(...)`: JS passes the instance as `this`, and since FM3 a compiled function may read it (it was `undefined` there, silently), and the call takes JS's arity. A function that reads no `this` is called as before. The `this-call` rule turns only that exact form back into `self.f(...)`, and only when <n> is the number of arguments; anything else on the line stays unexplained. Measured at the pin: eventlog 1 line (`this.clock()`), store 5 lines (`this.now()`, `this.today()`), each with its import line (runtime-emission's)."
+files = 2
+
+[[class]]
+name = "def-arity-head"
+reason = "J105-FMX (FM4 leftover 1; driver ruling 2026-12-22, RULINGS-P1 `def-arity-head`): a module function declaration read as a value (passed, stored, aliased; anything but a direct callee) may be called by a caller the type checker does not hold to its parameters with fewer or more arguments, so its `def` head (and its `__typed` twin's) spells each parameter `=_JS_UNDEFINED` and appends `*_js_extra`: a missing argument reads `undefined` and an extra one is dropped, as in JS (it was Python's TypeError: probes a08, r49, fm4_38). A function only ever called directly keeps its head. The rule explains only those head lines of the functions it names, file by file; no body line changes. Measured at the pin: 18 files, 39 functions: bashturn.py: _code_point_cmp; coldindex.py: _owns_name; docread.py: column_letter, extract_docx, extract_html, extract_mhtml, extract_text, extract_xlsx; dream.py: _truthy; eventlog.py: _default_clock; factfile.py: _well_formed_value; logsegment.py: _refuse_non_finite, dumps_line; mcpreport.py: _bucket_order, _call_order, _event_order, _group_order, _matched_order, _record_order, _session_order; retention.py: _regular, hook_log_reducer; retrieval.py: doc_terms, py_round9; shiftwork.py: _accounting_schema; skillaudit.py: _cmp_parts; skillfile.py: _fsync_seam, _mkdir_temp, _rename_seam, _temp_seam, _well_formed_deep, _write_seam; skillinstallcore.py: _auto_ready; skillminecore.py: _piece_from, _valid_record, piece_dict; skillpromote.py: _default_symlink; skillreport.py: _item; store.py: utc_now."
+files = 18
+
+[[class]]
+name = "arrow-param-defaults"
+reason = "J105-FM4 (driver note 3, MOR f14): every arrow's parameters are spelled `=_JS_UNDEFINED`, annotated or not, so an arrow called through a value with fewer arguments reads `undefined` for each missing one as JS does (it was Python's TypeError). Only an arrow's `def` line changes (a module-level `const f = (...) => ...` or a nested arrow `def`); a function declaration or method keeps its spelling. The rule removes `=_JS_UNDEFINED` only from the last parenthesised list of a line ending in `):` (a `def` head); every other change on the line stays unexplained. Measured at the pin: 45 files, 278 hunks; no new twin, order-unchecked lines unchanged (5)."
+files = 45
 
 [[class]]
 name = "maybe-float"
@@ -518,5 +540,39 @@ fn = "_js_sub"
 op = "-"
 
 [[rule]]
+class = "arrow-param-defaults"
+kind = "rewrite"
+pattern = '=_JS_UNDEFINED(?=(?:,[^()]*)?\):$)'
+repl = ''
+
+[[rule]]
+class = "this-field-call"
+kind = "this-call"
+
+[[rule]]
 class = "destructure-guard"
 kind = "destructure-guard"
+
+[[rule]]
+class = "def-arity-head"
+kind = "def-arity-head"
+
+[rule.functions]
+"bashturn.py" = ["_code_point_cmp"]
+"coldindex.py" = ["_owns_name"]
+"docread.py" = ["column_letter", "extract_docx", "extract_html", "extract_mhtml", "extract_text", "extract_xlsx"]
+"dream.py" = ["_truthy"]
+"eventlog.py" = ["_default_clock"]
+"factfile.py" = ["_well_formed_value"]
+"logsegment.py" = ["_refuse_non_finite", "dumps_line"]
+"mcpreport.py" = ["_bucket_order", "_call_order", "_event_order", "_group_order", "_matched_order", "_record_order", "_session_order"]
+"retention.py" = ["_regular", "hook_log_reducer"]
+"retrieval.py" = ["doc_terms", "py_round9"]
+"shiftwork.py" = ["_accounting_schema"]
+"skillaudit.py" = ["_cmp_parts"]
+"skillfile.py" = ["_fsync_seam", "_mkdir_temp", "_rename_seam", "_temp_seam", "_well_formed_deep", "_write_seam"]
+"skillinstallcore.py" = ["_auto_ready"]
+"skillminecore.py" = ["_piece_from", "_valid_record", "piece_dict"]
+"skillpromote.py" = ["_default_symlink"]
+"skillreport.py" = ["_item"]
+"store.py" = ["utc_now"]

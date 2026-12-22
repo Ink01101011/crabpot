@@ -116,3 +116,31 @@ node    = "26.13.0"
 proof   = "proofs/global.WeakSet.new.jsonl"
 status  = "verified"
 why     = "new WeakSet(iterable): each item added (TypeError 'Invalid value used in weak set' for a primitive or a Symbol.for symbol); null and undefined give an empty set; a value that does not iterate is V8's TypeError"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.Map.value"
+js      = "Map"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MAP"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Map.value.jsonl"
+status  = "verified"
+why     = "new Map(entries) through the value; called without new it is V8's TypeError"
+
+[[meaning]]
+id      = "global.Set.value"
+js      = "Set"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_SET"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Set.value.jsonl"
+status  = "verified"
+why     = "new Set(items) through the value; called without new it is V8's TypeError"

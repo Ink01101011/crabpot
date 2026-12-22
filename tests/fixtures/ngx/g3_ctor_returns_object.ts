@@ -32,6 +32,9 @@ class Version {
     }
     this.raw = String(v);
   }
+  static of(v: unknown): Version {
+    return new Version(v);
+  }
 }
 export function probe(): void {
   const a = new Version("1.2.3");
@@ -43,4 +46,9 @@ export function probe(): void {
   console.log(new Version("again").raw);
   const t = new Version("try");
   console.log(t.raw, log.join(","));
+  // J105-NGX (merge of FM #91): the class as a value, a static method, a dynamic `new`, instanceof and constructor.
+  const V = Version;
+  const d = new (a.constructor)(a);
+  console.log(d === a, V === Version, Version.of(a) === a, typeof V, V.name);
+  console.log(a instanceof Object, a.constructor === Version, (c as object) instanceof Object, c.constructor === Object);
 }

@@ -254,9 +254,7 @@ impl Lowerer<'_> {
         place: &Place<'b, 'a>,
     ) -> Option<(&'b Expression<'a>, Option<&'b Expression<'a>>, &'b str)> {
         match place {
-            Place::Static(m)
-                if !m.optional && !matches!(strip(&m.object), Expression::ThisExpression(_)) =>
-            {
+            Place::Static(m) if !m.optional && !self.class_this(&m.object) => {
                 Some((&m.object, None, m.property.name.as_str()))
             }
             // J105-EX1: `this[k]` is written as any receiver's element (`_js_put(self, k, ..)`).
@@ -324,7 +322,7 @@ impl Lowerer<'_> {
             return;
         }
         if let Place::Static(m) = place
-            && matches!(strip(&m.object), Expression::ThisExpression(_))
+            && self.class_this(&m.object)
         {
             let target = self.this_member(m.property.name.as_str(), m.span);
             // J105-FX4: a field a Python caller reads as it stands.

@@ -74,6 +74,19 @@ proof   = "proofs/global.String.jsonl"
 status  = "verified"
 why     = "ToString as JS prints it: -0 is '0', 1e21 is '1e+21', null and undefined by name, arrays joined with commas (null and undefined empty), a plain object '[object Object]', a BigInt in decimal."
 
+# J105-FM2b row 5: `Boolean(x)` and `Boolean` as a callback (`xs.filter(Boolean)`, `xs.every(Boolean)`): ToBoolean, the
+# `op:truthy` meaning; the callback slot passes the first argument (lowering's builtin-by-name arm).
+[[meaning]]
+id      = "global.Boolean"
+js      = "Boolean"
+py      = "_js_boolean"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/global.Boolean.jsonl"
+status  = "verified"
+why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are false, every object ([] and {} too) true, a BigInt false only as 0n; no argument is false."
+
 [[meaning]]
 id      = "global.parseInt"
 js      = "parseInt"
@@ -678,3 +691,352 @@ node    = "26.13.0"
 proof   = "proofs/global.unescape.value.jsonl"
 status  = "verified"
 why     = "unescape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.String.value"
+js      = "String"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_STRING"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.String.value.jsonl"
+status  = "verified"
+why     = "a function: ToString of its argument ('' for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Number.value"
+js      = "Number"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Number.value.jsonl"
+status  = "verified"
+why     = "a function: ToNumeric of its argument (0 for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Boolean.value"
+js      = "Boolean"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_BOOLEAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Boolean.value.jsonl"
+status  = "verified"
+why     = "a function: ToBoolean of its argument (false for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Array.value"
+js      = "Array"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Array.value.jsonl"
+status  = "verified"
+why     = "Array(...items) and new Array(...items); one number is a length (0 is [], an invalid one a RangeError, any other a holey array, refused)"
+
+[[meaning]]
+id      = "global.Object.value"
+js      = "Object"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Object.value.jsonl"
+status  = "verified"
+why     = "Object(v) and new Object(v): {} for null or undefined, an object itself; a primitive's wrapper is refused"
+
+[[meaning]]
+id      = "global.parseInt.value"
+js      = "parseInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEINT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseInt.value.jsonl"
+status  = "verified"
+why     = "the parseInt row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.parseFloat.value"
+js      = "parseFloat"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEFLOAT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseFloat.value.jsonl"
+status  = "verified"
+why     = "the parseFloat row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isNaN.value"
+js      = "isNaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISNAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isNaN.value.jsonl"
+status  = "verified"
+why     = "the isNaN row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isFinite.value"
+js      = "isFinite"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISFINITE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isFinite.value.jsonl"
+status  = "verified"
+why     = "the isFinite row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.Error.value"
+js      = "Error"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Error.value.jsonl"
+status  = "verified"
+why     = "the Error class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.TypeError.value"
+js      = "TypeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_TYPEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.value.jsonl"
+status  = "verified"
+why     = "the TypeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.RangeError.value"
+js      = "RangeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_RANGEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.value.jsonl"
+status  = "verified"
+why     = "the RangeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.SyntaxError.value"
+js      = "SyntaxError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_SYNTAXERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.SyntaxError.value.jsonl"
+status  = "verified"
+why     = "the SyntaxError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.EvalError.value"
+js      = "EvalError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_EVALERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.EvalError.value.jsonl"
+status  = "verified"
+why     = "the EvalError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.ReferenceError.value"
+js      = "ReferenceError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_REFERENCEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ReferenceError.value.jsonl"
+status  = "verified"
+why     = "the ReferenceError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.URIError.value"
+js      = "URIError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_URIERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.URIError.value.jsonl"
+status  = "verified"
+why     = "the URIError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+# J105-FM4 (driver note 3): the URI functions and AggregateError, as calls and as values (the qs
+# closure: get-intrinsic reads each as a value).
+[[meaning]]
+id      = "global.encodeURI"
+js      = "encodeURI"
+when    = { spread = false }
+py      = "_js_encode_uri"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURI.jsonl"
+status  = "verified"
+why     = "encodeURI(s): ToString of the argument; keeps ASCII letters, digits, -_.!~*'() and the reserved ;/?:@&=+$,#; every other code point is the %XX of its UTF-8 bytes in upper-case hex; a lone surrogate is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.encodeURIComponent"
+js      = "encodeURIComponent"
+when    = { spread = false }
+py      = "_js_encode_uri_component"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURIComponent.jsonl"
+status  = "verified"
+why     = "encodeURIComponent(s): ToString of the argument; keeps ASCII letters, digits and -_.!~*'() only; every other code point is the %XX of its UTF-8 bytes in upper-case hex; a lone surrogate is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.decodeURI"
+js      = "decodeURI"
+when    = { spread = false }
+py      = "_js_decode_uri"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURI.jsonl"
+status  = "verified"
+why     = "decodeURI(s): ToString of the argument; each %XX run spelling one UTF-8 code point is that character (an escape of an ASCII character in ;/?:@&=+$,# stays escaped); a bad escape, an overlong or truncated sequence, an encoded surrogate or a code point past U+10FFFF is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.decodeURIComponent"
+js      = "decodeURIComponent"
+when    = { spread = false }
+py      = "_js_decode_uri_component"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURIComponent.jsonl"
+status  = "verified"
+why     = "decodeURIComponent(s): ToString of the argument; each %XX run spelling one UTF-8 code point is that character (every escape is decoded); a bad escape, an overlong or truncated sequence, an encoded surrogate or a code point past U+10FFFF is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.encodeURI.value"
+js      = "encodeURI"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ENCODEURI"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURI.value.jsonl"
+status  = "verified"
+why     = "the encodeURI row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.encodeURIComponent.value"
+js      = "encodeURIComponent"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ENCODEURICOMPONENT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURIComponent.value.jsonl"
+status  = "verified"
+why     = "the encodeURIComponent row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.decodeURI.value"
+js      = "decodeURI"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DECODEURI"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURI.value.jsonl"
+status  = "verified"
+why     = "the decodeURI row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.decodeURIComponent.value"
+js      = "decodeURIComponent"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DECODEURICOMPONENT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURIComponent.value.jsonl"
+status  = "verified"
+why     = "the decodeURIComponent row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.AggregateError.call"
+js      = "AggregateError"
+when    = { position = "call", spread = false }
+py      = "_js_make_aggregate_error"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.call.jsonl"
+status  = "verified"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+
+[[meaning]]
+id      = "global.AggregateError.new"
+js      = "AggregateError"
+when    = { position = "new", spread = false }
+py      = "_js_make_aggregate_error"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.new.jsonl"
+status  = "verified"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+
+[[meaning]]
+id      = "global.AggregateError.value"
+js      = "AggregateError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_AGGREGATEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.value.jsonl"
+status  = "verified"
+why     = "the AggregateError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"

@@ -521,11 +521,17 @@ fn member_kind_matrix_base_sub() {
     for case in &cases {
         let probe = format!("matrix/{case}");
         let owned = sources(&probe);
+        let node = std::fs::read_to_string(dir(&probe).join("main.node.txt")).unwrap();
+        // J105-FMX (merge of SY #87 into FM): since FM3 a method read as a value compiles (FM1
+        // spec 3.6); where its face is not modelled it stops loudly at run time, never silently.
         if case.contains("method") {
-            b3_support::refused(&refs(&owned), "method .k read as a value");
+            let name = format!("matrix_{case}");
+            match b3_support::try_run(&name, &refs(&owned), "main") {
+                Ok(got) => assert_eq!(got, node, "{case}"),
+                Err(stderr) => assert!(stderr.contains("crabpot: "), "{case}: {stderr}"),
+            }
             continue;
         }
-        let node = std::fs::read_to_string(dir(&probe).join("main.node.txt")).unwrap();
         let name = format!("matrix_{case}");
         assert_eq!(
             b3_support::run(&name, &refs(&owned), "main"),

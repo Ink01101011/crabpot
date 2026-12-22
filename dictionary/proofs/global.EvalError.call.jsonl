@@ -20,7 +20,7 @@
 {"id": "stack-read", "program": "const e = EvalError('s'); result = typeof e.stack;", "expect": "refused", "note": "Node: 'string'; the stack text is the host's"}
 {"id": "cause-argument", "program": "result = EvalError('s', { cause: 1 }).message;", "expect": "refused", "note": "a second argument (options) is refused by arity"}
 {"id": "message-write", "program": "const e = EvalError('s'); e.message = 't'; result = String(e);"}
-{"id": "instanceof-itself", "program": "const e = EvalError('m'); result = e instanceof EvalError;", "expect": "refused", "note": "instanceof of this class is a lowering table the rows lane does not edit (reported)"}
+{"id": "instanceof-itself", "program": "const e = EvalError('m'); result = e instanceof EvalError;", "note": "J105-FM4: instanceof of this class is the class test now (driver note: class_ref arms)"}
 {"id": "instanceof-others", "program": "const e = EvalError('m'); result = [e instanceof Error, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError];"}
 {"id": "off-other-form", "program": "const e = new EvalError('m'); result = [e.name, e.message, String(e), e instanceof Error];", "guard": false, "note": "the new form is not this row"}
 {"id": "off-spread", "program": "const a = ['m']; result = EvalError(...a).message;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}

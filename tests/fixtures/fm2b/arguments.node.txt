@@ -1,0 +1,1 @@
+0 3 undefined 2 9 1+2+3 2+3 2+3 0+7+8 1/9 undefined/9 1:5 3:2 12 TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them undefined,undefined,undefined,1,2 6 3:2 3/3

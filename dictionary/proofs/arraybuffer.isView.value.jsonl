@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof ArrayBuffer.isView;"}
+{"id": "identity", "program": "const a = ArrayBuffer.isView; result = [a === ArrayBuffer.isView, ArrayBuffer.isView === ArrayBuffer.isView];"}
+{"id": "name", "program": "result = ArrayBuffer.isView.name;"}
+{"id": "length", "program": "result = ArrayBuffer.isView.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(ArrayBuffer.isView) === ArrayBuffer.isView;"}
+{"id": "call", "program": "const f = ArrayBuffer.isView; result = [f(new Uint8Array(1)), f(new ArrayBuffer(1))];"}
+{"id": "off-shadowed-name", "program": "const ArrayBuffer = { isView: 1 }; result = ArrayBuffer.isView;", "guard": false, "note": "a binding of the name never reaches the value row"}

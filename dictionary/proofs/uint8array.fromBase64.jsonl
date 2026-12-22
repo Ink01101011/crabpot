@@ -2,7 +2,7 @@
 {"id": "loose-no-padding", "program": "result = [Array.from(Uint8Array.fromBase64('YQ')).join(','), Array.from(Uint8Array.fromBase64('YWI')).join(','), Array.from(Uint8Array.fromBase64('YQ==')).join(',')];"}
 {"id": "whitespace", "program": "result = Array.from(Uint8Array.fromBase64(' Y W J j\\n\\t\\f\\r')).join(',');"}
 {"id": "empty", "program": "result = Uint8Array.fromBase64('').length;"}
-{"id": "type-and-buffer", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [u.length, Buffer.isBuffer(u), u instanceof Uint8Array];", "expect": "refused", "note": "instanceof a global constructor: the function-model lane"}
+{"id": "type-and-buffer", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [u.length, Buffer.isBuffer(u), u instanceof Uint8Array];", "note": "J105-FMX (merge of BY #89): instanceof a global constructor compiles since FM4 (FM1 spec 7.3)"}
 {"id": "type-not-buffer", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [u.length, Buffer.isBuffer(u), u.buffer.byteLength];"}
 {"id": "bad-character", "program": "try { Uint8Array.fromBase64('Y!Q='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
 {"id": "url-in-base64", "program": "try { Uint8Array.fromBase64('_-8='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}

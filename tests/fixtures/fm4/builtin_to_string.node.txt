@@ -1,0 +1,1 @@
+function Map() { [native code] }|function isArray() { [native code] }|function parseInt() { [native code] }
