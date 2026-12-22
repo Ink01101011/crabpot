@@ -1,0 +1,12 @@
+{"id": "encode", "program": "const e = new TextEncoder(); result = [Array.from(e.encode('héllo €')).join(','), e.encoding];"}
+{"id": "astral-and-lone", "program": "const e = new TextEncoder(); result = [Array.from(e.encode('😄')).join(','), Array.from(e.encode('\\ud800')).join(','), Array.from(e.encode('a\\udc00')).join(',')];"}
+{"id": "empty-and-missing", "program": "const e = new TextEncoder(); result = [e.encode('').length, e.encode().length, Array.from(e.encode(undefined)).join(','), Array.from(e.encode(12)).join(',')];", "note": "encode() and encode(undefined) are the empty string; others ToString"}
+{"id": "result-type", "program": "const e = new TextEncoder(); const u = e.encode('ab'); result = [Buffer.isBuffer(u), u.length, u.byteLength, Object.prototype.toString.call(e), String(e), Object.keys(e), JSON.stringify(e)];", "expect": "refused", "note": "Object.prototype.toString.call of binary data: outside the subset"}
+{"id": "result-type-plain", "program": "const e = new TextEncoder(); const u = e.encode('ab'); result = [Buffer.isBuffer(u), u.length, u.byteLength, String(e), Object.keys(e), JSON.stringify(e)];"}
+{"id": "encode-into", "program": "const e = new TextEncoder(); const u = new Uint8Array(5); const r = e.encodeInto('a€b', u); result = [r.read, r.written, Array.from(u).join(',')];"}
+{"id": "encode-into-short", "program": "const e = new TextEncoder(); const u = new Uint8Array(3); const r = e.encodeInto('a€b', u); result = [r.read, r.written, Array.from(u).join(',')];", "note": "a character that does not fit is not written"}
+{"id": "encode-into-astral", "program": "const e = new TextEncoder(); const u = new Uint8Array(8); const r = e.encodeInto('😄x', u); result = [r.read, r.written, Array.from(u).join(',')];", "note": "read counts UTF-16 units"}
+{"id": "encode-into-bad-args", "program": "const e = new TextEncoder(); result = [() => e.encodeInto(1 as unknown as string, new Uint8Array(1)), () => e.encodeInto('a', [] as unknown as Uint8Array)].map((f) => { try { f(); return 'none'; } catch (x) { return [(x as Error).name, (x as Error).message]; } });"}
+{"id": "two-encoders", "program": "const a = new TextEncoder(); const b = new TextEncoder(); result = [a === b, Array.from(a.encode('x')).join(',') === Array.from(b.encode('x')).join(',')];"}
+{"id": "unknown-property", "program": "result = (new TextEncoder() as unknown as { foo: unknown }).foo;", "expect": "refused"}
+{"id": "off-spread", "program": "const a: any[] = []; result = new TextEncoder(...a).encoding;", "guard": false, "expect": "refused"}

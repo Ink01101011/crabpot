@@ -1,0 +1,68 @@
+{"node": "26.13.0", "flags": []}
+{"id": "basic", "canon": "\"97,98,99\""}
+{"id": "loose-no-padding", "canon": "[\"97\",\"97,98\",\"97\"]"}
+{"id": "whitespace", "canon": "\"97,98,99\""}
+{"id": "empty", "canon": "0"}
+{"id": "type-and-buffer", "canon": "[1,false,true]"}
+{"id": "type-not-buffer", "canon": "[1,false,1]"}
+{"id": "bad-character", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "url-in-base64", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "url-alphabet", "canon": "\"255,239\""}
+{"id": "std-in-url", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "bad-alphabet", "canon": "[\"TypeError\",\"invalid option x\"]"}
+{"id": "strict", "canon": "[\"97\"]"}
+{"id": "strict-no-padding", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "strict-padding-bits", "canon": "[\"SyntaxError\",\"The base64 input terminates with non-zero padding bits.\"]"}
+{"id": "loose-padding-bits", "canon": "\"97\""}
+{"id": "stop-before-partial", "canon": "[\"97,98,99\",\"97,98,99,97\"]"}
+{"id": "bad-last-chunk-option", "canon": "[\"TypeError\",\"invalid option x\"]"}
+{"id": "single-character", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "lone-padding", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "too-much-padding", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "padding-in-the-middle", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "not-a-string", "canon": "[\"TypeError\",\"input argument must be a string\"]"}
+{"id": "no-argument", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "options-not-an-object", "canon": "[\"invalid_argument\",\"invalid_argument\"]"}
+{"id": "options-undefined", "canon": "[\"97\",\"97\"]"}
+{"id": "to-base64", "canon": "[\"+//+AQ==\",\"-__-AQ==\",\"YQ\",\"\"]"}
+{"id": "to-base64-errors", "canon": "[\"invalid option x\",\"invalid_argument\",\"invalid_argument\"]"}
+{"id": "buffer-to-base64", "canon": "[\"YWI=\",\"function\",\"function\"]"}
+{"id": "uint32-has-none", "canon": "[\"undefined\",1]"}
+{"id": "off-spread", "canon": "1"}
+{"id": "space-and-padding-ok", "canon": "[\"0,0\",\"65,4\",\"65\"]"}
+{"id": "space-and-padding-single", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "space-and-padding-character", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "space-and-padding-strict", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "above-latin1", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.2", "canon": "Uint8Array[105,183]"}
+{"id": "gen.arg0.3", "canon": "Uint8Array[]"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}

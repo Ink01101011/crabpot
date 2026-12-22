@@ -1,0 +1,10 @@
+# J105-BYX (J105-BYR B4): a host whose Buffer is a Python `bytearray` (its `Buffer.concat` adapter), so
+# `buf.toString(encoding, start, end)` reaches the runtime's host-bytes branch.
+generator = "crabpot (by1 host test)"
+adapter_source = "adapters.py"
+
+[[adapter]]
+name = "Buffer.concat"
+py_name = "buffer_concat"
+kind = "function"
+why = "test: the buffers joined into a new bytearray"

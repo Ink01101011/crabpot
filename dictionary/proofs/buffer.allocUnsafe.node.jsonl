@@ -1,0 +1,12 @@
+{"node": "26.13.0", "flags": []}
+{"id": "length-and-type", "canon": "[5,true,5,\"object\",5]"}
+{"id": "writable", "canon": "[7,44,1]"}
+{"id": "zero-length", "canon": "[0,true,0]"}
+{"id": "fraction", "canon": "[1,0]"}
+{"id": "pool-shape", "canon": "[65600,true,8,0,0]"}
+{"id": "pool-gap", "canon": "[8,16,8]"}
+{"id": "big-has-its-own-buffer", "canon": "[65600,32768,0,false]"}
+{"id": "size-errors", "canon": "[[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received type string ('a')\",\"ERR_INVALID_ARG_TYPE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1\",\"ERR_OUT_OF_RANGE\"],[\"RangeError\",\"The value of \\\"size\\\" is out of range. It must be >= 0 && <= 9007199254740991. Received NaN\",\"ERR_OUT_OF_RANGE\"],[\"TypeError\",\"The \\\"size\\\" argument must be of type number. Received undefined\",\"ERR_INVALID_ARG_TYPE\"]]"}
+{"id": "property-length", "property": true}
+{"id": "off-spread", "canon": "2"}
+{"id": "alignment", "canon": "8"}
