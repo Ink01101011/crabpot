@@ -411,3 +411,27 @@ fn top_level_await_is_refused_in_package_mode() {
     crabpot::compile_modules(&[("src/main.ts", inner.as_str())], &b3_support::options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
 }
+
+const HOST_CB: &str = "export async function storeOnly(cb: () => Promise<number>): Promise<string> {\n  const x = cb();\n  return typeof x;\n}\n\nexport function fireAndForget(cb: () => void): string {\n  cb();\n  return 'called';\n}\n\nexport function viaClosure(cb: () => void): string {\n  const run = () => {\n    cb();\n  };\n  run();\n  return 'ran';\n}\n\nexport function plain(cb: (n: number) => number): number {\n  return cb(2) + 1;\n}\n";
+
+/// J105-ASX (ASR M1): a host callback whose answer is a Python coroutine (or other awaitable that
+/// is not a JsPromise) stops loudly where compiled code calls it, also when JS only stores or
+/// ignores the answer; Python's own never-awaited warning was the only trace before. A plain
+/// callback and a JsPromise answer are untouched.
+#[test]
+fn a_python_coroutine_from_a_callback_is_never_dropped() {
+    let (dir, _) = package("hostcb", &[("src/host.ts", HOST_CB)]);
+    let script = "from pkg import host\nfrom pkg._crabpot_runtime import JsPromise, _js_p_resolve\nasync def coro():\n    return 1\nfor name in ('store_only', 'fire_and_forget', 'via_closure'):\n    try:\n        r = getattr(host, name)(lambda: coro())\n        r = r.result() if isinstance(r, JsPromise) else r\n        print(name, 'ran', r)\n    except TypeError as e:\n        print(name, 'TypeError', 'coroutine' in str(e))\nprint(host.plain(lambda n: n * 10))\nprint(host.store_only(lambda: _js_p_resolve(3)).result())\n";
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-W", "error::RuntimeWarning", "-c", script])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "store_only TypeError True\nfire_and_forget TypeError True\nvia_closure TypeError True\n21\nobject\n",
+        "{stderr}"
+    );
+}

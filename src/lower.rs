@@ -1307,6 +1307,10 @@ pub struct Lowerer<'s> {
     /// J105-ASX (ASR B1): `self.rets.len()` inside the `_js_top<n>` body being lowered (0 outside
     /// one): an `await` at that depth is at module level.
     top_statement_rets: usize,
+    /// J105-ASX (ASR M1): in package mode, the parameters of module-level functions and of
+    /// methods, where a host's callback arrives: a call of one checks its answer
+    /// (`_js_host_answer`), so a Python coroutine is never dropped unseen.
+    host_params: HashSet<Key>,
     /// J105-MS1: the item `program` is lowering (its index among the module's items).
     cur_item: usize,
     /// J105-MS1: each module-level `let` binding: (source name, its item, the index of the line
@@ -1948,6 +1952,7 @@ impl<'s> Lowerer<'s> {
             live_reads: HashSet::new(),
             in_top_statement: false,
             top_statement_rets: 0,
+            host_params: HashSet::new(),
             collected_vars: Vec::new(),
             collect_var_names: HashSet::new(),
             collect_module_stmt: false,
@@ -5080,11 +5085,15 @@ impl<'s> Lowerer<'s> {
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
     /// typed body, nothing anywhere else.
     fn bind_params(&mut self, params: &FormalParameters<'_>, facts: &[Option<Fact>]) {
+        let host = self.ctx.promise_model && self.rets.len() == 1;
         for (i, p) in params.items.iter().enumerate() {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
                 let fact = facts.get(i).cloned().flatten().unwrap_or_default();
                 self.bind_decl(id.name.as_str(), fact);
                 self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+                if host && let Some(key) = self.var_key(id.name.as_str()) {
+                    self.host_params.insert(key);
+                }
             }
         }
         // ADLC B3 (#27), R2.14: a rest parameter is always a list (`rest_param_line`).
@@ -10838,7 +10847,19 @@ impl<'s> Lowerer<'s> {
                 );
                 yes.meet_into(&no, code)
             }
-            Expression::CallExpression(c) => self.call(c),
+            Expression::CallExpression(c) => {
+                let py = self.call(c);
+                // J105-ASX (ASR M1): a host callback's answer is checked where it is made.
+                if !self.host_params.is_empty()
+                    && let Expression::Identifier(id) = strip(&c.callee)
+                    && self
+                        .var_key(id.name.as_str())
+                        .is_some_and(|key| self.host_params.contains(&key))
+                {
+                    return Py::atom(format!("_js_host_answer({})", py.code));
+                }
+                py
+            }
             Expression::NewExpression(n) => self.new_expr(n),
             Expression::StaticMemberExpression(m) => self.static_member(m),
             Expression::ComputedMemberExpression(m) => self.computed_member(m),

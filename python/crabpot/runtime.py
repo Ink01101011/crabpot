@@ -99,6 +99,24 @@ def _js_is_nullish(value):
     return value is None or value is _JS_UNDEFINED
 
 
+_JS_HOST_AWAITABLE: _Final = (
+    "crabpot: a callback answered a Python coroutine (or other awaitable) where JS expects a value "
+    "or a promise: hand compiled code a JsPromise"
+)
+
+
+def _js_host_answer(value):
+    """J105-ASX (ASR M1): the answer of a host's callback, called by compiled code: a Python
+    coroutine or awaitable that is not a JsPromise stops loudly here, whatever JS does with it
+    next (stores it, ignores it), instead of never running."""
+    kind = type(value)
+    if _js_b_hasattr(kind, "__await__") and getattr(kind, "_js_tag", None) != "Promise":
+        if _js_b_hasattr(value, "close"):
+            value.close()
+        raise TypeError(_JS_HOST_AWAITABLE)
+    return value
+
+
 def _js_typeof(value):
     """`typeof value`. A Python bool is `boolean`, never `number`."""
     # J89-2: the exact types first (a `str` and a `dict` are what JSON rows hold).
