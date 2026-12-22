@@ -99,10 +99,7 @@ fn what_is_not_reproduced_is_refused_at_run_time() {
         ("console.log(() => 1)", false),
         ("console.log({ f: () => 1 })", false),
         ("console.error(new Error('x'))", false),
-        (
-            "console.log(['\u{4e2d}', 'a', 'b', 'c', 'd', 'e', 'f'])",
-            false,
-        ),
+        ("console.log([Symbol('s')].map((x) => ({ [x]: 1 })))", false),
         ("console.log([process.env])", true),
         ("console.dir([1], { showHidden: true })", false),
         ("console.log('%s', process)", false),

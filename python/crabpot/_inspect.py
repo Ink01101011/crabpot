@@ -21,6 +21,8 @@ from .runtime import (  # noqa: F401
     _js_get,
     _js_is_hole,
     _js_json_stringify,
+    _js_bisect,
+    _js_m_normalize,
     _js_math,
     _js_module_getattr,
     _js_num_str,
@@ -609,24 +611,35 @@ def _js_insp_property(ctx, item, recurse, key):
     return f"{name}: {text}"
 
 
+_JS_INSP_WIDTHS: _Final = []
+
+
 def _js_insp_width(ctx, text):
-    """`getStringWidth(text, ctx.colors)`: an ASCII character below a space is 0 columns, any other 1. From U+007F on
-    Node asks ICU (East Asian width, emoji, combining marks): Latin-1 and Latin Extended-A and -B (U+00A0 to U+024F,
-    no combining mark among them) are 1 column each, as ICU 78 answers; any other character is outside the
-    subset."""
+    """`getStringWidth(text, ctx.colors)`: an ASCII character below a space is 0 columns, any other 1; from the first
+    character at U+007F on, the rest of the text in NFC (`normalize()`, Node's) is measured as ICU 78.3 does (J105-NGX,
+    NGR L4: `_unidata`'s column widths, 0 for a control, format or nonspacing / enclosing mark except U+00AD, 2 for
+    East_Asian_Width W / F and the regional indicators, 1 otherwise, a lone surrogate included)."""
     text = _js_insp_plain(ctx, text)
     if text.isascii():
         return sum(1 for char in text if char >= " ")
     width = 0
-    for char in text:
+    for i, char in enumerate(text):
         if char < "\x7f":
             width += char >= " "
-        elif "\xa0" <= char <= "\u024f":
-            width += 1
-        else:
-            raise _js_insp_outside(
-                "an array of more than six entries holding a character past U+024F (ICU's column width)"
-            )
+            continue
+        if not _JS_INSP_WIDTHS:
+            table = _js_module_getattr("_js_unidata_table")
+            _JS_INSP_WIDTHS.extend((table(8), table(9)))
+        zero, wide = _JS_INSP_WIDTHS
+        for ch in _js_m_normalize(text[i:]):
+            code = ord(ch)
+            if code < 0x7F:
+                width += code >= 0x20
+            elif _js_bisect.bisect_right(wide, code) & 1:
+                width += 2
+            elif not _js_bisect.bisect_right(zero, code) & 1:
+                width += 1
+        break
     return width
 
 
@@ -673,13 +686,15 @@ def _js_insp_group(ctx, output, value):
             line = ""
             j = i
             while j < last - 1:
-                padding = widths[j - i] + _js_insp_len(output[j]) - data[j]
+                # `padStart` / `padEnd` count UTF-16 code units (J105-NGX: an astral character is two).
+                length = _js_insp_len(output[j])
                 cell = output[j] + ", "
-                line += cell.rjust(padding) if pad_start else cell.ljust(padding)
+                fill = " " * max(0, widths[j - i] + length - data[j] - length - 2)
+                line += fill + cell if pad_start else cell + fill
                 j += 1
             if pad_start:
-                padding = widths[j - i] + _js_insp_len(output[j]) - data[j] - 2
-                line += output[j].rjust(padding)
+                length = _js_insp_len(output[j])
+                line += " " * max(0, widths[j - i] + length - data[j] - 2 - length) + output[j]
             else:
                 line += output[j]
             grouped.append(line)

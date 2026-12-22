@@ -394,3 +394,30 @@ fn l1_stdout_write_in_statement_position() {
 fn l6_regexp_in_color_is_nodes_highlighter() {
     assert_node("l6_regexp_color");
 }
+
+/// NGR L4: `_unidata`'s column widths are ICU's over every code point from U+007F (Node's dump,
+/// `l4_icu_width.txt`: `start end width` ranges of the 0s and 2s), and inspect's grouping by width prints as Node.
+#[test]
+fn l4_column_widths_are_icus() {
+    let dump = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ngx/l4_icu_width.txt");
+    let code = format!(
+        "import sys\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
+         t = r._js_module_getattr('_js_unidata_table')\n\
+         def ranges(bounds):\n    return [(bounds[k], bounds[k + 1] - 1) for k in range(0, len(bounds), 2)]\n\
+         got = sorted([(a, b, 0) for a, b in ranges(t(8))] + [(a, b, 2) for a, b in ranges(t(9))])\n\
+         node = []\n\
+         for line in open({:?}):\n    a, b, w = line.split()\n    a, b, w = int(a, 16), int(b, 16), int(w)\n    \
+         if node and node[-1][2] == w and node[-1][1] + 1 == a:\n        node[-1] = (node[-1][0], b, w)\n    \
+         elif node and node[-1][2] == w and node[-1][1] == 0xD7FF and a == 0xE000:\n        node[-1] = (node[-1][0], b, w)\n    \
+         else:\n        node.append((a, b, w))\n\
+         merged = []\n\
+         for a, b, w in got:\n    \
+         if merged and merged[-1][2] == w and (merged[-1][1] + 1 == a or (merged[-1][1] == 0xD7FF and a == 0xE000)):\n        merged[-1] = (merged[-1][0], b, w)\n    \
+         else:\n        merged.append((a, b, w))\n\
+         print(merged == node, len(node))\n",
+        dump.to_str().unwrap()
+    );
+    let got = runtime_python("l4", &code);
+    assert!(got.starts_with("True "), "{got}");
+    assert_node("l4_column_width");
+}
