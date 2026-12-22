@@ -11,7 +11,7 @@
 {"id": "methods", "canon": "[true,false,\"z=9&a=2&b=3\",\"a=x&b=3&z=9\"]"}
 {"id": "iteration", "canon": "[[\"a=1\",\"b=2\",\"a=3\"],[\"a\",\"b\",\"a\"],[\"1\",\"2\",\"3\"],[[\"a\",\"1\"],[\"b\",\"2\"],[\"a\",\"3\"]],[[\"a\",\"1\"],[\"b\",\"2\"],[\"a\",\"3\"]],[\"a:1\",\"b:2\",\"a:3\"]]"}
 {"id": "sort-utf16", "canon": "\"A=4&a=2&z=1&z=0&%F0%9F%98%80=2&%EF%BD%A1=3&%EF%BF%BD=1\""}
-{"id": "set-undefined-refused", "canon": "\"a=1&b=undefined\""}
+{"id": "set-undefined", "canon": "\"a=1&b=undefined\""}
 {"id": "call-form", "canon": "\"Class constructor URLSearchParams cannot be invoked without 'new'\""}
 {"id": "gen.arg0.0", "canon": "URLSearchParams{}"}
 {"id": "gen.arg0.1", "canon": "URLSearchParams{}"}

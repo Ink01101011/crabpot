@@ -34,6 +34,21 @@ fn spread_only_guard(file: &str, id: &str) -> bool {
     when.is_some_and(|w| w.len() == 1 && w.get("spread").and_then(|v| v.as_bool()) == Some(false))
 }
 
+/// J105-NG2X (NG2R M1): the row's guard is an `arity` and `spread = false`, nothing else (a method
+/// split by its argument count, `method.set.one`): a spread argument is still a builtin call (C12).
+fn arity_spread_guard(file: &str, id: &str) -> bool {
+    let text = CORE_FILES.iter().find(|(f, _)| *f == file).unwrap().1;
+    let doc: toml::Table = text.parse().unwrap();
+    let rows = doc["meaning"].as_array().unwrap();
+    let row = rows.iter().find(|r| r["id"].as_str() == Some(id)).unwrap();
+    let when = row.get("when").and_then(|w| w.as_table());
+    when.is_some_and(|w| {
+        w.len() == 2
+            && w.get("spread").and_then(|v| v.as_bool()) == Some(false)
+            && w.get("arity").is_some_and(|v| v.is_array())
+    })
+}
+
 /// J105-NG2: the row's guard is `position = "value"` alone (an `Ns.name` read as a value).
 fn position_value(file: &str, id: &str) -> bool {
     let text = CORE_FILES.iter().find(|(f, _)| *f == file).unwrap().1;
@@ -160,7 +175,18 @@ fn every_row_has_the_keys_the_spec_requires() {
         let id = &row.id;
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
-            Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-NG2X: a method split by its argument count is `method.<name>.<count>`, guarded by
+            // that arity (`arity_spread_guard`).
+            Js::Method(m) => {
+                assert_eq!(group, "method", "{id}");
+                assert!(
+                    name == m
+                        || (row.guarded
+                            && arity_spread_guard(&row.file, id)
+                            && name.starts_with(&format!("{m}."))),
+                    "{id}"
+                )
+            }
             // J105-NG2: a `position = "value"` row of `Ns.name` (`URL.canParse` read as a value) is
             // named `<ns>.<name>.value`, as a global's is.
             Js::Static(ns, m) => {
@@ -197,7 +223,8 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || matches!(row.js, Js::Global(_))
                 || (matches!(row.js, Js::Static(..)) && position_value(&row.file, id))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
-                || spread_only_guard(&row.file, id),
+                || spread_only_guard(&row.file, id)
+                || arity_spread_guard(&row.file, id),
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
@@ -214,7 +241,14 @@ fn every_row_has_the_keys_the_spec_requires() {
         assert!(row.returns.is_some() && row.arity.is_some(), "{id}");
         assert!(row.guarded || row.node_flags.is_empty(), "{id}");
         if let Js::Method(m) = &row.js {
-            assert_eq!(row.helper(), format!("_js_m_{m}"), "{id}");
+            // J105-NG2X: an arity-split row's helper is `_js_m_<name><count>` (`_js_m_set1`).
+            let split = id
+                .strip_prefix(&format!("method.{m}."))
+                .map(|count| match count {
+                    "one" => format!("_js_m_{m}1"),
+                    other => panic!("{id}: arity name {other}"),
+                });
+            assert_eq!(row.helper(), split.unwrap_or(format!("_js_m_{m}")), "{id}");
         }
     }
     // Array.from's callback index is data now (it was code in `static_call`).

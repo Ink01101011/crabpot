@@ -18,7 +18,7 @@ fn python() -> String {
 }
 
 /// The probes the subset refuses at run time, and the sentence each raises.
-const REFUSED: [(&str, &str); 4] = [
+const REFUSED: [(&str, &str); 3] = [
     (
         "p01b",
         "crabpot: JSON.stringify of _JsURLError is outside the subset",
@@ -26,10 +26,6 @@ const REFUSED: [(&str, &str); 4] = [
     (
         "p10",
         "crabpot: a URL host with the code point U+05E2 is outside the subset",
-    ),
-    (
-        "p39",
-        "crabpot: URLSearchParams.set with an undefined or missing value is outside the subset",
     ),
     (
         "p54",

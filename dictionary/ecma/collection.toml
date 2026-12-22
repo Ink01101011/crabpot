@@ -35,6 +35,21 @@ proof   = "proofs/method.set.jsonl"
 status  = "verified"
 why     = "Map.set: answers the map itself (chainable), overwriting keeps the key's position, -0 is stored as +0, NaN is one key, any value including undefined (a missing value is undefined). J105-VR3: a typed array's set(source, offset) copies the source's elements converted (a typed source read whole first, so an overlapping view copies as JS does), a negative offset or too little room is Node's RangeError, and answers undefined."
 
+# J105-NG2X (NG2R M1): `x.set(key)` with one argument, apart from `x.set(key, value)`: a Map stores
+# `undefined` and a typed array copies at offset 0 as before, but a URLSearchParams throws Node's
+# ERR_MISSING_ARGS, which the two-argument helper cannot tell from `set(key, undefined)`.
+[[meaning]]
+id      = "method.set.one"
+js      = ".set"
+when    = { arity = [1, 1], spread = false }
+py      = "_js_m_set1"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.set.one.jsonl"
+status  = "verified"
+why     = "set(key) with one argument: a Map stores undefined under the key and answers itself, a typed array copies the source at offset 0, a URLSearchParams throws ERR_MISSING_ARGS (The \"name\" and \"value\" arguments must be specified)."
+
 [[meaning]]
 id      = "method.add"
 js      = ".add"

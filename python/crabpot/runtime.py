@@ -1549,6 +1549,14 @@ def _js_m_set(receiver, key, value=_JS_UNDEFINED):
     raise _js_outside("set", receiver)
 
 
+def _js_m_set1(receiver, key):
+    """J105-NG2X (NG2R M1): `x.set(key)`, one argument (row `method.set.one`): a URLSearchParams
+    (`_url`) throws Node's ERR_MISSING_ARGS; anything else is `x.set(key, undefined)`."""
+    if isinstance(receiver, _JsViewBase) and receiver._js_params:
+        return receiver._js_method("set")(key)
+    return _js_m_set(receiver, key, _JS_UNDEFINED)
+
+
 def _js_m_add(receiver, item):
     # J90-P: `_JsSet.add` inline for a `str` item (its own `_js_key`).
     if type(receiver) is _JsSet and type(item) is str:

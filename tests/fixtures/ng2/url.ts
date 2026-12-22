@@ -476,6 +476,18 @@ export function p56(): unknown[] {
   return [p.toString(), p.size];
 }
 
+// p57_set_arity (M1: one argument throws ERR_MISSING_ARGS; an explicit undefined is written)
+export function p57(): unknown[] {
+  const p: any = new URLSearchParams("a=1");
+  const out: unknown[] = [];
+  try { p.set("x"); } catch (e) { const x = e as Error & { code: string }; out.push(x.name, x.message, x.code); }
+  p.set("b", undefined);
+  out.push(p.toString());
+  const m = new Map<string, unknown>();
+  out.push((m as any).set("k") === m, m.has("k"), m.get("k") === undefined);
+  return out;
+}
+
 // p58_iterable_inits (M1: Node's init algorithm: any iterable of pairs, else a record of own enumerable keys)
 class C { f = 1; g = "two"; }
 export function p58(): unknown[] {

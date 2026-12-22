@@ -1493,10 +1493,8 @@ class _JsURLSearchParams(_JsTypedBase):
         raise TypeError(f"crabpot: assigning {_js_str(key)!r} of a URLSearchParams is outside the subset")
 
     def _js_set_from(self, name, value):
-        """`params.set(name, value)` through the core's `.set` row (`_js_m_set`), which cannot tell a missing value
-        from an `undefined` one: an `undefined` value is refused."""
-        if value is _JS_UNDEFINED:
-            raise TypeError("crabpot: URLSearchParams.set with an undefined or missing value is outside the subset")
+        """`params.set(name, value)` through the core's two-argument `.set` row (`_js_m_set`); the one-argument
+        call has its own row (`method.set.one`, `_js_m_set1`), so an `undefined` here was written: `"undefined"`."""
         return self._js_method("set")(name, value)
 
     def _js_method(self, key):
