@@ -1,0 +1,72 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[1000000000005,1000000000005]"}
+{"id": "value-1", "canon": "[1000000000999,1000000000999]"}
+{"id": "value-2", "canon": "[1000000001000,1000000001000]"}
+{"id": "value-3", "canon": "[999999999999,999999999999]"}
+{"id": "all-args", "canon": "[1000000000001,1000000000001]"}
+{"id": "extra-args", "canon": "[1000000000001,1000000000001]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[1000000000000,1000000000000]"}
+{"id": "fraction", "canon": "[1000000000002,1000000000002]"}
+{"id": "neg-fraction", "canon": "[999999999998,999999999998]"}
+{"id": "string", "canon": "[1000000000012,1000000000012]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[1000000000000,1000000000000]"}
+{"id": "true", "canon": "[1000000000001,1000000000001]"}
+{"id": "object-valueof", "canon": "[1000000000003,1000000000003]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date-all", "canon": "[NaN,NaN]"}
+{"id": "on-max-time", "canon": "[NaN,NaN]"}
+{"id": "on-min-time", "canon": "[-8639999999999995,-8639999999999995]"}
+{"id": "on-neg-year", "canon": "[-62198755199995,-62198755199995]"}
+{"id": "ny-millennium", "canon": "[1000000000005,1000000000005]"}
+{"id": "ny-all-args", "canon": "[1000000000001,1000000000001]"}
+{"id": "ny-overflow", "canon": "[999999999999,999999999999]"}
+{"id": "ny-nan-arg", "canon": "[NaN,NaN]"}
+{"id": "ny-on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "ny-across-spring", "canon": "[1772902800500,1772902800500]"}
+{"id": "ny-into-gap", "canon": "[1772947800000,1772947800000]"}
+{"id": "ny-into-overlap", "canon": "[1793511000000,1793511000000]"}
+{"id": "ny-from-overlap", "canon": "[1793509200001,1793509200001]"}
+{"id": "dec31-ms-1000", "canon": "[1767225600000,1767225600000]"}
+{"id": "chain", "canon": "[1000000000004,1000000000004,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setMilliseconds is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMilliseconds')\")"}

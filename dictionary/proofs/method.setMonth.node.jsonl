@@ -1,0 +1,75 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[992051200000,992051200000]"}
+{"id": "value-1", "canon": "[1007862400000,1007862400000]"}
+{"id": "value-2", "canon": "[1010540800000,1010540800000]"}
+{"id": "value-3", "canon": "[976326400000,976326400000]"}
+{"id": "value-4", "canon": "[979004800000,979004800000]"}
+{"id": "all-args", "canon": "[981078400000,981078400000]"}
+{"id": "extra-args", "canon": "[981078400000,981078400000]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[979004800000,979004800000]"}
+{"id": "fraction", "canon": "[984102400000,984102400000]"}
+{"id": "neg-fraction", "canon": "[973734400000,973734400000]"}
+{"id": "string", "canon": "[1010540800000,1010540800000]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[979004800000,979004800000]"}
+{"id": "true", "canon": "[981683200000,981683200000]"}
+{"id": "object-valueof", "canon": "[986780800000,986780800000]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date-all", "canon": "[NaN,NaN]"}
+{"id": "on-max-time", "canon": "[8639992051200000,8639992051200000]"}
+{"id": "on-min-time", "canon": "[-8639994729600000,-8639994729600000]"}
+{"id": "on-neg-year", "canon": "[-62185708800000,-62185708800000]"}
+{"id": "ny-millennium", "canon": "[992051200000,992051200000]"}
+{"id": "ny-all-args", "canon": "[981168400000,981168400000]"}
+{"id": "ny-overflow", "canon": "[1010544400000,1010544400000]"}
+{"id": "ny-nan-arg", "canon": "[NaN,NaN]"}
+{"id": "ny-on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "ny-across-spring", "canon": "[1773072000000,1773072000000]"}
+{"id": "ny-into-gap", "canon": "[1772947800000,1772947800000]"}
+{"id": "ny-into-overlap", "canon": "[1793511000000,1793511000000]"}
+{"id": "ny-from-overlap", "canon": "[1793509200000,1793509200000]"}
+{"id": "jan31-setmonth-1", "canon": "[1772539200000,1772539200000]"}
+{"id": "jan31-setmonth-1-day", "canon": "[1772280000000,1772280000000]"}
+{"id": "dec31-setmonth-0", "canon": "[1738367999000,1738367999000]"}
+{"id": "chain", "canon": "[989372800000,989372800000,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setMonth is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setMonth')\")"}

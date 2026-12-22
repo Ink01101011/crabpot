@@ -33,6 +33,7 @@ __all__ = [
     "_JS_DT_ZONES",
     "_JS_DT_WEEKDAYS",
     "_JS_DT_MONTHS",
+    "_JS_DT_SETTERS",
     "_js_dt_clip",
     "_js_dt_day",
     "_js_dt_make",
@@ -41,6 +42,8 @@ __all__ = [
     "_js_dt_zone",
     "_js_dt_local",
     "_js_dt_local_utc",
+    "_js_dt_set",
+    "_js_dt_set_time",
     "_JsDate",
     "_js_dt_other",
     "_js_dt_read",
@@ -61,6 +64,21 @@ __all__ = [
     "_js_m_getUTCSeconds",
     "_js_m_getUTCMilliseconds",
     "_js_m_getTimezoneOffset",
+    "_js_m_setMilliseconds",
+    "_js_m_setSeconds",
+    "_js_m_setMinutes",
+    "_js_m_setHours",
+    "_js_m_setDate",
+    "_js_m_setMonth",
+    "_js_m_setFullYear",
+    "_js_m_setUTCMilliseconds",
+    "_js_m_setUTCSeconds",
+    "_js_m_setUTCMinutes",
+    "_js_m_setUTCHours",
+    "_js_m_setUTCDate",
+    "_js_m_setUTCMonth",
+    "_js_m_setUTCFullYear",
+    "_js_m_setTime",
     "_js_dt_new",
     "_js_dt_call",
     "_js_dt_utc",
@@ -80,6 +98,18 @@ _JS_DT_NAMES: _Final = {
 _JS_DT_ZONES: dict = {}
 _JS_DT_WEEKDAYS: _Final = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 _JS_DT_MONTHS: _Final = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+# Date.prototype setters by part: the index in (year, month, day, hours, minutes, seconds, ms) of the first argument,
+# and how many arguments the method reads (the rest are evaluated and ignored).
+_JS_DT_SETTERS: _Final = {
+    "Milliseconds": (6, 1),
+    "Seconds": (5, 2),
+    "Minutes": (4, 3),
+    "Hours": (3, 4),
+    "Date": (2, 1),
+    "Month": (1, 2),
+    "FullYear": (0, 3),
+}
 
 
 def _js_dt_clip(t):
@@ -179,6 +209,36 @@ def _js_dt_local_utc(local):
     return t
 
 
+def _js_dt_set(date, part, local, args):
+    """`date.set<Part>(...args)` (or `setUTC<Part>`): every argument ToNumber in order, then the date's own fields from
+    `part` on are replaced (a field not given keeps its value), the time is made from them in local time or UTC and
+    TimeClip'd, stored and answered. An invalid date stays NaN, except for `setFullYear`, which starts from time 0."""
+    first, most = _JS_DT_SETTERS[part]
+    nums = [_js_to_number(_js_to_primitive(a)) for a in args[:most]] or [_js_math.nan]
+    t = date._t
+    if t != t:
+        if part != "FullYear":
+            return t
+        t = 0
+    elif local:
+        t += _js_dt_local(t)[0]
+    days, rest = divmod(t, _JS_DT_DAY)
+    year, month, day = _js_civil(days)
+    fields = [year, month - 1, day, rest // 3_600_000, rest // 60_000 % 60, rest // 1000 % 60, rest % 1000]
+    fields[first : first + len(nums)] = nums
+    made = _js_dt_make(*fields)
+    if local and made == made:
+        made = _js_math.nan if abs(made) > 8.64e15 + _JS_DT_DAY else _js_dt_local_utc(made)
+    date._t = _js_dt_clip(made)
+    return date._t
+
+
+def _js_dt_set_time(date, args):
+    """`date.setTime(v)`: the time value ToNumber and TimeClip'd (no argument is NaN), stored and answered."""
+    date._t = _js_dt_clip(_js_to_number(_js_to_primitive(args[0] if args else _JS_UNDEFINED)))
+    return date._t
+
+
 @_mypyc_attr(native_class=False)
 class _JsDate(_JsTimeBase):
     """A Date: its time value `_t` (an int in TimeClip's range, or NaN for an invalid Date)."""
@@ -213,6 +273,13 @@ class _JsDate(_JsTimeBase):
                 return lambda *_args: self._js_field(part, local)
             if key == "getTimezoneOffset":
                 return lambda *_args: self._js_offset_minutes()
+        if key == "setTime":
+            return lambda *args: _js_dt_set_time(self, args)
+        if key.startswith("set"):
+            local = not key.startswith("setUTC")
+            part = key[3:] if local else key[6:]
+            if part in _JS_DT_SETTERS:
+                return lambda *args: _js_dt_set(self, part, local, args)
         if key == "toISOString":
             return lambda *_args: _js_date_to_iso(self._t)
         if key == "toJSON":
@@ -348,6 +415,81 @@ def _js_m_getUTCMilliseconds(receiver, *args):
 def _js_m_getTimezoneOffset(receiver, *args):
     """`receiver.getTimezoneOffset()`: minutes UTC is ahead of local time (NaN when invalid); local time is proven in two zones."""
     return _js_dt_read(receiver, "getTimezoneOffset", args)
+
+
+def _js_m_setMilliseconds(receiver, *args):
+    """`receiver.setMilliseconds(...)`: a Date's local Milliseconds (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setMilliseconds", args)
+
+
+def _js_m_setSeconds(receiver, *args):
+    """`receiver.setSeconds(...)`: a Date's local Seconds (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setSeconds", args)
+
+
+def _js_m_setMinutes(receiver, *args):
+    """`receiver.setMinutes(...)`: a Date's local Minutes (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setMinutes", args)
+
+
+def _js_m_setHours(receiver, *args):
+    """`receiver.setHours(...)`: a Date's local Hours (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setHours", args)
+
+
+def _js_m_setDate(receiver, *args):
+    """`receiver.setDate(...)`: a Date's local Date (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setDate", args)
+
+
+def _js_m_setMonth(receiver, *args):
+    """`receiver.setMonth(...)`: a Date's local Month (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setMonth", args)
+
+
+def _js_m_setFullYear(receiver, *args):
+    """`receiver.setFullYear(...)`: a Date's local FullYear (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setFullYear", args)
+
+
+def _js_m_setUTCMilliseconds(receiver, *args):
+    """`receiver.setUTCMilliseconds(...)`: a Date's UTC Milliseconds (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCMilliseconds", args)
+
+
+def _js_m_setUTCSeconds(receiver, *args):
+    """`receiver.setUTCSeconds(...)`: a Date's UTC Seconds (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCSeconds", args)
+
+
+def _js_m_setUTCMinutes(receiver, *args):
+    """`receiver.setUTCMinutes(...)`: a Date's UTC Minutes (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCMinutes", args)
+
+
+def _js_m_setUTCHours(receiver, *args):
+    """`receiver.setUTCHours(...)`: a Date's UTC Hours (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCHours", args)
+
+
+def _js_m_setUTCDate(receiver, *args):
+    """`receiver.setUTCDate(...)`: a Date's UTC Date (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCDate", args)
+
+
+def _js_m_setUTCMonth(receiver, *args):
+    """`receiver.setUTCMonth(...)`: a Date's UTC Month (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCMonth", args)
+
+
+def _js_m_setUTCFullYear(receiver, *args):
+    """`receiver.setUTCFullYear(...)`: a Date's UTC FullYear (and what follows it) set; answers the new time value."""
+    return _js_dt_read(receiver, "setUTCFullYear", args)
+
+
+def _js_m_setTime(receiver, *args):
+    """`receiver.setTime(v)`: a Date's time value set from `v` (TimeClip'd); answers it."""
+    return _js_dt_read(receiver, "setTime", args)
 
 
 def _js_dt_new(*args):

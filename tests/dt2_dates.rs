@@ -111,3 +111,39 @@ fn a_date_getter_is_a_dictionary_row() {
     assert!(py.contains("_js_m_getUTCDay(d)"), "{py}");
     assert!(!py.contains("_js_call_member"), "{py}");
 }
+
+#[test]
+fn setters_print_what_node_prints_in_utc() {
+    prints_what_node_prints(
+        "set",
+        include_str!("fixtures/dt2/set.ts"),
+        "UTC",
+        include_str!("fixtures/dt2/set.utc.node.txt"),
+    );
+}
+
+#[test]
+fn setters_print_what_node_prints_in_new_york() {
+    prints_what_node_prints(
+        "set",
+        include_str!("fixtures/dt2/set.ts"),
+        "America/New_York",
+        include_str!("fixtures/dt2/set.ny.node.txt"),
+    );
+}
+
+/// A setter is a dictionary row, and the call writes the helper, not the generic property call.
+#[test]
+fn a_date_setter_is_a_dictionary_row() {
+    let source = "export function bump(d: Date): number {\n  return d.setHours(1, 2) + d.setUTCDate(3) + d.setTime(4);\n}\n";
+    let py =
+        crabpot::compile(source, "src/bump.ts", &options()).unwrap_or_else(|e| panic!("{e:?}"));
+    for helper in [
+        "_js_m_setHours(d, 1, 2)",
+        "_js_m_setUTCDate(d, 3)",
+        "_js_m_setTime(d, 4)",
+    ] {
+        assert!(py.contains(helper), "{helper}: {py}");
+    }
+    assert!(!py.contains("_js_call_member"), "{py}");
+}

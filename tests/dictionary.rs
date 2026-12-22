@@ -79,7 +79,7 @@ fn appendix_a_counts() {
         ("ecma/global.toml", 31),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
-        ("ecma/date.toml", 24),
+        ("ecma/date.toml", 39),
         ("ecma/buffer.toml", 13),
         ("ecma/operator.toml", OP_ROWS),
     ]
@@ -87,7 +87,7 @@ fn appendix_a_counts() {
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 81);
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 96);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 46);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 35);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
@@ -112,6 +112,21 @@ const DATE_METHODS: &[&str] = &[
     "getUTCSeconds",
     "getUTCMilliseconds",
     "getTimezoneOffset",
+    "setMilliseconds",
+    "setSeconds",
+    "setMinutes",
+    "setHours",
+    "setDate",
+    "setMonth",
+    "setFullYear",
+    "setUTCMilliseconds",
+    "setUTCSeconds",
+    "setUTCMinutes",
+    "setUTCHours",
+    "setUTCDate",
+    "setUTCMonth",
+    "setUTCFullYear",
+    "setTime",
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.

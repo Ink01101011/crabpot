@@ -1,0 +1,21 @@
+{"id": "value", "program": "const d = new Date(0); const r = d.setTime(1000000000000); result = [r, d.getTime()];"}
+{"id": "fraction", "program": "const d = new Date(0); const r = d.setTime(1.9); result = [r, d.getTime()];", "note": "TimeClip truncates toward zero"}
+{"id": "neg-fraction", "program": "const d = new Date(0); const r = d.setTime(-1.9); result = [r, d.getTime()];"}
+{"id": "neg-zero", "program": "const d = new Date(5); const r = d.setTime(-0); result = [r, d.getTime(), Object.is(r, 0)];", "note": "TimeClip makes -0 +0"}
+{"id": "nan", "program": "const d = new Date(0); const r = d.setTime(NaN); result = [r, d.getTime()];"}
+{"id": "no-arg", "program": "const d = new Date(0); const r = d.setTime(); result = [r, d.getTime()];", "note": "no argument is NaN"}
+{"id": "undefined", "program": "const d = new Date(0); const r = d.setTime(undefined); result = [r, d.getTime()];"}
+{"id": "null", "program": "const d = new Date(7); const r = d.setTime(null); result = [r, d.getTime()];"}
+{"id": "true", "program": "const d = new Date(7); const r = d.setTime(true); result = [r, d.getTime()];"}
+{"id": "string", "program": "const d = new Date(7); const r = d.setTime('12'); result = [r, d.getTime()];"}
+{"id": "string-bad", "program": "const d = new Date(7); const r = d.setTime('abc'); result = [r, d.getTime()];"}
+{"id": "infinity", "program": "const d = new Date(7); const r = d.setTime(Infinity); result = [r, d.getTime()];"}
+{"id": "edge", "program": "const d = new Date(7); const r = d.setTime(8640000000000000); result = [r, d.getTime()];"}
+{"id": "past-edge", "program": "const d = new Date(7); const r = d.setTime(8640000000000001); result = [r, d.getTime()];"}
+{"id": "min-edge", "program": "const d = new Date(7); const r = d.setTime(-8640000000000000); result = [r, d.getTime()];"}
+{"id": "on-nan-date", "program": "const d = new Date(NaN); const r = d.setTime(5); result = [r, d.getTime()];", "note": "setTime revives an invalid date"}
+{"id": "a-date-arg", "program": "const d = new Date(0); const r = d.setTime(new Date(12)); result = [r, d.getTime()];", "note": "ToNumber of a Date is its time value"}
+{"id": "extra-args", "program": "const d = new Date(0); const r = d.setTime(5, 6); result = [r, d.getTime()];"}
+{"id": "ny", "program": "const d = new Date(0); const r = d.setTime(1000000000000); result = [r, d.getTime(), d.getHours()];", "tz": "America/New_York", "note": "the time value is zone-free"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.setTime(1);", "expect": "refused"}
+{"id": "plain-object", "program": "const o: any = { setTime: (x: number) => x + 1 }; result = o.setTime(1);"}

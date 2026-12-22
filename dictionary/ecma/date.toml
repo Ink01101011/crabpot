@@ -288,3 +288,183 @@ node    = "26.13.0"
 proof   = "proofs/method.getTimezoneOffset.jsonl"
 status  = "verified"
 why     = "Date.prototype.getTimezoneOffset: minutes UTC is ahead of local time (0 in UTC, 300 or 240 in New York across the DST change), NaN for an invalid Date; local time in other zones is refused"
+
+[[meaning]]
+id      = "method.setMilliseconds"
+js      = ".setMilliseconds"
+py      = "_js_m_setMilliseconds"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setMilliseconds.jsonl"
+status  = "verified"
+why     = "Date.prototype.setMilliseconds: sets the milliseconds in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setSeconds"
+js      = ".setSeconds"
+py      = "_js_m_setSeconds"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setSeconds.jsonl"
+status  = "verified"
+why     = "Date.prototype.setSeconds: sets the seconds (and optionally the milliseconds) in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setMinutes"
+js      = ".setMinutes"
+py      = "_js_m_setMinutes"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setMinutes.jsonl"
+status  = "verified"
+why     = "Date.prototype.setMinutes: sets the minutes (and optionally seconds, milliseconds) in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setHours"
+js      = ".setHours"
+py      = "_js_m_setHours"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setHours.jsonl"
+status  = "verified"
+why     = "Date.prototype.setHours: sets the hours (and optionally minutes, seconds, milliseconds) in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setDate"
+js      = ".setDate"
+py      = "_js_m_setDate"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setDate.jsonl"
+status  = "verified"
+why     = "Date.prototype.setDate: sets the day of the month in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setMonth"
+js      = ".setMonth"
+py      = "_js_m_setMonth"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setMonth.jsonl"
+status  = "verified"
+why     = "Date.prototype.setMonth: sets the month (and optionally the day) in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setFullYear"
+js      = ".setFullYear"
+py      = "_js_m_setFullYear"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setFullYear.jsonl"
+status  = "verified"
+why     = "Date.prototype.setFullYear: sets the year (and optionally month, day) in local (UTC, or America/New_York 1970..2037; other zones and ranges are refused) time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN, except setFullYear, which starts from time 0; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCMilliseconds"
+js      = ".setUTCMilliseconds"
+py      = "_js_m_setUTCMilliseconds"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCMilliseconds.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCMilliseconds: sets the milliseconds in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCSeconds"
+js      = ".setUTCSeconds"
+py      = "_js_m_setUTCSeconds"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCSeconds.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCSeconds: sets the seconds (and optionally the milliseconds) in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCMinutes"
+js      = ".setUTCMinutes"
+py      = "_js_m_setUTCMinutes"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCMinutes.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCMinutes: sets the minutes (and optionally seconds, milliseconds) in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCHours"
+js      = ".setUTCHours"
+py      = "_js_m_setUTCHours"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCHours.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCHours: sets the hours (and optionally minutes, seconds, milliseconds) in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCDate"
+js      = ".setUTCDate"
+py      = "_js_m_setUTCDate"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCDate.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCDate: sets the day of the month in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCMonth"
+js      = ".setUTCMonth"
+py      = "_js_m_setUTCMonth"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCMonth.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCMonth: sets the month (and optionally the day) in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setUTCFullYear"
+js      = ".setUTCFullYear"
+py      = "_js_m_setUTCFullYear"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setUTCFullYear.jsonl"
+status  = "verified"
+why     = "Date.prototype.setUTCFullYear: sets the year (and optionally month, day) in UTC time, every argument ToNumber in order, a missing field keeps its value, overflow carries into the next field, a NaN argument or a time past TimeClip makes the date invalid and answers NaN; answers the new time value; on an invalid date it stays NaN, except setFullYear, which starts from time 0; any receiver but a Date (or a plain object's function) is refused"
+
+[[meaning]]
+id      = "method.setTime"
+js      = ".setTime"
+py      = "_js_m_setTime"
+arity   = [0, "inf"]
+returns = "number"
+protos  = ["Date"]
+node    = "26.13.0"
+proof   = "proofs/method.setTime.jsonl"
+status  = "verified"
+why     = "Date.prototype.setTime: sets the time value from ToNumber(v) with TimeClip (truncated toward zero, -0 is 0, past 8.64e15 or NaN is invalid, no argument is NaN), answers it; an invalid date can be set valid"

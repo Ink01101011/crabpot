@@ -1,0 +1,73 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[1000028800000,1000028800000]"}
+{"id": "value-1", "canon": "[1000079200000,1000079200000]"}
+{"id": "value-2", "canon": "[1000082800000,1000082800000]"}
+{"id": "value-3", "canon": "[999992800000,999992800000]"}
+{"id": "all-args", "canon": "[999997323004,999997323004]"}
+{"id": "extra-args", "canon": "[999997323004,999997323004]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[999996400000,999996400000]"}
+{"id": "fraction", "canon": "[1000003600000,1000003600000]"}
+{"id": "neg-fraction", "canon": "[999989200000,999989200000]"}
+{"id": "string", "canon": "[1000039600000,1000039600000]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[999996400000,999996400000]"}
+{"id": "true", "canon": "[1000000000000,1000000000000]"}
+{"id": "object-valueof", "canon": "[1000007200000,1000007200000]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date-all", "canon": "[NaN,NaN]"}
+{"id": "on-max-time", "canon": "[NaN,NaN]"}
+{"id": "on-min-time", "canon": "[-8639999982000000,-8639999982000000]"}
+{"id": "on-neg-year", "canon": "[-62198737200000,-62198737200000]"}
+{"id": "ny-millennium", "canon": "[999956800000,999956800000]"}
+{"id": "ny-all-args", "canon": "[999925323004,999925323004]"}
+{"id": "ny-overflow", "canon": "[1000014400000,1000014400000]"}
+{"id": "ny-nan-arg", "canon": "[NaN,NaN]"}
+{"id": "ny-on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "ny-across-spring", "canon": "[1772902800000,1772902800000]"}
+{"id": "ny-into-gap", "canon": "[1772955000000,1772955000000]"}
+{"id": "ny-into-overlap", "canon": "[1793511000000,1793511000000]"}
+{"id": "ny-from-overlap", "canon": "[1793511900000,1793511900000]"}
+{"id": "dec31-hours-25", "canon": "[1767232799000,1767232799000]"}
+{"id": "dec31-hours-all", "canon": "[1767229261000,1767229261000]"}
+{"id": "chain", "canon": "[1000010800000,1000010800000,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setHours is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setHours')\")"}

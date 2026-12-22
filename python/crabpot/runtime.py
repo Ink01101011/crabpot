@@ -8796,6 +8796,15 @@ _JS_SUBMODULES: _Final = {
         "_js_m_getMilliseconds",
         "_js_m_getUTC",
         "_js_m_getTimezone",
+        "_js_m_setFull",
+        "_js_m_setMonth",
+        "_js_m_setDate",
+        "_js_m_setHours",
+        "_js_m_setMinutes",
+        "_js_m_setSeconds",
+        "_js_m_setMilliseconds",
+        "_js_m_setUTC",
+        "_js_m_setTime",
     ),
 }
 _JS_LOADED: dict = {}
