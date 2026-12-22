@@ -33,7 +33,10 @@ fn member_subtraction_writes_js_sub() {
     );
     has_line(&c, "    _js_put(o, \"k\", _js_sub(_js_get(o, \"k\"), 1))");
     has_line(&c, "    _js_put(xs, i, _js_sub(_js_get(xs, i), 2))");
-    assert!(c.contains("_js_set(o, \"k\", _js_sub(_js_get(o, \"k\"), n))"), "{c}");
+    assert!(
+        c.contains("_js_set(o, \"k\", _js_sub(_js_get(o, \"k\"), n))"),
+        "{c}"
+    );
     assert!(c.contains("n - m"), "{c}");
 }
 
