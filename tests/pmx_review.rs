@@ -82,3 +82,15 @@ fn class_prototype_change_stops_loudly() {
         "crabpot: changing K.prototype (the prototype object of a compiled class) is outside the subset",
     );
 }
+
+/// PMR B3: `x instanceof K` of a compiled class `K` walks the chain of an object whose prototype
+/// was set to reach `K.prototype` (`Object.setPrototypeOf`, `Object.create`, a function's
+/// `prototype`, a literal's `__proto__`), not only `isinstance`.
+#[test]
+fn instanceof_class_through_chain() {
+    agree(&[
+        fixture!("instanceof_class_set_proto"),
+        fixture!("instanceof_class_fn_proto"),
+        fixture!("instanceof_class_proto_literal"),
+    ]);
+}

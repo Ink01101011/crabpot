@@ -11416,8 +11416,14 @@ def _js_instanceof(value, cls) -> bool:
     here so that mypyc compiles it as the builtin, which sees an interpreted subclass of a class
     the generated module defines (an inline `isinstance` of such a class tests the exact type).
     The `-> bool` is load-bearing: compiled, an unannotated function returning the builtin's
-    answer hands back the int 1 or 0 (mypy 2.4.1), where `instanceof` is `true` or `false`."""
-    return isinstance(value, cls)
+    answer hands back the int 1 or 0 (mypy 2.4.1), where `instanceof` is `true` or `false`.
+    J105-PMX (PMR B3): an object whose chain reaches `C.prototype` (`Object.create`, `__proto__`)."""
+    if isinstance(value, cls):
+        return True
+    if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None:
+        _js_submodule("_object")
+        return bool(_js_ob_chain_instance(value, cls))
+    return False
 
 
 # ---------------------------------------------------------------- J90-P7: `fromJs`, from the adapters

@@ -293,6 +293,7 @@ __all__ = [
     "_JS_OB_FN_PROTO_NAMES",
     "_js_ob_fn_in",
     "_js_ob_construct",
+    "_js_ob_chain_instance",
     "_js_ob_instance_of",
     "_js_ob_arguments_values",
     "_js_ob_arguments_write",
@@ -2921,6 +2922,19 @@ def _js_ob_construct(ctor, text, *args):
     raise _JsTypeError(f"{text} is not a constructor")
 
 
+def _js_ob_chain_instance(value, klass):
+    """J105-PMX (PMR B3, 6.3): whether the chain of the `_JsObj` `value` reaches the compiled class
+    `klass`'s prototype object (`Object.setPrototypeOf(o, K.prototype)`, `{ __proto__: ... }`,
+    `Object.create(K.prototype)`, `F.prototype = Object.create(K.prototype)`)."""
+    target = _js_ob_class_proto(klass)
+    walk = value._js_proto
+    while walk is not None and walk is not _JS_OBJECT_PROTOTYPE:
+        if walk is target:
+            return True
+        walk = _js_ob_proto_of(walk)
+    return False
+
+
 def _js_ob_instance_of(value, ctor):
     """`value instanceof ctor` (6.3, InstanceofOperator): a compiled class is `isinstance`; a
     function walks `value`'s chain for its `prototype` (a bound one uses its target's); V8's
@@ -2928,7 +2942,7 @@ def _js_ob_instance_of(value, ctor):
     an object. An own `@@hasInstance` is J105-PM2's."""
     if isinstance(ctor, type):
         if _js_ob_issubclass(ctor):
-            return isinstance(value, ctor)
+            return isinstance(value, ctor) or type(value) is _JsObj and _js_ob_chain_instance(value, ctor)
         raise TypeError(f"crabpot: instanceof {ctor.__name__} as a value is outside the subset")
     if type(ctor) is _js_types.FunctionType and ctor.__code__ in _JS_OB_CTOR_FNS:
         # J105-PM2: the common case, a registered constructor with no own `@@hasInstance`: its
