@@ -78,6 +78,20 @@ model without giving up `int`:
   (`Cannot mix BigInt and other types, use explicit conversions`). `<` and friends compare a BigInt
   with a BigInt or a number by exact value. `0n` is falsy. `String(n)` / `n.toString(radix)` print
   it exactly.
+- J105-BI1 (docs/compiler/bigint.md, the whole model): `**` of an operand proven a BigInt
+  (`_js_pow`: `Exponent must be positive`, `Maximum BigInt size exceeded`); a BigInt compared with
+  a string reads it as StringToBigInt (`1n < '2'`; `undefined`, every comparison false, where it is
+  none); decimal text of any length both ways (Python's 4,300-digit `int` / `str` limit is not
+  JS's); `BigInt.asIntN` / `asUintN`; `BigInt` read as a value (`_JS_BIGINT_FN`: `typeof`
+  'function', a call, `name`, `length`, `prototype` with `valueOf` / `toString` / `toLocaleString`
+  / `constructor`); `n.valueOf()`; `n.toLocaleString()` with no locale or `'en-US'` (digits grouped
+  by threes, as the Date rows read Node's default locale; another locale or options is a run-time
+  refusal); `JSON.stringify` of a BigInt is `Do not know how to serialize a BigInt`; `~` and every
+  bitwise operator take ToNumeric once (an object whose `valueOf` answers a BigInt is one); a
+  `DataView`'s `getBigInt64` / `getBigUint64` / `setBigInt64` / `setBigUint64`. Not yet:
+  `BigInt64Array` / `BigUint64Array` (job BY's typed-array model), `.call` of a prototype method
+  read as a value (job FM), `Object(1n)` and `x instanceof BigInt` (jobs FM4 / RF / PM), and `**` of
+  two operands not proven BigInts (the number `**`, J87-3).
 - Otherwise a value only read, stored or passed along is not rounded: rounding happens where JS
   would make the difference observable through one of the operations above or a check that
   depends on the double (`Number.isInteger`).
@@ -232,8 +246,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `x.constructor` (J88-2, read for its `name`) | `_js_constructor_of(x)`, an object whose `name` is the JS constructor's name (`Object`, `Array`, a compiled class's, `TypeError`), or a Python exception's class name | the function itself is never handed out |
 | `process.pid`, `process.env` as a value (J88-2) | `process_pid()`, `process_env_all()` (a snapshot of the environment, only ever read) | each runtime its own process |
 | `a << b` (J88-2) | folded for two small non-negative integer literals (`1 << 20` is `1048576`), else `_js_shl(a, b)` | ToInt32 of the left, the count mod 32, the result wrapped to Int32 |
-| `a >> b` (J89-4a) | `_js_sar(a, b)` | ToInt32 of the left, the count's low five bits, the sign-propagating shift (Python's `>>` of an Int32 int); a BigInt operand is outside the subset at run time |
-| `a & b`, `a \| b`, `a ^ b`, `~a`, `a >>> b` (J103-U6, B4) | folded for two whole literals in Int32 range (`&`, `\|`, `^`), else `_js_band` / `_js_bor` / `_js_bxor` / `_js_bnot` / `_js_ushr` | ToInt32 of each operand (ToNumber first: a string, `null`, `undefined`, a bool, an array), the answer an int in Int32 range; `>>>` ToUint32 of the left and the count's low five bits, an int in [0, 2**32). A BigInt operand at run time is outside the subset |
+| `a >> b` (J89-4a) | `_js_sar(a, b)` | ToInt32 of the left, the count's low five bits, the sign-propagating shift (Python's `>>` of an Int32 int); a BigInt operand at run time takes the BigInt row below (J105-OPX, J105-BI1) |
+| `a & b`, `a \| b`, `a ^ b`, `~a`, `a >>> b` (J103-U6, B4) | folded for two whole literals in Int32 range (`&`, `\|`, `^`), else `_js_band` / `_js_bor` / `_js_bxor` / `_js_bnot` / `_js_ushr` | ToInt32 of each operand (ToNumber first: a string, `null`, `undefined`, a bool, an array), the answer an int in Int32 range; `>>>` ToUint32 of the left and the count's low five bits, an int in [0, 2**32). J105-BI1: an operand that is not a primitive number, string, boolean, `null` or `undefined` takes ToNumeric once (`_js_bitwise_slow`), so a BigInt (or an object whose `valueOf` answers one) answers as the BigInt row below |
 | the same five, and `<<` / `>>`, with an operand PROVEN a BigInt (J103-U6, B4: a BigInt literal, `BigInt(x)`, a BigInt operator's answer; J103-UX2: the negation of one, so `x ^ -1n` takes this helper) | `_js_big_and` / `_js_big_or` / `_js_big_xor` / `_js_big_not` / `_js_big_shl` / `_js_big_sar` / `_js_big_ushr` | two BigInts exactly (Python's unbounded two's complement ints, `>>` flooring); a BigInt and anything else throw JS's TypeError (`Cannot mix BigInt and other types, use explicit conversions`), `>>>` always throws (`BigInts have no unsigned right shift, use >> instead`); a left shift whose answer has more than 2**30 bits of magnitude throws V8's RangeError (`Maximum BigInt size exceeded`: `BigInt::kMaxLengthBits`, J103-UX2; it was refused past 2**20 bits). An operand not proven a BigInt (a parameter typed `bigint`) takes the number helper, which refuses a BigInt at run time |
 | `new Date().toISOString()` (J89-4a) | `_js_date_to_iso(_js_now())` | `new Date(Date.now())`'s spelling, as `new Date(ms).toISOString()` (J88-2) |
 | `new C(...)` (J86) | `C(...)` for a compiled class; `_JsError(...)` / `_JsTypeError(...)` / `_JsRangeError(...)` (J88-2) for `Error` / `TypeError` / `RangeError`; an adapter class (`new TextDecoder(...)`, `new Date()`) from the adapter module | extra arguments ignored, as JS ignores them |
