@@ -29715,10 +29715,22 @@ fn hoist_closure_methods(lines: Vec<String>) -> Vec<String> {
         let params = &header[open + 1..close];
         let tail = &header[close..];
         let fname = format!("_js_method_{class}_{key}");
+        // J105-PMX: a parameter after `*args` is keyword-only (a static method's `_js_this`), so it
+        // is forwarded by name.
+        let mut keyword = false;
         let forward: Vec<String> = split_params(params)
             .into_iter()
             .filter(|p| *p != "*_")
-            .map(|p| p.split('=').next().unwrap_or("").trim().to_string())
+            .map(|p| {
+                let name = p.split('=').next().unwrap_or("").trim().to_string();
+                let by_name = keyword && !name.starts_with('*');
+                keyword |= name.starts_with('*');
+                if by_name {
+                    format!("{name}={name}")
+                } else {
+                    name
+                }
+            })
             .collect();
         // The method: its decorator and header as written, one forwarding line.
         body.extend(chunk[..=d].iter().cloned());
