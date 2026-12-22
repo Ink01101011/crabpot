@@ -26,3 +26,14 @@ export function cmp(a: string, b: string): number { return a < b ? -1 : a > b ? 
 export function zeroMul(k: number): number { return k * -1; }
 export function mixedRet(k: number, f: boolean): number { let r = 0; if (f) r = k * 0.5; else r = k - 1; return r; }
 export function negNeg(k: number): number[] { const z = k * -0.0; return [-z, -(-z)]; }
+// J105-TF2X (TF2R m2): each producer with operands that are not numbers (a string, an array, an object
+// with valueOf), through ToNumeric: the answer is still canon, so Math.max / Math.min keep no wrap.
+export function subStr(a: string, b: number): number[] { return [Math.max((a as any) - b, -9)]; }
+export function mulStr(a: string, b: string): number[] { return [Math.max((a as any) * (b as any), -9)]; }
+export function divArr(b: number): number[] { const a: any = [6]; return [Math.max(a / b, -9)]; }
+export function modStr(a: string, b: number): number[] { return [Math.max((a as any) % b, -9)]; }
+export function negStr(a: string): number[] { return [Math.max(-(a as any), -9), -(a as any)]; }
+export function maxStrs(a: string, b: string): number[] { return [Math.max(a as any, b as any)]; }
+export function maxArr(): number[] { const a: any = [2]; return [Math.max(a, 1), Math.min(a, 3)]; }
+class V { v: number; constructor(v: number) { this.v = v; } valueOf(): number { return this.v; } }
+export function valueOfMul(x: number): number[] { const a: any = new V(x); return [Math.max(a * 2, -9), Math.max(a - 0.5, -9)]; }

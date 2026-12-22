@@ -126,6 +126,8 @@ fn a_typed_body_hands_its_floats_to_containers_int_when_exact() {
 /// keeps it: a native float argument, a spread, a parameter, a typed callee's native float, a
 /// closure that makes the binding a float after the read, a return that depends on an argument.
 /// Neighbours: -0 (`k * -1`, `-(-0)`), NaN, 2^53, the sign of a zero under `Math.max` / `min`.
+/// TF2X (TF2R m2): each producer with operands that are not numbers (numeric strings, an array, an
+/// object with `valueOf`), whose ToNumeric path must still end in a canon answer.
 #[test]
 fn a_canonical_number_leaves_without_a_wrap_and_every_near_miss_keeps_it() {
     answers_as_node(
