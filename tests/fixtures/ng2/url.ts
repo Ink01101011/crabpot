@@ -439,3 +439,29 @@ export function p50(): unknown[] {
   out.push(g.sort() ?? "none");
   return out;
 }
+
+// J105-NG2X: the J105-NG2R findings, one function each (B1, B2, M1, M2 with m4, m2).
+
+// p53_sort_result_as_array (B1: the result is not an array, so reading it throws Node's catchable TypeError)
+export function p53(): unknown[] {
+  const p = new URLSearchParams("b=1&a=2");
+  const out: unknown[] = [];
+  try { out.push((p.sort() as unknown as string[]).length); } catch (e) { out.push((e as Error).name, (e as Error).message); }
+  try { out.push((p.sort() as any)[0]); } catch (e) { out.push((e as Error).message); }
+  const xs = [3, 1, 2];
+  out.push(xs.sort().length, p.toString());
+  return out;
+}
+
+// p54_sort_result_method (B1: a method of the result; the subset refuses a builtin method on undefined)
+export function p54(): unknown[] {
+  const p = new URLSearchParams("b=1&a=2");
+  try { return [(p.sort() as any).join(",")]; } catch (e) { return [(e as Error).message]; }
+}
+
+// p55_delete_result (B1: `delete` answers undefined, not a boolean, on a URLSearchParams)
+export function p55(): unknown[] {
+  const p: any = new URLSearchParams("a=1&b=2");
+  const m = new Map([["a", 1]]);
+  return [String(p.delete("a")), `${p.delete("b")}`, p.delete("c") + "", [p.delete("d")].length, String(m.delete("a")), m.delete("a") + ""];
+}

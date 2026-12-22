@@ -4,9 +4,13 @@
 //! every setter, `URL.canParse` / `URL.parse`, URLSearchParams (constructors, methods, iteration,
 //! the link to its URL), `instanceof`, the guards a schema library writes, and the neighbours the dispatch
 //! touches (Map, Set, array `has` / `delete` / `sort` / `keys`). Node's answers (`url.node.txt`)
-//! were recorded once with `fixtures/ng2/record.mjs` and are never edited. The three Node answers
-//! the subset refuses (a right-to-left host, `params.set(name, undefined)`, `JSON.stringify` of a
-//! URL error) must be refused with the subset's sentence, never answered differently.
+//! were recorded once with `fixtures/ng2/record.mjs` and are never edited. `p53`..`p61` (J105-NG2X)
+//! are the J105-NG2R findings: a `sort()` / `delete()` result on a URLSearchParams (B1), record keys
+//! equal after USVString conversion (B2), `set` by arity and Node's init algorithm (M1), every host
+//! code point, right-to-left labels, joiners and Ada's normalization (M2, m4), `sort(compare)` (m2).
+//! The Node answers the subset refuses (`REFUSED`: `JSON.stringify` of a URL error; a builtin method
+//! called on the `undefined` a `sort()` answers, `p54`) must be refused with the subset's sentence,
+//! never answered differently.
 use std::process::Command;
 
 fn python() -> String {
@@ -14,7 +18,7 @@ fn python() -> String {
 }
 
 /// The probes the subset refuses at run time, and the sentence each raises.
-const REFUSED: [(&str, &str); 3] = [
+const REFUSED: [(&str, &str); 4] = [
     (
         "p01b",
         "crabpot: JSON.stringify of _JsURLError is outside the subset",
@@ -26,6 +30,10 @@ const REFUSED: [(&str, &str); 3] = [
     (
         "p39",
         "crabpot: URLSearchParams.set with an undefined or missing value is outside the subset",
+    ),
+    (
+        "p54",
+        "crabpot: .join() on _JsUndefined is outside the subset",
     ),
 ];
 
@@ -100,5 +108,46 @@ fn url_and_url_search_params_answer_as_node_does() {
         wrong.is_empty(),
         "URL / URLSearchParams answer as Node does (or are refused):\n{}",
         wrong.join("\n")
+    );
+}
+
+#[test]
+fn sort_and_delete_claim_their_answer_only_on_a_proven_receiver() {
+    // J105-NG2X (J105-NG2R B1): `method.sort` claims an array and `method.delete` a boolean, but a
+    // URLSearchParams answers `undefined` to both, so the claim holds only on a receiver proven a
+    // list (sort) or a list, Map or Set (delete). On any other receiver the result is read as any
+    // value is (`_js_len`, `_js_get`, `_js_strict_eq`), which throws Node's catchable TypeError on
+    // `undefined`; a proven array keeps its fast path (`len(`).
+    let src = r#"
+export function a(x: any): number { return (x.sort() as unknown as string[]).length; }
+export function b(xs: number[]): number { return xs.sort().length; }
+export function e(x: any): unknown { return (x.sort() as any)[0]; }
+export function h(x: any): boolean { return x.delete("k") === false; }
+"#;
+    let modules = crabpot::compile_modules(&[("src/b1.ts", src)], &crabpot::Options::default())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let code = &modules[0].code;
+    let body = |name: &str| {
+        let at = code
+            .find(&format!("\ndef {name}("))
+            .unwrap_or_else(|| panic!("no {name}:\n{code}"));
+        let rest = &code[at + 1..];
+        rest[..rest.find("\n\n\n").unwrap_or(rest.len())].to_string()
+    };
+    assert!(
+        body("a").contains("_js_len(_js_m_sort(x))"),
+        "{}",
+        body("a")
+    );
+    assert!(
+        body("e").contains("_js_get(_js_m_sort(x), 0)"),
+        "{}",
+        body("e")
+    );
+    assert!(body("_b__typed").contains("len(_js_m_sort(xs))"), "{code}");
+    assert!(
+        body("h").contains("_js_strict_eq(_js_m_delete(x, \"k\"), False)"),
+        "{}",
+        body("h")
     );
 }
