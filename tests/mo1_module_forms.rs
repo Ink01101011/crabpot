@@ -348,6 +348,23 @@ fn r4_a_partner_calling_back_before_the_mark_returns_reads_its_function() {
     answers_as_node("r4_partner_calls_back");
 }
 
+/// J105-MOX (driver item 2): a module-level `var` is exported as a `let` is: `undefined` before
+/// its declaration runs (a partner reading it in an ordered cycle), then the live value, also a
+/// `var` a block or loop declares and one `export { }` renames. At START each import was refused.
+#[test]
+fn x2_an_exported_var_is_a_live_binding() {
+    for case in [
+        "x2_export_var",
+        "x2_var_default",
+        "x2_var_forms",
+        "x2_var_forms2",
+        "x2_block_var_live",
+        "x2_var_cycle",
+    ] {
+        answers_as_node(case);
+    }
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as

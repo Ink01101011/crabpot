@@ -18229,6 +18229,12 @@ pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
                     out.insert(id.name.to_string());
                 }
             }
+        } else if decl.is_none() {
+            // J105-MOX (driver item 2): a `var` a block, branch or loop at module level declares
+            // (`scan_module`).
+            let mut vars = Vec::new();
+            statement_vars(stmt, &mut vars);
+            out.extend(vars.into_iter().map(|id| id.name.to_string()));
         }
     }
     out
@@ -19001,12 +19007,10 @@ pub fn scan_module(
                 // as a snapshot (`from .m import X` copies the value once). J105-MA3: it is
                 // offered as a `const` is; the copy is the live value when the module assigns it
                 // nowhere after its declaration, and an import of one it assigns is refused after
-                // the compile (`lib.rs`). A `var` and an ambient declaration are not offered.
-                if !matches!(
-                    v.kind,
-                    VariableDeclarationKind::Const | VariableDeclarationKind::Let
-                ) || v.declare
-                {
+                // the compile (`lib.rs`). J105-MOX (driver item 2): a `var` is offered as a `let`
+                // is (Node exports it as a live binding, `undefined` until its declaration runs).
+                // An ambient declaration is not offered.
+                if v.declare {
                     continue;
                 }
                 for d in &v.declarations {
@@ -19046,6 +19050,21 @@ pub fn scan_module(
                 class_methods.push((name, declared));
             }
             _ => {}
+        }
+    }
+    // J105-MOX (driver item 2): a `var` a block, branch or loop at module level declares is a
+    // module binding as well, which `export { w }` exports.
+    for stmt in &program.body {
+        if stmt.as_declaration().is_some() || matches!(stmt, Statement::ExportDeclaration(_)) {
+            continue;
+        }
+        let mut vars = Vec::new();
+        statement_vars(stmt, &mut vars);
+        for id in vars {
+            let name = id.name.as_str();
+            locals
+                .entry(name.to_string())
+                .or_insert_with(|| (py_name(name, true, true), false));
         }
     }
     for stmt in &program.body {
