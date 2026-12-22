@@ -3,4 +3,4 @@
 {"id": "strings", "args": [["a", "b"]]}
 {"id": "nested", "args": [[[1], [2]]]}
 {"id": "same", "program": "const a = [1, 2];\nconst b = new Object(a);\nresult = [b, b === a];"}
-{"id": "off-none", "program": "result = new Object();", "guard": false, "expect": "refused", "note": "no row holds: the old refusal"}
+{"id": "off-none", "program": "result = new Object();", "guard": false, "note": "off the guard: J105-RF2's core row global.Object.new answers (J105-RFX)"}

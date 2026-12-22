@@ -3,11 +3,13 @@
 # against Node v26.13.0's recording (`crabpot dict verify --config crabpot.toml --record-node`) by
 # `tests/host.rs`; the stamps are not kept in the repository.
 
-# `new Object(a)` of an array is that array itself.
+# `new Object(a)` of an array is that array itself. J105-RFX: it narrows J105-RF2's core row
+# `global.Object.new` (`override = true`, `spread = false` as the core row has, its own proof).
 [[meaning]]
 id       = "f.object.new.array"
 js       = "Object"
-when     = { position = "new", args = ["array"] }
+when     = { position = "new", args = ["array"], spread = false }
+override = true
 py       = "_js_identity"
 arity    = [1, 1]
 returns  = "array"
