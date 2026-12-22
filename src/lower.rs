@@ -14880,9 +14880,26 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-RF2: `Object.create(null)` with the host `Object`.
+    fn is_object_create_null(&self, c: &CallExpression<'_>) -> bool {
+        c.arguments.len() == 1
+            && matches!(
+                c.arguments[0].as_expression().map(strip),
+                Some(Expression::NullLiteral(_))
+            )
+            && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+                if m.property.name == "create"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "Object" && self.is_host_global("Object")))
+    }
+
     fn note_bind(&mut self, name: &str, init: Option<&Expression<'_>>) {
         match init.map(strip) {
             Some(Expression::ObjectExpression(o)) => self.reflect_binds.literal(name, o.span.start),
+            // J105-RF2: `Object.create(null)` is an allocation site like a literal.
+            Some(Expression::CallExpression(c)) if self.is_object_create_null(c) => {
+                self.reflect_binds.literal(name, c.span.start)
+            }
             // A compiled class instance gets its side record at run time.
             Some(Expression::NewExpression(_)) => {}
             Some(e) if self.is_symbol_expr(e) => {
@@ -14922,6 +14939,9 @@ impl<'s> Lowerer<'s> {
         match strip(e) {
             Expression::ThisExpression(_) if self.class_ctx.is_some() => Recv::Instance,
             Expression::ObjectExpression(o) => Recv::Literal(o.span.start),
+            Expression::CallExpression(c) if self.is_object_create_null(c) => {
+                Recv::Literal(c.span.start)
+            }
             Expression::NewExpression(_) => Recv::Instance,
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
@@ -15032,6 +15052,16 @@ impl<'s> Lowerer<'s> {
                 return py;
             }
             self.note_reflective_call(object, method, c);
+            // J105-RF2 (object model 5.4): `Object.create(null)` is a null-prototype object, a
+            // `_JsObj` with no prototype when rule P promotes the site. Any other prototype is
+            // J105-PM1's (5.2) and stays the dictionary's refusal.
+            if object == "Object" && method == "create" && self.is_object_create_null(c) {
+                return Py::atom(if self.ctx.reflect.promotes(&self.ctx.path, c.span.start) {
+                    "_js_ob_null_proto()".to_string()
+                } else {
+                    "_JsNullProto()".to_string()
+                });
+            }
         }
         // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
         if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {

@@ -144,6 +144,7 @@ __all__ = [
     "_js_ob_seal",
     "_js_ob_prevent_extensions",
     "_js_ob_is_extensible",
+    "_js_ob_null_proto",
     "_js_ob_build",
     "_js_ob_iterate",
     "_js_ob_steps",
@@ -503,6 +504,8 @@ def _js_ob_ordinary_to_primitive(value, hint):
         method = _js_own_callable(value, name)
         if method is None:
             if name == "toString" and not _js_has_own_member(value, name):
+                if type(value) is _JsObj and value._js_proto is None:
+                    continue
                 tag = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
                 return f"[object {tag}]" if type(tag) is str else "[object Object]"
             continue
@@ -1230,6 +1233,14 @@ def _js_ob_is_extensible(obj=_JS_UNDEFINED):
 
 
 # ---------------------------------------------------------------- promoted literals (2.3)
+
+
+def _js_ob_null_proto():
+    """J105-RF2 (object model 5.4): `Object.create(null)` at a site rule P promoted: a `_JsObj`
+    with no prototype (it inherits no name and has no ToPrimitive)."""
+    obj = _JsObj()
+    obj._js_proto = None
+    return obj
 
 
 def _js_ob_build(*pairs):

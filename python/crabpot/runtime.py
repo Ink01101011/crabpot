@@ -729,6 +729,9 @@ def _js_to_primitive(value, hint="number"):
             method = _js_own_callable(value, name)
             if method is None:
                 if name == "toString" and not _js_has_own_member(value, name):
+                    if kind is _JsObj and value._js_proto is None:
+                        # J105-RF2 (object model 5.4): no inherited `toString` either.
+                        continue
                     return "[object Object]"
                 continue
             result = _js_call_loose(method, [])
@@ -1154,8 +1157,11 @@ def _js_put(obj, key, value):
         if error is not None:
             raise error
         raise TypeError("crabpot: property assignment on a non-object is outside the subset")
-    if key == "__proto__":
-        # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.
+    if key == "__proto__" and not (
+        isinstance(obj, _JsNullProto) or (type(obj) is _JsObj and obj._js_proto is None)
+    ):
+        # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key. J105-RF2
+        # (object model 5.4, o35): a null-prototype object inherits no such setter: an own key.
         raise TypeError("crabpot: assigning __proto__ is outside the subset")
     obj[key] = value
 
@@ -5172,6 +5178,11 @@ def _js_get_prototype_of(value):
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     if isinstance(value, dict):
+        # J105-RF2 (object model 5.4): a null-prototype object answers `null`.
+        if isinstance(value, _JsNullProto):
+            return None
+        if type(value) is _JsObj:
+            return value._js_proto
         return _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JsPrototype):
         return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
