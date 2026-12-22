@@ -94,11 +94,13 @@ seconds spent on each side. `cargo test --test corpus_harness` runs the self-tes
 - `{"id", "program"}`: `program` is a TypeScript module that imports the package by relative path and exports
   `main()`. It is written next to the package files, runs on Node as it is and is compiled with the package.
 
-Every case cites where it comes from in `src` (`file:line` in the package's README or tests; the clones are the pinned
+Every case cites where it comes from in `src` (`file:line` in the vendored package, or its README or tests where those are available; the clones are the pinned
 SHAs of each `SOURCE.toml`). A case whose expected value is not clear from the package's own documentation is left
 out; crabpot's output is never the source of an expected value. Optional `doc` (the documented answer, in canonical
 text), `doc_json` (the same as JSON, when the source does not say in which order an object's keys come), `doc_by_tz`
 and `doc_throws` make Node's answer prove the case against that documentation (`doc-mismatch` otherwise).
+`src` names a vendored file and line (or an `@example` block in a vendored file); a README or upstream-test citation needs a `note` saying the
+source is not vendored. `async` marks a program whose `main()` is async; today it is a marker only (Node awaits it, `py_driver.py` does not yet).
 
 **Canonical text** (one grammar, printed by `node_driver.mjs` and `py_driver.py`): `undefined null true false NaN
 Infinity -Infinity -0 1.5 12n`; strings in double quotes with every UTF-16 unit outside 0x20-0x7e written `\uxxxx`
