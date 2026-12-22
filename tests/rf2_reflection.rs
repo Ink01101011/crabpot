@@ -319,3 +319,21 @@ fn array_proxy_mutation_and_revoked_isarray() {
         answers_as_node(probe);
     }
 }
+
+/// J105-RFX (merge of FM #91): one builtin-text mechanism (FM4's `_JsBuiltin` and the one
+/// `_JS_OBJECT_PROTO_FACES` table: `Function.prototype.toString.call(Map)`, `has.name`, `has ===
+/// ({}).hasOwnProperty`, a side record's non-enumerable and symbol keys through the one
+/// `hasOwnProperty` / `propertyIsEnumerable` value); an own `@@iterator` (a generator method too)
+/// and a proxy through SC1's rest and nested patterns and EX1's assignment patterns; a wrapper's
+/// `instanceof` and `constructor`.
+#[test]
+fn merge_with_the_function_model_answers_as_node() {
+    for probe in [
+        "rfx_x13_one_builtin_text",
+        "rfx_x14_merge_iterables",
+        "rfx_x14b_iter_gen_parts",
+        "rfx_x15_wrapper_ctor",
+    ] {
+        answers_as_node(probe);
+    }
+}
