@@ -1,0 +1,6 @@
+{"id": "own-buffer", "program": "const b = Buffer.allocUnsafeSlow(3); result = [b.length, b.buffer.byteLength, b.byteOffset, Buffer.isBuffer(b)];"}
+{"id": "zero", "program": "const b = Buffer.allocUnsafeSlow(0); result = [b.length, b.buffer.byteLength];"}
+{"id": "writable", "program": "const b = Buffer.allocUnsafeSlow(2); b[0] = 5; result = b[0];"}
+{"id": "two-buffers-differ", "program": "const a = Buffer.allocUnsafeSlow(2); const b = Buffer.allocUnsafeSlow(2); result = a.buffer === b.buffer;"}
+{"id": "off-spread", "program": "const a: any[] = [2]; result = Buffer.allocUnsafeSlow(...a).length;", "guard": false, "expect": "refused"}
+{"id": "size-errors", "program": "result = ['a', -1, NaN].map((v) => { try { Buffer.allocUnsafeSlow(v as unknown as number); return 'none'; } catch (e) { return (e as Error).message; } });"}

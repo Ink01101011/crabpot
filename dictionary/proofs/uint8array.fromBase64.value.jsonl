@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof Uint8Array.fromBase64;"}
+{"id": "feature-test", "program": "result = typeof Uint8Array.fromBase64 === 'function' ? 'yes' : 'no';"}
+{"id": "same", "program": "const a = Uint8Array.fromBase64; result = a === Uint8Array.fromBase64;"}
+{"id": "truthy", "program": "result = Uint8Array.fromBase64 ? 1 : 0;"}
+{"id": "in-array", "program": "result = [Uint8Array.fromBase64].length;"}
+{"id": "off-call-form", "program": "result = Uint8Array.fromBase64('YQ==').length;", "guard": false, "note": "called, not read as a value"}

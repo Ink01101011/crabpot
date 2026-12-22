@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof atob;"}
+{"id": "feature-test", "program": "result = typeof atob === 'function' ? 'yes' : 'no';"}
+{"id": "same", "program": "const a = atob; result = a === atob;"}
+{"id": "truthy", "program": "result = atob ? 1 : 0;"}
+{"id": "in-array", "program": "result = [atob].length;"}
+{"id": "off-shadowed-name", "program": "const atob = 5; result = atob;", "guard": false}

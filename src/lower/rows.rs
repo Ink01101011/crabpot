@@ -427,6 +427,9 @@ impl Lowerer<'_> {
         let known = self.catch_params.iter().any(|(n, _)| n == name)
             || self.scopes.iter().any(|s| s.contains(name))
             || self.globals.contains_key(name)
+            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
+            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
+            || self.node_imports.contains_key(name)
             || matches!(name, "undefined" | "Infinity" | "NaN");
         if known || !self.is_host_global(name) {
             return None;

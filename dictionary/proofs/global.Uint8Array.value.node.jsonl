@@ -1,0 +1,12 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "feature-test", "canon": "\"yes\""}
+{"id": "same", "canon": "[true,true]"}
+{"id": "truthy", "canon": "\"yes\""}
+{"id": "in-array", "canon": "1"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "static-data", "canon": "[1,1,\"Uint8Array\",3]"}
+{"id": "alias-call", "canon": "[Uint8Array[1,44],Uint8Array[4,5],Uint8Array[97]]"}
+{"id": "unbound-from", "canon": "throw(\"TypeError\",\"undefined is not a constructor\")"}
+{"id": "unbound-optional-call", "canon": "[\"TypeError\",\"undefined is not a constructor\"]"}
+{"id": "gen.min-arity", "canon": "<function>"}
