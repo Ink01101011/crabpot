@@ -76,7 +76,7 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
         ("ecma/collection.toml", 6),
-        ("ecma/global.toml", 31),
+        ("ecma/global.toml", 33),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 2),
@@ -88,8 +88,8 @@ fn appendix_a_counts() {
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 63);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 45);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 32);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 46);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 33);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -345,5 +345,6 @@ fn every_verified_row_is_proven() {
             row.id
         );
     }
-    assert_eq!(seen, 139 + OP_ROWS);
+    // J105-CM1: + global.Symbol.call and symbol.for.
+    assert_eq!(seen, 141 + OP_ROWS);
 }

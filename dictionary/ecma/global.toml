@@ -455,13 +455,13 @@ status  = "verified"
 why     = "Symbol(description): a new symbol each call (=== only to itself), typeof 'symbol', description is ToString of the argument or undefined; in on an object is false, on a primitive a TypeError; any string conversion is refused"
 
 [[meaning]]
-id      = "global.Symbol.for"
+id      = "symbol.for"
 js      = "Symbol.for"
 when    = { spread = false }
 py      = "_js_symbol_for"
 arity   = [1, 1]
 returns = "any"
 node    = "26.13.0"
-proof   = "proofs/global.Symbol.for.jsonl"
+proof   = "proofs/symbol.for.jsonl"
 status  = "verified"
 why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"

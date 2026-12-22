@@ -717,7 +717,7 @@ throws a TypeError whose message prints the class's source), as is `Object.keys(
 method read as a value through `_js_get` is refused at run time (it read `undefined`). Every other
 static member (a static field, a static setter or async getter) stays refused.
 
-**Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `global.Symbol.for`).**
+**Symbols, minimal (J105-CM1, row B; dictionary rows `global.Symbol.call`, `symbol.for`).**
 `Symbol(description)` is a new `_JsSymbol` at each call and `Symbol.for(key)` the registry's one for
 ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
 (ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
