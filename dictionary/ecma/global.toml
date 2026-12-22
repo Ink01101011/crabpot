@@ -566,6 +566,33 @@ status  = "verified"
 why     = "unescape (Annex B): ToString, %uXXXX and %XX of hex digits become that code unit, any other % stays; two halves of a pair join into one character"
 
 [[meaning]]
+id      = "crypto.randomUUID"
+js      = "crypto.randomUUID"
+when    = { spread = false }
+py      = "_js_crypto_random_uuid"
+arity   = [0, "inf"]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID(): Web Crypto's, which reads no argument; a version 4 UUID of 16 random bytes (os.urandom), lower-case 8-4-4-4-12 hex, version nibble 4, variant bits 10"
+
+[[meaning]]
+id      = "crypto.randomUUID.value"
+js      = "crypto.randomUUID"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_crypto_random_uuid_detached"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.value.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID read as a value (a feature test): a function, typeof 'function', truthy; called apart from crypto it throws Node's TypeError (ERR_INVALID_THIS)"
+
+# J105-NG1: console.debug and console.dir. Objects print as Node's util.inspect prints them (`_inspect.py`); a spread
+# argument (`console.error('X', ...args)`) is iterated as JS iterates it (`_js_spread_args`).
+[[meaning]]
 id      = "console.debug"
 js      = "console.debug"
 py      = "_js_console_debug"

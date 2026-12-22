@@ -5,6 +5,6 @@
 {"id": "truthy", "program": "result = crypto ? 'yes' : 'no';"}
 {"id": "in-array", "program": "result = [crypto].length;"}
 {"id": "method-as-value", "program": "result = typeof crypto.getRandomValues;", "expect": "refused", "note": "reading the method as a value is refused"}
-{"id": "random-uuid", "program": "result = crypto.randomUUID().length;", "expect": "refused"}
+{"id": "random-uuid", "program": "result = crypto.randomUUID().length;", "guard": false, "note": "J105-NG1: a call, the row crypto.randomUUID"}
 {"id": "subtle", "program": "result = typeof crypto.subtle;", "expect": "refused"}
 {"id": "off-shadowed-name", "program": "const crypto = 5; result = crypto;", "guard": false, "note": "a binding of the name never reaches the global row"}
