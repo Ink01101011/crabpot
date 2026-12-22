@@ -114,3 +114,8 @@ fn b1_env_answers_object_prototype_names_as_node() {
     assert_node("b1_env_proto_names");
     assert_loud("b1_env_inherited_read");
 }
+
+#[test]
+fn b2_m2_numeric_inspect_options_at_their_edges_print_as_node() {
+    assert_node("b2_m2_option_edges");
+}

@@ -194,10 +194,15 @@ def _js_insp_string(ctx, value):
     trailer = ""
     length = _js_insp_len(value)
     if length > ctx.max_string:
+        # `value.slice(0, maxStringLength)`: ToIntegerOrInfinity of the end, a negative one counted from the end
+        # (J105-NGX M2: a fraction or -Infinity is a valid option, not a Python slice bound).
         remaining = length - ctx.max_string
-        value = _js_from_units(_js_code_units(value)[: ctx.max_string])
-        trailer = f"... {remaining} more character{'s' if remaining > 1 else ''}"
-        length = ctx.max_string
+        end = ctx.max_string
+        end = -_js_math.inf if end == -_js_math.inf else int(end)
+        end = max(length + end, 0) if end < 0 else min(end, length)
+        value = _js_from_units(_js_code_units(value)[:end])
+        trailer = f"... {_js_num_str(remaining)} more character{'s' if remaining > 1 else ''}"
+        length = end
     if length > 16 and length > ctx.breaks - ctx.indent - 4:
         pieces = _js_re.split("(?<=\n)", value)
         if len(pieces) > 1 and pieces[-1] == "":
@@ -351,12 +356,14 @@ def _js_insp_array(ctx, value, recurse):
     shown = min(max(0, ctx.max_array), length)
     output = []
     holey = type(value) is _JS_HOLEY_CLASS and value._js_holes
-    for i in range(shown):
+    i = 0
+    while i < shown:  # `shown` may be a fraction (J105-NGX M2): Node's `for (let i = 0; i < len; i++)`
         if holey and _js_is_hole(value, i):
             return _js_insp_holes(ctx, value, recurse, shown, output, i)
         ctx.indent += 2
         output.append(_js_insp_value(ctx, value[i], recurse))
         ctx.indent -= 2
+        i += 1
     if length > shown:
         output.append(_js_insp_more(length - shown))
     return output
