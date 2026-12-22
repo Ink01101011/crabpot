@@ -925,8 +925,10 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   initializer): refused, `module-level use of <name>, imported in an import cycle`.
   J105-MO1 (C02, fixtures `mo1/r4_*`, `modules_esm/cycle_module_level`, `ms1/p34`): such a read is
   compiled by ordering the cycle as Node does (an **ordered cycle**, `ModuleCtx::ordered_cycle`:
-  every module of a cycle one of whose modules reads a name of the cycle at module level; a
-  cycle with no such read keeps the J90-2 form above, so its output does not move). Node links
+  every module of a cycle one of whose modules reads a name of the cycle at module level, or
+  runs at module level a function that may read one, through every function it calls, as
+  J105-MA2 hoists by; a cycle with no such read keeps the J90-2 form above, so its output does
+  not move). Node links
   every module, then evaluates them in the post-order of the import graph from the entry; Python's
   import runs the same depth-first order when every import stands before the body in source order,
   so in an ordered cycle each module writes, in this order: its `var`s (`undefined`), its function
@@ -940,9 +942,8 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   reads through `_js_cycle_get`, which names it). A re-export of a module of the cycle is an
   indirect binding served by `__getattr__` from the module it names, looked up among the loaded
   modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
-  module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry). Still
-  loud: in a cycle that is not ordered, a function called at module time that reads a name of the
-  cycle before its module ran raises Python's `NameError` (Node: the value or its ReferenceError).
+  module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry;
+  `mo1/r4_fn_at_module_time*`: a function run at module time, at START Python's `NameError`).
 - J105-MO1 (C02, row 5): the `node:` module seam. `import { x as y } from 'node:<module>'`, with no
   host adapter for it, binds `y` to the dictionary rows of `node:<module>.x` when the dictionary
   has a row group for the module (`dictionary/node/<module>.toml`, `docs/compiler/dictionary.md`

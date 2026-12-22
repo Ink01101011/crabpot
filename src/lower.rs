@@ -3498,6 +3498,32 @@ impl<'s> Lowerer<'s> {
             ]);
             fn_items.push(false);
         }
+        // J105-MO1 (C02): module-time code that reaches, through the functions it calls, a name
+        // imported in a cycle: Python would run it before the cycle binds the name (a NameError
+        // Node does not raise, or not as Node's ReferenceError): the cycle is ordered as Node's
+        // (`lib.rs` lowers it again).
+        if !self.ctx.ordered_cycle && !self.cyclic_py.is_empty() {
+            let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+            let mut bodies: HashMap<&str, &str> = HashMap::new();
+            for part in &parts {
+                for (name, body) in &part.bodies {
+                    bodies.entry(name.as_str()).or_insert(body.as_str());
+                }
+            }
+            let reaches = parts.iter().enumerate().any(|(k, part)| {
+                let own = if fn_items[k] {
+                    item_binds(&items[k])
+                } else {
+                    Vec::new()
+                };
+                module_needs(part, &bodies, &own)
+                    .iter()
+                    .any(|n| self.cyclic_py.contains(n))
+            });
+            if reaches {
+                self.cycle_eval_use = true;
+            }
+        }
         let tdz = self.tdz_names(&items, &fn_items);
         // J105-MO1 (C02): an ordered cycle's functions are bound before its imports (Node binds
         // them when it links the module), so they are written first, in source order.

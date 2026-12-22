@@ -278,6 +278,15 @@ fn r4_class_bases_live_lets_and_function_reads() {
     answers_as_node("r4_fn_only");
 }
 
+/// A function module-time code calls that reads a name of the cycle (directly at module level, or
+/// in a `try`) orders the cycle too: Node's value, or Node's ReferenceError (not Python's NameError).
+#[test]
+fn r4_a_function_run_at_module_time_orders_the_cycle() {
+    answers_as_node("r4_fn_at_module_time");
+    answers_as_node("r4_fn_at_module_time_nocatch");
+    answers_as_node("r4_fn_at_module_time_b");
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as
