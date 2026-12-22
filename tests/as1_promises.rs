@@ -435,3 +435,12 @@ fn a_python_coroutine_from_a_callback_is_never_dropped() {
         "{stderr}"
     );
 }
+
+/// J105-ASX (ASR m1): `result()` of a JsPromise made on another thread names the thread rule,
+/// not `JsNeverSettles`.
+#[test]
+fn a_promise_from_another_thread_names_the_thread_rule() {
+    let script = "import threading\nfrom pkg.lib import later\nfrom pkg._crabpot_runtime import JsNeverSettles\nbox = []\nt = threading.Thread(target=lambda: box.append(later()))\nt.start()\nt.join()\ntry:\n    box[0].result()\nexcept JsNeverSettles:\n    print('never settles')\nexcept TypeError as e:\n    print('thread' in str(e))\n";
+    let (stdout, stderr, _) = face("thread", script);
+    assert_eq!(stdout, "True\n", "{stderr}");
+}

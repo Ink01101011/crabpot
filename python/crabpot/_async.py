@@ -217,7 +217,8 @@ class _JsAsyncAgent(_js_p_threading.local):
 
     def __init__(self):
         self.jobs = _js_p_collections.deque()
-        self.rejections = []
+        # J105-ASX (ASR m2): an insertion-ordered dict (promise -> None), so a handle is O(1).
+        self.rejections = {}
         self.draining = False
         # J105-AS2 (async-model.md 4): process.nextTick's queue, run before the jobs at each
         # checkpoint; the timer lists (one per duration, `lib/internal/timers.js`'s
@@ -378,6 +379,9 @@ JsPromise = _JsPromise
 def _js_p_python_handles(p):
     if type(p) is not _JsPromise:
         raise TypeError("crabpot: not a JsPromise")
+    # J105-ASX (ASR m1): another thread's promise is driven by that thread's loop, never this one.
+    if p.jobs is not _JS_P_AGENT.jobs:
+        raise TypeError(_JS_P_THREAD)
     if not p.handled:
         _js_p_tracker_handle(p)
         p.handled = True
@@ -421,7 +425,7 @@ def _js_p_do_reject(p, reason):
     p.fulfills = p.rejects = None
     jobs = _js_p_jobs_of(p)
     if not p.handled:
-        _JS_P_AGENT.rejections.append(p)
+        _JS_P_AGENT.rejections[p] = None
     for reaction in reactions:
         jobs.append((_js_p_reaction_job, reaction, reason))
 
@@ -429,9 +433,7 @@ def _js_p_do_reject(p, reason):
 def _js_p_tracker_handle(p):
     """The tracker's "handle": a rejected promise gets its first handler."""
     if p.state == _JS_P_REJECTED:
-        rejections = _JS_P_AGENT.rejections
-        if p in rejections:
-            rejections.remove(p)
+        _JS_P_AGENT.rejections.pop(p, None)
 
 
 # ---- 27.2.1.3 CreateResolvingFunctions and 27.2.1.3.2 Promise Resolve Functions
@@ -1076,7 +1078,8 @@ def _js_p_checkpoint():
         agent.draining = False
     rejections = agent.rejections
     while rejections:
-        p = rejections.pop(0)
+        p = _js_b_next(iter(rejections))
+        del rejections[p]
         if not p.handled:
             error = JsUnhandledRejection(p.value)
             if isinstance(p.value, BaseException):
