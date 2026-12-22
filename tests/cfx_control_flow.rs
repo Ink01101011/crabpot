@@ -134,3 +134,26 @@ print(r._js_object_keys([1, 2]))
         format!("{refused}{refused}['0', '1']\n")
     );
 }
+
+// ------------------------------------------------------ row 3 (CFR m1): for-in over a class value
+
+node_probe!(
+    for_in_over_a_class_with_methods_visits_nothing,
+    "r57_forin_class_value"
+);
+node_probe!(
+    for_in_over_a_class_with_fields_accessors_and_async_methods,
+    "r57b_forin_class_members"
+);
+
+/// V8 visits an Error class's inherited `Error.stackTraceLimit`: refused loudly at run time (it
+/// visited nothing before, a silent difference).
+#[test]
+fn for_in_over_an_error_class_stops_loudly() {
+    let src = include_str!("fixtures/cfx/r57c_forin_error_class.ts");
+    let err = b3_support::try_run("cfx-r57c", &[("src/r57c.ts", src)], "r57c").unwrap_err();
+    assert!(
+        err.contains("crabpot: for-in over an Error class is outside the subset"),
+        "{err}"
+    );
+}
