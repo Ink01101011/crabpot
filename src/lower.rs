@@ -11940,6 +11940,12 @@ impl<'s> Lowerer<'s> {
                 other => return self.refuse(other.span(), "destructuring parameter"),
             }
         }
+        // J105-FMX (m2): a parameter a slot may not pass reads `undefined` (JS's arity rule): every
+        // callback slot of the subset passes at least the element and its index (a comparator its
+        // two elements); any parameter after those takes the default.
+        for param in params.iter_mut().skip(2) {
+            param.push_str("=_JS_UNDEFINED");
+        }
         let callback_params: Vec<String> = scope.iter().cloned().collect();
         if let Some((name, _)) = &rest {
             scope.insert(name.clone());

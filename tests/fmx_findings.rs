@@ -42,3 +42,10 @@ fn b1_member_call_arity() {
         fixture!("member_spread_and_order"),
     ]);
 }
+
+/// m2: an inline arrow callback that declares more parameters than its slot passes (a `map`
+/// callback's fourth, a comparator's third) reads `undefined` for each one not passed.
+#[test]
+fn m2_inline_callback_extra_params() {
+    agree(&[fixture!("callback_arity"), fixture!("lambda_extra_params")]);
+}
