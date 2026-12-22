@@ -110,6 +110,8 @@ def canon(v, seen=()):
     if id(v) in seen:
         return "<cycle>"
     seen = seen + (id(v),)
+    if type(v) is getattr(runtime, "_JsSymbol", None):  # J105-CM1: a symbol prints as Node's driver prints one
+        return "<symbol>"
     if isinstance(v, runtime._JsBigInt):  # J105-DX3a: a BigInt prints as Node prints it (`12n`)
         return f"{v.value}n"
     if isinstance(v, runtime._JsMap):  # J105-DX3a: `Map[[k,v],...]` in insertion order

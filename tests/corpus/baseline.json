@@ -18,19 +18,19 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 371916,
-  "shipped": 237204,
-  "submodule_max": 131985,
-  "total": 585214
+  "runtime": 369231,
+  "shipped": 235130,
+  "submodule_max": 131833,
+  "total": 550329
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1434,
+   "refusal_lines": 1256,
    "classes": {
     "C01": 28,
     "C02": 13,
-    "C04": 111,
-    "C05": 206,
+    "C04": 110,
+    "C05": 33,
     "C06": 261,
     "C06b": 6,
     "C07": 26,
@@ -39,20 +39,20 @@
     "C10": 49,
     "C11": 92,
     "C12a": 23,
-    "C12b": 138,
-    "C12c": 109,
+    "C12b": 120,
+    "C12c": 123,
     "C13": 163
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1680,
+   "refusal_lines": 1507,
    "classes": {
     "C01": 240,
     "C02": 13,
     "C03": 1,
-    "C04": 111,
-    "C05": 201,
+    "C04": 110,
+    "C05": 33,
     "C06": 259,
     "C06b": 6,
     "C07": 26,
@@ -61,8 +61,8 @@
     "C10": 49,
     "C11": 92,
     "C12a": 23,
-    "C12b": 138,
-    "C12c": 103,
+    "C12b": 120,
+    "C12c": 117,
     "C13": 196
    },
    "c14": 0
@@ -86,8 +86,8 @@
    "files": 48,
    "loc": 2917,
    "compiles": false,
-   "as_is_refusal_lines": 182,
-   "rename_refusal_lines": 397,
+   "as_is_refusal_lines": 11,
+   "rename_refusal_lines": 231,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
@@ -122,8 +122,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 427,
-   "rename_refusal_lines": 427,
+   "as_is_refusal_lines": 418,
+   "rename_refusal_lines": 418,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -134,8 +134,8 @@
    "files": 22,
    "loc": 2301,
    "compiles": false,
-   "as_is_refusal_lines": 7,
-   "rename_refusal_lines": 7,
+   "as_is_refusal_lines": 15,
+   "rename_refusal_lines": 15,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 32,
@@ -146,8 +146,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 256,
-   "rename_refusal_lines": 256,
+   "as_is_refusal_lines": 257,
+   "rename_refusal_lines": 257,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -158,8 +158,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 328,
-   "rename_refusal_lines": 328,
+   "as_is_refusal_lines": 321,
+   "rename_refusal_lines": 321,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -223,7 +223,7 @@
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 22,
-   "cases_matched": 21
+   "cases_matched": 22
   },
   "events-old-prototype": {
    "name": "events (old, prototype)",
@@ -262,11 +262,11 @@
    "cases_matched": 0
   }
  },
- "g1": 1,
+ "g1": 2,
  "differential": {
   "counts": {
-   "match": 89,
-   "refused": 325
+   "match": 90,
+   "refused": 324
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -300,6 +300,7 @@
    "mitt:on-duplicate-listeners|UTC",
    "mitt:on-registers-new-type|UTC",
    "mitt:on-star-via-on|UTC",
+   "mitt:on-symbol-type|UTC",
    "ms:format-1200-long|UTC",
    "ms:format-500-long|UTC",
    "ms:format-neg-10-seconds-long|UTC",
@@ -394,7 +395,7 @@
    "mitt": {
     "package": "mitt",
     "total": 22,
-    "matched": 21
+    "matched": 22
    },
    "ms": {
     "package": "ms",
@@ -438,9 +439,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 73,
+  "outputs": 72,
   "imports": {
-   "modules": 73,
+   "modules": 72,
    "failed": 0
   },
   "identical": 6,
@@ -460,15 +461,12 @@
   ],
   "classes": {
    "b3-lowering": 58,
-   "builtin-alias": 1,
    "class-tostring": 2,
-   "host-class-method-dispatch": 1,
    "import-order": 18,
-   "int-when-exact": 15,
    "regex-engine": 53,
-   "runtime-emission": 66,
+   "runtime-emission": 65,
    "sidecar": 65,
-   "typed-twin": 45
+   "typed-twin": 41
   },
   "ok": true
  },
@@ -520,7 +518,7 @@
   }
  },
  "dictionary": {
-  "rows": 193,
+  "rows": 152,
   "failed": 0
  },
  "known": {

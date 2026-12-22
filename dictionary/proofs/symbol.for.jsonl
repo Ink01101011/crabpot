@@ -1,0 +1,8 @@
+{"id": "registry-identity", "program": "result = Symbol.for('a') === Symbol.for('a');"}
+{"id": "distinct-keys", "program": "result = Symbol.for('a') === Symbol.for('b');"}
+{"id": "not-a-symbol-call", "program": "result = Symbol.for('a') === Symbol('a');"}
+{"id": "typeof", "program": "result = typeof Symbol.for('k');"}
+{"id": "description", "program": "result = Symbol.for('app.key').description;"}
+{"id": "key-tostring", "program": "result = [Symbol.for(1 as any) === Symbol.for('1'), Symbol.for(1 as any).description];", "note": "the key is ToString of the argument"}
+{"id": "in-object", "program": "result = Symbol.for('k') in { k: 1 };"}
+{"id": "off-spread", "program": "const a = [\"m\"]; result = typeof Symbol.for(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}

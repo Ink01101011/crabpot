@@ -1,0 +1,7 @@
+TypeError:Cannot assign to read only property 'k' of object 'Error: s'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'Error'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'HttpError: nf'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'HttpError'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'm'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'Error: m'|TypeError:Cannot add property z, object is not extensible
+TypeError:Cannot assign to read only property 'k' of object 'BaseE: m'|TypeError:Cannot add property z, object is not extensible
