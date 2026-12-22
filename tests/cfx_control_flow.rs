@@ -177,3 +177,30 @@ fn for_of_over_other_literals_keeps_the_refusal() {
     assert_eq!(c.matches(", None, False):").count(), 3, "{c}");
     assert!(c.contains(", \"5\", False):"), "{c}");
 }
+
+// --------------------------- row 6 (CFR r32): an array pattern over a value that does not iterate
+
+node_probe!(
+    destructuring_null_throws_as_node,
+    "r32_destructure_neighbours"
+);
+node_probe!(
+    destructuring_a_callback_parameter_throws_as_node,
+    "r32c_destructure_callback_param"
+);
+node_probe!(
+    destructuring_forms_v8_words_by_kind,
+    "r32d_destructure_kind_forms"
+);
+
+/// A class instance does not iterate either, but V8's wording of it is not reproduced: a
+/// run-time refusal rather than a guessed text.
+#[test]
+fn destructuring_a_class_instance_stops_loudly() {
+    let src = "class C {\n  x = 1;\n}\nexport function probe(): string {\n  const [a] = new C() as any;\n  return String(a);\n}\n";
+    let err = b3_support::try_run("cfx-r32e", &[("src/r32e.ts", src)], "r32e").unwrap_err();
+    assert!(
+        err.contains("crabpot: destructuring this value is outside the subset"),
+        "{err}"
+    );
+}

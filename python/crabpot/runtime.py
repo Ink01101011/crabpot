@@ -4955,11 +4955,15 @@ _JS_SET_PROTO_NAMES: _Final = frozenset(
 )
 
 
-def _js_destructure(value, count):
+def _js_destructure(value, count, text=None, call=False):
     """The first `count` items an array pattern reads: through the iterator, so a string gives code
-    points; short input reads `undefined`; `null`, `undefined` or a plain object is a TypeError."""
-    if value is None or value is _JS_UNDEFINED:
-        raise _JsTypeError(f"{_js_str(value)} is not iterable")
+    points; short input reads `undefined`. What does not iterate is V8's TypeError (J105-CFX, CFR
+    r32), worded by the value's kind (`object null is not iterable (cannot read property
+    Symbol(Symbol.iterator))`, `_js_not_iterable`), as V8 words a parameter, a parenthesized or
+    member initializer and an assignment pattern; a value of any other kind is a run-time refusal.
+    V8 names a declaration's bare-name initializer instead (`n is not iterable`; a call of one,
+    `<text> is not a function or its return value is not iterable`): `text` / `call`, which the
+    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b)."""
     if isinstance(value, list):
         items = value[:count]
     elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
@@ -4975,7 +4979,12 @@ def _js_destructure(value, count):
             except StopIteration:
                 break
     else:
-        raise _JsTypeError("object is not iterable")
+        if text is not None:
+            if call:
+                raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+            raise _JsTypeError(f"{text} is not iterable")
+        _js_not_iterable(value)
+        raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
 
 
