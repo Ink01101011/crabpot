@@ -2546,4 +2546,13 @@ Pinned against Node 26.13.0 by `tests/sy2_heritage.rs` (fixtures `tests/fixtures
 | `this.constructor` in an instance member | `type(self)` | the class that built the instance (a class may not declare a field named `constructor`) |
 | `{ [k]() {...} }`, a method that names no `this` under a computed key | `{_js_property_key(k): <the method>}` | as a computed data key (PM2 q07) |
 | a derived constructor whose statements before `super(...)` name `this` | refused (`constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return`) | Node throws its ReferenceError there |
+| `return <value>` in the constructor of a class that extends no other (J105-SY2X) | `return` for `this` and for a primitive; else `return _js_cls_ctor_return(self, <value>)` (`_class.py`) | JS ignores `this` and a primitive (`new` answers `this`, as Python's `__init__` does); an object is what `new` of the class, and of every class that extends it, answers, which a Python constructor cannot give: refused at run time, `crabpot: a constructor's return of an object other than this is outside the subset`. A derived constructor's value `return` stays refused at compile time |
+
+Refused at run time (`TypeError: crabpot: ...`; a `catch` never sees them), each because Python cannot give JS's answer there:
+
+| Text | Reached by | Why |
+|---|---|---|
+| `class extends <text> (not a compiled class) is outside the subset` | `class C extends <expr>` whose value is a function, an arrow, a Symbol, a BigInt, a builtin (`Map`) or anything else callable that is not a class compiled in this program | a Python class can only extend a compiled class (`_JsObject`); a plain function's prototype object, a builtin's exotic instances and V8's other heritage errors are not modelled (J105-SY2X, SY2R m3). A non-constructor value (a primitive, an array, a plain object, an instance, an Error) is V8's own `Class extends value ... is not a constructor or null`, the Error as `name: message` (SY2R B2) |
+| `reading the inherited '<name>' is outside the subset` | `super.<name>` past the compiled classes, for an Object.prototype member other than `constructor` (`hasOwnProperty`, `toString`, `valueOf`, ...) | Object.prototype's functions are not values the runtime holds (a call through them would need a `this` the subset does not bind); an Error base's `name`, `message` and `toString` are answered |
+| `a constructor's return of an object other than this is outside the subset` | the row above | the object would be what `new` answers |
 
