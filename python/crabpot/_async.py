@@ -18,6 +18,7 @@ from .runtime import (  # noqa: F401
     _js_b_GeneratorExit,
     _js_b_hasattr,
     _js_b_next,
+    _js_b_RecursionError,
     _js_b_StopIteration,
     _js_b_tuple,
     _js_call_member,
@@ -2243,7 +2244,14 @@ def _js_p_exit_note():
             pass
         _js_sys.stdout.flush()
         error = _js_sys.last_value
-        if isinstance(error, _JsError):
+        if isinstance(error, _js_b_RecursionError):
+            # J105-ASX (ASR M3): named, not left as Python's bare traceback (subset.md).
+            _js_sys.stderr.write(
+                "crabpot: Python's recursion limit was reached (an async call is four Python "
+                f"frames; limit {_js_sys.getrecursionlimit()}); Node would go far deeper\n"
+            )
+            _js_sys.stderr.flush()
+        elif isinstance(error, _JsError):
             # Node's `<name>: <message>` line after Python's traceback, as `_js_p_main` writes it.
             _js_sys.stderr.write(f"\n{_js_p_error_line(error)}\n")
             _js_sys.stderr.flush()

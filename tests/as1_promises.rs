@@ -444,3 +444,28 @@ fn a_promise_from_another_thread_names_the_thread_rule() {
     let (stdout, stderr, _) = face("thread", script);
     assert_eq!(stdout, "True\n", "{stderr}");
 }
+
+/// J105-ASX (ASR M3): async recursion past Python's recursion limit (about 250 levels, four Python
+/// frames per async call; subset.md) ends a program entry with status 1 and a crabpot line naming
+/// the limit, not Python's bare traceback; 150 levels still answer.
+#[test]
+fn deep_async_recursion_stops_loudly_with_its_reason() {
+    let main = "async function rec(n: number): Promise<number> {\n  if (n === 0) return 0;\n  return 1 + (await rec(n - 1));\n}\nrec(150).then((v) => console.log('shallow', v));\nrec(3000).then((v) => console.log('deep', v));\n";
+    let (dir, _) = package("depth", &[("src/main.ts", main)]);
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-m", "pkg.main"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr
+            .trim_end()
+            .lines()
+            .last()
+            .is_some_and(|l| l.starts_with("crabpot: Python's recursion limit was reached")),
+        "{stderr}"
+    );
+}
