@@ -1557,7 +1557,9 @@ struct Hidden {
     name: String,
     scopes: Vec<usize>,
     mask: Option<ModuleMask>,
-    renames: Vec<(String, String)>,
+    /// The renames of the name taken out, each with its index in `renames`, so `unhide_name`
+    /// puts it back where it stood (`exit_renames` truncates the stack by depth: J105-SCR B2).
+    renames: Vec<(usize, (String, String))>,
 }
 
 /// J105-SC1: what `enter_renames` changed, for `exit_renames` to undo.
@@ -8308,11 +8310,12 @@ impl<'s> Lowerer<'s> {
             .globals
             .contains_key(name)
             .then(|| self.mask_module(name));
-        let renames: Vec<(String, String)> = self
+        let renames: Vec<(usize, (String, String))> = self
             .renames
             .iter()
-            .filter(|(n, _)| n == name)
-            .cloned()
+            .enumerate()
+            .filter(|(_, (n, _))| n == name)
+            .map(|(i, entry)| (i, entry.clone()))
             .collect();
         self.renames.retain(|(n, _)| n != name);
         Hidden {
@@ -8330,7 +8333,12 @@ impl<'s> Lowerer<'s> {
         for i in hidden.scopes {
             self.scopes[i].insert(hidden.name.clone());
         }
-        self.renames.extend(hidden.renames);
+        // In ascending order of index: each goes back where it stood, as the entries pushed while
+        // it was hidden are gone (their blocks have ended).
+        for (i, entry) in hidden.renames {
+            let at = i.min(self.renames.len());
+            self.renames.insert(at, entry);
+        }
     }
 
     /// J105-MS1: `var x = v` is an assignment to the function's (or the module's) `var`, bound to
