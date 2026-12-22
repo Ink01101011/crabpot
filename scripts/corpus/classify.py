@@ -142,6 +142,13 @@ NAMED = [
      r"^import of \S+ from \S+ \(.*\(Node: ERR_[A-Z_]+\)\)$",
      "an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not "
      "export, an invalid target, an invalid package config): refused with Node's reason and error code"),
+    # J105-ASX (ASR M2): job AS's package-mode refusals, named from the start.
+    ("C11 async beyond erasure (Promise values, .then, async arrows)",
+     r"^(await inside an expression the lowering writes as a lambda|for await (with this destructuring head|over "
+     r"anything but a const or let name)|yield\* without an operand)",
+     "an `await` inside an expression the lowering writes as a Python lambda, a `for await` head that is a nested "
+     "pattern or not a `const` / `let` declaration, and `yield*` without an operand (unreachable: JS syntax requires "
+     "it): the package-mode async model's (job AS) remaining refusals"),
     # J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows, named from the start.
     ("C01 CommonJS (require / module.exports)",
      r"^sloppy-mode syntax \(",

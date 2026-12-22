@@ -244,6 +244,17 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ),
         // J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows.
         ("sloppy-mode syntax (a with statement): with", "C01"),
+        // J105-ASX (ASR M2): job AS's package-mode refusals.
+        (
+            "await inside an expression the lowering writes as a lambda (await it in its own statement): await x",
+            "C11",
+        ),
+        ("for await with this destructuring head: const { a }", "C11"),
+        (
+            "for await over anything but a const or let name: for await (x of xs) ...",
+            "C11",
+        ),
+        ("yield* without an operand: yield*", "C11"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -263,8 +274,9 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[13..17], ["C14"; 4]);
     // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
-    // J105-CFX's: `break` / `continue`, and J105-MOX's three: C14 under the research rules.
-    assert_eq!(research[23..], ["C14"; 5]);
+    // J105-CFX's: `break` / `continue`, J105-MOX's three and J105-ASX's four: C14 under the
+    // research rules.
+    assert_eq!(research[23..], ["C14"; 9]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
