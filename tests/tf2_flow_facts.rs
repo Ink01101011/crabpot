@@ -245,3 +245,31 @@ fn a_typed_store_wraps_its_float_inline() {
         "{code}"
     );
 }
+
+/// TF2X row 4 (allocation-site facts): a reflective write whose receiver is bound only to a
+/// function, an arrow, a class or a `new` result never meets an object literal of the unit, so it
+/// does not put the unit on rule P.3 (every literal a `_JsObj`): the descriptor literals and the
+/// unrelated literal stay plain `dict`s, and a name also bound to a literal promotes that literal
+/// alone (P.2). Node's answers for the calls a `dict` and a `_JsObj` both run (a property on a
+/// function is J105-PM1's, refused loudly either way).
+#[test]
+fn a_function_or_instance_receiver_keeps_the_unit_off_the_fallback() {
+    let source = include_str!("fixtures/tf2/fresh.ts");
+    answers_as_node(
+        "fresh",
+        &[("src/fresh.ts", source)],
+        include_str!("fixtures/tf2/fresh.node.txt"),
+    );
+    let code = crabpot::compile(source, "src/fresh.ts", &crabpot::Options::default()).unwrap();
+    let body = &code[code.find("\ndef arrow_props(").unwrap()..];
+    assert!(body.contains("p = {\"a\": 1}"), "{body}");
+    assert!(
+        body.contains("_js_ob_define_property(g, \"tag\", {\"value\": \"t\"})"),
+        "{body}"
+    );
+    assert!(
+        body.contains("_js_ob_define_property(b, \"h\", {\"value\": 5, \"enumerable\": False})"),
+        "{body}"
+    );
+    assert!(body.contains("g = _JsObj({\"a\": 1})"), "{body}");
+}

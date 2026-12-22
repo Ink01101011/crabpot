@@ -18161,8 +18161,14 @@ impl<'s> Lowerer<'s> {
             Some(Expression::CallExpression(c)) if self.is_object_create_null(c) => {
                 self.reflect_binds.literal(name, c.span.start)
             }
-            // A compiled class instance gets its side record at run time.
-            Some(Expression::NewExpression(_)) => {}
+            // A compiled class instance gets its side record at run time. J105-TF2X row 4: it, a
+            // function, an arrow and a class are never an object literal of the unit.
+            Some(
+                Expression::NewExpression(_)
+                | Expression::FunctionExpression(_)
+                | Expression::ArrowFunctionExpression(_)
+                | Expression::ClassExpression(_),
+            ) => self.reflect_binds.fresh(name),
             Some(e) if self.is_symbol_expr(e) => {
                 self.reflect_binds.symbols.insert(name.to_string());
                 self.reflect_binds.other(name);
@@ -18203,7 +18209,10 @@ impl<'s> Lowerer<'s> {
             Expression::CallExpression(c) if self.is_object_create_null(c) => {
                 Recv::Literal(c.span.start)
             }
-            Expression::NewExpression(_) => Recv::Instance,
+            Expression::NewExpression(_)
+            | Expression::FunctionExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::ClassExpression(_) => Recv::Instance,
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 let binds = &self.reflect_binds;
