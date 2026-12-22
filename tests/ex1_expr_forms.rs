@@ -247,6 +247,25 @@ fn unmodelled_destructuring_forms_stay_refused() {
     }
 }
 
+// ----------------------------------- J105-EXX (EXR B2): holes
+
+node_probe!(a_hole_never_writes_underscore, "x07_underscore_binding");
+
+/// SC's declaration path writes a hole as `_` until SCX gives it the reserved `_js_hole`
+/// (`lower.rs` `const [, c] = e`); un-ignore once SCX merges.
+#[test]
+#[ignore = "SC's declaration hole: fixed by SCX (J105-EXX B2 split)"]
+fn declaration_hole_keeps_underscore() {
+    let src = include_str!("fixtures/ex1/x08_underscore_declaration.ts");
+    let node = include_str!("fixtures/ex1/x08_underscore_declaration.node.txt");
+    let got = b3_support::run(
+        "ex1-x08-underscore-declaration",
+        &[("src/x08_underscore_declaration.ts", src)],
+        "x08_underscore_declaration",
+    );
+    assert_eq!(got, node);
+}
+
 // ---------------------------------- row 1 (any target): a Float64Array element updated or assigned
 
 node_probe!(float64_element_updates_and_compounds, "t01_float64_updates");

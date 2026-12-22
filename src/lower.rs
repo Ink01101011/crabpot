@@ -16987,8 +16987,11 @@ impl<'s> Lowerer<'s> {
                     names.push(target.code);
                     sources.push(Some(id.name.as_str()));
                 }
+                // J105-EXX (EXR B2): a hole is the reserved `_js_hole`, never Python's `_`, which
+                // is a name a source may bind (`let _ = ...`); SC's declaration and for-of
+                // paths take the same name.
                 None => {
-                    names.push("_".to_string());
+                    names.push("_js_hole".to_string());
                     sources.push(None);
                 }
                 Some(other) => {

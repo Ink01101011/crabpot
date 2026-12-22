@@ -973,6 +973,33 @@ def selftest_for_of_wrap(allow, rules):
     return problems
 
 
+HOLE_REF = """def f(rec):
+    _, root = install(rec)
+    return root
+"""
+HOLE_OUT = HOLE_REF.replace("_, root = install(rec)", "_js_hole, root = install(rec)")
+
+
+def selftest_hole_name(allow, rules):
+    """J105-EXX: `hole-name` explains only the reserved `_js_hole` written for a hole in an assignment target; a changed
+    call, exchanged targets or the name read as a value are red."""
+    if "hole-name" not in {c["name"] for c in allow["class"]}:
+        return ["no class hole-name in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(HOLE_REF, HOLE_OUT, rules)
+    if unexplained or "hole-name" not in counts:
+        problems.append(f"the hole name is not explained: {counts} {unexplained}")
+    for out, label in (
+        (HOLE_OUT.replace("install(rec)", "install(ref)"), "a changed call by the hole"),
+        (HOLE_OUT.replace("_js_hole, root = install(rec)", "root, _js_hole = install(rec)"), "targets exchanged"),
+        (HOLE_OUT.replace("    return root\n", "    return _js_hole\n"), "the hole name read as a value"),
+    ):
+        counts, unexplained, _ = classify_file(HOLE_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1002,7 +1029,7 @@ def selftest(allow, rules):
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
-            + selftest_for_of_wrap(allow, rules))
+            + selftest_for_of_wrap(allow, rules) + selftest_hole_name(allow, rules))
 
 
 def f_is_sidecar(entry):

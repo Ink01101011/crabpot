@@ -131,6 +131,11 @@ reason = "J105-FX3 row 4 (OPR M1, the general part): a binary `-` or `-=` an ope
 files = 44
 
 [[class]]
+name = "hole-name"
+reason = "J105-EXX (EXR B2): a hole in an array-pattern assignment's target is the reserved `_js_hole`, as the for-of head already writes it (SCX gives the declaration path the same name), where it was Python's `_`, a name a source may bind (`let _ = ...`; the hole overwrote it). The rule reads `_js_hole` as `_` only as an assignment target name before ` = ` (at the start of the line or after another target name); a `_js_hole` read anywhere else stays unexplained. Measured at the pin: 1 line in 1 file (skillproposecore)."
+files = 1
+
+[[class]]
 name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
@@ -461,6 +466,12 @@ repl = '\1'
 class = "maybe-float"
 kind = "unwrap"
 names = ["_js_fx3_out"]
+
+[[rule]]
+class = "hole-name"
+kind = "rewrite"
+pattern = '^(\s*(?:\w+, )*)_js_hole(?=(?:, \w+)* = )'
+repl = '\1_'
 
 [[rule]]
 class = "js-sub"
