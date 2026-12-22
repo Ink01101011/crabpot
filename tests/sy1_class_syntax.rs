@@ -568,3 +568,9 @@ fn private_destructuring_target() {
     answers_as_node("private_destructuring_target_1");
     answers_as_node("private_destructuring_target_2");
 }
+
+/// J105-SYX B4/M1/B6 across modules: an imported class's static field, method call, getter, an instance-only name, 'k' in and Object.keys; a same-module class with no static field.
+#[test]
+fn imported_class_statics() {
+    answers_as_node("imported_class_statics");
+}
