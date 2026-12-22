@@ -284,6 +284,42 @@ status  = "verified"
 why     = "fill(value, start, end) in place, the receiver answered: bounds as slice (negative from the end, NaN 0, fractions truncate, clamped), a hole filled, a frozen array throws; a typed array converts the value once (ToUint8/ToUint32: 300 is 44, -1 is 255)."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
+[[meaning]]
+id      = "method.concat"
+js      = ".concat"
+py      = "_js_m_concat"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.concat.jsonl"
+status  = "verified"
+why     = "J105-TF1: Array.prototype.concat or String.prototype.concat on a receiver not proven an array or a string: an array spreads each array argument one level (no value of the subset carries Symbol.isConcatSpreadable) and keeps any other as one element; a string appends each argument's ToString; null and undefined are Node's TypeError; any other receiver's own concat is called; an array operand's holes are kept (the answer is then an array with holes, J105-TF1X)."
+
+[[meaning]]
+id      = "method.concat.array"
+js      = ".concat"
+py      = "_js_m_concat"
+when    = { receiver = "array" }
+arity   = [0, "inf"]
+returns = "array"
+protos  = ["Array"]
+node    = "26.13.0"
+proof   = "proofs/method.concat.array.jsonl"
+status  = "verified"
+why     = "J105-TF1: Array.prototype.concat on a proven array: a fresh array of its elements, then each array argument's elements (one level), any other argument as one element (undefined, null, a string, an array-like object); `a.concat(b)` of two plain lists is `a + b`."
+
+[[meaning]]
+id      = "method.shift"
+js      = ".shift"
+py      = "_js_m_shift"
+arity   = [0, 0]
+returns = "any"
+protos  = ["Array"]
+node    = "26.13.0"
+proof   = "proofs/method.shift.jsonl"
+status  = "verified"
+why     = "J105-TF1: Array.prototype.shift: the first element removed and answered, undefined for an empty array, a frozen array is Node's TypeError at its first write; null and undefined are Node's TypeError; any other receiver's own shift is called."
+
 [[names]]
 kind  = "builtin-methods"
 proto = "Array"
