@@ -40,10 +40,13 @@ fn run(
     sources.extend_from_slice(extra);
     let modules = crabpot::compile_modules(&sources, &options())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    // J105-BYX (BYR M3): a counter, not `python.len()`, keeps two runs of one fixture in this
+    // process (the two `typed` tests, or two interpreters whose paths have equal length) apart.
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "crabpot-vr3-{name}-{split}-{}-{}",
         std::process::id(),
-        python.len()
+        RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
