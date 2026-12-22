@@ -138,9 +138,7 @@ __all__ = [
     "_js_bin_uint8array_from_base64",
     "_js_bin_unbound",
     "_JS_BIN_STATIC_READS",
-    "_JS_BIN_STATIC_CALLS",
     "_js_bin_static_read",
-    "_js_bin_static_method",
     "_JsBinTextEncoder",
     "_js_bin_textencoder_new",
     "_JS_BIN_UTF8_LABELS",
@@ -1213,8 +1211,12 @@ def _js_bin_fill(buffer, value, encoding, lo=0, hi=None):
     repeated (an empty one is ERR_INVALID_ARG_VALUE). Shared by `Buffer.alloc(size, fill)` and `buf.fill(...)`."""
     if hi is None:
         hi = buffer._js_length
-    count = hi - lo
     view = buffer._js_view
+    if type(value) is int and 0 <= value < 256:
+        # The common case (`Buffer.alloc(n, 1)`, `buf.fill(0)`) ahead of every test below: the byte itself.
+        view[lo:hi] = _js_b_bytes((value,)) * (hi - lo)
+        return
+    count = hi - lo
     if isinstance(value, str):
         if encoding is _JS_UNDEFINED or encoding is None:
             name = "utf8"
@@ -1296,9 +1298,14 @@ def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED, *_extra):
     return isinstance(value, _JsBinBuffer) or isinstance(value, _JS_BYTES)
 
 
-def _js_bin_range_to_string(data, encoding, rest):
-    """`buf.toString(encoding, start, end)` of `data` (a Buffer's view, or a host's `bytes` / `bytearray`) as
-    lib/buffer.js reads its arguments. J105-BYX (BYR B4): one helper for every Buffer source."""
+def _js_bin_range_to_string(source, encoding, rest):
+    """`buf.toString(encoding, start, end)` of `source` (a `_JsBinBuffer`, whose method this is, or a host's `bytes` /
+    `bytearray` / `memoryview`) as lib/buffer.js reads its arguments. J105-BYX (BYR B4): one helper for every Buffer
+    source, bound as the method itself so a Buffer pays no extra call."""
+    try:
+        data = source._js_view
+    except AttributeError:  # a host's bytes: the core's host branch, with a range only
+        data = source
     size = len(data)
     start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
     end = rest[1] if len(rest) > 1 else _JS_UNDEFINED
@@ -1336,9 +1343,8 @@ class _JsBinBuffer(_JsBinUint8Array):
     def _js_text(self):
         return _js_b_bytes(self._js_view).decode("utf-8", "replace")
 
-    def _js_to_string(self, encoding, rest):
-        """`buf.toString(encoding, start, end)` as lib/buffer.js reads its arguments (`_js_bin_range_to_string`)."""
-        return _js_bin_range_to_string(self._js_view, encoding, rest)
+    # `buf.toString(encoding, start, end)` as lib/buffer.js reads its arguments.
+    _js_to_string = _js_bin_range_to_string
 
     def _js_json_text(self):
         return '{"type":"Buffer","data":[' + ",".join(_js_b_map(str, self._js_view)) + "]}"
@@ -1505,15 +1511,15 @@ def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED, *_
 
 
 # --- J105-BYX (BYR B2): the binary classes read as values (`const B = Buffer; B.from(x)`, `Buffer.poolSize`).
-def _js_bin_unbound(name):
-    """A typed array's `from` / `of` read as a value: called without a receiver (`this` undefined, as a module's
-    plain call passes) it throws V8's TypeError, as Node's does."""
+def _js_bin_unbound(owner, name, bound):
+    """A typed array's `from` / `of` read as a value: a class (so `_js_call_member`'s existing class test finds it at
+    no cost to any other call) whose call without a receiver throws V8's TypeError, as Node's unbound one does;
+    `owner.name(...)` calls `bound` with this = owner."""
 
-    def unbound(*_args):
+    def unbound(_cls, *_args):
         raise _JsTypeError("undefined is not a constructor")
 
-    unbound.__name__ = name
-    return unbound
+    return type(name, (), {"__new__": unbound, "_js_static_owner": owner, "_js_static_bound": bound})
 
 
 _JS_BIN_STATIC_READS: _Final = {
@@ -1523,39 +1529,22 @@ _JS_BIN_STATIC_READS: _Final = {
         "BYTES_PER_ELEMENT": 1,
         "name": "Uint8Array",
         "length": 3,
-        "from": _js_bin_unbound("from"),
-        "of": _js_bin_unbound("of"),
+        "from": _js_bin_unbound(_JsBinUint8Array, "from", _js_bin_uint8array_from),
+        "of": _js_bin_unbound(_JsBinUint8Array, "of", _js_bin_uint8array_of),
         "fromBase64": _js_bin_uint8array_from_base64,
     },
     _JsBinUint32Array: {
         "BYTES_PER_ELEMENT": 4,
         "name": "Uint32Array",
         "length": 3,
-        "from": _js_bin_unbound("from"),
-        "of": _js_bin_unbound("of"),
+        "from": _js_bin_unbound(_JsBinUint32Array, "from", _js_bin_uint32array_from),
+        "of": _js_bin_unbound(_JsBinUint32Array, "of", _js_bin_uint32array_of),
     },
     _JsBinBuffer: {
         "BYTES_PER_ELEMENT": 1,
         "name": "Buffer",
         "length": 3,
         "poolSize": _JS_BIN_POOL_SIZE,
-        "from": _js_bin_buffer_from,
-        "alloc": _js_bin_buffer_alloc,
-        "allocUnsafe": _js_bin_buffer_alloc_unsafe,
-        "allocUnsafeSlow": _js_bin_buffer_alloc_unsafe_slow,
-        "isBuffer": _js_bin_buffer_is_buffer,
-        "fromBase64": _js_bin_uint8array_from_base64,
-    },
-}
-_JS_BIN_STATIC_CALLS: _Final = {
-    # `C.m(...)` with `this` = C: a typed array's `from` / `of` build that class; Buffer's statics read no `this`.
-    _JsBinUint8Array: {
-        "from": _js_bin_uint8array_from,
-        "of": _js_bin_uint8array_of,
-        "fromBase64": _js_bin_uint8array_from_base64,
-    },
-    _JsBinUint32Array: {"from": _js_bin_uint32array_from, "of": _js_bin_uint32array_of},
-    _JsBinBuffer: {
         "from": _js_bin_buffer_from,
         "alloc": _js_bin_buffer_alloc,
         "allocUnsafe": _js_bin_buffer_alloc_unsafe,
@@ -1575,16 +1564,7 @@ def _js_bin_static_read(cls, key):
     raise TypeError(f"crabpot: reading {_js_str(key)!r} of {cls._js_kind} is outside the subset")
 
 
-def _js_bin_static_method(cls, key):
-    """`C.key(...)` for a binary class `C` read as a value: the static, called with `this` = C."""
-    table = _JS_BIN_STATIC_CALLS.get(cls)
-    if table is not None and type(key) is str and key in table:
-        return table[key]
-    raise TypeError(f"crabpot: calling {cls._js_kind}.{_js_str(key)} is outside the subset")
-
-
 _JsBinTyped._js_static_read = classmethod(_js_bin_static_read)  # type: ignore[assignment]
-_JsBinTyped._js_static_method = classmethod(_js_bin_static_method)  # type: ignore[assignment]
 
 
 # --- TextEncoder / TextDecoder (UTF-8 and UTF-16LE).
