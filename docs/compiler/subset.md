@@ -2200,6 +2200,20 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `String(f)` stays refused). `f.name` / `f.length` of a function value the compiler does not
   prove reads it (`_js_function_face`); a callable without a face (a class, a helper, a bound
   method, a builtin) keeps the loud stop `reading 'name' of a function`. No `.py` line changes.
+- **`arguments`** (J105-FM2b, FM1 spec 5.5, strict: a module is). A function (a declaration, a
+  nested declaration or a function expression) whose every `arguments` is its own (its text
+  holds no other `function`, no `class`, no `this` or `super`) takes its arguments as
+  `def f(*_js_args)` and binds its parameters from the tuple (a missing one `undefined`); a module
+  function of that kind has one untyped body, a direct call passes exactly what JS passes, and a
+  callback slot passes it every argument. Five forms read it: `arguments.length`
+  (`len(_js_args)`), `arguments[i]` (`_js_arguments_at`: an index in range, `undefined` for any
+  other number, a loud stop for a non-index key), `...arguments` in a call or an array literal,
+  `Array.from(arguments)` and `Array.prototype.slice.call(arguments, ...)` (a new list). An arrow
+  inside reads the same. Assigning a parameter does not change `arguments[i]` (strict).
+  `arguments.callee` throws V8's TypeError (`'caller', 'callee', and 'arguments' properties may
+  not be accessed on strict mode functions or the arguments objects for calls to them`). Every
+  other read, and any read where the function does not own it, is refused
+  `arguments read as a value` (C06).
 - **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
   class constructor is never called with `new` in the subset. In a class (an arrow in a
   constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.

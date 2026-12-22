@@ -1355,6 +1355,12 @@ pub struct Lowerer<'s> {
     /// parameter no source name reads: a function value made there may be a `def` before the
     /// statement (making a closure has no effect, so the chain's short-circuit is kept).
     chain_lambdas: usize,
+    /// J105-FM2b (FM1 spec 5.5): the non-arrow function being lowered takes its arguments as
+    /// `*_js_args` (it reads `arguments`); an arrow inside it reads the same tuple.
+    arguments_fn: bool,
+    /// J105-FM2b: what `nested_def_closure` sets `arguments_fn` to for the next closure it writes:
+    /// `Some(..)` for a non-arrow function, `None` for an arrow (it keeps the enclosing one's).
+    next_arguments: Option<bool>,
     /// J90-P2: the operand of `&&` being lowered cannot change an array's length (`pure_test`),
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
@@ -1528,6 +1534,9 @@ struct Sig {
     required: usize,
     /// J105-FM2: its `def` takes extra arguments (a rest parameter, or `*_js_extra`).
     extra_ok: bool,
+    /// J105-FM2b (FM1 spec 5.5): it reads `arguments`, so its `def` takes `*_js_args`: a call
+    /// passes exactly what JS passes (no padding), and a callback slot passes every argument.
+    arguments: bool,
 }
 
 impl Sig {
@@ -1799,6 +1808,8 @@ impl<'s> Lowerer<'s> {
             cur_indent: 0,
             in_callback: 0,
             chain_lambdas: 0,
+            arguments_fn: false,
+            next_arguments: None,
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
@@ -3153,6 +3164,18 @@ impl<'s> Lowerer<'s> {
                             sig.params.iter_mut().for_each(|p| *p = None);
                             self.generator_fns.insert(id.name.to_string());
                         }
+                        // J105-FM2b (FM1 spec 5.5): one that reads `arguments` has one body, untyped,
+                        // whose `def` takes `*_js_args`.
+                        if !f.r#async
+                            && !f.generator
+                            && own_arguments(&self.code_text(f.span))
+                            && let Some(sig) = self.sigs.get_mut(id.name.as_str())
+                        {
+                            sig.params.iter_mut().for_each(|p| *p = None);
+                            sig.required = 0;
+                            sig.extra_ok = true;
+                            sig.arguments = true;
+                        }
                         // J103-C1: an async function is a plain `def`; its calls are awaited.
                         if f.r#async {
                             self.async_fns.insert(id.name.to_string());
@@ -3924,6 +3947,7 @@ impl<'s> Lowerer<'s> {
             rest: params.rest.is_some(),
             declared_number: returns
                 .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
+            arguments: false,
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -4240,11 +4264,22 @@ impl<'s> Lowerer<'s> {
         } else {
             "def"
         };
-        out.push(format!(
-            "{def} {name}({}):",
-            join_params(&self.extra_params(&names))
-        ));
+        // J105-FM2b (FM1 spec 5.5): a declaration that reads `arguments` takes them all.
+        let takes_args = matches!(source, FnSource::Decl(f)
+            if !f.r#async && !f.generator && own_arguments(&self.code_text(f.span)));
+        let saved_arguments = std::mem::replace(&mut self.arguments_fn, takes_args);
+        if takes_args {
+            out.push(format!("{def} {name}(*_js_args):"));
+        } else {
+            out.push(format!(
+                "{def} {name}({}):",
+                join_params(&self.extra_params(&names))
+            ));
+        }
         let def_at = out.len();
+        if takes_args {
+            out.extend(arguments_unpack(&names, 1));
+        }
         self.global_writes.push(BTreeSet::new());
         if let Some((typed, admitted)) = guard {
             let bare: Vec<&str> = names
@@ -4372,6 +4407,7 @@ impl<'s> Lowerer<'s> {
         self.in_generator = saved_generator;
         self.yields = saved_yields;
         self.try_depth = saved_try;
+        self.arguments_fn = saved_arguments;
     }
 
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
@@ -4820,7 +4856,8 @@ impl<'s> Lowerer<'s> {
                     && self.collect_loops == 0
                     && self.collect_ranges.len() == 1
                     && nested_fn_ok(f)
-                    && !names_receiver_fm2(&self.code_text(f.span)) =>
+                    && (!names_receiver_fm2(&self.code_text(f.span))
+                        || own_arguments(&self.code_text(f.span))) =>
             {
                 if let Some(id) = &f.id {
                     let name = id.name.to_string();
@@ -4993,6 +5030,11 @@ impl<'s> Lowerer<'s> {
     }
 
     fn resolve(&mut self, name: &str, span: Span) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments` is read only in the five forms
+        // (`arguments_form`), never as a value of its own.
+        if name == "arguments" && !self.is_scoped(name) && !self.globals.contains_key(name) {
+            return self.refuse(span, "arguments read as a value");
+        }
         let peeked = std::mem::take(&mut self.peek_read);
         let seal = self.seal.take();
         // J87-3: what a `catch` binding holds may be a Python exception (an adapter's OSError),
@@ -8781,7 +8823,80 @@ impl<'s> Lowerer<'s> {
     }
 
     /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
+    /// J105-FM2b (FM1 spec 5.5): the value a spread iterates; `...arguments` is a list of them.
+    fn spread_value(&mut self, e: &Expression<'_>) -> Py {
+        if self.is_arguments(e) && self.arguments_fn {
+            return Py {
+                is_list: true,
+                ..Py::atom("list(_js_args)")
+            };
+        }
+        self.expr(e)
+    }
+
+    /// J105-FM2b (FM1 spec 5.5): `e` is the identifier `arguments`, not a binding of the source.
+    fn is_arguments(&self, e: &Expression<'_>) -> bool {
+        matches!(strip(e), Expression::Identifier(id) if id.name == "arguments")
+            && !self.is_scoped("arguments")
+            && !self.globals.contains_key("arguments")
+    }
+
+    /// J105-FM2b (FM1 spec 5.5): `Array.from(arguments)` and
+    /// `Array.prototype.slice.call(arguments, ...)`, a new array of them.
+    fn arguments_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let first = c.arguments.first()?.as_expression()?;
+        if !self.is_arguments(first)
+            || self.is_scoped("Array")
+            || self.globals.contains_key("Array")
+        {
+            return None;
+        }
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        let array = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == "Array");
+        let from = m.property.name == "from" && array(&m.object) && c.arguments.len() == 1;
+        let slice = m.property.name == "call"
+            && c.arguments.len() <= 3
+            && matches!(strip(&m.object), Expression::StaticMemberExpression(s)
+                if s.property.name == "slice"
+                    && matches!(strip(&s.object), Expression::StaticMemberExpression(p)
+                        if p.property.name == "prototype" && array(&p.object)));
+        if !(from || slice) || c.arguments.iter().any(|a| a.as_expression().is_none()) {
+            return None;
+        }
+        if !self.arguments_fn {
+            return Some(self.refuse(first.span(), "arguments read as a value"));
+        }
+        let mut codes = vec!["list(_js_args)".to_string()];
+        for a in &c.arguments[1..] {
+            let e = a.as_expression().expect("checked above");
+            codes.push(self.expr(e).code);
+        }
+        let code = if from {
+            "list(_js_args)".to_string()
+        } else {
+            format!("_js_m_slice({})", codes.join(", "))
+        };
+        Some(Py {
+            is_list: true,
+            ..Py::atom(code)
+        })
+    }
+
     fn static_member(&mut self, m: &StaticMemberExpression<'_>) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments.length`; `arguments.callee` throws V8's TypeError
+        // (a strict function's arguments object).
+        if !m.optional && self.is_arguments(&m.object) {
+            return match m.property.name.as_str() {
+                "length" if self.arguments_fn => Py {
+                    is_num: true,
+                    ..Py::atom("len(_js_args)")
+                },
+                "callee" if self.arguments_fn => Py::atom("_js_arguments_callee()"),
+                _ => self.refuse(m.object.span(), "arguments read as a value"),
+            };
+        }
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
@@ -9034,6 +9149,14 @@ impl<'s> Lowerer<'s> {
 
     /// `o[k]` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
     fn computed_member(&mut self, m: &ComputedMemberExpression<'_>) -> Py {
+        // J105-FM2b (FM1 spec 5.5): `arguments[i]`, an index (anything else stops loudly).
+        if !m.optional && self.is_arguments(&m.object) {
+            if !self.arguments_fn {
+                return self.refuse(m.object.span(), "arguments read as a value");
+            }
+            let key = self.expr(&m.expression);
+            return Py::atom(format!("_js_arguments_at(_js_args, {})", key.code));
+        }
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
@@ -9809,6 +9932,13 @@ impl<'s> Lowerer<'s> {
         let mut single_str = None;
         for element in &a.elements {
             match element {
+                // J105-FM2b (FM1 spec 5.5): `[...arguments]`.
+                ArrayExpressionElement::SpreadElement(s)
+                    if self.is_arguments(&s.argument) && self.arguments_fn =>
+                {
+                    items.push("*_js_args".to_string());
+                    spread = true;
+                }
                 ArrayExpressionElement::SpreadElement(s) => {
                     self.generator_call_ok =
                         matches!(strip(&s.argument), Expression::CallExpression(_));
@@ -10632,6 +10762,15 @@ impl<'s> Lowerer<'s> {
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
+                // J105-FM2b (FM1 spec 5.5): `f(...arguments)` passes them as they came.
+                if let Argument::SpreadElement(spread) = arg
+                    && (spread_call || spread_ok)
+                    && self.is_arguments(&spread.argument)
+                    && self.arguments_fn
+                {
+                    out.push(Py::atom("*_js_args"));
+                    continue;
+                }
                 if let Argument::SpreadElement(spread) = arg
                     && (spread_call || spread_ok)
                 {
@@ -10686,14 +10825,20 @@ impl<'s> Lowerer<'s> {
                             && self.sigs.contains_key(id.name.as_str())
                             && !self.generator_fns.contains(id.name.as_str()) =>
                     {
-                        let n = self.sigs[id.name.as_str()].params.len();
+                        // J105-FM2b: one that reads `arguments` is passed every argument.
+                        let n = if self.sigs[id.name.as_str()].arguments {
+                            0
+                        } else {
+                            self.sigs[id.name.as_str()].params.len()
+                        };
                         let callee = self.resolve(id.name.as_str(), id.span);
                         let args: Vec<String> =
                             (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
                         let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
                         // DR-T13F1: a rest parameter takes every argument the slot passes beyond
                         // the declared ones.
-                        let rest = self.sigs[id.name.as_str()].rest;
+                        let rest = self.sigs[id.name.as_str()].rest
+                            || self.sigs[id.name.as_str()].arguments;
                         let mut params = args;
                         let mut pass = pass;
                         if rest {
@@ -12209,6 +12354,9 @@ impl<'s> Lowerer<'s> {
         if c.optional {
             return self.optional_call(c);
         }
+        if let Some(lowered) = self.arguments_call(c) {
+            return lowered;
+        }
         // J103-U4: the `super(...)` an Error subclass's constructor opens with is its base's
         // `__init__`; `this` is not bound while its arguments are evaluated.
         if let Expression::Super(_) = &c.callee {
@@ -12420,7 +12568,7 @@ impl<'s> Lowerer<'s> {
                     for arg in &c.arguments {
                         match arg {
                             Argument::SpreadElement(spread) => {
-                                let value = self.expr(&spread.argument);
+                                let value = self.spread_value(&spread.argument);
                                 if !value.is_list {
                                     return self.refuse(
                                         spread.span,
@@ -13800,7 +13948,7 @@ impl<'s> Lowerer<'s> {
                         // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
                         self.generator_call_ok =
                             matches!(strip(&spread.argument), Expression::CallExpression(_));
-                        let value = self.expr(&spread.argument);
+                        let value = self.spread_value(&spread.argument);
                         self.generator_call_ok = false;
                         let text = callee_text(&spread.argument)
                             .map_or("None".to_string(), |t| py_str(&t));
@@ -16121,6 +16269,7 @@ impl<'s> Lowerer<'s> {
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
         let mut lines = Vec::new();
+        self.next_arguments = Some(own_arguments(&self.code_text(f.span)));
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -16150,7 +16299,7 @@ impl<'s> Lowerer<'s> {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
-        if names_receiver_fm2(&text) {
+        if names_receiver_fm2(&text) && !own_arguments(&text) {
             return self.refuse(f.span, "function expression");
         }
         if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
@@ -16188,6 +16337,7 @@ impl<'s> Lowerer<'s> {
         }
         let mut lines = Vec::new();
         let indent = self.cur_indent;
+        self.next_arguments = Some(own_arguments(&text));
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -16227,6 +16377,7 @@ impl<'s> Lowerer<'s> {
         });
         let mut lines = Vec::new();
         let indent = self.cur_indent;
+        self.next_arguments = Some(false);
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         self.pre.extend(lines);
         Py {
@@ -16297,7 +16448,13 @@ impl<'s> Lowerer<'s> {
         // J103-UM3: or as a host callback, or held in a const for one.
         let host = std::mem::take(&mut self.host_async);
         let sync = std::mem::take(&mut self.sync_slot);
+        let own_args = self.next_arguments.take();
+        let saved_arguments = self.arguments_fn;
+        if let Some(own) = own_args {
+            self.arguments_fn = own;
+        }
         if a.is_async && !self.in_kept() && !host {
+            self.arguments_fn = saved_arguments;
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
             return None;
@@ -16401,10 +16558,17 @@ impl<'s> Lowerer<'s> {
             }
         }
         let params = join_params(&names);
+        let takes_args = own_args == Some(true);
+        self.arguments_fn = saved_arguments;
         // Use the reserved prefix so a source parameter named `_` cannot collide. ADLC B3 (#27),
         // R2.14: a rest parameter (`*name`) is the catch-all itself; the loop bindings follow it
         // as keyword-only parameters, as they follow `*_js_extra`.
-        let mut signature = if names.iter().any(|(_, py)| py.starts_with('*')) {
+        // J105-FM2b: a function that reads `arguments` takes them all as `*_js_args`, and binds
+        // its parameters from the tuple first (`arguments_unpack`).
+        let mut signature = if takes_args {
+            body_out.splice(0..0, arguments_unpack(&names, indent + 1));
+            "*_js_args".to_string()
+        } else if names.iter().any(|(_, py)| py.starts_with('*')) {
             params
         } else if params.is_empty() {
             "*_js_extra".to_string()
@@ -19073,7 +19237,38 @@ fn uses_ident(code: &str, name: &str) -> bool {
     })
 }
 
-/// J105-FM2b (FM1 spec 5.2): a function's JS `length`: its parameters before the first one with a
+/// J105-FM2b (FM1 spec 5.5): the lines that bind a `*_js_args` function's parameters from the
+/// tuple, in order: a missing one is `undefined`, a rest parameter the tuple's tail (its existing
+/// `r = list(r)` line follows). The default and destructuring lines follow them, as after a header.
+fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, (_, py))| match py.strip_prefix('*') {
+            Some(rest) => format!("{}{rest} = _js_args[{i}:]", pad(indent)),
+            None => {
+                let bare = py.split('=').next().unwrap_or(py);
+                format!(
+                    "{}{bare} = _js_args[{i}] if len(_js_args) > {i} else _JS_UNDEFINED",
+                    pad(indent)
+                )
+            }
+        })
+        .collect()
+}
+
+/// J105-FM2b (FM1 spec 5.5): a non-arrow function whose every `arguments` is its own: its text
+/// names `arguments` and holds no other non-arrow function (its own `function` keyword aside) or
+/// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`.
+fn own_arguments(text: &str) -> bool {
+    word_count(text, "arguments") > 0
+        && word_count(text, "function") <= 1
+        && word_count(text, "class") == 0
+        && word_count(text, "this") == 0
+        && word_count(text, "super") == 0
+}
+
+/// J105-FM2b (FM1 spec 2.2, 5.2): a function's JS `length`: its parameters before the first one with a
 /// default (a destructured one counts, the rest parameter does not; TypeScript's `x?` is an
 /// ordinary one, and a `this` parameter is not one).
 fn js_length(params: &FormalParameters<'_>) -> u32 {

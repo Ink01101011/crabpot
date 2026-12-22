@@ -5334,6 +5334,27 @@ def _js_opt_then(obj, then):
     return then(obj)
 
 
+def _js_arguments_at(args, key):
+    """J105-FM2b (FM1 spec 5.5): `arguments[key]` of a function's `*_js_args`: an index in range
+    is that argument; any other number (negative, fractional, past the end) reads no property,
+    `undefined`; a canonical index string is the index. Any other key is outside the subset."""
+    if isinstance(key, str) and key.isdigit() and (key == "0" or key[0] != "0"):
+        key = int(key)
+    if isinstance(key, bool) or not isinstance(key, (int, float)):
+        raise TypeError("crabpot: reading arguments[key] with a key that is not an index is outside the subset")
+    if key == int(key) and 0 <= key < len(args):
+        return args[int(key)]
+    return _JS_UNDEFINED
+
+
+def _js_arguments_callee():
+    """J105-FM2b (FM1 spec 5.5, 9.3): `arguments.callee` in a strict function, V8's words."""
+    raise _JsTypeError(
+        "'caller', 'callee', and 'arguments' properties may not be accessed on strict mode "
+        "functions or the arguments objects for calls to them"
+    )
+
+
 def _js_typeof_get(obj, key):
     """J105-FM2b: `typeof obj.key` where `key` names a method somewhere: a method of a compiled
     class, of a builtin prototype or inherited from `Object.prototype` is `function` (what JS

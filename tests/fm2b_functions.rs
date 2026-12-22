@@ -96,3 +96,43 @@ fn a_function_value_answers_its_name_and_length() {
         fixture!("faces.node.txt"),
     );
 }
+
+/// Row 3 (FM1 spec 5.5): a function that reads `arguments` takes them as `*_js_args`, and its
+/// five strict forms answer as Node's: `arguments.length` (what the call passed, not the
+/// parameters), `arguments[i]` (`undefined` past the end, for a negative or fractional index),
+/// `...arguments` in a call and an array, `Array.from(arguments)`,
+/// `Array.prototype.slice.call(arguments, ...)`; a module is strict, so assigning a parameter
+/// does not change `arguments[0]`, and `arguments.callee` throws V8's TypeError. An arrow reads
+/// its enclosing function's; a function named as a callback is passed every argument.
+#[test]
+fn arguments_in_the_five_strict_forms() {
+    agrees(
+        "arguments",
+        "js",
+        fixture!("arguments.js"),
+        fixture!("arguments.node.txt"),
+    );
+}
+
+/// Row 3: any other read of `arguments` stays refused with one sentence (class C06): the object
+/// itself, a member other than `length` / `callee`, `typeof`, an assignment through it, and every
+/// read where the function does not own it (an arrow outside a function, a function that reads
+/// `this` or holds another function).
+#[test]
+fn arguments_read_otherwise_is_refused() {
+    for (i, src) in [
+        "function f() { return arguments; }",
+        "function f() { return arguments.caller; }",
+        "function f() { return typeof arguments; }",
+        "function f() { arguments[0] = 1; return 1; }",
+        "const f = () => arguments.length;",
+        "function f() { const g = function () { return 1; }; return g() + arguments.length; }",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let path = format!("src/args{i}.js");
+        let full = format!("{src}\nexport function probe() {{ return String(typeof f); }}\n");
+        b3_support::refused(&[(&path, &full)], "arguments read as a value");
+    }
+}
