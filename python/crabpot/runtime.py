@@ -606,8 +606,9 @@ def _js_add(left, right):
     left = _js_to_primitive(left, "default")
     right = _js_to_primitive(right, "default")
     if isinstance(left, str) or isinstance(right, str):
-        if type(left) is _JsSymbol or type(right) is _JsSymbol:
-            # J105-RF1 (object model 4.1): `s + ''` is ToString of a symbol, which throws.
+        if type(left) is not type(right) and (type(left) is _JsSymbol or type(right) is _JsSymbol):
+            # J105-RF1 (object model 4.1): `s + ''` is ToString of a symbol, which throws (a string
+            # pair, the common case, pays one comparison).
             raise _JsTypeError("Cannot convert a Symbol value to a string")
         return _js_cat(_js_str(left), _js_str(right))
     if _js_is_number(left) and _js_is_number(right):
@@ -667,27 +668,27 @@ def _js_to_primitive(value, hint="number"):
     as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
     with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
     `String()`; the `groups` of a match has neither method, a TypeError."""
-    if _js_is_primitive(value) or type(value) is _JsSymbol:
+    if _js_is_primitive(value):
         return value
-    if type(value) is dict or type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS):
-        if type(value) is not dict and value._js_side is not None and _JS_SYM_TO_PRIMITIVE in value._js_side.props:
-            # J105-RF1 (object model 4.3, o26): an own @@toPrimitive runs first.
+    kind = type(value)
+    if kind is dict or kind is _JsObj or isinstance(value, _JS_OBJECT_CLASS):
+        if kind is not dict and value._js_side is not None:
+            # J105-RF1 (object model 4.3, o26): an own @@toPrimitive runs first, and
+            # `Object.prototype.toString` reads an own @@toStringTag.
             return _js_ob_to_primitive(value, hint)
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = _js_own_callable(value, name)
             if method is None:
                 if name == "toString" and not _js_has_own_member(value, name):
-                    if type(value) is not dict and value._js_side is not None:
-                        # J105-RF1 (object model 4.3): an own string @@toStringTag names the tag.
-                        tag = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
-                        if type(tag) is str:
-                            return f"[object {tag}]"
                     return "[object Object]"
                 continue
             result = _js_call_loose(method, [])
             if _js_is_primitive(result):
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
+    if kind is _JsSymbol:
+        # J105-RF1: a symbol is a primitive (`_js_is_primitive` leaves it out for its other callers).
+        return value
     if hint == "number" and isinstance(value, _JsTimeBase):
         # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
         return value._js_time()
@@ -1025,6 +1026,12 @@ def _js_put(obj, key, value):
     other key on an array is a property, both outside the subset."""
     if _JS_FROZEN and (type(obj) is list or isinstance(obj, (dict, list))):
         _js_frozen_write(obj, key)
+    if type(obj) is dict and type(key) is str:
+        # J105-RF1: a plain object's string key, first (what the checks below end in for it).
+        if key == "__proto__":
+            raise TypeError("crabpot: assigning __proto__ is outside the subset")
+        obj[key] = value
+        return
     if type(obj) is _JsRegExp:
         _js_regexp_put(obj, key, value)
         return
@@ -1055,9 +1062,12 @@ def _js_put(obj, key, value):
         obj._js_write(key, value)
         return
     if type(key) is _JsSymbol or (
-        (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None
+        type(obj) is not dict
+        and (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS))
+        and obj._js_side is not None
     ):
-        # J105-RF1 (object model 2.4, 4.2): a side record's [[Set]], or a symbol key anywhere.
+        # J105-RF1 (object model 2.4, 4.2): a side record's [[Set]], or a symbol key anywhere. A
+        # plain `dict` is tested first, so its write pays one type check.
         _js_submodule("_object")
         _js_ob_put(obj, key, value)
         return
@@ -4777,6 +4787,8 @@ def _js_get_prototype_of(value):
 
 
 def _js_own_property_names(value):
+    if type(value) is dict:
+        return _js_own_keys(value)
     if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
         # J105-RF1 (object model 3.3): the enumerable own string keys of a side record.
         return _js_ob_keys(value)
@@ -5320,7 +5332,11 @@ def _js_spread(value):
     """`{...value}`: the own enumerable properties; `null`, `undefined` and primitives give none."""
     if value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, _JsBigInt)):
         return {}
-    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
+    if (
+        type(value) is not dict
+        and (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS))
+        and value._js_side is not None
+    ):
         # J105-RF1 (object model 3.3, o24, o68): getters run, values copied; an enumerable symbol
         # key would be copied too, which a plain `dict` cannot hold (rule R).
         pairs = _js_ob_enumerable_entries(value)
@@ -5337,6 +5353,8 @@ def _js_in(key, obj):
         return _js_in_symbol(key, obj)
     if not isinstance(key, str):
         key = _js_str(key)
+    if type(obj) is dict:
+        return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, dict):
         if type(obj) is _JsObj and obj._js_side is not None:
             return _js_ob_in(key, obj)

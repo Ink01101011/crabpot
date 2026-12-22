@@ -37,11 +37,13 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _Final,
     _js_b_tuple,
+    _js_call_loose,
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
     _js_get,
     _js_get_prototype_of,
+    _js_has_own_member,
     _js_in,
     _js_importlib,
     _js_index_key,
@@ -51,6 +53,7 @@ from .runtime import (  # noqa: F401
     _js_len,
     _js_object_get,
     _js_object_is,
+    _js_own_callable,
     _js_own_keys,
     _js_own_property_names,
     _js_put,
@@ -98,6 +101,7 @@ __all__ = [
     "_js_ob_enumerable_entries",
     "_js_ob_assign_from",
     "_js_ob_to_primitive",
+    "_js_ob_ordinary_to_primitive",
     "_js_ob_pairs",
     "_js_ob_json_keys",
     "_js_ob_in",
@@ -470,18 +474,16 @@ def _js_ob_assign_from(target, source):
 
 
 def _js_ob_to_primitive(value, hint):
-    """ToPrimitive with an own `@@toPrimitive` (o26): called with the hint (`default`, `number`
-    or `string`) and `this` = the object; a primitive answer is the result, an object one V8's
-    TypeError; `undefined` or `null` falls back to OrdinaryToPrimitive; a value that is not a
-    function is V8's `<typeof> <value> is not a function` for a number (any other is refused)."""
+    """ToPrimitive of an object with a side record. An own `@@toPrimitive` (o26) is called with
+    the hint (`default`, `number` or `string`) and `this` = the object; a primitive answer is the
+    result, an object one V8's TypeError; `undefined` or `null` (or none) falls back to
+    OrdinaryToPrimitive; a value that is not a function is V8's `<typeof> <value> is not a
+    function` for a number (any other is refused)."""
+    if _JS_SYM_TO_PRIMITIVE not in value._js_side.props:
+        return _js_ob_ordinary_to_primitive(value, hint)
     exotic = _js_ob_get(value, _JS_SYM_TO_PRIMITIVE, value)
     if exotic is None or exotic is _JS_UNDEFINED:
-        side = value._js_side
-        prop = side.props.pop(_JS_SYM_TO_PRIMITIVE)
-        try:
-            return _js_to_primitive(value, hint)
-        finally:
-            side.props[_JS_SYM_TO_PRIMITIVE] = prop
+        return _js_ob_ordinary_to_primitive(value, hint)
     if not _js_ob_callable(exotic):
         if isinstance(exotic, (int, float)) and not isinstance(exotic, bool):
             raise _JsTypeError(f"number {_js_str(exotic)} is not a function")
@@ -489,6 +491,23 @@ def _js_ob_to_primitive(value, hint):
     result = _js_ob_call(exotic, value, (hint,))
     if _js_is_primitive(result) or type(result) is _JsSymbol:
         return result
+    raise _JsTypeError("Cannot convert object to primitive value")
+
+
+def _js_ob_ordinary_to_primitive(value, hint):
+    """OrdinaryToPrimitive of an object with a side record: its own `toString` / `valueOf` (in
+    the hint's order), else `Object.prototype`'s, whose `toString` names an own string
+    `@@toStringTag` (object model 4.3)."""
+    for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
+        method = _js_own_callable(value, name)
+        if method is None:
+            if name == "toString" and not _js_has_own_member(value, name):
+                tag = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
+                return f"[object {tag}]" if type(tag) is str else "[object Object]"
+            continue
+        result = _js_call_loose(method, [])
+        if _js_is_primitive(result) or type(result) is _JsSymbol:
+            return result
     raise _JsTypeError("Cannot convert object to primitive value")
 
 
