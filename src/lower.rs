@@ -16420,7 +16420,14 @@ impl<'s> Lowerer<'s> {
         let line = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
-                self.destructured(&names, &sources, value)
+                // J105-CFX (CFR r32): V8 names a bare-name initializer (or a call of one) in its
+                // TypeError when the value does not iterate; any other form by the value's kind.
+                let text = if value.is_list || value.is_str || value.is_map {
+                    None
+                } else {
+                    bare_name_text(init)
+                };
+                self.destructured(&names, &sources, value, text)
             }
             (None, PatternSource::Param(temp, after_object)) => {
                 for source in sources.iter().flatten() {
@@ -16441,7 +16448,13 @@ impl<'s> Lowerer<'s> {
 
     /// J87: `<names> = <value>` through the iterator, binding each name to what the value proves of
     /// its position; a fresh array of exactly that many items unpacks directly.
-    fn destructured(&mut self, names: &[String], sources: &[Option<&str>], value: Py) -> String {
+    fn destructured(
+        &mut self,
+        names: &[String],
+        sources: &[Option<&str>],
+        value: Py,
+        text: Option<(String, bool)>,
+    ) -> String {
         let tuple = value.tuple.clone();
         for (i, source) in sources.iter().enumerate() {
             if let Some(source) = source {
@@ -16460,12 +16473,22 @@ impl<'s> Lowerer<'s> {
             Some(t) if t.len() == names.len() && names.len() > 1 => {
                 format!("{} = {}", names.join(", "), value.code)
             }
-            _ => format!(
-                "{} = _js_destructure({}, {})",
-                unpack_target(names),
-                value.code,
-                names.len()
-            ),
+            _ => match text {
+                None => format!(
+                    "{} = _js_destructure({}, {})",
+                    unpack_target(names),
+                    value.code,
+                    names.len()
+                ),
+                Some((text, call)) => format!(
+                    "{} = _js_destructure({}, {}, {}{})",
+                    unpack_target(names),
+                    value.code,
+                    names.len(),
+                    py_str(&text),
+                    if call { ", True" } else { "" }
+                ),
+            },
         }
     }
 
@@ -16663,7 +16686,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         let value = self.expr(right);
-        let line = self.destructured(&names, &sources, value);
+        let line = self.destructured(&names, &sources, value, None);
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -19645,6 +19668,33 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
             .map(|case| all(&case.consequent, false))
             .sum(),
         _ => 0,
+    }
+}
+
+/// J105-CFX (CFR r32): V8's text for a declaration's array-pattern initializer that does not
+/// iterate, when V8 names it: a bare name (`n`), or a call of one (`mk()`: `true`, worded as a
+/// call). A type assertion is no part of the JS V8 runs; parentheses, a member or anything else
+/// V8 words by the value's kind (`None`).
+fn bare_name_text(e: &Expression<'_>) -> Option<(String, bool)> {
+    let bare = |e: &Expression<'_>| match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        _ => None,
+    };
+    match strip_ts(e) {
+        Expression::Identifier(id) => Some((id.name.to_string(), false)),
+        Expression::CallExpression(c) if !c.optional => Some((bare(strip_ts(&c.callee))?, true)),
+        _ => None,
+    }
+}
+
+/// J105-CFX: `strip` without the parentheses (`as`, `satisfies`, `!`, `<T>`).
+fn strip_ts<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
+    match e {
+        Expression::TSAsExpression(x) => strip_ts(&x.expression),
+        Expression::TSSatisfiesExpression(x) => strip_ts(&x.expression),
+        Expression::TSNonNullExpression(x) => strip_ts(&x.expression),
+        Expression::TSTypeAssertion(x) => strip_ts(&x.expression),
+        other => other,
     }
 }
 

@@ -618,6 +618,20 @@ def classify_text(ref_text, out_text, rules, order_class=None):
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
+def undo_class_text(out_text, rules, undo_class):
+    """J105-CFX2: the output with ONLY the `rewrite` rules of `undo_class` applied to every line (the class's change undone),
+    or None when no rule of it fires. A file whose result equals the reference differs by that class alone."""
+    own = [r for r in rules if r["class"] == undo_class and r["kind"] == "rewrite"]
+    undone = "".join(_undo_line(line, own) for line in out_text.splitlines(keepends=True))
+    return undone if undone != out_text else None
+
+
+def _undo_line(line, own):
+    for rule in own:
+        line = rule["rx"].sub(rule["repl"], line)
+    return line
+
+
 def classify(out, reference, allow, rules):
     classes = {c["name"]: c for c in allow["class"]}
     whole = {f: c["name"] for c in allow["class"] for f in c.get("whole_files", [])}
@@ -627,6 +641,10 @@ def classify(out, reference, allow, rules):
     block_class = next((c["name"] for c in allow["class"] if c.get("import_block")), None)
     order_class = next((c["name"] for c in allow["class"] if c.get("import_order")), None)
     order_only = []  # files whose only difference is the import order (J105-MSX2): identical once it is undone
+    # J105-CFX2: a class with `identical_once_undone = true` (its `rewrite` rules only) may change a file the baseline holds
+    # identical: the file is listed in `undone_only_files` when undoing that class ALONE gives the reference byte for byte
+    undo_classes = [c["name"] for c in allow["class"] if c.get("identical_once_undone")]
+    undone_only = []
     suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
     files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
     problems = []
@@ -668,6 +686,13 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
             continue
+        alone = next((c for c in undo_classes if undo_class_text(out_text, rules, c) == ref_text), None)
+        if alone:
+            undone_only.append(name)
+            files[name] = {"status": "changed", "classes": {alone: 1}}
+            per_class[alone]["files"] += 1
+            per_class[alone]["hunks"] += 1
+            continue
         counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class)
         unchecked += file_unchecked
         if only_order:
@@ -705,6 +730,7 @@ def classify(out, reference, allow, rules):
         "order_unchecked_lines": unchecked,
         "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
         "order_only_files": sorted(order_only),
+        "undone_only_files": sorted(undone_only),
         "classes": {k: dict(v) for k, v in sorted(per_class.items())},
         "files": files, "problems": problems,
     }
@@ -875,6 +901,43 @@ def selftest_import_order(allow, rules):
     return problems
 
 
+TEXT_REF = """def f(n, mk, o):
+    a, b = _js_destructure(n, 2)
+    c, d = _js_destructure(mk(n, (1, 2)), 2)
+    e, g = _js_destructure(_js_get(o, "a"), 2)
+    return a + c + e
+"""
+TEXT_OUT = TEXT_REF.replace("(n, 2)", '(n, 2, "n")').replace("(1, 2)), 2)", '(1, 2)), 2, "mk", True)')
+
+
+def selftest_destructure_text(allow, rules):
+    """J105-CFX2: `destructure-text` explains only the source text added to `_js_destructure` (a bare name's, or a call's
+    with `, True`), and a file that differs by it alone is identical once it is undone; anything else on the line is red."""
+    name = "destructure-text"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(TEXT_REF, TEXT_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the added text is not explained: {counts} {unexplained}")
+    if undo_class_text(TEXT_OUT, rules, name) != TEXT_REF:
+        problems.append("a file that differs only by the added text is not identical once it is undone")
+    for out, label in (
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 3, "n")'), "a changed count next to the text"),
+        (TEXT_OUT.replace('2, "mk", True)', '2, "mk", False)'), "a call flag other than True"),
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 2, "n m")'), "a text that is no identifier"),
+        (TEXT_OUT.replace('"a"), 2)', '"a"), 2, "a")'), "a text on a member's value"),
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 2, n)'), "a value where the text goes"),
+        (TEXT_OUT.replace("return a + c + e", "return a + c - e"), "another change in the same file"),
+    ):
+        counts, unexplained, _ = classify_file(TEXT_REF, out, rules)
+        if label != "another change in the same file" and not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        if undo_class_text(out, rules, name) == TEXT_REF:
+            problems.append(f"{label}: the file counts as identical once the text is undone")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -903,7 +966,7 @@ def selftest(allow, rules):
             problems.append(f"{label} in a typed-twin file is hidden")
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
-    return problems + selftest_zones(rules) + selftest_import_order(allow, rules)
+    return problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
 
 
 def f_is_sidecar(entry):

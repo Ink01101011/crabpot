@@ -179,6 +179,8 @@ fn strip_as_node() {
 /// before the sidecar) with `compile_modules`; the emitted code must not change (DR20.6).
 /// J105-FX2 row 2 moved three lines: `t13_callbacks`, `t14e_rest_params_edges` and `t24_live_reads`
 /// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
+/// J105-CFX2 row 1 moved `x6_destructure_iter`: its six `const [..] = it` declarations pass the
+/// bare initializer's text to `_js_destructure` (`, "it"`, `, "live"`, `, "gi"`), V8's wording.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
