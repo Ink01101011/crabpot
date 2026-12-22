@@ -92,11 +92,15 @@ fn a_block_binding_declared_once_is_still_captured_as_node() {
     assert_eq!(got.trim(), "[\"z\",\"a\"]");
 }
 
+/// J105-CF1 (C10): a labelled `continue` in a case compiles (it was refused here; Node's answers:
+/// `tests/cf1_control_flow.rs`, fixtures `cf1/p16`-`p19`).
 #[test]
-fn a_labelled_continue_in_a_case_stays_refused() {
-    stays_refused(
-        "lcont",
+fn a_labelled_continue_in_a_case_compiles() {
+    let src = wrap(
         "outer: for (const x of [1, 2]) { switch (x) { case 1: continue outer; default: break; } }",
-        "labelled",
     );
+    if let Err(lines) = crabpot::compile_modules(&[("src/lcont.ts", &src)], &b3_support::options())
+    {
+        panic!("refused: {lines:?}");
+    }
 }

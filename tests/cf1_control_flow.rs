@@ -151,3 +151,66 @@ fn switch_with_a_mid_clause_break_sits_in_a_loop() {
         has_line(&c, line);
     }
 }
+
+// ------------------------------------------------------------------ row 3: labels
+
+node_probe!(labelled_loops_break_and_continue, "p16_labels_loops");
+node_probe!(
+    labelled_block_if_switch_and_finally_order,
+    "p17_labels_block_try"
+);
+node_probe!(labelled_statements_at_module_level, "p18_labels_module");
+node_probe!(
+    labelled_loop_left_from_a_switch_case,
+    "p19_labels_switch_in_loop"
+);
+
+/// `continue L` from a nested loop sets L's flag, breaks the inner loop, and continues L after it;
+/// `break L` breaks again. The inner loop has no `continue` of its own, so it keeps the plain form.
+#[test]
+fn labelled_jumps_write_flags() {
+    let c = code(
+        "export function f(n: number): number {\n  let s = 0;\n  outer: for (let i = 0; i < n; i++) {\n    for (let j = 0; j < n; j++) {\n      if (j > i) continue outer;\n      if (s > 9) break outer;\n      s += j;\n    }\n  }\n  return s;\n}\n",
+    );
+    for line in [
+        "    _js_jump1 = False",
+        "    _js_jump2 = False",
+        "        while j < n:",
+        "                _js_jump1 = True",
+        "                _js_jump2 = True",
+        "        if _js_jump1:",
+        "            _js_jump1 = False",
+        "            continue",
+        "        if _js_jump2:",
+        "            break",
+    ] {
+        has_line(&c, line);
+    }
+}
+
+/// A labelled block a `break L` leaves sits in `while True:` ... `break`; one no jump leaves is
+/// the block alone.
+#[test]
+fn labelled_block_is_a_loop_only_when_left() {
+    let c = code(
+        "export function f(t: string): string {\n  let o = '';\n  a: {\n    if (t.length > 1) break a;\n    o += 'x';\n  }\n  b: {\n    o += 'y';\n  }\n  return o;\n}\n",
+    );
+    // One loop per copy of the body (a typed twin and the general function): block `a` only.
+    assert_eq!(
+        c.matches("while True:").count(),
+        c.matches("\n    o += \"y\"").count(),
+        "{c}"
+    );
+}
+
+/// A jump to a label no enclosing statement carries stays refused.
+#[test]
+fn a_jump_to_an_unknown_label_stays_refused() {
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(xs: number[]): void {\n  for (const x of xs) {\n    if (x) continue nowhere;\n  }\n}\n",
+        )],
+        "unsupported labelled continue",
+    );
+}

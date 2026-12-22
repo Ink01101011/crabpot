@@ -5718,15 +5718,48 @@ impl<'s> Lowerer<'s> {
             Statement::FunctionDeclaration(f) => {
                 self.refuse(f.span, "nested function declaration");
             }
-            Statement::LabeledStatement(l) => {
-                // Refused, but its body is still walked so a `break label` inside is named too.
-                self.refuse(l.span, "labelled statement");
-                self.body(&l.body, indent, &mut Vec::new());
-            }
+            Statement::LabeledStatement(l) => self.labelled(l, indent, out),
             other => {
                 self.refuse(other.span(), statement_kind(other));
             }
         }
+    }
+
+    /// J105-CF1 (C10): `L: S`. A loop or a `switch` carries its labels (`Breaks::next_labels`,
+    /// taken by `stmt` / `switch`), so `break L` and `continue L` reach it (`jump`). Any other
+    /// statement that a `break L` leaves sits in a loop of its own, `while True:` / `S` /
+    /// `break`, whose `break` is `break L`; with no `break L`, it is the statement alone.
+    fn labelled(&mut self, l: &LabeledStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let mut labels = vec![l.label.name.to_string()];
+        let mut body = &l.body;
+        while let Statement::LabeledStatement(inner) = body {
+            labels.push(inner.label.name.to_string());
+            body = &inner.body;
+        }
+        if matches!(
+            body,
+            Statement::WhileStatement(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::ForOfStatement(_)
+                | Statement::ForInStatement(_)
+                | Statement::SwitchStatement(_)
+        ) {
+            self.breaks.next_labels = labels;
+            self.stmt(body, indent, out);
+            self.breaks.next_labels.clear();
+            return;
+        }
+        if breaks_of(body, &labels, false) == 0 {
+            self.stmt(body, indent, out);
+            return;
+        }
+        let p = pad(indent);
+        out.push(format!("{p}while True:"));
+        self.breaks.push_frame(BreakTarget::Block, labels, true);
+        self.body(body, indent + 1, out);
+        self.breaks.pop();
+        out.push(format!("{p}    break"));
     }
 
     /// J105-CF1 (C10): `break` / `continue` (`label`: `break L` / `continue L`). The target is the
@@ -6544,7 +6577,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        if !continues_out(&w.body) {
+        if !continues_out(&w.body) && !continues_to(&w.body, &self.breaks.labels) {
             out.push(format!("{p}while True:"));
             out.extend(body);
             out.push(format!("{inner}if not ({test}):"));
@@ -6657,7 +6690,7 @@ impl<'s> Lowerer<'s> {
         if let Some((key, _, _, _)) = &counter {
             self.narrow.push((key.clone(), Fact::idx()));
         }
-        if !continues_out(&f.body) {
+        if !continues_out(&f.body) && !continues_to(&f.body, &self.breaks.labels) {
             out.push(format!("{p}while {test}:"));
             self.breaks.push(BreakTarget::Loop);
             self.body(&f.body, indent + 1, out);
@@ -19337,10 +19370,11 @@ fn exits(s: &Statement<'_>) -> bool {
 }
 
 /// J87-3: a `continue` in `s` that continues the loop `s` is the body of (not one inside a nested
-/// loop, whose own `continue` it is).
+/// loop, whose own `continue` it is). J105-CF1: an unlabelled one; a `continue L` continues the
+/// loop `L` names (`continues_to`).
 fn continues_out(s: &Statement<'_>) -> bool {
     match s {
-        Statement::ContinueStatement(_) => true,
+        Statement::ContinueStatement(c) => c.label.is_none(),
         Statement::BlockStatement(b) => b.body.iter().any(continues_out),
         Statement::IfStatement(i) => {
             continues_out(&i.consequent) || i.alternate.as_ref().is_some_and(continues_out)
@@ -19359,6 +19393,41 @@ fn continues_out(s: &Statement<'_>) -> bool {
                     .as_ref()
                     .is_some_and(|f| f.body.iter().any(continues_out))
         }
+        _ => false,
+    }
+}
+
+/// J105-CF1: a `continue L` in `s`, `L` one of `labels` (the labels of the loop `s` is the body
+/// of), at any depth: nested loops included, function bodies not.
+fn continues_to(s: &Statement<'_>, labels: &[String]) -> bool {
+    if labels.is_empty() {
+        return false;
+    }
+    let any = |stmts: &[Statement<'_>]| stmts.iter().any(|s| continues_to(s, labels));
+    match s {
+        Statement::ContinueStatement(c) => c
+            .label
+            .as_ref()
+            .is_some_and(|l| labels.iter().any(|x| x == l.name.as_str())),
+        Statement::BlockStatement(b) => any(&b.body),
+        Statement::IfStatement(i) => {
+            continues_to(&i.consequent, labels)
+                || i.alternate
+                    .as_ref()
+                    .is_some_and(|a| continues_to(a, labels))
+        }
+        Statement::LabeledStatement(l) => continues_to(&l.body, labels),
+        Statement::TryStatement(t) => {
+            any(&t.block.body)
+                || t.handler.as_ref().is_some_and(|h| any(&h.body.body))
+                || t.finalizer.as_ref().is_some_and(|f| any(&f.body))
+        }
+        Statement::WhileStatement(w) => continues_to(&w.body, labels),
+        Statement::DoWhileStatement(w) => continues_to(&w.body, labels),
+        Statement::ForStatement(f) => continues_to(&f.body, labels),
+        Statement::ForOfStatement(f) => continues_to(&f.body, labels),
+        Statement::ForInStatement(f) => continues_to(&f.body, labels),
+        Statement::SwitchStatement(sw) => sw.cases.iter().any(|case| any(&case.consequent)),
         _ => false,
     }
 }
@@ -19952,6 +20021,7 @@ fn module_statement(s: &Statement<'_>) -> bool {
         | Statement::ForStatement(_)
         | Statement::ForOfStatement(_)
         | Statement::ForInStatement(_)
+        | Statement::LabeledStatement(_)
         | Statement::TryStatement(_)
         | Statement::SwitchStatement(_)
         | Statement::BlockStatement(_)
