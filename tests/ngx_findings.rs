@@ -29,8 +29,14 @@ fn header<'a>(source: &'a str, key: &str) -> Vec<&'a str> {
 
 /// Compiles fixture `name` (with `extra` sources beside it), runs its `probe()` and returns the recorded-form text.
 pub fn run_fixture(name: &str) -> String {
-    let source = std::fs::read_to_string(fixtures().join(format!("{name}.ts"))).unwrap();
-    let path = format!("src/{name}.ts");
+    // A `<name>.js` fixture is a JavaScript module (no type checker held its calls), else `<name>.ts`.
+    let ext = if fixtures().join(format!("{name}.js")).is_file() {
+        "js"
+    } else {
+        "ts"
+    };
+    let source = std::fs::read_to_string(fixtures().join(format!("{name}.{ext}"))).unwrap();
+    let path = format!("src/{name}.{ext}");
     let modules = match crabpot::compile_modules(&[(path.as_str(), source.as_str())], &options()) {
         Ok(modules) => modules,
         Err(lines) => return format!("REFUSED\n{}\n", lines.join("\n")),
@@ -544,4 +550,14 @@ fn q1_only_an_argv_or_exit_code_module_gets_the_program_trailer() {
 #[test]
 fn bi_console_prints_a_bigint_past_the_digit_cap() {
     assert_node("bi_console_big");
+}
+
+/// J105-NGX (driver gate RED at 5e79844, semver: `_create_token() missing 1 required positional argument`): a direct
+/// call in a JavaScript module passing fewer arguments than the function declares reads each missing one as
+/// `undefined` (function, arrow, nested arrow, constructor, method); a `$` in a name is spelled so Python parses
+/// it (semver's `($0, from, ...) =>`, a TypeScript `$a`).
+#[test]
+fn g1_g2_js_missing_arguments_and_dollar_names_run_as_node() {
+    assert_node("g1_js_missing_arguments");
+    assert_node("g2_dollar_names");
 }

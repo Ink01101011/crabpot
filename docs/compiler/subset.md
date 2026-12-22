@@ -1167,6 +1167,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `sum`) is refused, `class name that shadows a Python builtin`: it would shadow the builtin in
   its module, silently (`xs.length ? ...` read the class, always truthy).
 - A local or parameter is `snake_case(name)`: `nodeId` -> `node_id`.
+- A name holding a `$` (a JavaScript identifier character, none in Python) is `_jsx_` and the hex of
+  its UTF-8 bytes, whatever its place: `$0` -> `_jsx_2430`, `$` -> `_jsx_24` (J105-NGX, driver gate,
+  semver's `($0, from, ...) =>`; until then `$a` was written as it stands, Python that does not parse).
+- A parameter of a function in a JavaScript module (`.js`, `.mjs`, `.cjs`) defaults to `undefined`:
+  no type checker held its calls to the parameter count, and JS passes `undefined` for a missing
+  argument (J105-NGX, driver gate, semver's `createToken(name, value)` of a three-parameter function;
+  fixture `ngx/g1_js_missing_arguments`). Known difference until FM (`*_js_extra`): a direct call
+  passing MORE arguments than the function declares raises Python's TypeError, where JS ignores them.
 - A Python keyword gets a trailing `_` (`lambda` -> `lambda_`); so does any name (J89-2: a
   local or parameter too, not only a module-level name) that would shadow a builtin the runtime
   support or a generated body calls (`len` -> `len_`, `type` -> `type_`): since J87 a function

@@ -5649,9 +5649,19 @@ impl<'s> Lowerer<'s> {
         locals
     }
 
+    /// J105-FM2: the module is JavaScript (`.js`, `.mjs`, `.cjs`): no type checker held its calls
+    /// to its functions' parameter counts. (J105-NGX takes FM's helper for the semver gate finding.)
+    fn js_source(&self) -> bool {
+        let path = self.ctx.path.as_str();
+        path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
+    }
+
     /// Parameter list: `(source name, python spelling)`. An optional parameter defaults to
     /// `undefined`, which is what JS passes for a missing argument.
     fn params(&mut self, params: &FormalParameters<'_>) -> Vec<(String, String)> {
+        // J105-NGX (driver gate, semver): in a JavaScript module every parameter is optional, as JS passes
+        // `undefined` for a missing argument (TypeScript checks the count; JavaScript does not).
+        let js = self.js_source();
         let mut names = Vec::new();
         for p in &params.items {
             let BindingPattern::BindingIdentifier(id) = &p.pattern else {
@@ -5666,7 +5676,7 @@ impl<'s> Lowerer<'s> {
                 }
                 let temp = format!("_js_arg{}", self.tmp);
                 self.tmp += 1;
-                let spelled = if p.initializer.is_some() {
+                let spelled = if p.initializer.is_some() || js {
                     format!("{temp}=_JS_UNDEFINED")
                 } else {
                     temp
@@ -5675,7 +5685,7 @@ impl<'s> Lowerer<'s> {
                 continue;
             };
             let py = self.claim_local(id.name.as_str(), id.span);
-            let spelled = if p.optional || p.initializer.is_some() {
+            let spelled = if p.optional || p.initializer.is_some() || js {
                 format!("{py}=_JS_UNDEFINED")
             } else {
                 py
