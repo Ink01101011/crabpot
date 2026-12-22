@@ -115,6 +115,7 @@ __all__ = [
     "_js_bin_buffer_alloc_unsafe",
     "_js_bin_buffer_alloc_unsafe_slow",
     "_js_bin_fill",
+    "_js_bin_offset",
     "_js_bin_buffer_alloc",
     "_js_bin_buffer_is_buffer",
     "_JsBinBuffer",
@@ -1201,11 +1202,15 @@ def _js_bin_buffer_alloc_unsafe_slow(size=_JS_UNDEFINED, *_extra):
     return _JsBinBuffer(_js_bin_buffer(count), 0, count)
 
 
-def _js_bin_fill(buffer, value, encoding):
-    """`Buffer.alloc`'s fill (Node's `_fill` over the whole buffer): a number or other non-string is ToUint8 (a
-    boolean 1 or 0), a string is written in its encoding and repeated (one that writes no bytes is Node's
-    ERR_INVALID_ARG_VALUE), a Buffer or Uint8Array repeated."""
-    count = buffer._js_length
+def _js_bin_fill(buffer, value, encoding, lo=0, hi=None):
+    """Node's `bindingFill` over bytes `lo` to `hi` (the whole buffer by default), after `_fill`'s fast path: a
+    number or other non-string, non-view value is ToUint8 (a boolean 1 or 0), a string is written in its encoding and
+    repeated (`''` is 0; one that writes no bytes is Node's ERR_INVALID_ARG_VALUE), an ArrayBufferView's bytes
+    repeated (an empty one is ERR_INVALID_ARG_VALUE). Shared by `Buffer.alloc(size, fill)` and `buf.fill(...)`."""
+    if hi is None:
+        hi = buffer._js_length
+    count = hi - lo
+    view = buffer._js_view
     if isinstance(value, str):
         if encoding is _JS_UNDEFINED or encoding is None:
             name = "utf8"
@@ -1216,9 +1221,13 @@ def _js_bin_fill(buffer, value, encoding):
         else:
             raise _js_bin_invalid_arg_type('The "encoding" argument must be of type string', encoding)
         if value == "":
+            view[lo:hi] = _js_b_bytes(count)
             return
-        if len(value) == 1 and (name == "utf8" and ord(value) < 128 or name == "latin1"):
-            buffer._js_view[:] = _js_b_bytes([ord(value) & 255]) * count
+        # `value.length === 1` counts UTF-16 units: an astral character is two, so not this path.
+        if len(value) == 1 and ord(value) < 0x10000 and (
+            name in ("utf8", "ascii") and ord(value) < 128 or name == "latin1"
+        ):
+            view[lo:hi] = _js_b_bytes([ord(value) & 255]) * count
             return
         pattern = _js_bin_encode(value, name)
         if not pattern:
@@ -1227,16 +1236,46 @@ def _js_bin_fill(buffer, value, encoding):
                 "ERR_INVALID_ARG_VALUE",
                 f"The argument 'value' is invalid. Received {_js_bin_inspect_string(value)}",
             )
-    elif isinstance(value, _JsBinUint8Array) or isinstance(value, _JS_BYTES):
+    elif isinstance(value, _JsBinTyped) or isinstance(value, _JS_BYTES):
         pattern = _js_b_bytes(value._js_view if isinstance(value, _JsBinTyped) else value)
         if not pattern:
-            raise TypeError("crabpot: Buffer.alloc filled with an empty buffer is outside the subset")
-    elif isinstance(value, _JsBinTyped) or isinstance(value, (dict, _JsMap, _JsSet)):
-        raise TypeError("crabpot: Buffer.alloc filled with this kind of value is outside the subset")
+            if isinstance(value, _JsBinBuffer) or isinstance(value, _JS_BYTES):
+                shown = "<Buffer >"
+            elif isinstance(value, _JsBinUint8Array):
+                shown = "Uint8Array(0) []"
+            else:
+                shown = f"{value._js_kind}(0) []"
+            raise _js_bin_node_error(
+                _JsBinNodeTypeError, "ERR_INVALID_ARG_VALUE", f"The argument 'value' is invalid. Received {shown}"
+            )
+    elif isinstance(value, (_JsBinDataView, _JsBinArrayBuffer, dict, _JsMap, _JsSet)):
+        raise TypeError("crabpot: a Buffer filled with this kind of value is outside the subset")
     else:
-        buffer._js_view[:] = _js_b_bytes([buffer._js_convert(value)]) * count
+        view[lo:hi] = _js_b_bytes([buffer._js_convert(value)]) * count
         return
-    buffer._js_view[:] = (pattern * (count // len(pattern) + 1))[:count]
+    view[lo:hi] = (pattern * (count // len(pattern) + 1))[:count]
+
+
+def _js_bin_offset(value, name, high):
+    """Node's `validateOffset(value, name, 0, high)` (`validateInteger`): the integer, else its TypeError or
+    RangeError with Node's text."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise _js_bin_invalid_arg_type(f'The "{name}" argument must be of type number', value)
+    if value != value or value - value != 0 or int(value) != value:
+        reason = "an integer"
+    elif value < 0 or value > high:
+        reason = f">= 0 && <= {high}"
+    else:
+        return int(value)
+    if value == value and value - value == 0 and int(value) == value and abs(value) > 2**32:
+        shown = _js_bin_separated(int(value))
+    elif value == 0 and repr(value).startswith("-"):
+        shown = "-0"
+    else:
+        shown = _js_num_str(value)
+    raise _js_bin_node_error(
+        _JsBinNodeRangeError, "ERR_OUT_OF_RANGE", f'The value of "{name}" is out of range. It must be {reason}. Received {shown}'
+    )
 
 
 def _js_bin_buffer_alloc(size=_JS_UNDEFINED, fill=_JS_UNDEFINED, encoding=_JS_UNDEFINED, *_extra):
@@ -1293,6 +1332,31 @@ class _JsBinBuffer(_JsBinUint8Array):
 
     def _js_json_text(self):
         return '{"type":"Buffer","data":[' + ",".join(_js_b_map(str, self._js_view)) + "]}"
+
+    def _js_fill(self, value, offset, end):
+        """J105-BYX (BYR B3): `buf.fill(value, offset, end)` as lib/buffer.js `_fill` reads it (Node v26.13.0): a
+        string's encoding may stand in the offset's or the end's place; offset and end are `validateOffset`ed;
+        `offset >= end` writes nothing; then `_js_bin_fill` over the range. The buffer itself is the answer."""
+        size = self._js_length
+        encoding = _JS_UNDEFINED
+        if isinstance(value, str):
+            if offset is _JS_UNDEFINED or isinstance(offset, str):
+                encoding, offset, end = offset, 0, size
+            elif isinstance(end, str):
+                encoding, end = end, size
+            if encoding is not _JS_UNDEFINED and encoding is not None and _js_bin_encoding(encoding) is None:
+                if not isinstance(encoding, str):
+                    raise _js_bin_invalid_arg_type('The "encoding" argument must be of type string', encoding)
+                raise _js_bin_unknown_encoding(encoding)
+        if offset is _JS_UNDEFINED:
+            lo, hi = 0, size
+        else:
+            lo = _js_bin_offset(offset, "offset", _JS_BIN_SIZE_MAX)
+            hi = size if end is _JS_UNDEFINED else _js_bin_offset(end, "end", size)
+            if lo >= hi:
+                return self
+        _js_bin_fill(self, value, encoding, lo, hi)
+        return self
 
     def _js_slice(self, start, end):
         """`buf.slice(start, end)`: a view over the same bytes (Node's, not a typed array's copy)."""
