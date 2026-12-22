@@ -88,3 +88,59 @@ node_probe!(
     m1_empty_object_element_of_an_array_pattern,
     "n06_empty_in_array"
 );
+
+// B1: a declaration in a function made inside another, of a name the enclosing function binds,
+// is a binding of its own; the function's other reads keep the enclosing binding.
+node_probe!(
+    b1_nested_fn_shadows_enclosing_read_before_and_after,
+    "e08_two_level_function_shadow"
+);
+node_probe!(
+    b1_nested_fn_body_declaration_dead_zone,
+    "e08b_arrow_body_tdz_over_outer"
+);
+node_probe!(
+    b1_nested_fn_block_then_enclosing,
+    "e08c_arrow_block_then_read_outer"
+);
+node_probe!(
+    b1_nested_fn_writes_enclosing_and_shadows,
+    "e08d_arrow_assigns_outer_and_block_shadow"
+);
+node_probe!(
+    b1_nested_fn_shadows_enclosing_parameter,
+    "e08e_arrow_in_block_shadow_param"
+);
+node_probe!(
+    b1_nested_fn_shadows_module_name,
+    "e08f_arrow_shadow_module_in_block_then_module"
+);
+node_probe!(
+    b1_callback_shadows_enclosing_local,
+    "e08g_callback_block_shadow_enclosing_local"
+);
+node_probe!(
+    b1_callback_shadows_enclosing_parameter,
+    "e08h_callback_body_shadow_enclosing_param"
+);
+node_probe!(
+    b1_nested_loop_head_over_enclosing,
+    "n07_nested_loop_head_over_enclosing"
+);
+node_probe!(
+    b1_callback_catch_over_enclosing,
+    "n08_callback_catch_over_enclosing"
+);
+node_probe!(
+    b1_nested_body_const_read_by_a_closure,
+    "n09_nested_body_const_closure"
+);
+node_probe!(b1_two_levels_of_nesting, "n10_two_levels");
+node_probe!(
+    b1_write_enclosing_then_shadow,
+    "n11_write_enclosing_then_shadow"
+);
+node_probe!(
+    b1_callback_shadow_not_read_outside,
+    "n12_callback_shadow_unused_enclosing"
+);

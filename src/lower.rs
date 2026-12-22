@@ -1562,6 +1562,11 @@ pub struct Lowerer<'s> {
     /// J105-SC1: the catch bindings of the handlers being collected (a block declaration of one's
     /// name shadows it).
     collect_catches: Vec<String>,
+    /// J105-SCX (SCR B1): while a function made inside another is collected, the names its
+    /// enclosing functions bind where it is made, and its source range: a declaration of such a
+    /// name the function also reads outside the declaration's reach is a shadowing one.
+    collect_outer: HashSet<String>,
+    collect_fn: Option<Span>,
     /// J105-SC1: the shadowing declarations of a `for` / for-of / for-in head, by the loop's start
     /// (a `{ ... }` block's are in `block_renames`).
     head_renames: HashMap<u32, Vec<(String, String)>>,
@@ -2026,6 +2031,8 @@ impl<'s> Lowerer<'s> {
             pattern_ids: Vec::new(),
             shadow_sites: Vec::new(),
             collect_catches: Vec::new(),
+            collect_outer: HashSet::new(),
+            collect_fn: None,
             head_renames: HashMap::new(),
             shadow_py: HashMap::new(),
         }
@@ -5322,6 +5329,32 @@ impl<'s> Lowerer<'s> {
         );
     }
 
+    /// J105-SCX (SCR B1): `name`, declared at `at` in a block from `start` (the function body's
+    /// level included) of a function made inside another, is a binding the enclosing function
+    /// has too, and the function reads `name` outside this declaration's reach (before it is
+    /// done, or outside its block): as Python makes a name assigned in a `def` local to the whole
+    /// `def`, it is a shadowing declaration (`rename_shadows`) so those reads keep the enclosing
+    /// binding, and a read in its dead zone is Node's ReferenceError (`shadow_tdz`).
+    fn enclosing_shadow(&self, name: &str, at: Span, start: u32) -> bool {
+        let Some(span) = self.collect_fn else {
+            return false;
+        };
+        if !self.collect_outer.contains(name) {
+            return false;
+        }
+        let (_, end, _, _) = self
+            .collect_ranges
+            .last()
+            .copied()
+            .unwrap_or((start, span.end, false, false));
+        let decl_end = self.collect_decl_end.max(at.end);
+        let text = &self.src[span.start as usize..span.end as usize];
+        ident_refs(text, name).into_iter().any(|offset| {
+            let pos = span.start + offset as u32;
+            pos != at.start && (pos < decl_end || pos >= end)
+        })
+    }
+
     fn declare_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
@@ -5342,8 +5375,12 @@ impl<'s> Lowerer<'s> {
                         .last()
                         .copied()
                         .unwrap_or((0, u32::MAX, false, false));
-                let outer =
+                let own =
                     stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
+                // J105-SCX (SCR B1): over an enclosing function's binding; like a module-level
+                // name's, the local is in scope only over its block (`enter_renames`).
+                let enclosing = !own && self.enclosing_shadow(&name, id.span, start);
+                let outer = own || enclosing;
                 let module = !outer
                     && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
                 // J105-SC1: a binding of its own (`rename_shadows`), except directly in a `switch`
@@ -5397,7 +5434,7 @@ impl<'s> Lowerer<'s> {
                     .insert(name.clone());
                 // J105-SC1: a local of a module-level name is in scope only over its block
                 // (`enter_renames`); elsewhere in the function the name is the module's.
-                if !module {
+                if !module && !enclosing {
                     all.insert(name);
                 }
             }
@@ -16848,7 +16885,20 @@ impl<'s> Lowerer<'s> {
         let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
+            // J105-SCX (SCR B1): what the enclosing functions bind here, a parameter of this
+            // function excepted (it hides the enclosing binding over the whole function).
+            let mut outer: HashSet<String> = self.scopes.iter().flatten().cloned().collect();
+            outer.extend(self.renames.iter().map(|(n, _)| n.clone()));
+            outer.extend(self.catch_params.iter().map(|(n, _)| n.clone()));
+            for local in &locals {
+                outer.remove(local);
+            }
+            let saved = (
+                std::mem::replace(&mut self.collect_outer, outer),
+                self.collect_fn.replace(a.span),
+            );
             self.collect_block(&body.statements, &mut stack, &mut locals);
+            (self.collect_outer, self.collect_fn) = saved;
         }
         self.push_scope(locals, a.span.start);
         self.def_frames.push(DefFrame {
@@ -22849,6 +22899,12 @@ fn word_count(text: &str, name: &str) -> usize {
 /// method, a computed member, or a name in a nested function still counts (the test errs toward
 /// refusing).
 fn reads_ident(text: &str, name: &str) -> bool {
+    !ident_refs(text, name).is_empty()
+}
+
+/// J105-SCX: where (byte offsets in `text`) `reads_ident` finds `name` read.
+fn ident_refs(text: &str, name: &str) -> Vec<usize> {
+    let mut found = Vec::new();
     let b = text.as_bytes();
     let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
     // The byte before `i` that is not white space, and the one from `j` on.
@@ -22931,13 +22987,13 @@ fn reads_ident(text: &str, name: &str) -> bool {
                 let member = before == Some(b'.');
                 let key = matches!(before, Some(b'{') | Some(b',')) && next(i) == Some(b':');
                 if !member && !key {
-                    return true;
+                    found.push(start);
                 }
             }
             _ => i += 1,
         }
     }
-    false
+    found
 }
 
 /// `word` appears in `line` as a whole identifier.
