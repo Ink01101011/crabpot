@@ -220,7 +220,8 @@ fn strip_as_node() {
 /// compiles (its compiled program prints Node's line); regenerated with `generate_code_hashes`.
 /// J105-ASX (ASR M1) moved 17: each calls a parameter of a module-level function (a test
 /// helper's `f()`, `visit(id)`), now `_js_host_answer(f())`, the package-mode check that a host
-/// callback's answer is no Python coroutine; regenerated with `generate_code_hashes`.
+/// callback's answer is no Python coroutine (an untyped parameter, or one typed to answer `void`,
+/// `unknown` or a Promise); regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

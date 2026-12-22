@@ -5095,10 +5095,8 @@ impl<'s> Lowerer<'s> {
                 let fact = facts.get(i).cloned().flatten().unwrap_or_default();
                 self.bind_decl(id.name.as_str(), fact);
                 self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
-                // A callback annotated to answer a number, string, boolean or bigint is not
-                // checked (a hot callback pays nothing; a host breaking its type is its own).
                 if host
-                    && !answers_primitive(p.type_annotation.as_deref())
+                    && may_answer_promise(p.type_annotation.as_deref())
                     && let Some(key) = self.var_key(id.name.as_str())
                 {
                     self.host_params.insert(key);
@@ -22069,19 +22067,26 @@ fn pad(indent: usize) -> String {
     "    ".repeat(indent)
 }
 
-/// J105-ASX (ASR M1): a parameter annotated as a function answering a primitive (`number`,
-/// `string`, `boolean`, `bigint`): its answer cannot be a promise, so its calls are not checked.
-fn answers_primitive(annotation: Option<&TSTypeAnnotation<'_>>) -> bool {
-    matches!(
-        annotation.map(|a| &a.type_annotation),
-        Some(TSType::TSFunctionType(f)) if matches!(
-            f.return_type.type_annotation,
-            TSType::TSNumberKeyword(_)
-                | TSType::TSStringKeyword(_)
-                | TSType::TSBooleanKeyword(_)
-                | TSType::TSBigIntKeyword(_)
-        )
-    )
+/// J105-ASX (ASR M1): whether a host may hand this parameter a callback that answers a promise:
+/// no annotation (a JavaScript source, an untyped parameter), or a function type answering `void`,
+/// `unknown` or a `Promise` / `PromiseLike` (also inside a union or parentheses). A callback typed
+/// to answer anything else (`number`, an object, `any`) is not checked: a hot callback pays
+/// nothing, and the output of typed code is unchanged.
+fn may_answer_promise(annotation: Option<&TSTypeAnnotation<'_>>) -> bool {
+    fn fits(t: &TSType<'_>) -> bool {
+        match t {
+            TSType::TSFunctionType(f) => {
+                matches!(
+                    &f.return_type.type_annotation,
+                    TSType::TSVoidKeyword(_) | TSType::TSUnknownKeyword(_)
+                ) || types::is_promise(&f.return_type.type_annotation)
+            }
+            TSType::TSUnionType(u) => u.types.iter().any(fits),
+            TSType::TSParenthesizedType(p) => fits(&p.type_annotation),
+            _ => false,
+        }
+    }
+    annotation.is_none_or(|a| fits(&a.type_annotation))
 }
 
 /// J105-FM2 (FM1 spec 8.1): a nested function declaration FM2 hoists: a plain (not async, not
