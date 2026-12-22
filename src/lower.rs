@@ -1554,6 +1554,9 @@ pub struct Lowerer<'s> {
     pub pm_used: bool,
     /// J105-AS1: the next `nested_def_closure` is a package-mode async declaration's.
     next_pm_async: bool,
+    /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
+    /// generator's (`pm_agen`), its name answering the generator object (`pm_agen_wrap`).
+    next_pm_agen: bool,
     /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
     /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
     next_pm_handler: bool,
@@ -2041,6 +2044,7 @@ impl<'s> Lowerer<'s> {
             pm_agen: None,
             pm_used: false,
             next_pm_async: false,
+            next_pm_agen: false,
             timer_args: HashSet::new(),
             next_pm_handler: false,
             pm_throw_depth: None,
@@ -5091,7 +5095,12 @@ impl<'s> Lowerer<'s> {
                 let fact = facts.get(i).cloned().flatten().unwrap_or_default();
                 self.bind_decl(id.name.as_str(), fact);
                 self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
-                if host && let Some(key) = self.var_key(id.name.as_str()) {
+                // A callback annotated to answer a number, string, boolean or bigint is not
+                // checked (a hot callback pays nothing; a host breaking its type is its own).
+                if host
+                    && !answers_primitive(p.type_annotation.as_deref())
+                    && let Some(key) = self.var_key(id.name.as_str())
+                {
                     self.host_params.insert(key);
                 }
             }
@@ -5571,7 +5580,6 @@ impl<'s> Lowerer<'s> {
                     && (nested_fn_ok(f)
                         || (self.ctx.promise_model
                             && f.r#async
-                            && !f.generator
                             && f.id.is_some()
                             && f.body.is_some()))
                     && (!names_receiver_fm2(&self.code_text(f.span))
@@ -11496,9 +11504,10 @@ impl<'s> Lowerer<'s> {
                         // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
                         let plain = match &p.value {
                             // J105-AS2: in package mode an async method answers a promise.
+                            // J105-ASX: and an `async *m()` its async generator.
                             Expression::FunctionExpression(f)
                                 if (!f.r#async || self.ctx.promise_model)
-                                    && !f.generator
+                                    && (!f.generator || (f.r#async && self.ctx.promise_model))
                                     && f.body.is_some() =>
                             {
                                 Some(f)
@@ -18664,6 +18673,7 @@ impl<'s> Lowerer<'s> {
         self.next_this_fn = true;
         // J105-AS1: a package-mode async declaration answers a promise (`pm_async_wrap`).
         self.next_pm_async = f.r#async;
+        self.next_pm_agen = f.r#async && f.generator && self.ctx.promise_model;
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -18690,7 +18700,9 @@ impl<'s> Lowerer<'s> {
             return self.refuse(f.span, "function expression");
         };
         // J105-FM3: a TypeScript `this` parameter is a type only.
-        if f.r#async || f.generator {
+        // J105-ASX: in package mode an `async function` or `async function*` expression is an
+        // async function value (`pm_async_wrap`) or an async generator function value.
+        if (f.r#async && !self.ctx.promise_model) || (f.generator && !f.r#async) {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
@@ -18738,6 +18750,8 @@ impl<'s> Lowerer<'s> {
         let indent = self.cur_indent;
         self.next_arguments = Some(own_arguments(&text));
         self.next_this_fn = true;
+        self.next_pm_async = f.r#async;
+        self.next_pm_agen = f.r#async && f.generator;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -18781,6 +18795,8 @@ impl<'s> Lowerer<'s> {
         self.next_this_fn = true;
         // J105-AS2: a package-mode async method answers a promise (`pm_async_wrap`).
         self.next_pm_async = f.r#async;
+        // J105-ASX: an `async *m()` answers its async generator object.
+        self.next_pm_agen = f.r#async && f.generator && self.ctx.promise_model;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         self.pre.extend(lines);
         Py {
@@ -18854,6 +18870,7 @@ impl<'s> Lowerer<'s> {
         let own_args = self.next_arguments.take();
         let this_fn = std::mem::take(&mut self.next_this_fn);
         let pm = std::mem::take(&mut self.next_pm_async);
+        let agen = std::mem::take(&mut self.next_pm_agen);
         let pm_handler = std::mem::take(&mut self.next_pm_handler);
         let saved_arguments = self.arguments_fn;
         if let Some(own) = own_args {
@@ -18904,6 +18921,7 @@ impl<'s> Lowerer<'s> {
             pm.then_some((self.rets.len(), self.lambda_caps.len())),
         );
         let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
+        let saved_agen = std::mem::replace(&mut self.pm_agen, agen.then_some(self.rets.len()));
         if pm {
             self.pm_used = true;
         }
@@ -18956,7 +18974,14 @@ impl<'s> Lowerer<'s> {
         }
         let pm_yields = std::mem::replace(&mut self.pm_yields, saved_pm_yields);
         self.pm_async = saved_pm;
+        self.pm_agen = saved_agen;
         self.pm_throw_depth = saved_pm_throw;
+        if agen && pm_yields == 0 {
+            body_out.push(format!(
+                "{}yield  # an async function* is a generator",
+                pad(indent + 1)
+            ));
+        }
         self.unconsumed = saved_unconsumed;
         (self.async_fn, self.async_concurrent) = saved_async;
         // J103-U3: the meet of its returns (a body that only throws returns nothing: no fact).
@@ -19027,7 +19052,11 @@ impl<'s> Lowerer<'s> {
         out.extend(body_out);
         if pm {
             self.pm_check_lambdas(&out[def_at..], a.span);
-            let wrapper = pm_async_wrap(&mut out[def_at], name, pm_yields > 0, false);
+            let wrapper = if agen {
+                pm_agen_wrap(&mut out[def_at], name, false)
+            } else {
+                pm_async_wrap(&mut out[def_at], name, pm_yields > 0, false)
+            };
             out.extend(wrapper.into_iter().skip(1));
         }
         if reads_this {
@@ -22038,6 +22067,21 @@ fn canonical_temps(lines: &[&String]) -> Vec<String> {
 
 fn pad(indent: usize) -> String {
     "    ".repeat(indent)
+}
+
+/// J105-ASX (ASR M1): a parameter annotated as a function answering a primitive (`number`,
+/// `string`, `boolean`, `bigint`): its answer cannot be a promise, so its calls are not checked.
+fn answers_primitive(annotation: Option<&TSTypeAnnotation<'_>>) -> bool {
+    matches!(
+        annotation.map(|a| &a.type_annotation),
+        Some(TSType::TSFunctionType(f)) if matches!(
+            f.return_type.type_annotation,
+            TSType::TSNumberKeyword(_)
+                | TSType::TSStringKeyword(_)
+                | TSType::TSBooleanKeyword(_)
+                | TSType::TSBigIntKeyword(_)
+        )
+    )
 }
 
 /// J105-FM2 (FM1 spec 8.1): a nested function declaration FM2 hoists: a plain (not async, not

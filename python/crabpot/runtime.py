@@ -4460,7 +4460,8 @@ def _js_object_tag(value):
         tag = "Error" if isinstance(value, BaseException) else "Object"
     elif _js_typeof(value) == "function":
         # J105-AS2: an async function of package mode is `[object AsyncFunction]`.
-        tag = "AsyncFunction" if _js_is_async_fn(value) else "Function"
+        # J105-ASX: an async generator function `[object AsyncGeneratorFunction]`.
+        tag = _js_is_async_fn(value) or "Function"
     elif type(value).__name__ == "_JsPromise":
         # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
         tag = "Promise"
@@ -7589,9 +7590,11 @@ def _js_constructor_name(value):
         return "Set"
     if isinstance(value, BaseException):
         return type(value).__name__
-    if _js_is_async_fn(value):
-        # J105-AS2: an async function's constructor is `AsyncFunction`.
-        return "AsyncFunction"
+    kind = _js_is_async_fn(value)
+    if kind:
+        # J105-AS2: an async function's constructor is `AsyncFunction` (J105-ASX: an async
+        # generator function's `AsyncGeneratorFunction`).
+        return kind
     if isinstance(value, _JsViewBase) and _js_b_hasattr(type(value), "_js_ctor_name"):
         # J105-AS2: a Timeout's / Immediate's class.
         return type(value)._js_ctor_name
@@ -7599,18 +7602,26 @@ def _js_constructor_name(value):
 
 
 def _js_is_async_fn(value):
-    """J105-AS2: `value` is an async function of package mode: the function answering the promise
-    that the compiler writes in front of an async body (`return _js_async(...)`; the `_js` names
-    are the compiler's own, so no source function reads them), or a method value of one."""
+    """J105-AS2: `"AsyncFunction"` when `value` is an async function of package mode: the
+    function answering the promise that the compiler writes in front of an async body
+    (`return _js_async(...)`; the `_js` names are the compiler's own, so no source function reads
+    them), or a method value of one; `"AsyncGeneratorFunction"` for an async generator function
+    (`return _js_p_agen(...)`, J105-ASX); else None."""
     if type(value) is _JsMethodValue:
         value = value._js_fn
     code = getattr(value, "__code__", None)
     if code is None:
         func = getattr(value, "__func__", None)
         code = getattr(func, "__code__", None)
-    return code is not None and (
-        "_js_async" in code.co_names or "_js_async_sync" in code.co_names
-    )
+    if code is None:
+        return None
+    names = code.co_names
+    if "_js_async" in names or "_js_async_sync" in names:
+        return "AsyncFunction"
+    # J105-ASX: the function the compiler writes in front of an async generator body.
+    if "_js_p_agen" in names:
+        return "AsyncGeneratorFunction"
+    return None
 
 
 def _js_json_gap(space):

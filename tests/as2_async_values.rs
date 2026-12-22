@@ -222,6 +222,9 @@ fn async_generators_queue_and_close_as_node() {
         "c19_yield_star_delegation",
         "c21_async_generator_return_value_and_await",
         "c22_async_generator_class_method",
+        // J105-ASX: object-literal `async *m()`, `async function*` and `async function`
+        // expressions, a nested `async function*` declaration.
+        "c24_async_generator_values",
     ]);
 }
 
