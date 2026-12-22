@@ -6,3 +6,4 @@
 {"id": "nan-position", "receiver": "hello", "args": ["he", {"$": "NaN"}], "note": "NaN is 0"}
 {"id": "lone-lead-surrogate", "receiver": "😄", "args": [{"$": "units", "v": [55357]}]}
 {"id": "longer-needle", "receiver": "ab", "args": ["abc"]}
+{"id": "regex-argument", "program": "result = 'x/a/'.startsWith(/a/ as any);", "note": "J105-TF1: Node's TypeError"}

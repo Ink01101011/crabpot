@@ -396,10 +396,10 @@ fn pb2_symbol_template() {
     );
 }
 
-/// Row 6: sym + string is V8's TypeError (J105-RF1).
+/// Row 6: sym + string is Node's TypeError (J105-TF1X B3: ToPrimitive of a Symbol is the Symbol,
+/// and `+`'s ToString of it throws).
 #[test]
 fn pb3_symbol_plus() {
-    // J105-RF1: answered as Node answers it (was refused at run time).
     answers_as_node("pb3_symbol_plus");
 }
 

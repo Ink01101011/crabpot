@@ -454,13 +454,7 @@ fn j103_u6_b3_twins_stay_refused() {
             )],
             "src/t.ts:2:10: unsupported argument count for .toExponential: x.toExponential(2)",
         ),
-        (
-            &[(
-                "t",
-                "export function f(xs: number[]): unknown {\n  return xs.shift();\n}\n",
-            )],
-            "src/t.ts:2:10: unsupported builtin method .shift: xs.shift()",
-        ),
+        // J105-TF1: `xs.shift()` is a row now (`tests/tf1_type_facts.rs`).
         (
             &[(
                 "t",
