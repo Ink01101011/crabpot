@@ -447,24 +447,22 @@ class _JsDate(_JsTimeBase):
         return '"' + _js_date_to_iso(self._t) + '"'
 
 
-def _js_dt_other(receiver, key, args, string=False):
+def _js_dt_other(receiver, key, args):
     """`receiver.key(...args)` where `receiver` is not a Date: a nullish receiver is Node's TypeError, a function
-    held under `key` is called, and anything else (JS: `... is not a function`, worded by the source text) is outside
-    the subset."""
+    held under `key` is called and its answer passed through unchanged, as Node does (J105-DTX, DTR M1: the row's
+    `returns` binds only for a Date, and the site claims no type), and anything else (JS: `... is not a function`,
+    worded by the source text) is outside the subset."""
     fn = _js_call_member(receiver, key, key)
     if _js_typeof(fn) != "function" or getattr(fn, "__name__", "") == "not_callable":
         raise _js_dt_outside(f".{key}() of this receiver")
-    answer = fn(*args)
-    if not (isinstance(answer, str) if string else _js_is_number(answer)):
-        raise _js_dt_outside(f".{key}() of this receiver answering a non-{'string' if string else 'number'}")  # the row's type
-    return answer
+    return fn(*args)
 
 
-def _js_dt_read(receiver, key, args, string=False):
+def _js_dt_read(receiver, key, args):
     """The Date method `key` of `receiver`, called with `args`; the call's arguments were evaluated first."""
     if isinstance(receiver, _JsDate):
         return receiver._js_method(key)(*args)
-    return _js_dt_other(receiver, key, args, string)
+    return _js_dt_other(receiver, key, args)
 
 
 def _js_m_getFullYear(receiver, *args):
@@ -613,32 +611,32 @@ def _js_m_setTime(receiver, *args):
 
 def _js_m_toUTCString(receiver, *args):
     """`receiver.toUTCString(...)`: a Date as `Thu, 01 Jan 1970 00:00:00 GMT`; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toUTCString", args, True)
+    return _js_dt_read(receiver, "toUTCString", args)
 
 
 def _js_m_toDateString(receiver, *args):
     """`receiver.toDateString(...)`: a Date's local date as `Thu Jan 01 1970`; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toDateString", args, True)
+    return _js_dt_read(receiver, "toDateString", args)
 
 
 def _js_m_toTimeString(receiver, *args):
     """`receiver.toTimeString(...)`: a Date's local time as `00:00:00 GMT+0000 (Coordinated Universal Time)`; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toTimeString", args, True)
+    return _js_dt_read(receiver, "toTimeString", args)
 
 
 def _js_m_toLocaleDateString(receiver, *args):
     """`receiver.toLocaleDateString(...)`: a Date's local date in en-US, `1/2/2026`, no arguments; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toLocaleDateString", args, True)
+    return _js_dt_read(receiver, "toLocaleDateString", args)
 
 
 def _js_m_toLocaleTimeString(receiver, *args):
     """`receiver.toLocaleTimeString(...)`: a Date's local time in en-US, `3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toLocaleTimeString", args, True)
+    return _js_dt_read(receiver, "toLocaleTimeString", args)
 
 
 def _js_m_toLocaleString(receiver, *args):
     """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date."""
-    return _js_dt_read(receiver, "toLocaleString", args, True)
+    return _js_dt_read(receiver, "toLocaleString", args)
 
 
 # J105-DT3: `Date.parse` / `new Date(string)` beyond ISO. V8's legacy parser reads far more than is listed here (a
