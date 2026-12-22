@@ -1297,6 +1297,19 @@ pub struct Lowerer<'s> {
     rows: rows::RowState,
     /// J89-4a: a spread argument must be an array PROVEN a list (`a.splice(i, n, ...xs)`).
     spread_list: bool,
+    /// J105-FX4: the next `expr` lowers a value that leaves where a Python caller or a container
+    /// reads it as it stands (`exit_expr`): a conditional's branches and a logical operator's
+    /// operands are each handed back int-when-exact (`f64_out`) where it is one of those.
+    exit_wrap: bool,
+    /// J105-FX4: `exit_wrap` as the expression `expr` is lowering took it (read by the
+    /// conditional and the logical operators only, before anything nested is lowered).
+    exit_now: bool,
+    /// J105-FX4: the inline arrow of the `reduce` call being lowered, and whether its answer may be
+    /// an integral float (`call` wraps the call's answer then, not each step).
+    reduce_cb: Option<(Span, bool)>,
+    /// J105-FX4: the next `args_py` lowers each argument from this index on as an exit value
+    /// (`push`, `unshift`, `splice`'s items, `Map.set`, `Set.add`: a container keeps it).
+    exit_args: Option<usize>,
     /// ADLC B3 (#27), R2.14: the next `args_py` lowers `...xs` into a call of a compiled function,
     /// method or class as `*_js_spread_args(xs, ...)`.
     spread_call: bool,
@@ -1890,6 +1903,10 @@ impl<'s> Lowerer<'s> {
             statement_call: false,
             rows: rows::RowState::default(),
             spread_list: false,
+            exit_wrap: false,
+            exit_now: false,
+            exit_args: None,
+            reduce_cb: None,
             spread_call: false,
             in_generator: false,
             yields: 0,
@@ -4332,6 +4349,26 @@ impl<'s> Lowerer<'s> {
         {
             return name_out(value);
         }
+        // J105-FX4: an assignment's value (`[(t = s)]`), the value its target, a binding that may
+        // hold a float, is bound to.
+        if let Expression::AssignmentExpression(a) = strip(e)
+            && let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left
+            && !value.top
+            && may_float(&value)
+            && self
+                .var_key(id.name.as_str())
+                .is_some_and(|k| self.assume.maybe_float.contains(&k))
+        {
+            return Py {
+                is_num: value.is_num,
+                is_double: value.is_double,
+                is_finite: value.is_finite,
+                no_null: value.no_null,
+                no_undef: value.no_undef,
+                pure: value.pure,
+                ..Py::atom(format!("_js_double_out({})", value.code))
+            };
+        }
         maybe_float_out(value)
     }
 
@@ -4655,6 +4692,7 @@ impl<'s> Lowerer<'s> {
                     .as_expression()
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
+                self.exit_wrap = true;
                 let value = self.expr(expr);
                 let value = self.ret_out(expr, value);
                 out.extend(self.take_pre(mark, 1));
@@ -6017,6 +6055,7 @@ impl<'s> Lowerer<'s> {
                     && self.try_depth == 0 =>
             {
                 let arg = y.argument.as_ref().expect("checked above");
+                self.exit_wrap = true;
                 let value = self.expr(arg);
                 // J105-FX3: a yielded value reaches the consumer (a Python caller's loop) as it
                 // stands, as a returned one does: int-when-exact the same way.
@@ -6083,6 +6122,7 @@ impl<'s> Lowerer<'s> {
                 Some(arg) => {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
+                    self.exit_wrap = true;
                     let value = self.expr(arg);
                     let value = self.ret_out(arg, value);
                     self.observe_return(value.fact());
@@ -8603,7 +8643,8 @@ impl<'s> Lowerer<'s> {
             }
             Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
-                let value = self.assigned_value(op, target.clone(), &a.right);
+                // J105-FX4: a field a Python caller reads as it stands.
+                let value = self.put_value(op, target.clone(), &a.right);
                 // J105-CM1: a write to the class's getter-only accessor is Node's strict
                 // TypeError (`_js_put`), not Python's AttributeError.
                 if self
@@ -8675,7 +8716,8 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
                 let object = self.expr(&m.object);
-                let value = self.expr(&a.right);
+                // J105-FX4: a property a Python caller reads as it stands.
+                let value = self.exit_expr(&a.right);
                 out.push(format!(
                     "{p}_js_put({}, {}, {})",
                     object.code,
@@ -8739,7 +8781,8 @@ impl<'s> Lowerer<'s> {
                 {
                     let py = self.local_py(id.name.as_str());
                     let var = self.local_py(&self.fast.as_ref().unwrap().var);
-                    let value = self.expr(&a.right);
+                    // J105-FX4: an element a Python caller reads as it stands.
+                    let value = self.exit_expr(&a.right);
                     // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
                     out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
                     out.push(format!("{p}{py}[{var}] = {}", value.code));
@@ -8748,7 +8791,8 @@ impl<'s> Lowerer<'s> {
                 let since = self.fact_seq;
                 let object = self.expr(&m.object);
                 let key = self.expr(&m.expression);
-                let value = self.expr(&a.right);
+                // J105-FX4: an element or a property a Python caller reads as it stands.
+                let value = self.exit_expr(&a.right);
                 let code = format!("_js_put({}, {}, {})", object.code, key.code, value.code);
                 match self.hot_stmt(&code, &p, since) {
                     Some(lines) => out.extend(lines),
@@ -9178,9 +9222,36 @@ impl<'s> Lowerer<'s> {
         {
             return self.refuse(span, "this before super(...)");
         }
+        // J105-FX4: an exit value's conditional or logical operator wraps its own branches; a
+        // parenthesis or a type assertion passes the flag on to what it holds.
+        let exit = std::mem::take(&mut self.exit_wrap);
+        if matches!(
+            e,
+            Expression::ParenthesizedExpression(_)
+                | Expression::TSAsExpression(_)
+                | Expression::TSSatisfiesExpression(_)
+                | Expression::TSNonNullExpression(_)
+        ) {
+            self.exit_wrap = exit;
+        } else {
+            self.exit_now = exit;
+        }
         let since = self.fact_seq;
         let value = self.expr_inner(e);
+        self.exit_now = false;
         self.hot(value, since)
+    }
+
+    /// J105-FX4: `e` lowered as a value that leaves where a Python caller or a container reads it
+    /// as it stands (an element `push`, `unshift` or `splice` puts in an array, a `Map.set` key or
+    /// value, a `Set.add` item, a property or element write): int-when-exact the way a returned
+    /// value or an array literal's element is (`f64_out`), each branch of a conditional and each
+    /// operand of `||`, `&&`, `??` on its own (`flag ? s : 1`, `s || 7`).
+    fn exit_expr(&mut self, e: &Expression<'_>) -> Py {
+        self.exit_wrap = true;
+        let value = self.expr(e);
+        self.exit_wrap = false;
+        self.f64_out(e, value)
     }
 
     /// J90-P6: guarded inline expansion of a hot helper call (RULES.md, *J90-P6 rules*). Inside a
@@ -9430,7 +9501,7 @@ impl<'s> Lowerer<'s> {
         const SAFE: &str = "9007199254740992";
         let q = format!("{p}    ");
         match (helper, args.as_slice()) {
-            ("_js_m_set", [m, k, v]) if name(m) && simple_value(v) => {
+            ("_js_m_set", [m, k, v]) if name(m) && (simple_value(v) || name_out_of_name(v)) => {
                 // J91-1 (#341): less the tests the receiver's and the key's facts answer (a
                 // proven Map; a key proven a `str` or a safe int). `_keys is None` is a property of
                 // the Map's contents, which a binding's fact does not prove, so it stays.
@@ -9469,7 +9540,7 @@ impl<'s> Lowerer<'s> {
                     format!("{q}{code}"),
                 ])
             }
-            ("_js_put", [xs, i, v]) if name(xs) && simple_operand(v) => {
+            ("_js_put", [xs, i, v]) if name(xs) && (simple_operand(v) || name_out_of_name(v)) => {
                 // J91-1 (#341): less the tests a receiver proven a list, and an index proven a
                 // safe int (or an index), answer.
                 let fi = self.proven(i, since);
@@ -10067,16 +10138,17 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!("_js_own_get({}, {})", o.code, k.code));
                     }
                 }
+                let exit = std::mem::take(&mut self.exit_now);
                 self.allow_async_read(&c.test);
                 let test = self.expr(&c.test);
                 let test = self.truthy(test, &c.test);
                 // J90-P: each branch under what the test being true (false) proves.
                 let depth = self.narrow.len();
                 self.narrow_on(&c.test, true);
-                let yes = self.expr(&c.consequent);
+                let yes = self.branch_out(&c.consequent, exit);
                 self.narrow.truncate(depth);
                 self.narrow_on(&c.test, false);
-                let no = self.expr(&c.alternate);
+                let no = self.branch_out(&c.alternate, exit);
                 self.narrow.truncate(depth);
                 let code = Py::new(
                     format!("{} if {} else {}", yes.at(OR), test.at(OR), no.at(TERNARY)),
@@ -10551,8 +10623,7 @@ impl<'s> Lowerer<'s> {
                         .as_expression()
                         .expect("an array element is an expression");
                     // J105-FX2 row 3: an element a Python caller reads as it stands.
-                    let value = self.expr(e);
-                    let value = self.f64_out(e, value);
+                    let value = self.exit_expr(e);
                     facts.push(value.fact());
                     items.push(value.code);
                 }
@@ -10649,8 +10720,7 @@ impl<'s> Lowerer<'s> {
                             },
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
-                        let value = self.expr(&p.value);
-                        let value = self.f64_out(&p.value, value);
+                        let value = self.exit_expr(&p.value);
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -10676,12 +10746,11 @@ impl<'s> Lowerer<'s> {
                     if is_array_index(&key) {
                         spread = true;
                     }
+                    // J105-FX2 row 3: a property value a Python caller reads as it stands.
                     let value = match &p.value {
                         Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
-                        other => self.expr(other),
+                        other => self.exit_expr(other),
                     };
-                    // J105-FX2 row 3: a property value a Python caller reads as it stands.
-                    let value = self.f64_out(&p.value, value);
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -11034,8 +11103,19 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FX4: a branch of a conditional, or an operand of a logical operator, whose value is
+    /// the whole expression's: an exit value's (`exit_expr`) is one itself.
+    fn branch_out(&mut self, e: &Expression<'_>, exit: bool) -> Py {
+        if exit {
+            self.exit_expr(e)
+        } else {
+            self.expr(e)
+        }
+    }
+
     fn logical(&mut self, l: &LogicalExpression<'_>) -> Py {
-        let left = self.expr(&l.left);
+        let exit = std::mem::take(&mut self.exit_now);
+        let left = self.branch_out(&l.left, exit);
         // J90-P: the right side runs only where the left is truthy (`&&`) or falsy (`||`), so it
         // is lowered under what that proves of `const` bindings, as an `if` narrows its branches.
         let depth = self.narrow.len();
@@ -11058,7 +11138,7 @@ impl<'s> Lowerer<'s> {
         if !inline {
             self.open_thunk();
         }
-        let right = self.expr(&l.right);
+        let right = self.branch_out(&l.right, exit);
         let binds = if inline {
             Vec::new()
         } else {
@@ -11298,6 +11378,7 @@ impl<'s> Lowerer<'s> {
     ) -> Option<Vec<Py>> {
         let spread_list = std::mem::take(&mut self.spread_list);
         let spread_call = std::mem::take(&mut self.spread_call);
+        let exit_from = self.exit_args.take();
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
@@ -11393,6 +11474,8 @@ impl<'s> Lowerer<'s> {
                         return None;
                     }
                 }
+            } else if exit_from.is_some_and(|from| i >= from) {
+                out.push(self.exit_expr(e));
             } else {
                 out.push(self.expr(e));
             }
@@ -11527,7 +11610,19 @@ impl<'s> Lowerer<'s> {
         }
         self.rets.push(None);
         self.in_callback += 1;
-        let value = self.expr(body);
+        // J105-FX4: the callback's answer is handed to the runtime as it stands (a `map` lambda's
+        // element), as an arrow body's is. A `reduce` callback's is its accumulator: the call's
+        // answer is wrapped instead (`call`), once.
+        let value = match self.reduce_cb {
+            Some((span, _)) if span == a.span => {
+                let value = self.expr(body);
+                if self.f64_out(body, value.clone()).code != value.code {
+                    self.reduce_cb = Some((span, true));
+                }
+                value
+            }
+            _ => self.exit_expr(body),
+        };
         self.in_callback -= 1;
         self.rets.pop();
         self.pop_scope();
@@ -12786,7 +12881,49 @@ impl<'s> Lowerer<'s> {
         Py::atom(format!("_js_call_value({})", all.join(", ")))
     }
 
+    /// J105-FX4: `xs.reduce(cb, init)` / `reduceRight`, `cb` an inline arrow whose answer may be an
+    /// integral float (`(a, b) => a + b`): the call's answer int-when-exact (`_js_double_out(...)`),
+    /// once, where its accumulator stays the native float the arrow answers, so `_js_add`'s
+    /// float+float fast path keeps every step (the wrap of each step would hand it an int and a
+    /// float instead).
     fn call(&mut self, c: &CallExpression<'_>) -> Py {
+        let reduce_cb = match strip(&c.callee) {
+            Expression::StaticMemberExpression(m)
+                if matches!(m.property.name.as_str(), "reduce" | "reduceRight") =>
+            {
+                match c
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .map(strip)
+                {
+                    Some(Expression::ArrowFunctionExpression(a))
+                        if !matches!(a.body, ArrowFunctionBody::FunctionBody(_)) =>
+                    {
+                        Some(a.span)
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let Some(span) = reduce_cb else {
+            return self.call_inner(c);
+        };
+        let outer = self.reduce_cb.replace((span, false));
+        let value = self.call_inner(c);
+        let float = std::mem::replace(&mut self.reduce_cb, outer).is_some_and(|(_, f)| f);
+        if !float || value.top || value.code == "None" {
+            return value;
+        }
+        Py {
+            code: format!("_js_double_out({})", value.code),
+            prec: ATOM,
+            ..value
+        }
+    }
+
+    fn call_inner(&mut self, c: &CallExpression<'_>) -> Py {
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
@@ -13542,8 +13679,17 @@ impl<'s> Lowerer<'s> {
                             if !matches!(a.body, ArrowFunctionBody::FunctionBody(_))
                     ))
                 .then(|| element_param(&receiver));
+                // J105-FX4: what a container keeps (an array's new elements, a Map's key and
+                // value, a Set's item) is an exit value (`exit_expr`), as an array literal's
+                // element is.
+                self.exit_args = match method {
+                    "push" | "unshift" | "set" | "add" => Some(0),
+                    "splice" => Some(2),
+                    _ => None,
+                };
                 let lowered =
                     self.args_py(&c.arguments, callback, method == "push" || splice_spread);
+                self.exit_args = None;
                 self.sort_elem = None;
                 let Some(args) = lowered else {
                     return Py::atom("None");
@@ -16707,6 +16853,7 @@ impl<'s> Lowerer<'s> {
                 // A `def` the expression needs (a callback with a pattern parameter, an arrow
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
+                self.exit_wrap = true;
                 let value = self.expr(expr);
                 let value = self.ret_out(expr, value);
                 body_out.extend(self.take_pre(mark, indent + 1));
@@ -16935,6 +17082,20 @@ impl<'s> Lowerer<'s> {
     }
 
     /// The value of `target = right` or `target op= right`.
+    /// J105-FX4: the value a field or property write stores (`assigned_value`), int-when-exact as
+    /// an exit value (`exit_expr`): the right side as it stands, or what a compound operator
+    /// combines (`this.v += x`, an unproven `_js_add` that may answer `2.0`).
+    fn put_value(&mut self, op: Option<BinaryOperator>, target: Py, right: &Expression<'_>) -> Py {
+        match op {
+            None => self.exit_expr(right),
+            Some(op) => {
+                let value = self.expr(right);
+                let value = combine(op, target, value);
+                self.f64_out(right, value)
+            }
+        }
+    }
+
     fn assigned_value(
         &mut self,
         op: Option<BinaryOperator>,
@@ -20270,6 +20431,17 @@ fn maybe_float_out(value: Py) -> Py {
     if !(value.raw_add || extreme) {
         return value;
     }
+    // J105-FX4: the inline guarded add (J90-P6, `hot`: `(a + b if type(a) is int and ... else
+    // _js_add(a, b))`) answers an exact int on its first arm (two ints within 2^52), so only its
+    // fallback is wrapped, and the common int case calls nothing more.
+    let code = match guarded_add_fallback(c) {
+        Some(at) => format!(
+            "{} else _js_double_out({}))",
+            &c[..at],
+            &c[at + " else ".len()..c.len() - 1]
+        ),
+        None => format!("_js_double_out({c})"),
+    };
     Py {
         is_num: value.is_num,
         is_double: value.is_double,
@@ -20277,8 +20449,21 @@ fn maybe_float_out(value: Py) -> Py {
         no_null: value.no_null,
         no_undef: value.no_undef,
         pure: value.pure,
-        ..Py::atom(format!("_js_double_out({c})"))
+        ..Py::atom(code)
     }
+}
+
+/// J105-FX4: where ` else ` starts the fallback of an inline guarded add (`hot`'s `(<l> + <r> if
+/// type(<l>) is int and type(<r>) is int and ... else _js_add(<l>, <r>))`): `c` is one parenthesised
+/// conditional whose last arm is one `_js_add(...)` call.
+fn guarded_add_fallback(c: &str) -> Option<usize> {
+    if !c.starts_with('(') || !c.ends_with("))") || !balanced_call(&format!("f{c}")) {
+        return None;
+    }
+    let at = c.rfind(" else _js_add(")?;
+    let tail = &c[at + " else ".len()..c.len() - 1];
+    (balanced_call(tail) && c[..at].contains(" if type(") && c[..at].contains(") is int and "))
+        .then_some(at)
 }
 
 /// J105-FX3 row 4: `p` is a number or a BigInt: proven one, or the answer of an arithmetic helper
@@ -22190,6 +22375,18 @@ fn simple_operand(code: &str) -> bool {
 
 /// J90-PF: a value a statement expansion may store after its guard: a `simple_operand`, or a list
 /// display of them (`[row]`), whose evaluation reads names and runs no code.
+/// J105-FX4: `code` is a name's int-when-exact read (`name_out`: `s if type(s) is not float else
+/// _js_double_out(s)`), which runs no code but `type` and the runtime's own `_js_double_out`: a
+/// guarded inline store (`hot_stmt`) may write it as it writes the name.
+fn name_out_of_name(code: &str) -> bool {
+    let Some((name, rest)) = code.split_once(" if type(") else {
+        return false;
+    };
+    is_name(name)
+        && !matches!(name, "True" | "False" | "None")
+        && rest == format!("{name}) is not float else _js_double_out({name})")
+}
+
 fn simple_value(code: &str) -> bool {
     if simple_operand(code) {
         return true;

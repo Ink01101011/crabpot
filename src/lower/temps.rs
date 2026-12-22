@@ -293,7 +293,9 @@ impl Lowerer<'_> {
             held.object_again, held.key_again
         ));
         let right = self.expr(&a.right);
+        // J105-FX4: a property a Python caller reads as it stands (`o.v += x`).
         let value = combine_member(op, current, right);
+        let value = self.f64_out(&a.right, value);
         out.push(format!(
             "{p}_js_put({}, {}, {})",
             held.object, held.key, value.code
@@ -327,7 +329,8 @@ impl Lowerer<'_> {
             && matches!(strip(&m.object), Expression::ThisExpression(_))
         {
             let target = self.this_member(m.property.name.as_str(), m.span);
-            let right = self.expr(&a.right);
+            // J105-FX4: a field a Python caller reads as it stands.
+            let right = self.exit_expr(&a.right);
             out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
@@ -340,7 +343,8 @@ impl Lowerer<'_> {
             .hold_member(object, key, name, &p, Some(out))
             .expect("a statement holds in lines");
         let current = format!("_js_get({}, {})", held.object_again, held.key_again);
-        let right = self.expr(&a.right);
+        // J105-FX4: a property a Python caller reads as it stands.
+        let right = self.exit_expr(&a.right);
         out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
         out.push(format!(
             "{q}_js_put({}, {}, {})",
@@ -372,7 +376,8 @@ impl Lowerer<'_> {
                 Some(k) => self.expr(k).code,
                 None => py_str(name),
             };
-            let right = self.expr(&a.right);
+            // J105-FX4: a property a Python caller reads as it stands.
+            let right = self.exit_expr(&a.right);
             let code = format!("_js_set({}, {k}, {})", o.code, right.code);
             return Some(value_of(code, right));
         }
@@ -384,6 +389,7 @@ impl Lowerer<'_> {
             ));
             let right = self.expr(&a.right);
             let value = combine_member(op, current, right);
+            let value = self.f64_out(&a.right, value);
             let code = format!("_js_set({}, {}, {})", held.object, held.key, value.code);
             return Some(value_of(code, value));
         }
@@ -391,7 +397,7 @@ impl Lowerer<'_> {
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
         let read = format!("({v} := _js_get({}, {}))", held.object, held.key);
-        let right = self.expr(&a.right);
+        let right = self.exit_expr(&a.right);
         let write = format!(
             "_js_set({}, {}, {})",
             held.object_again, held.key_again, right.code
