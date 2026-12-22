@@ -1,10 +1,10 @@
 //! J105-PY2: the core's Unicode-dependent string methods answer as Node 26.13.0 does over every code point,
-//! on the running Python and on the floor of `Requires-Python` (3.10, whose `unicodedata` is Unicode 13.0).
+//! on the running Python and on the floor of `Requires-Python` (3.11, whose `unicodedata` is Unicode 14.0).
 //! `fixtures/dr/core_unicode.mjs` sweeps U+0000..U+10FFFF (surrogates aside) through Node and
 //! `core_unicode.node.txt` is its recorded output (see the script for the keys); the sweep below computes the
 //! same keys through the runtime (`crabpot::runtime_single`) and every line must be Node's.
 //!
-//! The Pythons: `CRABPOT_PYTHON` (else `python3`), and the floor `CRABPOT_FLOOR_PYTHON`, else `python3.10` on
+//! The Pythons: `CRABPOT_PYTHON` (else `python3`), and the floor `CRABPOT_FLOOR_PYTHON`, else `python3.11` on
 //! `PATH`. Without a floor the tests FAIL, unless `CRABPOT_FLOOR_SKIP=1` opts out (as `CRABPOT_UNIDATA_SKIP`
 //! does for `dr_unidata`; never set in CI).
 use std::collections::HashSet;
@@ -95,14 +95,14 @@ for line in open(sys.argv[3], encoding="utf-8"):
 print("\n".join(out))
 "#;
 
-/// The floor Python: `CRABPOT_FLOOR_PYTHON`, else `python3.10` on `PATH`.
+/// The floor Python: `CRABPOT_FLOOR_PYTHON`, else `python3.11` on `PATH`.
 fn floor_python() -> Option<OsString> {
     if let Some(python) = std::env::var_os("CRABPOT_FLOOR_PYTHON").filter(|p| !p.is_empty()) {
         return Some(python);
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
-        .map(|dir| dir.join("python3.10"))
+        .map(|dir| dir.join("python3.11"))
         .find(|candidate| candidate.is_file())
         .map(Into::into)
 }
@@ -117,10 +117,10 @@ fn sweep_equals_node(tags: &str, test: &str) {
     match floor_python() {
         Some(floor) => pythons.push(("the floor", floor)),
         None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
-            "*** SKIPPED the floor leg of {test}: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked against Node ***"
+            "*** SKIPPED the floor leg of {test}: CRABPOT_FLOOR_SKIP=1, so Python 3.11 was NOT checked against Node ***"
         ),
         None => panic!(
-            "{test} needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+            "{test} needs the floor of Requires-Python, a Python 3.11: set CRABPOT_FLOOR_PYTHON to one, or put python3.11 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
         ),
     }
     let dir = std::env::temp_dir().join(format!(
@@ -170,8 +170,8 @@ fn sweep_equals_node(tags: &str, test: &str) {
         let version = lines.next().unwrap_or_default().to_string();
         if *role == "the floor" {
             assert!(
-                version.starts_with("python 3.10."),
-                "the floor {python:?} is {version}, not a Python 3.10"
+                version.starts_with("python 3.11."),
+                "the floor {python:?} is {version}, not a Python 3.11"
             );
         }
         let got: HashSet<&str> = lines.collect();

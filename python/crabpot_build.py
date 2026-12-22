@@ -27,7 +27,7 @@ import zipfile
 NAME = "crabpot-runtime"
 MODULE = "crabpot_runtime"
 SUMMARY = "The runtime support module of code compiled by crabpot (TypeScript to Python)."
-REQUIRES_PYTHON = ">=3.10"
+REQUIRES_PYTHON = ">=3.11"
 HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(HERE)
 

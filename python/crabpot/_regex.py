@@ -13,6 +13,11 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _Final,
     _js_arraylib,
+    _js_b_format,
+    _js_b_map,
+    _js_b_next,
+    _js_b_RecursionError,
+    _js_b_tuple,
     _js_bisect,
     _js_code_units,
     _js_from_units,
@@ -217,7 +222,7 @@ def _js_regexp_program(source, flags, force_engine=False):
     ast = _js_regexp_parse(source, flags)
     text = None if force_engine else _js_regexp_fast_plan(source, flags, ast)
     fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
-    wide = not source.isascii() and max(map(ord, source)) > 0xFF
+    wide = not source.isascii() and max(_js_b_map(ord, source)) > 0xFF
     engine = _js_re_compile(ast, flags, wide) if fast is None else None
     program = _JsRegExpProgram(source, flags, ast, fast, engine)
     if not force_engine:
@@ -228,7 +233,7 @@ def _js_regexp_program(source, flags, force_engine=False):
             if cached is not None:
                 return cached
             if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
-                del _JS_REGEXP_PROGRAMS[next(iter(_JS_REGEXP_PROGRAMS))]
+                del _JS_REGEXP_PROGRAMS[_js_b_next(iter(_JS_REGEXP_PROGRAMS))]
             _JS_REGEXP_PROGRAMS[key] = program
     return program
 
@@ -1833,7 +1838,7 @@ def _js_re_fast_repeat(widths, width, least):
 
 
 def _js_re_fast_unit_text(unit):
-    return "\\u" + format(unit, "04x")
+    return "\\u" + _js_b_format(unit, "04x")
 
 
 def _js_re_fast_class(chars, open_at, out):
@@ -2444,7 +2449,7 @@ def _js_re_members(cc, unicode):
     out = held.get(cc, ())
     if _js_re_canon(cc, unicode) == cc:
         return (cc, *out)
-    return tuple(out)
+    return _js_b_tuple(out)
 
 
 def _js_re_fold_eq(data, a, b, size, unicode):
@@ -2754,7 +2759,7 @@ class _JsReCompiler:
             if node.name is None:
                 indices = (node.index,)
             else:
-                indices = tuple(self.names[node.name])
+                indices = _js_b_tuple(self.names[node.name])
             inside = [idx in self.open for idx in indices]
             if all(inside):
                 # A group is not set until it closes, so a reference from inside it is empty (and
@@ -3067,7 +3072,7 @@ def _js_re_compile(ast, flags, wide=False):
         if ast.unicode:
             _js_re_stale(ast.body, [False], "i" in flags)
         compiler.disjunction(ast.body)
-    except RecursionError:
+    except _js_b_RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
     compiler.code.append((0,))
     # J105-RXX: where V8 starts the search (`_js_re_v8_from_end`): `(count, g)`, else False. Under `g` a
@@ -3094,10 +3099,10 @@ def _js_re_compile(ast, flags, wide=False):
     # `None`: out of scope.
     memo = None
     if scope:
-        counters = tuple(compiler.counters)
+        counters = _js_b_tuple(compiler.counters)
         for point in compiler.points:
             code[point] = (20, counters, len(code[point]) - 1)
-        memo = (tuple(compiler.points), counters)
+        memo = (_js_b_tuple(compiler.points), counters)
     code[0] = (ast.ncaps, compiler.nmem, from_end, literal, lead, anchored, memo)
     return code
 
@@ -3111,7 +3116,7 @@ def _js_re_data(units):
     triple is built in locals and published whole, so a thread never reads another subject's data."""
     held = _JS_RE_DATA_LAST[0]
     if held[0] is not units:
-        held = (units, list(map(ord, units)), _JS_SURROGATE.search(units) is not None)
+        held = (units, list(_js_b_map(ord, units)), _JS_SURROGATE.search(units) is not None)
         _JS_RE_DATA_LAST[0] = held
     return held
 
@@ -3434,7 +3439,7 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             mark = len(undo)
             try:
                 found = _js_re_vm(prog, data, n, pos, pc + 1, unicode, flat, mem, undo, None)
-            except RecursionError:
+            except _js_b_RecursionError:
                 _js_re_refuse("a RegExp with lookarounds nested this deeply")
             if ins[1]:
                 if found < 0:

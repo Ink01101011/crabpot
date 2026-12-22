@@ -9,7 +9,11 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// Builtins the runtime support module calls. A MODULE-LEVEL name that spells one would shadow it
-/// for the inlined helpers, so it gets a trailing `_` too. J89-2: so does a LOCAL (a parameter
+/// for the inlined helpers, so it gets a trailing `_` too. J105-FX2: a builtin the runtime reads
+/// at call time that is NOT listed here (`map`, `sum`, `next`, `zip`, `format`, ...) is read
+/// through its alias `_js_b_<name>`, bound once at the top of the runtime before any generated
+/// code runs (`tests/fx2_builtin_aliases.rs` holds every runtime file to that), so a source name
+/// that spells one keeps its name and shadows nothing. J89-2: so does a LOCAL (a parameter
 /// above all): since J87 a function body itself spells `type(x) is str`, `len(xs)` and
 /// `isinstance(...)` in its guarded entry and fast paths, so `weightOf(type: string, ...)` made
 /// the guard call the string (`'str' object is not callable`).
@@ -50,13 +54,12 @@ const RUNTIME_BUILTINS: &[&str] = &[
     "type",
     "TypeError",
     "ValueError",
-    // J105-FX1 row 6 (from J105-NKX): the emitted code calls these too. `n.toString(16)` on an
-    // index is `format(n, "x")`, so a parameter `format` raised and an exported two-parameter
-    // `format` answered its own text, silently; the module `__getattr__` raises `AttributeError`
-    // and package mode's import check `ImportError`.
+    // J105-FX1 row 6 (from J105-NKX): the emitted code names these too: the module `__getattr__`
+    // raises `AttributeError` and package mode's import check `ImportError`. J105-FX2: `format`
+    // is no longer here. The emitted `n.toString(16)` on an index calls `_js_b_format`, the
+    // runtime's own alias of it, so a source `format` keeps its name (ms exports one).
     "AttributeError",
     "ImportError",
-    "format",
 ];
 
 /// J105-NKX (NKR B1): names the emitted code binds itself, so a source name that Python reads as one

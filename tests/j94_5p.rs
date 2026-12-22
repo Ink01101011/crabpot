@@ -212,8 +212,8 @@ fn j94_5p_each_runtime_piece_goes_red() {
         ),
         (
             "index_of searches a subarray's whole buffer",
-            "        return bytes(buffer).find(search, at)\n",
-            "        return bytes(buffer.obj).find(search, at)\n",
+            "        return _js_b_bytes(buffer).find(search, at)\n",
+            "        return _js_b_bytes(buffer.obj).find(search, at)\n",
         ),
         // The general path the fast forms stand beside (J94-5's own mutants of it).
         (

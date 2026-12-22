@@ -14,5 +14,5 @@ dynamic = ["version"]
 description = "The runtime support module of code compiled by crabpot (TypeScript to Python)."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []

@@ -24,10 +24,7 @@ fn non_null_member_targets() {
     has_line(&c, "    _js_put(o, \"k\", _js_add(_js_get(o, \"k\"), 1))");
     has_line(&c, "    _js_put(o, \"j\", 2)");
     has_line(&c, "    _js_update_at(xs, i, 1, False)");
-    has_line(
-        &c,
-        "    _js_put(o, phase, _js_num(_js_num(_js_get(o, phase)) - 1))",
-    );
+    has_line(&c, "    _js_put(o, phase, _js_sub(_js_get(o, phase), 1))");
     b3_support::refused(
         &[(
             "src/a.ts",

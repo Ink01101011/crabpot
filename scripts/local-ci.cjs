@@ -22,8 +22,8 @@ if(!compiler || !fs.existsSync('Cargo.lock')) throw Error('Root compiler manifes
  run('cargo',['clippy','--locked','--all-targets','--all-features','--','-D','warnings']);
  // tests/dr_unidata.rs checks the Unicode 17.0 tables against a Python 3.15 and FAILS without one (J105-PYX):
  // CRABPOT_B3_PYTHON, default python3.15 on PATH. tests/dr_core_unicode.rs holds the core to Node on the floor of
- // Requires-Python too and FAILS without one (J105-PY2): CRABPOT_FLOOR_PYTHON, default python3.10 on PATH.
- run('cargo',['test','--locked','--all-features'],{env:{...process.env,CRABPOT_B3_PYTHON:process.env.CRABPOT_B3_PYTHON||'python3.15',CRABPOT_FLOOR_PYTHON:process.env.CRABPOT_FLOOR_PYTHON||'python3.10'}});
+ // Requires-Python too and FAILS without one (J105-PY2): CRABPOT_FLOOR_PYTHON, default python3.11 on PATH.
+ run('cargo',['test','--locked','--all-features'],{env:{...process.env,CRABPOT_B3_PYTHON:process.env.CRABPOT_B3_PYTHON||'python3.15',CRABPOT_FLOOR_PYTHON:process.env.CRABPOT_FLOOR_PYTHON||'python3.11'}});
  }
 }
 if(mode!=='quick'){
