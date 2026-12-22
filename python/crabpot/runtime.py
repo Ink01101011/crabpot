@@ -6264,9 +6264,10 @@ def _js_console_format(args, stream):
     if len(args) == 1 and type(args[0]) is str:
         return args[0]
     if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
-        # J105-NGX (m5): strings only are joined as they are, without building a list.
-        for item in args:
-            if type(item) is not str:
+        # J105-NGX (m5): strings only are joined as they are, without building a list. (Its loop
+        # name is `arg`: j94_9p mutates `_js_every_string`'s walk, which must be in the runtime once.)
+        for arg in args:
+            if type(arg) is not str:
                 break
         else:
             return " ".join(args)
