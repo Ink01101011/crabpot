@@ -6,18 +6,5 @@
 {"id": "lone-lead-surrogate", "receiver": "😄a", "args": [{"$": "units", "v": [55357]}], "note": "matches by code unit"}
 {"id": "empty-receiver", "receiver": "", "args": [""]}
 {"id": "longer-needle", "receiver": "ab", "args": ["abc"]}
-{"id": "position-past", "receiver": "abc", "args": ["a", 1]}
-{"id": "empty-needle-past-end", "receiver": "abc", "args": ["", 10]}
-{"id": "position-nan", "receiver": "abc", "args": ["c", {"$": "NaN"}]}
-{"id": "position-negative", "receiver": "abc", "args": ["a", -5]}
-{"id": "position-fraction", "receiver": "abc", "args": ["b", 1.7]}
 {"id": "array-nan", "receiver": [1, {"$": "NaN"}], "args": [{"$": "NaN"}]}
-{"id": "array-from-end", "receiver": [1, 2, 3], "args": [3, -1]}
-{"id": "array-from-end-miss", "receiver": [1, 2, 3], "args": [1, -1]}
-{"id": "array-from-far-negative", "receiver": [1, 2], "args": [1, -100]}
-{"id": "array-from-infinity", "receiver": [1, 2], "args": [2, {"$": "Infinity"}]}
-{"id": "array-from-minus-infinity", "receiver": [1, 2], "args": [1, {"$": "-Infinity"}]}
-{"id": "array-negative-zero", "receiver": [{"$": "-0"}], "args": [0, 0], "note": "SameValueZero"}
-{"id": "array-empty-position-object", "program": "let n = 0; const p = { valueOf() { n++; return 0; } }; const r = ([] as number[]).includes(1, p as any); result = [r, n];", "note": "an empty array answers before the position is converted"}
-{"id": "regex-needle", "program": "result = 'a/a/'.includes(/a/ as any, 0);", "note": "TypeError"}
 {"id": "regex-needle-one-arg", "program": "result = 'a/a/'.includes(/a/ as any);", "note": "TypeError, not a search for the text /a/"}

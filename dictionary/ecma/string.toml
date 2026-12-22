@@ -6,12 +6,12 @@
 id      = "method.includes"
 js      = ".includes"
 py      = "_js_m_includes"
-arity   = [1, 2]
+arity   = [1, 1]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.includes.jsonl"
 status  = "verified"
-why     = "String.prototype.includes: the argument goes through ToString (NaN is 'NaN'), matching is by code unit (a lone surrogate matches), an empty needle is found; proven on 8 hand cases and the generated hard values. J105-TF1: a position is ToIntegerOrInfinity clamped to the string (a RegExp needle is Node's TypeError); Array.prototype.includes(x, from) counts a negative from the end and compares by SameValueZero (NaN is found)."
+why     = "String.prototype.includes: the argument goes through ToString (NaN is 'NaN'), matching is by code unit (a lone surrogate matches), an empty needle is found; proven on 8 hand cases and the generated hard values. J105-TF1: a RegExp needle of a string is Node's TypeError; two arguments are row method.includes.position."
 
 [[meaning]]
 id      = "method.startsWith"
@@ -28,12 +28,12 @@ why     = "String.prototype.startsWith: the position is clamped to 0..length (Na
 id      = "method.split"
 js      = ".split"
 py      = "_js_m_split"
-arity   = [1, 2]
+arity   = [1, 1]
 returns = "array"
 node    = "26.13.0"
 proof   = "proofs/method.split.jsonl"
 status  = "verified"
-why     = "String.prototype.split with a string separator: an empty separator splits by code unit (an astral character into two), empty parts are kept. J105-TF1: an undefined separator answers the whole string; any other separator is its ToString; a limit is ToUint32 (-1 is 2**32 - 1, 0 and NaN answer [], a fraction truncates) and keeps the first parts, a regex's captures counted as parts."
+why     = "String.prototype.split with a string separator: an empty separator splits by code unit (an astral character into two), empty parts are kept. J105-TF1: an undefined separator answers the whole string; any other separator is its ToString; a limit is row method.split.limit."
 
 [[meaning]]
 id      = "method.slice"
@@ -350,6 +350,30 @@ node    = "26.13.0"
 proof   = "proofs/method.concat.string.jsonl"
 status  = "verified"
 why     = "J105-TF1: String.prototype.concat on a proven string: each argument's ToString appended in order (an array is its join, null and undefined their names, an object through its toString)."
+
+[[meaning]]
+id      = "method.split.limit"
+js      = ".split"
+py      = "_js_split_limit"
+when    = { arity = [2, 2] }
+arity   = [2, 2]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/method.split.limit.jsonl"
+status  = "verified"
+why     = "J105-TF1: String.prototype.split(separator, limit) (and RegExp.prototype[@@split] for a regex): the limit is ToUint32 (-1 is 2**32 - 1; 0, NaN and 2**32 answer []; a fraction truncates), converted before the separator's ToString, and the answer keeps the first limit parts, each capture of a regex counted as a part."
+
+[[meaning]]
+id      = "method.includes.position"
+js      = ".includes"
+py      = "_js_includes_from"
+when    = { arity = [2, 2] }
+arity   = [2, 2]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.includes.position.jsonl"
+status  = "verified"
+why     = "J105-TF1: includes(x, position). A string: a RegExp is Node's TypeError, the needle's ToString is searched from ToIntegerOrInfinity of the position clamped to the string. An array: false when empty (before the position is converted), +Infinity is false, a negative position counts from the end, SameValueZero (NaN is found, a hole is undefined). A Buffer: indexOf(x, position) !== -1."
 
 [[names]]
 kind  = "builtin-methods"

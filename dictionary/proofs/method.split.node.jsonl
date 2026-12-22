@@ -9,21 +9,7 @@
 {"id": "astral-split-by-unit", "canon": "[\"\\ud83d\",\"\\ude04\"]"}
 {"id": "trailing-separator", "canon": "[\"a\",\"b\",\"\"]"}
 {"id": "adjacent-separators", "canon": "[\"a\",\"\",\"b\"]"}
-{"id": "limit-two", "canon": "[\"a\",\"b\"]"}
-{"id": "limit-minus-one", "canon": "[\"a\",\"b\",\"c\"]"}
-{"id": "limit-zero", "canon": "[]"}
-{"id": "limit-fraction", "canon": "[\"a\",\"b\"]"}
-{"id": "limit-nan", "canon": "[]"}
-{"id": "limit-undefined", "canon": "[\"a\",\"b\",\"c\"]"}
-{"id": "limit-2-32", "canon": "[]"}
-{"id": "limit-string", "canon": "[\"a\",\"b\"]"}
-{"id": "undefined-separator-limit", "canon": "[\"abc\"]"}
-{"id": "undefined-separator-limit-zero", "canon": "[]"}
-{"id": "empty-separator-limit", "canon": "[\"a\",\"b\"]"}
 {"id": "null-separator", "canon": "[\"a\",\"b\"]"}
-{"id": "number-separator", "canon": "[\"a\",\"b\"]"}
-{"id": "regex-capture-limit", "canon": "[\"a\",\",\"]"}
-{"id": "regex-limit", "canon": "[\"a\",\"b\"]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.split is not a function\")"}
 {"id": "gen.recv.2", "canon": "[\"abc\"]"}
@@ -55,19 +41,3 @@
 {"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
 {"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
 {"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
-{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}

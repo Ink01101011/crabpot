@@ -84,6 +84,7 @@ node_probe!(p05_split_undefined_sep, "p05_split_undefined_sep");
 node_probe!(p06_split_any_limit, "p06_split_any_limit");
 node_probe!(p07_split_limit_object, "p07_split_limit_object");
 node_probe!(p08_split_limit_big, "p08_split_limit_big");
+node_probe!(p12_split_undefined_limit, "p12_split_undefined_limit");
 node_probe!(p09_split_regex_limit_sticky, "p09_split_regex_limit_sticky");
 node_probe!(p10_split_astral_limit, "p10_split_astral_limit");
 node_probe!(p11_split_bigint_limit, "p11_split_bigint_limit");
@@ -125,9 +126,10 @@ fn concat_of_a_proven_array_is_a_list() {
     assert!(c.contains("len(_js_m_concat([1], b))"), "{c}");
 }
 
-/// `s.split(sep, limit).length` keeps the limit (`_js_split_len` takes it).
+/// `s.split(sep, limit)` is its own row's helper (`method.split.limit`), so `_js_m_split` and the
+/// one-argument `.length` rewrite (`_js_split_len`) are unchanged; its `.length` is the list's.
 #[test]
 fn split_length_keeps_the_limit() {
     let c = code("export function f(s: string): number {\n  return s.split(',', 2).length;\n}\n");
-    assert!(c.contains("_js_split_len(s, \",\", 2)"), "{c}");
+    assert!(c.contains("len(_js_split_limit(s, \",\", 2))"), "{c}");
 }
