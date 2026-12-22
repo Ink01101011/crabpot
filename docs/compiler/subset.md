@@ -250,7 +250,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `!x` | `not x` (known boolean) or `not _js_truthy(x)` | ToBoolean: `[]` and `{}` are truthy, `0`/`NaN`/`""` falsy |
 | `c ? a : b` | `a if c else b` | condition through ToBoolean |
 | `a < b`, `<=`, `>`, `>=` | two known numbers: same operator, each operand through `_js_num` unless it is a literal, a known string's length or already rounded; anything else: `_js_lt` / `_js_le` / `_js_gt` / `_js_ge` | numbers as doubles (Numbers above); strings by UTF-16 code unit; mixed operands through ToPrimitive and ToNumber (Strings above) |
-| `a - b`, unary `-a` | `_js_num(_js_num(a) - _js_num(b))`; `-<non-zero literal>`, else `_js_neg(a)` (J86) | numbers as doubles; `-0`; BigInts exactly (Numbers above) |
+| `a - b`, unary `-a` | `_js_num(_js_num(a) - _js_num(b))` when each operand is proven a number or a BigInt or is an arithmetic helper's answer, else (J105-FX3 row 4) `_js_sub(a, b)`: ToNumeric of each side, so `"12" - 1` is 11, `null - 1` is -1 and a Set operand NaN, where Python's `-` raised or took a set difference; `-<non-zero literal>`, else `_js_neg(a)` (J86) | numbers as doubles; `-0`; BigInts exactly (Numbers above) |
 | `a * b`, `a / b`, `a % b` (J86) | `_js_mul(a, b)`, `_js_div(a, b)`, `_js_mod(a, b)` | Numbers above |
 | `a + b` | `_js_num(...)` of `a + b` when both are known numbers, `a + b` when both known strings (`_js_cat(a, b)` when neither edge is a known-safe literal, J86), else `_js_add(a, b)` | string concatenation via `String()` when either side is a string (two surrogate halves meeting form one character); numbers as doubles; two BigInts exactly |
 | `f(args)` (a module function or a local) | `f(args)` | |

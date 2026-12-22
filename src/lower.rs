@@ -18527,6 +18527,21 @@ fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
         }
     }
     match op {
+        // J105-FX3 row 4 (OPR M1, the general part): an operand not proven a number (a string,
+        // `null`, `undefined`, a Set member, an `any` local) goes through `_js_sub`: ToNumeric of
+        // each side, left first, two BigInts exactly, a BigInt and a number JS's catchable
+        // TypeError, else the difference of the two doubles int-when-exact. Python's own `-`
+        // raised a TypeError no JS `catch` meant (`"12" - 1`), or answered what JS does not
+        // (`True - 1`, a Set difference). An operand proven a number or a BigInt, or answered by an
+        // arithmetic helper (`_js_mul(...)`: a number or a BigInt), keeps Python's `-`, which
+        // `_JsBigInt`'s `__sub__` makes exact or JS's TypeError for a BigInt. The
+        // answer keeps the facts `_js_num(a - b)` had (a number), so nothing that reads it is
+        // lowered differently; two unproven BigInts subtract to a BigInt as they did before.
+        Op::Subtraction if !(numeric(&left) && numeric(&right)) => Py {
+            is_num: true,
+            is_double: true,
+            ..Py::atom(format!("_js_sub({}, {})", left.code, right.code))
+        },
         Op::Subtraction => {
             let (left, right) = (js_num(left), js_num(right));
             rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
@@ -18754,6 +18769,23 @@ fn maybe_float_out(value: Py) -> Py {
         pure: value.pure,
         ..Py::atom(format!("_js_double_out({c})"))
     }
+}
+
+/// J105-FX3 row 4: `p` is a number or a BigInt: proven one, or the answer of an arithmetic helper
+/// (ToNumeric of its operands: `_js_mul(...)`, ...). Python's `-` on two such is JS's (`_js_num` of
+/// a number, `_JsBigInt.__sub__` for a BigInt, a mix its TypeError).
+fn numeric(p: &Py) -> bool {
+    if p.top {
+        return false;
+    }
+    let c = p.code.as_str();
+    p.is_num
+        || p.is_bigint
+        || [
+            "_js_mul(", "_js_div(", "_js_mod(", "_js_sub(", "_js_pow(", "_js_neg(",
+        ]
+        .iter()
+        .any(|h| c.starts_with(h) && balanced_call(c))
 }
 
 /// J105-FX3: `p` may be a float at run time: it is proven nothing else (an int, a string, ...),

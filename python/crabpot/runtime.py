@@ -2923,6 +2923,27 @@ def _js_sub(left, right):
     """`left - right` where an operand may be any value (J105-OPX, `o.k -= v`): ToNumeric of each
     side, left first; two BigInts exactly, a BigInt and a number JS's TypeError; else the
     subtraction of the two doubles (a zero's sign kept, -0 - 0 is -0)."""
+    # J105-FX3 row 4: the general binary `-` comes here too. Two numbers that are floats or ints in
+    # the exact range are their own ToNumeric and `_js_num`: the general path's answer, without it
+    # (two ints subtract exactly; a float difference is `_js_double_out`'s, inline).
+    kind, other = type(left), type(right)
+    if kind is int and _JS_SAFE_MIN <= left <= _JS_SAFE_MAX:
+        if other is int and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX:
+            return _js_num(left - right)
+        fast = other is float
+    else:
+        fast = kind is float and (
+            other is float or other is int and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX
+        )
+    if fast:
+        difference = left - right
+        if not difference.is_integer() or not (
+            -9007199254740992.0 <= difference <= 9007199254740992.0
+        ):
+            return difference
+        if difference == 0 and _js_math.copysign(1.0, difference) < 0:
+            return difference
+        return int(difference)
     left, right = _js_to_numeric(left), _js_to_numeric(right)
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
         a, b = _js_bigint_operands(left, right)
