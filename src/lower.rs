@@ -10619,7 +10619,9 @@ impl<'s> Lowerer<'s> {
         // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
         // lambda binds the lambda's own scope. It stays inline, in a conditional expression
         // (Python evaluates the test first, then only the branch taken).
-        let inline = has_assign(&l.right);
+        // J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
+        // the thunk it always was (a member write there needs no walrus, a name's refuses).
+        let inline = has_assign(&l.right) && self.walrus_ok();
         if !inline {
             self.open_thunk();
         }
@@ -10631,7 +10633,10 @@ impl<'s> Lowerer<'s> {
         };
         self.length_ok = length_ok;
         self.narrow.truncate(depth);
-        if inline && self.walrus_ok() {
+        // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
+        // only where JS does, so a write there stays inline too).
+        let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
+        if inline && self.walrus_ok() && !both_bool {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
             let code = match l.operator {
@@ -20295,9 +20300,11 @@ fn rounded(code: String) -> Py {
 
 /// ADLC B3 (#27): the expression holds an assignment expression (looking through the forms that
 /// evaluate their operands in place; a nested function is its own scope and is not entered).
+/// J105-EX1: an update expression (`--n`, `i++`) is one too: it writes its target, and as a value
+/// it is a walrus, which a thunk would bind in its own scope.
 fn has_assign(e: &Expression<'_>) -> bool {
     match e {
-        Expression::AssignmentExpression(_) => true,
+        Expression::AssignmentExpression(_) | Expression::UpdateExpression(_) => true,
         Expression::ParenthesizedExpression(p) => has_assign(&p.expression),
         Expression::TSAsExpression(x) => has_assign(&x.expression),
         Expression::TSSatisfiesExpression(x) => has_assign(&x.expression),
