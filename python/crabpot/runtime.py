@@ -3813,13 +3813,16 @@ def _js_shadowing(receiver, name):
 
 
 def _js_invoke(receiver, name, *args):
-    """`receiver.name(...args)` for a method a compiled class declares."""
+    """`receiver.name(...args)` for a method a compiled class declares. J105-DTX (DTR m1): a Date
+    runs its own method of that name (`d.getTime()` where a class also declares `getTime`)."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
         if name in receiver.__dict__:
             return _js_shadowing(receiver, name)(*args)
         return getattr(receiver, name)(*args)
+    if isinstance(receiver, _JsTimeBase):
+        return receiver._js_method(name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     raise _js_outside(name, receiver)

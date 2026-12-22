@@ -106,3 +106,22 @@ fn a_non_date_receiver_answers_its_own_method() {
         include_str!("fixtures/dtx/m1_receiver.ny.node.txt"),
     );
 }
+
+/// DTR m1: a compiled class declares `getTime`, `toISOString`, `toJSON` (`_js_invoke`) or `setHours` (`_js_dispatch`);
+/// a Date receiver of those calls runs its own method, an instance the class's.
+#[test]
+fn a_date_runs_its_own_method_where_a_class_declares_the_name() {
+    let source = include_str!("fixtures/dtx/m1b_class_names.ts");
+    prints_what_node_prints(
+        "m1b_class_names",
+        source,
+        "UTC",
+        include_str!("fixtures/dtx/m1b_class_names.utc.node.txt"),
+    );
+    prints_what_node_prints(
+        "m1b_class_names",
+        source,
+        "America/New_York",
+        include_str!("fixtures/dtx/m1b_class_names.ny.node.txt"),
+    );
+}

@@ -12380,8 +12380,10 @@ impl<'s> Lowerer<'s> {
                     rows::Pick::None => None,
                 };
                 // ADLC B3 (#27): `d.getTime()` / `d.toISOString()` of any other receiver (exsorted's
-                // `if (a instanceof Date) { a.getTime() ... }`): a Date value, which the subset
-                // never holds (`_js_is_date`), so `_js_date_method` refuses it at run time.
+                // `if (a instanceof Date) { a.getTime() ... }`): J105-DT1: a Date's own method
+                // (`_js_date_method`); any other receiver is refused at run time. When a compiled
+                // class declares the name, the call is `_js_invoke` below, which runs a Date's own
+                // method too (J105-DTX, DTR m1).
                 if !class_method
                     && c.arguments.is_empty()
                     && matches!(method, "getTime" | "toISOString")
