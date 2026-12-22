@@ -15,17 +15,17 @@
   "runtime": 455000,
   "shipped": 309000,
   "submodule_max": 150000,
-  "total": 650000
+  "total": 800000
  },
  "sizes": {
-  "runtime": 414615,
-  "shipped": 260792,
+  "runtime": 417078,
+  "shipped": 262132,
   "submodule_max": 131985,
-  "total": 630192
+  "total": 752831
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1473,
+   "refusal_lines": 1466,
    "classes": {
     "C01": 1,
     "C02": 4,
@@ -39,13 +39,13 @@
     "C11": 95,
     "C12a": 67,
     "C12b": 184,
-    "C12c": 184,
+    "C12c": 177,
     "C13": 170
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1807,
+   "refusal_lines": 1800,
    "classes": {
     "C01": 350,
     "C02": 4,
@@ -60,7 +60,7 @@
     "C11": 95,
     "C12a": 67,
     "C12b": 174,
-    "C12c": 164,
+    "C12c": 157,
     "C13": 203
    },
    "c14": 0
@@ -120,8 +120,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 404,
-   "rename_refusal_lines": 404,
+   "as_is_refusal_lines": 397,
+   "rename_refusal_lines": 397,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -467,9 +467,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 73,
+  "outputs": 74,
   "imports": {
-   "modules": 73,
+   "modules": 74,
    "failed": 0
   },
   "identical": 5,
@@ -501,8 +501,9 @@
    "js-sub": 44,
    "maybe-float": 33,
    "regex-engine": 58,
-   "runtime-emission": 66,
+   "runtime-emission": 67,
    "sidecar": 65,
+   "sort-claim": 1,
    "typed-twin": 47
   },
   "ok": true
@@ -554,7 +555,7 @@
   }
  },
  "dictionary": {
-  "rows": 201,
+  "rows": 212,
   "failed": 0
  },
  "known": {
