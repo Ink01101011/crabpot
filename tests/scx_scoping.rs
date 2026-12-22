@@ -175,3 +175,21 @@ node_probe!(
     m3_closure_before_body_declaration_of_a_nested_fn,
     "n15_closure_before_decl_body"
 );
+
+// Driver note 2 (MOR f13, f02): a function's block-only `let`/`const` is out of reach after its
+// block: the name there is the enclosing function's, the module's, or an undeclared global.
+node_probe!(
+    mor_block_binding_out_of_reach,
+    "n16_block_binding_out_of_reach"
+);
+
+#[test]
+fn mor_block_binding_after_its_block_is_not_the_local() {
+    b3_support::refused(
+        &[(
+            "src/f13.ts",
+            "export function probe(): string {\n  let r: string[] = [];\n  { let zork = 1; r.push(typeof zork); }\n  r.push(typeof zork);\n  return r.join(\",\");\n}\n",
+        )],
+        "unsupported global zork",
+    );
+}

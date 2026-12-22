@@ -1163,6 +1163,9 @@ pub struct Lowerer<'s> {
     /// J105-MAX (J105-MAR B2): per scope in `scopes`, the declarations of each name declared more
     /// than once there, in a block, a loop body or a `for` head alike (`check_block_capture`).
     scope_sites: Vec<HashMap<String, Vec<DeclSite>>>,
+    /// J105-SCX (MOR f13, f02): every `let`/`const` declaration site of each function scope (one
+    /// site included), for `out_of_reach`.
+    scope_all_sites: Vec<HashMap<String, Vec<DeclSite>>>,
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
@@ -1898,6 +1901,7 @@ impl<'s> Lowerer<'s> {
             collect_decl_end: 0,
             scope_const: Vec::new(),
             scope_sites: Vec::new(),
+            scope_all_sites: Vec::new(),
             collect_loops: 0,
             owners: HashMap::new(),
             local_alias: HashMap::new(),
@@ -2113,6 +2117,7 @@ impl<'s> Lowerer<'s> {
         self.collect_var_names.clear();
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
+        self.scope_all_sites.push(sites.clone());
         self.scope_sites.push(
             sites
                 .iter()
@@ -2646,6 +2651,7 @@ impl<'s> Lowerer<'s> {
         self.scope_owner.pop();
         self.scope_const.pop();
         self.scope_sites.pop();
+        self.scope_all_sites.pop();
     }
 
     /// J93-PF (#316 G5): a lambda's body is lowered next; `lambda_binds` closes it.
@@ -5548,7 +5554,7 @@ impl<'s> Lowerer<'s> {
             }
             return Py::atom(self.catch_params[index].1.clone());
         }
-        if let Some(at) = self.scopes.iter().rposition(|scope| scope.contains(name)) {
+        if let Some(at) = self.scope_of(name, span.start) {
             for frame in &mut self.def_frames {
                 if at < frame.scope {
                     frame.reads.insert(name.to_string());
@@ -5832,6 +5838,37 @@ impl<'s> Lowerer<'s> {
     fn fast_offset(&self, e: &Expression<'_>) -> Option<u64> {
         let fast = self.fast.as_ref()?;
         self.index_offset(e, &fast.var)
+    }
+
+    /// J105-SCX (MOR f13, f02): the innermost function scope whose binding of `name` a
+    /// reference at `pos` reaches. A name the function binds only by block declarations (none of
+    /// them shadowing one, which keeps the other binding in reach) is out of its reach outside
+    /// those blocks: there it is an enclosing function's, the module's or an undeclared global.
+    fn scope_of(&self, name: &str, pos: u32) -> Option<usize> {
+        (0..self.scopes.len())
+            .rev()
+            .find(|&at| self.scopes[at].contains(name) && !self.out_of_reach(name, at, pos))
+    }
+
+    fn out_of_reach(&self, name: &str, at: usize, pos: u32) -> bool {
+        let Some(sites) = self.scope_all_sites.get(at).and_then(|s| s.get(name)) else {
+            return false;
+        };
+        if self
+            .scope_vars
+            .get(at)
+            .is_some_and(|v| v.iter().any(|n| n == name))
+        {
+            return false;
+        }
+        let shadow = |site: &DeclSite| {
+            self.renamed_at
+                .get(&site.at)
+                .is_some_and(|py| self.shadow_py.contains_key(py))
+        };
+        !sites.is_empty()
+            && sites.iter().all(|site| site.depth > 2 && !shadow(site))
+            && DeclSite::resolve(sites, pos).is_none()
     }
 
     fn is_scoped(&self, name: &str) -> bool {
@@ -17212,7 +17249,7 @@ impl<'s> Lowerer<'s> {
     /// `const` or an import, both read-only in JS); one that belongs to an enclosing function is
     /// noted for `nonlocal`.
     fn local_target(&mut self, name: &str, span: Span) -> Py {
-        let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
+        let Some(index) = self.scope_of(name, span.start) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
             if self.module_lets.contains(name) {
