@@ -1889,8 +1889,24 @@ def _js_array(method, receiver):
 def _js_bounded(items):
     """ADLC B3 (#27): the elements of `items` up to the length it has now, each read live when
     reached (what a callback method visits: the length once, then `items[i]`); a comprehension over
-    it ends early if the list shrinks, as the methods that skip a missing index do."""
+    it ends early if the list shrinks, as the methods that skip a missing index do.
+    J105-TF1X (B1): the list fact holds for a `_JsHoleyArray` too (`isinstance(v, list)`), so an
+    inline `every` / `some` / `filter` reaches here with holes; those skip a missing index
+    (HasProperty), and the inlined callback takes one plain parameter, so visiting only the
+    present indices is JS's answer."""
+    if type(items) is _JS_HOLEY_CLASS and items._js_holes:
+        return _js_bounded_present(items)
     return _js_itertools.islice(items, len(items))
+
+
+def _js_bounded_present(items):
+    """J105-TF1X (B1): `_js_bounded` of an array with holes: each index below the length read at
+    the start that is still there and not a hole, tested live (a callback may fill one)."""
+    for index in range(len(items)):
+        if index >= len(items):
+            return
+        if not _js_is_hole(items, index):
+            yield items[index]
 
 
 def _js_m_every(receiver, callback):
@@ -1979,7 +1995,11 @@ def _js_map_shrunk():
 
 def _js_bounded_map(items):
     """ADLC B3 (#27): `_js_bounded` for a `map` comprehension: the receiver shrinking before its
-    first-read length is reached is refused (Node's answer has a hole there)."""
+    first-read length is reached is refused (Node's answer has a hole there). J105-TF1X (B1): so is
+    a receiver with holes (the list fact holds for a `_JsHoleyArray`): `map` keeps a hole, which a
+    comprehension cannot make; the text is the general path's (`_js_array("map", ...)`)."""
+    if type(items) is _JS_HOLEY_CLASS and items._js_holes:
+        raise _js_holes_outside(".map()")
     for index in range(len(items)):
         if index >= len(items):
             raise _js_map_shrunk()

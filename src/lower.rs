@@ -6774,8 +6774,12 @@ impl<'s> Lowerer<'s> {
     /// builtin `Array`, one argument): `_js_array_holey(n)`, `n` holes (a `_JsHoleyArray`; Node's
     /// `RangeError` for an invalid length), or `[n]` for any other `n`. A hole reads as
     /// `undefined`; what tells a hole from `undefined` raises outside the subset at run time while
-    /// any is left. The value carries no list fact: every inline path for a list tests
-    /// `type(xs) is list`, which a `_JsHoleyArray` fails, so it takes the runtime's helpers.
+    /// any is left. The value carries no list fact of its own, but the list fact is
+    /// `isinstance(v, list)` (`types.rs`), so one reaches it through `Array.isArray` narrowing, a
+    /// return, parameter or element fact. Every inline path for a list either tests
+    /// `type(xs) is list` (which a `_JsHoleyArray` fails, so it takes the runtime's helpers) or is
+    /// hole-correct: the `every` / `some` / `filter` / `map` comprehension's `_js_bounded` /
+    /// `_js_bounded_map` carry the hole test (J105-TF1X B1; `tests/holey_array.rs` holds the table).
     fn array_holey(
         &mut self,
         callee: &Expression<'_>,
