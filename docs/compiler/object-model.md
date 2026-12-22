@@ -1091,6 +1091,37 @@ Each unit's **file ownership** (amending the RF1, RF2, PM1 and PM2 briefs):
 The 11 lodash `new x.constructor`/`new Ctor`/`new object` lines stay PM1's. FM4's `_js_new` may
 lift some first (FM 7.2): PM1 row 0 recounts them.
 
+### 10.3 RF2's edits in PM1's and FM's files (for PM1 and the merge after FM4)
+
+RF2 (on `feat/reflection`, FM3 final `4a5da73` merged in) touched these places that PM1 or FM own. PM1, which
+runs beside RF2 on FM3 + RF1, merges them in:
+
+- **`Object.create(null)` is RF2's, a non-null prototype stays PM1's.** `lower.rs` `is_object_create_null`
+  lowers it to `_JsNullProto()`, or `_js_ob_null_proto()` (a `_JsObj` with `_js_proto = None`) when rule P promotes
+  the site; `note_bind` and `reflect_recv` treat the call as an allocation site, as a literal. `Object.create(proto)`
+  with any other argument still falls to the dictionary's refusal for PM1 (5.2).
+- **`_js_get_prototype_of` (PM1's, core).** RF2 added three arms at the top: a null-prototype object gives `null`,
+  a proxy its `_px_proto()`, and any non-class function `Function.prototype` (`_JS_FUNCTION_PROTOTYPE`). PM1's
+  chain walk replaces the `kind` fallback below them; keep the three arms first.
+- **Reads of `Object.prototype` names.** The inherited-name refusal in `_js_get` (the dict paths, the generic
+  path), `_js_object_get` and `_object.py`'s `_js_ob_get` now calls `_js_inherited_read(key)`: the method
+  value of `Object.prototype` (5.5), or the inherited refusal for `constructor` (FM4's `Object` value) and
+  `__proto__` and the legacy accessors (PM1's). PM1's chain walk goes before this fallback: a name found on a
+  prototype object of PM1's answers first.
+- **`_js_ob_call` (RF1's `Reflect.apply` / `Function.prototype.call` path in `_object.py`)** now calls through
+  FM3's `_js_call_this(fn, this, args)`, so a `this`-reading function (`_js_this_fn`) gets its receiver. PM1's
+  function constructors (6.1) pass `this` the same way.
+- **`Reflect.set(target, key, value, receiver)`** with a proxy receiver goes through `_JsPxObject._px_ordinary_set`
+  (ECMA 10.1.9.2). A receiver that is an ordinary object other than the target is still refused; PM1's chain
+  walk (5.7) owns that case.
+- **FM3's lines:** `runtime.py`'s partial-arguments tuple is `_js_b_tuple(partials)` (fx2 forbids the bare
+  builtin), and the `.call` / `.apply` / `.bind` lowering excludes `Reflect.apply` (RF1's `static_call` arm
+  answers it), which otherwise lowered silently wrong after the merge.
+- **Waits for FM4 (the builtin constructors as values, FM 7.x):** `Object.prototype.constructor`,
+  `({}).constructor`, `Function.prototype.toString.call(Map)`, lodash's `getNative(root, 'Map')`, `instanceof
+  WeakMap` / `Boolean`, `global Proxy` / `Object` / `Function` as a value. RF2's probes for them are listed in
+  its report; the driver re-runs them after FM4 merges.
+
 ---
 
 ## 11. Owner questions
