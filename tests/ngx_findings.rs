@@ -119,3 +119,19 @@ fn b1_env_answers_object_prototype_names_as_node() {
 fn b2_m2_numeric_inspect_options_at_their_edges_print_as_node() {
     assert_node("b2_m2_option_edges");
 }
+
+#[test]
+fn b3_force_color_beside_no_color_is_refused_for_strings_too() {
+    // Node prints `hi`, `a b` and its warning (the `.node.txt`); crabpot stops before printing either.
+    let got = run_fixture("b3_force_no_color_strings");
+    assert!(
+        got.starts_with("--stderr--\n") && got.contains("FORCE_COLOR beside NO_COLOR"),
+        "{got}"
+    );
+    assert_loud("b3_force_no_color_strings");
+}
+
+#[test]
+fn m5_console_primitives_print_as_node() {
+    assert_node("m5_console_primitives");
+}

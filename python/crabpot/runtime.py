@@ -4885,8 +4885,12 @@ def _js_console_tty(stream):
 # the encoding at each console call.
 _JS_ENV_DATA: _Final = getattr(_js_os.environ, "_data", None)
 _JS_FORCE_COLOR_KEY: _Final = (
-    _js_os.environ.encodekey("FORCE_COLOR") if hasattr(_js_os.environ, "encodekey") else "FORCE_COLOR"
+    _js_os.environ.encodekey("FORCE_COLOR")
+    if _JS_ENV_DATA is not None and hasattr(_js_os.environ, "encodekey")
+    else "FORCE_COLOR"
 )
+# The mapping `_JS_FORCE_COLOR_KEY` is looked up in: os.environ's own data, else os.environ itself.
+_JS_ENV_LOOKUP: _Final = _JS_ENV_DATA if _JS_ENV_DATA is not None else _js_os.environ
 
 
 def _js_console_colors(stream):
@@ -4894,8 +4898,7 @@ def _js_console_colors(stream):
     or a terminal, and more than 4 colors). `FORCE_COLOR` beside `NO_COLOR` or `NODE_DISABLE_COLORS` makes Node print
     a warning at start-up, which a Python program does not: refused."""
     env = _js_os.environ
-    data = _JS_ENV_DATA
-    if (_JS_FORCE_COLOR_KEY in data) if data is not None else ("FORCE_COLOR" in env):
+    if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
         depth = _js_module_getattr("_js_node_color_depth")(env)
         if depth > 1 and (env.get("NO_COLOR", "") != "" or env.get("NODE_DISABLE_COLORS", "") != ""):
             raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
@@ -4924,20 +4927,40 @@ def _js_console_prim(item):
 def _js_console_format(args, stream):
     """The line `console.log(...args)` writes on `stream`: Node's `formatWithOptions`. A lone string is itself;
     strings and primitives without a format string are joined here; anything else is `_inspect`'s."""
+    if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
+        # J105-NGX (B3): Node decides the colors at every call, a lone string included, and FORCE_COLOR beside
+        # NO_COLOR is its warning then (`_js_console_colors` refuses it).
+        colors = _js_console_colors(stream)
+    else:
+        colors = None
     if len(args) == 1 and type(args[0]) is str:
         return args[0]
-    colors = None
     if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
         parts = []
         for item in args:
-            if type(item) is str:
+            kind = type(item)
+            if kind is str:
                 parts.append(item)
                 continue
-            text = _js_console_prim(item)
-            if text is None:
-                break
+            # J105-NGX (m5): the common primitives inline; `_js_console_prim` for the rest.
+            if item is None:
+                text = "null"
+            elif kind is bool:
+                text = "true" if item else "false"
+            elif kind is int and -9007199254740992 <= item <= 9007199254740992:
+                text = str(item)
+            else:
+                text = _js_console_prim(item)
+                if text is None:
+                    break
             if colors is None:
-                colors = _js_console_colors(stream)
+                # J105-NGX (m5): without FORCE_COLOR, a stream already known not to be a terminal prints no
+                # colors; asked inline, without a call.
+                hit = _JS_CONSOLE_TTY.get(id(stream))
+                if hit is not None and hit[0] is stream and not hit[1]:
+                    colors = False
+                else:
+                    colors = _js_console_colors(stream)
             if colors:
                 break
             parts.append(text)
