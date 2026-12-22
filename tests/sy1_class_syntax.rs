@@ -105,3 +105,71 @@ fn r1_declare_namespace_value() {
 fn r1_ambient_typeof() {
     answers_as_node("r1_ambient_typeof");
 }
+
+// ---------------------------------------------------------------- row 2: statics, keys, setters
+
+/// Static fields and blocks in source order; `this` is the class; a later static reads undefined.
+#[test]
+fn r2_static_order() {
+    answers_as_node("r2_static_order");
+}
+
+/// Static fields read from another module, through a subclass, from a function declared earlier.
+#[test]
+fn r2_static_imported() {
+    answers_as_node("r2_static_imported");
+}
+
+/// Writes to static fields: plain, compound and update forms.
+#[test]
+fn r2_static_write() {
+    answers_as_node("r2_static_write");
+}
+
+/// An instance does not see its class's static fields.
+#[test]
+fn r2_static_instance() {
+    answers_as_node("r2_static_instance");
+}
+
+/// A static block's locals, and a module `let` it assigns.
+#[test]
+fn r2_static_block_scope() {
+    answers_as_node("r2_static_block_scope");
+}
+
+/// Object.keys of a class (JS lists its static fields) stays refused at run time.
+#[test]
+fn r2_static_keys_loud() {
+    loud(
+        "r2_static_keys_loud",
+        "the keys of type are outside the subset",
+    );
+}
+
+/// A static field holding an arrow stays refused (an arrow value, FM's).
+#[test]
+fn r2_static_arrow() {
+    refused(
+        "r2_static_arrow",
+        "arrow function outside a callback argument",
+    );
+}
+
+/// Computed keys that are string literals: fields, static fields, methods, getters.
+#[test]
+fn r2_computed_keys() {
+    answers_as_node("r2_computed_keys");
+}
+
+/// A setter paired with its getter (setter first in source).
+#[test]
+fn r2_setter() {
+    answers_as_node("r2_setter");
+}
+
+/// A setter alone: reading it is undefined.
+#[test]
+fn r2_setter_only() {
+    answers_as_node("r2_setter_only");
+}

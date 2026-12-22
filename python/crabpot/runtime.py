@@ -892,13 +892,16 @@ def _js_get(obj, key):
     if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
         # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
         # as a value is refused (JS answers the function); an instance member is no static one.
+        # J105-SY1 (row 2): a static field (listed in `_js_statics`) is the class attribute.
         for klass in obj.__mro__:
-            member = klass.__dict__.get(key)
-            if member is not None:
+            if key in klass.__dict__:
+                member = klass.__dict__[key]
                 if type(member) is _js_static_get:
                     return member.fget()
                 if type(member) is _js_b_staticmethod:
                     raise _js_method_value(key)
+                if key in klass.__dict__.get("_js_statics", ()):
+                    return member
                 break
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
@@ -1017,6 +1020,15 @@ def _js_put(obj, key, value):
             raise _JsTypeError(
                 f"Cannot set property {key} of #<{obj._js_name}> which has only a getter"
             )
+        setattr(obj, key, value)
+        return
+    if (
+        isinstance(obj, type)
+        and _js_b_issubclass(obj, _JS_OBJECT_CLASS)
+        and key in _js_class_names(obj, "_js_statics")
+    ):
+        # J105-SY1 (row 2): a static field of a compiled class (an own one of `obj` once written,
+        # as JS defines it on the constructor written to).
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
@@ -3678,6 +3690,8 @@ class _JsObject:
     # J103-UX (F1): the fields that hold a Promise-callable binding for the class's kept methods
     # (J103-UM4's held fields); crabpot writes the list only on a class that has one.
     _js_held: _ClassVar[frozenset[str]] = frozenset()
+    # J105-SY1 (row 2): the static fields (class attributes `_js_get` / `_js_put` answer).
+    _js_statics: _ClassVar[frozenset[str]] = frozenset()
     _js_frozen = False
 
     def __getattr__(self, name):

@@ -23,16 +23,19 @@ fn assert_refused(source: &str, expected: &str) {
 #[test]
 fn class() {
     assert_refused(
-        "export class A { static x = 1; }\n",
-        "t.ts:1:18: unsupported static, computed or declared class field: static x = 1;",
+        // J105-SY1: a static field is accepted (`tests/sy1_class_syntax.rs`); a computed key the
+        // compiler cannot prove is refused.
+        "export class A { [k] = 1; }\n",
+        "t.ts:1:18: unsupported static, computed or declared class field: [k] = 1;",
     );
     assert_refused(
         "export class A extends Map<string, number> {}\n",
         "t.ts:1:24: unsupported extends anything but an Error class: Map",
     );
     assert_refused(
-        "export class A { set v(x: number) {} }\n",
-        "t.ts:1:18: unsupported setter: set v(x: number) {}",
+        // J105-SY1: an instance setter is accepted; a static one is refused.
+        "export class A { static set v(x: number) {} }\n",
+        "t.ts:1:18: unsupported static or computed method: static set v(x: number) {}",
     );
     assert_refused(
         "export class A { m(): number { return this.y; } }\n",

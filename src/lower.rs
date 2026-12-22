@@ -1306,6 +1306,13 @@ pub struct Lowerer<'s> {
     generator_fns: HashSet<String>,
     /// J105-SY1 (row 1): the names only an erased (`declare` or type-only) namespace binds.
     ambient: HashSet<String>,
+    /// J105-SY1 (row 2): lowering a class's static field initializer or static block: the
+    /// class's Python name (`this`) and its static fields.
+    static_this: Option<(String, BTreeSet<String>)>,
+    /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
+    static_lines: Vec<String>,
+    /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
+    class_statics: HashMap<String, BTreeSet<String>>,
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
@@ -1820,6 +1827,9 @@ impl<'s> Lowerer<'s> {
             imported_methods: HashSet::new(),
             generator_fns: HashSet::new(),
             ambient: HashSet::new(),
+            static_this: None,
+            static_lines: Vec::new(),
+            class_statics: HashMap::new(),
             generator_call_ok: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
@@ -8187,7 +8197,10 @@ impl<'s> Lowerer<'s> {
                 self.bind(id.name.as_str(), value.fact());
                 out.push(format!("{p}{} = {}", target.code, value.code));
             }
-            Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
+            Place::Static(m)
+                if matches!(strip(&m.object), Expression::ThisExpression(_))
+                    && self.static_this.is_none() =>
+            {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 let value = self.assigned_value(op, target.clone(), &a.right);
                 // J105-CM1: a write to the class's getter-only accessor is Node's strict
@@ -9090,6 +9103,18 @@ impl<'s> Lowerer<'s> {
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
+        // J105-SY1 (row 2): `C.x` of a static field of a class this module declares (or `this.x`
+        // in its static initializers): the class attribute, `undefined` before its initializer
+        // runs. Any other key of a class reads through `_js_get`.
+        if !m.optional
+            && let Some((class, known)) = self.static_receiver(&m.object)
+        {
+            let key = m.property.name.as_str();
+            if known.contains(key) {
+                return Py::atom(format!("getattr({class}, {}, _JS_UNDEFINED)", py_str(key)));
+            }
+            return Py::atom(format!("_js_get({class}, {})", py_str(key)));
+        }
         // J103-UM4: a held field is read only in its class's kept methods.
         if let Some(refused) = self.held_read(m) {
             return refused;
@@ -9699,6 +9724,12 @@ impl<'s> Lowerer<'s> {
             Expression::ThisExpression(t) => {
                 if self.before_super {
                     self.refuse(t.span, "this before super(...)")
+                } else if let Some((class, _)) = &self.static_this {
+                    // J105-SY1 (row 2): in a static initializer or block, `this` is the class.
+                    Py {
+                        pure: true,
+                        ..Py::atom(class.clone())
+                    }
                 } else if self.class_ctx.is_some() {
                     Py {
                         pure: true,
@@ -15313,6 +15344,7 @@ impl<'s> Lowerer<'s> {
         self.class_decl_body(c, out);
         let lines = out.split_off(start);
         out.extend(hoist_closure_methods(lines));
+        let statics = std::mem::take(&mut self.static_lines);
         // J103-U4: a `[[python_args]]` row's docstring, set once the class exists: mypyc gives
         // every non-native class a filler `__doc__` after its body runs, so a docstring in the
         // body would hold only when interpreted.
@@ -15324,6 +15356,8 @@ impl<'s> Lowerer<'s> {
             out.push(String::new());
             out.push(format!("_js_class_doc({py}, {})", py_str(doc)));
         }
+        // J105-SY1 (row 2): the static fields and blocks, after the class exists.
+        out.extend(statics);
     }
 
     /// ADLC B3 (#27), X6: every decorator of a class, in any position (the class, a method, a
@@ -15429,6 +15463,10 @@ impl<'s> Lowerer<'s> {
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
         let mut own_getters: BTreeSet<String> = BTreeSet::new();
         let mut declared: BTreeSet<String> = BTreeSet::new();
+        // J105-SY1 (row 2): the static fields and blocks, in source order, and the setters.
+        let mut static_inits: Vec<StaticInit<'_, '_>> = Vec::new();
+        let mut static_fields: BTreeSet<String> = BTreeSet::new();
+        let mut setters: Vec<&MethodDefinition<'_>> = Vec::new();
         for element in &c.body.body {
             match element {
                 ClassElement::PropertyDefinition(p)
@@ -15458,18 +15496,33 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 ClassElement::PropertyDefinition(p) => {
-                    if p.r#static || p.computed || p.declare || !p.decorators.is_empty() {
+                    // J105-SY1 (row 2): a computed key the compiler proves (a string literal) is
+                    // that name; a static field is a class attribute set after the class exists.
+                    let proven_key = !p.computed || matches!(p.key, PropertyKey::StringLiteral(_));
+                    if !proven_key || p.declare || !p.decorators.is_empty() {
                         self.refuse(p.span, "static, computed or declared class field");
                         continue;
                     }
                     let Some(key) = self.member_name(&p.key, p.span, is_error) else {
                         continue;
                     };
+                    if p.r#static {
+                        // `mro` is an attribute every Python class has: a static field of that
+                        // name would read the method before its initializer runs.
+                        if key == "mro" || !static_fields.insert(key.clone()) {
+                            self.refuse(p.span, "static, computed or declared class field");
+                            continue;
+                        }
+                        static_inits.push(StaticInit::Field(p, key));
+                        continue;
+                    }
                     own.insert(key);
                     fields.push(p);
                 }
+                ClassElement::StaticBlock(b) => static_inits.push(StaticInit::Block(b)),
                 ClassElement::MethodDefinition(m) => {
-                    if m.computed || !m.decorators.is_empty() {
+                    let proven_key = !m.computed || matches!(m.key, PropertyKey::StringLiteral(_));
+                    if !proven_key || !m.decorators.is_empty() {
                         self.refuse(m.span, "static or computed method");
                         continue;
                     }
@@ -15535,8 +15588,10 @@ impl<'s> Lowerer<'s> {
                             }
                             methods.push(m);
                         }
+                        // J105-SY1 (row 2): a setter, with the getter of its name (if any) one
+                        // accessor property of the class (`property(fget, fset)`).
                         MethodDefinitionKind::Set => {
-                            self.refuse(m.span, "setter");
+                            setters.push(m);
                         }
                     }
                 }
@@ -15546,6 +15601,39 @@ impl<'s> Lowerer<'s> {
             }
         }
 
+        // J105-SY1 (row 2): each setter after every getter (its `@x.setter` needs the property);
+        // a setter alone reads `undefined`, as a JS accessor without a getter does.
+        let mut setter_only: BTreeSet<String> = BTreeSet::new();
+        let mut setter_keys: BTreeSet<String> = BTreeSet::new();
+        for m in std::mem::take(&mut setters) {
+            let Some(key) = self.member_name(&m.key, m.span, is_error) else {
+                continue;
+            };
+            if !setter_keys.insert(key.clone())
+                || (own.contains(&key) && !own_getters.contains(&key))
+            {
+                self.refuse(m.span, "duplicate class member");
+                continue;
+            }
+            if !own_getters.contains(&key) {
+                setter_only.insert(key.clone());
+            }
+            own.insert(key);
+            setters.push(m);
+        }
+        let real_getters = own_getters.clone();
+        own_getters.extend(setter_only.iter().cloned());
+        methods.extend(setters.iter().copied());
+        for name in static_fields.iter() {
+            if own.contains(name)
+                || statics
+                    .iter()
+                    .any(|m| property_key_name(&m.key).as_deref() == Some(name.as_str()))
+                || (is_error && matches!(name.as_str(), "message" | "name" | "toString"))
+            {
+                self.refuse(c.span, "duplicate class member");
+            }
+        }
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
@@ -15568,6 +15656,7 @@ impl<'s> Lowerer<'s> {
         let static_names: BTreeSet<String> = statics
             .iter()
             .filter_map(|m| property_key_name(&m.key))
+            .chain(static_fields.iter().cloned())
             .collect();
         let usable = |name: &String| {
             bag_name_ok(name, is_error)
@@ -15639,6 +15728,13 @@ impl<'s> Lowerer<'s> {
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",
             set(&own_methods)
         ));
+        // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class.
+        if !static_fields.is_empty() {
+            out.push(format!(
+                "    _js_statics: _ClassVar[frozenset[str]] = {}",
+                set(&static_fields)
+            ));
+        }
         // J103-UX (F1): the held fields, so a read the compiler cannot see (a computed key, a
         // helper's `o[key]`, `Object.values` over the instance) is refused at run time.
         let held: BTreeSet<String> = self
@@ -15915,6 +16011,15 @@ impl<'s> Lowerer<'s> {
                 }
                 out.push("    @property".to_string());
             }
+            if m.kind == MethodDefinitionKind::Set {
+                if !real_getters.contains(&key) {
+                    out.push("    @property".to_string());
+                    out.push(format!("    def {key}(self) -> object:"));
+                    out.push("        return _JS_UNDEFINED".to_string());
+                    out.push(String::new());
+                }
+                out.push(format!("    @{key}.setter"));
+            }
             let mut signature = vec!["self".to_string()];
             signature.extend(names.iter().map(|(_, py)| py.clone()));
             // J90-P7: mypyc compiles a property only with a return annotation.
@@ -15999,9 +16104,69 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
+        // (after its body, as JS runs them): `this` is the class. Written after the class
+        // statement (`class_decl`).
+        if !static_fields.is_empty() {
+            self.class_statics
+                .insert(id.name.to_string(), static_fields.clone());
+        }
+        let saved_static = self
+            .static_this
+            .replace((name.clone(), static_fields.clone()));
+        let mut lines = Vec::new();
+        for init in &static_inits {
+            match init {
+                StaticInit::Field(p, key) => {
+                    let saved_pre = std::mem::take(&mut self.pre);
+                    let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+                    let value = match &p.value {
+                        Some(init) => self.expr(init).code,
+                        None => "_JS_UNDEFINED".to_string(),
+                    };
+                    self.cur_indent = saved_indent;
+                    let pre = std::mem::replace(&mut self.pre, saved_pre);
+                    lines.extend(pre);
+                    lines.push(format!("{name}.{key} = {value}"));
+                }
+                StaticInit::Block(b) => self.static_block(b, &mut lines),
+            }
+        }
+        self.static_this = saved_static;
+        self.static_lines = lines;
         drop(instance_ctx);
         self.class_ctx = saved;
         self.cur_class = saved_class;
+    }
+
+    /// J105-SY1 (row 2): `static { ... }`: the body of a `def _js_static<n>():` called at once,
+    /// as a module-level statement is (`module_statement`): its declarations are that function's
+    /// locals, and a module `let` it assigns is declared `global` there.
+    fn static_block(&mut self, b: &StaticBlock<'_>, out: &mut Vec<String>) {
+        let name = format!("_js_static{}", self.top_statements);
+        self.top_statements += 1;
+        let stmts = b.body.as_slice();
+        let mut locals = HashSet::new();
+        let mut stack = vec![locals.clone()];
+        self.collect_block(stmts, &mut stack, &mut locals);
+        self.push_scope(locals, b.span.start);
+        self.rets.push(None);
+        self.global_writes.push(BTreeSet::new());
+        out.push(format!("def {name}():"));
+        let def_at = out.len();
+        self.block(stmts, 1, out);
+        if out.len() == def_at {
+            out.push("    pass".to_string());
+        }
+        let writes = self.global_writes.pop().unwrap_or_default();
+        self.let_writes.extend(writes.iter().cloned());
+        if !writes.is_empty() {
+            let names: Vec<String> = writes.iter().map(|n| self.globals[n].clone()).collect();
+            out.insert(def_at, format!("    global {}", names.join(", ")));
+        }
+        self.rets.pop();
+        self.pop_scope();
+        out.push(format!("{name}()"));
     }
 
     /// A class member's name, which is also its Python attribute: a plain identifier that is not a
@@ -16092,6 +16257,22 @@ impl<'s> Lowerer<'s> {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }
+    }
+
+    /// J105-SY1 (row 2): the class (its Python name and static fields) a member read names:
+    /// `this` in a static initializer, or a class this module declares with static fields.
+    fn static_receiver(&self, object: &Expression<'_>) -> Option<(String, BTreeSet<String>)> {
+        match strip(object) {
+            Expression::ThisExpression(_) => self.static_this.clone(),
+            Expression::Identifier(id)
+                if !self.is_scoped(id.name.as_str())
+                    && self.class_statics.contains_key(id.name.as_str()) =>
+            {
+                let py = self.classes.get(id.name.as_str())?;
+                Some((py.clone(), self.class_statics[id.name.as_str()].clone()))
+            }
+            _ => None,
+        }
     }
 
     fn this_member(&mut self, name: &str, span: Span) -> Py {
@@ -18480,6 +18661,14 @@ fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
         Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
         Declaration::TSImportEqualsDeclaration(_) => false,
     }
+}
+
+/// J105-SY1 (row 2): a static element run once the class exists, in source order.
+enum StaticInit<'b, 'a> {
+    /// `static x = v` (or `static x;`), with its name.
+    Field(&'b PropertyDefinition<'a>, String),
+    /// `static { ... }`.
+    Block(&'b StaticBlock<'a>),
 }
 
 /// J105-SY1 (row 1): a namespace TypeScript emits nothing for: each member a type, an
