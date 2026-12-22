@@ -216,6 +216,8 @@ fn strip_as_node() {
 /// J105-AS1 moved `t11_promise_handler_loop` only: it stays refused, its refusal now the one async
 /// arrow (AS2's) where package mode lifted its three `Promise.race` lines; regenerated with
 /// `generate_code_hashes`.
+/// J105-AS2 moved `t11_promise_handler_loop` only: package mode lifts its async arrow, so it now
+/// compiles (its compiled program prints Node's line); regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

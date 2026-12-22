@@ -118,7 +118,7 @@ __all__ = [
     "_js_p_warn",
     "_js_p_delay",
     "_JsAsyncTimerList",
-    "_JsTimeout",
+    "_JsAsyncTimeout",
     "_js_p_insert",
     "_js_p_unenroll",
     "_js_p_new_timer",
@@ -131,7 +131,7 @@ __all__ = [
     "_js_p_call",
     "_js_p_process_timers",
     "_js_p_list_on_timeout",
-    "_JsImmediate",
+    "_JsAsyncImmediate",
     "_js_p_set_immediate",
     "_js_p_ref_immediate",
     "_js_p_clear_immediate",
@@ -1158,7 +1158,7 @@ class _JsAsyncTimerList:
 
 
 @_mypyc_attr(native_class=False)
-class _JsTimeout(_JsViewBase):
+class _JsAsyncTimeout(_JsViewBase):
     """A `Timeout` (async-model.md 4.2): `typeof` object, `hasRef`/`ref`/`unref`/`refresh`/`close`
     answering the object, its id as its primitive value (`+t`; `clearTimeout(id)` then finds it)."""
 
@@ -1239,7 +1239,7 @@ def _js_p_unenroll(agent, timer):
 def _js_p_new_timer(callback, after, args, repeat):
     _js_p_check_callback(callback)
     agent = _JS_P_AGENT
-    timer = _JsTimeout()
+    timer = _JsAsyncTimeout()
     timer.callback = callback
     timer.args = args
     timer.msecs = _js_p_delay(after)
@@ -1269,7 +1269,7 @@ def _js_p_clear_timeout(timer=_JS_UNDEFINED, *_args):
     """`clearTimeout(t)` / `clearInterval(t)`: a Timeout stops; a number or string id stops the
     timer whose primitive value was read; anything else does nothing."""
     agent = _JS_P_AGENT
-    if type(timer) is _JsTimeout:
+    if type(timer) is _JsAsyncTimeout:
         if timer.callback is not None:
             timer.callback = None
             _js_p_unenroll(agent, timer)
@@ -1374,7 +1374,7 @@ def _js_p_list_on_timeout(agent, lst, now):
 
 
 @_mypyc_attr(native_class=False)
-class _JsImmediate(_JsViewBase):
+class _JsAsyncImmediate(_JsViewBase):
     """An `Immediate`: run in the check phase of the loop iteration after the one that made it."""
 
     __slots__ = ("callback", "args", "refed", "destroyed", "id")
@@ -1413,7 +1413,7 @@ def _js_p_set_immediate(callback=_JS_UNDEFINED, *args):
     """`setImmediate(callback, ...args)`."""
     _js_p_check_callback(callback)
     agent = _JS_P_AGENT
-    immediate = _JsImmediate()
+    immediate = _JsAsyncImmediate()
     immediate.callback = callback
     immediate.args = args
     immediate.refed = True
@@ -1438,7 +1438,7 @@ def _js_p_clear_immediate(immediate=_JS_UNDEFINED, *_args):
     """`clearImmediate(i)`: an Immediate not yet run never runs; `undefined`/`null` do nothing."""
     if immediate is _JS_UNDEFINED or immediate is None:
         return _JS_UNDEFINED
-    if type(immediate) is not _JsImmediate:
+    if type(immediate) is not _JsAsyncImmediate:
         raise TypeError("crabpot: clearImmediate of anything but an Immediate is outside the subset")
     if not immediate.destroyed:
         immediate.destroyed = True

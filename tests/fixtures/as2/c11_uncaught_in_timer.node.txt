@@ -6,7 +6,7 @@ immediate
 throws
 --- stderr ---
 <dir>/main.mjs:12
-setTimeout(() => { log('throws'); throw new TypeError('bad timer'); }, 5);
+setTimeout(() => { log('throws'); throw new TypeError('bad timer'); }, 40);
                                   ^
 
 TypeError: bad timer

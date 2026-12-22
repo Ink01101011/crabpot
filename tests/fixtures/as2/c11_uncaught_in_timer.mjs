@@ -9,7 +9,7 @@ function show(x) {
   try { return JSON.stringify(x, (k, v) => v instanceof Error ? `${v.name}: ${v.message}` : v === undefined ? '<undefined>' : v); } catch (e) { return String(x); }
 }
 setTimeout(() => log('before'), 1);
-setTimeout(() => { log('throws'); throw new TypeError('bad timer'); }, 5);
-setTimeout(() => log('after never'), 20);
+setTimeout(() => { log('throws'); throw new TypeError('bad timer'); }, 40);
+setTimeout(() => log('after never'), 80);
 setImmediate(() => log('immediate'));
 log('sync end');

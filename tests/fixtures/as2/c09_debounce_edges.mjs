@@ -93,7 +93,7 @@ function debounce(func, wait, options) {
 }
 const trail = debounce((x) => log('trailing invoked', x), 100);
 trail.debounced(1); trail.debounced(2); trail.debounced(3);
-setTimeout(() => trail.debounced(4), 20);
+setTimeout(() => trail.debounced(4), 50);
 const lead = debounce((x) => { log('leading invoked', x); return x; }, 30, { leading: true, trailing: false });
 log('leading returns', lead.debounced('a'), lead.debounced('b'));
 setTimeout(() => log('leading later', lead.debounced('c')), 100);

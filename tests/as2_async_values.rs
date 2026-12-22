@@ -15,6 +15,8 @@ mod b3_support;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+static RUN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
@@ -73,11 +75,15 @@ fn agree(name: &str) {
     let (stdout, stderr, code) = node_answer(&node);
     let path = format!("src/{name}.mjs");
     let (dir, modules) = package(name, &[(&path, &src)]);
+    // One fixture runs at a time: the timer programs compare order, and their margins (a few
+    // milliseconds against tens) assume a machine that is not running nine of them at once.
+    let guard = RUN.lock().unwrap_or_else(|e| e.into_inner());
     let out = Command::new(python())
         .current_dir(&dir)
         .args(["-m", &format!("pkg.{}", modules[0])])
         .output()
         .unwrap();
+    drop(guard);
     std::fs::remove_dir_all(&dir).unwrap();
     let got = String::from_utf8_lossy(&out.stdout);
     let err = String::from_utf8_lossy(&out.stderr);
