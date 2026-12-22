@@ -112,6 +112,11 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-MOX (MOR B1): a refusal older than 0.2.0 that the qs dependency closure (J105-MO1) unmasked, so it read as C14.
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, instanceof, extends)",
+     r"^property key: ",
+     "a numeric-literal key in an object literal (`{ 8: 'b' }`, `{ 1.5: x }`): its key is the number's ToString and an "
+     "integer key reads back in index order, the object-literal model (lift: job FM3)"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",
