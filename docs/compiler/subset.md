@@ -1169,6 +1169,9 @@ J103's.
 | `for await (const x of E)`, `for await (const [k, v] of E)` in an async body (J105-AS2) | GetIterator async (`_js_p_fa_open`): an async generator; an object whose `@@asyncIterator` answers an iterator (through the symbol hook RF fills); else a sync iterable behind CreateAsyncFromSyncIterator, each value awaited, a rejected value closing the sync iterator first. Each `next()` is awaited and its result checked (`Iterator result X is not an object`); `break`, `return` and a generator's return await the iterator's `return()` and check its answer, a JS throw awaits it and drops what it does. V8's TypeErrors for null, undefined (`Cannot read properties of X (reading 'Symbol(Symbol.asyncIterator)')`) and a value that is not async iterable (`x is not async iterable`, `f(...) is not a function or its return value is not async iterable`) | g01, g08, g10, c16, c17, c20 |
 | `async function*` and an `async *m()` class method (J105-AS2) | a `_JsAsyncGenerator` over a generator body: `next`, `throw`, `return` answer promises from a request queue (AsyncGeneratorEnqueue / DrainQueue / AwaitReturn); `yield v` and `return v` await `v`; a `return()` at a `yield` runs the body's `finally` blocks; `yield*` delegates `next` / `throw` / `return` to an async iterable; `[object AsyncGenerator]` | g02, g03, g06, g07, c18, c19, c21, c22 |
 
+| a host callback (a parameter of a module-level function or a method, called by compiled code, also from a closure) answering a Python coroutine or another awaitable that is not a JsPromise (J105-ASX, ASR M1) | `_js_host_answer` closes it and raises `TypeError: crabpot: a callback answered a Python coroutine ...` where the call answers, whatever JS then does with the value; a callback read from an object or a collection (`opts.cb()`, `fns[0]()`) is not checked, and its coroutine is still seen loudly where it reaches `await`, `.then`, a combinator or `resolve` (`_js_p_foreign`) | as1_promises |
+| async recursion (J105-ASX, ASR M3) | each JS level is four Python frames (the function, `_js_async`, `_js_p_step`, the body), so under Python's default recursion limit (1000) a chain of awaited async calls passes 198 levels on 3.11 and 248 on 3.12 and 3.15, and one level more raises Python's `RecursionError` (loud, exit 1; Node passes at 3000). Sync recursion passes 995 levels. Measured by `J105-ASX-scripts/depth/find.py`; the frames are left as they are (the await path's cost is the owner's accepted one) | ASR depth probes |
+
 Still refused in package mode: an object written with a `[Symbol.asyncIterator]` or
 `[Symbol.iterator]` key and a read of `Symbol` (J105-RF's symbol keys; AS2's
 `_js_p_symbol_method` hook answers them once RF is in; AS0's g04, g05, g09), an object-literal
@@ -1272,7 +1275,9 @@ and the same exception escapes on both sides. Nothing in the subset can create o
 | an async arrow function (module `const`, callback, local) | `async arrow function (declare an async function instead)` |
 | `async function*` | `async generator function` |
 | `for await` | `for await` |
-| `await` at module level | `await outside an async function` |
+| `await` at module level (J105-ASX, ASR B1: in package mode too, in every position: a statement, a condition, a call argument, a loop body) | `await outside an async function` |
+| package mode (J105-AS2): a `for await` head that is a nested pattern (`const { a }`, `const [[a]]`, defaults, rest) | `for await with this destructuring head` (class C11) |
+| package mode: a `for await` head that is not a `const` / `let` declaration (`for await (x of xs)`) | `for await over anything but a const or let name` (class C11) |
 
 J103-UM2: in an async function that is erased or a boundary, the `Promise`, `promise method`,
 `async arrow function` and `for await` sentences end with a hint, `; to run work at once, give <f>
