@@ -5007,6 +5007,9 @@ def _js_in(key, obj):
         own = _js_class_names(type(obj), "_js_own")
         if key in obj.__dict__:
             return key[:1] != "_" or key in own
+        if key == "stack" and isinstance(obj, _JS_ERROR_CLASS):
+            # J105-CMX (M1): V8 gives every Error an own `stack` from construction on.
+            return True
         return (
             key in own and any(key in klass.__dict__ for klass in type(obj).__mro__)
         ) or key in _JS_OBJECT_PROTO_NAMES

@@ -696,7 +696,8 @@ assignment), on an Error subclass `args` / `with_traceback` / `add_note` / `stac
 own, non-enumerable `stack` string from construction on: J105-CMX), and a name of a static
 method of the class (fixtures `cm1/`). `k in x` on an instance (`_js_in`) is true for an
 instance attribute only once it is assigned (a member assigned `undefined` is in; one never
-assigned is not), and always for a method or getter, as JS's prototype lookup answers.
+assigned is not), and always for a method or getter, as JS's prototype lookup answers; `'stack'`
+is in every Error (V8's own `stack`, J105-CMX).
 `Object.assign` from an instance, `JSON.stringify` of one and `x.hasOwnProperty(k)` stay refused
 (at run time, or by the compiler), as before; `for-in` is job CF's.
 A member named like a method of the same class shadows it once assigned, as an own property

@@ -190,3 +190,15 @@ fn b3_next_inline() {
     let node = std::fs::read_to_string(dir("b3_next_inline").join("main.node.txt")).unwrap();
     assert_eq!(run_inline("b3_next_inline"), Ok(node));
 }
+
+/// M1: `'stack' in err` answered false for every Error; V8 gives each an own `stack`.
+#[test]
+fn m1_x01_error_in_keys() {
+    answers_as_node("x01_error_in_keys");
+}
+
+/// M1: the same on an Error subclass, whose own keys stay `["code"]`.
+#[test]
+fn m1_x02_error_sub_in_keys() {
+    answers_as_node("x02_error_sub_in_keys");
+}
