@@ -70,18 +70,19 @@ fn appendix_a_counts() {
         *per_file.entry(row.file.as_str()).or_default() += 1;
     }
     let expected: BTreeMap<&str, usize> = [
-        ("ecma/string.toml", 30),
-        ("ecma/array.toml", 24),
-        ("ecma/object.toml", 11),
-        ("ecma/math.toml", 12),
-        ("ecma/number.toml", 7),
-        ("ecma/collection.toml", 6),
+        ("ecma/string.toml", 32),
+        ("ecma/array.toml", 25),
+        ("ecma/object.toml", 21),
+        ("ecma/math.toml", 20),
+        ("ecma/number.toml", 13),
+        ("ecma/collection.toml", 8),
         // J105-FM2b row 5: + global.Boolean.
-        ("ecma/global.toml", 34),
+        // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
+        ("ecma/global.toml", 61),
         ("ecma/json.toml", 2),
-        ("ecma/regexp.toml", 2),
-        ("ecma/date.toml", 45),
-        ("ecma/buffer.toml", 13),
+        ("ecma/regexp.toml", 3),
+        ("ecma/date.toml", 49),
+        ("ecma/buffer.toml", 17),
         ("ecma/operator.toml", OP_ROWS),
     ]
     .into_iter()
@@ -89,8 +90,8 @@ fn appendix_a_counts() {
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 37);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 78);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 71);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -146,9 +147,11 @@ fn every_row_has_the_keys_the_spec_requires() {
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
             Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-FM4: a static read as a value (`position = "value"`) is `<ns>.<m>.value`.
             Js::Static(ns, m) => {
+                let value = row.guarded && name == format!("{m}.value");
                 assert_eq!(
-                    (group, name),
+                    (group, if value { m.as_str() } else { name }),
                     (ns.to_lowercase().as_str(), m.as_str()),
                     "{id}"
                 )
@@ -178,6 +181,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             !row.guarded
                 || matches!(row.js, Js::Global(_))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
+                || (matches!(row.js, Js::Static(..)) && id.ends_with(".value"))
                 || spread_only_guard(&row.file, id),
             "{id}: the migrated rows are unguarded"
         );
@@ -398,5 +402,7 @@ fn every_verified_row_is_proven() {
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
     // J105-FM2b row 5: + global.Boolean.
-    assert_eq!(seen, 147 + OP_ROWS + DATE_METHODS.len());
+    // J105-FM4: + 54 builtin value rows (row 1) and 11 rows of driver note 3 (the URI functions and
+    // AggregateError, calls and values).
+    assert_eq!(seen, 212 + OP_ROWS + DATE_METHODS.len());
 }

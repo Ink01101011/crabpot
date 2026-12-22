@@ -342,7 +342,7 @@ fn concurrent_emission() {
         "        (await _js_await(None))",
         "    (await _js_await(_js_start(_leaf(9, 8))))",
         "        held = _js_then(_js_start(_leaf(8, 2)), lambda x, *_: _js_add(x, 1), None)",
-        "        async def twice(x, *_js_extra):",
+        "        async def twice(x=_JS_UNDEFINED, *_js_extra):",
         "        p = _js_start(twice(2))",
         "        all_ = (await _js_await(_js_promise_all(_js_m_map([3, 4], lambda *_js_a: _js_start(_js_fn10(*_js_a))))))",
         "        z = (await _js_await(_js_then(_js_start(_leaf(-6, 0)), None, lambda e, *_: \"caught \" + _why(e))))",

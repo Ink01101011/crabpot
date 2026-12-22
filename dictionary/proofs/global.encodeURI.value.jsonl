@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof encodeURI;"}
+{"id": "identity", "program": "const a = encodeURI; result = [a === encodeURI, encodeURI === encodeURI];"}
+{"id": "name", "program": "result = encodeURI.name;"}
+{"id": "length", "program": "result = encodeURI.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(encodeURI) === encodeURI;"}
+{"id": "call", "program": "const f = encodeURI; result = [f('a b/ü'), f()];"}
+{"id": "in-table", "program": "const t: Record<string, unknown> = { '%encodeURI%': encodeURI }; result = [t['%encodeURI%'] === encodeURI, typeof t['%encodeURI%']];"}
+{"id": "off-shadowed-name", "program": "const encodeURI = 5; result = encodeURI;", "guard": false, "note": "a binding of the name never reaches the value row"}

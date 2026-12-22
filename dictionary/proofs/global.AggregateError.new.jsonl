@@ -1,0 +1,18 @@
+{"id": "fields", "program": "const e = new AggregateError([1, 'x'], 'm'); result = [e.name, e.message, String(e), e.errors, e instanceof Error];"}
+{"id": "no-message", "program": "const e = new AggregateError([]); result = [e.message, String(e), e.errors];"}
+{"id": "number-message", "program": "result = new AggregateError([], 5).message;"}
+{"id": "undefined-message", "program": "result = String(new AggregateError([], undefined));"}
+{"id": "errors-of-errors", "program": "const e = new AggregateError([new Error('a'), new TypeError('b')], 'two'); result = [e.errors.length, String(e.errors[0]), String(e.errors[1])];"}
+{"id": "errors-is-a-copy", "program": "const a = [1, 2]; const e = new AggregateError(a); a.push(3); result = [e.errors, e.errors === a];"}
+{"id": "string-errors", "program": "result = new AggregateError('ab').errors;"}
+{"id": "set-errors", "program": "result = new AggregateError(new Set([1, 2])).errors;"}
+{"id": "map-errors", "program": "result = JSON.stringify(new AggregateError(new Map([['k', 1]])).errors);"}
+{"id": "no-argument", "program": "try { new AggregateError(); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "number-errors", "program": "try { new AggregateError(5 as any); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "null-errors", "program": "try { new AggregateError(null as any); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "object-errors", "program": "try { new AggregateError({} as any); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "boolean-errors", "program": "try { new AggregateError(true as any); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "thrown-and-caught", "program": "const t = (): never => { throw new AggregateError([1], 'x'); }; try { t(); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, e instanceof AggregateError, e instanceof Error]; }"}
+{"id": "message-write", "program": "const e = new AggregateError([], 's'); e.message = 't'; result = String(e);"}
+{"id": "cause-argument", "program": "result = new AggregateError([], 's', { cause: 1 }).message;", "expect": "refused", "note": "a third argument (options) is refused by arity"}
+{"id": "off-spread", "program": "const a: [unknown[], string] = [[], 'm']; result = new AggregateError(...a).message;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}

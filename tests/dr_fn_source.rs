@@ -212,7 +212,9 @@ fn strip_as_node() {
 /// calls of a member (`m?.briefContext?.(...)`, `o.z?.(...)`, `o.w[k]?.(...)`), whose callee is now
 /// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
 /// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
-/// (J105-FM3): regenerated with `generate_code_hashes`.
+/// (J105-FM3): regenerated with `generate_code_hashes`. J105-FM4 (driver note 3): every arrow's
+/// parameters are spelled `=_JS_UNDEFINED` (an arrow called with fewer arguments reads `undefined`);
+/// regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
