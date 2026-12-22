@@ -218,3 +218,15 @@
 {"id": "r-compact-ny", "args": ["20261221"], "expect": "refused", "tz": "America/New_York", "note": "no separators: V8 answers NaN, not proven here"}
 {"id": "r-arabic-digit", "args": ["٢٠٢٦/12/21"], "expect": "refused", "note": "non-ASCII digits"}
 {"id": "r-arabic-digit-ny", "args": ["٢٠٢٦/12/21"], "expect": "refused", "tz": "America/New_York", "note": "non-ASCII digits"}
+{"id": "r-named-bare-offset", "args": ["Dec 21 2026 +0530"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-bare-offset-ny", "args": ["Dec 21 2026 +0530"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-day-first-bare-offset", "args": ["21 Dec 2026 +0000"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-day-first-bare-offset-ny", "args": ["21 Dec 2026 +0000"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-weekday-bare-offset", "args": ["Mon, 23 Sep 2007 -0500"], "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "r-named-weekday-bare-offset-ny", "args": ["Mon, 23 Sep 2007 -0500"], "tz": "America/New_York", "expect": "refused", "note": "J105-DTX (DTR B1): a bare offset with no time: V8 answers NaN; refused, never the date at that offset"}
+{"id": "p-named-gmt-offset-no-time", "args": ["Dec 21 2026 GMT+0530"], "note": "J105-DTX (DTR B1): GMT+HHMM with no time is an offset"}
+{"id": "p-named-gmt-offset-no-time-ny", "args": ["Dec 21 2026 GMT+0530"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): GMT+HHMM with no time is an offset"}
+{"id": "p-named-z-no-time", "args": ["Dec 21 2026 Z"], "note": "J105-DTX (DTR B1): Z with no time is UTC"}
+{"id": "p-named-z-no-time-ny", "args": ["Dec 21 2026 Z"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): Z with no time is UTC"}
+{"id": "p-named-time-bare-offset", "args": ["Dec 21 2026 10:00 +0530"], "note": "J105-DTX (DTR B1): a bare offset after a time"}
+{"id": "p-named-time-bare-offset-ny", "args": ["Dec 21 2026 10:00 +0530"], "tz": "America/New_York", "note": "J105-DTX (DTR B1): a bare offset after a time"}

@@ -629,7 +629,10 @@ _JS_DT_FORMS: _Final = (
         "named",
         _js_re.compile(
             rf"{_JS_DT_WEEKDAY_RE}(?:{_JS_DT_MONTH_RE} (\d{{1,2}}),? {_JS_DT_YEAR}|(\d{{1,2}}) {_JS_DT_MONTH_RE} {_JS_DT_YEAR})"
-            rf"(?: {_JS_DT_TIME})?(?: (GMT|UTC|Z|(?:GMT)?[+-]\d{{4}}))?(?: \([A-Za-z ]+\))?\Z",
+            # J105-DTX (DTR B1): a bare `+0530` only after a time; with no time V8 reads it as NaN (`Dec 21 2026
+            # +0530`), while `GMT+0530`, `GMT`, `UTC` and `Z` alone are an offset.
+            rf"(?:(?: {_JS_DT_TIME})(?: (GMT|UTC|Z|(?:GMT)?[+-]\d{{4}}))?|(?: (GMT|UTC|Z|GMT[+-]\d{{4}})))?"
+            rf"(?: \([A-Za-z ]+\))?\Z",
             _js_re.ASCII | _js_re.IGNORECASE,
         ),
     ),
@@ -665,7 +668,7 @@ def _js_dt_parse_legacy(text):
             year, month, day, time, zone = g[0], g[1], g[2], g[3:7], g[7]
         else:
             name, day1, year1, day2, name2, year2 = g[0], g[1], g[2], g[3], g[4], g[5]
-            time, zone = g[6:10], g[10]
+            time, zone = g[6:10], g[10] if g[10] is not None else g[11]
             if name is not None:
                 month, day, year = _JS_DT_MONTH_NAMES[name.lower()] + 1, day1, year1
             else:
