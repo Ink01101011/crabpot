@@ -226,7 +226,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `o?.k`, `o?.[k]` (J87-3) | `_js_opt_get(o, k)` | `undefined` when `o` is `null` / `undefined`, else the read `_js_get` makes |
 | `o?.k.j`, `o?.k?.j`, `o?.k?.join(",")` (ADLC B3, #27: member reads and method calls after optional links) | `_js_opt_then(o, lambda p: <the rest, p for o>)`, nested once per optional link | the whole chain `undefined`, nothing more evaluated (an argument neither), when the object of an optional link is `null` / `undefined`, as JS short-circuits it; an optional call (`f?.()`, `o.m?.()`) is accepted as R2.6 describes |
 | `process.env[k]`, `process.env.K` (J87-3, a read) | `process_env(k)` from the adapter module | the process environment; `undefined` when unset (`adapters.rs`) |
-| `this` (J86, in a class) | `self` | refused outside a class body |
+| `this` (J86, in a class) | `self` | J105-FM3: in a non-arrow function, its `_js_this` (*Functions as values*); refused in a static member and in a class body outside an instance member |
 | `this.x`, `this.m(...)` (J86) | `self.x`, `self.m(...)` | refused unless the class (or Error) declares the member; J88-2: `this.f(...)` of a FIELD holding a function (a clock the constructor was given) calls it without `this` (a field value crabpot compiles never reads `this`) |
 | `C.m(...)` (J88-2) | `C.m(...)`, a `@staticmethod` the class declares | a static method's body has no `this` |
 | `x.constructor` (J88-2, read for its `name`) | `_js_constructor_of(x)`, an object whose `name` is the JS constructor's name (`Object`, `Array`, a compiled class's, `TypeError`), or a Python exception's class name | the function itself is never handed out |
@@ -278,8 +278,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `parseFloat(s)`, `isNaN(x)`, `isFinite(x)` (J105-VR1) | `_js_parse_float`, `_js_global_is_nan`, `_js_global_is_finite` | parseFloat: ToString, JS whitespace skipped, the longest decimal prefix (`'3.5px'`, `'.5'`, `'Infinityx'`; `'0x10'` is 0, `'-0'` is -0, `'1e1000'` is Infinity, no prefix NaN); isNaN / isFinite: ToNumber of the argument first (unlike `Number.isNaN` / `Number.isFinite`), a BigInt is a TypeError |
 | `s.substring(a, b)`, `s.substr(a, n)`, `s.charAt(i)`, `s.trimStart()`, `s.trimEnd()` (J105-VR1) | `_js_m_substring`, `_js_m_substr`, `_js_m_charAt`, `_js_m_trimStart`, `_js_m_trimEnd` | by UTF-16 code unit (an astral character can be cut in two); substring clamps both bounds into 0..length (NaN and a negative bound are 0) and swaps them; substr's negative start counts from the end and its length is clamped; charAt out of range is `''`; trimStart / trimEnd use JS whitespace (U+FEFF and U+2028 are in it, U+180E is not) |
 | `Math.ceil(x)`, `Math.pow(x, y)`, `Math.clz32(x)`, `Math.sign(x)`, `Math.random()` (J105-VR1) | `_js_ceil`, `_js_math_pow`, `_js_clz32`, `_js_sign`, `_js_random` | ceil: `Math.ceil(-0.5)` is -0; pow: `pow(NaN, 0)` is 1, `(+-1) ** +-Infinity` is NaN, `(-8) ** (1/3)` is NaN, `0 ** -1` is Infinity, `x ** 2` is `x * x` and `x ** 0.5` is `sqrt(x)` as V8 answers them, the rest is the platform's `pow` (probed equal to Node's on one platform only, see *Known limits*); clz32: ToUint32 then leading zero bits; sign keeps -0 and NaN; random: a double in [0, 1), nondeterministic (its proof compares properties) |
-| `new Function(...)`, `Function(...)`, `eval(...)` (J105-VR2, the owner's eval-class ruling) | `_js_code_generation_disallowed(...)` | NOTHING is evaluated: the arguments are, then an `EvalError` `Code generation from strings disallowed for this context` is thrown (catchable; `e instanceof Error`, `e.name`, `String(e)` as Node), as Node does under `--disallow-code-generation-from-strings`; any argument, none at all (`Function()`, `eval(42)`), the same. A warning `<path>:<line>:<col>: warning: uses ...: behaves as Node with code generation from strings disallowed` is printed at each site (exit status unchanged). Refused: `eval` read as a value (`global Function and eval read as a value ...`, class C12b), `(0, eval)(x)` (a call of a computed callee), `Function(...)(...)` / `new Function(...)(...)` (a call of a computed callee), `(function () {}).constructor(...)`, `e instanceof EvalError` (see the next row) |
-| `Function('return this')` (J105-VR2, the fixed phrase, one space, one string literal, no other spelling), `globalThis` read as a value | `_js_function_return_this`, `_JS_GLOBAL_THIS` | the global object is ONE opaque value: it is `===` to itself, `typeof` is `"object"`, it can be bound, passed and returned (the harness prints it `<globalThis>`); a property read, `in`, `String()`, `JSON.stringify`, `Object.keys` of it is a run-time refusal (`crabpot: ... outside the subset`), because the attributes of the real global are the host's. The phrase's answer is a function the lowering calls through a binding (`const f = Function('return this'); f()`); `Function('return this')()` in one expression is a call of a computed callee and refused. Each evaluation of the phrase makes a fresh function that accepts any arguments, as in Node (`Function('return this') === Function('return this')` is `false`). Any other string takes the eval-class rows |
+| `new Function(...)`, `Function(...)`, `eval(...)` (J105-VR2, the owner's eval-class ruling) | `_js_code_generation_disallowed(...)` | NOTHING is evaluated: the arguments are, then an `EvalError` `Code generation from strings disallowed for this context` is thrown (catchable; `e instanceof Error`, `e.name`, `String(e)` as Node), as Node does under `--disallow-code-generation-from-strings`; any argument, none at all (`Function()`, `eval(42)`), the same. A warning `<path>:<line>:<col>: warning: uses ...: behaves as Node with code generation from strings disallowed` is printed at each site (exit status unchanged). Refused: `eval` read as a value (`global Function and eval read as a value ...`, class C12b), `(0, eval)(x)` (a call of a computed callee), `new Function(...)(...)` (a call of a computed callee; J105-FM3: `Function(...)(...)` is a call of the value, whose callee throws the `EvalError` first), `(function () {}).constructor(...)`, `e instanceof EvalError` (see the next row) |
+| `Function('return this')` (J105-VR2, the fixed phrase, one space, one string literal, no other spelling), `globalThis` read as a value | `_js_function_return_this`, `_JS_GLOBAL_THIS` | the global object is ONE opaque value: it is `===` to itself, `typeof` is `"object"`, it can be bound, passed and returned (the harness prints it `<globalThis>`); a property read, `in`, `String()`, `JSON.stringify`, `Object.keys` of it is a run-time refusal (`crabpot: ... outside the subset`), because the attributes of the real global are the host's. The phrase's answer is a function the lowering calls through a binding (`const f = Function('return this'); f()`); `Function('return this')()` in one expression is a call of the value (`_js_call_value`, J105-FM3; it was refused as a call of a computed callee). Each evaluation of the phrase makes a fresh function that accepts any arguments, as in Node (`Function('return this') === Function('return this')` is `false`). Any other string takes the eval-class rows |
 | `Error(m)`, `TypeError(m)`, `RangeError(m)` (J105-VR2, the call form), `SyntaxError(m)`, `EvalError(m)`, `ReferenceError(m)`, `URIError(m)` with and without `new` | `_js_make_error`, `_js_make_type_error`, `_js_make_range_error`, `_js_make_syntax_error`, `_js_make_eval_error`, `_js_make_reference_error`, `_js_make_uri_error` | the message is ToString of the argument (`null` is `'null'`, an array joins, `-0` is `'0'`), `undefined` or no argument is no message (`String(new TypeError())` is `TypeError`); `.name`, `.message`, `String(e)`, `e instanceof Error`, thrown and caught across functions as Node. `new Error`, `new TypeError` and `new RangeError` are the lowering's own (J86). Refused: a second argument (`{ cause }`; `argument count`), `e.stack` and `e.cause` (a run-time refusal: the host's text), `e instanceof EvalError`, `ReferenceError` and `URIError` (only `Error`, `TypeError`, `RangeError`, `SyntaxError` are known to `instanceof`) |
 | `console.log(...)`, `console.info(...)` (stdout), `console.error(...)`, `console.warn(...)` (stderr) (J105-VR2) | `_js_console_log`, `_js_console_info`, `_js_console_error`, `_js_console_warn` | arguments that are strings (as they are), numbers (`-0` prints `-0`, `1e21` prints `1e+21`, `NaN`), booleans, `null`, `undefined` and BigInts (`5n`) print as Node prints them, joined by one space and ended by a newline; a lone surrogate is written as U+FFFD. Run-time refusals (`crabpot: console.log of a ... is outside the subset`, before anything of the call is printed): an object, array, Map, Set, function or any non-primitive argument, and a first string holding `%` when more arguments follow (`util.format`'s specifiers). `console.log` read as a value, and every other `console` member, stay refused at compile time |
 | `atob(s)`, `btoa(s)` (J105-VR2) | `_js_atob`, `_js_btoa` | ToString of the argument; `btoa` of a character above U+00FF (an astral character or a lone surrogate too) and `atob` of a character outside the alphabet, `=` before the end or more than two `=`, `=` with a length that is not a multiple of four (`Invalid character`) or a count of one more than a multiple of four without the `=` (`The string to be decoded is not correctly encoded.`) throw a `DOMException` named `InvalidCharacterError` (`code` 5, `constructor.name` `DOMException`, `e instanceof Error`); ASCII whitespace (space, tab, LF, FF, CR) is dropped by `atob`, leftover bits are dropped. `atob` was checked equal to Node on 24,000 random inputs. Refused: `e instanceof DOMException` |
@@ -1757,8 +1757,9 @@ Where an earlier table above says "refused" for a form listed here, this section
   non-function raises "<chain> is not a function" with V8's callee text; no `this` is passed; the receiver is read before the
   arguments are evaluated. Refused at compile time: a callee chain that holds anything but identifiers, `this`, static members, computed
   members (literal or identifier key) that are not the last link, and calls (V8 words the others differently); a computed last link
-  (`o["f"](1)`, `o[k](1)`) is refused (`unsupported call of a computed callee`) while `o[k].f(1)` is accepted; names of JS builtin methods the
-  runtime lacks (`trimEnd`). Run-time refusal: calling a compiled class without `new`. `f(1)(2)` (a call of a call) stays refused.
+  (`o["f"](1)`, `o[k](1)`) was refused (`unsupported call of a computed callee`) while `o[k].f(1)` is accepted (J105-FM3: it is
+  `_js_call_key(o, k, text)(1)`, the receiver its `this`); names of JS builtin methods the runtime lacks (`trimEnd`). Run-time refusal:
+  calling a compiled class without `new`. J105-FM3: `f(1)(2)` (a call of a call) is `_js_call_value(f(1), "f(...)", 2)`.
 - **R2.6, optional call `f?.(a)`, `o.f?.(a)`, `o?.f?.(a)`, `o.f?.(a)?.x` (ADLC B3, #27; `b3_optional_call`).** The callee is read once;
   `null` / `undefined` short-circuits the whole chain without evaluating the arguments; a non-function throws
   `<callee> is not a function` with V8's text (`?.` as written). Refused: a builtin or class method as the callee
@@ -2182,9 +2183,9 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 - **IIFEs and `(0, f)(...)`** (FM1 spec 3.5, 9.3). `(function () { ... })(args)` is the
   function expression's loose `def` called at once (inside a function or a module initialiser).
   `(0, f)(args)` (literal leading operands, a name last) is `f(args)` through `_js_call_value`,
-  so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. A call of
-  any other computed callee (`o['delete'](k)`, `this.#m`, `f()()`) stays refused (`call of a
-  computed callee`).
+  so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. J105-FM3:
+  `(0, o.m)(...)` (a member last) passes no `this`; `o[k](...)` with any key and `f()()` compile
+  (`_js_call_key`, `_js_call_value`); `this.#m(...)` stays refused (`call of a computed callee`).
 - **A member named like a method, read as a value** (J105-FM2b, FM1 spec 6.1). On a receiver
   the compiler does not prove is a string, an array, a Map, a number, a match array, a compiled
   class itself or an instance of a compiled class with that method (a parameter typed as an
@@ -2238,13 +2239,14 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   refusal, never a different answer.
 - **`arguments`** (J105-FM2b, FM1 spec 5.5, strict: a module is). A function (a declaration, a
   nested declaration or a function expression) whose every `arguments` is its own (its text
-  holds no other `function`, no `class`, no `this` or `super`) takes its arguments as
+  holds no other `function`, no `class`, no `super`; J105-FM3: `this` is allowed) takes its arguments as
   `def f(*_js_args)` and binds its parameters from the tuple (a missing one `undefined`); a module
   function of that kind has one untyped body, a direct call passes exactly what JS passes, and a
   callback slot passes it every argument. Five forms read it: `arguments.length`
   (`len(_js_args)`), `arguments[i]` (`_js_arguments_at`: an index in range, `undefined` for any
   other number, a loud stop for a non-index key), `...arguments` in a call or an array literal,
-  `Array.from(arguments)` and `Array.prototype.slice.call(arguments, ...)` (a new list). An arrow
+  `Array.from(arguments)` and `Array.prototype.slice.call(arguments, ...)` (a new list); J105-FM3:
+  `f.apply(t, arguments)` (a new list too). An arrow
   inside reads the same. Assigning a parameter does not change `arguments[i]` (strict).
   `arguments.callee` throws V8's TypeError (`'caller', 'callee', and 'arguments' properties may
   not be accessed on strict mode functions or the arguments objects for calls to them`). Every
@@ -2253,8 +2255,49 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 - **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
   class constructor is never called with `new` in the subset. In a class (an arrow in a
   constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.
-- **`arguments`** (FM1 spec 5.5) is not compiled yet: every read stays refused (`global
-  arguments`, C06; J105-FM2 left the five strict forms open, see its report).
+- **`this` in a function** (J105-FM3, FM1 spec 3). A non-arrow function (a declaration, a nested
+  one, a function expression, an object literal's method) whose text names `this` (outside string
+  and template text) takes it as the keyword-only parameter `_js_this=_JS_UNDEFINED` and is
+  registered (`_js_this_fn`, by code object); a module function of that kind has one untyped body.
+  The call passes it: `o.m()`, `o[k]()`, `o.m?.()` and `o?.[k]?.()` (`_js_call_member`,
+  `_js_call_key`, `_js_opt_ref`) the object; a plain call, `(0, o.m)()` and a detached method
+  `undefined` (strict); an arrow reads the enclosing function's. A primitive `this` stays one
+  (`typeof this` of `f.call(5)` is `number`); a read or write through a nullish one throws V8's
+  TypeError. Module top level: `undefined` in an ES module; in a strict CommonJS module the
+  `exports` object, unless the module reassigns `exports` or `module.exports` (refused `this
+  outside a class`). Still refused there: `this` in a static method or static field, `this` in
+  a class body outside an instance member.
+- **`f.call`, `f.apply`, `f.bind`** (J105-FM3, FM1 spec 5.4): `_js_fn_call`, `_js_fn_apply`,
+  `_js_fn_bind`. `apply` takes `null`/`undefined` (no arguments), an array, an array-like
+  object (`length` and index keys, past 2**24 a loud stop) or `arguments`; a primitive throws V8's
+  `CreateListFromArrayLike called on non-object`. `bind` makes a `_JsBound` (partials, `name`
+  `bound f`, `length` max(0, length - partials), source text `function () { [native code] }`, a
+  bound function bound again keeps the first `this`); `new` of one, and binding or calling a class
+  without `new`, are refused or stop loudly. `.call` of a value that is not a function throws V8's
+  `<text> is not a function`; an object's own `call` / `bind` method, and a class's, is called as
+  a method. A callback method's `thisArg` (`every filter find findIndex findLast findLastIndex
+  flatMap forEach map some`) is the callback's `this`.
+- **`Object.prototype.toString`** (J105-FM3, FM1 spec 7.3): `.call(v)` is `_js_object_tag(v)`
+  (`[object Undefined]`, `Null`, `Number`, `String`, `Boolean`, `Array`, `Object`, `Date`,
+  `RegExp`, `Map`, `Set`, `Function`, `Error`, `BigInt`, `Symbol`; a compiled class instance
+  `Object`, an Error subclass's `Error`); any other value stops loudly. Read as a value it is a
+  function of its `this` (`name` `toString`, `length` 0).
+- **A compiled class's method read as a value** (J105-FM3, FM1 spec 3.6, 6.3): on a receiver
+  proven an instance of compiled classes each of which has the method as a sync, non-kept method,
+  `k.m` is one `_JsMethodValue` per class and name (`m === new K().m`). Called with an instance
+  of its class as `this` it runs; with a nullish `this`, where every candidate's first step reads
+  `this.<p>`, it throws V8's `Cannot read properties of undefined (reading '<p>')`; a method
+  that names no `this` runs with any `this`; any other call stops loudly. A static method read as
+  a value (`C.s`) is such a value that ignores `this`; a class's `name` is its JS name (`length`
+  stays loud).
+- **`await` of a thenable** (J105-FM3, CMR M2). In erased code, `await v` where `v` may be an
+  object (not proven a primitive or an array, and not a call of a compiled async function), and
+  an erased async function's `return v`, adopt a thenable (`_js_adopt`): a plain object's or a
+  compiled instance's (own field, declared method) `then` is called with `resolve` and `reject`
+  (`this` the thenable), the first settles, a value resolved is adopted again, one rejected (or a
+  throw from `then`) is thrown. A `then` that settles neither before it returns stops loudly
+  (Node would wait for it). In a kept function an awaited thenable stops loudly (Node's extra
+  turns beside concurrent work are not modelled).
 - **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
   makes it (an index key: reflective reads answer it first, J105-MA3).
 
