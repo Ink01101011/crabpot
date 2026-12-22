@@ -193,3 +193,75 @@ fn mor_block_binding_after_its_block_is_not_the_local() {
         "unsupported global zork",
     );
 }
+
+// M2: a loop declaration a function made in the iteration shares with the iteration's own code
+// (a write either makes after the function is made) has a per-iteration cell.
+node_probe!(
+    m2_head_destructured_after_closure,
+    "b02_destructure_assign_after"
+);
+node_probe!(
+    m2_head_for_of_target_after_closure,
+    "b03_forof_target_assign_after"
+);
+node_probe!(
+    m2_head_compound_after_closure,
+    "b10_update_assign_in_body_compound_after"
+);
+node_probe!(
+    m2_head_assigned_late,
+    "b12_closure_called_in_iteration_then_late"
+);
+node_probe!(
+    m2_closure_assigns_body_let,
+    "b13_closure_assigns_body_let_cb"
+);
+node_probe!(
+    m2_catch_binding_in_loop_closures,
+    "e17_catch_in_loop_closures"
+);
+node_probe!(
+    m2_nested_loop_head_written_after,
+    "e18_nested_loop_head_capture_inner_write_after"
+);
+node_probe!(
+    m2_shadow_let_in_loop_block,
+    "f06_closure_after_shadow_decl_loop_block"
+);
+node_probe!(
+    m2_while_shadow_let_assigned_after,
+    "f07_while_shadow_let_assigned_after_closure"
+);
+node_probe!(
+    m2_body_assigns_after_closure,
+    "l02_body_assigns_after_closure"
+);
+node_probe!(
+    m2_inner_loop_assigns_head,
+    "l08_assign_in_inner_loop_before"
+);
+node_probe!(m2_cells_continue_writers_labels, "n17_loop_cells");
+node_probe!(
+    m2_for_of_name_head_cell,
+    "n18_forof_head_assigned_after_closure"
+);
+
+#[test]
+fn m2_closure_made_before_its_loop_binding_stays_refused() {
+    b3_support::refused(
+        &[(
+            "src/m2.ts",
+            "export function probe(): string {\n  const r: string[] = []\n  for (let i = 0, g = (): number => i; i < 2; i++) { r.push(String(g())); i += 0 }\n  return r.join(',')\n}\n",
+        )],
+        "a binding of a `for (;;)` head",
+    );
+    b3_support::refused(
+        &[(
+            "src/m2b.ts",
+            "export function probe(): string {\n  const fs: Array<() => string> = []\n  for (let k in { a: 1 }) { fs.push(() => k); k = k + '!' }\n  return fs.map((f) => f()).join(',')\n}\n",
+        )],
+        "a binding of this loop head that a later write changes",
+    );
+}
+node_probe!(m2_x6_closure_writers, "n21_x6_closure_writers");
+node_probe!(m2_former_loop_closure_refusals, "n22_former_loop_refusals");

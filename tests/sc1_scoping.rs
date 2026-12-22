@@ -121,11 +121,9 @@ node_probe!(for_let_closure_beside_body_const, "l09_const_body_and_head");
 /// the head itself, stay refused: the iteration's copy would not see the write.
 #[test]
 fn for_let_closures_that_a_default_cannot_bind_stay_refused() {
-    let cases = [
-        "for (let i = 0; i < 6; i++) { fs.push(() => i); i += 1; }",
-        "for (let i = 0; i < 20; i++) { for (let k = 0; k < 2; k++) { fs.push(() => i); i += 1; } }",
-        "for (let i = 0, g = () => i; i < 2; i++) { fs.push(g); }",
-    ];
+    // J105-SCX (SCR M2): one the body assigns after the closure is made reads a per-iteration
+    // cell now (`tests/scx_scoping.rs`, n22); one made in the head stays refused.
+    let cases = ["for (let i = 0, g = () => i; i < 2; i++) { fs.push(g); }"];
     for body in cases {
         let source = format!(
             "export function probe(): string {{\n  const fs: Array<() => any> = [];\n  {body}\n  return String(fs.length);\n}}\n"

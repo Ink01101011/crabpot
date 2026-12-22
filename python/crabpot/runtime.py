@@ -4437,6 +4437,12 @@ def _js_tdz_read(value, name):
     return value
 
 
+def _js_cell_put(cell, value):
+    """J105-SCX: `x = value` as an expression, `x` a loop binding's per-iteration cell."""
+    cell[0] = value
+    return value
+
+
 def _js_tdz_after(value, name):
     """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
     _js_tdz(name)

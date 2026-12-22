@@ -1575,6 +1575,8 @@ pub struct Lowerer<'s> {
     /// declaration may have run (`_js_tdz_read`).
     tdz_cells: HashSet<String>,
     tdz_read: bool,
+    /// J105-SCX (SCR M2): the Python locals that hold a per-iteration cell (`rename_cells`).
+    cell_py: HashSet<String>,
     /// J105-SCX (SCR M3): the clause (`ShadowSite::clause`) of each shadowing local declared
     /// directly in a `switch` body, and the clause being collected.
     switch_clause: HashMap<String, (u32, u32)>,
@@ -2054,6 +2056,7 @@ impl<'s> Lowerer<'s> {
             collect_fn: None,
             tdz_cells: HashSet::new(),
             tdz_read: false,
+            cell_py: HashSet::new(),
             switch_clause: HashMap::new(),
             collect_clause: None,
             head_renames: HashMap::new(),
@@ -2129,6 +2132,7 @@ impl<'s> Lowerer<'s> {
         self.rename_shadows();
         let renamed = self.rename_block_twins(&sites);
         self.scope_twins.push(renamed);
+        self.rename_cells(&sites);
         self.scope_const.push(
             sites
                 .into_iter()
@@ -2240,6 +2244,63 @@ impl<'s> Lowerer<'s> {
             if !list.iter().any(|(n, p)| *n == site.name && *p == py) {
                 list.push((site.name, py));
             }
+        }
+    }
+
+    /// J105-SCX (SCR M2): JS gives each iteration of a loop its own binding of a `let` declared
+    /// in the loop body or a `for (let ...;;)` head. A function made in the iteration and the
+    /// iteration's own code share it: a write either makes after the function is made is seen by
+    /// the other (one Python local per name cannot: the function binds a copy). A declaration an
+    /// earlier round found so (`Assume::cells`, `loop_binds`) gets a local of its own holding a
+    /// one-item list, made afresh where the declaration runs (`var_decl`) and, for a head, copied
+    /// before the update (`c_for_loop`); every reference reads and writes its item (`local_py`),
+    /// and a function made in the loop binds the list (`loop_binds`).
+    fn rename_cells(&mut self, sites: &HashMap<String, Vec<DeclSite>>) {
+        let mut names: Vec<&String> = sites.keys().collect();
+        names.sort();
+        for name in names {
+            for site in &sites[name] {
+                if !self.assume.cells.contains(&site.at) || site.in_switch {
+                    continue;
+                }
+                let py = match self.renamed_at.get(&site.at) {
+                    Some(py) => py.clone(),
+                    None => {
+                        let py =
+                            format!("_jsc{}_{}", self.rename_count, py_name(name, false, false));
+                        self.rename_count += 1;
+                        self.claim(name, &py, Span::new(site.at, site.at));
+                        self.renamed_at.insert(site.at, py.clone());
+                        let into = if site.block {
+                            &mut self.block_renames
+                        } else {
+                            &mut self.head_renames
+                        };
+                        into.entry(site.start)
+                            .or_default()
+                            .push((name.clone(), py.clone()));
+                        py
+                    }
+                };
+                self.cell_py.insert(py);
+            }
+        }
+    }
+
+    /// J105-SCX (SCR M2): where the declaration `decl` of the loop, which a function made at
+    /// `span` cannot bind as a copy, starts: the next round gives it a per-iteration cell
+    /// (`rename_cells`). A `for-of` head binding other than a name, and a `for-in` one, keep their
+    /// refusal (`head_cell_refused`).
+    fn ask_cell(&mut self, name: &str, end: u32) {
+        let site = self.scope_all_sites.iter().rev().find_map(|s| {
+            s.get(name)
+                .and_then(|sites| sites.iter().find(|site| site.decl_end == end))
+                .copied()
+        });
+        if let Some(site) = site
+            && !site.in_switch
+        {
+            self.observed.cells.insert(site.at);
         }
     }
 
@@ -2373,7 +2434,7 @@ impl<'s> Lowerer<'s> {
     /// J105-SC1: a read of a shadowing declaration's local before its declaration is done, made
     /// directly (not in a function made in between): always its TDZ, Node's ReferenceError.
     fn shadow_tdz(&self, name: &str, at: usize, span: Span) -> bool {
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         let Some((decl_end, _)) = self.shadow_py.get(&py) else {
             return false;
         };
@@ -2390,7 +2451,7 @@ impl<'s> Lowerer<'s> {
     /// this reference, after its declaration, stands in another clause (which may run when the
     /// declaration's clause has not).
     fn other_clause(&self, name: &str, span: Span) -> bool {
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         let Some((start, end)) = self.switch_clause.get(&py) else {
             return false;
         };
@@ -2403,6 +2464,18 @@ impl<'s> Lowerer<'s> {
     /// J105-MA2: the Python local a reference to `name` reads where it is being lowered: the
     /// block declaration's own (`rename_block_twins`), or the function's shared one.
     fn local_py(&self, name: &str) -> String {
+        let py = self.local_base(name);
+        // J105-SCX (SCR M2): a loop declaration with a per-iteration cell is read and written
+        // through it (`rename_cells`).
+        if self.cell_py.contains(&py) {
+            return format!("{py}[0]");
+        }
+        py
+    }
+
+    /// The Python local `name` is spelled with where it is being lowered (`local_py` reads a
+    /// per-iteration cell's item through it).
+    fn local_base(&self, name: &str) -> String {
         match self.renames.iter().rev().find(|(js, _)| js == name) {
             Some((_, py)) => py.clone(),
             None => match self.local_alias.get(name) {
@@ -2503,7 +2576,7 @@ impl<'s> Lowerer<'s> {
     /// refusal: from now on every `local_py` of the name answers it, in every function of the
     /// module (the owners are the module's), so its declaration and every reference agree.
     fn claim_local(&mut self, name: &str, span: Span) -> String {
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         let py = match self.owners.get(&py_key(&py)) {
             Some(owner) if owner != name && !self.renames.iter().any(|(js, _)| js == name) => {
                 self.fresh_alias(name, &py)
@@ -2554,7 +2627,7 @@ impl<'s> Lowerer<'s> {
         // J105-SCX (SCR M3): a shadowing local that starts as the TDZ mark is read through
         // `_js_tdz_read`, Node's ReferenceError while the mark is there (not in a loop, where a
         // closure binds the iteration's value when it is made).
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         if read
             && self.tdz_cells.contains(&py)
             && self
@@ -2629,7 +2702,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        let py = self.local_py(name);
+        let py = self.local_base(name);
         for frame in &mut self.def_frames {
             if at < frame.scope {
                 frame.binds.insert(py.clone());
@@ -2711,7 +2784,7 @@ impl<'s> Lowerer<'s> {
                 0
             };
             // J105-SC1: a shadowing declaration's facts are its own (keyed by its local).
-            let py = self.local_py(name);
+            let py = self.local_base(name);
             let name = if self.shadow_py.contains_key(&py) {
                 py
             } else {
@@ -2798,7 +2871,7 @@ impl<'s> Lowerer<'s> {
         self.assume
             .hoist
             .contains(&key)
-            .then(|| units_name(&self.local_py(id.name.as_str())))
+            .then(|| units_name(&self.local_base(id.name.as_str())))
     }
 
     /// J87: `_jsu_<name> = _js_code_units(<name>)` after a binding whose view is hoisted.
@@ -2809,7 +2882,7 @@ impl<'s> Lowerer<'s> {
             out.push(format!(
                 "{}{} = _js_code_units({})",
                 pad(indent),
-                units_name(&self.local_py(name)),
+                units_name(&self.local_base(name)),
                 self.local_py(name)
             ));
         }
@@ -3849,6 +3922,13 @@ impl<'s> Lowerer<'s> {
         }
         let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
         body.push_str(&blocks.join("\n\n"));
+        // J105-SCX (SCR M2): a walrus cannot bind a cell's item; `_js_cell_put` stores and
+        // answers the value (the `_jsc` / `_jsb` spellings are the compiler's own).
+        let mut cells: Vec<&String> = self.cell_py.iter().collect();
+        cells.sort();
+        for py in cells {
+            body = body.replace(&format!("({py}[0] := "), &format!("_js_cell_put({py}, "));
+        }
         body
     }
 
@@ -6201,6 +6281,7 @@ impl<'s> Lowerer<'s> {
                         && (*at > span.start || inner.iter().any(|(s, e)| s <= at && at < e))
                 });
                 if late {
+                    self.ask_cell(name, *end);
                     let why = format!(
                         "it reads `{name}`, a `for (let ...;;)` head binding the body assigns after the function is made"
                     );
@@ -6215,6 +6296,7 @@ impl<'s> Lowerer<'s> {
                 if konst || !frame.assigned.contains(&(name.clone(), *end)) {
                     continue;
                 }
+                self.ask_cell(name, *end);
                 let why = format!("it reads `{name}`, a `let` the loop assigns after declaring it");
                 self.refuse_loop_def(*span, &why);
             }
@@ -7413,7 +7495,9 @@ impl<'s> Lowerer<'s> {
     /// `continue` would skip it. Closures in the body are refused as in any loop.
     fn c_for(&mut self, f: &ForStatement<'_>, indent: usize, out: &mut Vec<String>) {
         // J89-3: a counted loop over arrays it indexes by its variable gets a proven copy.
-        if let Some(plan) = self.fast_loop_plan(f) {
+        if self.head_cells(f).is_empty()
+            && let Some(plan) = self.fast_loop_plan(f)
+        {
             let Some(ForStatementInit::VariableDeclaration(v)) = &f.init else {
                 unreachable!("fast_loop_plan matched a let init")
             };
@@ -7422,6 +7506,33 @@ impl<'s> Lowerer<'s> {
             return;
         }
         self.c_for_loop(f, indent, out);
+    }
+
+    /// J105-SCX (SCR M2): a `for-in` head, or a `for-of` head other than a name, whose binding
+    /// would have a per-iteration cell: refused, as before cells (its function binds a copy).
+    fn head_cell_refused(&mut self, span: Span) -> bool {
+        let cells = self
+            .head_renames
+            .get(&span.start)
+            .is_some_and(|r| r.iter().any(|(_, py)| self.cell_py.contains(py)));
+        if cells {
+            self.refuse_loop_def(
+                span,
+                "it reads or writes a binding of this loop head that a later write changes",
+            );
+        }
+        cells
+    }
+
+    /// J105-SCX (SCR M2): the per-iteration cells of `f`'s head bindings (`rename_cells`).
+    fn head_cells(&self, f: &ForStatement<'_>) -> Vec<String> {
+        self.head_renames
+            .get(&f.span.start)
+            .into_iter()
+            .flatten()
+            .filter(|(_, py)| self.cell_py.contains(py))
+            .map(|(_, py)| py.clone())
+            .collect()
     }
 
     /// `c_for` after its init: the loop itself.
@@ -7497,7 +7608,18 @@ impl<'s> Lowerer<'s> {
         };
         // J91-1 (#341): a counted loop's variable is an index in its body (`counter`), and its
         // update is Python's int `+` of the stride.
-        let counter = self.counter(f);
+        // J105-SCX (SCR M2): the next iteration's cell of a head binding, a copy of this one's,
+        // made before the update (JS's CreatePerIterationEnvironment).
+        let copies: Vec<String> = self
+            .head_cells(f)
+            .into_iter()
+            .map(|py| format!("{py} = [{py}[0]]"))
+            .collect();
+        let counter = if copies.is_empty() {
+            self.counter(f)
+        } else {
+            None
+        };
         let narrowed = self.narrow.len();
         if let Some((key, _, _, _)) = &counter {
             self.narrow.push((key.clone(), Fact::idx()));
@@ -7508,6 +7630,9 @@ impl<'s> Lowerer<'s> {
             self.body(&f.body, indent + 1, out);
             self.breaks.pop();
             self.narrow.truncate(narrowed);
+            for copy in &copies {
+                out.push(format!("{}{copy}", pad(indent + 1)));
+            }
             match &counter {
                 Some((_, name, step, span)) => {
                     self.counter_step(name, *step, *span, indent + 1, out)
@@ -7535,7 +7660,7 @@ impl<'s> Lowerer<'s> {
         self.body(&f.body, indent + 1, &mut body);
         self.breaks.pop();
         self.narrow.truncate(narrowed);
-        let mut step = Vec::new();
+        let mut step: Vec<String> = copies.iter().map(|c| format!("{deep}{c}")).collect();
         match &counter {
             Some((_, name, stride, span)) => {
                 self.counter_step(name, *stride, *span, indent + 2, &mut step)
@@ -8590,12 +8715,17 @@ impl<'s> Lowerer<'s> {
             binding_ids(&d.id, &mut ids);
             for (at, name) in ids {
                 if let Some(py) = self.renamed_at.get(&at)
-                    && self.local_py(&name) != *py
+                    && self.local_base(&name) != *py
                 {
                     self.refuse(
                         Span::new(at, at),
                         format!("block declaration of `{name}` lowered outside its block"),
                     );
+                }
+                // J105-SCX (SCR M2): each run of the declaration makes the iteration's own cell.
+                let py = self.local_base(&name);
+                if self.cell_py.contains(&py) {
+                    out.push(format!("{}{py} = [_JS_UNDEFINED]", pad(indent)));
                 }
             }
         }
@@ -9042,6 +9172,11 @@ impl<'s> Lowerer<'s> {
 
     fn for_of(&mut self, f: &ForOfStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        let named = matches!(&f.left, ForStatementLeft::VariableDeclaration(v)
+            if matches!(v.declarations[0].id, BindingPattern::BindingIdentifier(_)));
+        if !named && self.head_cell_refused(f.span) {
+            return;
+        }
         if f.r#await {
             let depth = self.rets.len();
             if matches!(self.async_fn, Some((AsyncMode::Kept, at, _, _)) if at == depth) {
@@ -9142,9 +9277,23 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
                 let iterable = for_of_iterable(&f.right, &right, true);
+                // J105-SCX (SCR M2): a head binding with a per-iteration cell gets a fresh one
+                // holding each element.
+                let cell = name.strip_suffix("[0]").map(str::to_string);
+                let name = match &cell {
+                    Some(_) => {
+                        let item = format!("_js_item{}", self.tmp);
+                        self.tmp += 1;
+                        item
+                    }
+                    None => name,
+                };
                 let line = format!("{p}for {name} in {iterable}:");
                 self.note_for_of_raw(&line, format!("{p}for {name} in {}:", right.code));
                 out.push(line);
+                if let Some(base) = cell {
+                    out.push(format!("{}{base} = [{name}]", pad(indent + 1)));
+                }
             }
             BindingPattern::ArrayPattern(a) => {
                 let mut names = Vec::new();
@@ -9320,6 +9469,9 @@ impl<'s> Lowerer<'s> {
     /// visited, or what it held before when no key was. Any other head is refused.
     fn for_in(&mut self, f: &ForInStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        if self.head_cell_refused(f.span) {
+            return;
+        }
         let head = match &f.left {
             ForStatementLeft::VariableDeclaration(v)
                 if v.declarations.len() == 1 && v.declarations[0].init.is_none() =>
@@ -17150,8 +17302,15 @@ impl<'s> Lowerer<'s> {
         let def = if a.is_async { "async def" } else { "def" };
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
-            let names: Vec<String> = nonlocals.iter().map(|n| self.local_py(n)).collect();
-            out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
+            // J105-SCX (SCR M2): a per-iteration cell is bound (`loop_binds`), never `nonlocal`.
+            let names: Vec<String> = nonlocals
+                .iter()
+                .map(|n| self.local_py(n))
+                .filter(|py| !py.ends_with("[0]"))
+                .collect();
+            if !names.is_empty() {
+                out.push(format!("{}nonlocal {}", pad(indent + 1), names.join(", ")));
+            }
         }
         if !globals.is_empty() {
             let names: Vec<String> = globals.iter().map(|n| self.globals[n].clone()).collect();
@@ -17174,8 +17333,15 @@ impl<'s> Lowerer<'s> {
     /// value at `def` time is the value the closure reads. What cannot be that is refused.
     fn loop_binds(&mut self, span: Span, frame: &DefFrame) -> Vec<String> {
         let mut binds = Vec::new();
+        // J105-SCX (SCR M2, e17): a catch binding is never assigned (that is refused), so the
+        // value it holds when the function is made is the one the function reads: bound.
         if frame.catch_read {
-            self.refuse_loop_def(span, "it reads a catch binding");
+            for (_, py) in &self.catch_params[..frame.catches.min(self.catch_params.len())] {
+                let bind = format!("{py}={py}");
+                if !binds.contains(&bind) {
+                    binds.push(bind);
+                }
+            }
         }
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
@@ -17193,7 +17359,16 @@ impl<'s> Lowerer<'s> {
             else {
                 continue;
             };
+            // J105-SCX (SCR M2): a declaration with a per-iteration cell: the function binds it.
+            // Only made after the declaration is complete (a function in a `for` head, or made
+            // before the declaration, keeps its refusal below).
+            let py = self.local_base(name);
+            if self.cell_py.contains(&py) && decl.end <= span.start {
+                binds.push(format!("{py}={py}"));
+                continue;
+            }
             if frame.assigns.contains(name) {
+                self.ask_cell(name, decl.end);
                 self.refuse_loop_def(span, &format!("it assigns `{name}`, declared in the loop"));
             } else if decl.head {
                 // J105-SC1: JS gives each iteration its own copy of the head binding, made before
@@ -18101,7 +18276,7 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-SCX (SCR M3): a shadowing declaration's local starts as the TDZ mark, and
                 // the other clauses read it through `_js_tdz_read` (`other_clause`).
-                names.retain(|name| !self.switch_clause.contains_key(&self.local_py(name)));
+                names.retain(|name| !self.switch_clause.contains_key(&self.local_base(name)));
                 let shared = names.iter().any(|name| {
                     sw.cases
                         .iter()
