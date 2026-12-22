@@ -749,6 +749,22 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **The harness** prints a URL `URL{}` and a URLSearchParams `URLSearchParams{}` on both sides, as `node_driver.mjs`
   does: the proofs read their answers through `href`, `toString()` and the getters.
 
+### 5.4b8 What J105-NG2X changed (the J105-NG2R findings)
+
+- **`method.set.one`** (`collection.toml`, helper `_js_m_set1`, arity `[1, 1]`, `when = { arity = [1, 1], spread =
+  false }`): `x.set(key)` with one argument. A URLSearchParams throws `ERR_MISSING_ARGS`, a Map stores `undefined`, a
+  typed array copies at offset 0. `method.set` then answers only two arguments, so `params.set(name, undefined)`
+  writes `"undefined"`; its one-argument cases are `"guard": false`. The first method row split by its argument
+  count: named `method.<name>.<count>` and guarded by `arity` and `spread = false` alone (`tests/dictionary.rs`,
+  `arity_spread_guard`), so a spread argument is still a builtin call (C12).
+- **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
+  receiver proven a list (sort) or a list, Map or Set (delete) (`src/lower.rs` `receiver_ret`, the DTX precedent): a
+  URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
+  does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
+- **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
+  right-to-left host case answers (`rtl-host`), with cases for the joiners, Ada's normalization and the code points
+  Node always fails (J105-NG2X M2, m4); **`global.URLSearchParams.new`**'s `set-undefined` answers.
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
