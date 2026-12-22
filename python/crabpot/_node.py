@@ -8,6 +8,9 @@
 # here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _Final,
+    _js_b_bytearray,
+    _js_b_bytes,
+    _js_b_memoryview,
     _js_code_units,
     _js_console_debug,
     _js_console_dir,
@@ -486,10 +489,10 @@ def _js_node_stream_write(fd, chunk=_JS_UNDEFINED, *rest):
         raise TypeError("crabpot: process.stdout.write with an encoding or a callback is outside the subset")
     if type(chunk) is str:
         data = chunk.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode("utf-8")
-    elif isinstance(chunk, (bytes, bytearray, memoryview)):
-        data = bytes(chunk)
-    elif isinstance(getattr(chunk, "_js_view", None), memoryview):
-        data = bytes(chunk._js_view.cast("B"))
+    elif isinstance(chunk, (_js_b_bytes, _js_b_bytearray, _js_b_memoryview)):
+        data = _js_b_bytes(chunk)
+    elif isinstance(getattr(chunk, "_js_view", None), _js_b_memoryview):
+        data = _js_b_bytes(chunk._js_view.cast("B"))
     elif chunk is None:
         raise _js_node_coded(_JsTypeError("May not write null values to stream"), "ERR_STREAM_NULL_VALUES")
     elif type(chunk).__name__ == "_JsBinDataView" or isinstance(chunk, _JsViewBase):
@@ -855,7 +858,7 @@ def _js_node_random_uuid(*_args):
     (`os.urandom`), in RFC 9562's lower-case 8-4-4-4-12 form, as Node's is. The global `crypto` is Web Crypto's,
     whose `randomUUID` reads no argument (`node:crypto`'s validates an options object; a module never sees that
     one through the global)."""
-    data = bytearray(_js_os.urandom(16))
+    data = _js_b_bytearray(_js_os.urandom(16))
     data[6] = (data[6] & 0x0F) | 0x40
     data[8] = (data[8] & 0x3F) | 0x80
     h = data.hex()

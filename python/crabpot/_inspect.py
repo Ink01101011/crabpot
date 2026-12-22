@@ -15,6 +15,7 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
     _Final,
+    _js_b_sum,
     _js_bisect,
     _js_code_units,
     _js_date_to_iso,
@@ -625,7 +626,7 @@ def _js_insp_width(ctx, text):
     East_Asian_Width W / F and the regional indicators, 1 otherwise, a lone surrogate included)."""
     text = _js_insp_plain(ctx, text)
     if text.isascii():
-        return sum(1 for char in text if char >= " ")
+        return _js_b_sum(1 for char in text if char >= " ")
     width = 0
     for i, char in enumerate(text):
         if char < "\x7f":
