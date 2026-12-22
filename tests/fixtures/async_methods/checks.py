@@ -49,6 +49,13 @@ for scenario in ("sampling", "direct"):
     print("host loop", scenario, host.ran_on)
 
 
+
+async def bounded(coro):
+    """Run `coro` under the 20 s bound without a wrapper task: on 3.11 `asyncio.wait_for(coro, t)` runs `coro`
+    in a task of its own, which the "no task is left" check below would then see (3.12 awaits it in place)."""
+    async with asyncio.timeout(20):
+        return await coro
+
 # 2. The host cancels a handler while the kept method awaits the held sampler: the cancellation
 #    crosses the method call and the interface call (`catch` does not take it, `finally` runs),
 #    the task ends cancelled, the pending request is cancelled, and no task is left.
@@ -69,7 +76,7 @@ async def cancel(handler):
 
 
 for handler in ("propose", "direct"):
-    print("cancel", handler, asyncio.run(asyncio.wait_for(cancel(handler), 20)), m.log_line())
+    print("cancel", handler, asyncio.run(bounded(cancel(handler))), m.log_line())
 
 
 # 3. An error a kept method raises crosses the method call to the host as the very object raised,

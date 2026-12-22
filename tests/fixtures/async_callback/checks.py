@@ -52,6 +52,13 @@ m.log_line()
 print("host loop", host.ran_on)
 
 
+
+async def bounded(coro):
+    """Run `coro` under the 20 s bound without a wrapper task: on 3.11 `asyncio.wait_for(coro, t)` runs `coro`
+    in a task of its own, which the "no task is left" check below would then see (3.12 awaits it in place)."""
+    async with asyncio.timeout(20):
+        return await coro
+
 # 2. The host cancels a handler while it waits on its sampling request: the cancellation crosses
 #    the kept chain (`catch` does not take it, `finally` runs), the task ends cancelled, the
 #    pending request is cancelled, and no task is left.
@@ -71,7 +78,7 @@ async def cancel():
     return result, host.replies[0].cancelled(), left
 
 
-print("cancel", asyncio.run(asyncio.wait_for(cancel(), 20)), m.log_line())
+print("cancel", asyncio.run(bounded(cancel())), m.log_line())
 
 
 # 3. An error a handler raises reaches the host as the very object raised.

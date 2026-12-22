@@ -259,10 +259,10 @@ print(json.dumps([
         Ok(floor) if !floor.is_empty() => pythons.push(floor),
         _ if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => {
             eprintln!(
-                "*** SKIPPED the floor leg: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+                "*** SKIPPED the floor leg: CRABPOT_FLOOR_SKIP=1, so Python 3.11 was NOT checked ***"
             )
         }
-        _ => pythons.push("python3.10".into()),
+        _ => pythons.push("python3.11".into()),
     }
     for python in &pythons {
         let out = std::process::Command::new(python)
