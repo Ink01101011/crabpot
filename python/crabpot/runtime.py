@@ -4869,6 +4869,9 @@ class _JsTypedBase(_JsViewBase):
 
 
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+# J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
+# `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
+_JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
 # the answer depends on the stack, so a run-time refusal.

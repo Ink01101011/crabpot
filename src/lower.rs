@@ -1455,6 +1455,11 @@ pub struct Lowerer<'s> {
     def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// J105-CFX2: each declaration-head for-of line written with `_js_for_of`, mapped to the same
+    /// line without it. A guarded entry whose body differs from its typed body only there (the
+    /// typed body proves the operand iterates) is still one body (J90-P2): the wrapped one, right
+    /// for every value.
+    for_of_raw: HashMap<String, String>,
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
     /// it may hold an update expression whose value is used (`update_expr`).
     stmt_spans: Vec<(Span, bool)>,
@@ -1858,6 +1863,7 @@ impl<'s> Lowerer<'s> {
             loops: Vec::new(),
             def_frames: Vec::new(),
             hot_tmp: 0,
+            for_of_raw: HashMap::new(),
             stmt_spans: Vec::new(),
             module_init: false,
             name_facts: HashMap::new(),
@@ -4106,8 +4112,20 @@ impl<'s> Lowerer<'s> {
                 let head = |l: &str, name: &str| {
                     l.strip_prefix(&format!("def {name}(")).map(str::to_string)
                 };
-                let a: Vec<&String> = typed[1..k].iter().chain(&typed[k..]).collect();
-                let b: Vec<&String> = untyped[1..k].iter().chain(&untyped[k + 2..]).collect();
+                // J105-CFX2: a for-of wrapped in `_js_for_of` (its operand not proven to iterate)
+                // compares as the raw line on both sides, so a body the typed one differs from
+                // only there is still one body.
+                let raw = &self.for_of_raw;
+                let a: Vec<&String> = typed[1..k]
+                    .iter()
+                    .chain(&typed[k..])
+                    .map(|l| raw.get(l).unwrap_or(l))
+                    .collect();
+                let b: Vec<&String> = untyped[1..k]
+                    .iter()
+                    .chain(&untyped[k + 2..])
+                    .map(|l| raw.get(l).unwrap_or(l))
+                    .collect();
                 typed.len() + 2 == untyped.len()
                     && head(&typed[0], &sig.typed_py).is_some()
                     && head(&typed[0], &sig.typed_py) == head(&untyped[0], &sig.py)
@@ -8345,7 +8363,11 @@ impl<'s> Lowerer<'s> {
                 {
                     self.code_points.insert(key);
                 }
-                out.push(format!("{p}for {name} in {}:", right.code));
+                // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {name} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {name} in {}:", right.code));
+                out.push(line);
             }
             BindingPattern::ArrayPattern(a) => {
                 let mut names = Vec::new();
@@ -8426,15 +8448,20 @@ impl<'s> Lowerer<'s> {
                         .filter(|(_, name)| *name != "_js_hole")
                         .map(|(i, _)| i.to_string())
                         .collect();
-                    out.push(format!(
-                        "{p}for {}{} in _js_rows({}, {}, ({}{})):",
-                        names.join(", "),
-                        if names.len() == 1 { "," } else { "" },
-                        right.code,
-                        names.len(),
-                        wanted.join(", "),
-                        if wanted.len() == 1 { "," } else { "" }
-                    ));
+                    // J105-CFX2 (ruling 2): `_js_rows` walks what `_js_for_of` hands back.
+                    let rows = |iterable: &str| {
+                        format!(
+                            "{p}for {}{} in _js_rows({iterable}, {}, ({}{})):",
+                            names.join(", "),
+                            if names.len() == 1 { "," } else { "" },
+                            names.len(),
+                            wanted.join(", "),
+                            if wanted.len() == 1 { "," } else { "" }
+                        )
+                    };
+                    let line = rows(&for_of_iterable(&f.right, &right, true));
+                    self.note_for_of_raw(&line, rows(&right.code));
+                    out.push(line);
                 }
             }
             // J105-MA2 (C09): `for (const { a, b: c = d, ...r } of xs)`: each item in a
@@ -8443,7 +8470,11 @@ impl<'s> Lowerer<'s> {
             BindingPattern::ObjectPattern(o) => {
                 let item = format!("_js_item{}", self.tmp);
                 self.tmp += 1;
-                out.push(format!("{p}for {item} in {}:", right.code));
+                // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {item} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {item} in {}:", right.code));
+                out.push(line);
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
                 let start = out.len();
@@ -8460,6 +8491,13 @@ impl<'s> Lowerer<'s> {
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 1, out);
         self.breaks.pop();
+    }
+
+    /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.
+    fn note_for_of_raw(&mut self, line: &str, raw: String) {
+        if line != raw {
+            self.for_of_raw.insert(line.to_string(), raw);
+        }
     }
 
     /// J105-CF1 (C10): `for (x of xs)`, `x` a name declared outside the loop (a `let`, a `var`, a
@@ -8489,19 +8527,7 @@ impl<'s> Lowerer<'s> {
         } else {
             right.elem.as_deref().cloned().unwrap_or_default()
         };
-        let iterable = if (right.is_list || right.is_str || right.is_map) && !right.top {
-            right.code.clone()
-        } else {
-            let (text, call) = match strip(&f.right) {
-                Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
-                // J105-CFX (CFR m2): V8 prints a literal operand as its value.
-                other => (literal_text(other).or_else(|| callee_text(other)), "False"),
-            };
-            let text = text
-                .filter(|t| !t.contains("(...)"))
-                .map_or("None".to_string(), |t| py_str(&t));
-            format!("_js_for_of({}, {text}, {call})", right.code)
-        };
+        let iterable = for_of_iterable(&f.right, &right, false);
         let target = self.local_target(name, span);
         self.bind(name, element);
         out.push(format!("{p}for {} in {iterable}:", target.code));
@@ -19668,6 +19694,44 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
             .map(|case| all(&case.consequent, false))
             .sum(),
         _ => 0,
+    }
+}
+
+/// J105-CF1 (C10), J105-CFX2: what a for-of iterates. A value proven an array, a string or a Map
+/// is itself; anything else goes through `_js_for_of`, which hands back the value when it iterates
+/// and throws V8's TypeError when not (`xs is not iterable`; a call `f is not a function or its
+/// return value is not iterable`; a literal operand V8 prints as its value), so a plain object's
+/// keys are never its items and Python's own `'int' object is not iterable` never shows.
+/// `fast` (a declaration head, J105-CFX2): an operand that is a bare Python name tests its exact
+/// type against `_JS_FOR_OF_TYPES` (an array, a string, a Map, a Set, a generator, a live
+/// iterator) inline first, so such a loop pays no call (the hot-loop cost of ruling 2 stays
+/// within 5%); any other value, and any other operand, goes through `_js_for_of`.
+fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
+    if (right.is_list || right.is_str || right.is_map) && !right.top {
+        return right.code.clone();
+    }
+    let (text, call) = match strip(source) {
+        Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+        // J105-CFX (CFR m2): V8 prints a literal operand as its value.
+        other => (literal_text(other).or_else(|| callee_text(other)), "False"),
+    };
+    let text = text
+        .filter(|t| !t.contains("(...)"))
+        .map_or("None".to_string(), |t| py_str(&t));
+    let wrapped = format!("_js_for_of({}, {text}, {call})", right.code);
+    let bare = !right.code.is_empty()
+        && right
+            .code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !right.code.as_bytes()[0].is_ascii_digit();
+    if fast && bare {
+        format!(
+            "({0} if type({0}) in _JS_FOR_OF_TYPES else {wrapped})",
+            right.code
+        )
+    } else {
+        wrapped
     }
 }
 

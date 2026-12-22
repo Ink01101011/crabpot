@@ -181,6 +181,9 @@ fn strip_as_node() {
 /// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
 /// J105-CFX2 row 1 moved `x6_destructure_iter`: its six `const [..] = it` declarations pass the
 /// bare initializer's text to `_js_destructure` (`, "it"`, `, "live"`, `, "gi"`), V8's wording.
+/// J105-CFX2 row 2 moved `t02_freeze`, `t13f_pattern_params_members`, `x6_live_for_of`, `r02_fix1`,
+/// `s01_strip` and `x01_real`: only their declaration-head for-of lines over an operand not proven
+/// to iterate, now through `_js_for_of` (a bare name after an inline exact-type test).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

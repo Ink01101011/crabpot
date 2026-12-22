@@ -24,6 +24,8 @@
 #
 # Rule `kind` (all patterns are Python `re`; `\u00a7` is the placeholder the normaliser writes):
 #   unwrap      names = [...]       `name(first, ...)` becomes `first` on both sides (a wrapper call the class adds).
+#                                   Optional `rest` (J105-CFX2): a regex the other arguments, joined by `, `, must match
+#                                   in full, or the call is left as it is.
 #   binop       fn, op              `fn(a, b)` becomes `a op b` (a checked comparison against the plain operator).
 #   rewrite     pattern, repl       regex substitution on both sides (default repl: the placeholder).
 #   regex-test                      `R.search(x) is not None` and `_js_m_test(R, x)` become one form.
@@ -78,8 +80,8 @@ files = 53
 
 [[class]]
 name = "typed-twin"
-reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too."
-files = 45
+reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change."
+files = 46
 
 [[class]]
 name = "import-order"
@@ -107,6 +109,11 @@ name = "destructure-text"
 reason = "J105-CFX2 row 1 (CFR r32, driver ruling 2026-12-22 'CFX leftovers' 1): V8 names a declaration's array-pattern initializer that is a bare name or a call of one when the value does not iterate (`n is not iterable`, `mk is not a function or its return value is not iterable`), so the lowering passes that source text to `_js_destructure` as a third argument (`, True` for a call). The rules remove ONLY that added string argument: the first argument must be a bare name, or a call, and every other change on the line stays unexplained. `identical_once_undone`: a file the baseline holds identical may change by this class ALONE (identical byte for byte once only these rules are undone; selfupdatecore). Measured at the pin: 22 output lines in 13 files; 12 files count here, skillminecore's one line (`meets`, beside its new twin) is paired by the typed-twin relocate rule, which credits its own class."
 identical_once_undone = true
 files = 12
+
+[[class]]
+name = "for-of-wrap"
+reason = "J105-CFX2 row 2 (driver ruling 2026-12-22 'CFX leftovers' 2): a declaration-head for-of over a value the compiler does not prove an array, a string or a Map iterates what `_js_for_of` hands back (the value when it iterates; V8's `xs is not iterable` when not), where it iterated the raw value (a plain object's keys, Python's own TypeError). A bare-name operand tests its exact type inline first: `for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):`; any other operand `_js_for_of(<expr>, <text or None>, <True or False>)`, also inside `_js_rows(...)`. The rules remove ONLY that wrapper (the unwrap needs exactly a text or None and a bool after the operand; the inline test needs the same name three times); every other change on the line stays unexplained. A guarded entry whose body differs from its typed body only by such wrappers stays one body (no new twin). Measured at the pin: 402 output lines in 47 files (174 with the inline test, 228 the call alone); no new twin, order-unchecked lines unchanged (5)."
+files = 47
 
 [[class]]
 name = "b3-lowering"
@@ -392,3 +399,15 @@ class = "destructure-text"
 kind = "rewrite"
 pattern = '_js_destructure\((\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)), (\d+), "[A-Za-z_$][\w$]*", True\)'
 repl = '_js_destructure(\1, \2)'
+
+[[rule]]
+class = "for-of-wrap"
+kind = "unwrap"
+names = ["_js_for_of"]
+rest = '(?:"(?:[^"\\]|\\.)*"|None), (?:True|False)'
+
+[[rule]]
+class = "for-of-wrap"
+kind = "rewrite"
+pattern = '\((\w+) if type\(\1\) in _JS_FOR_OF_TYPES else \1\)'
+repl = '\1'

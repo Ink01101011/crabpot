@@ -147,6 +147,7 @@ def load_allow(path):
         item = {"class": rule["class"], "kind": kind}
         if kind == "unwrap":
             item["names"] = list(rule["names"])
+            item["rest"] = re.compile(rule["rest"]) if "rest" in rule else None
         elif kind == "binop":
             item["fn"], item["op"] = rule["fn"], rule["op"]
         elif kind == "regex-method":
@@ -201,14 +202,17 @@ def _call_span(text, start):
     return None
 
 
-def unwrap(text, names):
-    """`name(first, ...)` -> `first`, for each call of one of the named wrappers (innermost first, to a fixed point)."""
+def unwrap(text, names, rest=None):
+    """`name(first, ...)` -> `first`, for each call of one of the named wrappers (innermost first, to a fixed point). With
+    `rest` (J105-CFX2), only a call whose other arguments, joined by `, `, match that regex in full."""
     rx = re.compile(r"(?<![\w.])(?:" + "|".join(re.escape(n) for n in names) + r")\(")
     while True:
         for m in reversed(list(rx.finditer(text))):
             span = _call_span(text, m.end() - 1)
             if span:
                 end, args = span
+                if rest is not None and not rest.fullmatch(", ".join(text[x:y].strip() for x, y in args[1:])):
+                    continue
                 a, b = args[0]
                 text = text[: m.start()] + text[a:b].strip() + text[end:]
                 break
@@ -307,7 +311,7 @@ def normalise(line, rules, bases=None):
         before = line
         for rule in rules:
             if rule["kind"] == "unwrap":
-                after = unwrap(line, rule["names"])
+                after = unwrap(line, rule["names"], rule["rest"])
             elif rule["kind"] == "dispatch-replace":
                 after = dispatch_replace(line)
             elif rule["kind"] == "regex-method":
@@ -938,6 +942,37 @@ def selftest_destructure_text(allow, rules):
     return problems
 
 
+WRAP_REF = """def f(xs, o):
+    for x in xs:
+        for a, b in _js_rows(_js_get(o, "rows"), 2, (0, 1)):
+            print(x, a, b)
+"""
+WRAP_OUT = (WRAP_REF.replace("in xs:", 'in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):')
+            .replace('_js_rows(_js_get(o, "rows"), 2', '_js_rows(_js_for_of(_js_get(o, "rows"), "o.rows", False), 2'))
+
+
+def selftest_for_of_wrap(allow, rules):
+    """J105-CFX2: `for-of-wrap` explains only the `_js_for_of` wrapper (and the inline exact-type test before it) around a
+    for-of operand; any other change on the line is red."""
+    if "for-of-wrap" not in {c["name"] for c in allow["class"]}:
+        return ["no class for-of-wrap in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(WRAP_REF, WRAP_OUT, rules)
+    if unexplained or "for-of-wrap" not in counts:
+        problems.append(f"the for-of wrapper is not explained: {counts} {unexplained}")
+    for out, label in (
+        (WRAP_OUT.replace("type(xs) in", "type(ys) in"), "an inline test of another name"),
+        (WRAP_OUT.replace('"xs", False)', '"xs", False, 1)'), "a wrapper with an extra argument"),
+        (WRAP_OUT.replace('"o.rows", False)', 'o, False)'), "a wrapper whose text is no string"),
+        (WRAP_OUT.replace('_js_for_of(_js_get(o, "rows")', '_js_for_of(_js_get(o, "cols")'), "a changed operand"),
+        (WRAP_OUT.replace("print(x, a, b)", "print(x, b, a)"), "a changed body line"),
+    ):
+        counts, unexplained, _ = classify_file(WRAP_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -966,7 +1001,8 @@ def selftest(allow, rules):
             problems.append(f"{label} in a typed-twin file is hidden")
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
-    return problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
+    return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
+            + selftest_for_of_wrap(allow, rules))
 
 
 def f_is_sidecar(entry):
