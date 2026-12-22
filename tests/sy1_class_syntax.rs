@@ -173,3 +173,95 @@ fn r2_setter() {
 fn r2_setter_only() {
     answers_as_node("r2_setter_only");
 }
+
+// ---------------------------------------------------------------- row 3: private fields
+
+/// The yocto-queue shape: private head, tail, size and a getter reading #size.
+#[test]
+fn r3_queue() {
+    answers_as_node("r3_queue");
+}
+
+/// Private fields are invisible to keys, for-in, entries, spread, assign and in.
+#[test]
+fn r3_reflect() {
+    answers_as_node("r3_reflect");
+}
+
+/// #x in o: plain object, own instance, subclass instance, another class with its own #x.
+#[test]
+fn r3_in_brand() {
+    answers_as_node("r3_in_brand");
+}
+
+/// Reading #x of a foreign object is V8's TypeError.
+#[test]
+fn r3_foreign_read() {
+    answers_as_node("r3_foreign_read");
+}
+
+/// Writing #x of a foreign object is V8's TypeError.
+#[test]
+fn r3_foreign_write() {
+    answers_as_node("r3_foreign_write");
+}
+
+/// This.#n++ / --this.#n as statements and values, compound forms, ToNumeric of a string.
+#[test]
+fn r3_update_value() {
+    answers_as_node("r3_update_value");
+}
+
+/// ??=, ||=, &&= on private fields as statements and values.
+#[test]
+fn r3_logical() {
+    answers_as_node("r3_logical");
+}
+
+/// A base and a subclass each declaring #x keep two slots.
+#[test]
+fn r3_same_name_classes() {
+    answers_as_node("r3_same_name_classes");
+}
+
+/// A private name spelled like the compiler's prefix is its own field.
+#[test]
+fn r3_source_js_name() {
+    answers_as_node("r3_source_js_name");
+}
+
+/// Object.freeze does not reach private fields.
+#[test]
+fn r3_freeze() {
+    answers_as_node("r3_freeze");
+}
+
+/// A base constructor running a subclass method that reads the subclass's #field: V8's TypeError.
+#[test]
+fn r3_error_sub() {
+    answers_as_node("r3_error_sub");
+}
+
+/// Static private fields: the class itself only, not a subclass.
+#[test]
+fn r3_static_private() {
+    answers_as_node("r3_static_private");
+}
+
+/// A private field holding a function, called; one holding no function is Node's TypeError.
+#[test]
+fn r3_field_function() {
+    answers_as_node("r3_field_function");
+}
+
+/// #x of null / undefined read, written and tested with in.
+#[test]
+fn r3_null_receiver() {
+    answers_as_node("r3_null_receiver");
+}
+
+/// JSON.stringify of an instance with a private field stays refused at run time.
+#[test]
+fn r3_json_loud() {
+    loud("r3_json_loud", "JSON.stringify of _J is outside the subset");
+}

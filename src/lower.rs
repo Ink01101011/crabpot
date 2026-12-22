@@ -1313,6 +1313,8 @@ pub struct Lowerer<'s> {
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
     class_statics: HashMap<String, BTreeSet<String>>,
+    /// J105-SY1 (rows 3-4): the private names of each class being lowered, innermost last.
+    privates: Vec<HashMap<String, Private>>,
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
@@ -1830,6 +1832,7 @@ impl<'s> Lowerer<'s> {
             static_this: None,
             static_lines: Vec::new(),
             class_statics: HashMap::new(),
+            privates: Vec::new(),
             generator_call_ok: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
@@ -6329,6 +6332,11 @@ impl<'s> Lowerer<'s> {
     /// `_js_inc(x)` / `_js_dec(x)` (ToNumeric, then plus or minus one: a string `"1"` becomes 2,
     /// where `x += 1` would concatenate), or `_js_num(x + 1)` when `x` is proven a number.
     fn update_stmt(&mut self, u: &UpdateExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        // J105-SY1 (row 3): `this.#n++;`.
+        if let Some(code) = self.private_update(u, true) {
+            out.push(format!("{}{}", pad(indent), code.code));
+            return;
+        }
         if let Some(code) = self.update_element(u) {
             out.push(format!("{}{code}", pad(indent)));
             return;
@@ -6448,6 +6456,10 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        // J105-SY1 (row 3): an assignment to a private member, used as a value.
+        if let AssignmentTarget::PrivateFieldExpression(m) = &a.left {
+            return self.private_assign_value(a, m);
+        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
             // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
@@ -6530,6 +6542,10 @@ impl<'s> Lowerer<'s> {
     /// twice.
     fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
+        // J105-SY1 (row 3): `this.#n++` used as a value.
+        if let Some(value) = self.private_update(u, false) {
+            return value;
+        }
         // ADLC B3 (#27): `--o[k]` / `o[k]++` as a value: one call where JS evaluates the update.
         // J105-OP2: any receiver and key, each evaluated once by the call (`!` erased), wherever
         // the call stands: Python evaluates it where JS evaluates the update.
@@ -8135,6 +8151,11 @@ impl<'s> Lowerer<'s> {
     }
 
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
+        // J105-SY1 (row 3): a write to a private member.
+        if let AssignmentTarget::PrivateFieldExpression(m) = &a.left {
+            self.private_assign_stmt(a, m, indent, out);
+            return;
+        }
         let p = pad(indent);
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
@@ -9835,6 +9856,9 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
+            // J105-SY1 (rows 3-4): `o.#x` and `#x in o`.
+            Expression::PrivateFieldExpression(p) => self.private_read(p),
+            Expression::PrivateInExpression(p) => self.private_in(p),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
             Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
             Expression::AssignmentExpression(a) => self.assign_expr(a),
@@ -12418,6 +12442,10 @@ impl<'s> Lowerer<'s> {
     }
 
     fn call(&mut self, c: &CallExpression<'_>) -> Py {
+        // J105-SY1 (rows 3-4): `o.#m(...)` / `o.#f(...)`.
+        if let Expression::PrivateFieldExpression(p) = strip(&c.callee) {
+            return self.private_call(c, p);
+        }
         // J87: the call is a whole expression statement (its value is discarded).
         let as_statement = std::mem::take(&mut self.statement_call);
         let generator_ok = std::mem::take(&mut self.generator_call_ok);
@@ -15467,8 +15495,51 @@ impl<'s> Lowerer<'s> {
         let mut static_inits: Vec<StaticInit<'_, '_>> = Vec::new();
         let mut static_fields: BTreeSet<String> = BTreeSet::new();
         let mut setters: Vec<&MethodDefinition<'_>> = Vec::new();
+        // J105-SY1 (rows 3-4): the class's private names, visible to everything lexically inside
+        // it (a nested class too), each an attribute the compiler owns (`private_scope`).
+        let scope = self.private_scope(c, id.name.as_str(), &name, error_base.as_deref());
+        self.privates.push(scope);
+        let mut private_setters: Vec<&MethodDefinition<'_>> = Vec::new();
         for element in &c.body.body {
             match element {
+                // J105-SY1 (row 3): `#x` / `#x = v` / `static #x = v`: a slot the class's own
+                // code alone reaches (`_js_p_<hash>_x`, invisible to every reflective read).
+                ClassElement::PropertyDefinition(p)
+                    if matches!(p.key, PropertyKey::PrivateIdentifier(_)) =>
+                {
+                    let Some(attr) = self.element_key(&p.key) else {
+                        continue;
+                    };
+                    if p.declare || !p.decorators.is_empty() {
+                        self.refuse(p.span, "static, computed or declared class field");
+                    } else if p.r#static {
+                        static_inits.push(StaticInit::Field(p, attr));
+                    } else {
+                        fields.push(p);
+                    }
+                }
+                // J105-SY1 (row 4): `#m() {}`, `get #x()`, `set #x(v)`, `static #m() {}`: a
+                // method of the class under a name its own code alone reaches.
+                ClassElement::MethodDefinition(m)
+                    if matches!(m.key, PropertyKey::PrivateIdentifier(_))
+                        && m.value.body.is_some() =>
+                {
+                    if self.element_key(&m.key).is_none() {
+                        continue;
+                    }
+                    match (m.r#static, m.kind) {
+                        (true, MethodDefinitionKind::Method) if !m.value.generator => {
+                            statics.push(m)
+                        }
+                        (false, MethodDefinitionKind::Method | MethodDefinitionKind::Get) => {
+                            methods.push(m)
+                        }
+                        (false, MethodDefinitionKind::Set) => private_setters.push(m),
+                        _ => {
+                            self.refuse(m.span, "static or computed method");
+                        }
+                    }
+                }
                 ClassElement::PropertyDefinition(p)
                     if p.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition => {}
                 ClassElement::MethodDefinition(m)
@@ -15621,9 +15692,26 @@ impl<'s> Lowerer<'s> {
             own.insert(key);
             setters.push(m);
         }
-        let real_getters = own_getters.clone();
+        let mut real_getters = own_getters.clone();
         own_getters.extend(setter_only.iter().cloned());
         methods.extend(setters.iter().copied());
+        // J105-SY1 (row 4): the private accessors: a getter alone writes Node's TypeError, a
+        // setter alone reads it (`'#x' was defined without a setter / getter`).
+        let mut private_getter_only: Vec<String> = Vec::new();
+        for m in methods.iter() {
+            if m.kind == MethodDefinitionKind::Get
+                && let PropertyKey::PrivateIdentifier(id) = &m.key
+            {
+                let attr = self.element_key(&m.key).unwrap_or_default();
+                real_getters.insert(attr.clone());
+                if !private_setters.iter().any(
+                    |s| matches!(&s.key, PropertyKey::PrivateIdentifier(k) if k.name == id.name),
+                ) {
+                    private_getter_only.push(id.name.to_string());
+                }
+            }
+        }
+        methods.extend(private_setters.iter().copied());
         for name in static_fields.iter() {
             if own.contains(name)
                 || statics
@@ -15903,7 +15991,9 @@ impl<'s> Lowerer<'s> {
                 }
             }
             for field in &fields {
-                let key = property_key_name(&field.key).expect("checked by member_name");
+                let key = self
+                    .element_key(&field.key)
+                    .expect("checked by member_name");
                 // ADLC B3 (#27): an arrow (or object method) a field initializer holds is a nested
                 // `def` written inside `__init__`, just before the field's assignment: each
                 // instance gets its own function, which closes over `self` as a constructor-body
@@ -15966,7 +16056,7 @@ impl<'s> Lowerer<'s> {
         }
 
         for m in methods {
-            let key = property_key_name(&m.key).expect("checked by member_name");
+            let key = self.element_key(&m.key).expect("checked by member_name");
             let f = &m.value;
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
@@ -16015,7 +16105,13 @@ impl<'s> Lowerer<'s> {
                 if !real_getters.contains(&key) {
                     out.push("    @property".to_string());
                     out.push(format!("    def {key}(self) -> object:"));
-                    out.push("        return _JS_UNDEFINED".to_string());
+                    match &m.key {
+                        PropertyKey::PrivateIdentifier(id) => out.push(format!(
+                            "        raise _JsTypeError({})",
+                            py_str(&format!("'#{}' was defined without a getter", id.name))
+                        )),
+                        _ => out.push("        return _JS_UNDEFINED".to_string()),
+                    }
                     out.push(String::new());
                 }
                 out.push(format!("    @{key}.setter"));
@@ -16070,12 +16166,25 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        for id in private_getter_only {
+            let attr = self.private(&id).map(|p| p.attr).unwrap_or_default();
+            out.push(String::new());
+            out.push(format!("    @{attr}.setter"));
+            out.push(format!("    def {attr}(self, _js_value):"));
+            out.push(format!(
+                "        raise _JsTypeError({})",
+                py_str(&format!("'#{id}' was defined without a setter"))
+            ));
+        }
         // J88-2: static methods, lowered with no class context (so `this` is refused).
         let instance_ctx = self.class_ctx.take();
         for m in statics {
-            let key = match self.member_name(&m.key, m.span, is_error) {
-                Some(key) => key,
-                None => continue,
+            let key = match &m.key {
+                PropertyKey::PrivateIdentifier(_) => self.element_key(&m.key),
+                _ => self.member_name(&m.key, m.span, is_error),
+            };
+            let Some(key) = key else {
+                continue;
             };
             let f = &m.value;
             let statements: &[Statement<'_>] =
@@ -16134,6 +16243,7 @@ impl<'s> Lowerer<'s> {
         }
         self.static_this = saved_static;
         self.static_lines = lines;
+        self.privates.pop();
         drop(instance_ctx);
         self.class_ctx = saved;
         self.cur_class = saved_class;
@@ -16257,6 +16367,419 @@ impl<'s> Lowerer<'s> {
                 Some(names) => names.contains(name),
                 None => self.ctx.class_methods.contains(name),
             }
+    }
+
+    /// J105-SY1 (rows 3-4): the private names class `c` declares, each with its attribute. A
+    /// name outside the ASCII identifiers a member may have, or declared twice (a getter and a
+    /// setter pair excepted), is refused.
+    fn private_scope(
+        &mut self,
+        c: &Class<'_>,
+        name: &str,
+        class_py: &str,
+        base: Option<&str>,
+    ) -> HashMap<String, Private> {
+        let derived = base.is_some_and(|b| b != "_JsError" && b != "_JsPyArgsError");
+        // FNV-1a over the class's module, name and position: stable from run to run.
+        let mut hash: u32 = 0x811c_9dc5;
+        for byte in format!("{}#{name}@{}", self.ctx.path, c.span.start).bytes() {
+            hash ^= u32::from(byte);
+            hash = hash.wrapping_mul(0x0100_0193);
+        }
+        let mut out: HashMap<String, Private> = HashMap::new();
+        for element in &c.body.body {
+            let (key, span, kind) = match element {
+                ClassElement::PropertyDefinition(p) => {
+                    let kind = if p.r#static {
+                        PrivateKind::StaticField
+                    } else {
+                        PrivateKind::Field
+                    };
+                    (&p.key, p.span, kind)
+                }
+                ClassElement::MethodDefinition(m) if m.value.body.is_some() => {
+                    let kind = match (m.r#static, m.kind) {
+                        (true, _) => PrivateKind::StaticMethod,
+                        (false, MethodDefinitionKind::Method) => PrivateKind::Method,
+                        _ => PrivateKind::Accessor,
+                    };
+                    (&m.key, m.span, kind)
+                }
+                _ => continue,
+            };
+            let PropertyKey::PrivateIdentifier(id) = key else {
+                continue;
+            };
+            let ok = {
+                let mut chars = id.name.chars();
+                chars
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            };
+            if !ok {
+                self.refuse(span, "class member key");
+                continue;
+            }
+            if let Some(seen) = out.get(id.name.as_str()) {
+                if !(seen.kind == PrivateKind::Accessor && kind == PrivateKind::Accessor) {
+                    self.refuse(span, "duplicate class member");
+                }
+                continue;
+            }
+            out.insert(
+                id.name.to_string(),
+                Private {
+                    attr: format!("_js_p_{hash:08x}_{}", id.name),
+                    kind,
+                    class_py: class_py.to_string(),
+                    derived,
+                },
+            );
+        }
+        out
+    }
+
+    /// The private name `name` as the code at hand sees it (the innermost class declaring it).
+    fn private(&self, name: &str) -> Option<Private> {
+        self.privates
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
+            .cloned()
+    }
+
+    /// A class element's Python name: its attribute for a private name, else its own name.
+    fn element_key(&self, key: &PropertyKey<'_>) -> Option<String> {
+        match key {
+            PropertyKey::PrivateIdentifier(id) => self.private(id.name.as_str()).map(|p| p.attr),
+            _ => property_key_name(key),
+        }
+    }
+
+    /// Whether `object` is `this` in an instance method, constructor or field initializer.
+    fn instance_this(&self, object: &Expression<'_>) -> bool {
+        matches!(strip(object), Expression::ThisExpression(_))
+            && self.static_this.is_none()
+            && self.class_ctx.is_some()
+            && !self.before_super
+    }
+
+    /// J105-SY1 (row 3): `o.#x` read as a value. A field of `this` is the attribute itself (a
+    /// missing one is `_JsObject.__getattr__`'s brand TypeError); any other receiver is checked
+    /// (`_js_private_get`: Node's TypeError for an object whose class did not declare `#x`). A
+    /// private method read as a value is refused, as a method read as a value is.
+    fn private_read(&mut self, p: &PrivateFieldExpression<'_>) -> Py {
+        if p.optional {
+            return self.refuse(p.span, "optional chaining");
+        }
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(p.span, "expression");
+        };
+        let this = self.instance_this(&p.object);
+        let attr = &private.attr;
+        match private.kind {
+            PrivateKind::Method | PrivateKind::StaticMethod => {
+                let construct = method_as_value(&format!("#{name}"));
+                self.refuse(p.span, construct)
+            }
+            PrivateKind::Field | PrivateKind::Accessor if this => Py::atom(format!("self.{attr}")),
+            PrivateKind::Accessor => {
+                let object = self.expr(&p.object);
+                Py::atom(format!(
+                    "_js_private_accessor(getattr, {}, {}, {})",
+                    object.code,
+                    private.class_py,
+                    py_str(attr)
+                ))
+            }
+            PrivateKind::Field | PrivateKind::StaticField => {
+                let object = self.expr(&p.object);
+                Py::atom(format!(
+                    "_js_private_get({}, {})",
+                    object.code,
+                    py_str(attr)
+                ))
+            }
+        }
+    }
+
+    /// J105-SY1 (row 3): the write of `value` to `o.#x` (`object` is `o` lowered, `None` for an
+    /// instance's `this`). A statement form when `stmt`; else a value (the value written).
+    fn private_write(
+        &self,
+        private: &Private,
+        object: Option<&str>,
+        value: &str,
+        stmt: bool,
+    ) -> String {
+        let attr = &private.attr;
+        match (private.kind, object) {
+            (PrivateKind::Field, None) if stmt && !private.derived => {
+                format!("self.{attr} = {value}")
+            }
+            (PrivateKind::Accessor, None) if stmt => format!("self.{attr} = {value}"),
+            (PrivateKind::Accessor, o) => format!(
+                "_js_private_accessor(setattr, {}, {}, {}, {value})",
+                o.unwrap_or("self"),
+                private.class_py,
+                py_str(attr)
+            ),
+            (_, o) => format!(
+                "_js_private_set({}, {}, {value})",
+                o.unwrap_or("self"),
+                py_str(attr)
+            ),
+        }
+    }
+
+    /// J105-SY1 (row 3): `o.#x = v`, `o.#x op= v`, `o.#x ??= v` (and `||=`, `&&=`) as a
+    /// statement. The receiver is evaluated once (held in a temporary unless it is `this` or a
+    /// name).
+    fn private_assign_stmt(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        p: &PrivateFieldExpression<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let pd = pad(indent);
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            self.refuse(p.span, "assignment target");
+            return;
+        };
+        if p.optional
+            || matches!(
+                private.kind,
+                PrivateKind::Method | PrivateKind::StaticMethod
+            )
+        {
+            self.refuse(p.span, "assignment target");
+            return;
+        }
+        let object = if self.instance_this(&p.object) {
+            None
+        } else {
+            let o = self.expr(&p.object);
+            if a.operator == AssignmentOperator::Assign || is_name(&o.code) {
+                Some(o.code)
+            } else {
+                self.tmp += 1;
+                let t = format!("_js_t{}", self.tmp);
+                out.push(format!("{pd}{t} = {}", o.code));
+                Some(t)
+            }
+        };
+        let read = match (&object, private.kind) {
+            (None, _) => format!("self.{}", private.attr),
+            (Some(o), PrivateKind::Accessor) => format!(
+                "_js_private_accessor(getattr, {o}, {}, {})",
+                private.class_py,
+                py_str(&private.attr)
+            ),
+            (Some(o), _) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
+        };
+        if is_logical(a.operator) {
+            let test = match a.operator {
+                AssignmentOperator::LogicalNullish => format!("_js_is_nullish({read})"),
+                AssignmentOperator::LogicalOr => format!("not _js_truthy({read})"),
+                _ => format!("_js_truthy({read})"),
+            };
+            let right = self.expr(&a.right);
+            out.push(format!("{pd}if {test}:"));
+            let write = self.private_write(&private, object.as_deref(), &right.code, true);
+            out.push(format!("{}{write}", pad(indent + 1)));
+            return;
+        }
+        let value = match compound_op(a.operator) {
+            None => self.expr(&a.right),
+            op => self.assigned_value(op, Py::atom(read), &a.right),
+        };
+        let write = self.private_write(&private, object.as_deref(), &value.code, true);
+        out.push(format!("{pd}{write}"));
+    }
+
+    /// J105-SY1 (row 3): an assignment to `o.#x` used as a value: the value written. A compound
+    /// or logical form needs a receiver read twice without effect (`this` or a name).
+    fn private_assign_value(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        p: &PrivateFieldExpression<'_>,
+    ) -> Py {
+        const REFUSAL: &str = "assignment inside an expression";
+        let Some(private) = self.private(p.field.name.as_str()) else {
+            return self.refuse(p.span, "assignment target");
+        };
+        if p.optional
+            || matches!(
+                private.kind,
+                PrivateKind::Method | PrivateKind::StaticMethod
+            )
+        {
+            return self.refuse(p.span, "assignment target");
+        }
+        let object = if self.instance_this(&p.object) {
+            None
+        } else {
+            Some(self.expr(&p.object).code)
+        };
+        if a.operator != AssignmentOperator::Assign
+            && (object.as_deref().is_some_and(|o| !is_name(o))
+                || private.kind == PrivateKind::Accessor)
+        {
+            return self.refuse(a.span, REFUSAL);
+        }
+        let read = match &object {
+            None => format!("self.{}", private.attr),
+            Some(o) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
+        };
+        let code = if is_logical(a.operator) {
+            let right = self.expr(&a.right);
+            let write = self.private_write(&private, object.as_deref(), &right.code, false);
+            match a.operator {
+                AssignmentOperator::LogicalNullish => {
+                    format!("({read} if not _js_is_nullish({read}) else {write})")
+                }
+                AssignmentOperator::LogicalOr => {
+                    format!("({read} if _js_truthy({read}) else {write})")
+                }
+                _ => format!("({write} if _js_truthy({read}) else {read})"),
+            }
+        } else {
+            let value = match compound_op(a.operator) {
+                None => self.expr(&a.right),
+                Some(op) => {
+                    let right = self.expr(&a.right);
+                    combine(op, Py::atom(read), right)
+                }
+            };
+            self.private_write(&private, object.as_deref(), &value.code, false)
+        };
+        Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            ..Py::default()
+        }
+    }
+
+    /// J105-SY1 (row 3): `o.#x++` / `--o.#x` ...: a statement (`stmt`) writes ToNumeric plus or
+    /// minus one back; a value answers the old value (postfix) or the new one (prefix), the
+    /// receiver evaluated once (`_js_private_update`).
+    fn private_update(&mut self, u: &UpdateExpression<'_>, stmt: bool) -> Option<Py> {
+        let SimpleAssignmentTarget::PrivateFieldExpression(p) = &u.argument else {
+            return None;
+        };
+        let Some(private) = self.private(p.field.name.as_str()) else {
+            return Some(self.refuse(p.span, "assignment target"));
+        };
+        if p.optional || !matches!(private.kind, PrivateKind::Field | PrivateKind::StaticField) {
+            return Some(self.refuse(p.span, "assignment target"));
+        }
+        let plus = u.operator == UpdateOperator::Increment;
+        let attr = &private.attr;
+        if stmt && self.instance_this(&p.object) && !private.derived {
+            let helper = if plus { "_js_inc" } else { "_js_dec" };
+            return Some(Py::atom(format!("self.{attr} = {helper}(self.{attr})")));
+        }
+        let object = if self.instance_this(&p.object) {
+            "self".to_string()
+        } else {
+            self.expr(&p.object).code
+        };
+        let delta = if plus { "1" } else { "-1" };
+        let prefix = if u.prefix { "True" } else { "False" };
+        Some(Py {
+            code: format!(
+                "_js_private_update({object}, {}, {delta}, {prefix})",
+                py_str(attr)
+            ),
+            prec: ATOM,
+            is_num: true,
+            pure: false,
+            ..Py::default()
+        })
+    }
+
+    /// J105-SY1 (rows 3-4): `#x in o`: whether `o` carries the class's brand for `#x` (a field's
+    /// slot, an instance of the class for a method or accessor); Node's TypeError for a
+    /// primitive `o`.
+    fn private_in(&mut self, p: &PrivateInExpression<'_>) -> Py {
+        let name = p.left.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(p.span, "expression");
+        };
+        let object = self.expr(&p.right);
+        let brand = match private.kind {
+            PrivateKind::Method | PrivateKind::Accessor => private.class_py.clone(),
+            _ => "None".to_string(),
+        };
+        Py {
+            is_bool: true,
+            ..Py::atom(format!(
+                "_js_private_in({}, {}, {brand})",
+                object.code,
+                py_str(&private.attr)
+            ))
+        }
+    }
+
+    /// J105-SY1 (rows 3-4): `o.#m(...)`: a private method called directly (no dispatch: `this`'s
+    /// is the method itself; any other receiver's brand is checked); a private field or accessor
+    /// holding a function is read, then called (Node's `o[#f] is not a function` otherwise).
+    fn private_call(&mut self, c: &CallExpression<'_>, p: &PrivateFieldExpression<'_>) -> Py {
+        if c.optional || p.optional {
+            return self.refuse(c.span, "optional chaining");
+        }
+        let name = p.field.name.as_str();
+        let Some(private) = self.private(name) else {
+            return self.refuse(c.span, "call of a computed callee");
+        };
+        let attr = private.attr.clone();
+        let this = self.instance_this(&p.object);
+        let callee = match private.kind {
+            PrivateKind::Method if this => format!("self.{attr}"),
+            PrivateKind::Method => {
+                let object = self.expr(&p.object);
+                format!(
+                    "_js_private_method({}, {}, {})",
+                    object.code,
+                    private.class_py,
+                    py_str(&attr)
+                )
+            }
+            PrivateKind::StaticMethod => {
+                let object = self.expr(&p.object);
+                if object.code == private.class_py {
+                    format!("{}.{attr}", private.class_py)
+                } else {
+                    format!(
+                        "_js_private_static_method({}, {}, {})",
+                        object.code,
+                        private.class_py,
+                        py_str(&attr)
+                    )
+                }
+            }
+            _ => {
+                let text = format!("{}[#{name}]", self.text(strip(&p.object).span()));
+                let value = self.private_read(p);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![value.code, py_str(&text)];
+                all.extend(args);
+                return Py::atom(format!("_js_call_value({})", all.join(", ")));
+            }
+        };
+        self.spread_call = true;
+        let Some(args) = self.args(&c.arguments, None, false) else {
+            return Py::atom("None");
+        };
+        Py::atom(format!("{callee}({})", args.join(", ")))
     }
 
     /// J105-SY1 (row 2): the class (its Python name and static fields) a member read names:
@@ -18661,6 +19184,30 @@ fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
         Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
         Declaration::TSImportEqualsDeclaration(_) => false,
     }
+}
+
+/// J105-SY1 (rows 3-4): a private name of a class: the attribute that holds it and what it is.
+#[derive(Clone)]
+struct Private {
+    /// `_js_p_<hash>_<name>`: the hash (of the class's module, name and position) keeps two
+    /// classes' `#x` apart; the runtime reads the JS name back after the hash for its messages.
+    attr: String,
+    kind: PrivateKind,
+    /// The class's Python name (a method's brand check, `in`).
+    class_py: String,
+    /// The class extends a compiled class, whose constructor may run the class's code on an
+    /// instance its fields are not on yet: a write to `this.#x` checks the brand there.
+    derived: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PrivateKind {
+    Field,
+    StaticField,
+    Method,
+    StaticMethod,
+    /// `get #x()` and / or `set #x(v)`.
+    Accessor,
 }
 
 /// J105-SY1 (row 2): a static element run once the class exists, in source order.
