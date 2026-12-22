@@ -292,7 +292,8 @@ fn kept_and_boundary_emission() {
         "async def _leaf(x):",
         "    label = (await pause(\"p\" + _js_str(x)))",
         "async def _middle(x):",
-        "    return _js_add(total, _erased(x))",
+        // J105-FX3: an unproven `_js_add` handed back int-when-exact.
+        "    return _js_double_out(_js_add(total, _erased(x)))",
         "def run(x):",
         "    v = _js_run_sync(_middle(x))",
         "    b = run(x)",

@@ -76,7 +76,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
 | `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
-| `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. | none |
+| `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower.rs`). | none |
 | `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
 | `node_flags` | array of strings, from `["--disallow-code-generation-from-strings"]` only | no | Flags Node runs with for this row's proof (the eval-class rows). | none |
 | `proof` | string, a path (core: relative to `dictionary/`; host: relative to the config file) | if `status = "verified"` | The row's proof cases (section 5.1). | none |
@@ -409,7 +409,11 @@ They meet at two points:
    `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
    DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
    `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
-   c99a814 (none of the 12 is a core row today).
+   c99a814 (none of the 12 is a core row today). **A global adapter of `kind = "class"` is outside this
+   rule** (owner ruling 2026-12-22, J105-DT1's `src/host.rs` change): the lowering selects a global class
+   adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
+   carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
+   `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
 
 ### 4.2 Community layer contract (after 0.2.0)
 
@@ -502,6 +506,7 @@ why    = "every export of pathfacade.ts is the node:path function of the same na
 | `expect` | optional: `"refused"` = the Python side must stop loudly (crabpot's `... is outside the subset` TypeError) where Node answers; any other outcome fails the case |
 | `property` | for nondeterministic rows only, instead of comparing values (5.3) |
 | `note` | free text (where the case comes from) |
+| `tz` | optional (J105-DT1): the time zone the case runs in, an IANA name such as `America/New_York`; Node and both Python runs get `TZ` set to it. Without it a case runs in `UTC`, as every case did before. Cases of one row that name different zones are run once per zone (one Node and two Python processes each) and each case keeps its own zone's answer; the recording holds that answer under the case's id |
 
 Values that JSON cannot say are written in the **typed encoding** of the corpus harness
 (`scripts/corpus/`, job CG2): `{"$": "-0"}`, `{"$": "NaN"}`, `{"$": "Infinity"}`, `{"$": "-Infinity"}`,
@@ -605,8 +610,8 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   `{"id": ..., "property": true}` (Node's values are not recorded). `cargo test` reads these; `dict verify` (live) also compares
   Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
   flags differ from the row's.
-- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100)
-  and `note`; any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+- **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100),
+  `note`, `guard` (5.4d) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
   (write `{"$": "units", ...}`).
 - **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
   two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
@@ -692,6 +697,40 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Moved proofs.** `array.isArray`'s `typed-array` case answers now (it expected a refusal); `tests/radix_constructs.rs`' fill-with-a-range refusal is `method.fill`'s `array-holes-range` case;
   the refusal twins of `tests/dictionary_guards.rs` and `tests/j103_ux2.rs` are `Int8Array` now.
 
+### 5.4b5 What J105-DT1 added (the Date value, C12c `Date`)
+
+5 verified core rows, all in `date.toml` (7 rows there now), helpers in the lazily loaded `_date` submodule (`docs/compiler/architecture.md`, "`_date`"):
+
+- **`global.Date.new`** (position `new`, guard `arity = [1, 7]`) and **`global.Date.new.now`** (position `new`, arity `[0, 0]`): two rows of one helper,
+  `_js_dt_new`, because `new Date()` reads the clock. The clock row is proven by properties (`{"type": "Date"}`: J105-DT1 lets a `type` property name
+  a Date, whose canonical text is `Date(<ISO>)` or `Date(Invalid)`) and by deterministic programs, so it has no generated cases; the other is proven by
+  values and generated cases. Each is the other's `"guard": false` case.
+- **`global.Date.call`** (`Date()`): the clock as a string, proven by properties (type, length in UTC) and by programs that mask the digits.
+- **`date.UTC`** and **`method.valueOf`** (a Date's time value; a primitive is itself).
+- **Proof cases with a zone** (`"tz"`, 5.1): 21 of `global.Date.new`'s 64 hand cases, 6 of `date.parse`'s and one each of `global.Date.call`'s and `method.valueOf`'s run in `America/New_York`, the rest in UTC; the DST gap
+  (2026-03-08 02:30) and overlap (2026-11-01 01:30), `getTimezoneOffset` across both changes, and refusals outside the proven range are among them.
+- **The harness** prints a Date `Date(<ISO>)` / `Date(Invalid)` on the Python side as `node_driver.mjs` does, and reads the `date` and `local` argument
+  tags (`scripts/corpus/py_driver.py`).
+- `date.parse` gained its local date-time cases (they were refused before).
+
+### 5.4b6 What J105-DT2 added (the Date getters, setters and formats)
+
+38 verified method rows, all in `date.toml` (45 rows there now), `protos = ["Date"]`, helpers `_js_m_<method>` in the lazily loaded `_date` submodule
+(routed by the prefixes `_js_m_getFull`, `_js_m_getUTC`, `_js_m_setFull`, `_js_m_toLocale`, ... in the core's `_JS_SUBMODULES`; no name of the core starts with one):
+
+- **Getters** (17): `getFullYear getMonth getDate getDay getHours getMinutes getSeconds getMilliseconds`, the `getUTC*` set, `getTimezoneOffset`. `getTime` and `toISOString` stay
+  on their own lowering (`_js_date_method`).
+- **Setters** (15): `setMilliseconds setSeconds setMinutes setHours setDate setMonth setFullYear`, the `setUTC*` set, `setTime`. All take any number of arguments (`arity = [0, "inf"]`: JS
+  ignores the extra ones, and they are evaluated).
+- **Formats** (6): `toUTCString toDateString toTimeString toLocaleDateString toLocaleTimeString toLocaleString`, and Date cases in `method.toString`'s proof (that row's helper
+  already answers a Date).
+- **A receiver that is not a Date.** The helper refuses it loudly, except a plain object or class instance holding a function of that name, which is called (the answer must be a
+  number, or a string for the formats, since the row says what it returns). Node's `o.getHours is not a function` is therefore a refusal, a `"expect": "refused"` case.
+- **Locale.** `dict verify` runs both sides with `LANG=LC_ALL=C.UTF-8`, which makes Node's default locale en-US; the `toLocale*String` helpers read the same variables as Node does
+  (`C`, `POSIX` and `en_US` with an optional plain codeset; none set; anything else, an empty value or lower-case `posix` is refused).
+- **Proofs** run in `UTC` and `America/New_York` (`tz`): 1970..2037 in New York for the local ones, with refused cases outside; the UTC ones also run in New York past 2037.
+- `method.getFullYear` etc. are not in a `builtin-methods` list; `tests/dictionary.rs` names them (`DATE_METHODS`).
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
@@ -706,6 +745,9 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   a bare global's call runs its core helper and never a global adapter (an `Obj.method` adapter does
   win over the core row): `adapter <name> (a global) overrides the core row <id>, but this crabpot
   calls a bare global's core helper, not its adapter: not selected by this crabpot yet`.
+  J105-DT1: a global *class* adapter (`kind = "class"`) is outside 4.1 point 2: the lowering selects it at
+  `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class carries no proof, so
+  a host `Date` class keeps the meaning it had before the core layer gained `global.Date.new` (owner accepted, 2026-12-22).
 - **Shadowing (rule 3)** is allowed only with `override = true` AND a guard strictly more specific
   than the core row's; an equal guard under another id is refused (replace the row under its own
   id instead). J105-DXX (DXR M2) refused guarded, `status = "refuse"` and `op:` host rows at load

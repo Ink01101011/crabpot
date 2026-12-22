@@ -461,7 +461,12 @@ impl Host {
             }
             // Spec 4.1 point 2: a global adapter that a core row also means is a host row of the
             // dictionary: `override = true` and a passing proof.
-            if a.module.is_none() {
+            // J105-DT1: a global *class* adapter is not such a row. The lowering selects it at
+            // `new X(...)` before any `position = "new"` core row of `X` (`new_expr`), and never at
+            // a call, so no core helper runs where it is meant; and a class carries no proof (a
+            // proof calls a function). The host's class keeps the meaning it had before the core
+            // layer gained a row of that name (`global.Date.new` and a host `Date` class).
+            if a.module.is_none() && !matches!(kind, AdapterKind::Class(_)) {
                 let core = crate::dictionary::core();
                 if let Some(row) = core.meanings.iter().find(|m| m.js_text == a.name) {
                     if !overrides || a.proof.is_none() {

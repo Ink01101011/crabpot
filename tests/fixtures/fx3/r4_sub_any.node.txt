@@ -1,0 +1,17 @@
+bigint:3 | bigint:3
+throws TypeError: Cannot mix BigInt and other types, use explicit conversions | throws TypeError: Cannot mix BigInt and other types, use explicit conversions
+throws TypeError: Cannot mix BigInt and other types, use explicit conversions | throws TypeError: Cannot mix BigInt and other types, use explicit conversions
+number:-0 | number:-0
+number:0 | number:0
+number:0 | number:0
+number:9007199254740992 | number:9007199254740992
+number:1 | number:1
+number:1e+21 | number:1e+21
+number:6 | number:6
+number:7 | number:7
+number:1 | number:1
+number:NaN | number:NaN
+number:1 | number:1
+number:5 | number:5
+number:NaN | number:NaN
+number:5 | number:NaN

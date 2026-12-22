@@ -13,6 +13,32 @@
 {"id": "bad-radix", "canon": "throw(\"RangeError\",\"toString() radix argument must be between 2 and 36\")"}
 {"id": "big-number", "canon": "\"1e+21\""}
 {"id": "neg-zero", "canon": "\"0\""}
+{"id": "date-epoch", "canon": "\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-before-epoch", "canon": "\"Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-millennium", "canon": "\"Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-leap-day", "canon": "\"Thu Feb 29 2024 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-noon", "canon": "\"Thu Feb 29 2024 12:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-half-past-noon", "canon": "\"Thu Feb 29 2024 12:30:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-nan", "canon": "\"Invalid Date\""}
+{"id": "date-neg-zero", "canon": "\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-y10000", "canon": "\"Sat Jan 01 10000 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-neg-year", "canon": "\"Fri Jan 01 -0001 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-year-zero", "canon": "\"Sat Jan 01 0000 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-max-time", "canon": "\"Sat Sep 13 275760 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-min-time", "canon": "\"Tue Apr 20 -271821 00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "date-epoch-ny", "canon": "\"Wed Dec 31 1969 19:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-millennium-ny", "canon": "\"Sat Sep 08 2001 21:46:40 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "date-winter-ny", "canon": "\"Wed Feb 28 2024 19:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-noon-ny", "canon": "\"Thu Feb 29 2024 07:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-before-spring-ny", "canon": "\"Sun Mar 08 2026 01:59:59 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-after-spring-ny", "canon": "\"Sun Mar 08 2026 03:00:00 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "date-gap-local-ny", "canon": "\"Sun Mar 08 2026 00:30:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-overlap-ny", "canon": "\"Sun Nov 01 2026 01:30:00 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "date-after-overlap-ny", "canon": "\"Sun Nov 01 2026 01:30:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "date-nan-ny", "canon": "\"Invalid Date\""}
+{"id": "date-y2040-ny", "canon": "\"Fri Jun 22 2040 13:46:40 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "date-neg-year-ny", "canon": "\"Thu Dec 31 -0002 19:03:58 GMT-0456 (Eastern Standard Time)\""}
+{"id": "date-tokyo", "canon": "\"Sun Sep 09 2001 10:46:40 GMT+0900 (Japan Standard Time)\""}
 {"id": "gen.recv.0", "canon": "\"1\""}
 {"id": "gen.recv.1", "canon": "\"0\""}
 {"id": "gen.recv.2", "canon": "\"abc\""}

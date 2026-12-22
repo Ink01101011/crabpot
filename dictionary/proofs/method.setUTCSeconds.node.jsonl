@@ -1,0 +1,65 @@
+{"node": "26.13.0", "flags": []}
+{"id": "value-0", "canon": "[999999967000,999999967000]"}
+{"id": "value-1", "canon": "[1000000019000,1000000019000]"}
+{"id": "value-2", "canon": "[1000000020000,1000000020000]"}
+{"id": "value-3", "canon": "[999999959000,999999959000]"}
+{"id": "all-args", "canon": "[999999961002,999999961002]"}
+{"id": "extra-args", "canon": "[999999961002,999999961002]"}
+{"id": "no-arg", "canon": "[NaN,NaN]"}
+{"id": "undefined", "canon": "[NaN,NaN]"}
+{"id": "nan", "canon": "[NaN,NaN]"}
+{"id": "infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-infinity", "canon": "[NaN,NaN]"}
+{"id": "neg-zero", "canon": "[999999960000,999999960000]"}
+{"id": "fraction", "canon": "[999999962000,999999962000]"}
+{"id": "neg-fraction", "canon": "[999999958000,999999958000]"}
+{"id": "string", "canon": "[999999972000,999999972000]"}
+{"id": "string-bad", "canon": "[NaN,NaN]"}
+{"id": "null", "canon": "[999999960000,999999960000]"}
+{"id": "true", "canon": "[999999961000,999999961000]"}
+{"id": "object-valueof", "canon": "[999999963000,999999963000]"}
+{"id": "huge", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date", "canon": "[NaN,NaN]"}
+{"id": "on-nan-date-all", "canon": "[NaN,NaN]"}
+{"id": "on-max-time", "canon": "[NaN,NaN]"}
+{"id": "on-min-time", "canon": "[-8639999999995000,-8639999999995000]"}
+{"id": "on-neg-year", "canon": "[-62198755195000,-62198755195000]"}
+{"id": "ny-independent", "canon": "[2223999967000,2223999967000]"}
+{"id": "ny-utc-fields", "canon": "[999999967000,999999967000]"}
+{"id": "dec31-seconds-61", "canon": "[1767225601000,1767225601000]"}
+{"id": "chain", "canon": "[999999964000,999999964000,true]"}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setUTCSeconds is not a function\")"}
+{"id": "plain-object", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCSeconds')\")"}

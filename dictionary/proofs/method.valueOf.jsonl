@@ -1,0 +1,7 @@
+{"id": "date", "program": "result = new Date(12.5).valueOf();"}
+{"id": "invalid-date", "program": "result = new Date(NaN).valueOf();"}
+{"id": "date-ny", "program": "result = new Date(2026, 0, 1).valueOf();", "tz": "America/New_York"}
+{"id": "number", "receiver": 5}
+{"id": "neg-zero", "receiver": {"$": "-0"}}
+{"id": "string", "receiver": "abc"}
+{"id": "boolean", "receiver": true}

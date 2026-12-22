@@ -61,11 +61,11 @@ reason = "crabpot's runtime is emitted instead of ts2py's (JS RegExp engine, fro
 whole_files = ["_ts2py_runtime.py"]
 # J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
 # engine) beside the core, and (J105-PYX) `_unidata.py` (its Unicode 17.0 tables, loaded on the first non-ASCII fold or
-# group name), and (J105-VR3) `_binary.py` (typed arrays, ArrayBuffer, DataView, crypto). bantamkit commits none at the
-# pin, so each is new, explained as a whole: three more files.
-new_files = ["_regex.py", "_unidata.py", "_binary.py"]
+# group name), and (J105-VR3) `_binary.py` (typed arrays, ArrayBuffer, DataView, crypto), and (J105-DT1) `_date.py` (the
+# Date value). bantamkit commits none at the pin, so each is new, explained as a whole: four more files.
+new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py"]
 import_block = true
-files = 65
+files = 66
 
 [[class]]
 name = "sidecar"
@@ -75,8 +75,8 @@ files = 65
 
 [[class]]
 name = "regex-engine"
-reason = "bantamkit's `re`-based RegExp lowering is replaced by crabpot's JS RegExp engine (program literal, match objects, `_js_m_*` helpers); types narrowed on values that now come out of match objects are generic again."
-files = 53
+reason = "bantamkit's `re`-based RegExp lowering is replaced by crabpot's JS RegExp engine (program literal, match objects, `_js_m_*` helpers); types narrowed on values that now come out of match objects are generic again. J105-FX3 row 4: 53 -> 57, no new change of this class: in context, graph, hostinstall and tokenledger a line js-sub changes also holds a comparison helper (`_js_gt(count, _js_sub(...))`) that this class's binop rules read the same on both sides, and every rule that rewrites a changed line is counted."
+files = 57
 
 [[class]]
 name = "typed-twin"
@@ -93,6 +93,11 @@ files = 18
 name = "class-tostring"
 reason = "J105-FX1 row 1 (GEX i2): in a module where a compiled class declares `toString`, `x.toString(...)` dispatches as every other name a class declares does (`_js_dispatch(x, \"toString\", _js_m_toString, ...)`: an instance's own method gets the call's arguments, where `_js_m_toString` called it with none). Its answer is the method's, so the site claims no `str`, and factfile's one concatenation of `safe_dump_mapping`'s answer is `_js_add` (pyyaml 5 lines, factfile 1)."
 files = 2
+
+[[class]]
+name = "host-class-method-dispatch"
+reason = "J105-DT3 row 0 (driver ruling 2026-12-22): a method name that a core row and a host global class adapter both declare is called through `_js_dispatch(x, \"<m>\", _js_m_<m>)`, the same name-based rule as `class-tostring`, where it was `_js_invoke(x, \"<m>\")` before the core Date rows (J105-DT2) existed. Only bantamkit's host adapter `Date` names them (`getFullYear`, `getMonth`, `getDate`, factfile `todayLocal`); an adapter instance runs its own method, a Date the row, the answer is the same (`tests/dt3_dispatch.rs`)."
+files = 1
 
 [[class]]
 name = "builtin-alias"
@@ -114,6 +119,16 @@ files = 12
 name = "for-of-wrap"
 reason = "J105-CFX2 row 2 (driver ruling 2026-12-22 'CFX leftovers' 2): a declaration-head for-of over a value the compiler does not prove an array, a string or a Map iterates what `_js_for_of` hands back (the value when it iterates; V8's `xs is not iterable` when not), where it iterated the raw value (a plain object's keys, Python's own TypeError). A bare-name operand tests its exact type inline first: `for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):`; any other operand `_js_for_of(<expr>, <text or None>, <True or False>)`, also inside `_js_rows(...)`. The rules remove ONLY that wrapper (the unwrap needs exactly a text or None and a bool after the operand; the inline test needs the same name three times); every other change on the line stays unexplained. A guarded entry whose body differs from its typed body only by such wrappers stays one body (no new twin). Measured at the pin: 402 output lines in 47 files (174 with the inline test, 228 the call alone); no new twin, order-unchecked lines unchanged (5)."
 files = 47
+
+[[class]]
+name = "maybe-float"
+reason = "J105-FX3 (owner ruling 2026-12-22, the wide wrap): a value that may be an integral float where the number model spells an int is handed back int-when-exact where a Python caller or a container reads it as it stands (a `return`, an arrow's body, an array literal's element, an object literal's value): a read of a binding some assignment binds to such a value (`s += 0.5`, `t = _js_add(a, b)`) is `s if type(s) is not float else _js_double_out(s)`, and a `_js_add(l, r)` neither operand of which is proven anything but a number, or a `_js_max(...)` / `_js_min(...)`, is `_js_double_out(...)` of it. An int, a string and any other value pass through unchanged; the same value in JS. 19 files, 51 lines at the pin (the import block's `_js_double_out` in 12 more is runtime-emission's); a typed twin gets the same wraps, so twin collapse (J90-P2) is unchanged."
+files = 19
+
+[[class]]
+name = "js-sub"
+reason = "J105-FX3 row 4 (OPR M1, the general part): a binary `-` or `-=` an operand of which is not proven a number or a BigInt (an `unknown` or `any` local, a Map value, a property) is `_js_sub(a, b)` (ToNumeric of each side, two BigInts exactly, a mix JS's catchable TypeError) where it was Python's `-` between `_js_num` operands, `_js_num(_js_num(a) - _js_num(b))` (b3-lowering's `_js_num` unwrap reads it as `a - b`, and so does this class's `_js_sub` binop), which raised a Python TypeError no JS `catch` meant for a string, `null`, `undefined` or an array. For a number the same value. 44 files, 237 lines at the pin (the import block's `_js_sub` is runtime-emission's)."
+files = 44
 
 [[class]]
 name = "b3-lowering"
@@ -377,6 +392,12 @@ removed = 'return _js_add(_js_add("---\n" + front + "---\n\n", py_strip(_js_get(
 added = 'return _js_add(_js_add(_js_add(_js_add("---\n", front), "---\n\n"), py_strip(_js_get(fact, "body"))), "\n")'
 
 [[rule]]
+class = "host-class-method-dispatch"
+kind = "rewrite"
+pattern = '_js_dispatch\((\w+), "(getFullYear|getMonth|getDate)", _js_m_\2\)'
+repl = '_js_invoke(\1, "\2")'
+
+[[rule]]
 class = "builtin-alias"
 kind = "rewrite"
 pattern = '\b_js_b_format\('
@@ -411,3 +432,26 @@ class = "for-of-wrap"
 kind = "rewrite"
 pattern = '\((\w+) if type\(\1\) in _JS_FOR_OF_TYPES else \1\)'
 repl = '\1'
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
+pattern = '(?<![\w.])(\w+) if type\(\1\) is not float else _js_double_out\(\1\)'
+repl = '\1'
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
+pattern = '(?<![\w.])_js_double_out\((?=_js_add\(|_js_max\(|_js_min\(|\(_js_h\d+ \+ )'
+repl = '_js_fx3_out('
+
+[[rule]]
+class = "maybe-float"
+kind = "unwrap"
+names = ["_js_fx3_out"]
+
+[[rule]]
+class = "js-sub"
+kind = "binop"
+fn = "_js_sub"
+op = "-"

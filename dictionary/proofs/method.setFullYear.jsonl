@@ -1,0 +1,45 @@
+{"id": "value-0", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2030); result = [r, d.getTime()];"}
+{"id": "value-1", "program": "const d = new Date(1000000000000); const r = d.setFullYear(1999); result = [r, d.getTime()];"}
+{"id": "value-2", "program": "const d = new Date(1000000000000); const r = d.setFullYear(0); result = [r, d.getTime()];"}
+{"id": "value-3", "program": "const d = new Date(1000000000000); const r = d.setFullYear(99); result = [r, d.getTime()];"}
+{"id": "value-4", "program": "const d = new Date(1000000000000); const r = d.setFullYear(-5); result = [r, d.getTime()];"}
+{"id": "all-args", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2031, 2, 3); result = [r, d.getTime()];", "note": "every optional argument"}
+{"id": "extra-args", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2031, 2, 3, 4); result = [r, d.getTime()];", "note": "arguments past the last one the method reads are ignored"}
+{"id": "no-arg", "program": "const d = new Date(1000000000000); const r = d.setFullYear(); result = [r, d.getTime()];", "note": "no argument is NaN: the date becomes invalid"}
+{"id": "undefined", "program": "const d = new Date(1000000000000); const r = d.setFullYear(undefined); result = [r, d.getTime()];"}
+{"id": "nan", "program": "const d = new Date(1000000000000); const r = d.setFullYear(NaN); result = [r, d.getTime()];", "note": "a NaN argument makes the date invalid"}
+{"id": "infinity", "program": "const d = new Date(1000000000000); const r = d.setFullYear(Infinity); result = [r, d.getTime()];"}
+{"id": "neg-infinity", "program": "const d = new Date(1000000000000); const r = d.setFullYear(-Infinity); result = [r, d.getTime()];"}
+{"id": "neg-zero", "program": "const d = new Date(1000000000000); const r = d.setFullYear(-0); result = [r, d.getTime()];"}
+{"id": "fraction", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2.9); result = [r, d.getTime()];", "note": "truncated toward zero"}
+{"id": "neg-fraction", "program": "const d = new Date(1000000000000); const r = d.setFullYear(-2.9); result = [r, d.getTime()];"}
+{"id": "string", "program": "const d = new Date(1000000000000); const r = d.setFullYear('12'); result = [r, d.getTime()];", "note": "ToNumber('12')"}
+{"id": "string-bad", "program": "const d = new Date(1000000000000); const r = d.setFullYear('abc'); result = [r, d.getTime()];"}
+{"id": "null", "program": "const d = new Date(1000000000000); const r = d.setFullYear(null); result = [r, d.getTime()];", "note": "ToNumber(null) is 0"}
+{"id": "true", "program": "const d = new Date(1000000000000); const r = d.setFullYear(true); result = [r, d.getTime()];"}
+{"id": "object-valueof", "program": "const d = new Date(1000000000000); const r = d.setFullYear({ valueOf: () => 3 } as any); result = [r, d.getTime()];", "note": "ToNumber runs valueOf"}
+{"id": "huge", "program": "const d = new Date(1000000000000); const r = d.setFullYear(1e20); result = [r, d.getTime()];", "note": "far past TimeClip"}
+{"id": "on-nan-date", "program": "const d = new Date(NaN); const r = d.setFullYear(5); result = [r, d.getTime()];", "note": "an invalid date stays invalid, except setFullYear"}
+{"id": "on-nan-date-all", "program": "const d = new Date(NaN); const r = d.setFullYear(2031, 2, 3); result = [r, d.getTime()];"}
+{"id": "on-max-time", "program": "const d = new Date(8640000000000000); const r = d.setFullYear(5); result = [r, d.getTime()];", "note": "the edge of TimeClip"}
+{"id": "on-min-time", "program": "const d = new Date(-8640000000000000); const r = d.setFullYear(5); result = [r, d.getTime()];"}
+{"id": "on-neg-year", "program": "const d = new Date(-62198755200000); const r = d.setFullYear(5); result = [r, d.getTime()];", "note": "a negative year"}
+{"id": "ny-millennium", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2030); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "ny-all-args", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2031, 2, 3); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "ny-overflow", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2030, 14); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "ny-nan-arg", "program": "const d = new Date(1000000000000); const r = d.setFullYear(NaN); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "ny-on-nan-date", "program": "const d = new Date(NaN); const r = d.setFullYear(2026); result = [r, d.getTime()];", "tz": "America/New_York", "note": "setFullYear on an invalid date starts from local time 0"}
+{"id": "ny-across-spring", "program": "const d = new Date(1772902800000); const r = d.setFullYear(2027, 2, 8); result = [r, d.getTime()];", "tz": "America/New_York", "note": "noon on the day before the spring change, set across the change"}
+{"id": "ny-into-gap", "program": "const d = new Date(1772947800000); const r = d.setFullYear(2026, 2, 8); result = [r, d.getTime()];", "tz": "America/New_York", "note": "02:30 does not exist on 2026-03-08: V8 moves it forward"}
+{"id": "ny-into-overlap", "program": "const d = new Date(1793511000000); const r = d.setFullYear(2026, 10, 1); result = [r, d.getTime()];", "tz": "America/New_York", "note": "01:30 happens twice on 2026-11-01: the earlier wins"}
+{"id": "ny-from-overlap", "program": "const d = new Date(1793509200000); const r = d.setFullYear(2026, 10, 1); result = [r, d.getTime()];", "tz": "America/New_York", "note": "01:00 EDT on the day the clocks fall back"}
+{"id": "ny-before-1970", "program": "const d = new Date(1000000000000); const r = d.setFullYear(1960); result = [r, d.getTime()];", "tz": "America/New_York", "expect": "refused", "note": "local time outside 1970..2037 in New York is not proven: refused"}
+{"id": "ny-after-2037", "program": "const d = new Date(1000000000000); const r = d.setFullYear(2040); result = [r, d.getTime()];", "tz": "America/New_York", "expect": "refused", "note": "local time outside 1970..2037 in New York is not proven: refused"}
+{"id": "feb29-to-2025", "program": "const d = new Date(1709208000000); const r = d.setFullYear(2025); result = [r, d.getTime()];", "note": "Feb 29 in a non-leap year is Mar 1"}
+{"id": "feb29-to-2028", "program": "const d = new Date(1709208000000); const r = d.setFullYear(2028); result = [r, d.getTime()];"}
+{"id": "feb29-setfullyear-month", "program": "const d = new Date(1709208000000); const r = d.setFullYear(2025, 1, 28); result = [r, d.getTime()];"}
+{"id": "feb29-year-0", "program": "const d = new Date(1709208000000); const r = d.setFullYear(0); result = [r, d.getTime()];", "note": "year 0 stays year 0 (no 1900 rule)"}
+{"id": "feb29-year-neg", "program": "const d = new Date(1709208000000); const r = d.setFullYear(-1); result = [r, d.getTime()];"}
+{"id": "chain", "program": "const d = new Date(1000000000000); d.setFullYear(3); const r = d.setFullYear(4); result = [r, d.getTime(), d.valueOf() === r];", "note": "the answer is the new time value"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.setFullYear(1);", "expect": "refused", "note": "Node: TypeError o.setFullYear is not a function; the subset refuses"}
+{"id": "plain-object", "program": "const o: any = { setFullYear: (x: number) => x + 1 }; result = o.setFullYear(1);", "note": "a function held by a plain object is called"}
