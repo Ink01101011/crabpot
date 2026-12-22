@@ -1,0 +1,1 @@
+THROW Error: Invalid package config <case>/node_modules/pk/package.json. "exports" cannot contain some keys starting with '.' and some not. The exports object must either be an object of package subpath keys or an object of main entry condition name keys only.

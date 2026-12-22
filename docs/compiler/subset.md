@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, sloppy mode; J105-MS2) | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, a construct only sloppy mode allows; J105-MS2, J105-MOX) | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -148,7 +148,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `class C { ... }` / `class E extends Error {}` (J86) | `class C(_JsObject)` / `class E(_JsError)` | Classes below |
 | `const f = (...) => ...` (module level) | `def _f(...):` (`return <expr>` for an expression body) | same as a function |
 | `const X = <expr>` (module level) | `X = <expr>` | evaluated once, in source order |
-| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts. J105-MS1: a closure or an object-literal method assigns it too (its nested `def` declares `global X`); `let X;` is `X = _JS_UNDEFINED` where it stands; `let X = () => ...` binds the arrow as a value (a module function may assign another; no typed signature); a read of a `let` that module-time code may reach before its declaration runs (any item before it, or its own initializer, through every function it calls, as J105-MA2 hoists by) is listed in the module's `_JS_TDZ_NAMES`, so the Python `NameError` of that read is Node's `ReferenceError: Cannot access 'X' before initialization` where a JS `catch` sees it (`_js_catch`); such a `let` that a reachable function assigns is refused (`module-level binding X that a function may assign before its declaration runs`: Python would bind it, Node throws) (fixtures `ms1/p16`, `p17`, `p21`, `p23`, `p24`). A module `const` read in its dead zone stays Python's `NameError` (loud; fixture `ms1/p25` is not a test). J105-MSX (MSR B3): a module-level `let`, `const` (a `const` arrow too) or class whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`sum`, `format`, `open`, `Warning`, ...; `pyfmt::is_py_builtin`), and that module-time code may read in its dead zone, is refused (`module-level binding X read before its declaration runs, whose Python name X is a Python builtin (...)`): the unbound Python global would find the builtin, not raise (fixtures `ms2/x13`-`x19`). Refusing rather than respelling keeps every exported spelling as it is. Known loud differences (J105-MSX, MSR m4; Python raises, a JS `catch` does not see it): a dead-zone read of a module-level class (`NameError: name '_A' is not defined`, MSR probe q23) and of a function's own `let` from a closure (`NameError: cannot access free variable ...`, probe q27) are Python's `NameError`, not Node's `ReferenceError`, as a module `const`'s is: only a module `let` is in `_JS_TDZ_NAMES`. J105-MA3: another compiled module may import or re-export it (`from .m import X`, a copy of the binding) when its module assigns it nowhere after its declaration, the copy then being the live value (fixture `ma3/t38`). J105-MS1 (row 5): one its module assigns (a module `let` or `var` a function or statement writes, `ModuleExports::live`, found by a first pass of the whole compile, `lib.rs`) is read through its module object at every read (`from . import m as _jsm_m`, then `_jsm_m.X`: the binding's current value, an ES live binding; about 1 ns more per read than a global, `J105-MS1-scripts/bench_live.py`), directly, renamed, through any chain of re-exports and as a namespace member; a module that re-exports it (`export { X } from`, `export *`, `import { X }; export { X }`) binds no copy and serves it from `__getattr__` (`_JS_LIVE`). Still refused: a renamed re-export of one (`module-level let X imported from m, which that module assigns`), a namespace object holding one read as a value, a module-time read when the module is in an import cycle (`module-level use of _jsm_m, imported in an import cycle`), and a write to an imported binding (`assignment to a module-level name`; Node throws `TypeError: Assignment to constant variable.`) (fixtures `ms1/p11`-`p15`, `p32`-`p35`) |
+| `let X = <expr>` / `export let X = <expr>` (module level, J89-2) | `X = <expr>`, a module global; a module function that assigns it declares `global X` | every function reads it when it runs, as JS reads the live binding; it holds no type facts. J105-MS1: a closure or an object-literal method assigns it too (its nested `def` declares `global X`); `let X;` is `X = _JS_UNDEFINED` where it stands; `let X = () => ...` binds the arrow as a value (a module function may assign another; no typed signature); a read of a `let` that module-time code may reach before its declaration runs (any item before it, or its own initializer, through every function it calls, as J105-MA2 hoists by) is listed in the module's `_JS_TDZ_NAMES`, so the Python `NameError` of that read is Node's `ReferenceError: Cannot access 'X' before initialization` where a JS `catch` sees it (`_js_catch`); such a `let` that a reachable function assigns is refused (`module-level binding X that a function may assign before its declaration runs`: Python would bind it, Node throws) (fixtures `ms1/p16`, `p17`, `p21`, `p23`, `p24`). A module `const` read in its dead zone stays Python's `NameError` (loud; fixture `ms1/p25` is not a test). J105-MSX (MSR B3): a module-level `let`, `const` (a `const` arrow too) or class whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`sum`, `format`, `open`, `Warning`, ...; `pyfmt::is_py_builtin`), and that module-time code may read in its dead zone, is refused (`module-level binding X read before its declaration runs, whose Python name X is a Python builtin (...)`): the unbound Python global would find the builtin, not raise (fixtures `ms2/x13`-`x19`). Refusing rather than respelling keeps every exported spelling as it is. Known loud differences (J105-MSX, MSR m4; Python raises, a JS `catch` does not see it): a dead-zone read of a module-level class (`NameError: name '_A' is not defined`, MSR probe q23) and of a function's own `let` from a closure (`NameError: cannot access free variable ...`, probe q27) are Python's `NameError`, not Node's `ReferenceError`, as a module `const`'s is: only a module `let` is in `_JS_TDZ_NAMES`. J105-MA3: another compiled module may import or re-export it (`from .m import X`, a copy of the binding) when its module assigns it nowhere after its declaration, the copy then being the live value (fixture `ma3/t38`). J105-MS1 (row 5): one its module assigns (a module `let` or `var` a function or statement writes, `ModuleExports::live`, found by a first pass of the whole compile, `lib.rs`) is read through its module object at every read (`from . import m as _jsm_m`, then `_jsm_m.X`: the binding's current value, an ES live binding; about 1 ns more per read than a global, `J105-MS1-scripts/bench_live.py`), directly, renamed, through any chain of re-exports and as a namespace member; a module that re-exports it (`export { X } from`, `export *`, `import { X }; export { X }`) binds no copy and serves it from `__getattr__` (`_JS_LIVE`). Still refused: a renamed re-export of one (`module-level let X imported from m, which that module assigns`), a namespace object holding one read as a value, a module-time read when the module is in an import cycle (`module-level use of _jsm_m, imported in an import cycle`), and a write to an imported binding (`assignment to a module-level name`; Node throws `TypeError: Assignment to constant variable.`) (fixtures `ms1/p11`-`p15`, `p32`-`p35`). J105-MOX (driver item 2): a module-level `var` is offered to importers as a `let` is (`export var v`, `export { v }`, also a `var` a module-level block, branch or loop declares): `undefined` until its declaration runs (the binding exists from the start, in an ordered cycle too), then the live value as above (fixtures `mo1/x2_*`); until J105-MOX its import was refused as a name the module does not export |
 | `interface`, `type` alias, `import type`, `export type` | erased | type-only |
 
 ### Statements (inside a function)
@@ -162,6 +162,8 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `const f = (...) => ...` inside a function (J86) | a nested `def f(..., *_js_extra)`, with `nonlocal` for every enclosing local it assigns | the closure shares the enclosing bindings, as the arrow does; extra arguments are evaluated then ignored; inside a loop it follows R2.9 (JS binds per iteration) |
 | `x = e` (statement) | `x = e` | `x` must be a local (a module-level binding is a const or an import) |
 | a name declared in two blocks of one function (`if (c) { const v = 1; ... } else { let v = 2; v++; }`, `for (const i of xs)` then `for (let i = 0; ...)`, a block `const v` then the function's own `let v`; J105-CP1) | one Python local | a write is checked against the declaration it reaches in JS (the innermost block that holds it): only a write to a `const` is refused, its `let` twin is assigned as usual; the right side of `&&` / `\|\|` / `??` (a thunk its helper calls at once) reads the binding as a plain read does; a closure over a block's `const`, made after its declaration in its block, binds it as a keyword-only default (`v=v`), its own copy, which is what the `const` holds whenever JS calls it. J105-MA2: when the name is also declared `let` and a closure one shared local cannot answer reads it (a later type-fact round, `Assume::twins`), each `{ ... }` block declaration of it outside the function's loops is its own Python local (`_jsb<n>_<name>`); other twins keep the shared local and their output. So a closure over a block `let`, over the function's own `let` beside a block `const`, or one that assigns its block's binding reads its own binding. A closure made before the declaration it reads ends, and one over a `const` or `let` declared directly in a `switch` case (or a `for` head) that shares the local, stay refused (`closure over a block-scoped binding whose name is declared again in this function`). J105-MAX: the first holds whatever the other declaration is (a block twin with its own local, a loop body's, a `for` head's), since the closure may run in the TDZ, where Node throws and Python would read the loop twin's value |
+| a `let` / `const` that shadows an enclosing block's binding or a parameter (`let i` in a block over the function's `i`, a `for (let i ...)` head over an outer `i`), or a module-level name (a function, a class, a `const`, a named or namespace import: `const parse = _parse(e)`), in a block or at the body's level (J105-SC1, C09) | its own Python local `_jsb<n>_<name>`, in force over its block or loop head (`rename_shadows`) | two bindings, as JS has: every other reference keeps the binding it reaches (the outer local, or the module name, parameter defaults included); a module-level name's entries in the module tables are masked over the block, so no lookup by name answers the module's there; a closure reads its own binding (a closure made before the declaration is done stays refused, it could run in the TDZ); a direct read before the declaration is done (its TDZ, own initializer and `typeof` included) is Node's `ReferenceError: Cannot access 'x' before initialization` (`_js_tdz`); J105-SCX (SCR M4): so is a write there (`_JS_TDZ["x"] = v`: the right side runs first, then the ReferenceError, as V8 orders them; a compound write or `++` throws before its right side). J105-SCX (SCR M3): a closure made before the declaration is done reads it through `_js_tdz_read` (the block marks the local `_JS_TDZ_MARK` on entry), so a call in the TDZ throws Node's ReferenceError; a declaration directly in a `switch` body is its own local too (another clause's read goes through `_js_tdz_read`; another clause's write is refused, `assignment to `x` in another clause of the switch that declares it`). J105-SCX (MOR f13 / f02): a function's block-only binding is out of reach after its block (a read there is an undeclared global, refused as any); `typeof` of it there, where Node's `globalThis` has no property of that name (Node v26.13.0, `NODE_GLOBALS`), is `"undefined"` as Node's unresolvable reference, and `module` / `exports` / `require` there are an ES module's missing CommonJS globals (MO1) (fixtures `sc1/s*`, `sc1/t*`, `scx/*`) |
+| `catch (e)` where `e` names a local or a module-level name (J105-SC1, C09) | the caught value (`_js_catchN`), with the shadowed binding hidden over the handler (`hide_name`) | inside the handler `e` reads only what was caught, as any catch binding; the outer binding is untouched after it; a block `let e` or a function declaring `e` inside the handler reads its own binding. J105-SCX (SCR m4): an assignment to `e` in the handler writes the caught local; from a function made in the handler it is refused (`assignment to a catch binding from a nested function`), and a loop closure that reads a catch binding the handler assigns is refused (fixtures `sc1/s05`, `s06`, `s17`, `s26`, `t04`, `t13`, `t14`, `scx/e01`-`e04`) |
 | `a = b = e` (J86) | `a = b = e` | one value, every target bound to it |
 | `x += e`, `x -= e`, `x *= e` (J86; `x` a local or `this.x`) | `x = <x + e>` as the binary operator lowers | `x` read before `e` is evaluated |
 | `o.k += e`, `o[k] -= e` (J88-2; `o` a local, `k` a local or a literal) | `_js_put(o, "k", <_js_get(o, "k") + e>)` | the property read before `e` is evaluated, then written back; anything else as the object (`o.a.k += 1`) is refused, since it would be evaluated twice |
@@ -179,7 +181,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `o.k op= v`, `o[k] op= v` (J88-2; J105-OP2: every compound operator `+= -= *= /= %= **= <<= >>= >>>= &= \|= ^=`, any receiver and key, `o[k]! op= v`) | `_js_put(o, k, <_js_get(o, k) op v>)`, a receiver or key that is not a name or a literal first held in `_js_tN = …` | JS's order: `o`, `k`, the read, `v`, the write, each once; the operator is the binary operator's lowering (`_js_mod`, `_js_div`, `_js_pow`, `_js_shl`, `_js_ushr`, `_js_bor`, ..., the BigInt helpers for a proven BigInt), so `%`'s sign, `/` by zero, `**`'s NaN and Infinity, int32/uint32 wrapping and `-0` are Node's (fixture `op2/t01`); a `Float64Array` element and `this[k]` stay refused |
 | `x ??= v`, `x \|\|= v`, `x &&= v` as statements (J105-OP2; `x` a local, `this.k`, `o.k`, `o[k]`) | `if _js_is_nullish(x): x = v` (`not _js_truthy(x)`, `_js_truthy(x)`); a member's test reads `_js_get(o, k)` and writes `_js_put(o, k, v)`, receiver and key held as above | the target read once; `v` evaluated, and the target written (a setter, a frozen object's TypeError), only when the operator takes it (fixture `op2/t02`) |
 | `new Array(n).fill(v)`, `Array(n).fill(v)` (ADLC B3, #27; the builtin `Array`, one argument each) | `_js_array_filled(n, v)` | a number `n` must be an array length (a whole number in `[0, 2**32 - 1]`, else `RangeError: Invalid array length`) and gives `n` copies of `v`, never a hole; any other `n` is `[n]`, filled: `[v]`; `.fill` with a range stays refused |
-| `new Array(n)`, `Array(n)` (ADLC B3, #27, owner ruling 2026-12-18; the builtin `Array`, one argument) | `_js_array_holey(n)` | a number `n` must be an array length (else `RangeError: Invalid array length`) and gives `n` holes (a `_JsHoleyArray`, a `list` that counts and marks its holes); any other `n` is `[n]`. A hole reads as `undefined` (an index, a for-of, a spread, `join`, JSON, `Array.from`, `includes`, `find`); `Object.keys`, `Object.entries`, `{...xs}`, `in` and `Object.hasOwn` leave it out, as JS does. What else tells a hole from `undefined` (`forEach`, `map`, `filter`, `reduce`, `some`, `every`, `flatMap`, `indexOf`, `lastIndexOf`, `sort`, `slice`, `reverse`, `splice`, `pop`, ...) raises outside the subset while any hole is left, and answers as on any array once every slot is written (`xs[i] = v`, an index within it, or `o[k]++`). The value carries no list fact, and every inline list path tests `type(xs) is list`, so it always takes the runtime's helpers. `new Array()` and `new Array(a, b, ...)` stay refused |
+| `new Array(n)`, `Array(n)` (ADLC B3, #27, owner ruling 2026-12-18; the builtin `Array`, one argument) | `_js_array_holey(n)` | a number `n` must be an array length (else `RangeError: Invalid array length`) and gives `n` holes (a `_JsHoleyArray`, a `list` that counts and marks its holes); any other `n` is `[n]`. A hole reads as `undefined` (an index, a for-of, a spread, `join`, JSON, `Array.from`, `includes`, `find`); `Object.keys`, `Object.entries`, `{...xs}`, `in` and `Object.hasOwn` leave it out, as JS does. What else tells a hole from `undefined` (`forEach`, `map`, `filter`, `reduce`, `some`, `every`, `flatMap`, `indexOf`, `lastIndexOf`, `sort`, `slice`, `reverse`, `splice`, `pop`, ...) raises outside the subset while any hole is left, and answers as on any array once every slot is written (`xs[i] = v`, an index within it, or `o[k]++`). The value carries no list fact of its own, but the list fact is `isinstance(xs, list)`, so one reaches it through `Array.isArray` narrowing, a return, parameter or element fact (J105-TF1X B1); every inline list path then either tests `type(xs) is list`, so it takes the runtime's helpers, or is hole-correct: the inline `every` / `some` / `filter` comprehension visits only the present indices and the inline `map` raises outside the subset (`tests/holey_array.rs` holds the source × sink table). `new Array()` and `new Array(a, b, ...)` stay refused |
 | `xs.map(Math.abs)` (ADLC B3, #27; a one-argument `Math` function by name as a callback: `Math.abs`, `Math.floor`, `Math.trunc`) | `lambda _js_a0=_JS_UNDEFINED, *_: _js_abs(_js_a0)` | called with the callback's first argument; the rest ignored, as JS's one-argument `Math` functions ignore them; any other builtin by name (`Math.max`, `parseInt`) and a shadowed `Math` are refused |
 | `if / else if / else` | `if / elif / else` | condition through ToBoolean (below) |
 | `while (c)` | `while c:` | condition through ToBoolean |
@@ -287,7 +289,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `atob(s)`, `btoa(s)` (J105-VR2) | `_js_atob`, `_js_btoa` | ToString of the argument; `btoa` of a character above U+00FF (an astral character or a lone surrogate too) and `atob` of a character outside the alphabet, `=` before the end or more than two `=`, `=` with a length that is not a multiple of four (`Invalid character`) or a count of one more than a multiple of four without the `=` (`The string to be decoded is not correctly encoded.`) throw a `DOMException` named `InvalidCharacterError` (`code` 5, `constructor.name` `DOMException`, `e instanceof Error`); ASCII whitespace (space, tab, LF, FF, CR) is dropped by `atob`, leftover bits are dropped. `atob` was checked equal to Node on 24,000 random inputs. Refused: `e instanceof DOMException` |
 | `JSON.parse(text)` (J87-3, one argument) | `_js_json_parse` | the JSON grammar exactly (CPython's strict decoder, the bare `NaN` / `Infinity` it accepts refused); numbers as JS numbers (`3000000.0` is the int `3000000`, a long integer rounds to the double, past the range is Infinity); a repeated key keeps its first position and its last value; `__proto__` an ordinary own key; a malformed text is a SyntaxError whose `message` is outside the subset (V8's wording is not reproduced) and whose Python text is CPython's decoder message; J88-2: a text nested past CPython's recursion limit is read by an iterative parser over the same grammar (`_js_json_parse_deep`, strings by `json.decoder.scanstring`), as V8 reads any depth |
 | `Object.keys(o)`, `Object.entries(o)` (J86) | `_js_object_keys`, `_js_object_entries` | own enumerable keys in JS order (array indices ascending first); an instance's fields in definition order |
-| `Object.hasOwn(o, k)`, `Object.fromEntries(entries)` (J87-3F); `Object.prototype.hasOwnProperty.call(o, k)` (ADLC B3, #27; `k` proven a string or a number, so the two's other conversion order is unseen) | `_js_object_has_own`, `_js_object_from_entries` | an OWN property only, never what `Object.prototype` gives (`__proto__` is own when the object holds it; an array or a string owns its indices in range and `length`; a number, boolean or BigInt owns nothing; `null` / `undefined` throw TypeError); `fromEntries` of an array of `[key, value]` arrays, each key an own data property (CreateDataProperty, so `__proto__` is a key), a repeated key keeping its first position and its last value, a missing value `undefined`; any other receiver, iterable, entry or a non-primitive key is outside the subset J103-UX2 (row c): `Object.hasOwn(x, 'k')`, `x` a name and `'k'` a string literal, is `("k" in x if type(x) is dict else _js_object_has_own(x, "k"))`, the helper's own answer for a plain object, without the call |
+| `Object.hasOwn(o, k)`, `Object.fromEntries(entries)` (J87-3F); `Object.prototype.hasOwnProperty.call(o, k)` (ADLC B3, #27; `k` proven a string or a number, so the two's other conversion order is unseen; J105-TF1: any other `k` is `_js_has_own`, which converts the key first, an object key through its `toString`, so it runs before a nullish `o` throws, and a symbol key is never own) | `_js_object_has_own`, `_js_has_own`, `_js_object_from_entries` | an OWN property only, never what `Object.prototype` gives (J105-TF1: a compiled class instance owns its fields, what `Object.keys` lists; J105-TF1X: an Error owns `stack` always, `message` once passed or assigned and `cause` once its options passed one, besides its fields; a RegExp owns `lastIndex` only; a Map, Set or Date owns nothing; a function stays outside the subset, its own `name` / `length` / `prototype` waiting on the function model (job RF); `__proto__` is own when the object holds it; an array or a string owns its indices in range and `length`; a number, boolean or BigInt owns nothing; `null` / `undefined` throw TypeError); `fromEntries` of an array of `[key, value]` arrays, each key an own data property (CreateDataProperty, so `__proto__` is a key), a repeated key keeping its first position and its last value, a missing value `undefined`; any other receiver, iterable, entry or a non-primitive key is outside the subset J103-UX2 (row c): `Object.hasOwn(x, 'k')`, `x` a name and `'k'` a string literal, is `("k" in x if type(x) is dict else _js_object_has_own(x, "k"))`, the helper's own answer for a plain object, without the call |
 | `Object.freeze(this)` (J86) | `_js_freeze(self)` | later writes raise JS's TypeError; freezing a plain object or array is outside the subset |
 | `Object.getPrototypeOf(o)` (J86) | `_js_get_prototype_of(o)` | `Object.prototype` for a plain object, the class for an instance, a distinct stand-in for anything else |
 | `String.fromCodePoint(...cps)` (J86) | `_js_from_code_point` | each an integer in 0..0x10FFFF, else RangeError; two halves passed separately form one character |
@@ -354,8 +356,11 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `a.entries()` | `_js_m_entries` | `[index, item]` pairs (a `Map` gives `[key, value]`) |
 | `s.includes(x)`, `a.includes(x)` | `_js_m_includes` | substring (J86: by UTF-16 unit); array membership by SameValueZero |
 | `s.startsWith(p)` | `_js_m_startsWith` | J86: by UTF-16 unit |
-| `s.split(sep)` (string separator) | `_js_m_split` | J86: by UTF-16 unit, so `""` splits into code units |
-| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. A limit (a second argument) is refused at compile time (ADLC DR, #48: on a `_JsRegExp`, without `y` it is V8's plain search while the regex's own `lastIndex` is an integer in 0..2^31-1 and the sticky splitter otherwise; *Dynamic RegExp* below) |
+| `s.split(sep)` (string separator) | `_js_m_split` | J86: by UTF-16 unit, so `""` splits into code units. J105-TF1: `s.split(undefined)` is `[s]`; any other non-string separator is its ToString; `s.split(sep, limit)` (row `method.split.limit`, helper `_js_split_limit`, so the one-argument helper pays nothing for it) takes the limit through ToUint32 (`-1` is 2**32 - 1, `0`, NaN and 2**32 answer `[]`, a fraction truncates), converted before the separator, and keeps the first `limit` parts. J105-TF1X: a receiver that is not a string calls its own `split` (Node's TypeError for `null` / `undefined`; one with no `split` of its own stays refused) |
+| `s.split(re)` (a regex, J89-5c) | `_js_m_split` -> `_js_split_regex` | ECMA-262's `RegExp.prototype[@@split]` with no limit, over UTF-16 code units: the splitter tried at each position from the end of the last piece; an empty match where the last piece ended moves on one unit, a match starting at the end is never taken; each capture group joins the result after its piece (`undefined` when it took no part); `''` is `[]` when the splitter matches it, else `['']`; a `g` flag changes nothing. J105-TF1: a limit keeps the first `limit` parts, each capture counted as a part, as the spec's loop stops (it was refused at compile time, ADLC DR, #48: on a `_JsRegExp`, without `y` it is V8's plain search while the regex's own `lastIndex` is an integer in 0..2^31-1 and the sticky splitter otherwise; *Dynamic RegExp* below) |
+| `xs.concat(...items)`, `s.concat(...items)` (J105-TF1, rows `method.concat`, `method.concat.array`, `method.concat.string`) | `_js_m_concat` | an array: a fresh array of its elements, then each array argument's elements (one level; no value of the subset carries `Symbol.isConcatSpreadable`), any other argument one element (`undefined`, `null`, a string, an array-like object); `a.concat(b)` of two plain lists is `a + b`; a string appends each argument's ToString; `null` / `undefined` receiver: Node's TypeError for the read; any other receiver's own `concat` is called. An array operand with holes left keeps them at their new indices (J105-TF1X: the answer is then an array with holes, `_js_concat_holey`). Refused at run time: a receiver with no `concat` of its own (Node's `x.concat is not a function` names the source text). A proven array receiver answers a list (its type fact); a receiver not proven an array or a string answers no fact |
+| `xs.shift()` (J105-TF1, row `method.shift`) | `_js_m_shift` | the first element removed and answered, `undefined` for an empty array; holes move down with the elements; a frozen array is Node's TypeError at its first write (`length` for an empty one, deleting index 0 for one element, else index 0 read only); `null` / `undefined`: Node's TypeError for the read; any other receiver's own `shift` is called, none is refused at run time |
+| `s.includes(x, pos)`, `xs.includes(x, from)` (J105-TF1, row `method.includes.position`) | `_js_includes_from` (one argument: `_js_m_includes`) | the string form clamps ToIntegerOrInfinity of the position to the string (an empty needle is found at any start); a RegExp argument of `includes`, `startsWith` or `endsWith` is Node's TypeError (it was searched for as its text); the array form answers false for an empty array before converting the position, +Infinity is false, a negative position counts from the end, SameValueZero finds NaN. J105-TF1X: a receiver that is not a string, array or Buffer calls its own `includes` (one or two arguments; Node's TypeError for `null` / `undefined`); a typed array's `includes` stays refused (job BY) |
 | `re.test(s)` | `_js_m_test` | `_js_regexp_test` on a `_JsRegExp` (ADLC DR, #48: the engine, or the fast path where one applies; `lastIndex` as ECMA-262 `RegExpBuiltinExec` reads and writes it) over `String(s)` as UTF-16 code units, each astral character two units |
 
 A method above called on a receiver of the wrong runtime type raises
@@ -745,10 +750,15 @@ static member (a static field, a static setter or async getter) stays refused.
 ToString(key): identity (`===`, `includes`, a `Map` key), `typeof` `'symbol'`, `.description`
 (ToString of the argument, or `undefined`), truthiness, and `k in obj` with a symbol `k` (false on an
 object, array, instance, Map or Set; Node's TypeError on a primitive). Converting a symbol to a string
-(`String(s)`, `s.toString()`, a template literal, `+`), `JSON.stringify` of one and a symbol used as
+(`String(s)`, `s.toString()`, a template literal), `JSON.stringify` of one and a symbol used as
 a property key are refused at run time (`crabpot: converting a Symbol to a string is outside the
 subset`): one helper serves `String()` and the implicit conversions, which JS answers differently
-(`Symbol(a)` for the first, a TypeError for the others). `new Symbol` and `Symbol` as a value stay
+(`Symbol(a)` for the first, a TypeError for the others). J105-TF1X (B3): ToPrimitive treats a
+Symbol as the primitive it is, so a `toString` / `valueOf` that answers one is the result; ToString
+of it (`+` with a string, a template literal or `String()` of such an object, String.prototype's
+argument conversions) is Node's TypeError `Cannot convert a Symbol value to a string`, ToNumber of it
+(arithmetic, comparison, `Number()`, numeric arguments) `Cannot convert a Symbol value to a number`,
+`BigInt()` of it `Cannot convert Symbol(d) to a BigInt`, and `==` compares it by identity. `new Symbol` and `Symbol` as a value stay
 refused (fixtures `cm1/pb*`).
 
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
@@ -802,7 +812,10 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   (`lower::load_pure`, `lower::barrel_skips`): Node evaluates it, but evaluating it observes
   nothing and cannot throw, and no kept module reads a name of it, so leaving it out changes no
   answer. Kept: the roots (modules no other module of the call imports) with everything their own
-  `export *` re-exports; every module a kept module imports a name from, and each module the name
+  `export *` re-exports; every module whose namespace a kept module reads (`import * as ns`,
+  `export * as ns`), with everything its `export *` re-exports (J105-MOX, MOR B3: at START such a
+  namespace lost every name an `export *` gave it; fixtures `mo1/r2_star_conflict`,
+  `mo1/r2_ns_of_a_barrel`); every module a kept module imports a name from, and each module the name
   passes through as a re-export; anything a kept module loads that is not provably skippable. A
   load-pure module holds only functions; classes with no decorator, `extends`, static block,
   computed key or static field initialised by anything but a pure value; `const` / `let` / `var`
@@ -845,11 +858,35 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `<spec>.js`, `<spec>.json`, `<spec>.node`, then the directory: its `package.json` `main`,
     `index.js`, `index.json`, `index.node`; J105-MSX: the first that exists is the one Node loads,
     so when it is not a compiled module, such as a `.json` file, an addon or a directory whose
-    `package.json` names a `main`, the require is refused (`global require: require`), never bound
-    to a later candidate; the CLI looks on disk, the library takes `Options::exists`): an import of its `module.exports`
+    `package.json` names a `main` the call has no text of, the require is refused (`global require: require`), never bound
+    to a later candidate; the CLI looks on disk, the library takes `Options::exists`. J105-MO1 (C02): a directory whose
+    package.json text the call has loads its `main` as Node does (as a file, then as a directory; a `main` naming
+    nothing falls back to `index.js`, Node's DEP0128; a `main` that is not a string is ignored), and a bare
+    `require('<package>[/sub]')` of a package the call maps (`--package <package>=DIR`, no export map given) whose
+    `package.json` it has resolves as Node's CommonJS resolver does: its `exports` matched with the conditions
+    `require`, `node`, `node-addons`, `module-sync`, `default` in key order (strings, arrays, condition objects,
+    subpath maps, `*` patterns), else `<sub>` as a file then a directory, else `main`, else `index.js`
+    (`cjs::package_entry`; an `import` of such a package takes the conditions `import`, `node`, `node-addons`,
+    `module-sync`, `default`; fixtures `mo1/r3_closure`, `mo1/r3_not_exported`). J105-MOX (MOR B2): every branch of
+    Node 26's `resolvePackageTarget` / `packageExportsResolve`, error branches included: a condition whose target is
+    `null` stops the search (no fall-through to a later `default`); an array goes past an invalid or `null` entry;
+    where Node throws, the require or import is refused with Node's reason and error code (`global require (<why>
+    (Node: ERR_...))`, C01; `import of <name> from <spec> (<why> ...)`, C02): a subpath (or main) not exported
+    (ERR_PACKAGE_PATH_NOT_EXPORTED), a target without `./` or with a `.`, `..` or `node_modules` segment
+    (ERR_INVALID_PACKAGE_TARGET), an `exports` object mixing `.`-subpath and condition keys or a numeric condition key
+    (ERR_INVALID_PACKAGE_CONFIG). A directory's `main` resolves against the directory as `path.resolve` does, so it may
+    leave it (`"main": "../impl.js"`); a package's `main` that leaves the package's directory is refused (the call maps
+    the directory only). Fixtures `mo1/r3_r01_null_condition`, `r3_r02_node_addons`, `r3_r04b_pattern_null`,
+    `r3_r08b_sugar_sub`, `r3_r10_cond_bad_target`, `r3_r11_rel_dir_main`, `r3_r12_mixed_keys`.
+    `scripts/corpus/run.py` compiles a vendored package's `[[dependency]]` closure in the same call this way): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
     `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
+    J105-MOX (MOR, qs closure `gopd`): a `var` or `let` such a require initializes that the module
+    writes again (an assignment or `++`/`--` of the name, outside a member access, anywhere in the
+    module: `$gOPD = null` in a `catch`) is bound through a fresh name as well (`var X = _rq0`), so
+    it is the module's own binding and the write is its own (until J105-MOX refused as `assignment
+    to a module-level name`); fixtures `mo1/g1_require_var_written`, `mo1/g2_require_var_fn_write`.
   - **`module.exports = E`** as a module's only CommonJS export is its `default` (an importer keeps
     what it knows of a class, function or `const` `E`). Any other use of `exports` /
     `module.exports` (`exports.x = v`, `module.exports.x = v`, `exports = module.exports = {}`,
@@ -861,9 +898,30 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
     module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
     `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
-  - Refused (C01 sentences): a module without a `'use strict'` directive (`global module (a CommonJS
-    module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)`);
-    a module that binds `require`, `module` or `exports` itself; a require of a module in an import
+  - **Sloppy mode** (J105-MOX, owner ruling Q-MOR-1 (A), 2026-12-22): a CommonJS module without a
+    `'use strict'` directive compiles (until J105-MOX it was refused whole, `global module (a CommonJS
+    module without a 'use strict' directive runs in sloppy mode, ...)`). In it, outside every class
+    body (strict in every module), a property write that fails is ignored as sloppy mode ignores it,
+    where strict code throws Node's TypeError: a write to a frozen object or array (also its counted
+    loop's store, which then takes `_js_put_sloppy`), to a primitive (`s.length = 1`, `n.p = 1`), to a
+    `Map` / `Set`'s `size`, to a getter-only accessor, as `=`, a compound or logical assignment, `++` /
+    `--` (each answers what Node answers) (`_js_put_sloppy`, `_js_set_sloppy`,
+    `_js_prop_update_sloppy`, `_js_update_at_sloppy`; `Lowerer::sloppy_at`), and a `delete` that
+    fails is `false` (`_js_delete_sloppy`); a write to `null` / `undefined` throws in both modes. A
+    built-in that writes (`push`, `Object.assign`, `Object.defineProperty`) throws in both modes, as
+    in Node. Sloppy `this` (a plain call sees `globalThis`, a primitive boxed) and `arguments`
+    aliasing have no compiled site: `this` outside a class and `arguments` are refused in every module.
+    Every other construct strict mode rejects is refused where it stands, `sloppy-mode syntax
+    (<what>)` (C01): a legacy octal or leading-zero number, an octal escape in a string, a `with`
+    statement, `delete` of a name, a repeated parameter name, `eval` / `arguments` bound or assigned, a
+    name strict mode reserves used as a name, and a `'use strict'` string (as a function's first
+    statement it makes that function strict) (`cjs::sloppy_syntax`, from the tokens: oxc's parser does
+    not check these). Strict modules are written as before. Fixtures `mo1/q1_sloppy_writes`,
+    `q2_strict_control` (the same module with `'use strict'`: Node's TypeErrors), `q3_sloppy_syntax`,
+    `q4_strict_legal` (strict-legal forms the scan must not flag), `q6_sloppy_module_level`,
+    `q7_sloppy_loop_fn`; the four object-inspect files of the qs closure lose their whole-file line
+    and keep only their per-site lines (owners FM4, BY, RF).
+  - Refused (C01 sentences): a module that binds `require`, `module` or `exports` itself; a require of a module in an import
     cycle before a `module.exports = <declared name>` (`global require (a require of a module in an
     import cycle before this module assigns module.exports, where Node hands the cycle a partial
     exports object)`); a named or namespace import of a CommonJS module (`global module (an import of
@@ -877,6 +935,40 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `global module` / `this outside a class` refusals.
   - A cycle that reads a `module.exports = <expression>` before it is assigned (Node reads the
     partial `{}`) stops at run time with Python's `ImportError` (fixture `p11`), never another value.
+- J105-MO1 (C01, fixtures `tests/fixtures/mo1/r1_*`): **`module`, `exports` and `require` in an ES
+  module**, which Node gives no such bindings. The module must be one Node runs as an ES module for
+  certain (`esm::esm_for_certain`): a `.mjs` / `.mts` file, a `.js` file the compile reads as one
+  (above), or a `.ts` file under `"type": "module"` or with a value `import` / `export` statement
+  (type stripping removes type-only forms first, so with no `"type"` Node detects it by such a
+  statement; a `.ts` file with none is CommonJS for Node and keeps its `global module` refusal).
+  There, with no binding of the name in scope, `typeof module` (also inside `typeof x === "..."`
+  tests) is the string `"undefined"`, written as such (no read), and a read throws Node's
+  `ReferenceError: module is not defined` where it stands (`_js_not_defined`), before the rest of
+  its expression runs (`exports.x = f()` never calls `f`, `require(g())` never calls `g`), which a
+  `catch` sees as Node's. An assignment to the name stays refused. J105-MOX (MOR M3): Node adds
+  ` in ES module scope` (and `, you can use import instead` for `require`) to a `ReferenceError`
+  whose message is exactly `<g> is not defined`, `g` one of `require`, `module`, `exports`,
+  `__filename`, `__dirname`, when it escapes a module's evaluation (the error object is changed in
+  place; a `catch` inside the module sees the plain text). A compiled module whose module-time
+  code may raise one (its own code reads such a global or spells `is not defined`, or it imports a
+  module with such a site in a function, transitively) runs its top level inside `try: ... except
+  BaseException as _js_escaped: _js_esm_scope(_js_escaped); raise`, which makes the same change;
+  a module with no such site is written as before (bantamkit's output does not move). Fixtures
+  `mo1/r1_module_level_throw`, `mo1/m3_*`. Two parts of Node's text stay out: the further hint Node
+  adds when the job's root module is a `.js` file under `"type": "module"` names that
+  package.json's absolute path on the host (`This file is being treated as an ES module because
+  ...`), which a Python program has no counterpart of (loud: the printed message lacks it); and
+  the form for a module with top-level await (ERR_AMBIGUOUS_MODULE_SYNTAX), which the subset does
+  not compile. A message that is computed (`"exports is not" + " defined"`) is not seen as a site:
+  loud as well (the printed message lacks the suffix).
+- J105-MO1 (C02, fixtures `mo1/r2_*`): **one namespace object per module**, as Node's: every
+  `import * as ns` and `export * as ns` of a module reads the one object the module holds
+  (`_js_module_ns`, made on first use), so `a === b` of two importers' namespaces is `true`.
+  `export * as ns` binds no local name: a module that also spells `ns` as a name is refused
+  (`export * as a namespace, ns, which the module also spells as a name (export * as binds no local
+  name)`), and one of a module not compiled in the call is `export * as a namespace of a module not
+  compiled in the same call` (zod's `export * as locales from "../locales/index.js"`: the corpus
+  vendors zod's `v4/core` only). `ns[Symbol.toStringTag]` (`"Module"`) is not modelled: refused.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source
@@ -893,6 +985,45 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   every side of the cycle, so Python can import the cycle from either side with no name unbound. A
   name of the cycle may not be read while a module is executed (a module-level `const` / `let`
   initializer): refused, `module-level use of <name>, imported in an import cycle`.
+  J105-MO1 (C02, fixtures `mo1/r4_*`, `modules_esm/cycle_module_level`, `ms1/p34`): such a read is
+  compiled by ordering the cycle as Node does (an **ordered cycle**, `ModuleCtx::ordered_cycle`:
+  every module of a cycle one of whose modules reads a name of the cycle at module level, or
+  runs at module level a function that may read one, through every function it calls, as
+  J105-MA2 hoists by; a cycle with no such read keeps the J90-2 form above, so its output does
+  not move). Node links
+  every module, then evaluates them in the post-order of the import graph from the entry; Python's
+  import runs the same depth-first order when every import stands before the body in source order,
+  so in an ordered cycle each module writes, in this order: its `var`s (`undefined`), its function
+  declarations (Node initializes both when it links the module), a stand-in for each module of the
+  cycle it reads (`_JsPendingModule`, which looks the module up among the loaded ones until the
+  import binds it), its `__getattr__` (`_js_cycle_getattr`), then its imports (`# noqa: E402`), then
+  the rest of its body. A binding of a module of the cycle is read through that module's object at
+  every read (`_jsm_<leaf>.<name>`, every fact kept); one its module has not initialized yet is
+  missing there, and the module's `__getattr__` raises Node's `ReferenceError: Cannot access '<name>'
+  before initialization`, naming the importer's own binding (a renamed import or a namespace member
+  reads through `_js_cycle_get`, which names it). A re-export of a module of the cycle is an
+  indirect binding served by `__getattr__` from the module it names, looked up among the loaded
+  modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
+  module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry;
+  `mo1/r4_fn_at_module_time*`: a function run at module time, at START Python's `NameError`).
+  J105-MOX (MOR M1, M2): a partner may run any function declaration of an ordered module (an
+  export, or a value it was given) while the cycle evaluates, before that module's own `let`,
+  `const` and class bindings run and before its imports at the mark bind (a module outside the
+  cycle that it imports after the partner has not run yet, as in Node). Every such name a function
+  may read, through every function it calls, is in the module's `_JS_TDZ_NAMES` table, so the read
+  is Node's catchable `ReferenceError: Cannot access '<name>' before initialization` (the importer's
+  name), and a plain write of such a `let` from a function is checked where it stands
+  (`_js_tdz_put`: after its value is evaluated, innermost target of a chain first; not when the
+  right side always reads the binding itself, which raises there first, `count = count + 1`; a
+  checked plain write costs about 35 ns, `J105-MOX-scripts/perf-write.txt`). Fixtures
+  `mo1/r4_own_let_via_fn`, `r4_own_class_tdz`, `r4_default_param_tdz`, `r4_let_write_tdz`,
+  `r4_let_rw_tdz`, `r4_third_module_tdz`, `r4_import_order_c_first`; at START a `NameError`, or a silent write.
+- J105-MO1 (C02, row 5): the `node:` module seam. `import { x as y } from 'node:<module>'`, with no
+  host adapter for it, binds `y` to the dictionary rows of `node:<module>.x` when the dictionary
+  has a row group for the module (`dictionary/node/<module>.toml`, `docs/compiler/dictionary.md`
+  2.2): a call `y(...)` is the row's helper, as a global's row is written (fixtures `mo1/r5_*`,
+  with the test group `tests/fixtures/dictionary/node/buffer.toml`). An export with no row keeps
+  `import of x from node:<module>: no compiled module and no declared adapter`.
 - J90-3: a RE-EXPORT, `export { a, type T } from './m.js'` (`storage/index.ts`), binds each value
   name as `import { a } from './m.js'` would (a compiled module of the run, at the end of the module
   when it is in a cycle, or an adapter row) and exports it; a type is dropped. A renamed re-export,
@@ -1781,8 +1912,15 @@ Where an earlier table above says "refused" for a form listed here, this section
   iteration keeps its own value; outer variables stay shared. Still refused at compile time: a closure that assigns a loop-scoped binding, whether or not it also reads it (`fs.push(() => { j = 3 })`, `j++`, `j += 3`,
   a destructuring write; the refusal names the binding: `function defined inside a loop: it assigns `j`, declared in the loop`), because a sibling closure of the
   same iteration would not see the write; reading a
-  loop-scoped `let` the loop assigns after declaring it, reading a binding before its declaration completes, reading a
-  `for (let ...;;)` head binding, reading a catch binding. No run-time refusal.
+  loop-scoped `let` the loop assigns after declaring it, reading a binding before its declaration completes, reading a catch binding.
+  J105-SC1: a closure in the body over a `for (let ...;;)` head binding reads its iteration's copy (JS copies the binding into
+  each iteration before the update runs), bound as `i=i`; still refused: one the body assigns after the closure is made, or in a
+  loop around both (`it reads `i`, a `for (let ...;;)` head binding the body assigns after the function is made`), and a function
+  defined in the head itself (fixtures `sc1/l*`). J105-SCX (SCR M2): a loop `let` (or `for (let ...;;)` head) a closure reads and a later
+  write changes is a per-iteration cell (`v = [value]`, read `v[0]`, a closure binds the iteration's cell, a C-style head copies it
+  before the update), so the closure reads the iteration's binding as it is when called; still refused: a closure made before the
+  declaration, a `for-in` or destructured `for-of` head (`it reads or writes a binding of this loop head that a later write changes`),
+  and a loop closure over a catch binding the handler assigns (fixtures `scx/b*`, `l*`, `n17`-`n22`). No run-time refusal.
 - **R2.10, `++` / `--` and compound assignment on a property chain (ADLC B3, #27; `b3_prop_update`).** `chain.k++`, `--chain.k`, `chain.k op= v`
   (`+`, `-`, `*`) as a statement, and `++` / `--` as a statement or a value, where `chain` is a local or module name, `this`, or non-optional static members of those (J105-OP2 widens all of this: any receiver, every compound operator, and compound assignment as a value; see the *Statements* and *Expressions* tables). The
   receiver is evaluated once; the property is read once, ToNumeric'd and written through the frozen-guarded put (a new key goes last);
@@ -1794,9 +1932,12 @@ Where an earlier table above says "refused" for a form listed here, this section
   comprehension (a member target's plain `=` excepted: `_js_set` needs no walrus), closures over loop bindings the loop assigns.
 - **R2.12, object rest in a declaration (ADLC B3, #27; `b3_object_rest`).** `const { a, b: c, ...rest } = e` and `const { ...copy } = e` (also `let`) bind
   `rest` to a fresh unfrozen plain object of the own enumerable string keys of `e` not named in the pattern, in `Object.keys` order.
-  `rest` must be a plain identifier; computed keys, nested patterns and a default naming `rest` stay refused. A nullish source
+  `rest` must be a plain identifier; nested patterns and a default naming `rest` stay refused (J105-SCX, SCR m1: a computed key is accepted, see *Not supported*). A nullish source
   raises V8's TypeError when the source is a name, `null` or a `.name` chain; any other nullish source expression raises a run-time
   "outside the subset" TypeError.
+  J105-SCX (SCR n32 / n34, driver ruling 2026-12-22): a pattern without a rest too: `const { b } = v` over `null` / `undefined`
+  is V8's `Cannot destructure property 'b' of 'v' as it is null.` (`_js_destructure_guard` before the first read; a call
+  source is worded `f(...)`, as V8 words it), not Python's read error; an object or array literal initializer needs no guard.
 - **R2.13, destructuring parameters (ADLC B3, #27; `b3_pattern_params`).** An object pattern (`{ a, b: c, ...rest }`, defaults) or a flat array pattern
   (`[a, , b]`) as a parameter of a function, method, constructor or arrow, with an optional `= {}` default applied only for `undefined`;
   bound left to right; V8's null / undefined TypeErrors are reproduced. Refused: nested patterns, array rest, a default reading a later parameter or a
@@ -1847,7 +1988,7 @@ Where an earlier table above says "refused" for a form listed here, this section
 
 Also added by the B3 closure work (not R2 rows): the table rows (*Expressions*) for `forEach` and `xs.length = n` are authoritative. In short: `m.forEach(cb)` on a `Map` / `Set` walks the table live as V8 does (an entry added during the walk is visited, one deleted before it is reached is not, one deleted and added again is visited again, `clear()` ends it), and so do `for...of` over a Map or Set and over its `keys()`, `values()` and `entries()` (`Set.entries()` yields `[item, item]`). `a.length = n` needs `n` to be a whole number in [0, 2^32 - 1], else `RangeError: Invalid array length` (as Node; a non-integer `n` such as 1.5 raises it); a longer length is exact on an array made by `new Array(n)` and refused at run time on any other.
 
-Iterators of a Map or Set (`m.keys()`, `m.values()`, `m.entries()`, `s.entries()`) can be destructured: `const [a, b] = m.keys()` steps the iterator lazily in V8's order (one step per name, holes included, `undefined` after the end), an iterator held in a variable is not closed, so a later destructuring or loop resumes where it stopped. Rest (`[a, ...r]`), nested and defaulted array patterns over them are refused at compile time. Other uses of the iterator object are refused at run time with a labelled `TypeError` where Node answers: `.length`, `[i]`, `String(it)`, `Object.keys(it)`, `structuredClone(it)`, JSON of it; `.concat` and `instanceof Object` are refused at compile time.
+Iterators of a Map or Set (`m.keys()`, `m.values()`, `m.entries()`, `s.entries()`) can be destructured: `const [a, b] = m.keys()` steps the iterator lazily in V8's order (one step per name, holes included, `undefined` after the end), an iterator held in a variable is not closed, so a later destructuring or loop resumes where it stopped. Rest (`[a, ...r]`), nested and defaulted array patterns over them are refused at compile time. Other uses of the iterator object are refused at run time with a labelled `TypeError` where Node answers: `.length`, `[i]`, `String(it)`, `Object.keys(it)`, `structuredClone(it)`, JSON of it; `instanceof Object` is refused at compile time, and `.concat` of an iterator at run time (J105-TF1: `.concat` is a row; an iterator has no `concat` of its own).
 
 ## Dynamic RegExp, regex literals and the engine (ADLC DR, #48)
 
@@ -2110,7 +2251,6 @@ Compile time (the compiler's line is `<file>:<line>:<col>: unsupported <construc
 | `new RegExp(a, b, c)` | `unsupported new RegExp with more than two arguments` |
 | `RegExp(p)` without `new` | `unsupported global RegExp: RegExp` |
 | `re.lastIndex = <a string, template, boolean, null, BigInt, array, object or undefined>` | `unsupported assignment of a non-number to lastIndex` |
-| `s.split(re, limit)` | `unsupported argument count for .split` |
 
 Run time (each is an uncatchable `TypeError`; the text is exactly what is raised):
 
@@ -2150,19 +2290,19 @@ V8's last bit is not a function of the input across platforms, so a port of CPyt
 calls `pysem`'s adapters instead; J105-VR1 lowers `Math.pow` (see below) and `s.trimEnd()`), `var` other than as *Statements* lists it (J105-MS1), nested `function` declarations, function expressions, an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
 arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback that is neither an
 inline arrow nor a module function or adapter named directly,
-destructuring with defaults (other than in an object pattern's declaration, ADLC B3, or an assignment pattern, J105-EX1), rest elements and nesting (J105-EX1 accepts both in an assignment pattern; ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), `**` other than of two integer literals with an exact result (J87-3), `delete`, `++`/`--` of anything but
+destructuring forms other than J105-SC1's in a declaration, a parameter or a for-of head, and J105-EX1's / J105-EXX's in an assignment pattern (the *Expressions* table's destructuring row; J105-SC1: array rest `[a, ...r]` in a declaration or parameter, a new array of what the iteration has left; defaults and nested patterns in array and object patterns, an array pattern with one stepped element by element as V8 does, `_JsPatternIter`, with IteratorClose on a throw; a string key no identifier spells, `{ "~standard": _, ...r }`; J105-SCX (SCR m1, m6): an array rest that is a pattern (`[a, ...[b, c]]`, the rest array destructured), a pattern that binds nothing (`[]`, `[, ,]`: the value is opened and stepped as V8 does), a computed key (`{ [k]: v, ...r }`: the key evaluated once, in order, `_js_property_key`; the rest leaves it out), a digit-led string key (`{ '10': a }`), a for-of declaration head with a default, a nested pattern or a rest (each item stepped; V8's `.for is not iterable`), an array pattern's literal or object-literal initializer named as V8 names it, and a hole beside a source binding spelled `_` (it is `_js_hole`, a callback's extras `*_js_extra`); still refused: a nested object pattern with no property under a kind-only or unknown source, a computed key in a module with async members, a default naming a binding its declaration binds at or after it, a run-time refusal for a non-iterable given to an array pattern nested in an object pattern, which V8 words with the enclosing pattern's source; ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), `**` other than of two integer literals with an exact result (J87-3), `delete`, `++`/`--` of anything but
 a local name, a property or an element, or used as a value other than as the Expressions table allows (ADLC B3, #27; J105-OP2), typed arrays other than `Uint8Array` / `Uint32Array` (`Float64Array`; J105-VR3 adds those two, `ArrayBuffer` and an integer `DataView`), (J105-OP2 accepts every compound operator on every member target; J105-EX1 adds `this[k]`, `_js_update_at(self, k, ..)` / `_js_put(self, k, ..)`, fixture `ex1/m07`, and a `Float64Array` element: `_js_ta_update`, `_js_ta_get` / `_js_ta_put`, `_js_ta_set` as a value, fixtures `ex1/t01`, `t02`), assignment inside an expression other than
 the Expressions table's (J105-OP2), a name under TS's `!` as an assignment target (`x! = v`), assignment to a `const` binding by any form, a closure's included (ADLC B3, #27: JS throws a `TypeError`; the refusal names the binding; J105-CP1: a `let` of the same name in another block is not that binding and is assigned), a closure over a block-scoped binding whose name is declared again in the function other than the block `const`s J105-CP1 binds as defaults, assignment to a module-level name other than a module `let` or `var` from a module
 function or a closure (J89-2, J105-MS1), the comma operator outside the forms the *ADLC B3* section lists, a C-style
 `for` whose init is not a `let` or `var` declaration or an expression (J105-MS1) or whose update is not an assignment (J87-3; J89-4a
 lowers a `continue`), a `for-in` whose head is a member or a pattern (J105-CF1 lowers the rest), `for await`, a write of a non-number to a regex's `lastIndex` (ADLC DR, #48: a number is stored, as Node does),
 computed or integer-like object keys, getters/setters and object-literal methods that name `this`, `super` or `arguments` (ADLC B3, #27, accepts the others), tagged
-templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, `s.split(re, limit)`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
+templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
 the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
-`from .m import a as b`, `b` in Python spelling, a class keeping its own), a block binding that shadows an enclosing one, decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
-shadows a module-level name (J105-MAX: a namespace import's name included), a block declaration of `x` lowered outside its block (J105-MA2: a fail-safe that no
+`from .m import a as b`, `b` in Python spelling, a class keeping its own), a block binding that shadows an enclosing one in module-level code (J105-SC1 lowers every other; J105-SCX, SCR M3: one directly in a `switch` body too), decorators in every position (ADLC B3, #27: on the class, a method, accessor or field, a parameter and a rest parameter), a local that
+shadows a module-level name in module-level code (J105-SC1 lowers every other, J105-SCX one directly in a `switch` body too; J105-MAX: a namespace import's name included), a block declaration of `x` lowered outside its block (J105-MA2: a fail-safe that no
 compiled program is known to reach; a block twin with its own Python local is lowered only with that local in force, so two bindings never share one local), and any global identifier other than `undefined`, `Infinity`,
 `NaN` and the builtins in the tables above.
 
@@ -2262,7 +2402,10 @@ on any C14 line.
 | `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile. J105-MS1 compiles both at module level (`_js_top<n>`) |
 | `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class; the prototype model is after 0.2.0 |
 | `class: class extends <expr> {}` | C06b | a class expression that extends an expression: `extends <expr>` is the prototype model, after 0.2.0 |
-| `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5): kept refused |
+| `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5). J105-SC1 lowers it (*Statements*): no line remains, the row classifies an old line |
+| `array destructuring rest that is a pattern`, `nested object pattern with no property`, `nested or defaulted destructuring` (J105-SC1; no corpus line) | C09 | a rest pattern form that is neither an array nor an object pattern (J105-SCX, SCR m1, lowers `[a, ...[b]]`); `{ a: {} }` under a source whose text is unknown (V8 words its TypeError with the enclosing pattern's source); an array-element form left unmodelled |
+| `assignment to `x` in another clause of the switch that declares it` (J105-SCX, SCR M3; no corpus line) | C09 | a write from one `case` to a declaration made directly in another `case` of the same `switch`: the clause that declares it may not have run (TDZ). J105-SCX (SCR M4): a write before its shadowing declaration is no longer refused (Node's ReferenceError) |
+| `assignment to a catch binding from a nested function` (J105-SCX, SCR m4; no corpus line) | C09 | a function made in a catch block assigns the catch binding: the local holding what was caught is not the function's to rebind |
 | `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF). J105-CF1 lowers it (*Statements*): no line remains |
 | `generator method` | C04 | a generator method (`*m()`) is class syntax outside 0.2.0 (module-level generator functions compile, J89-4a) |
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
@@ -2271,6 +2414,9 @@ on any C14 line.
 | `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 | `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
+| `property key: <n>` (a numeric-literal key in an object literal: `{ 8: 'b' }`; J105-MOX, MOR B1: the qs dependency closure of J105-MO1 unmasks 5, object-inspect `lowbyte`) | C06 | its key is the number's ToString and an integer key reads back in index order: the object-literal model, lifted by job FM3 |
+| `import of <name> from <spec> (<why> (Node: ERR_...))` (J105-MOX, MOR m2; no corpus line) | C02 | an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not export, an invalid target, an invalid package config): refused with Node's reason and error code. A `require` of one reads `global require (<why> (Node: ERR_...))`, C01 |
+| `sloppy-mode syntax (<what>)` (J105-MOX, owner ruling Q-MOR-1 (A); no corpus line) | C01 | a construct of a CommonJS module without `'use strict'` that strict mode rejects (a legacy octal number or escape, `with`, `delete` of a name, a repeated parameter, `eval` / `arguments` bound, a reserved name, a function-level `'use strict'`): refused where it stands, the rest of the module compiles in sloppy mode |
 
 ## Supported behaviour that was once a limit (history)
 

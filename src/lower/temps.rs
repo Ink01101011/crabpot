@@ -293,8 +293,9 @@ impl Lowerer<'_> {
         // J105-FX4: a property a Python caller reads as it stands (`o.v += x`).
         let value = combine_member(op, current, right);
         let value = self.f64_out(&a.right, value);
+        let helper = self.write_helper("_js_put", a.span.start);
         out.push(format!(
-            "{p}_js_put({}, {}, {})",
+            "{p}{helper}({}, {}, {})",
             held.object, held.key, value.code
         ));
         true
@@ -354,8 +355,9 @@ impl Lowerer<'_> {
         // J105-FX4: a property a Python caller reads as it stands.
         let right = self.exit_expr(&a.right);
         out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+        let helper = self.write_helper("_js_put", a.span.start);
         out.push(format!(
-            "{q}_js_put({}, {}, {})",
+            "{q}{helper}({}, {}, {})",
             held.object, held.key, right.code
         ));
     }
@@ -395,7 +397,8 @@ impl Lowerer<'_> {
             };
             // J105-FX4: a property a Python caller reads as it stands.
             let right = self.exit_expr(&a.right);
-            let code = format!("_js_set({}, {k}, {})", o.code, right.code);
+            let helper = self.write_helper("_js_set", a.span.start);
+            let code = format!("{helper}({}, {k}, {})", o.code, right.code);
             return Some(value_of(code, right));
         }
         if !self.walrus_ok() {
@@ -417,7 +420,8 @@ impl Lowerer<'_> {
             let right = self.expr(&a.right);
             let value = combine_member(op, current, right);
             let value = self.f64_out(&a.right, value);
-            let code = format!("_js_set({}, {}, {})", held.object, held.key, value.code);
+            let helper = self.write_helper("_js_set", a.span.start);
+            let code = format!("{helper}({}, {}, {})", held.object, held.key, value.code);
             return Some(value_of(code, value));
         }
         // A logical form: the target's value read once (a walrus), the write under the test.
@@ -425,8 +429,9 @@ impl Lowerer<'_> {
         let v = format!("_js_u{}", self.hot_tmp);
         let read = format!("({v} := _js_get({}, {}))", held.object, held.key);
         let right = self.exit_expr(&a.right);
+        let helper = self.write_helper("_js_set", a.span.start);
         let write = format!(
-            "_js_set({}, {}, {})",
+            "{helper}({}, {}, {})",
             held.object_again, held.key_again, right.code
         );
         let code = match a.operator {

@@ -93,7 +93,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
 | `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
-| `node:<module>.<name>`, `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using them is a load error in 0.2.0. |
+| `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core holds no `node/` group yet; the seam's test loads `tests/fixtures/dictionary/node/buffer.toml`. |
+| `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using one is a load error in 0.2.0. |
 
 ### 2.3 `emit`
 
@@ -997,7 +998,7 @@ produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `gr
 | Template | Example (probe) |
 |---|---|
 | `builtin method .<name>` | `unsupported builtin method .substring: s.substring(1)` |
-| `argument count for .<name>` | `unsupported argument count for .split: s.split(",", 2)` |
+| `argument count for .<name>` | `unsupported argument count for .split: s.split(",", 2)` (J105-TF1: that form is a row now; `x.toExponential(2)` still prints the template) |
 | `builtin call <Ns>.<name>` | `unsupported builtin call Math.ceil: Math.ceil(x)` |
 | `argument count for <Ns>.<name>` | `unsupported argument count for Math.round: Math.round()` |
 | `argument count for <name>()` | `unsupported argument count for parseInt(): parseInt()` |
@@ -1007,7 +1008,7 @@ produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `gr
 `call of a computed callee` today (MEASURED); VR's rows replace both. A `refuse` row prints
 `unsupported <why>`; the templates above remain the answer when NO row exists. Builtin-specific sentences
 that live in code (`argument count for structuredClone()`, `Atomics.wait other than a sleep on a fresh
-buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`) stay code in
+buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`, gone since J105-TF1: any key is `_js_has_own`) stay code in
 DX2; a later unit may turn one into a `refuse` row only with the same bytes.
 
 ### 7.4 The byte-identical proof (DX2)

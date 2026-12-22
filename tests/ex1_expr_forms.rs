@@ -286,10 +286,8 @@ fn nested_pattern_checks_name_their_place() {
 
 node_probe!(a_hole_never_writes_underscore, "x07_underscore_binding");
 
-/// SC's declaration path writes a hole as `_` until SCX gives it the reserved `_js_hole`
-/// (`lower.rs` `const [, c] = e`); un-ignore once SCX merges.
+/// A declaration's hole is SC's `_js_hole` too (SCX, merged), so `_` keeps its value.
 #[test]
-#[ignore = "SC's declaration hole: fixed by SCX (J105-EXX B2 split)"]
 fn declaration_hole_keeps_underscore() {
     let src = include_str!("fixtures/ex1/x08_underscore_declaration.ts");
     let node = include_str!("fixtures/ex1/x08_underscore_declaration.node.txt");
@@ -359,4 +357,19 @@ fn value_forms_leave_int_when_exact() {
     )
     .unwrap();
     assert_eq!(got.trim(), "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]");
+}
+
+/// J105-EXX x MOX (Q-MOR-1 (A)): a member target of a destructuring assignment in sloppy CommonJS
+/// code ignores a failed write, as Node does (`_js_put_sloppy`); strict code keeps `_js_put`.
+#[test]
+fn a_pattern_member_write_in_sloppy_code_ignores_a_failure() {
+    let src = "var o = Object.freeze({ a: 1 });\nfunction probe() {\n  var b;\n  ({ a: o.a, b } = { a: 5, b: 2 });\n  return [o.a, b].join(\",\");\n}\nmodule.exports = { probe: probe };\n";
+    let modules = crabpot::compile_modules(&[("src/app.js", src)], &b3_support::options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let c = &modules[0].code;
+    assert!(c.contains("_js_put_sloppy(_js_t2, \"a\", "), "{c}");
+    let strict = code(
+        "export function f(o: any): any {\n  let b: any;\n  ({ a: o.a, b } = { a: 5, b: 2 });\n  return b;\n}\n",
+    );
+    assert!(strict.contains("    _js_put(_js_t2, \"a\", "), "{strict}");
 }

@@ -9,6 +9,7 @@
 {"id": "astral-split-by-unit", "canon": "[\"\\ud83d\",\"\\ude04\"]"}
 {"id": "trailing-separator", "canon": "[\"a\",\"b\",\"\"]"}
 {"id": "adjacent-separators", "canon": "[\"a\",\"\",\"b\"]"}
+{"id": "null-separator", "canon": "[\"a\",\"b\"]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.split is not a function\")"}
 {"id": "gen.recv.2", "canon": "[\"abc\"]"}

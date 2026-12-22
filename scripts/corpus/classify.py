@@ -112,11 +112,41 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-MOX (MOR B1): a refusal older than 0.2.0 that the qs dependency closure (J105-MO1) unmasked, so it read as C14.
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, instanceof, extends)",
+     r"^property key: ",
+     "a numeric-literal key in an object literal (`{ 8: 'b' }`, `{ 1.5: x }`): its key is the number's ToString and an "
+     "integer key reads back in index order, the object-literal model (lift: job FM3)"),
+    # J105-MOX (MOR m2): an import Node's package resolver throws for, named from the start.
+    ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
+     r"^import of \S+ from \S+ \(.*\(Node: ERR_[A-Z_]+\)\)$",
+     "an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not "
+     "export, an invalid target, an invalid package config): refused with Node's reason and error code"),
+    # J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows, named from the start.
+    ("C01 CommonJS (require / module.exports)",
+     r"^sloppy-mode syntax \(",
+     "a construct of a CommonJS module without 'use strict' that strict mode rejects (a legacy octal number or "
+     "escape, `with`, `delete` of a name, a repeated parameter, `eval` / `arguments` bound, a reserved name, a "
+     "function-level 'use strict'): refused where it stands; the rest of the module compiles in sloppy mode"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",
      "a `break` or `continue` with no loop or switch to leave (a `break` in an arrow inside a loop): a JS "
      "SyntaxError the parser lets through; never in valid source"),
+    # J105-SC1: refusals job SC adds (or that had no row), named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^(array destructuring rest that is a pattern|nested object pattern with no property|nested or defaulted destructuring)",
+     "an array rest that is itself a pattern (`[a, ...[b]]`), a nested object pattern with no property to read (V8 "
+     "words its TypeError with the enclosing pattern's source), or an array pattern element form left unmodelled"),
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^assignment to `[^`]+` (before its shadowing declaration|in another clause of the switch that declares it)",
+     "a write to a name before the block declaration that shadows it has run: Node throws a ReferenceError (its "
+     "TDZ), Python would bind the local"),
+    # J105-SCX (SCR m4): a catch binding is written in its catch block; from a nested function it is not.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^assignment to a catch binding from a nested function",
+     "a function made in a catch block assigns the catch binding: the local that holds what was caught is not the "
+     "function's to rebind"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

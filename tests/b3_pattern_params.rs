@@ -63,9 +63,10 @@ fn what_cannot_be_exact_stays_refused() {
         "[4,1]\n"
     );
     let nested = "export function probe(): string {\n  const f = ([a, [b]]: number[][]): number => a[0] + b;\n  return JSON.stringify(f([[1], [2]]));\n}\n";
-    b3_support::refused(
-        &[("src/r3.ts", nested)],
-        "nested or defaulted destructuring",
+    // J105-SC1: a nested array pattern parameter compiles now (Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r3n", &[("src/r3n.ts", nested)], "r3n"),
+        "3\n"
     );
     let rest = "function f({ a }: { a: number }, ...[more]: number[]): number {\n  return a + more;\n}\nexport function probe(): string {\n  return JSON.stringify(f({ a: 1 }));\n}\n";
     b3_support::refused(&[("src/r4.ts", rest)], "rest parameter");

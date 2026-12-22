@@ -510,6 +510,8 @@ impl Lowerer<'_> {
         get: String,
         pat: &mut Pat,
     ) -> bool {
+        // J105-MOX x EXX: in sloppy code a failed member write is ignored (`_js_put_sloppy`).
+        let put = self.write_helper("_js_put", target.span().start);
         let (write, object, key) = match place(target) {
             Place::Static(m) if !m.optional => {
                 if matches!(strip(&m.object), Expression::ThisExpression(_)) {
@@ -519,11 +521,11 @@ impl Lowerer<'_> {
                         return false;
                     }
                     let o = self.expr(&m.object);
-                    ("_js_put", o.code, py_str(m.property.name.as_str()))
+                    (put, o.code, py_str(m.property.name.as_str()))
                 } else {
                     let o = self.expr(&m.object);
                     let o = self.pat_hold(pat, o.code);
-                    ("_js_put", o, py_str(m.property.name.as_str()))
+                    (put, o, py_str(m.property.name.as_str()))
                 }
             }
             Place::Computed(m) if !m.optional => {
@@ -531,7 +533,7 @@ impl Lowerer<'_> {
                     Some(name) => ("_js_ta_put", self.local_py(&name)),
                     None => {
                         let o = self.expr(&m.object);
-                        ("_js_put", self.pat_hold(pat, o.code))
+                        (put, self.pat_hold(pat, o.code))
                     }
                 };
                 let k = self.expr(&m.expression);

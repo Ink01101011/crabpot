@@ -454,13 +454,7 @@ fn j103_u6_b3_twins_stay_refused() {
             )],
             "src/t.ts:2:10: unsupported argument count for .toExponential: x.toExponential(2)",
         ),
-        (
-            &[(
-                "t",
-                "export function f(xs: number[]): unknown {\n  return xs.shift();\n}\n",
-            )],
-            "src/t.ts:2:10: unsupported builtin method .shift: xs.shift()",
-        ),
+        // J105-TF1: `xs.shift()` is a row now (`tests/tf1_type_facts.rs`).
         (
             &[(
                 "t",
@@ -605,7 +599,7 @@ fn j103_u6_b5_twins_stay_refused() {
         (
             // J105-MA1: `export * as` of a compiled module compiles; of any other it is refused.
             &[("b5a", B5_A), ("t", "export * as line from './nope.js';\n")],
-            "src/t.ts:1:1: unsupported export * as a namespace: export * as line from './nope.js';",
+            "src/t.ts:1:1: unsupported export * as a namespace of a module not compiled in the same call: export * as line from './nope.js';",
         ),
         (
             &[

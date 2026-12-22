@@ -1,0 +1,13 @@
+{"id": "array-array", "program": "const r: any = JSON.parse('[1, 2]'); result = r.concat([3]);"}
+{"id": "array-undefined", "program": "const r: any = JSON.parse('[]'); const o: any = {}; result = r.concat(o.boolean);", "note": "minimist's [].concat(opts.boolean) with no option: one undefined element"}
+{"id": "array-null", "program": "const r: any = JSON.parse('[]'); result = r.concat(null);"}
+{"id": "array-string", "program": "const r: any = JSON.parse('[]'); result = r.concat('ab');", "note": "a string is not spread"}
+{"id": "array-arraylike", "program": "const r: any = JSON.parse('[]'); result = r.concat(JSON.parse('{\"length\": 1, \"0\": \"x\"}'));", "note": "an array-like object is one element"}
+{"id": "array-nested", "program": "const r: any = JSON.parse('[1]'); result = r.concat([[2]], 3);", "note": "one level only"}
+{"id": "array-no-args", "program": "const r: any = JSON.parse('[1, 2]'); const c = r.concat(); c.push(3); result = [r, c];", "note": "a new array"}
+{"id": "array-many", "program": "const r: any = JSON.parse('[0]'); result = r.concat([1, 2], 3, [], [4]);"}
+{"id": "string-mixed", "program": "const r: any = JSON.parse('\"a\"'); result = r.concat(1, [2, 3]);", "note": "'a'.concat(1, [2, 3]) is 'a12,3'"}
+{"id": "string-nullish", "program": "const r: any = JSON.parse('\"a\"'); result = r.concat(null, undefined);"}
+{"id": "string-object", "program": "const r: any = JSON.parse('\"a\"'); result = r.concat({});"}
+{"id": "null-receiver", "program": "const r: any = JSON.parse('null'); result = r.concat(1);", "note": "TypeError for the read"}
+{"id": "own-method", "program": "const r: any = { concat: (x: any) => 'own:' + x }; result = r.concat(1);", "note": "another receiver's own concat is called"}
