@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = [typeof console, !!console];"}
+{"id": "members", "program": "result = [typeof console.log, typeof console.warn, typeof console.error, typeof console.info, typeof console.debug, typeof console.dir];"}
+{"id": "guarded-call", "program": "let r = 'no'; if (console && console.warn) { r = 'yes'; } result = r;"}
+{"id": "bound-call", "program": "const w = console.log; result = w('via a value') as unknown;"}
+{"id": "string", "program": "result = String(console);"}
+{"id": "unknown-refused", "program": "result = (console as unknown as { table: unknown }).table;", "expect": "refused"}
+{"id": "off-shadowed-name", "program": "const console = { log: 1 }; result = console.log;", "guard": false, "note": "a binding of the name never reaches the global row"}

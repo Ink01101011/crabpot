@@ -94,18 +94,22 @@ fn nested_declarations_and_loop_callbacks() {
     );
 }
 
-/// Row 4: a function made in a loop that outlives its iteration (stored, not a builtin's callback)
-/// keeps R2.9's refusals; a declaration in a block or a loop body stays refused (C09's block
-/// bindings are not modelled for it).
+/// Row 4: a declaration in a block or a loop body stays refused (C09's block bindings are not
+/// modelled for it). A function made in a loop that outlives its iteration was refused here (R2.9)
+/// until main's SC (#82) gave each iteration its own bindings: merged into FM (J105-FMX), it
+/// compiles and each closure reads its own iteration's `j`, as Node (`0,1,2|2,12`).
 #[test]
 fn kept_loop_closures_and_block_declarations_stay_refused() {
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "export function f() { const c = []; for (let j = 0; j < 3; j++) { c.push(function () { return j; }); } return c }",
-        )],
-        "unsupported function defined inside a loop: it reads `j`",
-    );
+    let src = include_str!("fixtures/fmx/loop_closure_fn.ts");
+    let node = include_str!("fixtures/fmx/loop_closure_fn.node.txt");
+    let got = b3_support::try_run_entry(
+        "fm2-loop-closure",
+        &[("src/loop_closure_fn.ts", src)],
+        "loop_closure_fn",
+        "probe",
+    )
+    .unwrap_or_else(|e| panic!("raised where Node answers {node:?}:\n{e}"));
+    assert_eq!(got, node);
     b3_support::refused(
         &[(
             "src/t.mjs",

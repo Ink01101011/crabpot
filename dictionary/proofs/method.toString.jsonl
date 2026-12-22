@@ -38,3 +38,15 @@
 {"id": "date-y2040-ny", "program": "const d = new Date(2224000000000); result = d.toString();", "tz": "America/New_York", "expect": "refused", "note": "local time after 2037 in New York is not proven: refused"}
 {"id": "date-neg-year-ny", "program": "const d = new Date(-62198755200000); result = d.toString();", "tz": "America/New_York", "expect": "refused", "note": "before 1970: refused"}
 {"id": "date-tokyo", "program": "const d = new Date(1000000000000); result = d.toString();", "tz": "Asia/Tokyo", "expect": "refused", "note": "a zone whose ICU name is not held: refused (Node: Japan Standard Time)"}
+{"id": "buf-range-slice", "program": "result = [Buffer.from('abcdef').toString('utf8', 1, 3), Buffer.from('abcdef').toString('hex', 2, 4), Buffer.from('abcdef').toString('latin1', 0, 2)];", "note": "J105-BY1: a Buffer reads encoding, start, end"}
+{"id": "buf-range-start-after-end", "program": "result = Buffer.from('abcdef').toString('utf8', 3, 1);"}
+{"id": "buf-range-negative-start", "program": "result = [Buffer.from('abcdef').toString('utf8', -2, 4), Buffer.from('abcdef').toString('utf8', -2, 99)];"}
+{"id": "buf-range-end-past-length", "program": "result = Buffer.from('abcdef').toString('utf8', 1, 99);"}
+{"id": "buf-range-nan-and-strings", "program": "const b = Buffer.from('abcdef'); result = [b.toString('utf8', NaN, 3), b.toString('utf8', '2' as unknown as number, 5), b.toString('utf8', 1, '3' as unknown as number), b.toString('utf8', 1, NaN), b.toString('utf8', undefined, 2), b.toString('utf8', 1, null as unknown as number)];"}
+{"id": "buf-range-start-at-or-past-length", "program": "const b = Buffer.from('abcdef'); result = [JSON.stringify(b.toString('utf8', 6, 9)), JSON.stringify(b.toString('utf8', 9, 12)), JSON.stringify(b.toString('utf8', Infinity, 3))];"}
+{"id": "buf-range-fractions", "program": "const b = Buffer.from('abcdef'); result = [b.toString('utf8', 1.9, 3.9), b.toString('utf8', 0.5, 2.5), b.toString('utf8', -0.5, 2)];"}
+{"id": "buf-range-encodings", "program": "const b = Buffer.from('héllo wörld'); result = ['utf8', 'hex', 'base64', 'base64url', 'latin1', 'ascii', 'ucs2', 'binary', 'UTF-8'].map((e) => b.toString(e as BufferEncoding, 1, 8));"}
+{"id": "buf-range-unknown-encoding", "program": "try { Buffer.from('a').toString('xyz' as BufferEncoding, 0, 1); result = 'none'; } catch (e) { const x = e as Error & { code: string }; result = [x.name, x.message, x.code]; }"}
+{"id": "buf-range-unknown-encoding-empty-range", "program": "try { result = JSON.stringify(Buffer.from('abc').toString('xyz' as BufferEncoding, 2, 1)); } catch (e) { result = (e as Error).message; }", "note": "an empty range answers before the encoding is looked at"}
+{"id": "range-number-receiver", "program": "const n = 255; result = [n.toString(16, 5), n.toString(2, 1, 2)];", "note": "an argument past the radix is ignored"}
+{"id": "range-string-receiver", "program": "const s = 'abc'; result = [s.toString(1 as unknown as undefined, 2), [1, 2].toString(1 as unknown as undefined, 2), true.toString(1 as unknown as undefined)];", "note": "only a number or a BigInt reads its radix"}

@@ -1,0 +1,7 @@
+{"id": "empty", "program": "const o: any = new Object(); o.a = 1; result = [JSON.stringify(o), typeof new Object()];"}
+{"id": "object-identity", "program": "const p = { b: 2 }; result = new Object(p) === p;"}
+{"id": "nullish", "program": "result = [JSON.stringify(new Object(null)), JSON.stringify(new Object(undefined))];"}
+{"id": "number-wrapper", "program": "const w = new Object(5); result = [typeof w, w == 5, w === w, new Object(5) === new Object(5)];"}
+{"id": "string-wrapper", "program": "const w: any = new Object('xyz'); result = [w.length, w[0], Object.keys(w), 'length' in w];"}
+{"id": "off-spread", "program": "const a = [1]; result = typeof new Object(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}
+{"id": "off-shadowed-name", "program": "const Object = { v: 3 }; result = Object.v;", "guard": false, "note": "a local Object is the local value; new of it is not this row"}

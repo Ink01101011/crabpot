@@ -27,16 +27,30 @@ fn raises_outside(name: &str, body: &str) {
     assert!(err.contains("outside the subset"), "{body}: {err}");
 }
 
+/// J105-RF2 (object model 7.3): built from an iterable, as V8 builds one; a second constructor
+/// argument stays refused (`argument count`).
 #[test]
-fn constructor_entries_are_refused() {
-    for ctor in [
-        "new WeakMap<object, number>([[{}, 1]])",
-        "new WeakSet<object>([{}])",
-    ] {
-        let source =
-            format!("export function probe(): string {{ const w = {ctor}; return String(w); }}\n");
-        b3_support::refused(&[("src/t19r.ts", &source)], "with entries");
-    }
+fn constructor_entries_are_built() {
+    let got = run_body(
+        "t19r",
+        "const k = {}; const w = new WeakMap<object, number>([[k, 1]]); const s = new WeakSet<object>([k]);\n\
+         return JSON.stringify([w.get(k), s.has(k), s.has({})]);",
+    )
+    .unwrap();
+    assert_eq!(got.trim(), "[1,true,false]");
+    let source = "export function probe(): string { const w = new (WeakMap as any)([], 1); return String(w); }\n";
+    b3_support::refused(&[("src/t19s.ts", source)], "argument count for new WeakMap");
+}
+
+/// J105-NG1: `new WeakSet(iterable)` adds each member (Node 26.13.0: `true false`).
+#[test]
+fn weak_set_entries_answer_as_node() {
+    let got = run_body(
+        "t19e",
+        "const o = {}; const w = new WeakSet<object>([o]); return w.has(o) + ' ' + w.has({});",
+    )
+    .unwrap();
+    assert_eq!(got.trim_end(), "true false");
 }
 
 /// No size, no iteration, no clear in the subset: each stops, none answers.

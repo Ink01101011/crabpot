@@ -13,6 +13,45 @@ proof   = "proofs/global.BigInt.jsonl"
 status  = "verified"
 why     = "BigInt of an integral number, a string (decimal, hex, trimmed; empty is 0n), a boolean or a BigInt; a fraction or NaN is a RangeError, a bad string a SyntaxError, null and undefined a TypeError, with Node's messages."
 
+# J105-BI1 (docs/compiler/bigint.md): `BigInt` read as a value (get-intrinsic's and object-inspect's capability probes),
+# and its two static methods.
+[[meaning]]
+id      = "global.BigInt.value"
+js      = "BigInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_BIGINT_FN"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.value.jsonl"
+status  = "verified"
+why     = "the BigInt function as one value: === to itself, typeof 'function', called it is BigInt(x), its name, length, asIntN and asUintN, and BigInt.prototype with valueOf, toString and constructor; any other property is refused"
+
+[[meaning]]
+id      = "bigint.asIntN"
+js      = "BigInt.asIntN"
+when    = { spread = false }
+py      = "_js_bigint_as_int_n"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/bigint.asIntN.jsonl"
+status  = "verified"
+why     = "ToIndex of the width (undefined is 0, a fraction truncates, negative or past 2**53 - 1 a RangeError), then ToBigInt of the value (a number is a TypeError, a bad string a SyntaxError), then the value modulo 2**bits read as signed"
+
+[[meaning]]
+id      = "bigint.asUintN"
+js      = "BigInt.asUintN"
+when    = { spread = false }
+py      = "_js_bigint_as_uint_n"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/bigint.asUintN.jsonl"
+status  = "verified"
+why     = "ToIndex of the width, then ToBigInt of the value, then the value modulo 2**bits (never negative); a negative value wider than V8's 2**30-bit limit is its RangeError"
+
 [[meaning]]
 id      = "global.Number"
 js      = "Number"
@@ -338,56 +377,51 @@ why     = "URIError(message): the message is ToString of the argument and none w
 # J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
 # proof harness compares (it compares answers), so the printed bytes are pinned by tests/vr2_console.rs against
 # tests/fixtures/vr2/console.node.*.txt, recorded from Node v26.13.0; the proofs here show the answer (undefined) and the
-# loud refusals. `spread = false`: a spread argument (`console.log(...args)`) holds no row, so it is refused as the phrase's own
-# `builtin call console.log (no dictionary row's guard holds here)` (class C12c); the unguarded rows' own text, `spread argument`,
-# is in no class of the corpus table (C14).
+# loud refusals. J105-NG1: unguarded (VR2's `spread = false` is gone): a spread argument (`console.log(...args)`) is iterated
+# as JS iterates it (`_js_spread_args`), as a row of any number of arguments takes one.
 [[meaning]]
 id      = "console.log"
 js      = "console.log"
-when    = { spread = false }
 py      = "_js_console_log"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.log.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.info"
 js      = "console.info"
-when    = { spread = false }
 py      = "_js_console_info"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.info.jsonl"
 status  = "verified"
-why     = "one line on stdout of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stdout, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.error"
 js      = "console.error"
-when    = { spread = false }
 py      = "_js_console_error"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.error.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 [[meaning]]
 id      = "console.warn"
 js      = "console.warn"
-when    = { spread = false }
 py      = "_js_console_warn"
 arity   = [0, "inf"]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/console.warn.jsonl"
 status  = "verified"
-why     = "one line on stderr of primitives (strings as they are, -0 as -0, a BigInt with its n, null, undefined) joined by a space; an object, array or function, or a first string holding a % with more arguments, is refused at run time"
+why     = "util.format of the arguments (J105-NG1: format directives and util.inspect of objects, arrays, Maps, Sets, class instances), one line on stderr, in Node's colors on a terminal or under FORCE_COLOR; a spread argument iterated as JS iterates it; a function, an Error or a RegExp in color is refused at run time"
 
 # J105-VR2: atob / btoa (latin-1 only). A character above U+00FF in btoa, and a bad character, padding or length in atob, is
 # the DOMException `InvalidCharacterError` Node throws.
@@ -478,3 +512,531 @@ node    = "26.13.0"
 proof   = "proofs/symbol.for.jsonl"
 status  = "verified"
 why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"
+
+# J105-NG1 (C12c): the Node host globals. Host values (the environment, the platform, a terminal, the process id) are
+# the running Python process's, as Node reads its own; values that name Node itself are the pinned v26.13.0's (owner
+# ruling Q-P6-4). Each is one runtime object reached through `_js_get` (`_JsHostObject`); what it does not model is a
+# loud refusal at run time.
+[[meaning]]
+id      = "global.process.value"
+js      = "process"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_PROCESS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.process.value.jsonl"
+status  = "verified"
+why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
+
+[[meaning]]
+id      = "process.emitWarning"
+js      = "process.emitWarning"
+when    = { spread = false }
+py      = "_js_node_emit_warning"
+arity   = [1, 4]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.emitWarning.jsonl"
+status  = "verified"
+why     = "process.emitWarning(warning): Node prints the warning on a later tick (process.nextTick), which a synchronous Python call does not have: the call is refused at run time, after its arguments ran; typeof process.emitWarning is 'function'"
+
+[[meaning]]
+id      = "global.navigator.value"
+js      = "navigator"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_NAVIGATOR"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.navigator.value.jsonl"
+status  = "verified"
+why     = "navigator: userAgent 'Node.js/26', platform as Node maps the OS (MacIntel, Win32, Linux x86_64), hardwareConcurrency on macOS, any other name undefined; language, languages and locks (ICU's locale, a lock manager) are refused"
+
+[[meaning]]
+id      = "global.console.value"
+js      = "console"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_CONSOLE"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.console.value.jsonl"
+status  = "verified"
+why     = "console read as a value: typeof 'object', truthy; its log, info, debug, error, warn and dir are the functions the calls run; any other member is refused"
+
+[[meaning]]
+id      = "global.global.value"
+js      = "global"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_GLOBAL_THIS"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.global.value.jsonl"
+status  = "verified"
+why     = "global is globalThis (the same opaque global object, global === globalThis); reading its properties is refused as globalThis's are"
+
+[[meaning]]
+id      = "global.self.value"
+js      = "self"
+when    = { position = "value" }
+py      = "_js_node_not_defined_self"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.self.value.jsonl"
+status  = "verified"
+why     = "self is not defined in Node: reading it throws ReferenceError 'self is not defined'; typeof self is 'undefined'"
+
+[[meaning]]
+id      = "global.escape"
+js      = "escape"
+when    = { spread = false }
+py      = "_js_node_escape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.escape.jsonl"
+status  = "verified"
+why     = "escape (Annex B): ToString, each UTF-16 code unit outside A-Za-z0-9@*_+-./ as %XX below 256 and %uXXXX above, upper-case hex"
+
+[[meaning]]
+id      = "global.unescape"
+js      = "unescape"
+when    = { spread = false }
+py      = "_js_node_unescape"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.jsonl"
+status  = "verified"
+why     = "unescape (Annex B): ToString, %uXXXX and %XX of hex digits become that code unit, any other % stays; two halves of a pair join into one character"
+
+[[meaning]]
+id      = "crypto.randomUUID"
+js      = "crypto.randomUUID"
+when    = { spread = false }
+py      = "_js_node_random_uuid"
+arity   = [0, "inf"]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID(): Web Crypto's, which reads no argument; a version 4 UUID of 16 random bytes (os.urandom), lower-case 8-4-4-4-12 hex, version nibble 4, variant bits 10"
+
+[[meaning]]
+id      = "crypto.randomUUID.value"
+js      = "crypto.randomUUID"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_random_uuid_detached"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/crypto.randomUUID.value.jsonl"
+status  = "verified"
+why     = "crypto.randomUUID read as a value (a feature test): a function, typeof 'function', truthy; called apart from crypto it throws Node's TypeError (ERR_INVALID_THIS)"
+
+# J105-NG1: console.debug and console.dir. Objects print as Node's util.inspect prints them (`_inspect.py`); a spread
+# argument (`console.error('X', ...args)`) is iterated as JS iterates it (`_js_spread_args`).
+[[meaning]]
+id      = "console.debug"
+js      = "console.debug"
+py      = "_js_console_debug"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.debug.jsonl"
+status  = "verified"
+why     = "console.debug(...args): console.log's line on stdout"
+
+[[meaning]]
+id      = "console.dir"
+js      = "console.dir"
+py      = "_js_console_dir"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/console.dir.jsonl"
+status  = "verified"
+why     = "console.dir(value, options): util.inspect(value, { customInspect: false, ...options }) on stdout; depth (null: no limit), breakLength, compact, maxArrayLength and maxStringLength are followed, colors and showHidden are refused"
+
+[[meaning]]
+id      = "global.escape.value"
+js      = "escape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_escape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.escape.value.jsonl"
+status  = "verified"
+why     = "escape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
+
+[[meaning]]
+id      = "global.unescape.value"
+js      = "unescape"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_node_unescape"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.unescape.value.jsonl"
+status  = "verified"
+why     = "unescape read as a value (a replacer, a callback): the function, called with its first argument, the rest ignored"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.String.value"
+js      = "String"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_STRING"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.String.value.jsonl"
+status  = "verified"
+why     = "a function: ToString of its argument ('' for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Number.value"
+js      = "Number"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Number.value.jsonl"
+status  = "verified"
+why     = "a function: ToNumeric of its argument (0 for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Boolean.value"
+js      = "Boolean"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_BOOLEAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Boolean.value.jsonl"
+status  = "verified"
+why     = "a function: ToBoolean of its argument (false for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Array.value"
+js      = "Array"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Array.value.jsonl"
+status  = "verified"
+why     = "Array(...items) and new Array(...items); one number is a length (0 is [], an invalid one a RangeError, any other a holey array, refused)"
+
+[[meaning]]
+id      = "global.Object.value"
+js      = "Object"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Object.value.jsonl"
+status  = "verified"
+why     = "Object(v) and new Object(v): {} for null or undefined, an object itself; a primitive's wrapper is refused"
+
+[[meaning]]
+id      = "global.parseInt.value"
+js      = "parseInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEINT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseInt.value.jsonl"
+status  = "verified"
+why     = "the parseInt row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.parseFloat.value"
+js      = "parseFloat"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEFLOAT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseFloat.value.jsonl"
+status  = "verified"
+why     = "the parseFloat row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isNaN.value"
+js      = "isNaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISNAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isNaN.value.jsonl"
+status  = "verified"
+why     = "the isNaN row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isFinite.value"
+js      = "isFinite"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISFINITE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isFinite.value.jsonl"
+status  = "verified"
+why     = "the isFinite row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.Error.value"
+js      = "Error"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Error.value.jsonl"
+status  = "verified"
+why     = "the Error class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.TypeError.value"
+js      = "TypeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_TYPEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.value.jsonl"
+status  = "verified"
+why     = "the TypeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.RangeError.value"
+js      = "RangeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_RANGEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.value.jsonl"
+status  = "verified"
+why     = "the RangeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.SyntaxError.value"
+js      = "SyntaxError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_SYNTAXERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.SyntaxError.value.jsonl"
+status  = "verified"
+why     = "the SyntaxError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.EvalError.value"
+js      = "EvalError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_EVALERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.EvalError.value.jsonl"
+status  = "verified"
+why     = "the EvalError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.ReferenceError.value"
+js      = "ReferenceError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_REFERENCEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ReferenceError.value.jsonl"
+status  = "verified"
+why     = "the ReferenceError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.URIError.value"
+js      = "URIError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_URIERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.URIError.value.jsonl"
+status  = "verified"
+why     = "the URIError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+# J105-FM4 (driver note 3): the URI functions and AggregateError, as calls and as values (the qs
+# closure: get-intrinsic reads each as a value).
+[[meaning]]
+id      = "global.encodeURI"
+js      = "encodeURI"
+when    = { spread = false }
+py      = "_js_encode_uri"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURI.jsonl"
+status  = "verified"
+why     = "encodeURI(s): ToString of the argument; keeps ASCII letters, digits, -_.!~*'() and the reserved ;/?:@&=+$,#; every other code point is the %XX of its UTF-8 bytes in upper-case hex; a lone surrogate is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.encodeURIComponent"
+js      = "encodeURIComponent"
+when    = { spread = false }
+py      = "_js_encode_uri_component"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURIComponent.jsonl"
+status  = "verified"
+why     = "encodeURIComponent(s): ToString of the argument; keeps ASCII letters, digits and -_.!~*'() only; every other code point is the %XX of its UTF-8 bytes in upper-case hex; a lone surrogate is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.decodeURI"
+js      = "decodeURI"
+when    = { spread = false }
+py      = "_js_decode_uri"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURI.jsonl"
+status  = "verified"
+why     = "decodeURI(s): ToString of the argument; each %XX run spelling one UTF-8 code point is that character (an escape of an ASCII character in ;/?:@&=+$,# stays escaped); a bad escape, an overlong or truncated sequence, an encoded surrogate or a code point past U+10FFFF is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.decodeURIComponent"
+js      = "decodeURIComponent"
+when    = { spread = false }
+py      = "_js_decode_uri_component"
+arity   = [0, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURIComponent.jsonl"
+status  = "verified"
+why     = "decodeURIComponent(s): ToString of the argument; each %XX run spelling one UTF-8 code point is that character (every escape is decoded); a bad escape, an overlong or truncated sequence, an encoded surrogate or a code point past U+10FFFF is URIError: URI malformed"
+
+[[meaning]]
+id      = "global.encodeURI.value"
+js      = "encodeURI"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ENCODEURI"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURI.value.jsonl"
+status  = "verified"
+why     = "the encodeURI row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.encodeURIComponent.value"
+js      = "encodeURIComponent"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ENCODEURICOMPONENT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.encodeURIComponent.value.jsonl"
+status  = "verified"
+why     = "the encodeURIComponent row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.decodeURI.value"
+js      = "decodeURI"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DECODEURI"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURI.value.jsonl"
+status  = "verified"
+why     = "the decodeURI row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.decodeURIComponent.value"
+js      = "decodeURIComponent"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DECODEURICOMPONENT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.decodeURIComponent.value.jsonl"
+status  = "verified"
+why     = "the decodeURIComponent row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.AggregateError.call"
+js      = "AggregateError"
+when    = { position = "call", spread = false }
+py      = "_js_make_aggregate_error"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.call.jsonl"
+status  = "verified"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+
+[[meaning]]
+id      = "global.AggregateError.new"
+js      = "AggregateError"
+when    = { position = "new", spread = false }
+py      = "_js_make_aggregate_error"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.new.jsonl"
+status  = "verified"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+
+[[meaning]]
+id      = "global.AggregateError.value"
+js      = "AggregateError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_AGGREGATEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.AggregateError.value.jsonl"
+status  = "verified"
+why     = "the AggregateError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"

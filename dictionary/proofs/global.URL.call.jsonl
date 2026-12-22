@@ -1,0 +1,6 @@
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { (URL as unknown as () => void)(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "one-argument", "args": ["http://a/"]}
+{"id": "two-arguments", "args": ["a", "http://b/"]}
+{"id": "number", "args": [1]}
+{"id": "caught-message", "program": "let r: unknown = 'none'; try { (URL as unknown as (s: string) => void)('x'); } catch (e) { r = String(e); } result = r;"}
+{"id": "new-form", "guard": false, "program": "result = new URL('http://a/').href;", "note": "new URL(...) is another row"}

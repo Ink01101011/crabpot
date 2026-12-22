@@ -1,0 +1,1 @@
+true|true|TypeError: 'getPrototypeOf' on proxy: proxy target is non-extensible but the trap did not return its actual prototype

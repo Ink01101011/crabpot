@@ -1,0 +1,17 @@
+node v26.13.0
+--- stdout ---
+sync end
+--- stderr ---
+<dir>/main.mjs:13
+  const p = Promise.reject(new Error('held over a timer'));
+                           ^
+
+Error: held over a timer
+    at f (<dir>/main.mjs:13:28)
+    at <dir>/main.mjs:17:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)
+
+Node.js v26.13.0
+--- exit 1 ---

@@ -25,3 +25,6 @@
 {"id": "describe-shape", "tz": "UTC", "node": "{\"id\":3,\"tags\":[\"a\",\"b\"],\"ok\":true}"}
 {"id": "pair-sum-twice", "tz": "UTC", "node": "6"}
 {"id": "program-mixed", "tz": "UTC", "node": "[3,-0,undefined,null]"}
+{"id": "later-call", "tz": "UTC", "node": "42"}
+{"id": "later-reject", "tz": "UTC", "node": "throw(\"RangeError\",\"no 1\")"}
+{"id": "program-async", "tz": "UTC", "node": "[2,[4,6]]"}

@@ -1,0 +1,1 @@
+["ok 5","TypeError: Cannot write private member #x to an object whose class did not declare it","TypeError: Cannot write private member #x to an object whose class did not declare it"]

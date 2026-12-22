@@ -1,0 +1,7 @@
+node v26.13.0
+--- stdout ---
+a
+b 1
+c
+--- stderr ---
+--- exit 0 ---

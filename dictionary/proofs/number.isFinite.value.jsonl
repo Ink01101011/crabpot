@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Number.isFinite;"}
+{"id": "identity", "program": "const a = Number.isFinite; result = [a === Number.isFinite, Number.isFinite === Number.isFinite];"}
+{"id": "name", "program": "result = Number.isFinite.name;"}
+{"id": "length", "program": "result = Number.isFinite.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Number.isFinite) === Number.isFinite;"}
+{"id": "call", "program": "const f = Number.isFinite; result = [f(1), f('1')];"}
+{"id": "off-shadowed-name", "program": "const Number = { isFinite: 1 }; result = Number.isFinite;", "guard": false, "note": "a binding of the name never reaches the value row"}

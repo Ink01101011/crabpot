@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+sync end
+empty []
+fulfilled 1 ["status","value"]
+rejected TypeError: te ["status","reason"]
+fulfilled 3 ["status","value"]
+rejected Error: plain ["status","reason"]
+same true
+--- stderr ---
+--- exit 0 ---

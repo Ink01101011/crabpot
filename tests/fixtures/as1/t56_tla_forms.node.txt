@@ -1,0 +1,5 @@
+node v26.13.0
+--- stdout ---
+g1,g2,caught boom,three,n2
+--- stderr ---
+--- exit 0 ---

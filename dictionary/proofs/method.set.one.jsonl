@@ -1,0 +1,6 @@
+{"id": "map-undefined", "program": "const m = new Map<string, unknown>([['a', 1]]); const r = (m as unknown as { set(k: string): Map<string, unknown> }).set('b'); result = [r === m, m.has('b'), m.get('b') === undefined, m.size];"}
+{"id": "params-missing", "program": "const p = new URLSearchParams('a=1'); let r: unknown = 'none'; try { (p as unknown as { set(k: string): void }).set('x'); } catch (e) { const x = e as Error & { code: string }; r = [x.name, x.message, x.code]; } result = [r, p.toString()];"}
+{"id": "params-undefined-two", "guard": false, "program": "const p = new URLSearchParams('a=1'); p.set('b', undefined as unknown as string); result = p.toString();", "note": "two arguments: method.set"}
+{"id": "typed-one", "program": "const t = new Uint8Array(4); t.set([7, 8]); result = Array.from(t);"}
+{"id": "map-chain", "program": "const m = new Map<string, unknown>(); (m as unknown as { set(k: string): Map<string, unknown> }).set('x'); result = [...m.keys()];"}
+{"id": "url-params-missing", "program": "const u = new URL('http://h/?a=1'); let r: unknown = 'none'; try { (u.searchParams as unknown as { set(k: string): void }).set('a'); } catch (e) { r = (e as Error).message; } result = [r, u.href];"}

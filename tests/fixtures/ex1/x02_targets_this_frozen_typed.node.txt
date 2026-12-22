@@ -1,0 +1,1 @@
+1:Y | 2:3 | TypeError: Cannot assign to read only property 'k' of object '#<Object>' | 1.5/1

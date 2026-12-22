@@ -1,0 +1,16 @@
+node v26.13.0
+--- stdout ---
+sync end
+t1
+x 1
+t2
+t3
+x 2
+t4
+t5
+x 3
+t6
+t7
+loop done
+--- stderr ---
+--- exit 0 ---

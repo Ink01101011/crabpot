@@ -249,10 +249,10 @@ fn p33_underscore_members() {
     answers_as_node("p33_underscore_members");
 }
 
-/// Row 2: hasOwnProperty on an instance stays refused.
+/// Row 2: hasOwnProperty on an instance (J105-RF2: row method.hasOwnProperty; it was refused).
 #[test]
 fn p02_in_and_own() {
-    refused("p02_in_and_own", "builtin method .hasOwnProperty");
+    answers_as_node("p02_in_and_own");
 }
 
 /// Row 2: for-in over an instance with inferred members visits them in assignment order (job CF
@@ -289,10 +289,11 @@ fn p22_string_mention() {
     loud("p22_string_mention", "reading the method");
 }
 
-/// Row 3: hasOwnProperty on an instance stays refused.
+/// Row 3: hasOwnProperty of a shadowing member (J105-RF2: row method.hasOwnProperty; it was
+/// refused).
 #[test]
 fn p15_shadow_method() {
-    refused("p15_shadow_method", "builtin method .hasOwnProperty");
+    answers_as_node("p15_shadow_method");
 }
 
 /// Row 3: a write to a getter-only accessor is Node strict TypeError.
@@ -307,12 +308,13 @@ fn p09_error_inherit_order() {
     answers_as_node("p09_error_inherit_order");
 }
 
-/// Row 4: a subclass member named like a base method stays refused.
+/// Row 4: a subclass member named like a base method stays refused (J105-SY2: the base's method
+/// is known to the subclass now, so its read as a value is what is refused).
 #[test]
 fn p20_sub_shadows_base_method() {
     refused(
         "p20_sub_shadows_base_method",
-        "this.info for a member the class does not declare",
+        "method .info read as a value (a method may only be called directly)",
     );
 }
 
@@ -343,22 +345,17 @@ fn pa6_static_get_imported() {
     answers_as_node("pa6_static_get_imported");
 }
 
-/// Row 5: assigning a static getter is refused at run time.
+/// Row 5: assigning a static getter alone is V8's TypeError (J105-SYX M1; was refused at run
+/// time).
 #[test]
 fn pa2_static_get_assign() {
-    loud(
-        "pa2_static_get_assign",
-        "property assignment on a non-object is outside the subset",
-    );
+    answers_as_node("pa2_static_get_assign");
 }
 
-/// Row 5: Object.keys of a class is refused at run time.
+/// Row 5: Object.keys of a class with a static getter is [] (J105-SYX; was refused at run time).
 #[test]
 fn pa3_static_get_keys() {
-    loud(
-        "pa3_static_get_keys",
-        "the keys of type are outside the subset",
-    );
+    answers_as_node("pa3_static_get_keys");
 }
 
 /// Row 5: a static method read as a value (refused at run time since J105-FM2b: a class read

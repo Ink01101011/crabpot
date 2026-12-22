@@ -1,0 +1,14 @@
+{"id": "minus-one-8", "args": [8, {"$": "bigint", "v": "-1"}]}
+{"id": "minus-one-64", "args": [64, {"$": "bigint", "v": "-1"}]}
+{"id": "fits", "args": [8, {"$": "bigint", "v": "255"}]}
+{"id": "wrap", "args": [64, {"$": "bigint", "v": "18446744073709551621"}]}
+{"id": "zero-width", "args": [0, {"$": "bigint", "v": "5"}]}
+{"id": "wide-positive", "args": [9007199254740991, {"$": "bigint", "v": "5"}], "note": "a value that fits is itself"}
+{"id": "wide-negative", "args": [2147483648, {"$": "bigint", "v": "-1"}], "note": "RangeError: Maximum BigInt size exceeded"}
+{"id": "width-negative", "args": [-1, {"$": "bigint", "v": "5"}], "note": "RangeError"}
+{"id": "value-string", "args": [8, "-1"]}
+{"id": "value-hex", "args": [8, "0x1ff"]}
+{"id": "value-number", "args": [8, 1.5], "note": "TypeError"}
+{"id": "value-null", "args": [8, null], "note": "TypeError"}
+{"id": "value-boolean", "args": [3, false]}
+{"id": "off-spread", "program": "const a: any[] = [8, -1n]; result = String(BigInt.asUintN(...a));", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12)"}

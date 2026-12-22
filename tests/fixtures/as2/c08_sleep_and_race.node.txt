@@ -1,0 +1,11 @@
+node v26.13.0
+--- stdout ---
+start
+sync end
+slept a
+race fast
+caught Error: timed out after 10
+all [1,2,3]
+main done
+--- stderr ---
+--- exit 0 ---

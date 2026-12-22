@@ -1,0 +1,3 @@
+3 pq 6
+--stderr--
+--exit 0

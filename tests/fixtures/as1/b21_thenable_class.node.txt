@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+sync end
+Lazy.then 3
+awaited 6
+Lazy.then 10
+returned thenable adopted 20
+--- stderr ---
+--- exit 0 ---

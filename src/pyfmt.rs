@@ -292,24 +292,17 @@ pub fn is_py_keyword(name: &str) -> bool {
 ///
 /// J105-MA2 (C09): a source name with the compiler's reserved `_js` prefix (any case) is spelled
 /// `_jsv<snake>` (`_jsFoo` -> `_jsv_js_foo`): every runtime and compiler name starts `_js_`,
-/// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_`, `_jsdl_` or `_jsb`, and no other source name lowers to `_jsv`.
+/// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_` or `_jsb`, and no other source name lowers to `_jsv`.
 ///
 /// J105-NK1: each test reads the name as Python does, in NFKC (`py_key`): `_ｊｓ_get` is `_js_get`
 /// to Python, `ｌｅｎ` is `len` and `Ｎｏｎｅ` is `None`. An ASCII name is its own key.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
-    // J105-PM2: Python has no `$` in a name. A source name with one is `_jsdl_` and the name with
-    // each `_` doubled and each `$` spelled `_S` (one to one, so `a$b`, `a_Sb` and `a$_b` stay
-    // apart), in its own case; no other source name lowers to `_jsdl_` (the `_js` rule above).
+    // J105-NGX (driver gate, semver `($0, from, ...) => ...`): `$` is a JavaScript identifier character and no
+    // Python one. A name holding one is spelled `_jsx_` and the hex of its UTF-8 bytes (`$0` -> `_jsx_2430`):
+    // one spelling per name, in the reserved `_js` space no other source name reaches.
     if name.contains('$') {
-        let mut out = String::from("_jsdl_");
-        for c in name.chars() {
-            match c {
-                '_' => out.push_str("__"),
-                '$' => out.push_str("_S"),
-                c => out.push(c),
-            }
-        }
-        return out;
+        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+        return format!("_jsx_{hex}");
     }
     let mut out = snake_case(name);
     if py_key(name).to_ascii_lowercase().starts_with("_js") {
@@ -464,13 +457,14 @@ fn push_char(out: &mut String, c: char) {
     }
 }
 
-/// A JS number literal as a Python literal: an integral value below 2^53 is an `int`, anything
+/// A JS number literal as a Python literal: an integral value within 2^53 (2^53 itself included,
+/// the number model's int range: `9007199254740993` rounds to it) is an `int`, -0 and anything
 /// else a float spelled by Rust's shortest round-trip formatting. `None` for a non-finite value.
 pub fn py_number(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
     }
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+    if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_992.0 {
         if value == 0.0 && value.is_sign_negative() {
             return Some("-0.0".to_string());
         }

@@ -1,0 +1,35 @@
+{"id": "basic", "program": "result = Array.from(Uint8Array.fromBase64('YWJj')).join(',');"}
+{"id": "loose-no-padding", "program": "result = [Array.from(Uint8Array.fromBase64('YQ')).join(','), Array.from(Uint8Array.fromBase64('YWI')).join(','), Array.from(Uint8Array.fromBase64('YQ==')).join(',')];"}
+{"id": "whitespace", "program": "result = Array.from(Uint8Array.fromBase64(' Y W J j\\n\\t\\f\\r')).join(',');"}
+{"id": "empty", "program": "result = Uint8Array.fromBase64('').length;"}
+{"id": "type-and-buffer", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [u.length, Buffer.isBuffer(u), u instanceof Uint8Array];", "note": "J105-FMX (merge of BY #89): instanceof a global constructor compiles since FM4 (FM1 spec 7.3)"}
+{"id": "type-not-buffer", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [u.length, Buffer.isBuffer(u), u.buffer.byteLength];"}
+{"id": "bad-character", "program": "try { Uint8Array.fromBase64('Y!Q='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "url-in-base64", "program": "try { Uint8Array.fromBase64('_-8='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "url-alphabet", "program": "result = Array.from(Uint8Array.fromBase64('_-8', { alphabet: 'base64url' })).join(',');"}
+{"id": "std-in-url", "program": "try { Uint8Array.fromBase64('/+8', { alphabet: 'base64url' }); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "bad-alphabet", "program": "try { Uint8Array.fromBase64('YQ', { alphabet: 'x' as 'base64' }); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "strict", "program": "result = [Array.from(Uint8Array.fromBase64('YQ==', { lastChunkHandling: 'strict' })).join(',')];"}
+{"id": "strict-no-padding", "program": "try { Uint8Array.fromBase64('YQ', { lastChunkHandling: 'strict' }); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "strict-padding-bits", "program": "try { Uint8Array.fromBase64('YR==', { lastChunkHandling: 'strict' }); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "loose-padding-bits", "program": "result = Array.from(Uint8Array.fromBase64('YR==')).join(',');"}
+{"id": "stop-before-partial", "program": "result = [Array.from(Uint8Array.fromBase64('YWJjYQ', { lastChunkHandling: 'stop-before-partial' })).join(','), Array.from(Uint8Array.fromBase64('YWJjYQ==', { lastChunkHandling: 'stop-before-partial' })).join(',')];"}
+{"id": "bad-last-chunk-option", "program": "try { Uint8Array.fromBase64('YQ', { lastChunkHandling: 'x' as 'loose' }); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "single-character", "program": "try { Uint8Array.fromBase64('Y'); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "lone-padding", "program": "try { Uint8Array.fromBase64('YQ='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "too-much-padding", "program": "try { Uint8Array.fromBase64('YQ==='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "padding-in-the-middle", "program": "try { Uint8Array.fromBase64('YQ==YQ=='); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "not-a-string", "program": "try { Uint8Array.fromBase64(5 as unknown as string); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }"}
+{"id": "no-argument", "program": "result = (Uint8Array.fromBase64 as unknown as () => unknown)();", "expect": "refused", "note": "a call with no argument has no row (arity 1 to 2); Node throws"}
+{"id": "options-not-an-object", "program": "result = [null, 5].map((o) => { try { Uint8Array.fromBase64('YQ==', o as unknown as undefined); return 'none'; } catch (e) { return (e as Error).message; } });"}
+{"id": "options-undefined", "program": "result = [Array.from(Uint8Array.fromBase64('YQ==', undefined)).join(','), Array.from(Uint8Array.fromBase64('YQ==', { alphabet: undefined })).join(',')];"}
+{"id": "to-base64", "program": "const u = Uint8Array.fromBase64('+//+AQ=='); const e = Uint8Array.fromBase64(''); const one = Uint8Array.fromBase64('YQ=='); result = [u.toBase64(), u.toBase64({ alphabet: 'base64url' }), one.toBase64({ omitPadding: true }), e.toBase64()];", "note": "toBase64 is a method of the value, read where it is called"}
+{"id": "to-base64-errors", "program": "const one = Uint8Array.fromBase64('YQ=='); result = [{ alphabet: 'x' }, 5, null].map((o) => { try { one.toBase64(o as { alphabet: 'base64' }); return 'none'; } catch (e) { return (e as Error).message; } });"}
+{"id": "buffer-to-base64", "program": "const u = Uint8Array.fromBase64('YWI='); result = [Buffer.from(u).toBase64(), typeof Buffer.from('ab').toBase64, typeof u.toBase64];"}
+{"id": "uint32-has-none", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [typeof (new Uint32Array(1) as unknown as { toBase64?: unknown }).toBase64, u.length];"}
+{"id": "off-spread", "program": "const a: any[] = ['YQ==']; result = Uint8Array.fromBase64(...a).length;", "guard": false, "expect": "refused"}
+{"id": "space-and-padding-ok", "program": "result = [Uint8Array.fromBase64('AAA= '), Uint8Array.fromBase64('QQ Q='), Uint8Array.fromBase64('QQ=\\n=')].map((u) => Array.from(u).join(','));", "note": "J105-BYX (M1): simdutf's two-pass order, once refused"}
+{"id": "space-and-padding-single", "program": "try { result = Array.from(Uint8Array.fromBase64('A= ')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1)"}
+{"id": "space-and-padding-character", "program": "try { result = Array.from(Uint8Array.fromBase64('AAA A=')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1): the first pass reads 'AAA ' alone"}
+{"id": "space-and-padding-strict", "program": "try { result = Array.from(Uint8Array.fromBase64('AAA AA=', { lastChunkHandling: 'strict' })).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1)"}
+{"id": "above-latin1", "program": "try { result = Array.from(Uint8Array.fromBase64('QUJ\\u0144')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1): a two-byte string's unit is never data"}

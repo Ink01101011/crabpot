@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+picked function true
+Node k1
+Node k2
+sync end
+answer nk1
+map answer nk2
+--- stderr ---
+--- exit 0 ---

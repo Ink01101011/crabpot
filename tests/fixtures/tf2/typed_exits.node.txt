@@ -1,0 +1,37 @@
+elem(2) => [i:1,i:2,i:2]
+elem(0) => [i:-1,i:0,i:0]
+elem(-0.0) => [i:-1,i:0,i:0]
+elem(2.25) => [f:1.25,f:2.25,f:2.25]
+elem(NaN) => [f:NaN,f:NaN,f:NaN]
+elem(9007199254740992) => [i:9007199254740991,i:9007199254740992,i:9007199254740992]
+prop(2) => {a:i:1,b:i:4}
+prop(0.75) => {a:f:-0.25,b:f:1.5}
+pushed(2) => [i:4,i:1]
+pushed(1.25) => [f:2.5,f:0.25]
+mapSet(3) => Map{"a"=>i:2}
+mapSet(1.5) => Map{"a"=>f:0.5}
+propWrite(2) => {v:i:6}
+propWrite(0.1) => {v:f:0.29999999999999993}
+closureAnswer(2) => [i:2,i:4]
+closureAnswer(0.25) => [f:0.25,f:0.5]
+nestedReturn(4) => [i:3]
+nestedReturn(1.5) => [f:0.5]
+ownRet(2) => i:4
+ownRet(0.25) => f:0.5
+ownBranch(2, true) => i:4
+ownBranch(2, false) => i:1
+ownBranch(0.75, false) => f:-0.25
+ownBranchElem(2, true) => [i:4]
+ownBranchElem(2, false) => [i:1]
+viaTyped(2) => [i:4]
+viaTyped(0.25) => [f:0.5]
+zeroFloor(0) => [i:0,i:0,i:0]
+zeroFloor(-0.0) => [i:0,i:0,i:0]
+zeroFloor(0.5) => [i:0,i:0,i:0]
+zeroFloor(-0.5) => [i:-1,f:-0,f:-0]
+zeroFloor(3.5) => [i:3,i:3,i:3]
+zeroTrunc(0) => i:0
+zeroTrunc(-0.5) => f:-0
+zeroTrunc(-1) => f:-0
+untypedElem(2) => [i:1]
+untypedElem("2") => [i:1]

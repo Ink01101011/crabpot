@@ -1,0 +1,1 @@
+TypeError: Result of the Symbol.asyncIterator method is not an object

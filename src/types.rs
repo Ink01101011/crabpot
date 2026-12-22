@@ -82,6 +82,12 @@ pub struct Fact {
     /// J103-U3: a number `Number.isFinite` answers `true` for (never NaN or an infinity): what
     /// `Number.isFinite(x)` being true proves. Says nothing of the value's type on its own.
     pub finite: bool,
+    /// J105-TF2: never a float `_js_double_out` would answer differently (an integral float within
+    /// +-2^53 that is not -0): what the number model's helpers answer (`_js_num(...)`, `_js_sub`,
+    /// `_js_mul`, `_js_div`, `_js_mod`, `_js_neg`, an `_js_add` one of whose operands is not a
+    /// float, a wrap), a literal, or a value of another type. A native float sum (`s + 0.5`) is
+    /// not. A Python caller reads such a value as Node's number without a wrap (`is_canon`).
+    pub canon: bool,
 }
 
 impl Fact {
@@ -184,6 +190,26 @@ impl Fact {
         self.str_ || self.num || self.bool_ || self.list || self.map || self.bigint || self.dict_
     }
 
+    /// J105-TF2: `canon`, or a value no float can be: a string, a safe int, a boolean, an array,
+    /// a Map, a BigInt, a plain object, a match, `null`, `undefined`, or one of those when defined.
+    pub fn is_canon(&self) -> bool {
+        !self.top
+            && (self.canon
+                || self.str_
+                || self.int_
+                || self.idx
+                || self.bool_
+                || self.list
+                || self.map
+                || self.big
+                || self.bigint
+                || self.dict_
+                || self.match_
+                || self.is_null
+                || self.is_undef
+                || self.nn.as_ref().is_some_and(|nn| nn.is_canon()))
+    }
+
     /// Never `None`.
     pub fn never_null(&self) -> bool {
         self.top || self.no_null || self.typed_flag() || self.is_undef
@@ -214,6 +240,7 @@ impl Fact {
             bigint: self.bigint,
             dict_: self.dict_,
             finite: self.finite,
+            canon: self.canon,
             ..Fact::default()
         }
     }
@@ -259,6 +286,7 @@ impl Fact {
             bigint: self.bigint && other.bigint,
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
+            canon: self.is_canon() && other.is_canon(),
             tuple: match (&self.tuple, &other.tuple) {
                 (Some(a), Some(b)) if a.len() == b.len() => {
                     Some(a.iter().zip(b).map(|(x, y)| x.meet(y)).collect())
@@ -320,6 +348,7 @@ impl Fact {
             bigint: self.bigint && other.bigint,
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
+            canon: self.is_canon() && other.is_canon(),
         }
     }
 
@@ -428,11 +457,27 @@ pub struct Assume {
     /// local start (a closure one shared local cannot answer read it; `lower.rs`,
     /// `rename_block_twins`). Only grows.
     pub twins: BTreeSet<u32>,
+    /// J105-SCX (SCR M2): where the names of the loop declarations that get a per-iteration cell
+    /// start (a function made in the loop and a write the iteration makes after it share the
+    /// binding; `lower.rs`, `rename_cells`). Only grows.
+    pub cells: BTreeSet<u32>,
+    /// J105-SCX (SCR m4): the catch bindings (their Python locals) some statement assigns: a
+    /// function made in a loop that reads one cannot bind its value (`lower.rs`, `loop_binds`).
+    /// Only grows.
+    pub catch_writes: BTreeSet<String>,
     /// J105-FX3: bindings some assignment binds to a number not proven an int (a native float sum
     /// may be integral: `1.0`), whatever else the binding holds (`let r: unknown = undefined; ...
     /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
     /// array or object literal's element) is int-when-exact (`lower.rs`, `f64_out_of`). Only grows.
     pub maybe_float: BTreeSet<Key>,
+    /// J105-FMX (FM4 leftover 1): module functions read as a value (anything but a direct
+    /// callee): a caller the type checker does not hold to their parameters may call them with
+    /// fewer or more arguments. Only grows.
+    pub fn_values: BTreeSet<String>,
+    /// J105-ASX: where (span start) the first module-level statement with a top-level `await`
+    /// starts, in package mode: from there to the module's end the body is one async evaluation
+    /// (`lower.rs`, `tla_block`). Only moves earlier.
+    pub tla_from: Option<u32>,
 }
 
 /// What one round observed, folded into the next round's assumptions.
@@ -463,8 +508,16 @@ pub struct Observed {
     pub awaiting: BTreeSet<String>,
     /// J105-MA2: see `Assume`.
     pub twins: BTreeSet<u32>,
+    /// J105-SCX: see `Assume`.
+    pub cells: BTreeSet<u32>,
+    /// J105-SCX: see `Assume`.
+    pub catch_writes: BTreeSet<String>,
     /// J105-FX3: see `Assume`.
     pub maybe_float: BTreeSet<Key>,
+    /// J105-FMX: see `Assume`.
+    pub fn_values: BTreeSet<String>,
+    /// J105-ASX: see `Assume`.
+    pub tla_seen: Option<u32>,
 }
 
 impl Observed {
@@ -552,8 +605,14 @@ impl Observed {
         awaiting.extend(self.awaiting.iter().cloned());
         let mut twins = assume.twins.clone();
         twins.extend(self.twins.iter().copied());
+        let mut cells = assume.cells.clone();
+        cells.extend(self.cells.iter().copied());
+        let mut catch_writes = assume.catch_writes.clone();
+        catch_writes.extend(self.catch_writes.iter().cloned());
         let mut maybe_float = assume.maybe_float.clone();
         maybe_float.extend(self.maybe_float.iter().cloned());
+        let mut fn_values = assume.fn_values.clone();
+        fn_values.extend(self.fn_values.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -568,7 +627,14 @@ impl Observed {
             concurrent,
             awaiting,
             twins,
+            cells,
+            catch_writes,
             maybe_float,
+            fn_values,
+            tla_from: match (assume.tla_from, self.tla_seen) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
         }
     }
 }
@@ -1267,6 +1333,12 @@ pub struct ClassInfo {
     pub this_free: BTreeSet<String>,
     /// J105-FM3 (FM1 spec 5.2): each own sync method's JS `length`.
     pub lengths: BTreeMap<String, u32>,
+    /// J105-SYX (B3): its public instance fields (a `declare` one excepted: it defines nothing)
+    /// and its public getter / setter names, for a field / accessor clash along a chain.
+    pub field_names: BTreeSet<String>,
+    pub accessor_names: BTreeSet<String>,
+    /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
+    pub getter_names: BTreeSet<String>,
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1460,6 +1532,15 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         continue;
                     };
                     callable.insert(name.clone());
+                    if matches!(
+                        m.kind,
+                        MethodDefinitionKind::Get | MethodDefinitionKind::Set
+                    ) {
+                        info.accessor_names.insert(name.clone());
+                    }
+                    if m.kind == MethodDefinitionKind::Get {
+                        info.getter_names.insert(name.clone());
+                    }
                     if m.kind != MethodDefinitionKind::Method {
                         continue;
                     }
@@ -1507,6 +1588,9 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     let Some(name) = signature_key(&p.key) else {
                         continue;
                     };
+                    if !p.declare {
+                        info.field_names.insert(name.clone());
+                    }
                     // A field typed by a bare name that is no data type of this module may name
                     // a class: `lib.rs` keeps it when the name resolves to one (`ref_fields`).
                     if let Some(a) = &p.type_annotation

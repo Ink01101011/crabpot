@@ -1,0 +1,15 @@
+{"id": "typeof", "program": "result = typeof BigInt;"}
+{"id": "identity", "program": "const a = BigInt; const b = BigInt; result = a === b;"}
+{"id": "capability-probe", "program": "result = typeof BigInt === 'undefined' ? 'none' : typeof BigInt === 'function' ? 'function' : 'other';"}
+{"id": "called-through-a-binding", "program": "const B = BigInt; result = String(B(12)) + ' ' + String(B('0x10'));"}
+{"id": "name-and-length", "program": "const B = BigInt; result = [B.name, B.length];"}
+{"id": "prototype-typeof", "program": "result = typeof BigInt.prototype;"}
+{"id": "prototype-value-of-read", "program": "const v = typeof BigInt === 'function' ? BigInt.prototype.valueOf : null; result = typeof v;"}
+{"id": "constructor", "program": "result = BigInt.prototype.constructor === BigInt;"}
+{"id": "static-through-a-binding", "program": "const B = BigInt; result = String(B.asIntN(8, 255n));"}
+{"id": "conversion-error", "program": "const B = BigInt; result = B(1.5);"}
+{"id": "proto-method-unbound", "program": "const v = BigInt.prototype.valueOf; result = v();"}
+{"id": "json", "program": "result = JSON.stringify({ f: BigInt });"}
+{"id": "to-string", "program": "result = String(BigInt);"}
+{"id": "unmodelled-property", "program": "const B = BigInt as unknown as { prototype: { toJSON: unknown } }; result = typeof B.prototype.toJSON;", "expect": "refused", "note": "Node: 'undefined'"}
+{"id": "off-shadowed-name", "program": "const BigInt = 5; result = BigInt;", "guard": false, "note": "a binding of the name never reaches a global row"}

@@ -1,0 +1,10 @@
+{"id": "pct-u", "args": ["%u20AC"]}
+{"id": "pct-two", "args": ["%41%e9"]}
+{"id": "pair-joined", "args": ["%uD83D%uDE00"]}
+{"id": "invalid-kept", "args": ["%zz%4%u12%u"]}
+{"id": "lone-high", "args": ["%uD800x"]}
+{"id": "round-trip", "args": ["x😀y é"]}
+{"id": "plain", "args": ["plain"]}
+{"id": "no-argument", "args": []}
+{"id": "number", "args": [5]}
+{"id": "off-spread", "program": "const a = ['%41']; result = unescape(...(a as [string]));", "guard": false, "expect": "refused"}

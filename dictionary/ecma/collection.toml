@@ -6,12 +6,12 @@
 id      = "method.has"
 js      = ".has"
 py      = "_js_m_has"
-arity   = [1, 1]
+arity   = [1, 2]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.has.jsonl"
 status  = "verified"
-why     = "has() of a Map and of a Set: SameValueZero (NaN equals NaN, -0 equals +0), object keys by identity, '1' differs from 1."
+why     = "has() of a Map and of a Set: SameValueZero (NaN equals NaN, -0 equals +0), object keys by identity, '1' differs from 1. J105-NG2: a second argument is a URLSearchParams' value to match; a Map or a Set ignores it (evaluated, as JS does)."
 
 [[meaning]]
 id      = "method.get"
@@ -35,6 +35,21 @@ proof   = "proofs/method.set.jsonl"
 status  = "verified"
 why     = "Map.set: answers the map itself (chainable), overwriting keeps the key's position, -0 is stored as +0, NaN is one key, any value including undefined (a missing value is undefined). J105-VR3: a typed array's set(source, offset) copies the source's elements converted (a typed source read whole first, so an overlapping view copies as JS does), a negative offset or too little room is Node's RangeError, and answers undefined."
 
+# J105-NG2X (NG2R M1): `x.set(key)` with one argument, apart from `x.set(key, value)`: a Map stores
+# `undefined` and a typed array copies at offset 0 as before, but a URLSearchParams throws Node's
+# ERR_MISSING_ARGS, which the two-argument helper cannot tell from `set(key, undefined)`.
+[[meaning]]
+id      = "method.set.one"
+js      = ".set"
+when    = { arity = [1, 1], spread = false }
+py      = "_js_m_set1"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.set.one.jsonl"
+status  = "verified"
+why     = "set(key) with one argument: a Map stores undefined under the key and answers itself, a typed array copies the source at offset 0, a URLSearchParams throws ERR_MISSING_ARGS (The \"name\" and \"value\" arguments must be specified)."
+
 [[meaning]]
 id      = "method.add"
 js      = ".add"
@@ -50,12 +65,12 @@ why     = "Set.add: answers the set itself (chainable), a duplicate is ignored, 
 id      = "method.delete"
 js      = ".delete"
 py      = "_js_m_delete"
-arity   = [1, 1]
+arity   = [1, 2]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.delete.jsonl"
 status  = "verified"
-why     = "delete() of a Map and of a Set: answers whether the entry existed, the size drops, insertion order of the rest is kept, NaN and -0 follow SameValueZero."
+why     = "delete() of a Map and of a Set: answers whether the entry existed, the size drops, insertion order of the rest is kept, NaN and -0 follow SameValueZero. J105-NG2: a second argument is a URLSearchParams' value to match (its delete answers undefined); a Map or a Set ignores it."
 
 [[meaning]]
 id      = "method.clear"
@@ -88,3 +103,44 @@ names = [
     "symmetricDifference",
     "union",
 ]
+
+# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` stays the lowering's own (`_JsWeakSet()`).
+[[meaning]]
+id      = "global.WeakSet.new"
+js      = "WeakSet"
+when    = { position = "new", spread = false }
+py      = "_js_weak_set_new"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakSet.new.jsonl"
+status  = "verified"
+why     = "new WeakSet(iterable): each item added (TypeError 'Invalid value used in weak set' for a primitive or a Symbol.for symbol); null and undefined give an empty set; a value that does not iterate is V8's TypeError"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.Map.value"
+js      = "Map"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_MAP"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Map.value.jsonl"
+status  = "verified"
+why     = "new Map(entries) through the value; called without new it is V8's TypeError"
+
+[[meaning]]
+id      = "global.Set.value"
+js      = "Set"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_SET"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Set.value.jsonl"
+status  = "verified"
+why     = "new Set(items) through the value; called without new it is V8's TypeError"

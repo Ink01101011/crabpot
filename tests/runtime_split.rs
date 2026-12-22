@@ -126,6 +126,32 @@ fn the_index_names_every_submodule_file() {
     }
 }
 
+/// J105-NG1: no top-level name of a runtime file is bound twice. A second binding replaces the
+/// first for every function that reads it, silently: `_JS_HEX_DIGITS` bound again as a frozenset
+/// broke `parseInt`'s `str.strip` of it before this held.
+#[test]
+fn no_top_level_name_is_bound_twice() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/crabpot");
+    let check = r#"
+import ast, collections, glob
+for path in sorted(glob.glob('*.py')):
+    seen = collections.Counter()
+    for n in ast.parse(open(path).read()).body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            seen[n.name] += 1
+        elif isinstance(n, ast.Assign):
+            for t in n.targets:
+                if isinstance(t, ast.Name):
+                    seen[t.id] += 1
+        elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
+            seen[n.target.id] += 1
+    twice = sorted(k for k, v in seen.items() if v > 1)
+    assert not twice, (path, twice)
+print('ok')
+"#;
+    assert_eq!(py(&root, check), "ok\n");
+}
+
 #[test]
 fn each_all_is_the_files_names_and_routes_to_it() {
     // `__all__` is exactly what the file defines at top level (its import from the core aside), no
@@ -163,12 +189,18 @@ for name, prefixes in index.items():
     let out = py(&root, check);
     let lines: Vec<&str> = out.lines().collect();
     assert!(
-        lines.len() == 5
+        lines.len() == 11
             && lines[0].starts_with("_regex ")
             && lines[1].starts_with("_unidata ")
             && lines[2].starts_with("_binary ")
             && lines[3].starts_with("_date ")
-            && lines[4].starts_with("_object "),
+            && lines[4].starts_with("_inspect ")
+            && lines[5].starts_with("_node ")
+            && lines[6].starts_with("_url ")
+            && lines[7].starts_with("_class ")
+            && lines[8].starts_with("_async ")
+            && lines[9].starts_with("_object ")
+            && lines[10].starts_with("_proxy "),
         "{out}"
     );
 }
@@ -414,4 +446,47 @@ fn cli_top_level_runtime_runs_a_regex_program() {
         "{stderr}"
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// J105-RFX (RFR M3a, from RF2's F-split-only gap): every name a submodule reads is bound in it (an
+/// import from the core, a definition, an assignment) or is a builtin, checked on the files
+/// `--emit-runtime` writes. A name the core has but a submodule forgot to import passes every test
+/// that runs `runtime_single()` and fails for a user at the first call.
+#[test]
+fn each_submodule_resolves_every_free_name() {
+    let dir = scratch("freenames");
+    let host = crabpot::Host::default();
+    let files = crabpot::runtime_files("_crabpot_runtime", Some("._crabpot_runtime"), &host);
+    assert!(files.len() > 2);
+    for (file, text) in &files {
+        std::fs::write(dir.join(file), text).unwrap();
+    }
+    let out = py(
+        &dir,
+        r#"
+import ast, builtins, pathlib
+for f in sorted(pathlib.Path('.').glob('_*.py')):
+    if f.name == '_crabpot_runtime.py':
+        continue
+    tree = ast.parse(f.read_text())
+    bound = set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, ast.alias):
+            bound.add((node.asname or node.name).split('.')[0])
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in bound:
+            print(f'{f.name}:{node.lineno}: {node.id}')
+print('checked')
+"#,
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(out, "checked\n", "{out}");
 }

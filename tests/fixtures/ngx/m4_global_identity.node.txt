@@ -1,0 +1,4 @@
+true true true undefined true
+true true true true
+--stderr--
+--exit 0

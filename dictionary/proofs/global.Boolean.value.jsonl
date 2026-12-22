@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Boolean;"}
+{"id": "identity", "program": "const a = Boolean; result = [a === Boolean, Boolean === Boolean];"}
+{"id": "name", "program": "result = Boolean.name;"}
+{"id": "length", "program": "result = Boolean.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Boolean) === Boolean;"}
+{"id": "call", "program": "const f = Boolean; result = [f(''), f([]), f()];"}
+{"id": "callback", "program": "const f = Boolean; result = [0, 1, '', 'a'].filter(f);"}
+{"id": "off-shadowed-name", "program": "const Boolean = 5; result = Boolean;", "guard": false, "note": "a binding of the name never reaches the value row"}

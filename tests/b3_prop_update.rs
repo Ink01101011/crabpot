@@ -72,22 +72,20 @@ fn edges_answer_as_node() {
 }
 
 #[test]
-fn this_elements_and_callback_values_stay_refused() {
+fn callback_name_writes_stay_refused() {
     // J105-OP2: a call or computed receiver (`f().n++`, `a[i].n++`, `f().n += 1`) and `a.n ??= 1`
-    // are accepted (`tests/fixtures/op2/t06_lifted.ts`). Still refused: an element of `this`, and a
-    // compound assignment used as a value inside a callback (its walrus would bind the lambda).
+    // are accepted (`tests/fixtures/op2/t06_lifted.ts`). J105-EX1: so are an element of `this`
+    // (`this[k]++`, `this[k] += 1`, fixture `ex1/m07`) and a member's compound value inside a
+    // callback (`_js_update_with`, fixture `ex1/m06`). Still refused: a NAME written as a value
+    // inside a callback, where its walrus would bind the lambda.
     for (body, needle) in [
         (
-            "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\nexport function probe(): number { return new C().v; }\n",
-            "update of anything but a local name",
-        ),
-        (
-            "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\nexport function probe(): number { return new C().v; }\n",
-            "compound assignment to a property of anything but a local",
-        ),
-        (
-            "export function probe(o: { n: number }): number { return [1].map((k) => (o.n += k))[0]; }\n",
+            "export function probe(): number {\n  let n = 0;\n  return [1].map((k) => (n += k))[0];\n}\n",
             "assignment inside an expression",
+        ),
+        (
+            "export function probe(): number {\n  let n = 0;\n  return [1].map((k) => n++ + k)[0];\n}\n",
+            "update expression (++/--) used as a value",
         ),
     ] {
         b3_support::refused(&[("src/t10r.ts", body)], needle);

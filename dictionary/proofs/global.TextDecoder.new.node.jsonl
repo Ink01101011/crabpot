@@ -1,0 +1,50 @@
+{"node": "26.13.0", "flags": []}
+{"id": "decode", "canon": "[\"h\\u00e9llo\",\"utf-8\",false,false]"}
+{"id": "labels", "canon": "[\"utf-8\",\"utf-8\",\"utf-8\",\"utf-8\",\"utf-16le\",\"utf-16le\",\"utf-16le\",\"utf-16le\"]"}
+{"id": "bom", "canon": "[\"\\\"A\\\"\",\"\\\"\\ufeffA\\\"\",true]"}
+{"id": "invalid-bytes", "canon": "\"\\\"\\ufffdA\\ufffd(\\ufffd\\\"\""}
+{"id": "fatal", "canon": "[\"TypeError\",\"The encoded data was not valid for encoding utf-8\",\"ERR_ENCODING_INVALID_ENCODED_DATA\",\"TypeError: The encoded data was not valid for encoding utf-8\"]"}
+{"id": "inputs", "canon": "[\"abc\",\"b\",\"xyz\",\"\",\"\"]"}
+{"id": "utf16", "canon": "[\"\\ud83d\\ude04A\",\"\\\"A\\ufffd\\\"\",\"\\\"A\\\"\"]"}
+{"id": "utf16-lone", "canon": "\"\\\"\\ufffdA\\\"\""}
+{"id": "bad-input", "canon": "[[\"TypeError\",\"The \\\"list\\\" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"list\\\" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"list\\\" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.\",\"ERR_INVALID_ARG_TYPE\"],[\"TypeError\",\"The \\\"list\\\" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.\",\"ERR_INVALID_ARG_TYPE\"]]"}
+{"id": "stream", "canon": "\"a\""}
+{"id": "other-label", "canon": "\"windows-1252\""}
+{"id": "unknown-label", "canon": "throw(\"RangeError\",\"The \\\"nonsense\\\" encoding is not supported\")"}
+{"id": "off-spread", "canon": "\"utf-8\""}
+{"id": "real-label-unported", "canon": "\"windows-1252\""}
+{"id": "options-checked-first", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type number (5)\")"}
+{"id": "null-options", "canon": "\"utf-8\""}
+{"id": "gen.arg0.0", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"RangeError\",\"The \\\"0\\\" encoding is not supported\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"RangeError\",\"The \\\"abc\\\" encoding is not supported\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"RangeError\",\"The \\\"\\\" encoding is not supported\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"RangeError\",\"The \\\"true\\\" encoding is not supported\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"RangeError\",\"The \\\"false\\\" encoding is not supported\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"RangeError\",\"The \\\"1,2,3\\\" encoding is not supported\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"RangeError\",\"The \\\"\\\" encoding is not supported\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"RangeError\",\"The \\\"[object Object]\\\" encoding is not supported\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"RangeError\",\"The \\\"[object Object]\\\" encoding is not supported\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"RangeError\",\"The \\\"0\\\" encoding is not supported\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"RangeError\",\"The \\\"[object Map]\\\" encoding is not supported\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"RangeError\",\"The \\\"[object Map]\\\" encoding is not supported\")"}
+{"id": "gen.arg0.14", "canon": "TextDecoder{}"}
+{"id": "gen.arg0.15", "canon": "throw(\"RangeError\",\"The \\\"null\\\" encoding is not supported\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type number (1)\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type number (0)\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type string ('abc')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type string ('')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type boolean (true)\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type boolean (false)\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type bigint (1n)\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type bigint (0n)\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
+{"id": "gen.min-arity", "canon": "TextDecoder{}"}

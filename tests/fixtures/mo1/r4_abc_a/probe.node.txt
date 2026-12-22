@@ -1,0 +1,1 @@
+c sees a=ReferenceError: Cannot access 'av' before initialization;b sees c=C;a sees b=B|A

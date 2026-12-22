@@ -1,0 +1,86 @@
+Atomics.wait other than a sleep on a fresh buffer
+C-style for loop update other than an assignment
+[[python_args]] class that does not extend Error itself
+a Float64Array bound by anything but a const
+a Float64Array used as a value (only t[i], t[i] = v and t.length are accepted)
+anonymous class
+anonymous function
+array hole
+arrow function outside a callback argument
+assignment of a non-number to lastIndex
+async_boundary row for a function that awaits no kept function
+async_kept row for a function that needs no event loop
+await inside &&, || or ?? in a kept function that runs work at once (await it in its own statement)
+await of a kept async function in an erased function (give the caller an async_kept or an async_boundary row)
+await of a kept async function inside &&, || or ?? (await it in its own statement)
+await of an erased async call in a kept function that runs work at once (Python finishes it before any other task moves, Node interleaves its awaits: give it an async_kept row)
+await outside an async function
+block-bodied arrow function in a callback
+call of a kept async function anywhere but as the operand of await in a kept or boundary function
+calling a class without new
+class
+class member
+computed property key
+const without initializer
+constructor in a class that extends Error whose first statement is not super(...)
+constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return
+constructor parameter property (public/private/protected/readonly) is outside the subset
+declaration
+declaration shared by the clauses of a switch
+decorator
+default parameter in a callback
+delete of anything but a member
+do-while test that needs statements before it
+duplicate class member
+empty last switch case
+enum
+export * from a module not compiled in the same call
+export of a name this module does not bind
+expression
+for await over anything but a const name
+for await over anything but an array literal or a call
+for-of declaration
+function overload signature
+generator function called anywhere but as a for-of's iterable or an array spread
+getter with parameters
+host callback inside a callback argument or outside a function (register it in a function body)
+host callback that is not an async arrow, an async arrow held in a const or a kept async function (the host awaits what it is handed)
+import specifier with a lone surrogate
+member holding a Promise-callable binding for a class's kept methods read anywhere but in those kept methods (elsewhere it would be called without awaiting the coroutine)
+nested or defaulted destructuring
+new.target other than new.target.name in a constructor
+non-finite number literal
+object destructuring rest that is not a name
+object destructuring with a rest element or nothing to bind
+object method inside a callback or outside a function
+optional call
+optional call of a Promise-returning function
+optional chaining
+optional chaining other than one member read
+parameter default that reads a later binding or a body local
+promise handler in a callback inside a loop (it may run after the iteration)
+promise held in a const and not awaited, combined or chained in its own block before the function waits or leaves (an await, return, throw, break or continue, or its end): a rejection there would go unobserved
+promise held in a const read anywhere but where it is awaited, combined or chained
+promise that is not awaited, combined, chained or held in a const (Node reports a rejection nobody observes, Python does not)
+property key
+property key with a lone surrogate
+re-export of a kept async function (a module that awaits it imports it from the module that declares it)
+re-export specifier with a lone surrogate
+re-export with an import attribute
+regex flag v
+regex nesting deeper than 256 groups
+regex property escape \\p
+rest parameter that is a destructuring pattern
+return of a value in a constructor
+return with a value in a generator function
+side-effect import
+spread argument
+spread of a value not proven an array
+super(...) anywhere but as the first statement of a constructor
+super(...) in a [[python_args]] class that does not pass the constructor's parameters on unchanged
+tagged template
+template escape
+this before super(...)
+try without catch
+using declaration
+yield

@@ -1,0 +1,16 @@
+1267650600228229401496703205376n
+-9223372036854775808n
+-1n
+1n
+RangeError: Exponent must be positive
+RangeError: Maximum BigInt size exceeded
+TypeError: Cannot mix BigInt and other types, use explicit conversions
+TypeError: Cannot mix BigInt and other types, use explicit conversions
+9n
+18n
+33333333333333333333n
+18446744073709552000
+9007199254740992
+-Infinity
+Infinity
+1.7976931348623157e+308

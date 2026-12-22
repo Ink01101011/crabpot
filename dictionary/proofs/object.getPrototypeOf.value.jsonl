@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Object.getPrototypeOf;"}
+{"id": "identity", "program": "const a = Object.getPrototypeOf; result = [a === Object.getPrototypeOf, Object.getPrototypeOf === Object.getPrototypeOf];"}
+{"id": "name", "program": "result = Object.getPrototypeOf.name;"}
+{"id": "length", "program": "result = Object.getPrototypeOf.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object.getPrototypeOf) === Object.getPrototypeOf;"}
+{"id": "call", "program": "const f = Object.getPrototypeOf; result = f({}) === Object.prototype;"}
+{"id": "off-shadowed-name", "program": "const Object = { getPrototypeOf: 1 }; result = Object.getPrototypeOf;", "guard": false, "note": "a binding of the name never reaches the value row"}

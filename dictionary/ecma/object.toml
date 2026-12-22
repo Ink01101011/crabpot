@@ -6,12 +6,12 @@
 id      = "method.toString"
 js      = ".toString"
 py      = "_js_m_toString"
-arity   = [0, 1]
+arity   = [0, 3]
 returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toString.jsonl"
 status  = "verified"
-why     = "toString on a number in a radix (2..36, fractions and negatives, a RangeError beyond), a string, a boolean, a BigInt, an array (joined with ','), a plain object ('[object Object]'); a literal NaN receiver is refused at compile time."
+why     = "toString on a number in a radix (2..36, fractions and negatives, a RangeError beyond), a string, a boolean, a BigInt, an array (joined with ','), a plain object ('[object Object]'); a literal NaN receiver is refused at compile time. J105-BY1: a Buffer's `toString(encoding, start, end)` (lib/buffer.js's range rules); only a number or a BigInt reads its radix, any other receiver ignores the arguments, as JS does."
 
 [[meaning]]
 id      = "object.keys"
@@ -236,6 +236,55 @@ proof   = "proofs/object.isExtensible.jsonl"
 status  = "verified"
 why     = "Object.isExtensible: false for a primitive and for a frozen, sealed or non-extensible object, true otherwise."
 
+# J105-RF2 (object model 5.6, o41): `Object(value)` and `new Object(value)` are ToObject. Helpers in `_object.py`.
+[[meaning]]
+id      = "global.Object.call"
+js      = "Object"
+when    = { position = "call", spread = false }
+py      = "_js_ob_object"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Object.call.jsonl"
+status  = "verified"
+why     = "Object(value): an object as it is (Object(o) === o), null, undefined or no argument a new {}, a primitive a fresh wrapper object (typeof 'object', === only to itself, == its primitive, a string's length, indices and keys read through, in sees the prototype's names); a symbol's wrapper is refused"
+
+[[meaning]]
+id      = "global.Object.new"
+js      = "Object"
+when    = { position = "new", spread = false }
+py      = "_js_ob_object"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Object.new.jsonl"
+status  = "verified"
+why     = "new Object(value): what Object(value) answers: the object itself, a new {} for null, undefined or no argument, a primitive's wrapper (typeof 'object', a new identity each time, == its primitive)"
+
+# J105-RF2 (object model 5.5): `o.hasOwnProperty(k)` and `o.propertyIsEnumerable(k)` called directly; one row
+# each serves every receiver (J105-PM1's constructed objects included: their [[Get]] finds the method).
+[[meaning]]
+id      = "method.hasOwnProperty"
+js      = ".hasOwnProperty"
+py      = "_js_m_hasOwnProperty"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.hasOwnProperty.jsonl"
+status  = "verified"
+why     = "Object.prototype.hasOwnProperty called on its receiver: ToPropertyKey of the argument (none is 'undefined'), then an own property only (array and string indices, length, a defined non-enumerable key, a symbol key); an object whose chain holds its own hasOwnProperty (a class method, a prototype's) runs that one; null and undefined are V8's TypeError; a receiver without the method (a null-prototype object) stops loudly"
+
+[[meaning]]
+id      = "method.propertyIsEnumerable"
+js      = ".propertyIsEnumerable"
+py      = "_js_m_propertyIsEnumerable"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.propertyIsEnumerable.jsonl"
+status  = "verified"
+why     = "Object.prototype.propertyIsEnumerable called on its receiver: an own enumerable property (array and string indices yes, length no, a defined key by its flag); an object whose chain holds its own method runs that one; null and undefined are V8's TypeError; a receiver without the method stops loudly"
+
 # J105-PM1 (docs/compiler/object-model.md 5.2, 5.6): prototypes. An object made with a prototype of its own is
 # the runtime's `_JsObj` with `_js_proto` set; reads, `in`, for-in and ToPrimitive walk its chain (`_object.py`).
 [[meaning]]
@@ -297,3 +346,135 @@ names = [
     "toString",
     "valueOf",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "object.keys.value"
+js      = "Object.keys"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_KEYS"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.keys.value.jsonl"
+status  = "verified"
+why     = "the Object.keys row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.values.value"
+js      = "Object.values"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_VALUES"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.values.value.jsonl"
+status  = "verified"
+why     = "the Object.values row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.entries.value"
+js      = "Object.entries"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_ENTRIES"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.entries.value.jsonl"
+status  = "verified"
+why     = "the Object.entries row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.freeze.value"
+js      = "Object.freeze"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_FREEZE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.freeze.value.jsonl"
+status  = "verified"
+why     = "the Object.freeze row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.isFrozen.value"
+js      = "Object.isFrozen"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_ISFROZEN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.isFrozen.value.jsonl"
+status  = "verified"
+why     = "the Object.isFrozen row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.getPrototypeOf.value"
+js      = "Object.getPrototypeOf"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_GETPROTOTYPEOF"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.getPrototypeOf.value.jsonl"
+status  = "verified"
+why     = "the Object.getPrototypeOf row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.hasOwn.value"
+js      = "Object.hasOwn"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_HASOWN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.hasOwn.value.jsonl"
+status  = "verified"
+why     = "the Object.hasOwn row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.fromEntries.value"
+js      = "Object.fromEntries"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_FROMENTRIES"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.fromEntries.value.jsonl"
+status  = "verified"
+why     = "the Object.fromEntries row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.assign.value"
+js      = "Object.assign"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_ASSIGN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.assign.value.jsonl"
+status  = "verified"
+why     = "the Object.assign row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "object.is.value"
+js      = "Object.is"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT_IS"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.is.value.jsonl"
+status  = "verified"
+why     = "the Object.is row's function as a value: one object (===), called with JS's arguments, Node's name and length"

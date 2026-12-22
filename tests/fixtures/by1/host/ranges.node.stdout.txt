@@ -1,0 +1,4 @@
+["abc","636465666768","b","YmNkZWZnaA==","cd","abcdefgh","","abc","6263","扡摣"]
+["�","�€","€x"]
+THROW TypeError [ERR_UNKNOWN_ENCODING]: Unknown encoding: nope
+["ab"] ["cde"]

@@ -39,6 +39,9 @@ fn run(name: &str, sources: &[(&str, &str)]) -> (Vec<u8>, Vec<u8>, bool) {
     let entry = &modules[0].py_module;
     let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
         .current_dir(&dir)
+        .env_remove("FORCE_COLOR")
+        .env_remove("NO_COLOR")
+        .env_remove("NODE_DISABLE_COLORS")
         .args(["-c", &format!("from pkg.{entry} import probe; probe()")])
         .output()
         .unwrap();
@@ -54,54 +57,45 @@ fn console_prints_what_node_prints_on_the_stream_node_uses() {
     assert_eq!(String::from_utf8(stderr).unwrap(), NODE_STDERR);
 }
 
-/// What the subset does not reproduce exactly stops at run time, before anything of that call is printed.
+/// J105-NG1: what VR2 refused at run time (objects, arrays, format strings) now prints what Node v26.13.0 prints
+/// (`util.inspect` and `util.format`, `_inspect.py`; recorded from Node, stdout and stderr each); a function is
+/// still refused (tests/ng1_globals.rs holds the rest).
 #[test]
-fn non_primitive_arguments_and_format_strings_are_refused_at_run_time() {
-    for (i, call) in [
-        "console.log({ a: 1 })",
-        "console.log([1, 2])",
-        "console.log('x', { a: 1 })",
-        "console.error([])",
-        "console.warn(new Map())",
-        "console.info(() => 1)",
-        "console.log('%s', 'x')",
-        "console.log('100%d', 1)",
-        "console.error('%%', 1)",
+fn objects_and_format_strings_print_what_node_prints() {
+    for (i, (call, stdout, stderr)) in [
+        ("console.log({ a: 1 })", "{ a: 1 }\n", ""),
+        ("console.log([1, 2])", "[ 1, 2 ]\n", ""),
+        ("console.log('x', { a: 1 })", "x { a: 1 }\n", ""),
+        ("console.error([])", "", "[]\n"),
+        ("console.warn(new Map())", "", "Map(0) {}\n"),
+        ("console.log('%s', 'x')", "x\n", ""),
+        ("console.log('100%d', 1)", "1001\n", ""),
+        ("console.error('%%', 1)", "", "% 1\n"),
     ]
     .iter()
     .enumerate()
     {
         let source = format!("export function probe(): void {{ {call}; }}\n");
-        let name = format!("refused{i}");
+        let name = format!("printed{i}");
         let path = format!("src/{name}.ts");
-        let (stdout, stderr, ok) = run(&name, &[(path.as_str(), source.as_str())]);
-        assert!(
-            !ok,
-            "{call}: printed {:?}",
-            String::from_utf8_lossy(&stdout)
-        );
-        assert!(stdout.is_empty(), "{call}");
-        assert!(
-            String::from_utf8_lossy(&stderr).contains("is outside the subset"),
-            "{call}: {}",
-            String::from_utf8_lossy(&stderr)
-        );
+        let (out, err, ok) = run(&name, &[(path.as_str(), source.as_str())]);
+        assert!(ok, "{call}: {}", String::from_utf8_lossy(&err));
+        assert_eq!(String::from_utf8(out).unwrap(), *stdout, "{call}");
+        assert_eq!(String::from_utf8(err).unwrap(), *stderr, "{call}");
     }
+    let source = "export function probe(): void { console.info(() => 1); }\n";
+    let (out, err, ok) = run("refused", &[("src/refused.ts", source)]);
+    assert!(!ok && out.is_empty());
+    assert!(String::from_utf8_lossy(&err).contains("is outside the subset"));
 }
 
-/// A spread argument holds no row's guard (`spread = false`): refused at compile time as the phrase's own refusal (`builtin call console.log`), which the
-/// corpus table classes C12c (the unguarded rows' text, `spread argument`, would be C14, which the gate does not allow).
+/// J105-NG1: a spread argument is the row `console.log.spread` (iterated as JS iterates it); Node v26.13.0 prints
+/// `a 1`.
 #[test]
-fn a_spread_argument_is_refused_at_compile_time_in_a_named_class() {
+fn a_spread_argument_prints_what_node_prints() {
     let source =
         "export function probe(): void {\n  const xs = ['a', 1];\n  console.log(...xs);\n}\n";
-    match crabpot::compile_modules(&[("src/spread.ts", source)], &options()) {
-        Ok(_) => panic!("a spread argument compiled"),
-        Err(lines) => assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("unsupported builtin call console.log")),
-            "{lines:?}"
-        ),
-    }
+    let (out, err, ok) = run("spread", &[("src/spread.ts", source)]);
+    assert!(ok, "{}", String::from_utf8_lossy(&err));
+    assert_eq!(String::from_utf8(out).unwrap(), "a 1\n");
 }

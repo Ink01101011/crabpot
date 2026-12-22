@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+sync end
+race second
+race rejects Error: first fails
+plain first plain
+--- stderr ---
+--- exit 0 ---

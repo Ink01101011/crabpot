@@ -11,7 +11,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.subarray.jsonl"
 status  = "verified"
-why     = "Buffer.prototype.subarray: a view over the same bytes with slice-style bounds (negative, NaN, past the end, start after end), shown through toString, length and indexing; a byte write through the view is outside the subset, so the sharing itself is not proven. Receivers come from the proof-only Buffer.from row of `dict verify`. J105-VR3: a typed array's subarray is a view of the same kind over the same buffer, so writes through either are seen by both."
+why     = "Buffer.prototype.subarray: a view over the same bytes with slice-style bounds (negative, NaN, past the end, start after end), shown through toString, length and indexing; a byte written through the view is seen in the Buffer (J105-BY1). J105-VR3: a typed array's subarray is a view of the same kind over the same buffer, so writes through either are seen by both."
 
 [[meaning]]
 id      = "method.equals"
@@ -22,7 +22,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.equals.jsonl"
 status  = "verified"
-why     = "Buffer.prototype.equals: byte-for-byte equality (different length, different content, empty buffers, a subarray view, a list of bytes); a non-Buffer argument is refused loudly where Node throws. Receivers come from the proof-only Buffer.from row of `dict verify`."
+why     = "Buffer.prototype.equals: byte-for-byte equality (different length, different content, empty buffers, a subarray view, a list of bytes); a non-Buffer argument is Node's TypeError (ERR_INVALID_ARG_TYPE), as Node words it (J105-BY1)."
 
 # J105-VR3 (C12a core): Uint8Array and Uint32Array, made by the `_binary` submodule's helpers. Every answer is
 # `"any"` to the compiler, so no list fast path is ever taken for one (docs/compiler/architecture.md, "`_binary`").
@@ -164,6 +164,170 @@ proof   = "proofs/crypto.getRandomValues.jsonl"
 status  = "verified"
 why     = "fills a Uint8Array, a Uint32Array (or a subarray of one) or a Buffer with random bytes and answers the same view (a property proof: identity, length, range); more than 65,536 bytes is QuotaExceededError (code 22), a DataView TypeMismatchError (code 17); anything else is refused"
 
+# J105-BY1 (C12a): Buffer, TextEncoder, TextDecoder, Uint8Array.fromBase64 / toBase64 and the globals read as values
+# (`typeof Buffer === 'function'`). A Buffer is a Uint8Array with Node's methods (`_JsBinBuffer` in `_binary`); every
+# answer is "any" to the compiler. `node:crypto` `createHash` is a later row (it waits for the module-forms job).
+[[meaning]]
+id      = "global.Buffer.value"
+js      = "Buffer"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_BIN_BUFFER"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Buffer.value.jsonl"
+status  = "verified"
+why     = "the Buffer constructor read as a value: typeof 'function', the same value every time, a Buffer is an instance of it; calling it as a function or with new is refused"
+
+[[meaning]]
+id      = "global.Uint8Array.value"
+js      = "Uint8Array"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_BIN_UINT8ARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Uint8Array.value.jsonl"
+status  = "verified"
+why     = "the Uint8Array constructor read as a value: typeof 'function', the same value every time, its name and length, new through it, and its statics (from / of called with this = the value, unbound from V8's TypeError). J105-FMX: FM4's row and BY's row merged into this one (the class itself, not a _JsBuiltin stand-in, so U.from reaches its bound static)"
+
+[[meaning]]
+id      = "buffer.from"
+js      = "Buffer.from"
+when    = { spread = false }
+py      = "_js_bin_buffer_from"
+arity   = [1, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/buffer.from.jsonl"
+status  = "verified"
+why     = "Buffer.from(string, encoding | arrayBuffer, byteOffset, length | array | typed array | array-like | {type, data}): utf8, utf16le, latin1, ascii, hex, base64 and base64url exactly as Node reads them (lone surrogates are U+FFFD, a bad hex pair or base64 character as Node skips or stops), an ArrayBuffer shared, anything else copied with ToUint8, Node's TypeErrors and RangeErrors with their codes; the pool Node cuts small buffers from is modelled (buffer, byteOffset)"
+
+[[meaning]]
+id      = "buffer.alloc"
+js      = "Buffer.alloc"
+when    = { spread = false }
+py      = "_js_bin_buffer_alloc"
+arity   = [1, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/buffer.alloc.jsonl"
+status  = "verified"
+why     = "Buffer.alloc(size, fill, encoding): size validated as Node does (type and range errors with their codes), zero-filled, or filled with a byte, a string in its encoding, or a Buffer, repeated; an ArrayBuffer of its own"
+
+[[meaning]]
+id      = "buffer.allocUnsafe"
+js      = "Buffer.allocUnsafe"
+when    = { spread = false }
+py      = "_js_bin_buffer_alloc_unsafe"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/buffer.allocUnsafe.jsonl"
+status  = "verified"
+why     = "Buffer.allocUnsafe(size): size bytes whose content Node leaves unspecified (zeros here, so the proof checks the length, the type and that it is writable, never the bytes); under 32,768 bytes cut from the pool; an alignment argument and a fractional size are refused"
+
+[[meaning]]
+id      = "buffer.allocUnsafeSlow"
+js      = "Buffer.allocUnsafeSlow"
+when    = { spread = false }
+py      = "_js_bin_buffer_alloc_unsafe_slow"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/buffer.allocUnsafeSlow.jsonl"
+status  = "verified"
+why     = "Buffer.allocUnsafeSlow(size): as allocUnsafe, never from the pool (an ArrayBuffer of its own)"
+
+[[meaning]]
+id      = "buffer.isBuffer"
+js      = "Buffer.isBuffer"
+when    = { spread = false }
+py      = "_js_bin_buffer_is_buffer"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/buffer.isBuffer.jsonl"
+status  = "verified"
+why     = "Buffer.isBuffer(value): true for a Buffer, false for a Uint8Array, an ArrayBuffer, a string and anything else"
+
+[[meaning]]
+id      = "uint8array.fromBase64"
+js      = "Uint8Array.fromBase64"
+when    = { spread = false }
+py      = "_js_bin_uint8array_from_base64"
+arity   = [1, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/uint8array.fromBase64.jsonl"
+status  = "verified"
+why     = "Uint8Array.fromBase64(string, {alphabet, lastChunkHandling}): the TC39 decoder, whitespace skipped, loose / strict / stop-before-partial last chunks, V8's SyntaxError and TypeError words; the answer is a Uint8Array"
+
+[[meaning]]
+id      = "uint8array.fromBase64.value"
+js      = "Uint8Array.fromBase64"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_bin_uint8array_from_base64"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/uint8array.fromBase64.value.jsonl"
+status  = "verified"
+why     = "Uint8Array.fromBase64 read as a value (`typeof Uint8Array.fromBase64 === 'function'`): the function itself"
+
+[[meaning]]
+id      = "global.TextEncoder.new"
+js      = "TextEncoder"
+when    = { position = "new", spread = false }
+py      = "_js_bin_textencoder_new"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.TextEncoder.new.jsonl"
+status  = "verified"
+why     = "new TextEncoder(): encoding 'utf-8', encode(string) a Uint8Array of UTF-8 (a lone surrogate is U+FFFD EF BF BD), encodeInto(string, uint8array) writing whole characters while they fit"
+
+[[meaning]]
+id      = "global.TextDecoder.new"
+js      = "TextDecoder"
+when    = { position = "new", spread = false }
+py      = "_js_bin_textdecoder_new"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.TextDecoder.new.jsonl"
+status  = "verified"
+why     = "new TextDecoder(label, {fatal, ignoreBOM}) for UTF-8 and UTF-16LE: decode(input) drops a leading byte order mark unless ignoreBOM, one U+FFFD per bad sequence, or Node's TypeError when fatal; another label and a streaming decode are refused"
+
+[[meaning]]
+id      = "global.atob.value"
+js      = "atob"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_atob"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.atob.value.jsonl"
+status  = "verified"
+why     = "atob read as a value (`typeof atob === 'function'`): the function itself"
+
+[[meaning]]
+id      = "global.btoa.value"
+js      = "btoa"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_btoa"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.btoa.value.jsonl"
+status  = "verified"
+why     = "btoa read as a value (`typeof btoa === 'function'`): the function itself"
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"
@@ -172,3 +336,44 @@ node  = "26.13.0"
 names = [
     "equals",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.ArrayBuffer.value"
+js      = "ArrayBuffer"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ArrayBuffer.value.jsonl"
+status  = "verified"
+why     = "new ArrayBuffer(n) through the value; ArrayBuffer.isView read through it; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "global.DataView.value"
+js      = "DataView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATAVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.DataView.value.jsonl"
+status  = "verified"
+why     = "new DataView(buffer) through the value; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "arraybuffer.isView.value"
+js      = "ArrayBuffer.isView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER_ISVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/arraybuffer.isView.value.jsonl"
+status  = "verified"
+why     = "the ArrayBuffer.isView row's function as a value: one object (===), called with JS's arguments, Node's name and length"

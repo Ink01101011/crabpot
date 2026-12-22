@@ -915,7 +915,8 @@ fn kept_export_of_another_compile_call() {
     );
     // A call whose host file holds no row for the class's method reaches the PUBLIC name, the
     // sync wrapper, by an erased call: the right answer either way. J105-FM3 (CMR M2): an erased
-    // `await` of a call that is not proven to answer a promise adopts a thenable (`_js_adopt`).
+    // `await` of a call that is not proven to answer a promise adopts a thenable (`_js_adopt`, after
+    // J105-FMX M2's inline test for a value no `await` adopts).
     let third_text = "import { Twicer } from './first.js';\nexport async function plain(n: number): Promise<number> {\n  return await new Twicer().go(n);\n}\n";
     let third = compile_with(
         &[("third", third_text)],
@@ -927,7 +928,7 @@ fn kept_export_of_another_compile_call() {
         third[0]
             .code
             .lines()
-            .any(|l| l == "    return _js_adopt(_js_invoke(Twicer(), \"go\", n))"),
+            .any(|l| l == "    return (_js_h1 if type((_js_h1 := _js_invoke(Twicer(), \"go\", n))) is dict and \"then\" not in _js_h1 or type(_js_h1) in _JS_NO_THEN else _js_adopt(_js_h1))"),
         "{}",
         third[0].code
     );
@@ -1137,7 +1138,11 @@ const ESCAPES: &[(&str, Escape)] = &[
     ),
     (
         "  const d = new SamplingDrafter(s);\n  await d.ask('w', 'w');\n  return JSON.stringify(d);\n",
-        Escape::Raises("crabpot: JSON.stringify of SamplingDrafter is outside the subset"),
+        // J105-RFX (merge of RF1, object model 3.3): JSON reads a class instance's own keys, and
+        // the member holding the kept methods' binding stops there (Node: `{"label":"sampling"}`).
+        Escape::Raises(
+            "crabpot: reading 'send' of SamplingDrafter, a member holding a Promise-callable binding for its kept methods, anywhere but in those kept methods is outside the subset",
+        ),
     ),
     // The kept method read as a value through an untyped door.
     (

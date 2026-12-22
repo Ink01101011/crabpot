@@ -136,10 +136,13 @@ because a mypyc-compiled function (bantamkit's build) may not carry Python funct
 value is (a function declaration, a `const` bound to a function expression or arrow, an
 object-literal method of a proven literal, a compiled-class method): the literal is written and
 nothing is read at run time. Where it does not (a parameter, a property of an unknown object),
-`_js_get(f, "name")` reads the **face table** `_JS_FN_FACE: dict[callable, (name, length)]`, filled
-by `_js_fn_face(f, "name", length)` after the `def` of every function whose value escapes into
-compiled code other than a builtin callback slot (stored, returned, passed to a compiled function,
-compared). A callable the table does not name (a hand-written Python function, a helper without a
+`_js_get(f, "name")` reads the function's **sidecar entry** (`_js_function_face`, J105-FM2b): the
+compiler writes each compiled function's NamedEvaluation name and syntactic length beside its
+module, in the same table DR20's source text uses, and the runtime reads it on the first reflective
+read of a function of that module. No code runs after a `def` and no registration table is built
+(this spec first sketched one, `_JS_FN_FACE` filled by `_js_fn_face` after every escaping `def`; the
+sidecar replaced it, J105-FMX m4). `_JsBound`, `_JsMethodValue`, `_JsBuiltin` and the resolving
+functions `await` hands a thenable (`_JsAdoptFn`) answer their own faces. A callable the table does not name (a hand-written Python function, a helper without a
 row, a mypyc nested function) keeps today's loud stop (`crabpot: reading 'name' of a function is
 outside the subset`, runtime.py 734). FM2 measures what the registrations do to bantamkit's G6
 bytes; a change is proposed as a narrow G6 class under the MSX2 ruling, never widened silently.
@@ -190,11 +193,11 @@ p74: a class-field arrow reads the instance, `2`).
 | `f(x)`, `f` proven this-taking | `this` undefined (p17: `true,undefined`) | `f(x)` (the default) |
 | `f(x)`, `f` unknown | same | `f(x)`: a `def` takes the default, `_JsBound`/`_JsMethodValue` handle it in `__call__` |
 | `o.m(x)`, `o` a proven object literal, `m` a proven this-taking method | `this` is `o` (p18) | `m_py(x, _js_this=o)` |
-| `o.m(x)`, `m` unknown | `this` is `o` | `_js_call_method(o, "m", "o.m", x)`: reads `o.m` as `_js_call_member` does today (V8's read error for a nullish `o`, then `<text> is not a function`), then passes `_js_this=o` iff the value is in `_JS_THIS_FNS`, calls a loanword object with `o` as its `this`, and calls anything else as it is |
-| `o[k](x)` | `this` is `o` (p18, p55: `2,4,8`) | `_js_call_method(o, k, "o[k]", x)` |
+| `o.m(x)`, `m` unknown | `this` is `o` | `_js_call_member(o, "m", "o.m", n)(x)`, `n` the call's argument count (-1 with a spread): reads `o.m` (V8's read error for a nullish `o`, then `<text> is not a function`) and answers a callable for the arguments. A plain `def` whose `co_argcount` is `n` (or that takes `*args`) is answered as it is, the hot path; one with another count is wrapped to pad missing arguments with `undefined` and drop extra ones (`_js_loose_call_star`). A this-taking function is answered with `_js_this=o` bound (padded and cut the same way, `_js_this_call_star`); a loanword object is called with `o` as its `this` |
+| `o[k](x)` | `this` is `o` (p18, p55: `2,4,8`) | `_js_call_key(o, k, "o[k]", n)(x)`, the same rule |
 | `(o.m)(x)` | `this` is `o` (parentheses keep the reference; p18) | as `o.m(x)` |
 | `(0, o.m)(x)` | `this` undefined (p18: `false`) | `_js_call_value(<o.m read>, "(0 , o.m)", x)` |
-| `o?.m(x)`, `o.m?.(x)`, `o?.[k]?.(x)` | `this` is `o`; short-circuit to `undefined` (p18) | the optional form of `_js_call_method` |
+| `o?.m(x)`, `o.m?.(x)`, `o?.[k]?.(x)` | `this` is `o`; short-circuit to `undefined` (p18) | `_js_opt_ref(o, "m")`, then the call (a this-taking value bound to `o` as above) |
 | `fn.call(t, x)` | `this` is `t`, unboxed in strict code (p24: `object:null,number:5,undefined:undefined,string:s,boolean:true`) | `_js_fn_call(fn, t, x)` |
 | `fn.apply(t, a)` | CreateListFromArrayLike: holes are `undefined`, `null`/`undefined`/missing are no arguments, an array-like `{length: 2, 0: 'x'}` reads its indices (p25) | `_js_fn_apply(fn, t, a)`; a primitive `a` is V8's `TypeError: CreateListFromArrayLike called on non-object` (p84) |
 | `fn.bind(t, ...p)(x)` | first `this` wins over a later `bind` and `.call` (p26: `first:1:2`, p75: `b`) | `_JsBound(fn, t, p)` |
@@ -206,14 +209,23 @@ p74: a class-field arrow reads the instance, `2`).
 | a method passed as a callback `[1].map(o.add)` | `TypeError: Cannot read properties of undefined (reading 'v')` (p21) | the callback gets the method value; its `this` is `undefined` |
 | `inner?.call(t, x)` (ex-workflow) | `10,undefined` (p71) | the optional `_js_fn_call` |
 
-The text argument of `_js_call_method` / `_js_call_value` is V8's rendering of the callee
-(section 9.3), so a value that is not a function raises Node's `TypeError: <text> is not a
-function`.
+The text argument of `_js_call_member` / `_js_call_key` / `_js_call_value` is V8's rendering of
+the callee (section 9.3), so a value that is not a function raises Node's `TypeError: <text> is not
+a function`.
+
+**Why a callable is answered and then called (J105-FMX m4).** The sketch above (`_js_call_method(o,
+"m", "o.m", x)`, one helper taking the arguments) was not built. JS reads `o.m` before it evaluates
+the arguments (a getter or a nullish `o` throws before an argument's side effect runs), and
+`_js_call_member(o, "m", text, n)(x)` keeps that order with no temporaries: Python evaluates the
+callee expression, the read, before the argument list. A helper taking the arguments would evaluate
+them first. The cost is that the read must know how many arguments follow, so `n` is passed: before
+J105-FMX it was not, and a `def` answered as it was raised Python's `TypeError` on an extra argument
+(J105-FMR B1).
 
 ### 3.3 Inside a this-taking function
 
 `this.x` is `_js_get(_js_this, "x")`, a write `this.x = v` is `_js_put(_js_this, "x", v)`, a
-member call `this.m()` is `_js_call_method(_js_this, "m", "this.m")`: the general paths. `_js_get`
+member call `this.m()` is `_js_call_member(_js_this, "m", "this.m", n)()`: the general paths. `_js_get`
 already raises V8's `Cannot read properties of undefined (reading 'x')` for a nullish receiver
 (runtime.py 687); FM3 makes `_js_put` raise V8's `Cannot set properties of undefined (setting 'x')`
 / `... of null ...` (p85: `TypeError: Cannot set properties of undefined (setting 'x')|TypeError: Cannot set properties
@@ -234,6 +246,15 @@ takes JavaScript's arguments positionally and ignores the rest (section 7).
 An arrow never takes `_js_this` and is never in `_JS_THIS_FNS`, so `.call`, `.apply`, `.bind` and
 `thisArg` cannot change its `this` (p75: `lex`; p16: an arrow given `thisArg` still sees its
 enclosing function's `this`, here `undefined`).
+
+Arity of a function value (J105-FM4 for arrows; J105-FMX, driver ruling `def-arity-head`, for
+module function declarations). TypeScript checks a direct call's argument count, but a function
+read as a value (passed, stored, aliased, cast) can be called with fewer or more arguments. So an
+arrow's parameters are all `=_JS_UNDEFINED`. A module function declaration that is read as a value
+anywhere in its module has the same parameters, and its `def` head also gets `*_js_extra`. Its
+`__typed` twin has the same head. A missing argument then reads `undefined` and an extra one is
+dropped, as in JavaScript (FMR a08 and r49, FM4 fm4_38). A function that is only ever called
+directly keeps the head it was written with, so it costs nothing.
 
 ### 3.6 A compiled-class method read as a value and called later
 
@@ -286,6 +307,11 @@ rule is the ruling's: the statically detectable rows are compiled exactly (Annex
 mapped `arguments`, the ignored name assignment) and the run-time rows stop loudly when they
 happen (a sloppy function called without a receiver or with a primitive `this` that it reads; a
 write to a frozen object in sloppy code).
+
+J105-FMX: MO lifted the whole-module refusal (owner ruling Q-MOR-1 (A)), so the run-time rows now
+apply: `this` in a sloppy function is `_js_sloppy_this(_js_this)`, its receiver when the call
+passes an object and a loud stop otherwise (`crabpot: \`this\` of a sloppy-mode function called
+without an object receiver is outside the subset`; p31, p32, p36).
 
 ### 4.3 Module-level `this`
 
@@ -541,7 +567,7 @@ compiled as the TypeError (C09's const-assignment path).
 
 ### 9.1 Computed callees and IIFEs
 
-`o[k](x)` with a string key is `_js_call_method(o, k, text, x)` (p55: a field holding an arrow, a
+`o[k](x)` with a string key is `_js_call_key(o, k, text, n)(x)` (section 3.2; p55: a field holding an arrow, a
 compiled-class method and an array's `at`: `2,4,8`). An IIFE `(function () { ... })()` and
 `((x) => x * 2)(4)` are a `def` (or `lambda`) followed by its call (p56: `2,8,3`); its closure
 keeps its locals. `(0, o.m)()` and any other callee expression: its value, then
@@ -552,7 +578,7 @@ keeps its locals. `(0, o.m)()` and any other callee expression: its value, then
 `sym in base ? base[sym](v) : ...` with `sym = Symbol.for(...)` (p57: `3,5,false,symbol`;
 date-fns `constructFrom/index.ts:54`): needs CM's minimal `Symbol`/`Symbol.for` and a class method
 whose key is a symbol (C04's `static or computed method` today). FM4 compiles `base[sym](v)` with
-`_js_call_method` (a symbol key reads the class's symbol-keyed method), and only when CM's `in`
+`_js_call_key` (a symbol key reads the class's symbol-keyed method), and only when CM's `in`
 test is the minimal one; a symbol-keyed method of a class is C04's row (FM4 takes it only if CM or
 C04 has not, and says so).
 
@@ -618,7 +644,7 @@ of 1,000,000 calls, the empty loop's time subtracted, the runtime's own `_js_get
 Readings:
 - The keyword `_js_this` costs 2-6 ns per call over a plain `def` and nothing for code that does
   not read `this`; the wrapper design costs 55-70 ns per plain call. Hence section 2.1.
-- `_js_call_method`, the one new general path, is cheaper than today's `_js_call_member` (which
+- `_js_call_method` (the sketch, built as `_js_call_member(o, k, text, n)(x)`: section 3.2), the one new general path, is cheaper than today's `_js_call_member` (which
   builds the bound callable and calls it), so a member call of an unknown callee gets faster, not
   slower.
 - `_js_loosen` costs about 220-280 ns per call (it re-reads `__code__` per call in
@@ -654,7 +680,7 @@ size of today's comparable helpers, e.g. `_js_call_member` + `_js_call_value` ar
 | Helper | Where | ESTIMATE |
 |---|---|---|
 | `_JS_THIS_FNS`, `_js_this_fn`, `_JS_FN_FACE`, `_js_fn_face`, `name`/`length` in `_js_get`'s function branch | core (read on every reflective read) | 1.5 KB |
-| `_js_call_method` (and its optional form), `_js_put`'s nullish text | core (every unknown member call) | 2 KB |
+| `_js_call_method` (built as `_js_call_member` with an argument count, and `_js_opt_ref`), `_js_put`'s nullish text | core (every unknown member call) | 2 KB |
 | `_js_loosen` cut computed once | core (replaces today's) | 0.3 KB |
 | `_JsBound`, `_js_fn_call`, `_js_fn_apply`, `_js_fn_bind` | new lazy submodule `_function.py` | 3.5 KB |
 | `_JsMethodValue`, `_js_method_of`, the method-value cache and its nullish-`this` texts | `_function.py` | 4 KB |

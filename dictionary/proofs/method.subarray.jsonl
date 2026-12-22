@@ -2,7 +2,7 @@
 {"id": "no-args", "program": "result = Buffer.from('hello').subarray().toString();"}
 {"id": "start-only", "program": "result = Buffer.from('hello').subarray(2).toString();"}
 {"id": "negative", "program": "result = Buffer.from('hello').subarray(-3, -1).toString();"}
-{"id": "shares-memory", "program": "const b = Buffer.from('abc'); const s = b.subarray(1); s[0] = 120; result = b.toString();", "expect": "refused", "note": "writing a byte of a Buffer is outside the subset, so the shared view cannot be shown"}
+{"id": "shares-memory", "program": "const b = Buffer.from('abc'); const s = b.subarray(1); s[0] = 120; result = b.toString();", "note": "J105-BY1: a byte written through the view is seen in the Buffer"}
 {"id": "length", "program": "result = Buffer.from('hello').subarray(1, 3).length;"}
 {"id": "empty-range", "program": "result = Buffer.from('hello').subarray(3, 1).length;"}
 {"id": "byte-value", "program": "result = Buffer.from([10, 20, 30]).subarray(1)[0];"}

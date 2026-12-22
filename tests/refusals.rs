@@ -23,16 +23,19 @@ fn assert_refused(source: &str, expected: &str) {
 #[test]
 fn class() {
     assert_refused(
-        "export class A { static x = 1; }\n",
-        "t.ts:1:18: unsupported static, computed or declared class field: static x = 1;",
+        // J105-SY1: a static field is accepted (`tests/sy1_class_syntax.rs`); a computed key the
+        // compiler cannot prove is refused.
+        "export class A { [k] = 1; }\n",
+        "t.ts:1:18: unsupported static, computed or declared class field: [k] = 1;",
     );
     assert_refused(
         "export class A extends Map<string, number> {}\n",
         "t.ts:1:24: unsupported extends anything but an Error class: Map",
     );
     assert_refused(
-        "export class A { set v(x: number) {} }\n",
-        "t.ts:1:18: unsupported setter: set v(x: number) {}",
+        // J105-SY1: an instance setter is accepted; a static one is refused.
+        "export class A { static *g() {} }\n",
+        "t.ts:1:18: unsupported static or computed method: static *g() {}",
     );
     assert_refused(
         "export class A { m(): number { return this.y; } }\n",
@@ -70,11 +73,24 @@ fn generator_and_yield() {
 fn async_and_await() {
     let source =
         "export async function f(x: Promise<number>): Promise<number> {\n  return await x;\n}\n";
-    let lines = refusals(source);
+    // J105-AS1 (async-model.md 2.1): a compile with a host file (host-row mode) keeps J103's
+    // refusal; package mode holds the promise as a value (`tests/as1_promises.rs`).
+    let host = crabpot::Options {
+        host: std::sync::Arc::new(crabpot::host::Host {
+            host_file: true,
+            ..Default::default()
+        }),
+        ..crabpot::Options::default()
+    };
+    let lines = match crabpot::compile(source, "t.ts", &host) {
+        Ok(module) => panic!("expected a refusal, got a module:\n{module}"),
+        Err(lines) => lines,
+    };
     assert_eq!(
         lines,
         vec!["t.ts:1:26: unsupported Promise-typed binding (an async call is awaited where it is made): : Promise<number>".to_string()],
     );
+    assert!(crabpot::compile(source, "t.ts", &crabpot::Options::default()).is_ok());
 }
 
 #[test]
@@ -117,19 +133,8 @@ fn unsupported_builtin_calls() {
 fn other_refusals() {
     // J105-OP1: `a == 1` compiles now (the `op:==` row, `tests/operators.rs`). J105-FM3:
     // `a.m?.call(a)` compiles too (FM1 spec 5.4, `tests/fm3_this.rs`).
-    assert_refused(
-        "export function f(a: number): number {\n  return a ** 2;\n}\n",
-        "t.ts:2:10: unsupported operator ** other than of two integer literals with an exact result: a ** 2",
-    );
-    // J87-3: `2 ** 53` folds to its exact value; one past 2^53 or a fraction does not.
-    assert_refused(
-        "export const X = 2 ** 54;\n",
-        "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 2 ** 54",
-    );
-    assert_refused(
-        "export const X = 4 ** 0.5;\n",
-        "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 4 ** 0.5",
-    );
+    // J105-BIX (owner ruling 2026-12-22): `**` is no longer refused (`_js_pow`, V8's pow bit for
+    // bit; tests/bi1_bigint.rs `number_exponent_is_js_pow`).
     // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
     // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
     // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
@@ -144,9 +149,12 @@ fn other_refusals() {
         "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
         "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
     );
+    // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
+    // local, `tests/sc1_scoping.rs`); J105-SCX: one directly in a `switch` body too (another
+    // clause reads it through the TDZ mark), but a write there from another clause is refused.
     assert_refused(
-        "export function f(x: number): number {\n  if (x) {\n    const x = 2;\n  }\n  return x;\n}\n",
-        "t.ts:3:11: unsupported shadowed binding: x",
+        "export function f(x: number): number {\n  switch (x) {\n    case 1:\n      let x = 2;\n      return x;\n    case 2:\n      x = 3;\n  }\n  return x;\n}\n",
+        "t.ts:7:7: unsupported assignment to `x` in another clause of the switch that declares it: x",
     );
     // J89-4a spells `\s` out (JS's set); `\B` was refused until DR8.5 (#48), and answers as Node
     // now (`tests/fixtures/dr/l01_literal.ts`).
@@ -296,12 +304,16 @@ fn g1_refusals() {
         "export function f(x: any): number {\n  return Math.abs(...x);\n}\n",
         "t.ts:2:19: unsupported spread argument: ...x",
     );
+    // J105-SY2: a compiled class is a base (`tests/sy2_heritage.rs`), unless its chain has an
+    // async method (a kept method's dispatch is decided per class).
     assert_refused(
-        "export class A {}\nexport class B extends A {}\n",
+        "export class A { async f() { return 1; } }\nexport class B extends A {}\n",
         "t.ts:2:24: unsupported extends anything but an Error class: A",
     );
+    // J105-NGX (Q-NGR-1 = A): `process.argv` compiles (a program entry answers it; a package is refused at run time,
+    // `tests/ngx_findings.rs`); a member no row models stays refused.
     assert_refused(
-        "export function f(): unknown {\n  return process.argv;\n}\n",
+        "export function f(): unknown {\n  return process.execPath;\n}\n",
         "t.ts:2:10: unsupported global process: process",
     );
 }
@@ -324,15 +336,11 @@ fn g2_refusals() {
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
     );
-    // A compound assignment to an element of `this` (J105-OP2 accepts any other receiver).
+    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
+    // `ex1/m07`); a name written as a value inside a callback still is not.
     assert_refused(
-        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\n",
-        "t.ts:4:5: unsupported compound assignment to a property of anything but a local: (this as any)[k] += 1",
-    );
-    // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
-    assert_refused(
-        "export function f(a: number): number {\n  return a ** a;\n}\n",
-        "t.ts:2:10: unsupported operator ** other than of two integer literals with an exact result: a ** a",
+        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
+        "t.ts:3:25: unsupported assignment inside an expression: n += x",
     );
 }
 

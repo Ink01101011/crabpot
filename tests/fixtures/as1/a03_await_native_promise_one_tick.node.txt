@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+f start
+sync end
+f after await 5
+t1
+t2
+t3
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,9 @@
+{"id": "members", "program": "const a = {}; const b = [1]; const w = new WeakSet([a, b]); result = [w.has(a), w.has(b), w.has({})];"}
+{"id": "nullish", "program": "const a = {}; result = [new WeakSet(null).has(a), new WeakSet(undefined).has(a)];"}
+{"id": "primitive-throws", "program": "let r: unknown = 'none'; try { new WeakSet([1 as unknown as object]); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "registered-symbol-throws", "program": "let r: unknown = 'none'; try { new WeakSet([Symbol.for('k') as unknown as object]); } catch (e) { r = (e as Error).message; } result = r;"}
+{"id": "symbol-ok", "program": "const s = Symbol('k'); result = new WeakSet([s as unknown as object]).has(s as unknown as object);"}
+{"id": "prototypes", "program": "result = new WeakSet([Object.prototype]).has(Object.prototype);", "note": "a prototype as a member (zod's set of plain prototypes; Error.prototype is outside the subset)"}
+{"id": "from-set", "program": "const a = {}; result = new WeakSet(new Set([a])).has(a);"}
+{"id": "not-iterable", "program": "let r: unknown = 'none'; try { new WeakSet(5 as unknown as object[]); } catch (e) { r = (e as Error).name; } result = r;"}
+{"id": "off-no-argument", "program": "const a = {}; const w = new WeakSet(); w.add(a); result = w.has(a);", "guard": false, "note": "no argument: the lowering's own _JsWeakSet()"}

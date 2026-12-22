@@ -1,0 +1,1 @@
+{ "name": "pk", "exports": "./main.js", "main": "./other.js" }

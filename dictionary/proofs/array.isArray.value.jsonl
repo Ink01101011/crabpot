@@ -1,0 +1,9 @@
+{"id": "typeof", "program": "result = typeof Array.isArray;"}
+{"id": "identity", "program": "const a = Array.isArray; result = [a === Array.isArray, Array.isArray === Array.isArray];"}
+{"id": "name", "program": "result = Array.isArray.name;"}
+{"id": "length", "program": "result = Array.isArray.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Array.isArray) === Array.isArray;"}
+{"id": "call", "program": "const f = Array.isArray; result = [f([]), f('x')];"}
+{"id": "callback", "program": "const f = Array.isArray; result = [[1], 2].map(f);"}
+{"id": "same", "program": "result = Array.isArray === Array.isArray;"}
+{"id": "off-shadowed-name", "program": "const Array = { isArray: 1 }; result = Array.isArray;", "guard": false, "note": "a binding of the name never reaches the value row"}

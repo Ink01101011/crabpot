@@ -1,0 +1,1 @@
+true|false|[object Array]|[object Null]|[object Undefined]|[object Number]|[object String]|[object Map]|[object RegExp]|[object Date]

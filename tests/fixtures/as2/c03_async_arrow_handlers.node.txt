@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+sync end
+r 20 ["h1 1","h1 after","h2 2"]
+all [10,21,32]
+settled ["fulfilled","rejected"]
+race 1
+done
+--- stderr ---
+--- exit 0 ---

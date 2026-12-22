@@ -1,29 +1,29 @@
 {"_options": {"package": "dequal"}}
-{"id": "number-same", "module": "index.js", "call": "dequal", "args": [1, 1], "src": "dequal/test/index.js:26", "doc": "true"}
-{"id": "number-different", "module": "index.js", "call": "dequal", "args": [1, 2], "src": "dequal/test/index.js:27", "doc": "false"}
-{"id": "number-vs-array", "module": "index.js", "call": "dequal", "args": [1, []], "src": "dequal/test/index.js:28", "doc": "false"}
-{"id": "number-vs-string", "module": "index.js", "call": "dequal", "args": [1, "1"], "src": "dequal/test/index.js:29", "doc": "false"}
-{"id": "infinity-same", "module": "index.js", "call": "dequal", "args": [{"$": "num", "v": "Infinity"}, {"$": "num", "v": "Infinity"}], "src": "dequal/test/index.js:30", "doc": "true"}
-{"id": "infinity-vs-neg-infinity", "module": "index.js", "call": "dequal", "args": [{"$": "num", "v": "Infinity"}, {"$": "num", "v": "-Infinity"}], "src": "dequal/test/index.js:31", "doc": "false"}
-{"id": "nan-vs-undefined", "module": "index.js", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, {"$": "undefined"}], "src": "dequal/test/index.js:32", "doc": "false"}
-{"id": "nan-vs-null", "module": "index.js", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, null], "src": "dequal/test/index.js:33", "doc": "false"}
-{"id": "nan-same", "module": "index.js", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, {"$": "num", "v": "NaN"}], "src": "dequal/test/index.js:34", "doc": "true"}
-{"id": "zero-same-as-negative-zero", "module": "index.js", "call": "dequal", "args": [0, {"$": "num", "v": "-0"}], "src": "dequal/test/index.js:36", "doc": "true"}
-{"id": "null-vs-undefined", "module": "index.js", "call": "dequal", "args": [null, {"$": "undefined"}], "src": "dequal/test/index.js:41", "doc": "false"}
-{"id": "empty-string-vs-null", "module": "index.js", "call": "dequal", "args": ["", null], "src": "dequal/test/index.js:42", "doc": "false"}
-{"id": "zero-vs-false", "module": "index.js", "call": "dequal", "args": [0, false], "src": "dequal/test/index.js:48", "doc": "false"}
-{"id": "one-vs-true", "module": "index.js", "call": "dequal", "args": [1, true], "src": "dequal/test/index.js:49", "doc": "false"}
-{"id": "object-key-order-ignored", "module": "index.js", "call": "dequal", "args": [{"b": 2, "a": 1}, {"a": 1, "b": 2}], "src": "dequal/test/index.js:64", "doc": "true"}
-{"id": "object-extra-key", "module": "index.js", "call": "dequal", "args": [{"a": 1, "b": 2, "c": []}, {"a": 1, "b": 2}], "src": "dequal/test/index.js:66", "doc": "false"}
-{"id": "object-nested-same", "module": "index.js", "call": "dequal", "args": [{"a": [{"b": 1}]}, {"a": [{"b": 1}]}], "src": "dequal/test/index.js:70", "doc": "true"}
-{"id": "object-nested-different-key", "module": "index.js", "call": "dequal", "args": [{"a": [{"c": 1}]}, {"a": [{"b": 1}]}], "src": "dequal/test/index.js:72", "doc": "false"}
-{"id": "array-vs-object", "module": "index.js", "call": "dequal", "args": [[], {}], "src": "dequal/test/index.js:74", "doc": "false"}
-{"id": "object-vs-null", "module": "index.js", "call": "dequal", "args": [{}, null], "src": "dequal/test/index.js:76", "doc": "false"}
-{"id": "undefined-valued-key-vs-missing", "module": "index.js", "call": "dequal", "args": [{"a": {"$": "undefined"}}, {}], "src": "dequal/test/index.js:79", "doc": "false"}
-{"id": "array-same", "module": "index.js", "call": "dequal", "args": [[1, 2, 3], [1, 2, 3]], "src": "dequal/test/index.js:101", "doc": "true"}
-{"id": "array-shorter", "module": "index.js", "call": "dequal", "args": [[1, 2], [1, 2, 3]], "src": "dequal/test/index.js:103", "doc": "false"}
-{"id": "array-of-objects-different", "module": "index.js", "call": "dequal", "args": [[{"a": 2}, {"b": 2}], [{"a": 1}, {"b": 2}]], "src": "dequal/test/index.js:106", "doc": "false"}
-{"id": "array-like-object-vs-array", "module": "index.js", "call": "dequal", "args": [{"0": 0, "1": 1, "length": 2}, [0, 1]], "src": "dequal/test/index.js:108", "doc": "false"}
+{"id": "number-same", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [1, 1], "src": "dequal/test/index.js:26", "doc": "true"}
+{"id": "number-different", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [1, 2], "src": "dequal/test/index.js:27", "doc": "false"}
+{"id": "number-vs-array", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [1, []], "src": "dequal/test/index.js:28", "doc": "false"}
+{"id": "number-vs-string", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [1, "1"], "src": "dequal/test/index.js:29", "doc": "false"}
+{"id": "infinity-same", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"$": "num", "v": "Infinity"}, {"$": "num", "v": "Infinity"}], "src": "dequal/test/index.js:30", "doc": "true"}
+{"id": "infinity-vs-neg-infinity", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"$": "num", "v": "Infinity"}, {"$": "num", "v": "-Infinity"}], "src": "dequal/test/index.js:31", "doc": "false"}
+{"id": "nan-vs-undefined", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, {"$": "undefined"}], "src": "dequal/test/index.js:32", "doc": "false"}
+{"id": "nan-vs-null", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, null], "src": "dequal/test/index.js:33", "doc": "false"}
+{"id": "nan-same", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"$": "num", "v": "NaN"}, {"$": "num", "v": "NaN"}], "src": "dequal/test/index.js:34", "doc": "true"}
+{"id": "zero-same-as-negative-zero", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [0, {"$": "num", "v": "-0"}], "src": "dequal/test/index.js:36", "doc": "true"}
+{"id": "null-vs-undefined", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [null, {"$": "undefined"}], "src": "dequal/test/index.js:41", "doc": "false"}
+{"id": "empty-string-vs-null", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": ["", null], "src": "dequal/test/index.js:42", "doc": "false"}
+{"id": "zero-vs-false", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [0, false], "src": "dequal/test/index.js:48", "doc": "false"}
+{"id": "one-vs-true", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [1, true], "src": "dequal/test/index.js:49", "doc": "false"}
+{"id": "object-key-order-ignored", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"b": 2, "a": 1}, {"a": 1, "b": 2}], "src": "dequal/test/index.js:64", "doc": "true"}
+{"id": "object-extra-key", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"a": 1, "b": 2, "c": []}, {"a": 1, "b": 2}], "src": "dequal/test/index.js:66", "doc": "false"}
+{"id": "object-nested-same", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"a": [{"b": 1}]}, {"a": [{"b": 1}]}], "src": "dequal/test/index.js:70", "doc": "true"}
+{"id": "object-nested-different-key", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"a": [{"c": 1}]}, {"a": [{"b": 1}]}], "src": "dequal/test/index.js:72", "doc": "false"}
+{"id": "array-vs-object", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [[], {}], "src": "dequal/test/index.js:74", "doc": "false"}
+{"id": "object-vs-null", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{}, null], "src": "dequal/test/index.js:76", "doc": "false"}
+{"id": "undefined-valued-key-vs-missing", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"a": {"$": "undefined"}}, {}], "src": "dequal/test/index.js:79", "doc": "false"}
+{"id": "array-same", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [[1, 2, 3], [1, 2, 3]], "src": "dequal/test/index.js:101", "doc": "true"}
+{"id": "array-shorter", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [[1, 2], [1, 2, 3]], "src": "dequal/test/index.js:103", "doc": "false"}
+{"id": "array-of-objects-different", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [[{"a": 2}, {"b": 2}], [{"a": 1}, {"b": 2}]], "src": "dequal/test/index.js:106", "doc": "false"}
+{"id": "array-like-object-vs-array", "module": "index.js", "py_module": "__init__", "call": "dequal", "args": [{"0": 0, "1": 1, "length": 2}, [0, 1]], "src": "dequal/test/index.js:108", "doc": "false"}
 {"id": "lite-nested-objects", "module": "lite.js", "call": "dequal", "args": [{"a": [{"b": 1}]}, {"a": [{"b": 1}]}], "src": "dequal/test/index.js:70", "doc": "true"}
 {"id": "dates-same-instant", "src": "dequal/test/index.js:119", "program": "import { dequal } from \"./index.js\";\n\nexport function main(): unknown {\n  return dequal(new Date('2015-05-01T22:16:18.234Z'), new Date('2015-05-01T22:16:18.234Z'));\n}\n", "doc": "true"}
 {"id": "date-vs-number", "src": "dequal/test/index.js:135", "program": "import { dequal } from \"./index.js\";\n\nexport function main(): unknown {\n  return dequal(new Date('2015-05-01T22:16:18.234Z'), 1430518578234);\n}\n", "doc": "false"}

@@ -1,0 +1,1 @@
+123 / TypeError: Cannot destructure property 'a' of '{}' as it is undefined. / TypeError: Cannot destructure property 'Symbol(Symbol.iterator)' of '{}' as it is undefined. / TypeError: {(intermediate value)} is not iterable (cannot read property Symbol(Symbol.iterator))

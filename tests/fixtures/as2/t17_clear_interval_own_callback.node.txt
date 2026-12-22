@@ -1,0 +1,7 @@
+node v26.13.0
+--- stdout ---
+tick 1
+this === iv true
+ticks 1
+--- stderr ---
+--- exit 0 ---

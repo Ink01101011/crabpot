@@ -1,0 +1,6 @@
+node v26.13.0
+--- stdout ---
+this true len 1 1 "" "" function
+sync end
+--- stderr ---
+--- exit 0 ---

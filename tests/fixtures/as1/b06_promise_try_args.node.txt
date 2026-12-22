@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+called at once 2 3
+sync end
+try value 5
+try rejection Error: sync throw
+try adopts inner
+--- stderr ---
+--- exit 0 ---

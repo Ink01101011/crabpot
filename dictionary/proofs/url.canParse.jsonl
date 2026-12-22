@@ -1,0 +1,9 @@
+{"id": "opaque", "args": ["a:b"]}
+{"id": "relative-no-base", "args": ["a"]}
+{"id": "relative-base", "args": ["a", "http://x/"]}
+{"id": "bad-base", "args": ["a", "b"]}
+{"id": "undefined-base", "args": ["http://x", {"$": "undefined"}]}
+{"id": "scheme-relative", "args": ["//x", "https://y"]}
+{"id": "forbidden-host", "args": ["http://a b/"]}
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { URL.canParse(); } catch (e) { const x = e as Error & { code: string }; r = [x.name, x.message, x.code]; } result = r;"}
+{"id": "value-form", "guard": false, "program": "const f = URL.canParse; result = typeof f;", "note": "read as a value: url.canParse.value"}

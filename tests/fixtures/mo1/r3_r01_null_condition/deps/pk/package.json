@@ -1,0 +1,1 @@
+{ "name": "pk", "exports": { ".": { "require": null, "default": "./x.js" } } }

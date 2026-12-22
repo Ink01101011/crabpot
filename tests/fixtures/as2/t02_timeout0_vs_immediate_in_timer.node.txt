@@ -1,0 +1,8 @@
+node v26.13.0
+--- stdout ---
+in timer
+microtask
+immediate
+timeout
+--- stderr ---
+--- exit 0 ---

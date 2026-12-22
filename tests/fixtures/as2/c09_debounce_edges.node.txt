@@ -1,0 +1,14 @@
+node v26.13.0
+--- stdout ---
+leading invoked a
+leading returns a a
+flushed q
+flush returns Fq
+sync end
+leading invoked c
+leading later c
+trailing invoked 4
+maxWait invoked 6
+check 1200
+--- stderr ---
+--- exit 0 ---

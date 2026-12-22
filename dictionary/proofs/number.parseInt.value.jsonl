@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Number.parseInt;"}
+{"id": "identity", "program": "result = [Number.parseInt === parseInt, Number.parseInt === Number.parseInt];"}
+{"id": "name", "program": "result = Number.parseInt.name;"}
+{"id": "length", "program": "result = Number.parseInt.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Number.parseInt) === parseInt;"}
+{"id": "call", "program": "const g = Number.parseInt; result = [g('12.5px'), g('x')];"}
+{"id": "off-shadowed-name", "program": "const Number = { parseInt: 1 }; result = Number.parseInt;", "guard": false, "note": "a binding of the name never reaches the value row"}

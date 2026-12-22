@@ -1,0 +1,8 @@
+{"id": "plain", "program": "const o = { a: 1 }; result = [o.propertyIsEnumerable('a'), o.propertyIsEnumerable('b'), o.propertyIsEnumerable('toString')];"}
+{"id": "array", "program": "const xs = [1, 2]; result = [xs.propertyIsEnumerable(0), xs.propertyIsEnumerable('length'), xs.propertyIsEnumerable(5)];"}
+{"id": "string", "program": "const s = 'ab'; result = [s.propertyIsEnumerable(0), s.propertyIsEnumerable('length'), s.propertyIsEnumerable(3)];"}
+{"id": "defined", "program": "const o: any = { v: 1 }; Object.defineProperty(o, 'h', { value: 1, enumerable: false }); Object.defineProperty(o, 'e', { value: 2, enumerable: true }); result = [o.propertyIsEnumerable('h'), o.propertyIsEnumerable('e'), o.propertyIsEnumerable('v')];"}
+{"id": "number", "program": "result = [(5).propertyIsEnumerable('x'), true.propertyIsEnumerable('valueOf')];"}
+{"id": "symbol-key", "program": "const s = Symbol('k'); const o: any = {}; o[s] = 1; result = o.propertyIsEnumerable(s);"}
+{"id": "nullish", "program": "let r = 'none'; try { const o: any = undefined; o.propertyIsEnumerable('a'); } catch (e) { r = (e as Error).message; } result = r;"}
+{"id": "off-spread", "program": "const a = ['a']; result = ({ a: 1 }).propertyIsEnumerable(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}
