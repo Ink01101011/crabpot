@@ -1,0 +1,14 @@
+{"id": "unique", "program": "result = Symbol('a') === Symbol('a');", "note": "two calls, two values"}
+{"id": "self-identity", "program": "const s = Symbol('a'); const t = s; result = [s === t, s !== t, [s].includes(s), [s].indexOf(s)];"}
+{"id": "typeof", "program": "const s = Symbol('a'); result = typeof s;"}
+{"id": "description", "program": "const s = Symbol('SemVer ANY'); result = s.description;"}
+{"id": "description-undefined", "program": "const s = Symbol(); result = [s.description === undefined, typeof s.description];"}
+{"id": "description-tostring", "program": "const s = Symbol(12); result = s.description;", "note": "the description is ToString of the argument"}
+{"id": "in-object", "program": "const s = Symbol('k'); result = [s in {}, s in { k: 1 }, s in [1], s in new Map()];"}
+{"id": "in-primitive", "program": "const s = Symbol('k'); result = s in ('abc' as any);", "note": "Node: Cannot use 'in' operator to search for 'Symbol(k)' in abc"}
+{"id": "truthy", "program": "const s = Symbol(''); result = s ? 'yes' : 'no';"}
+{"id": "sentinel", "program": "const ANY = Symbol('any'); const pick = (v: unknown) => v === ANY ? 'any' : 'other'; result = [pick(ANY), pick(Symbol('any')), pick('any')];"}
+{"id": "string-refused", "program": "const s = Symbol('a'); result = String(s);", "expect": "refused", "note": "Node: Symbol(a); one helper serves String() and the implicit conversions"}
+{"id": "template-refused", "program": "const s = Symbol('a'); result = `${s}`;", "expect": "refused", "note": "Node: TypeError Cannot convert a Symbol value to a string"}
+{"id": "off-spread", "program": "const a = [\"m\"]; result = typeof Symbol(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}
+{"id": "off-new", "program": "const S = Symbol as any; let r = \"none\"; try { new S(\"a\"); } catch (e) { r = (e as Error).name; } result = r;", "guard": false, "expect": "refused", "note": "new Symbol is a TypeError in JS; the row is the call position only"}

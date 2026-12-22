@@ -35,6 +35,7 @@ _js_b_format = format
 _js_b_GeneratorExit = GeneratorExit
 _js_b_globals = globals
 _js_b_hasattr = hasattr
+_js_b_issubclass = issubclass
 _js_b_map = map
 _js_b_memoryview = memoryview
 _js_b_NameError = NameError
@@ -118,6 +119,8 @@ def _js_typeof(value):
         return "string"
     if isinstance(value, _JsBigInt):
         return "bigint"
+    if kind is _JsSymbol:
+        return "symbol"
     if callable(value):
         return "function"
     return "object"
@@ -492,6 +495,10 @@ def _js_str(value):
         return value._js_text()
     if callable(value):
         return _js_function_source(value)
+    if type(value) is _JsSymbol:
+        # J105-CM1 (row B): JS's String(symbol) answers `Symbol(desc)` where a template literal and
+        # `+` throw; this helper serves all three, so the conversion is refused.
+        raise TypeError("crabpot: converting a Symbol to a string is outside the subset")
     raise TypeError(f"crabpot: String() of {type(value).__name__} is outside the subset")
 
 
@@ -872,6 +879,24 @@ def _js_get(obj, key):
                 )
         elif callable(obj) and key in _JS_FUNCTION_PROPS:
             raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
+    if type(obj) is _JsSymbol:
+        # J105-CM1 (row B): a symbol's `description`; its methods read as values are refused.
+        if key == "description":
+            return obj.description
+        if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
+            raise _js_method_value(key)
+        return _JS_UNDEFINED
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
+        # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
+        # as a value is refused (JS answers the function); an instance member is no static one.
+        for klass in obj.__mro__:
+            member = klass.__dict__.get(key)
+            if member is not None:
+                if type(member) is _js_static_get:
+                    return member.fget()
+                if type(member) is _js_b_staticmethod:
+                    raise _js_method_value(key)
+                break
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
         # compiled code unconverted. JS would read its property; answering `undefined` here would
@@ -978,7 +1003,12 @@ def _js_put(obj, key, value):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
-        accessor = getattr(type(obj), key, None)
+        # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
+        # static getter of the same name (`_js_static_get.__get__`), which JS never calls here.
+        # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).
+        accessor = _js_b_next(
+            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
+        )
         if type(accessor) is _js_b_property and accessor.fset is None:
             # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
             raise _JsTypeError(
@@ -3626,17 +3656,111 @@ class _JsObject:
     _js_held: _ClassVar[frozenset[str]] = frozenset()
     _js_frozen = False
 
+    def __getattr__(self, name):
+        # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
+        # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
+        if name in _js_class_names(type(self), "_js_own"):
+            return _JS_UNDEFINED
+        raise AttributeError(name)
+
     def __setattr__(self, name, value):
         if self._js_frozen:
             if name in self.__dict__:
+                text = (
+                    _js_error_text_quiet(self)
+                    if isinstance(self, _JS_ERROR_CLASS)
+                    else f"#<{self._js_name}>"
+                )
                 raise _JsTypeError(
-                    f"Cannot assign to read only property '{name}' of object '#<{self._js_name}>'"
+                    f"Cannot assign to read only property '{name}' of object '{text}'"
                 )
             raise _JsTypeError(f"Cannot add property {name}, object is not extensible")
         object.__setattr__(self, name, value)
 
 
 _JS_OBJECT_CLASS: type = _JsObject
+
+
+def _js_error_data(obj, key):
+    """J105-CMX (B5): `key` of an Error read as a data property, no code run: the own value, else
+    the first the class chain holds (a static member is the constructor's, not the chain's). A
+    value that is not a string (a getter, a method, `undefined`, a number) answers `""`."""
+    if key in obj.__dict__:
+        value = obj.__dict__[key]
+    else:
+        value = ""
+        for klass in type(obj).__mro__:
+            if key in klass.__dict__ and type(klass.__dict__[key]) not in (
+                _js_static_get,
+                _js_b_staticmethod,
+            ):
+                value = klass.__dict__[key]
+                break
+    return value if type(value) is str else ""
+
+
+def _js_error_text_quiet(obj):
+    """J105-CMX (B5): how V8 names an Error receiver in a TypeError text (its no-side-effect
+    ErrorToString): `name: message`, `name` when the message is empty, the message when the name
+    is; neither a getter nor a user `toString` runs."""
+    name = _js_error_data(obj, "name")
+    message = _js_error_data(obj, "message")
+    if name == "":
+        return message
+    if message == "":
+        return name
+    return f"{name}: {message}"
+
+
+class _JsSymbol:
+    """J105-CM1 (row B): a symbol made by `Symbol(description)` or `Symbol.for(key)`: a unique
+    value compared by identity, whose `description` is readable. Converting one to a string
+    (`String`, a template literal, `+`) and using one as a property key are outside the subset."""
+
+    __slots__ = ("description",)
+
+    def __init__(self, description):
+        self.description = description
+
+    def __repr__(self):
+        return _js_symbol_text(self)
+
+
+def _js_symbol_text(symbol):
+    """`Symbol(<description>)`, as `String(symbol)` would print it."""
+    description = symbol.description
+    return f"Symbol({'' if description is _JS_UNDEFINED else description})"
+
+
+def _js_symbol(description=_JS_UNDEFINED):
+    """J105-CM1 (row B): `Symbol(description)`: a new symbol; a description other than `undefined`
+    goes through ToString."""
+    return _JsSymbol(description if description is _JS_UNDEFINED else _js_str(description))
+
+
+_JS_SYMBOL_REGISTRY: dict = {}
+
+
+def _js_symbol_for(key=_JS_UNDEFINED):
+    """J105-CM1 (row B): `Symbol.for(key)`: the registry's symbol for ToString(key), made once."""
+    key = _js_str(key)
+    symbol = _JS_SYMBOL_REGISTRY.get(key)
+    if symbol is None:
+        symbol = _JS_SYMBOL_REGISTRY[key] = _JsSymbol(key)
+    return symbol
+
+
+class _js_static_get:
+    """J105-CM1 (row A): `static get X() { ... }` of a compiled class: `C.X` runs the getter at
+    each read, as JS's accessor on the constructor does."""
+
+    __slots__ = ("fget",)
+
+    def __init__(self, fget):
+        self.fget = fget
+
+    def __get__(self, obj, owner=None):
+        return self.fget()
 
 
 def _js_object_get(obj, key):
@@ -3672,11 +3796,26 @@ def _js_object_to_string(obj):
     return _js_str(_js_to_primitive(obj, "string"))
 
 
+def _js_shadowing(receiver, name):
+    """J105-CM1 (row 3): the own value of `receiver`'s member `name`, which shadows its class's
+    method `name` (JS calls the own property). One that holds no function is refused: Node's
+    message names the call's source text, which the call site does not pass."""
+    value = receiver.__dict__[name]
+    if isinstance(value, type) or _js_typeof(value) != "function":
+        raise TypeError(
+            f"crabpot: calling {name!r} of {type(receiver)._js_name}, an own member holding no"
+            " function that shadows its method, is outside the subset"
+        )
+    return value
+
+
 def _js_invoke(receiver, name, *args):
     """`receiver.name(...args)` for a method a compiled class declares."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
+        if name in receiver.__dict__:
+            return _js_shadowing(receiver, name)(*args)
         return getattr(receiver, name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
@@ -3751,6 +3890,8 @@ def _js_dispatch(receiver, name, builtin, *args):
     ):
         # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
         # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+        if name in receiver.__dict__:
+            return _js_call_loose(_js_shadowing(receiver, name), args)
         return _js_call_loose(getattr(receiver, name), args)
     if args:
         size = _JS_DISPATCH_ARITY.get(builtin)
@@ -4413,7 +4554,7 @@ _JS_OBJECT_PROTOTYPE: _Final = _JsPrototype("Object.prototype")
 # `g`), a Map or Set, a prototype stand-in, or a callable (a function, a bound method, a class).
 _JS_SUBSET_LEAVES: _Final = (
     bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsPrototype,
-    _JsRegExp,
+    _JsRegExp, _JsSymbol,
 )
 
 
@@ -4853,16 +4994,26 @@ def _js_spread(value):
 def _js_in(key, obj):
     """`key in obj`: own keys, and on a plain object or instance also what `Object.prototype`
     gives."""
+    if type(key) is _JsSymbol:
+        return _js_in_symbol(key, obj)
     if not isinstance(key, str):
         key = _js_str(key)
     if isinstance(obj, dict):
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, _JS_OBJECT_CLASS):
+        # J105-CM1 (C05): a member the class lists that is an instance attribute (a field, a
+        # member of the attribute bag) is in only once assigned; a method or getter always is.
+        # J105-CMX (B2): the class's own dicts, not attribute lookup, which also finds what the
+        # metaclass gives (`type.mro`).
+        own = _js_class_names(type(obj), "_js_own")
+        if key in obj.__dict__:
+            return key[:1] != "_" or key in own
+        if key == "stack" and isinstance(obj, _JS_ERROR_CLASS):
+            # J105-CMX (M1): V8 gives every Error an own `stack` from construction on.
+            return True
         return (
-            (key in obj.__dict__ and not key.startswith("_"))
-            or key in _js_class_names(type(obj), "_js_own")
-            or key in _JS_OBJECT_PROTO_NAMES
-        )
+            key in own and any(key in klass.__dict__ for klass in type(obj).__mro__)
+        ) or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, list):
         index = _js_index_key(key)
         if index is not None:
@@ -4879,6 +5030,22 @@ def _js_in(key, obj):
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")
     raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {_js_str(obj)}")
+
+
+def _js_in_symbol(key, obj):
+    """J105-CM1 (row B): `symbol in obj`. No value of the subset holds a symbol key and no symbol
+    made by `Symbol()` / `Symbol.for()` is a well-known one, so an object answers false; a
+    primitive is Node's TypeError, as for any key."""
+    if obj is None or obj is _JS_UNDEFINED or isinstance(
+        obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
+    ):
+        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+        raise _JsTypeError(
+            f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
+        )
+    if isinstance(obj, (dict, list, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp)):
+        return False
+    raise _js_python_object(obj, "a symbol in")
 
 
 # J89-2: the string-keyed members of Map.prototype and Set.prototype (Node 26.13).
