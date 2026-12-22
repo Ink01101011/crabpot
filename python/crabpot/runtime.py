@@ -4955,6 +4955,12 @@ def _js_console_format(args, stream):
     if len(args) == 1 and type(args[0]) is str:
         return args[0]
     if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
+        # J105-NGX (m5): strings only are joined as they are, without building a list.
+        for item in args:
+            if type(item) is not str:
+                break
+        else:
+            return " ".join(args)
         parts = []
         for item in args:
             kind = type(item)
@@ -4968,6 +4974,9 @@ def _js_console_format(args, stream):
                 text = "true" if item else "false"
             elif kind is int and -9007199254740992 <= item <= 9007199254740992:
                 text = str(item)
+            elif kind is float and item:
+                # Not zero, so not -0: Number::toString.
+                text = _js_num_str(item)
             else:
                 text = _js_console_prim(item)
                 if text is None:
