@@ -6471,9 +6471,9 @@ def _js_m_concat(receiver, *items):
     """J105-TF1: `x.concat(...items)`. An array (Array.prototype.concat): a new array of its
     elements, then each item's elements when it is an array (IsConcatSpreadable: no value of the
     subset carries `Symbol.isConcatSpreadable`, so exactly the arrays spread), else the item
-    itself as one element (`undefined`, `null`, a string, an array-like object); a hole would be
-    kept, which tells it from `undefined`, so an operand with holes left is outside the subset. A
-    string (String.prototype.concat): each item's ToString appended. `null` / `undefined`: Node's
+    itself as one element (`undefined`, `null`, a string, an array-like object). J105-TF1X (M2):
+    an operand with holes left keeps them: the answer is then a `_JsHoleyArray` (`_js_concat_holey`).
+    A string (String.prototype.concat): each item's ToString appended. `null` / `undefined`: Node's
     TypeError for the read. Any other receiver calls its own `concat`, as Node does; none is
     outside the subset (Node's `... is not a function` names the source text)."""
     if type(receiver) is list:
@@ -6481,7 +6481,8 @@ def _js_m_concat(receiver, *items):
             return receiver + items[0]
         out = receiver[:]
     elif isinstance(receiver, list):
-        _js_no_holes(".concat()", receiver)
+        if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes:
+            return _js_concat_holey(receiver, items)
         out = list(receiver)
     elif isinstance(receiver, str):
         if not items:
@@ -6497,10 +6498,35 @@ def _js_m_concat(receiver, *items):
         if type(item) is list:
             out.extend(item)
         elif isinstance(item, list):
-            _js_no_holes(".concat()", item)
+            if type(item) is _JS_HOLEY_CLASS and item._js_holes:
+                return _js_concat_holey(receiver, items)
             out.extend(item)
         else:
             out.append(item)
+    return out
+
+
+def _js_concat_holey(receiver, items):
+    """J105-TF1X (M2): `_js_m_concat` of the array `receiver` and `items` when an array among them
+    has holes left: the same elements, each spread array's holes kept at their new indices (its
+    marks, padded to its length), as a `_JsHoleyArray`."""
+    out = _JsHoleyArray()
+    marks = _js_b_bytearray()
+    for index, part in enumerate((receiver, *items)):
+        if index == 0 or isinstance(part, list):
+            size = len(part)
+            out.extend(part)
+            if type(part) is _JS_HOLEY_CLASS and part._js_holes:
+                held = part._js_hole_at[:size]
+                marks += held
+                marks += _js_b_bytearray(size - len(held))
+            else:
+                marks += _js_b_bytearray(size)
+        else:
+            out.append(part)
+            marks.append(0)
+    out._js_holes = marks.count(1)
+    out._js_hole_at = marks
     return out
 
 

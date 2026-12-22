@@ -192,8 +192,8 @@ const SINKS: [&str; 16] = [
     "push",
 ];
 /// The sinks whose answer depends on a hole that the subset cannot represent: `map` (a hole in
-/// the result), `slice` (`_js_array` refuses holes) and `concat` (`_js_no_holes`).
-const REFUSED: [&str; 3] = ["map", "slice", "concat"];
+/// the result) and `slice` (`_js_array` refuses holes). `concat` keeps the holes (J105-TF1X M2).
+const REFUSED: [&str; 2] = ["map", "slice"];
 
 const RULE_DRIVER: &str = r#"
 import sys, importlib

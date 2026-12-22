@@ -110,6 +110,10 @@ node_probe!(tp_rows, "tp_rows");
 node_probe!(tp_symbol_plus, "tp_symbol_plus");
 // J105-TF1X (M1): the ASCII-needle fast paths answer by UTF-16 unit on astral text too.
 node_probe!(m1_nonascii, "m1_nonascii");
+// J105-TF1X (M2): concat keeps each spread array's holes.
+node_probe!(r08_isarray_concat_holey, "r08_isarray_concat_holey");
+node_probe!(r66_concat_unproven_holey_recv, "r66_concat_unproven_holey_recv");
+node_probe!(m2_concat_holes, "m2_concat_holes");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");

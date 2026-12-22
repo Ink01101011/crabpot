@@ -293,7 +293,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.concat.jsonl"
 status  = "verified"
-why     = "J105-TF1: Array.prototype.concat or String.prototype.concat on a receiver not proven an array or a string: an array spreads each array argument one level (no value of the subset carries Symbol.isConcatSpreadable) and keeps any other as one element; a string appends each argument's ToString; null and undefined are Node's TypeError; any other receiver's own concat is called; an operand with holes is refused loudly."
+why     = "J105-TF1: Array.prototype.concat or String.prototype.concat on a receiver not proven an array or a string: an array spreads each array argument one level (no value of the subset carries Symbol.isConcatSpreadable) and keeps any other as one element; a string appends each argument's ToString; null and undefined are Node's TypeError; any other receiver's own concat is called; an array operand's holes are kept (the answer is then an array with holes, J105-TF1X)."
 
 [[meaning]]
 id      = "method.concat.array"
