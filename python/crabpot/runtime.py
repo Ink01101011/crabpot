@@ -445,6 +445,15 @@ class _JsModuleNs(_JsNullProto):
         self.__setitem__(key, value)
 
 
+def _js_module_ns(module, entries):
+    """J105-MO1: the namespace object of the compiled `module` (`import * as ns`), made once from
+    `entries` and kept on the module, so that every importer reads the same object, as Node's."""
+    ns = module.__dict__.get("_js_ns_object")
+    if ns is None:
+        ns = module._js_ns_object = _JsModuleNs(entries)
+    return ns
+
+
 def _js_is_primitive(value):
     return (
         value is None
@@ -1026,6 +1035,33 @@ def _js_set(obj, key, value):
     return value
 
 
+def _js_update_with(obj, key, combine):
+    """J105-EX1: `obj[key] op= v` used as a value where the lowering cannot hold a temporary (a
+    callback, a lambda): the member read once, `combine(current)` (which evaluates `v` after the
+    read), written with `_js_put`; the answer is the value assigned."""
+    value = combine(_js_get(obj, key))
+    _js_put(obj, key, value)
+    return value
+
+
+def _js_logical_with(obj, key, op, right):
+    """J105-EX1: `obj[key] ??= v` / `||=` / `&&=` used as a value where the lowering cannot hold a
+    temporary: the member read once; `right()` evaluated and written only where JS writes (not
+    nullish / falsy / truthy); the answer is the value assigned or the member kept."""
+    current = _js_get(obj, key)
+    if op == "??":
+        writes = current is None or current is _JS_UNDEFINED
+    elif op == "||":
+        writes = not _js_truthy(current)
+    else:
+        writes = _js_truthy(current)
+    if not writes:
+        return current
+    value = right()
+    _js_put(obj, key, value)
+    return value
+
+
 def _js_put_error(obj, key):
     """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
     `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`
@@ -1119,6 +1155,82 @@ def _js_put(obj, key, value):
         # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.
         raise TypeError("crabpot: assigning __proto__ is outside the subset")
     obj[key] = value
+
+
+def _js_write_fails(obj, key):
+    """J105-MOX (owner ruling Q-MOR-1 (A)): whether `obj[key] = value` fails in a way strict code
+    throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
+    boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
+    object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
+    both modes, and a write outside the subset stays outside it: `False` for those."""
+    if isinstance(obj, (str, int, float, _JsBigInt)):
+        return True
+    if isinstance(obj, (_JsMap, _JsSet)):
+        return key == "size" and type(key) is str
+    if isinstance(obj, (dict, list)):
+        return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        key = key if isinstance(key, str) else _js_str(key)
+        accessor = _js_b_next(
+            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
+        )
+        return type(accessor) is _js_b_property and accessor.fset is None
+    return False
+
+
+def _js_put_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `obj.key = value` in sloppy code: `_js_put`, except that a write
+    that fails (`_js_write_fails`) is ignored, as sloppy mode ignores it."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+
+
+def _js_set_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `_js_set` in sloppy code: the value assigned, a failed write
+    ignored."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+    return value
+
+
+def _js_prop_update_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_prop_update` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_prop_update(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        old = _js_num(old)
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_update_at_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_update_at` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_update_at(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_delete_sloppy(obj, key):
+    """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
+    Node's TypeError (an own key of a frozen object, an export of a module namespace object),
+    else `_js_delete`."""
+    if isinstance(obj, dict):
+        name = key if isinstance(key, str) else _js_str(key)
+        if name in obj and (
+            isinstance(obj, _JsModuleNs) or (_JS_FROZEN and id(obj) in _JS_FROZEN)
+        ):
+            return False
+    return _js_delete(obj, key)
 
 
 # ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
@@ -5518,6 +5630,160 @@ def _js_make_reference_error(message=_JS_UNDEFINED):
     return _JsReferenceError(message)
 
 
+def _js_tdz(name):
+    """J105-SC1: a read of a block-scoped binding before its declaration has run (its temporal
+    dead zone), which the compiler proves statically: Node's ReferenceError."""
+    raise _JsReferenceError(f"Cannot access '{name}' before initialization")
+
+
+class _JsTdzMark:
+    """J105-SCX: what a shadowing local holds before its declaration has run, when a function
+    made before it may read it (`_js_tdz_read`)."""
+
+    __slots__ = ()
+
+
+_JS_TDZ_MARK: _Final = _JsTdzMark()
+
+
+def _js_tdz_read(value, name):
+    """J105-SCX: a closure's read of a shadowing local that may be in its dead zone."""
+    if value is _JS_TDZ_MARK:
+        _js_tdz(name)
+    return value
+
+
+def _js_cell_put(cell, value):
+    """J105-SCX: `x = value` as an expression, `x` a loop binding's per-iteration cell."""
+    cell[0] = value
+    return value
+
+
+def _js_tdz_after(value, name):
+    """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
+    _js_tdz(name)
+
+
+class _JsTdzRef:
+    """J105-SCX: the target of a write in a shadowing declaration's dead zone (`_JS_TDZ["x"]`):
+    reading it (a compound assignment, an update) or storing to it is Node's ReferenceError."""
+
+    __slots__ = ()
+
+    def __getitem__(self, name):
+        _js_tdz(name)
+
+    def __setitem__(self, name, value):
+        _js_tdz(name)
+
+
+_JS_TDZ: _Final = _JsTdzRef()
+
+
+def _js_not_defined(name):
+    """J105-MO1: a read of `name`, a global an ES module does not have (`module`, `exports`,
+    `require`): Node's ReferenceError."""
+    raise _JsReferenceError(f"{name} is not defined")
+
+
+def _js_loaded_module(package, ref):
+    """J105-MO1: the loaded module the relative reference `ref` (`.x`, `..a.x`) names from
+    `package`, or `None` when it is not loaded (yet)."""
+    dots = len(ref) - len(ref.lstrip("."))
+    parts = package.split(".")
+    base = ".".join(parts[: len(parts) - dots + 1])
+    return _js_sys.modules.get(f"{base}.{ref[dots:]}" if ref[dots:] else base)
+
+
+def _js_cycle_getattr(module_globals, names, live):
+    """J105-MO1: the `__getattr__` of a module of an ordered import cycle, for a name it does not
+    hold yet. A re-export (`live`: Python name -> (relative module reference, attribute)) reads
+    the module it names among the loaded modules, whoever loaded it (one not loaded yet has not
+    initialized it); an export not initialized yet (`names`: Python name -> JS name) is Node's
+    ReferenceError."""
+
+    def __getattr__(name):
+        if name in live:
+            ref, attr = live[name]
+            module = _js_loaded_module(module_globals["__package__"], ref)
+            if module is not None:
+                try:
+                    return getattr(module, attr)
+                except (_JsReferenceError, AttributeError):
+                    if name not in names:
+                        raise
+        if name in names:
+            raise _JsReferenceError(f"Cannot access '{names[name]}' before initialization")
+        raise AttributeError(f"module {module_globals['__name__']!r} has no attribute {name!r}")
+
+    return __getattr__
+
+
+class _JsPendingModule:
+    """J105-MO1: a module of an ordered import cycle, read before this module's import of it has
+    bound it (the cycle is still loading): each read looks it up among the loaded modules; one not
+    loaded yet has initialized nothing (`names`: Python name -> JS name, Node's ReferenceError).
+    The import then binds the module itself in its place."""
+
+    __slots__ = ("_js_pkg", "_js_ref", "_js_names")
+
+    def __init__(self, package, ref, names):
+        self._js_pkg = package
+        self._js_ref = ref
+        self._js_names = names
+
+    def __getattr__(self, attr):
+        module = _js_loaded_module(self._js_pkg, self._js_ref)
+        if module is not None:
+            return getattr(module, attr)
+        raise _JsReferenceError(
+            f"Cannot access '{self._js_names.get(attr, attr)}' before initialization"
+        )
+
+
+_JS_CJS_GLOBAL_LIKE = ("require", "module", "exports", "__filename", "__dirname")
+
+
+def _js_esm_scope(error):
+    """J105-MOX (MOR M3): Node's decoration of an error that escapes a module's evaluation
+    (`explainCommonJSGlobalLikeNotDefinedError`, Node 26): a JS error whose `name` reads
+    `ReferenceError` and whose `message` is exactly `<g> is not defined`, `g` a CommonJS global,
+    gets ` in ES module scope` (and `, you can use import instead` for `require`), on the same
+    object; the decorated text no longer matches, so an outer module leaves it. Node's further
+    hint for a root `.js` file under `"type": "module"` names the host's package.json path: not
+    reproduced (docs/compiler/subset.md)."""
+    if not isinstance(error, _JS_ERROR_CLASS):
+        return
+    if _js_get(error, "name") != "ReferenceError":
+        return
+    message = _js_get(error, "message")
+    if not isinstance(message, str) or message not in [f"{g} is not defined" for g in _JS_CJS_GLOBAL_LIKE]:
+        return
+    message += " in ES module scope"
+    if message.startswith("require "):
+        message += ", you can use import instead"
+    _js_put(error, "message", message)
+    error.args = (message,)
+
+
+def _js_tdz_put(module_globals, name, js_name, value):
+    """J105-MOX (MOR M1): a write of a module-level `let` from a function a cycle partner may run
+    before the declaration does: Node's ReferenceError (after the value is evaluated, as PutValue
+    throws) while the binding is unbound, else `value`."""
+    if name not in module_globals:
+        raise _JsReferenceError(f"Cannot access '{js_name}' before initialization")
+    return value
+
+
+def _js_cycle_get(module, attr, name):
+    """J105-MO1: `module.attr` for an importer whose local name is `name`: Node's ReferenceError
+    names the importer's binding."""
+    try:
+        return getattr(module, attr)
+    except _JsReferenceError:
+        raise _JsReferenceError(f"Cannot access '{name}' before initialization") from None
+
+
 def _js_make_uri_error(message=_JS_UNDEFINED):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
     return _JsUriError(message)
@@ -5898,6 +6164,123 @@ def _js_destructure_guard(value, text, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
 
 
+def _js_read_guard(value, key):
+    """J105-EX1: an object pattern (nested, or whose first property has a default) given `null` /
+    `undefined`: V8's TypeError, worded as the read of its first `key` (`_js_get`'s sentence), before
+    any key or target of the pattern is evaluated."""
+    if value is None or value is _JS_UNDEFINED:
+        _js_get(value, key)
+
+
+class _JsPatternWalk:
+    """J105-EX1: the iterator an array assignment pattern steps one element at a time
+    (`_js_pattern_next`, `_js_pattern_rest`): an array read live by index (a write of an earlier
+    element is seen; once past its end it stays done), a string by code point, a Map, Set or
+    iterator lazily; once done, every step reads `undefined` without another call."""
+
+    __slots__ = ("items", "at", "walk")
+
+    def __init__(self, items, walk):
+        self.items = items
+        self.at = 0
+        self.walk = walk
+
+
+def _js_iterable_guard(value, text):
+    """J105-EX1: an array pattern that is a property of an assignment's own object pattern
+    (`({ a: [b] } = s)`), given what does not iterate: V8's TypeError worded with the object
+    pattern's source text (`text`; None when the subset does not model how V8 prints it, which
+    raises the subset's refusal), not by the value's kind."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        # A kind V8 does not iterate: its sentence names the source instead.
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this expression, is outside the subset"
+            ) from None
+        if value is None or value is _JS_UNDEFINED:
+            raise _JsTypeError(
+                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is {_js_str(value)}."
+            ) from None
+        raise _JsTypeError(
+            f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))"
+        ) from None
+    # Any other kind: the walk that follows refuses it, as `_js_destructure` does.
+
+
+def _js_null_guard(value):
+    """J105-EXX: a nested object pattern V8 words without a key (deeper than the assignment's own
+    pattern, or a rest only) given `null` / `undefined`: `Cannot read properties of null`."""
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
+
+
+def _js_iterable_named(value, text):
+    """J105-EXX: an array pattern with a default that is a binding or a member chain, given what
+    does not iterate: V8 names the default (`n is not iterable`), applied or not; `text` None (a
+    default whose text the subset does not model) raises the subset's refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this default, is outside the subset"
+            ) from None
+        raise _JsTypeError(f"{text} is not iterable") from None
+
+
+def _js_pattern_walk(value):
+    """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
+    `_js_destructure` does."""
+    if isinstance(value, list):
+        return _JsPatternWalk(value, None)
+    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _JsPatternWalk(None, iter(value))
+    _js_not_iterable(value)
+    raise TypeError("crabpot: destructuring this value is outside the subset")
+
+
+def _js_pattern_next(walk):
+    """J105-EX1: one IteratorStep of an array pattern: the next item, or `undefined` once done."""
+    items = walk.items
+    if items is not None:
+        at = walk.at
+        if at < len(items):
+            walk.at = at + 1
+            return items[at]
+        walk.items = None
+        return _JS_UNDEFINED
+    if walk.walk is None:
+        return _JS_UNDEFINED
+    try:
+        return _js_b_next(walk.walk)
+    except _js_b_StopIteration:
+        walk.walk = None
+        return _JS_UNDEFINED
+
+
+def _js_pattern_rest(walk):
+    """J105-EX1: `...rest` of an array pattern: a new array of every item left, stepped as JS
+    steps them (an array read live by index)."""
+    out = []
+    items = walk.items
+    if items is not None:
+        while walk.at < len(items):
+            out.append(items[walk.at])
+            walk.at += 1
+        walk.items = None
+        return out
+    if walk.walk is not None:
+        out.extend(walk.walk)
+        walk.walk = None
+    return out
+
+
 def _js_destructure_param_guard(value, key):
     """ADLC B3 (#27), R2.13: a parameter `{ key, ... }` given `null` / `undefined`: V8's TypeError,
     worded with the value (`undefined`, `object null`) and the first property `key` (None: none)."""
@@ -5909,12 +6292,14 @@ def _js_destructure_param_guard(value, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{what}' as it is {was}.")
 
 
-def _js_destructure_param(value, count, after_object):
+def _js_destructure_param(value, count, after_object, rest=False):
     """ADLC B3 (#27), R2.13: the first `count` items a parameter `[a, b]` reads: `_js_destructure`
     for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
     object; a run-time refusal for any other value and for `null` / `undefined` after an object
     pattern parameter, where V8 words it as a property read."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        if rest:
+            return _js_destructure_rest(value, count)
         return _js_destructure(value, count)
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if value is None or value is _JS_UNDEFINED:
@@ -6410,6 +6795,134 @@ def _js_destructure(value, count, text=None, call=False):
         _js_not_iterable(value)
         raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
+
+
+def _js_destructure_rest(value, count, text=None, call=False):
+    """J105-SC1 (J105-SCX m5: out of `_js_destructure`'s plain path): `_js_destructure` for a
+    pattern with a `...rest` element, whose last item is a new array of every item the iteration
+    has left (a hole of the source reads `undefined`, as V8's iterator reads it)."""
+    if isinstance(value, list):
+        items = value[:count]
+        return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
+    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        items = []
+        walk = iter(value)
+        for _ in range(count):
+            try:
+                items.append(_js_b_next(walk))
+            except _js_b_StopIteration:
+                return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
+        return items + [list(walk)]
+    return _js_destructure(value, count, text, call)
+
+
+@_mypyc_attr(native_class=False)
+class _JsPatternIter:
+    """J105-SC1: an array pattern with a default or a nested pattern, stepped as V8 steps it: one
+    `next` per element, each element's default or nested pattern done before the next `next` (a
+    default may change the array, a generator may change what a default reads). An array is read
+    by index against its live length, as V8's array iterator reads it. `close` is V8's
+    IteratorClose: a generator left before its end is closed (its `finally` runs)."""
+
+    __slots__ = ("_js_list", "_js_at", "_js_walk", "_js_done")
+
+    def __init__(self, value):
+        self._js_list = value if isinstance(value, list) else None
+        self._js_at = 0
+        self._js_walk = None if self._js_list is not None else iter(value)
+        self._js_done = False
+
+    def step(self):
+        if self._js_done:
+            return _JS_UNDEFINED
+        items = self._js_list
+        if items is not None:
+            if self._js_at < len(items):
+                self._js_at += 1
+                return items[self._js_at - 1]
+            self._js_done = True
+            return _JS_UNDEFINED
+        try:
+            return _js_b_next(self._js_walk)
+        except _js_b_StopIteration:
+            self._js_done = True
+            return _JS_UNDEFINED
+
+    def rest(self):
+        out = []
+        while True:
+            item = self.step()
+            if self._js_done:
+                return out
+            out.append(item)
+
+    def close(self):
+        if not self._js_done and type(self._js_walk) is _JS_GENERATOR_TYPE:
+            self._js_walk.close()
+        self._js_done = True
+
+
+def _js_destructure_nested(value, count, rest=False, text=None, how=None):
+    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern, where V8
+    words a value that does not iterate as `_js_nested_not_iterable` says (J105-SCX)."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        if rest:
+            return _js_destructure_rest(value, count)
+        return _js_destructure(value, count)
+    _js_nested_not_iterable(value, text, how)
+
+
+def _js_destructure_empty(value):
+    """J105-SCX (SCR m1): an empty object pattern nested in a nested object pattern (or in an
+    array pattern's object element), given `null` / `undefined`: V8 words it as a property read
+    with no property."""
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
+
+
+def _js_nested_not_iterable(value, text, how):
+    """J105-SCX (SCR m1, m3): V8's TypeError for a nested array pattern's value that does not
+    iterate. Directly in a declaration's object pattern it is worded with the initializer's
+    source `text`; in a parameter's (`how == "param"`), `null` / `undefined` by its kind; deeper
+    (`how == "deep"`) and in a parameter, any other value by its kind (`_js_destructure`). The
+    rest (`how` None, or `null` / `undefined` deeper) is a run-time refusal."""
+    nullish = value is None or value is _JS_UNDEFINED
+    if how == "forof":
+        raise _JsTypeError(".for is not iterable")
+    if text is not None:
+        if nullish:
+            raise _JsTypeError(
+                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is"
+                f" {_js_str(value)}."
+            )
+        raise _JsTypeError(f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))")
+    if nullish and how == "param":
+        what = "undefined" if value is _JS_UNDEFINED else "object null"
+        raise _JsTypeError(
+            f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{what}' as it is"
+            f" {_js_str(value)}."
+        )
+    if not nullish and how is not None:
+        _js_destructure(value, 0)
+    raise TypeError(
+        "crabpot: an array pattern nested in an object pattern, given a value that does not"
+        " iterate, is outside the subset"
+    )
+
+
+def _js_destructure_open(value, text=None, call=False, param=None, nested=False, how=None):
+    """J105-SC1: the iteration an array pattern with a default or a nested pattern steps
+    (`_JsPatternIter`), or V8's TypeError for a value that does not iterate, worded as
+    `_js_destructure` words a declaration's (`text`, `call`) or, for a parameter (`param` is
+    whether an object pattern parameter comes before it), as `_js_destructure_param` does."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _JsPatternIter(value)
+    if nested:
+        _js_nested_not_iterable(value, text, how)
+    if param is not None:
+        _js_destructure_param(value, 0, param)
+    _js_destructure(value, 0, text, call)
+    raise TypeError("crabpot: destructuring this value is outside the subset")
 
 
 # ------------------------------------------------------------ J87-3 (#316 G1): pricing, jobbudget
@@ -8613,6 +9126,26 @@ def _js_ta_put(array, key, value):
     at = _js_f64_index(array, key)
     if at >= 0:
         array[at] = number
+
+
+def _js_ta_set(array, key, value):
+    """J105-EX1: `array[key] = value` used as a value on a Float64Array: stored as `_js_ta_put`
+    stores it; the answer is `value` itself, as JS answers an assignment."""
+    _js_ta_put(array, key, value)
+    return value
+
+
+def _js_ta_update(array, key, delta, prefix):
+    """J105-EX1: `ta[k]++` / `++ta[k]` / `ta[k]--` / `--ta[k]` on a Float64Array: the element read
+    once (`undefined` past the end, so NaN), ToNumeric, plus `delta`, stored at a valid index
+    (nothing otherwise); the new number (prefix) or the old one (postfix)."""
+    old = _js_to_numeric(_js_ta_get(array, key))
+    if isinstance(old, _JsBigInt):
+        raise _JsTypeError("Cannot convert a BigInt value to a number")
+    old = _js_num(old)
+    new = _js_num(old + delta)
+    _js_ta_put(array, key, new)
+    return new if prefix else old
 
 
 def _js_fdiv(left, right):

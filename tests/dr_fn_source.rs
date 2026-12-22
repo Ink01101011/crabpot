@@ -219,6 +219,10 @@ fn strip_as_node() {
 /// `t23a_method_comment`): each changed line is a member call `_js_call_member(o, k, text)(...)`
 /// that now passes the call's argument count, `_js_call_member(o, k, text, n)(...)`, and nothing
 /// else; regenerated with `generate_code_hashes`.
+/// J105-SCX (SCR n32 / n34, G6 class `destructure-guard`) moved `r02_fix1`: one line, the guard
+/// `_js_destructure_guard(g, "g", "year")` added before its object pattern's first read.
+/// Merge of main 3264386 into FM (J105-FMX): regenerated; only `r02_fix1` differs from both sides,
+/// holding FMX's argument counts and SCX's guard line together.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

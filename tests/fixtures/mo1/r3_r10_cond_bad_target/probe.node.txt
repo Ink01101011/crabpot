@@ -1,0 +1,1 @@
+THROW Error: Invalid "exports" main target "lib.js" defined in the package config <case>/node_modules/pk/package.json; targets must start with "./"

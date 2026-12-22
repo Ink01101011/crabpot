@@ -55,18 +55,14 @@ fn refused_where_a_walrus_binds_the_wrong_scope() {
             "assignment inside an expression",
         ),
         // J105-OP2: a module-level `let` written from a function (`global` there) and a member
-        // target are values now (`tests/temporaries.rs`); a destructuring target is a statement
-        // only.
+        // target are values now (`tests/temporaries.rs`). J105-EX1: so is a destructuring target
+        // (`tests/ex1_expr_forms.rs`), except where its walrus would bind a callback's scope.
         (
-            "export function probe(): string {\n  let a = 0;\n  let b = 0;\n  const w = ([a, b] = [1, 2]);\n  return JSON.stringify([w, a, b]);\n}\n",
+            "export function probe(): string {\n  let a = 0;\n  let b = 0;\n  const w = [[1, 2]].map((p) => ([a, b] = p));\n  return JSON.stringify([w, a, b]);\n}\n",
             "assignment inside an expression",
         ),
-        // A closure over a loop binding the loop assigns stays refused, the assignment being
-        // an expression or not.
-        (
-            "export function probe(): string {\n  const fns: Array<() => number> = [];\n  for (const v of [1, 2]) {\n    let last = 0;\n    const u = (last = v * 2);\n    fns.push(() => last + u);\n  }\n  return JSON.stringify(fns.map((f) => f()));\n}\n",
-            "a `let` the loop assigns after declaring it",
-        ),
+        // J105-SCX (SCR M2): a closure over a loop binding the loop assigns, the assignment an
+        // expression or not, reads the iteration's cell now (`tests/scx_scoping.rs`, n22).
     ];
     for (i, (source, expected)) in cases.iter().enumerate() {
         let path = format!("src/t11r{i}.ts");

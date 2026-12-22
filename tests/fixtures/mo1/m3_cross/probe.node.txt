@@ -1,0 +1,1 @@
+THROW ReferenceError: module is not defined in ES module scope

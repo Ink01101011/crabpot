@@ -5,6 +5,12 @@ WORK/<slug>/pkg/ under its research name and compiled in one call, exactly as th
 
     crabpot <files> --out-dir out --runtime-module ._crabpot_runtime --package-root pkg     (cwd WORK/<slug>)
 
+J105-MO1 (C02): a package's dependency closure compiles in the same call. Each `[[dependency]]` row's files (checked
+against `files_sha256`) are copied to WORK/<slug>/pkg/deps/<package>/ and mapped `--package <package>=pkg/deps/<package>`
+(its package.json comes along, so the compiler resolves `require('<package>')` through its `exports` / `main` as Node
+does); a `[[source]]` another source names in `dependencies` (a sibling package of the vendor dir) is mapped
+`--package <package>=pkg/<dir>`. The result's `files` and `loc` count the closure too; `dependencies` says how much.
+
 Modes: `as-is` (default; the files keep their extensions) and `--rename-js` (the research's measuring device: copies
 named `.js`/`.mjs`/`.cjs` are renamed `.ts`; never a proposed workaround). Members (`tests/corpus/members/*.toml`)
 are staged with stage.py (`--repo NAME=CLONE`, or `--from-github`) and compiled with their own commands; they run
@@ -97,8 +103,32 @@ def run_package(spec, crabpot, work, rename_js, raw_dir):
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         rels.append("pkg/" + rel)
+    own = len(rels)
+    maps = []
+    for dep in spec.get("dependency", []):
+        if len(dep["files"]) != len(dep["files_sha256"]):
+            raise Setup(f"{slug}: dependency {dep['package']}: files and files_sha256 differ in length")
+        for f, digest in zip(dep["files"], dep["files_sha256"]):
+            src = spec["_dir"] / dep["dir"] / f
+            if not src.is_file() or sha256(src) != digest:
+                raise Setup(f"{slug}: {dep['dir']}/{f} is missing or does not match its sha256 in SOURCE.toml")
+            rel = f"deps/{dep['package']}/{f}"
+            if rename_js:
+                rel = re.sub(r"\.(mjs|cjs|js)$", ".ts", rel)
+            dst = w / "pkg" / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            if rel.endswith((".js", ".mjs", ".cjs", ".ts")):
+                rels.append("pkg/" + rel)
+        maps.append(f"{dep['package']}=pkg/deps/{dep['package']}")
+    named = {d for s in spec.get("source", []) for d in s.get("dependencies", [])}
+    for source in spec.get("source", []):
+        if source.get("package") in named and source.get("dir", ".") != ".":
+            maps.append(f"{source['package']}=pkg/{source['dir']}")
     (w / "out").mkdir()
     cmd = [str(crabpot), *rels, "--out-dir", "out", "--runtime-module", runtime_module(), "--package-root", "pkg"]
+    for m in maps:
+        cmd += ["--package", m]
     p = subprocess.run(cmd, cwd=w, capture_output=True, text=True)
     if raw_dir:
         (raw_dir / f"{slug}.txt").write_text(
@@ -111,6 +141,8 @@ def run_package(spec, crabpot, work, rename_js, raw_dir):
         "other_stderr": [line for line in diag if not DIAG.match(line)],
         "outputs": sorted(str(f.relative_to(w / "out")) for f in (w / "out").rglob("*.py")),
         "complete": spec.get("complete", True),
+        "dependencies": {"packages": len(maps), "files": len(rels) - own,
+                         "loc": sum(count_lines(w / r) for r in rels[own:])},
     }
 
 

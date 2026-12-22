@@ -582,3 +582,48 @@ fn dump_module() {
         package(Path::new(&dir));
     }
 }
+
+/// J105-SCX (SCR section 4): the promise and async-arrow tables are keyed by the Python local, so a
+/// block's `const p = <promise>` says nothing of another binding spelled `p` (both were refused as a
+/// promise read before), and a promise local in a nested block is observed through its own list.
+#[test]
+fn a_block_promise_local_is_not_another_binding_of_its_name() {
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "  const p = 5;\n  {\n    const p = k(2);\n    await p;\n  }\n  return p;\n",
+            &[
+                "    p = 5",
+                "        _jsb0_p = _js_start(_k(2))",
+                "        (await _js_await(_js_seen(_js_live0, _jsb0_p)))",
+                "    return p",
+            ],
+        ),
+        (
+            "  {\n    const p = k(2);\n    await p;\n  }\n  const p = 5;\n  return p;\n",
+            &[
+                "        (await _js_await(_js_seen(_js_live0, p)))",
+                "    p = 5",
+                "    return p",
+            ],
+        ),
+        (
+            "  const p = k(1);\n  const a = await p;\n  {\n    const p = k(2);\n    return a + (await p);\n  }\n",
+            &[
+                "        a = (await _js_await(_js_seen(_js_live0, p)))",
+                "            return _js_double_out(_js_add(a, (await _js_await(_js_seen(_js_live1, _jsb0_p)))))",
+            ],
+        ),
+    ];
+    for (body, lines) in cases {
+        let main = format!("{BASE}async function m(): Promise<number> {{\n{body}}}\n");
+        let modules = compile(&main, &["k", "m"], &[])
+            .unwrap_or_else(|e| panic!("refused:\n{}\n{main}", e.join("\n")));
+        let code = &modules[0].code;
+        for line in lines {
+            assert!(
+                code.lines().any(|l| l == *line),
+                "missing `{line}`:\n{code}"
+            );
+        }
+    }
+}

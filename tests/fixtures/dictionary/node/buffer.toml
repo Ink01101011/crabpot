@@ -1,0 +1,35 @@
+# J105-MO1 (C02): a test row group of the `node:` module seam (`tests/mo1_module_forms.rs` row 5),
+# loaded over the core layer by the test only (the core layer holds no `node/` group yet). Node's
+# `buffer` module exports the same `atob` and `btoa` as the globals (Node 26.13.0:
+# `require('node:buffer').btoa === globalThis.btoa`), so these rows mean what `global.atob` and
+# `global.btoa` mean and reuse their proofs.
+[[meaning]]
+id      = "node.buffer.atob"
+js      = "node:buffer.atob"
+when    = { spread = false }
+py      = "_js_atob"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.atob.jsonl"
+status  = "verified"
+why     = "node:buffer's atob is the global atob"
+
+[[meaning]]
+id      = "node.buffer.btoa"
+js      = "node:buffer.btoa"
+when    = { spread = false }
+py      = "_js_btoa"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/global.btoa.jsonl"
+status  = "verified"
+why     = "node:buffer's btoa is the global btoa"
+
+[[meaning]]
+id      = "node.buffer.transcode"
+js      = "node:buffer.transcode"
+arity   = [3, 3]
+status  = "refuse"
+why     = "node:buffer transcode (no Python form yet)"

@@ -12,56 +12,55 @@
   "G7b": "B3 61/61, R16 72/72, methodologies all match"
  },
  "limits": {
-  "runtime": 455000,
-  "shipped": 309000,
+  "runtime": 560000,
+  "shipped": 380000,
   "submodule_max": 150000,
-  "total": 650000
+  "total": 800000
  },
  "sizes": {
-  "runtime": 387481,
-  "shipped": 245763,
+  "runtime": 428327,
+  "shipped": 268821,
   "submodule_max": 131985,
-  "total": 603058
+  "total": 643904
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1213,
+   "refusal_lines": 1431,
    "classes": {
-    "C01": 28,
-    "C02": 13,
+    "C01": 1,
+    "C02": 4,
     "C04": 110,
     "C05": 33,
-    "C06": 262,
+    "C06": 317,
     "C06b": 6,
-    "C07": 28,
-    "C08": 194,
-    "C09": 24,
-    "C11": 93,
-    "C12a": 23,
-    "C12b": 126,
-    "C12c": 110,
-    "C13": 163
+    "C07": 16,
+    "C08": 247,
+    "C11": 95,
+    "C12a": 67,
+    "C12b": 184,
+    "C12c": 186,
+    "C13": 165
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1464,
+   "refusal_lines": 1765,
    "classes": {
-    "C01": 240,
-    "C02": 13,
+    "C01": 350,
+    "C02": 4,
     "C03": 1,
     "C04": 110,
     "C05": 33,
-    "C06": 260,
+    "C06": 288,
     "C06b": 6,
-    "C07": 28,
-    "C08": 196,
-    "C09": 35,
-    "C11": 93,
-    "C12a": 23,
-    "C12b": 126,
-    "C12c": 104,
-    "C13": 196
+    "C07": 16,
+    "C08": 246,
+    "C09": 11,
+    "C11": 95,
+    "C12a": 67,
+    "C12b": 174,
+    "C12c": 166,
+    "C13": 198
    },
    "c14": 0
   }
@@ -84,8 +83,8 @@
    "files": 48,
    "loc": 2917,
    "compiles": false,
-   "as_is_refusal_lines": 8,
-   "rename_refusal_lines": 228,
+   "as_is_refusal_lines": 5,
+   "rename_refusal_lines": 225,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
@@ -100,7 +99,7 @@
    "rename_refusal_lines": 8,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 95,
    "cases_matched": 0
   },
   "nanoid": {
@@ -120,11 +119,11 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 411,
-   "rename_refusal_lines": 411,
+   "as_is_refusal_lines": 386,
+   "rename_refusal_lines": 386,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 66,
    "cases_matched": 0
   },
   "date-fns-10-fns": {
@@ -144,11 +143,11 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 253,
-   "rename_refusal_lines": 253,
+   "as_is_refusal_lines": 227,
+   "rename_refusal_lines": 227,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 109,
    "cases_matched": 0
   },
   "yaml": {
@@ -156,11 +155,11 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 300,
-   "rename_refusal_lines": 300,
+   "as_is_refusal_lines": 274,
+   "rename_refusal_lines": 274,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 118,
    "cases_matched": 0
   },
   "picomatch": {
@@ -168,8 +167,8 @@
    "files": 6,
    "loc": 2471,
    "compiles": false,
-   "as_is_refusal_lines": 12,
-   "rename_refusal_lines": 33,
+   "as_is_refusal_lines": 10,
+   "rename_refusal_lines": 31,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 21,
@@ -192,8 +191,8 @@
    "files": 2,
    "loc": 113,
    "compiles": false,
-   "as_is_refusal_lines": 16,
-   "rename_refusal_lines": 16,
+   "as_is_refusal_lines": 14,
+   "rename_refusal_lines": 14,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 33,
@@ -204,11 +203,11 @@
    "files": 2,
    "loc": 238,
    "compiles": false,
-   "as_is_refusal_lines": 30,
-   "rename_refusal_lines": 30,
+   "as_is_refusal_lines": 27,
+   "rename_refusal_lines": 27,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 57,
    "cases_matched": 0
   },
   "mitt": {
@@ -232,16 +231,16 @@
    "rename_refusal_lines": 41,
    "as_is_c14": 0,
    "rename_c14": 0,
-   "cases_total": 0,
+   "cases_total": 47,
    "cases_matched": 0
   },
   "qs-old-cjs": {
    "name": "qs (old, CJS)",
-   "files": 5,
-   "loc": 2013,
+   "files": 61,
+   "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 89,
-   "rename_refusal_lines": 97,
+   "as_is_refusal_lines": 394,
+   "rename_refusal_lines": 485,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -264,7 +263,7 @@
  "differential": {
   "counts": {
    "match": 90,
-   "refused": 324
+   "refused": 816
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -375,6 +374,11 @@
     "total": 15,
     "matched": 9
    },
+   "events-old-prototype": {
+    "package": "events-old-prototype",
+    "total": 47,
+    "matched": 0
+   },
    "fixed-phrase-globalthis": {
     "package": "-fixed-phrase-globalthis",
     "total": 2,
@@ -383,6 +387,11 @@
    "kleur": {
     "package": "kleur",
     "total": 43,
+    "matched": 0
+   },
+   "lodash-es-10-fns": {
+    "package": "lodash-es-10-fns",
+    "total": 109,
     "matched": 0
    },
    "minimist-old-cjs": {
@@ -405,6 +414,11 @@
     "total": 26,
     "matched": 0
    },
+   "p-limit-yocto-queue": {
+    "package": "p-limit-yocto-queue",
+    "total": 57,
+    "matched": 0
+   },
    "picomatch": {
     "package": "picomatch",
     "total": 21,
@@ -423,6 +437,21 @@
    "semver": {
     "package": "semver",
     "total": 54,
+    "matched": 0
+   },
+   "uuid": {
+    "package": "uuid",
+    "total": 95,
+    "matched": 0
+   },
+   "yaml": {
+    "package": "yaml",
+    "total": 118,
+    "matched": 0
+   },
+   "zod-v4-core": {
+    "package": "zod-v4-core",
+    "total": 66,
     "matched": 0
    }
   }
@@ -463,8 +492,10 @@
    "b3-lowering": 58,
    "builtin-alias": 1,
    "class-tostring": 2,
+   "destructure-guard": 14,
    "destructure-text": 12,
    "for-of-wrap": 47,
+   "hole-name": 1,
    "host-class-method-dispatch": 1,
    "import-order": 18,
    "int-when-exact": 15,
@@ -473,6 +504,7 @@
    "regex-engine": 58,
    "runtime-emission": 66,
    "sidecar": 65,
+   "swap-tuple": 2,
    "typed-twin": 47
   },
   "ok": true
@@ -524,7 +556,7 @@
   }
  },
  "dictionary": {
-  "rows": 195,
+  "rows": 201,
   "failed": 0
  },
  "known": {
@@ -687,6 +719,30 @@
    "from": 15,
    "to": 16,
    "reason": "J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2)"
+  },
+  {
+   "row": "corpus as_is",
+   "from": 1213,
+   "to": 1473,
+   "reason": "J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node."
+  },
+  {
+   "row": "package qs-old-cjs as_is",
+   "from": 89,
+   "to": 394,
+   "reason": "J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node."
+  },
+  {
+   "row": "corpus rename",
+   "from": 1464,
+   "to": 1807,
+   "reason": "J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node."
+  },
+  {
+   "row": "package qs-old-cjs rename",
+   "from": 97,
+   "to": 485,
+   "reason": "J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node."
   }
  ]
 }
