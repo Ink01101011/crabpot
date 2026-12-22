@@ -375,13 +375,11 @@ fn q20_extends_not_ctor() {
     refused("q20_extends_not_ctor", "class");
 }
 
-/// J105-SY2 (loud): extends null.
+/// J105-SY2 (loud): extends null. J105-PMX (merge of PM, object model 5.3): `N.prototype` is
+/// the class's prototype object, whose own prototype is `null`, as Node answers.
 #[test]
 fn q21_extends_null() {
-    loud(
-        "q21_extends_null",
-        "reading 'prototype' of a function is outside the subset",
-    );
+    answers_as_node("q21_extends_null");
 }
 
 /// J105-SY2 (refused): static this plain.

@@ -20908,6 +20908,10 @@ impl<'s> Lowerer<'s> {
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",
             set(&own_methods)
         ));
+        // J105-PMX: `extends null`: its prototype object's own prototype is `null` (object model 5.3).
+        if null_base {
+            out.push("    _js_null_heritage: _ClassVar[bool] = True".to_string());
+        }
         // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class;
         // known from here on, so the class's own methods read and write them directly.
         // J105-SYX (m1): `C.length` is the constructor's parameters before a default or a rest;

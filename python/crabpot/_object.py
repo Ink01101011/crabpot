@@ -2781,7 +2781,11 @@ def _js_ob_class_proto(klass):
         if parent.__dict__.get("_js_name") is not None or "_js_own_methods" in parent.__dict__:
             base = parent
             break
-    proto._js_proto = _JS_OBJECT_PROTOTYPE if base is None else _js_ob_class_proto(base)
+    if base is not None:
+        proto._js_proto = _js_ob_class_proto(base)
+    else:
+        # J105-PMX: `class N extends null`'s prototype object has no prototype.
+        proto._js_proto = None if klass.__dict__.get("_js_null_heritage") else _JS_OBJECT_PROTOTYPE
     return proto
 
 
