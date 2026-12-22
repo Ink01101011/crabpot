@@ -1014,8 +1014,14 @@ def _js_put(obj, key, value):
     if not isinstance(obj, dict):
         if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
             # J105-SY1 (row 2) / J105-SYX (B4, M1): a property of a compiled class (past the dict
-            # test, so a plain object's write pays nothing for it).
-            _js_class_put(obj, key, value)
+            # test, so a plain object's write pays nothing for it). The class's own static field,
+            # the common write, is set here; anything else through `_js_class_put`.
+            slot = "_js_s_" + key
+            member = obj.__dict__.get(slot, _JS_ABSENT)
+            if member is _JS_ABSENT or type(member) is _js_static_accessor:
+                _js_class_put(obj, key, value)
+            else:
+                setattr(obj, slot, value)
             return
         error = _js_put_error(obj, key)
         if error is not None:
