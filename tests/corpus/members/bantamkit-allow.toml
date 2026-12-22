@@ -43,6 +43,10 @@
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
+#   destructure-guard  (no fields)   J105-SCX: a pure ADDITION of one line of the fixed shape
+#                                   `_js_destructure_guard(<name>, "<text>", "<key>")` (member_bantamkit.py `GUARD_RX`),
+#                                   explained only where the next non-blank line has its indent and is `<x> = ...` reading
+#                                   `_js_get(<name>, "<key>")` or `<name>["<key>"]` (`anchor_leftovers`). Never a changed line.
 #
 # Import order (J105-MSX2). A class with `import_order = true` is no rule kind: member_bantamkit.py `undo_import_order` checks
 # the file's own lines BEFORE the per-line diff. It applies only when the top-level one-line `from .<m> import ...` and
@@ -140,6 +144,11 @@ files = 33
 name = "js-sub"
 reason = "J105-FX3 row 4 (OPR M1, the general part): a binary `-` or `-=` an operand of which is not proven a number or a BigInt (an `unknown` or `any` local, a Map value, a property) is `_js_sub(a, b)` (ToNumeric of each side, two BigInts exactly, a mix JS's catchable TypeError) where it was Python's `-` between `_js_num` operands, `_js_num(_js_num(a) - _js_num(b))` (b3-lowering's `_js_num` unwrap reads it as `a - b`, and so does this class's `_js_sub` binop), which raised a Python TypeError no JS `catch` meant for a string, `null`, `undefined` or an array. For a number the same value. 44 files, 237 lines at the pin (the import block's `_js_sub` is runtime-emission's)."
 files = 44
+
+[[class]]
+name = "destructure-guard"
+reason = "J105-SCX (SCR finding n32 / n34; driver ruling 2026-12-22): an object-pattern declaration `const { b } = v` whose initializer is not an object or array literal checks `v` before its first read, `_js_destructure_guard(v, \"v\", \"b\")`, so `null` / `undefined` is V8's `Cannot destructure property 'b' of 'v' as it is null.` where the first `_js_get` raised `Cannot read properties of null (reading 'b')`. For any other value the guard does nothing: the same answer. The rule kind of the same name explains only a pure addition of that one line, right before the read of the key it names (see the header); the import block's `_js_destructure_guard` is runtime-emission's. Measured at the pin: 48 added lines in 14 files, nothing else moves."
+files = 14
 
 [[class]]
 name = "b3-lowering"
@@ -482,3 +491,7 @@ class = "js-sub"
 kind = "binop"
 fn = "_js_sub"
 op = "-"
+
+[[rule]]
+class = "destructure-guard"
+kind = "destructure-guard"

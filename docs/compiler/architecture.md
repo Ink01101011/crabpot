@@ -27,7 +27,7 @@ the first time one of their names is needed (`python/crabpot/_regex.py` first: t
 loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
 the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
 (J105-VR3), `_date` (J105-DT1) and `_url` (J105-NG2) below; `_node` comes with the job that adds its code). A program that never needs a submodule never loads
-it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 800,000 B (650,000 until owner ruling Q-P6-3)
+it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 800,000 B (owner Q-P6-3). While the P6 branches merge, the core limit is raised to 560,000 B / 380,000 B shipped (owner ruling 2026-12-22); unit J105-RTS restores 455,000 / 309,000 before GT1
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
 
 **How a name in a submodule is reached.** Generated modules do not change: they import every runtime name from
@@ -211,61 +211,6 @@ makes no Date and reads no local time never loads `_date.py`, and a UTC-only pro
 `toLocale*String`, `getYear`, `Symbol.toPrimitive` read directly, a property read or write on a Date, `Date` read as a
 value (`ctor === Date`), `new Date(bigint)` (Node's TypeError message is not modelled), a non-ISO string, and every
 local-time answer outside the zones and the range above.
-
-### `_url`: URL and URLSearchParams (J105-NG2, C12c `URL`)
-
-**What it holds.** `python/crabpot/_url.py`, prefixes `_js_url_`, `_JsURL`, `_JS_URL` (one `_JS_SUBMODULES` line, one
-`RUNTIME_SUBMODULES` line, `if TYPE_CHECKING: from ._url import *` in the core, and `_url.py` in G6's `new_files` and the
-other runtime-file lists, as `_date.py` is). Rows: `dictionary/ecma/url.toml` (`docs/compiler/dictionary.md` 5.4b7).
-
-| JS | class | storage |
-|---|---|---|
-| a `URL` | `_JsURL` (a `_JsViewBase`) | a `_JsURLRecord` (scheme, username, password, host, port, path: a list or an opaque string, query, fragment) and its `searchParams`, made the first time it is read |
-| a `URLSearchParams` | `_JsURLSearchParams` (a `_JsTypedBase`, so for-of, spread and `Array.from` walk it) | a list of `[name, value]` lists, and the URL it belongs to (or none) |
-| `URL`, `URLSearchParams` read as values | `_JsURLClass` (`_JS_URL`, `_JS_URL_SEARCH_PARAMS`) | a callable value: called without `new` it throws Node's TypeError; `URL.canParse` / `URL.parse` / `.name` read |
-
-**Parse.** The WHATWG URL Standard's basic URL parser (states 1..21) with a base and a state override (the setters),
-as Node 26.13.0's Ada answers it. Where Ada and the standard's text differ the probes chose Ada: an ASCII host is
-lowercased and kept (an ASCII `xn--` label is not decoded), a non-ASCII host goes through UTS #46 with every `xn--`
-label validated; a space before `?` or `#` in an opaque path is `%20`; `^` is in the path percent-encode set; a
-hostname setter value holding `:` changes nothing. Errors: `Invalid URL` (code `ERR_INVALID_URL`, own `input` and
-`base`), `ERR_MISSING_ARGS`, `ERR_INVALID_TUPLE`, each a `_JsURLError` (a `_JsTypeError`).
-
-**Hosts (IDNA).** A non-ASCII host is Ada's `to_ascii` (Node 26.13.0's Ada 4.0.0) ported (`_js_url_idna`, J105-NG2X):
-each code point mapped, Ada's normalization, each label checked, Punycode. Every table is Node's answer, read by
-`scripts/gen-url-idna.mjs` for every code point of every plane and written by `scripts/gen-url-idna.py` (`--check`
-rebuilds and compares): `_JS_URL_IDNA` (valid, valid but never first in a label, a mapping, ignored; a code point not
-listed fails the URL wherever it stands), `_JS_URL_BIDI` (the bidi group of each valid code point, as far as RFC 5893's
-rules tell the groups apart), `_JS_URL_VIRAMA` / `_JS_URL_JOIN_LD` / `_JS_URL_JOIN_RD` (Ada's ContextJ lists) and the
-two places Ada's normalization data is older than Unicode 17 (`_JS_URL_ADA_CLASS0`: 46 marks Ada reads as class 0;
-`_JS_URL_ADA_UNPAIRED`: 20 pairs Ada neither composes nor decomposes). The rest of the normalization is the core's
-Unicode 17 classes (`_js_nfc_class`) and CPython's decompositions, equal to Ada's on 3.11, 3.12 and 3.15 for every
-code point. Ada's quirks are kept: a text Ada's `is_already_nfc` passes is not normalized (a precomposed letter then
-a mark canonical ordering would move stays as it is; an LV syllable then a T is not composed); the first U+200C or
-U+200D of a label decides the label (ContextJ); the bidi rules are per label, and a right-to-left label must start R
-or AL; Punycode fails where Ada's 32-bit arithmetic would overflow, and a decoded code point below U+0080 fails; a
-host over 16384 UTF-8 bytes fails. No host code point is refused. Proven: the tables equal Ada's own
-(`ada_idna.cpp` 4.0.0) for all 1,111,936 code points, and 388,394 fuzzed hosts and the WPT URL files answer as Node
-(`.shiftwork/briefs-job105/J105-NG2X-report.md`, bantamkit repo; `tests/ng2_wpt.rs` holds a subset).
-
-**URLSearchParams.** `application/x-www-form-urlencoded` parsing and serialising (a space is `+`); a non-ASCII
-string given to the constructor is read as Node's `parseParams` reads it (`+` a space, `querystring.unescape`, whose
-fallback keeps the low byte of each UTF-16 unit where `decodeURIComponent` throws). `sort` is stable by UTF-16 code
-units. A URL's params and the URL stay one: a change to either is the other's (the update steps).
-
-**Dispatch.** `.has` / `.delete` (now `[1, 2]` arguments), `.get`, `.forEach`, `.sort` (a comparator is ignored, as
-Node ignores it), `.keys`,
-`.values`, `.entries` reach a URLSearchParams through the core's `_js_m_*` helpers: one `_JsViewBase` branch each,
-after the Map, Set, array and typed-array branches, so those paths are unchanged. `.append`, `.set`, `.getAll`,
-`.toString` and the URL's getters and setters go through `_js_call_member` / `_js_get` / `_js_set` to the value's
-`_js_method`, `_js_read`, `_js_write`; `.set` with one argument is its own row (`method.set.one`, `_js_m_set1`:
-`ERR_MISSING_ARGS`), so a two-argument `undefined` is written. `.sort` claims an array and `.delete` a boolean only on a
-receiver proven a list (or a Map or Set): elsewhere the result is read as any value (`receiver_ret`, J105-NG2X).
-`new URLSearchParams(init)` reads `init` by Node's algorithm: any value with an iterator is a sequence of pairs, any
-other object a record (a key repeated after USVString conversion keeps its first place). `x instanceof URL` / `URLSearchParams` (the builtins, not a local or a compiled
-class of that name) is `_js_instanceof(x, _JsURL)` / `(x, _JsURLSearchParams)`.
-
-**Measured.** `_url.py` and the probe numbers: `.shiftwork/briefs-job105/J105-NG2-report.md` (bantamkit repo).
 
 ## Experimental downstream compatibility audit (ADLC A3, #26)
 

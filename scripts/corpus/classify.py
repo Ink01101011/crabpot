@@ -133,6 +133,20 @@ NAMED = [
      r"^(break|continue)(:|$)",
      "a `break` or `continue` with no loop or switch to leave (a `break` in an arrow inside a loop): a JS "
      "SyntaxError the parser lets through; never in valid source"),
+    # J105-SC1: refusals job SC adds (or that had no row), named from the start.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^(array destructuring rest that is a pattern|nested object pattern with no property|nested or defaulted destructuring)",
+     "an array rest that is itself a pattern (`[a, ...[b]]`), a nested object pattern with no property to read (V8 "
+     "words its TypeError with the enclosing pattern's source), or an array pattern element form left unmodelled"),
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^assignment to `[^`]+` (before its shadowing declaration|in another clause of the switch that declares it)",
+     "a write to a name before the block declaration that shadows it has run: Node throws a ReferenceError (its "
+     "TDZ), Python would bind the local"),
+    # J105-SCX (SCR m4): a catch binding is written in its catch block; from a nested function it is not.
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^assignment to a catch binding from a nested function",
+     "a function made in a catch block assigns the catch binding: the local that holds what was caught is not the "
+     "function's to rebind"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

@@ -130,8 +130,30 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "sort-rows")
+         "sort-rows", "destructure-guard")
 PLACEHOLDER = "\u00a7"
+# J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
+# allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
+# text, None, raises a run-time refusal for null: not this class).
+GUARD_RX = re.compile(r'^(\s*)_js_destructure_guard\(([A-Za-z_]\w*), ("(?:[^"\\]|\\.)+"), "((?:[^"\\]|\\.)*)"\)$')
+
+
+def guard_reads(line, source, key):
+    """Whether `line` is the declaration's first read that a `destructure-guard` line guards: `<name> = ...` reading `key`
+    of `source` (`_js_get(source, "key")` or `source["key"]`)."""
+    return bool(re.match(r"^\s*[A-Za-z_]\w* = ", line)) and (
+        f'_js_get({source}, "{key}")' in line or f'{source}["{key}"]' in line)
+
+
+def pure_rule(rules, side, line):
+    """The rule that explains `line` as a pure addition or deletion of `side`, or None: a `line` rule, or (an added line only)
+    a `destructure-guard` rule whose fixed shape the whole line matches (its position is checked by `anchor_leftovers`)."""
+    for r in rules:
+        if r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line):
+            return r
+        if r["kind"] == "destructure-guard" and side == "added" and GUARD_RX.match(line):
+            return r
+    return None
 
 
 def load_allow(path):
@@ -155,7 +177,7 @@ def load_allow(path):
             item["const"], item["method"] = rule["const"], rule["method"]
         elif kind == "pair":
             item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
-        elif kind not in ("regex-test", "dispatch-replace", "twin-names", "sort-rows"):
+        elif kind not in ("regex-test", "dispatch-replace", "twin-names", "sort-rows", "destructure-guard"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -407,6 +429,18 @@ def anchor_leftovers(out_text, rules):
     addition, so the rule says where it sits (see `load_allow`)."""
     lines = out_text.splitlines()
     wrong = []
+    # J105-SCX: a `destructure-guard` line sits right before the read it guards, at its indent: the next non-blank line is
+    # `<name> = ...` reading the guarded key of the guarded source.
+    if any(r["kind"] == "destructure-guard" for r in rules):
+        for i, line in enumerate(lines):
+            m = GUARD_RX.match(line)
+            if not m:
+                continue
+            indent, source, _, key = m.groups()
+            following = next((l for l in lines[i + 1:] if l.strip()), "")
+            same_indent = following[: len(following) - len(following.lstrip())] == indent
+            if not (same_indent and guard_reads(following, source, key)):
+                wrong.append(("added", i + 1, line))
     for rule in rules:
         if rule["kind"] != "line" or not (rule["next"] or rule["ascending"]) or rule["side"] == "removed":
             continue
@@ -466,7 +500,7 @@ def zone_leftovers(ref_text, out_text, rules, n):
             for number, line, text in rest[side]:
                 if moved[other][text] > 0:
                     moved[other][text] -= 1
-                elif any(r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line) for r in rules):
+                elif pure_rule(rules, side, line):
                     continue
                 leftovers.append((side, number, line))
     return leftovers, unpaired
@@ -541,7 +575,7 @@ def classify_file(ref_text, out_text, rules):
                 continue
             for side, items in (("removed", removed[k1:k2]), ("added", added[l1:l2])):
                 for number, line in items:
-                    rule = next((r for r in rules if r["kind"] == "line" and r["side"] in (side, "either") and r["rx"].search(line)), None)
+                    rule = pure_rule(rules, side, line)
                     if rule:
                         classes.add(rule["class"])
                     else:
@@ -1251,6 +1285,52 @@ def selftest_sort_rows(allow, rules):
     return problems
 
 
+DGUARD_REF = """def f(o, g):
+    w = _js_get(o, "w")
+    _js_obj0 = g()
+    n = (_js_obj0["now"] if "now" in _js_obj0 else _JS_UNDEFINED)
+    return w + n
+"""
+DGUARD_OUT = (DGUARD_REF.replace('    w = _js_get(o, "w")\n', '    _js_destructure_guard(o, "o", "w")\n    w = _js_get(o, "w")\n')
+             .replace('    n = (', '    _js_destructure_guard(_js_obj0, "g(...)", "now")\n    n = ('))
+
+
+def selftest_destructure_guard(allow, rules):
+    """J105-SCX: `destructure-guard` explains only a pure addition of the guard line right before the read it guards; the
+    same file is red without the rule, and on every near miss."""
+    name = "destructure-guard"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(DGUARD_REF, DGUARD_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the guard lines are not explained: {counts} {unexplained}")
+    counts, unexplained, _ = classify_file(DGUARD_REF, DGUARD_OUT, [r for r in rules if r["class"] != name])
+    if not unexplained:
+        problems.append(f"the guard lines are explained without the rule: {counts}")
+    w_guard = '    _js_destructure_guard(o, "o", "w")\n'
+    for out, label in (
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", "x")'), "a guard naming another key than the read"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(g, "o", "w")'), "a guard of another source than the read"),
+        (DGUARD_OUT.replace(w_guard, "        " + w_guard.lstrip()), "a guard at another indent"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", "w", 1)'), "a guard with an extra argument"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, o, "w")'), "a guard whose text is no string"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, "o", None)'), "a guard with no key"),
+        (DGUARD_OUT.replace('(o, "o", "w")', '(o, None, "w")'), "a guard with no source text"),
+        (DGUARD_OUT.replace("_js_destructure_guard(o,", "_js_destructure_guardx(o,"), "another call of a similar name"),
+        (DGUARD_OUT.replace(w_guard, "").replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "w")\n' + w_guard),
+         "a guard after the read it names"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', ""), "a guard that replaces the read"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "v")\n'), "a changed read after the guard"),
+        (DGUARD_OUT.replace('    w = _js_get(o, "w")\n', '    w = _js_get(o, "w")\n    w = 0\n'), "an extra line beside the guard"),
+        (DGUARD_OUT.replace("return w + n", "return w - n"), "another change in the same file"),
+    ):
+        counts, unexplained, _ = classify_file(DGUARD_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1280,7 +1360,8 @@ def selftest(allow, rules):
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
-            + selftest_for_of_wrap(allow, rules) + selftest_sort_rows(allow, rules))
+            + selftest_for_of_wrap(allow, rules) + selftest_sort_rows(allow, rules)
+            + selftest_destructure_guard(allow, rules))
 
 
 def f_is_sidecar(entry):

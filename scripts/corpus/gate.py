@@ -50,7 +50,7 @@ ALL_ROWS = ("corpus", "diff", "g6", "g7", "dict")
 FAILING_VERDICTS = {"mismatch", "node-error-only", "python-error-only", "golden-stale", "no-golden", "doc-mismatch"}
 # J105-HP3 (owner ruling Q1): runtime = the core's source, shipped = the core as `--emit-runtime` writes it;
 # each runtime submodule's source (the largest is checked) and all of the runtime's sources together.
-LIMITS = {"runtime": 455_000, "shipped": 309_000, "submodule_max": 150_000, "total": 800_000}
+LIMITS = {"runtime": 560_000, "shipped": 380_000, "submodule_max": 150_000, "total": 800_000}  # owner 2026-12-22: temporary until J105-RTS
 # 0.2.0 targets, PLAN-P1 section 1b (QUESTIONS-P1 Q5, ruled as recommended)
 TARGETS = {
     "G1": ">= 8 / 16 packages", "G2": "<= 600 lines", "G3": "0", "G4": "0", "G5": "equal to Node",

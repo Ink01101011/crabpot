@@ -1,0 +1,1 @@
+ReferenceError: Cannot access 'v' before initialization,inner,outer

@@ -1,0 +1,1 @@
+TypeError: Cannot destructure property 'b' of '{(intermediate value)}' as it is null. / d / TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) / 1
