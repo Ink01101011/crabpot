@@ -1,0 +1,1 @@
+TypeError: Class is not a constructor|TypeError: Class is not a constructor|TypeError: Class is not a constructor

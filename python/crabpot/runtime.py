@@ -1049,7 +1049,7 @@ def _js_get(obj, key):
             if member is not None:
                 if type(member) is _js_static_get:
                     return member.fget()
-                if type(member) is _js_b_staticmethod:
+                if isinstance(member, _js_b_staticmethod):
                     value = _JS_METHOD_VALUES.get((klass, key, "static"))
                     if value is None:
                         value = _JsMethodValue(klass, key, member.__func__, "", None)
@@ -4148,9 +4148,8 @@ def _js_error_data(obj, key):
     else:
         value = ""
         for klass in type(obj).__mro__:
-            if key in klass.__dict__ and type(klass.__dict__[key]) not in (
-                _js_static_get,
-                _js_b_staticmethod,
+            if key in klass.__dict__ and not isinstance(
+                klass.__dict__[key], (_js_static_get, _js_b_staticmethod)
             ):
                 value = klass.__dict__[key]
                 break
@@ -4486,6 +4485,8 @@ _JS_FN_PROPS: _Final = _js_importlib.import_module("weakref").WeakKeyDictionary(
 _JS_ARGUMENTS_OBJECTS: _Final = _js_importlib.import_module("weakref").WeakValueDictionary()
 
 
+# J105-PM2 (object model 6.1): the objects `new` is building, by id, with the constructor each was
+# built by, while its call runs (`_js_ob_construct`); `new.target` in a function reads it.
 def _js_ctor_fn(function):
     """J105-PM1: records that the compiled `function` is a constructor (`new F`, `F.prototype`)."""
     code = getattr(function, "__code__", None)
@@ -4499,7 +4500,10 @@ def _js_is_ctor(function):
             return function in _JS_CTOR_FNS
         except TypeError:
             return False
-    return code in _JS_CTOR_FNS
+    if code in _JS_CTOR_FNS:
+        return True
+    _js_submodule("_object")  # J105-PM2: one the compiler did not register (its sidecar text).
+    return _js_ob_ctor_state(function) is True
 
 
 def _js_takes_this(function):
@@ -4710,6 +4714,9 @@ class _JsMethodValue:
 
     def _js_apply(self, this, args):
         if self._js_static:
+            if self._js_fn.__code__ in _JS_THIS_FNS:
+                # J105-PM2: a static method that reads `this` is handed the receiver.
+                return self._js_fn(*args, _js_this=this)
             return _js_call_loose(self._js_fn, list(args))
         if isinstance(this, self._js_owner) or self._js_first == "":
             return _js_call_loose(self._js_fn, [this, *args])
@@ -5454,6 +5461,9 @@ def _js_get_prototype_of(value):
         # J105-PM1 (object model 5.3, o71): the class's prototype object, not the class.
         _js_submodule("_object")
         return _js_ob_class_proto(type(value))
+    if isinstance(value, type) and "_js_ob_heritage" in value.__dict__:
+        # J105-PM2 (object model 6.6): a class made by `class extends <expr> {}`: its heritage.
+        return value.__dict__["_js_ob_heritage"]
     kind = (
         "Boolean"
         if isinstance(value, bool)

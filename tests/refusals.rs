@@ -79,10 +79,10 @@ fn async_and_await() {
 
 #[test]
 fn this() {
-    // J105-FM3: a function's own `this` compiles (FM1 spec 3, `tests/fm3_this.rs`); a static
-    // method's stays refused.
+    // J105-FM3: a function's own `this` compiles (FM1 spec 3, `tests/fm3_this.rs`); J105-PM2: a
+    // static method's too (`tests/pm2_constructors.rs`); a static getter's stays refused.
     assert_refused(
-        "export class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+        "export class A {\n  static get f(): unknown {\n    return this;\n  }\n}\n",
         "t.ts:3:12: unsupported this outside a class: this",
     );
 }
@@ -162,7 +162,7 @@ fn other_refusals() {
 #[test]
 fn every_offence_is_reported_in_source_order() {
     let lines = refusals(
-        "enum E { A }\nexport class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+        "enum E { A }\nexport class A {\n  static get f(): unknown {\n    return this;\n  }\n}\n",
     );
     assert_eq!(
         lines,

@@ -1,0 +1,1 @@
+string|2|true|true|false|true|Str|["kind","min"]|{"kind":"string","min":2}|Str,Base

@@ -97,12 +97,10 @@ fn instanceof_a_function() {
         fixture!("instanceof_bound"),
         fixture!("instanceof_errors"),
         fixture!("create_chain_instanceof"),
+        // J105-PM2: a function its source says is no constructor (an arrow) answers V8's
+        // TypeError; it stopped loudly in PM1.
+        fixture!("instanceof_nonctor_fn"),
     ]);
-    stops(
-        "instanceof_nonctor_fn",
-        include_str!("fixtures/pm1/instanceof_nonctor_fn.mjs"),
-        "instanceof a function not known as a constructor is outside the subset",
-    );
 }
 
 /// Row 4 and NGR B5: `Object.create`, `Object.setPrototypeOf` (a cycle is V8's TypeError), a

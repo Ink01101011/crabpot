@@ -12,6 +12,8 @@
 # here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _JS_ARGUMENTS_OBJECTS,
+    _JS_THIS_FNS,
+    _JS_CTOR_FNS,
     _JS_ERROR_CLASS,
     _JS_FN_PROPS,
     _JS_FROZEN,
@@ -47,6 +49,7 @@ from .runtime import (  # noqa: F401
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
+    _js_function_face,
     _js_get,
     _js_get_prototype_of,
     _js_has_own_member,
@@ -92,6 +95,8 @@ from .runtime import (  # noqa: F401
     _JsWeakMap,
     _JsWeakSet,
     _mypyc_attr,
+    _js_function_entry,
+    _js_functools,
 )
 
 __all__ = [
@@ -217,6 +222,12 @@ __all__ = [
     "_js_ob_arguments_values",
     "_js_ob_arguments_write",
     "_js_ob_arguments",
+    "_js_ob_class_extends",
+    "_JS_OB_CONSTRUCTING",
+    "_js_ob_new_target",
+    "_JS_OB_NOT_CTOR_FNS",
+    "_js_ob_ctor_state",
+    "_JsObStaticThis",
 ]
 
 
@@ -415,7 +426,15 @@ def _js_ob_own(obj, key):
         return None
     if isinstance(obj, (_JsMap, _JsSet)):
         return None
-    if kind is _js_types.FunctionType and key != "name" and key != "length":
+    if kind is _js_types.FunctionType and (key == "name" or key == "length"):
+        # J105-PM2 (o48): one defined on the function, else its face's (not writable, not
+        # enumerable, configurable).
+        holder = _JS_FN_PROPS.get(obj)
+        prop = None if holder is None else _js_ob_own(holder, key)
+        if prop is not None:
+            return prop
+        return _JsObProp(False, _js_function_face(obj, key), None, None, False, False, True)
+    if kind is _js_types.FunctionType:
         # J105-PM1 (object model 6.7): an own property of a function's table.
         if key == "prototype" and _js_is_ctor(obj):
             _js_ob_fn_prototype(obj)
@@ -1076,11 +1095,33 @@ def _js_ob_define(obj, key, desc, throw):
             return True
         if kind is dict or isinstance(obj, dict):
             return _js_ob_rule_r_define(obj, key, desc)
+        if (
+            key == "name"
+            and isinstance(obj, type)
+            and (_js_ob_issubclass(obj) or issubclass(obj, _JS_ERROR_CLASS))
+            and type(desc.value) is str
+            and desc.get is _JS_OB_ABSENT
+            and desc.set is _JS_OB_ABSENT
+            and desc.writable in (_JS_OB_ABSENT, False)
+            and desc.enumerable in (_JS_OB_ABSENT, False)
+            and desc.configurable in (_JS_OB_ABSENT, True)
+        ):
+            # J105-PM2 (6.6): a class's `name` (not writable, not enumerable, configurable) given a
+            # string value; any other redefinition of a class property stays outside the subset.
+            obj._js_name = desc.value
+            return True
         if kind is _js_types.FunctionType:
             # J105-PM1 (object model 6.7): a function's property table; its face keeps `name` and
             # `length` (redefining those stays outside the subset).
             if key == "name" or key == "length":
-                raise TypeError(f"crabpot: redefining a function's {key!r} is outside the subset")
+                # J105-PM2 (o48): `name` / `length` are own data properties (not writable, not
+                # enumerable, configurable) whose value is the face's until one is defined.
+                holder = _js_ob_fn_holder(obj, True)
+                if _js_ob_own(holder, key) is None:
+                    side = _js_ob_side(holder)
+                    side.order.append(key)
+                    side.props[key] = _JsObProp(False, _js_function_face(obj, key), None, None, False, False, True)
+                return _js_ob_define(holder, key, desc, throw)
             if key == "prototype":
                 if not _js_is_ctor(obj):
                     raise TypeError("crabpot: defining 'prototype' of a function not known as a constructor is outside the subset")
@@ -2033,6 +2074,11 @@ def _js_ob_fn_put(fn, key, value):
     if type(key) is not str and type(key) is not _JsSymbol:
         key = _js_str(key)
     if key == "name" or key == "length":
+        holder = _JS_FN_PROPS.get(fn)
+        prop = None if holder is None else _js_ob_own(holder, key)
+        if prop is not None and (prop.accessor or prop.writable):
+            # J105-PM2: one defined writable (or as an accessor) is written as any property.
+            return _js_ob_put(holder, key, value, fn)
         raise _JsTypeError(f"Cannot assign to read only property '{key}' of function '{_js_str(fn)}'")
     if key == "prototype":
         if not _js_is_ctor(fn):
@@ -2080,8 +2126,30 @@ def _js_ob_construct(ctor, text, *args):
     object unless the function returns an object; a bound function constructs its target with its
     partial arguments first; a value that is not a function is V8's `<text> is not a
     constructor`; any other function stops loudly rather than guess."""
+    if type(ctor) is _js_types.FunctionType and ctor.__code__ in _JS_CTOR_FNS:
+        # J105-PM2: the common case, a registered constructor: its own `prototype` read from its
+        # table directly (the general path below reads it through `_js_get`).
+        holder = _JS_FN_PROPS.get(ctor)
+        side = None if holder is None else holder._js_side
+        prop = None if side is None else side.props.get("prototype")
+        proto = _js_ob_fn_prototype(ctor) if prop is None else prop.value
+        obj = _JsObj()
+        if proto is not _JS_OBJECT_PROTOTYPE and _js_ob_is_object(proto):
+            obj._js_proto = proto
+        if ctor.__code__ in _JS_THIS_FNS:
+            key = id(obj)
+            _JS_OB_CONSTRUCTING[key] = (obj, ctor)
+            try:
+                result = ctor(*args, _js_this=obj)
+            finally:
+                del _JS_OB_CONSTRUCTING[key]
+        else:
+            result = ctor(*args)
+        if result is None or result is _JS_UNDEFINED or not _js_ob_is_object(result):
+            return obj
+        return result
     if isinstance(ctor, type):
-        if _js_ob_issubclass(ctor):
+        if _js_ob_issubclass(ctor) or issubclass(ctor, _JS_ERROR_CLASS):
             return ctor(*args)
         raise TypeError(f"crabpot: new of {ctor.__name__} as a value is outside the subset")
     if type(ctor) is _JsBound:
@@ -2092,13 +2160,21 @@ def _js_ob_construct(ctor, text, *args):
         if _js_ob_is_object(proto) and proto is not _JS_OBJECT_PROTOTYPE:
             obj._js_proto = proto
         if _js_takes_this(ctor):
-            result = ctor(*args, _js_this=obj)
+            key = id(obj)
+            _JS_OB_CONSTRUCTING[key] = (obj, ctor)
+            try:
+                result = ctor(*args, _js_this=obj)
+            finally:
+                del _JS_OB_CONSTRUCTING[key]
         else:
             result = ctor(*args)
         if result is None or result is _JS_UNDEFINED or not _js_ob_is_object(result):
             return obj
         return result
     if _js_ob_callable(ctor):
+        if text is not None and _js_ob_ctor_state(ctor) is False:
+            # J105-PM2: an arrow, a method, an async or generator function (its source says so).
+            raise _JsTypeError(f"{text} is not a constructor")
         raise TypeError(f"crabpot: new {text} of a function not known as a constructor is outside the subset")
     if text is None:
         # V8 words a callee crabpot does not reproduce (`(intermediate value)`): a loud stop.
@@ -2115,19 +2191,54 @@ def _js_ob_instance_of(value, ctor):
         if _js_ob_issubclass(ctor):
             return isinstance(value, ctor)
         raise TypeError(f"crabpot: instanceof {ctor.__name__} as a value is outside the subset")
+    if type(ctor) is _js_types.FunctionType and ctor.__code__ in _JS_CTOR_FNS:
+        # J105-PM2: the common case, a registered constructor with no own `@@hasInstance`: its
+        # own `prototype` read from its table directly, then the chain walk.
+        holder = _JS_FN_PROPS.get(ctor)
+        side = None if holder is None else holder._js_side
+        if side is None or _JS_SYM_HAS_INSTANCE not in side.props:
+            if not _js_ob_is_object(value):
+                return False
+            prop = None if side is None else side.props.get("prototype")
+            proto = _js_ob_fn_prototype(ctor) if prop is None else prop.value
+            if not _js_ob_is_object(proto):
+                raise _JsTypeError(
+                    f"Function has non-object prototype '{_js_str(proto)}' in instanceof check"
+                )
+            walk = _js_ob_proto_of(value)
+            while walk is not None:
+                if walk is proto:
+                    return True
+                if walk is _JS_OBJECT_PROTOTYPE:
+                    return False
+                walk = _js_ob_proto_of(walk)
+            return False
     if not _js_ob_is_object(ctor):
         raise _JsTypeError("Right-hand side of 'instanceof' is not an object")
+    # J105-PM2 (InstanceofOperator step 2): an own `@@hasInstance` decides, its answer ToBoolean'd,
+    # before the callable and prototype checks (a function's own table, or an object's).
+    handler = _JS_UNDEFINED
+    if type(ctor) is _js_types.FunctionType:
+        holder = _JS_FN_PROPS.get(ctor)
+        if holder is not None and _js_ob_own(holder, _JS_SYM_HAS_INSTANCE) is not None:
+            handler = _js_ob_get(holder, _JS_SYM_HAS_INSTANCE, ctor)
+    elif type(ctor) is _JsObj:
+        handler = _js_ob_get(ctor, _JS_SYM_HAS_INSTANCE, ctor)
+    if handler is not _JS_UNDEFINED and handler is not None:
+        if not _js_ob_callable(handler):
+            # V8 words the value with its type (`number 3 is not a function`): a loud stop.
+            raise TypeError("crabpot: a Symbol.hasInstance that is not a function is outside the subset")
+        return _js_truthy(_js_ob_call(handler, ctor, (value,)))
     if not _js_ob_callable(ctor):
         raise _JsTypeError("Right-hand side of 'instanceof' is not callable")
     while type(ctor) is _JsBound:
         ctor = ctor._js_target
-    if type(ctor) is _js_types.FunctionType:
-        holder = _JS_FN_PROPS.get(ctor)
-        if holder is not None and _js_ob_own(holder, _JS_SYM_HAS_INSTANCE) is not None:
-            raise TypeError("crabpot: an own Symbol.hasInstance is outside the subset (J105-PM2)")
     if not _js_ob_is_object(value):
         return False
     if not (_js_is_ctor(ctor) or (type(ctor) is _js_types.FunctionType and ctor in _JS_FN_PROPS)):
+        if _js_ob_ctor_state(ctor) is False:
+            # J105-PM2: no `prototype` (an arrow, a method): OrdinaryHasInstance's TypeError.
+            raise _JsTypeError("Function has non-object prototype 'undefined' in instanceof check")
         raise TypeError("crabpot: instanceof a function not known as a constructor is outside the subset")
     proto = _js_get(ctor, "prototype")
     if not _js_ob_is_object(proto):
@@ -2185,3 +2296,76 @@ def _js_ob_arguments(args):
     side.props[_JS_SYM_ITERATOR] = _JsObProp(False, _js_ob_arguments_values, None, None, True, False, True)
     _JS_ARGUMENTS_OBJECTS[id(obj)] = obj
     return obj
+
+
+# ---------------------------------------------------------------- class values (6.6)
+
+
+def _js_ob_class_extends(base, name):
+    """`class Name extends base {}` (an empty body) as a value (6.6, ClassDefinitionEvaluation):
+    a Python subclass of a compiled or Error class, its own JS name `name`; `null` and a
+    constructor function stay outside the subset; any other value is V8's TypeError."""
+    if isinstance(base, type) and (_js_ob_issubclass(base) or issubclass(base, _JS_ERROR_CLASS)):
+        return type(base.__name__, (base,), {"_js_name": name, "_js_ob_heritage": base, "__module__": base.__module__})
+    if base is None or _js_ob_callable(base):
+        raise TypeError("crabpot: a class that extends null or a function is outside the subset")
+    raise _JsTypeError(f"Class extends value {_js_ob_text(base)} is not a constructor or null")
+
+
+# ---------------------------------------------------------------- constructors (6.1, 6.5)
+
+# J105-PM2: `id(obj)` -> `(obj, ctor)` while `new ctor` runs `ctor`'s body with `obj` as `this`.
+_JS_OB_CONSTRUCTING: dict = {}
+
+
+def _js_ob_new_target(this):
+    """`new.target` in a function: the constructor when `this` is the object `new` is building for
+    it, else `undefined` (a plain or method call)."""
+    entry = _JS_OB_CONSTRUCTING.get(id(this))
+    return _JS_UNDEFINED if entry is None or entry[0] is not this else entry[1]
+
+
+# J105-PM2: code objects of compiled functions whose source says they are no constructor.
+_JS_OB_NOT_CTOR_FNS: set = set()
+
+
+def _js_ob_ctor_state(function):
+    """J105-PM2 (object model 6.1): `True` for a constructor, `False` for a compiled function its
+    source says is none (an arrow, a method, an async or generator function), `None` when crabpot
+    cannot tell. A function the compiler did not register (`_js_ctor_fn`: one imported from
+    another module, say) is read from its sidecar source text."""
+    code = getattr(function, "__code__", None)
+    if code is None:
+        try:
+            return True if function in _JS_CTOR_FNS else None
+        except TypeError:
+            return None
+    if code in _JS_CTOR_FNS:
+        return True
+    if code in _JS_OB_NOT_CTOR_FNS:
+        return False
+    if type(function) is not _js_types.FunctionType:
+        return None
+    entry = _js_function_entry(function)
+    if entry is None or type(entry[1]) is not str:
+        return None
+    text = entry[1].lstrip()
+    if text.startswith("function") and not text[8:].lstrip().startswith("*"):
+        _JS_CTOR_FNS.add(code)
+        return True
+    _JS_OB_NOT_CTOR_FNS.add(code)
+    return False
+
+
+@_mypyc_attr(native_class=False)
+class _JsObStaticThis(staticmethod):
+    """J105-PM2 (object model 6.5): a static method that reads `this`. `C.m` is it with `this`
+    `C` (a subclass reads its own: `new this()` builds that one); read as a value
+    (`_js_get(C, "m")`), it takes the receiver it is called with, as a function does (FM3)."""
+
+    def __init__(self, fn):
+        super().__init__(fn)
+        _JS_THIS_FNS.add(fn.__code__)
+
+    def __get__(self, obj, owner=None):
+        return _js_functools.partial(self.__func__, _js_this=owner if obj is None else type(obj))
