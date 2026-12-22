@@ -1567,6 +1567,15 @@ pub struct Lowerer<'s> {
     /// name the function also reads outside the declaration's reach is a shadowing one.
     collect_outer: HashSet<String>,
     collect_fn: Option<Span>,
+    /// J105-SCX (SCR M3): the shadowing locals that start as the TDZ mark (`ShadowSite::cell`),
+    /// and, while a read is lowered, whether it is a closure's read of one before its
+    /// declaration may have run (`_js_tdz_read`).
+    tdz_cells: HashSet<String>,
+    tdz_read: bool,
+    /// J105-SCX (SCR M3): the clause (`ShadowSite::clause`) of each shadowing local declared
+    /// directly in a `switch` body, and the clause being collected.
+    switch_clause: HashMap<String, (u32, u32)>,
+    collect_clause: Option<(u32, u32)>,
     /// J105-SC1: the shadowing declarations of a `for` / for-of / for-in head, by the loop's start
     /// (a `{ ... }` block's are in `block_renames`).
     head_renames: HashMap<u32, Vec<(String, String)>>,
@@ -1586,6 +1595,12 @@ struct ShadowSite {
     block: bool,
     decl_end: u32,
     module: bool,
+    /// J105-SCX (SCR M3): a function made in its block before the declaration may read it (in
+    /// its dead zone, or after): its local starts as the TDZ mark (`_JS_TDZ_MARK`).
+    cell: bool,
+    /// J105-SCX (SCR M3): declared directly in a `switch` body, in this clause (its source
+    /// range): another clause may read it before its clause ran.
+    clause: Option<(u32, u32)>,
 }
 
 /// J105-SC1: a name `hide_name` took out of force, for `unhide_name` to restore.
@@ -2033,6 +2048,10 @@ impl<'s> Lowerer<'s> {
             collect_catches: Vec::new(),
             collect_outer: HashSet::new(),
             collect_fn: None,
+            tdz_cells: HashSet::new(),
+            tdz_read: false,
+            switch_clause: HashMap::new(),
+            collect_clause: None,
             head_renames: HashMap::new(),
             shadow_py: HashMap::new(),
         }
@@ -2201,6 +2220,12 @@ impl<'s> Lowerer<'s> {
             };
             self.shadow_py
                 .insert(py.clone(), (site.decl_end, site.module));
+            if site.cell {
+                self.tdz_cells.insert(py.clone());
+            }
+            if let Some(clause) = site.clause {
+                self.switch_clause.insert(py.clone(), clause);
+            }
             let into = if site.block {
                 &mut self.block_renames
             } else {
@@ -2356,6 +2381,20 @@ impl<'s> Lowerer<'s> {
                 .any(|((opened, _), start)| start.is_some() && at < *opened)
     }
 
+    /// J105-SCX (SCR M3): `name` is a shadowing local declared directly in a `switch` body, and
+    /// this reference, after its declaration, stands in another clause (which may run when the
+    /// declaration's clause has not).
+    fn other_clause(&self, name: &str, span: Span) -> bool {
+        let py = self.local_py(name);
+        let Some((start, end)) = self.switch_clause.get(&py) else {
+            return false;
+        };
+        let Some((decl_end, _)) = self.shadow_py.get(&py) else {
+            return false;
+        };
+        span.start >= *decl_end && !(*start <= span.start && span.start < *end)
+    }
+
     /// J105-MA2: the Python local a reference to `name` reads where it is being lowered: the
     /// block declaration's own (`rename_block_twins`), or the function's shared one.
     fn local_py(&self, name: &str) -> String {
@@ -2500,13 +2539,29 @@ impl<'s> Lowerer<'s> {
         // the function (in a block, a loop body or a `for` head), Python would read the other
         // declaration's value (a loop twin shares the local) or raise a NameError no JS `catch`
         // sees (a block twin with its own local): refused, as for a block twin (b04).
-        if self
+        let early = self
             .scope_sites
             .get(at)
             .and_then(|s| s.get(name))
             .and_then(|sites| DeclSite::resolve(sites, span.start))
-            .is_some_and(|site| starts.iter().any(|s| *s < site.decl_end))
+            .filter(|site| starts.iter().any(|s| *s < site.decl_end))
+            .copied();
+        // J105-SCX (SCR M3): a shadowing local that starts as the TDZ mark is read through
+        // `_js_tdz_read`, Node's ReferenceError while the mark is there (not in a loop, where a
+        // closure binds the iteration's value when it is made).
+        let py = self.local_py(name);
+        if read
+            && self.tdz_cells.contains(&py)
+            && self
+                .shadow_py
+                .get(&py)
+                .is_some_and(|(decl_end, _)| starts.iter().any(|s| s < decl_end))
+            && early.map_or(self.loops.is_empty(), |site| !site.in_loop)
         {
+            self.tdz_read = true;
+            return;
+        }
+        if early.is_some() {
             self.refuse(
                 span,
                 "closure over a block-scoped binding whose name is declared again in this function",
@@ -5257,9 +5312,13 @@ impl<'s> Lowerer<'s> {
                     .push((sw.span.start, sw.span.end, true, false));
                 stack.push(HashSet::new());
                 for case in &sw.cases {
+                    let saved = self
+                        .collect_clause
+                        .replace((case.span.start, case.span.end));
                     for s in &case.consequent {
                         self.collect_stmt(s, stack, all);
                     }
+                    self.collect_clause = saved;
                 }
                 stack.pop();
                 self.collect_ranges.pop();
@@ -5386,7 +5445,7 @@ impl<'s> Lowerer<'s> {
                 // J105-SC1: a binding of its own (`rename_shadows`), except directly in a `switch`
                 // body (a case may read it past its declaration) or in module-level code.
                 if outer || module {
-                    if in_switch || self.collect_module_stmt || stack.len() < 2 {
+                    if self.collect_module_stmt || stack.len() < 2 {
                         let what = if outer {
                             "shadowed binding"
                         } else {
@@ -5395,6 +5454,13 @@ impl<'s> Lowerer<'s> {
                         self.refuse(id.span, what);
                         return;
                     }
+                    let before = self
+                        .src
+                        .get(start as usize..id.span.start as usize)
+                        .unwrap_or("");
+                    let cell = in_switch
+                        || (before.contains("=>") || before.contains("function"))
+                            && reads_ident(before, &name);
                     self.shadow_sites.push(ShadowSite {
                         name: name.clone(),
                         at: id.span.start,
@@ -5402,6 +5468,8 @@ impl<'s> Lowerer<'s> {
                         block,
                         decl_end: self.collect_decl_end,
                         module,
+                        cell,
+                        clause: in_switch.then_some(self.collect_clause).flatten(),
                     });
                 } else {
                     self.claim_local(&name, id.span);
@@ -5490,7 +5558,17 @@ impl<'s> Lowerer<'s> {
             if self.shadow_tdz(name, at, span) {
                 return Py::atom(format!("_js_tdz({})", py_str(name)));
             }
+            // J105-SCX (SCR M3): a read in another clause of the `switch` whose body declares it.
+            if self.other_clause(name, span) {
+                let py = self.local_py(name);
+                return Py::atom(format!("_js_tdz_read({py}, {})", py_str(name)));
+            }
+            self.tdz_read = false;
             self.check_block_capture(name, at, span, true);
+            if std::mem::take(&mut self.tdz_read) {
+                let py = self.local_py(name);
+                return Py::atom(format!("_js_tdz_read({py}, {})", py_str(name)));
+            }
             // J93-PF: a generator expression's variable read inside a lambda made in it.
             if self.genexp_scopes.contains(&at) {
                 let py = self.local_py(name);
@@ -5808,6 +5886,11 @@ impl<'s> Lowerer<'s> {
             .and_then(|first| self.block_renames.get(&first.span().start))
             .cloned()
             .unwrap_or_default();
+        for (_, py) in &renamed {
+            if self.tdz_cells.contains(py) {
+                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+            }
+        }
         let undo = self.enter_renames(renamed);
         self.block_scoped(stmts, indent, out);
         self.exit_renames(undo);
@@ -6046,9 +6129,17 @@ impl<'s> Lowerer<'s> {
         let head = match s {
             Statement::ForStatement(_)
             | Statement::ForOfStatement(_)
-            | Statement::ForInStatement(_) => self.head_renames.get(&s.span().start).cloned(),
+            | Statement::ForInStatement(_)
+            | Statement::SwitchStatement(_) => self.head_renames.get(&s.span().start).cloned(),
             _ => None,
         };
+        // J105-SCX (SCR M3): a `switch` body's shadowing declarations, in force over the switch,
+        // start as the TDZ mark (a clause may read one its clause has not declared yet).
+        for (_, py) in head.iter().flatten() {
+            if self.tdz_cells.contains(py) {
+                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+            }
+        }
         let undo = head.map(|renamed| self.enter_renames(renamed));
         self.stmt_inner(s, indent, out);
         if let Some(undo) = undo {
@@ -17157,6 +17248,13 @@ impl<'s> Lowerer<'s> {
         if self.shadow_tdz(name, index, span) {
             return Py::atom(tdz_target(name));
         }
+        // J105-SCX (SCR M3): JS throws if its clause has not run, after evaluating the value.
+        if self.other_clause(name, span) {
+            return self.refuse(
+                span,
+                format!("assignment to `{name}` in another clause of the switch that declares it"),
+            );
+        }
         self.check_block_capture(name, index, span, false);
         if let Some((start, nonlocals)) = self.defs.last_mut()
             && index < *start
@@ -17964,6 +18062,9 @@ impl<'s> Lowerer<'s> {
                 for d in &v.declarations {
                     binding_names(&d.id, &mut names);
                 }
+                // J105-SCX (SCR M3): a shadowing declaration's local starts as the TDZ mark, and
+                // the other clauses read it through `_js_tdz_read` (`other_clause`).
+                names.retain(|name| !self.switch_clause.contains_key(&self.local_py(name)));
                 let shared = names.iter().any(|name| {
                     sw.cases
                         .iter()

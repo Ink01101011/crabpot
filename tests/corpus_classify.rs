@@ -225,6 +225,10 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
             "assignment to `v` before its shadowing declaration: v",
             "C09",
         ),
+        (
+            "assignment to `x` in another clause of the switch that declares it: x",
+            "C09",
+        ),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -241,7 +245,7 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     let research = classify("research");
     assert_eq!(research[..10], ["C14"; 10]);
     assert_eq!(research[10], "C03");
-    assert_eq!(research[13..], ["C14"; 10]);
+    assert_eq!(research[13..], ["C14"; 11]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

@@ -4420,6 +4420,23 @@ def _js_tdz(name):
     raise _JsReferenceError(f"Cannot access '{name}' before initialization")
 
 
+class _JsTdzMark:
+    """J105-SCX: what a shadowing local holds before its declaration has run, when a function
+    made before it may read it (`_js_tdz_read`)."""
+
+    __slots__ = ()
+
+
+_JS_TDZ_MARK: _Final = _JsTdzMark()
+
+
+def _js_tdz_read(value, name):
+    """J105-SCX: a closure's read of a shadowing local that may be in its dead zone."""
+    if value is _JS_TDZ_MARK:
+        _js_tdz(name)
+    return value
+
+
 def _js_tdz_after(value, name):
     """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
     _js_tdz(name)

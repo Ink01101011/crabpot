@@ -156,3 +156,22 @@ node_probe!(
     "e11_tdz_update_before_decl"
 );
 node_probe!(m4_dead_zone_write_forms, "n13_tdz_write_forms");
+
+// M3: a function made before a shadowing declaration, and a declaration directly in a `switch`
+// body, read the local through the TDZ mark: Node's ReferenceError until the declaration ran.
+node_probe!(
+    m3_closure_made_before_the_declaration,
+    "s22_closure_before_shadow_decl"
+);
+node_probe!(
+    m3_inline_callback_before_the_declaration,
+    "e10_tdz_via_inline_callback"
+);
+node_probe!(
+    m3_switch_body_shadow_read_in_other_clauses,
+    "n14_switch_shadow_clauses"
+);
+node_probe!(
+    m3_closure_before_body_declaration_of_a_nested_fn,
+    "n15_closure_before_decl_body"
+);
