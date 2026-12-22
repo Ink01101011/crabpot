@@ -1330,6 +1330,9 @@ pub struct Lowerer<'s> {
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
     class_statics: HashMap<String, BTreeSet<String>>,
+    /// J105-SYX (B4): each class's static METHODS, its bases' included: `C.m` read as a value is
+    /// refused at compile time, as a method is.
+    class_static_methods: HashMap<String, BTreeSet<String>>,
     /// J105-SY1 (rows 3-4): the private names of each class being lowered, innermost last.
     privates: Vec<HashMap<String, Private>>,
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
@@ -1853,6 +1856,7 @@ impl<'s> Lowerer<'s> {
             static_this: None,
             static_lines: Vec::new(),
             class_statics: HashMap::new(),
+            class_static_methods: HashMap::new(),
             privates: Vec::new(),
             generator_call_ok: false,
             async_fns: HashSet::new(),
@@ -8206,18 +8210,18 @@ impl<'s> Lowerer<'s> {
             && !is_logical(a.operator)
             && let Some((class, known)) = self.static_receiver(&m.object)
             && known.contains(m.property.name.as_str())
-            && is_name(m.property.name.as_str())
+            && !matches!(m.property.name.as_str(), "name" | "length")
         {
             let key = m.property.name.as_str();
             let value = match compound_op(a.operator) {
                 None => self.expr(&a.right),
-                op => self.assigned_value(
-                    op,
-                    Py::atom(format!("getattr({class}, {}, _JS_UNDEFINED)", py_str(key))),
-                    &a.right,
-                ),
+                op => self.assigned_value(op, Py::atom(static_slot_read(&class, key)), &a.right),
             };
-            out.push(format!("{}{class}.{key} = {}", pad(indent), value.code));
+            out.push(format!(
+                "{}{}",
+                pad(indent),
+                static_slot_write(&class, key, &value.code)
+            ));
             return;
         }
         let p = pad(indent);
@@ -9226,10 +9230,19 @@ impl<'s> Lowerer<'s> {
             && let Some((class, known)) = self.static_receiver(&m.object)
         {
             let key = m.property.name.as_str();
-            if known.contains(key) {
-                return Py::atom(format!("getattr({class}, {}, _JS_UNDEFINED)", py_str(key)));
+            if known.contains(key) && !matches!(key, "name" | "length") {
+                return Py::atom(static_slot_read(&class, key));
             }
-            return Py::atom(format!("_js_get({class}, {})", py_str(key)));
+            let static_method = match strip(&m.object) {
+                Expression::Identifier(id) => self
+                    .class_static_methods
+                    .get(id.name.as_str())
+                    .is_some_and(|names| names.contains(key)),
+                _ => false,
+            };
+            if !static_method {
+                return Py::atom(format!("_js_get({class}, {})", py_str(key)));
+            }
         }
         // J103-UM4: a held field is read only in its class's kept methods.
         if let Some(refused) = self.held_read(m) {
@@ -15775,9 +15788,9 @@ impl<'s> Lowerer<'s> {
                         continue;
                     };
                     if p.r#static {
-                        // `mro` is an attribute every Python class has: a static field of that
-                        // name would read the method before its initializer runs.
-                        if key == "mro" || !static_fields.insert(key.clone()) {
+                        // J105-SYX (B4): stored under `_js_s_<name>`, apart from the instance
+                        // members (and from `mro`, which every Python class has).
+                        if !static_fields.insert(key.clone()) {
                             self.refuse(p.span, "static, computed or declared class field");
                             continue;
                         }
@@ -15816,13 +15829,19 @@ impl<'s> Lowerer<'s> {
                     // J88-2: a static METHOD (not a getter, not a field) is a `@staticmethod`
                     // whose body has no `this`; it is not an own member of an instance.
                     // J105-CM1 (row A): a static GETTER (`static get X() { ... }`, no parameter,
-                    // not async) is `@_js_static_get`: `C.X` runs its body at each read.
+                    // not async) is a `_js_static_accessor`: `C.X` runs its body at each read.
+                    // J105-SYX (M1): a static SETTER (one parameter, not async) with it: both are
+                    // a `_js_static_accessor` stored under `_js_s_<name>`.
                     if m.r#static {
                         let getter = m.kind == MethodDefinitionKind::Get
                             && !m.value.r#async
                             && m.value.params.items.is_empty()
                             && m.value.params.rest.is_none();
-                        if !(m.kind == MethodDefinitionKind::Method || getter)
+                        let setter = m.kind == MethodDefinitionKind::Set
+                            && !m.value.r#async
+                            && m.value.params.items.len() == 1
+                            && m.value.params.rest.is_none();
+                        if !(m.kind == MethodDefinitionKind::Method || getter || setter)
                             || m.value.generator
                             || m.value.body.is_none()
                         {
@@ -15932,16 +15951,38 @@ impl<'s> Lowerer<'s> {
             }
         }
         methods.extend(private_setters.iter().copied());
+        // J105-SYX (B4): a static field is apart from the instance members (`_js_s_<name>`); it
+        // still may not share a name with a static method or accessor of the class, nor be
+        // `toString` / `valueOf`, which `String(C)` would call.
         for name in static_fields.iter() {
-            if own.contains(name)
-                || statics
-                    .iter()
-                    .any(|m| property_key_name(&m.key).as_deref() == Some(name.as_str()))
-                || (is_error && matches!(name.as_str(), "message" | "name" | "toString"))
+            if statics
+                .iter()
+                .any(|m| property_key_name(&m.key).as_deref() == Some(name.as_str()))
+                || matches!(name.as_str(), "toString" | "valueOf")
             {
                 self.refuse(c.span, "duplicate class member");
             }
         }
+        // Two static members of one name (a getter and a setter pair excepted).
+        let mut static_kinds: HashMap<String, Vec<MethodDefinitionKind>> = HashMap::new();
+        for m in &statics {
+            if let Some(k) = property_key_name(&m.key) {
+                static_kinds.entry(k).or_default().push(m.kind);
+            }
+        }
+        for kinds in static_kinds.values() {
+            let pair = kinds.len() == 2
+                && kinds.contains(&MethodDefinitionKind::Get)
+                && kinds.contains(&MethodDefinitionKind::Set);
+            if kinds.len() > 1 && !pair {
+                self.refuse(c.span, "duplicate class member");
+            }
+        }
+        let static_accessors: BTreeSet<String> = statics
+            .iter()
+            .filter(|m| m.kind != MethodDefinitionKind::Method)
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
@@ -15961,10 +16002,11 @@ impl<'s> Lowerer<'s> {
             },
             _ => (BTreeSet::new(), BTreeSet::new()),
         };
+        // J105-SYX (B4): only a static METHOD lives under its own name on the class.
         let static_names: BTreeSet<String> = statics
             .iter()
+            .filter(|m| m.kind == MethodDefinitionKind::Method)
             .filter_map(|m| property_key_name(&m.key))
-            .chain(static_fields.iter().cloned())
             .collect();
         let usable = |name: &String| {
             bag_name_ok(name, is_error)
@@ -16042,14 +16084,52 @@ impl<'s> Lowerer<'s> {
         ));
         // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class;
         // known from here on, so the class's own methods read and write them directly.
-        if !static_fields.is_empty() {
-            self.class_statics
-                .insert(id.name.to_string(), static_fields.clone());
-            out.push(format!(
-                "    _js_statics: _ClassVar[frozenset[str]] = {}",
-                set(&static_fields)
-            ));
+        // J105-SYX (m1): `C.length` is the constructor's parameters before a default or a rest;
+        // the runtime reads it off the lowered `__init__`, where a TS-optional `x?` has a default
+        // too: `_js_length` says it only when the two differ.
+        if let Some(k) = constructor {
+            let items = &k.value.params.items;
+            let js = items.iter().take_while(|p| p.initializer.is_none()).count();
+            let py = items
+                .iter()
+                .take_while(|p| p.initializer.is_none() && !p.optional)
+                .count();
+            if js != py {
+                out.push(format!("    _js_length: _ClassVar[int] = {js}"));
+            }
         }
+        // J105-SYX (B4): with the data static fields a same-module base declares (or inherits),
+        // less those the class makes an accessor or a method.
+        let mut known_statics = static_fields.clone();
+        if let Some(h) = &c.heritage
+            && let Expression::Identifier(b) = strip(&h.expression)
+            && !self.is_scoped(b.name.as_str())
+            && let Some(base_known) = self.class_statics.get(b.name.as_str())
+        {
+            for k in base_known {
+                if !static_accessors.contains(k) && !static_names.contains(k) {
+                    known_statics.insert(k.clone());
+                }
+            }
+        }
+        if !known_statics.is_empty() {
+            self.class_statics
+                .insert(id.name.to_string(), known_statics.clone());
+        }
+        let mut static_methods = static_names.clone();
+        if let Some(h) = &c.heritage
+            && let Expression::Identifier(b) = strip(&h.expression)
+            && !self.is_scoped(b.name.as_str())
+            && let Some(base_methods) = self.class_static_methods.get(b.name.as_str())
+        {
+            for k in base_methods {
+                if !static_accessors.contains(k) && !static_fields.contains(k) {
+                    static_methods.insert(k.clone());
+                }
+            }
+        }
+        self.class_static_methods
+            .insert(id.name.to_string(), static_methods);
         // J103-UX (F1): the held fields, so a read the compiler cannot see (a computed key, a
         // helper's `o[key]`, `Object.values` over the instance) is refused at run time.
         let held: BTreeSet<String> = self
@@ -16446,12 +16526,15 @@ impl<'s> Lowerer<'s> {
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             out.push(String::new());
-            if m.kind == MethodDefinitionKind::Get {
-                out.push("    @_js_static_get".to_string());
-            } else {
-                out.push("    @staticmethod".to_string());
-            }
-            out.push(format!("    def {key}({}):", join_params(&names)));
+            out.push("    @staticmethod".to_string());
+            // J105-SYX (M1): a static getter / setter is `_js_sg_<name>` / `_js_ss_<name>`, the
+            // two halves of the `_js_static_accessor` set after the class (`static_lines`).
+            let def = match m.kind {
+                MethodDefinitionKind::Get => format!("_js_sg_{key}"),
+                MethodDefinitionKind::Set => format!("_js_ss_{key}"),
+                _ => key.clone(),
+            };
+            out.push(format!("    def {def}({}):", join_params(&names)));
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
@@ -16467,8 +16550,23 @@ impl<'s> Lowerer<'s> {
         // statement (`class_decl`).
         let saved_static = self
             .static_this
-            .replace((name.clone(), static_fields.clone()));
+            .replace((name.clone(), known_statics.clone()));
         let mut lines = Vec::new();
+        for key in &static_accessors {
+            let half = |kind: MethodDefinitionKind, prefix: &str| {
+                if static_kinds.get(key).is_some_and(|k| k.contains(&kind)) {
+                    format!("{name}.{prefix}{key}")
+                } else {
+                    "None".to_string()
+                }
+            };
+            let accessor = format!(
+                "_js_static_accessor({}, {})",
+                half(MethodDefinitionKind::Get, "_js_sg_"),
+                half(MethodDefinitionKind::Set, "_js_ss_")
+            );
+            lines.push(static_slot_write(&name, key, &accessor));
+        }
         for init in &static_inits {
             match init {
                 StaticInit::Field(p, key) => {
@@ -16481,7 +16579,11 @@ impl<'s> Lowerer<'s> {
                     self.cur_indent = saved_indent;
                     let pre = std::mem::replace(&mut self.pre, saved_pre);
                     lines.extend(pre);
-                    lines.push(format!("{name}.{key} = {value}"));
+                    if matches!(p.key, PropertyKey::PrivateIdentifier(_)) {
+                        lines.push(format!("{name}.{key} = {value}"));
+                    } else {
+                        lines.push(static_slot_write(&name, key, &value));
+                    }
                 }
                 StaticInit::Block(b) => self.static_block(b, &mut lines),
             }
@@ -17094,12 +17196,18 @@ impl<'s> Lowerer<'s> {
     fn static_receiver(&self, object: &Expression<'_>) -> Option<(String, BTreeSet<String>)> {
         match strip(object) {
             Expression::ThisExpression(_) => self.static_this.clone(),
-            Expression::Identifier(id)
-                if !self.is_scoped(id.name.as_str())
-                    && self.class_statics.contains_key(id.name.as_str()) =>
-            {
+            // J105-SYX (B4, M1): any class the module knows (its static fields known or not):
+            // what is no known static field reads through `_js_get`, which answers a static
+            // accessor, refuses a static method as a value and answers `undefined` for a name
+            // only instances have.
+            Expression::Identifier(id) if !self.is_scoped(id.name.as_str()) => {
                 let py = self.classes.get(id.name.as_str())?;
-                Some((py.clone(), self.class_statics[id.name.as_str()].clone()))
+                let known = self
+                    .class_statics
+                    .get(id.name.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                Some((py.clone(), known))
             }
             _ => None,
         }
@@ -19581,6 +19689,26 @@ fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {
         {
             out.insert(name);
         }
+    }
+}
+
+/// J105-SYX (B4): the class attribute a static field `key` of class `class` lives in.
+fn static_slot_read(class: &str, key: &str) -> String {
+    format!(
+        "getattr({class}, {}, _JS_UNDEFINED)",
+        py_str(&format!("_js_s_{key}"))
+    )
+}
+
+/// J105-SYX (B4): the statement writing `value` to the static field `key` of class `class`.
+fn static_slot_write(class: &str, key: &str, value: &str) -> String {
+    if is_name(key) {
+        format!("{class}._js_s_{key} = {value}")
+    } else {
+        format!(
+            "setattr({class}, {}, {value})",
+            py_str(&format!("_js_s_{key}"))
+        )
     }
 }
 

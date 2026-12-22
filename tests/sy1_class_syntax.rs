@@ -138,13 +138,10 @@ fn r2_static_block_scope() {
     answers_as_node("r2_static_block_scope");
 }
 
-/// Object.keys of a class (JS lists its static fields) stays refused at run time.
+/// Object.keys of a class lists its static fields (J105-SYX; was refused at run time).
 #[test]
 fn r2_static_keys_loud() {
-    loud(
-        "r2_static_keys_loud",
-        "the keys of type are outside the subset",
-    );
+    answers_as_node("r2_static_keys_loud");
 }
 
 /// A static field holding an arrow stays refused (an arrow value, FM's).
@@ -464,4 +461,36 @@ fn computed_generator_method_held_is_refused() {
 fn generator_name_does_not_refuse_other_receivers() {
     answers_as_node("generator_name_does_not_refuse_other_receivers_1");
     answers_as_node("generator_name_does_not_refuse_other_receivers_2");
+}
+
+/// J105-SYX B4 (SYR p04b, p64, p65b, p05, p06): a static field lives apart from the instance members, across the chain and in one class.
+#[test]
+fn static_and_instance_names_apart() {
+    answers_as_node("static_and_instance_names_apart_1");
+    answers_as_node("static_and_instance_names_apart_2");
+    answers_as_node("static_and_instance_names_apart_3");
+    answers_as_node("static_and_instance_names_apart_4");
+    answers_as_node("static_and_instance_names_apart_5");
+}
+
+/// J105-SYX M1 (SYR p51; new): static getters and setters, alone or paired, inherited, beside a base's static field and an instance member of the name.
+#[test]
+fn static_accessors() {
+    answers_as_node("static_accessors_1");
+    answers_as_node("static_accessors_2");
+    answers_as_node("static_accessors_3");
+}
+
+/// J105-SYX m1 (SYR p08b, p08c; new): a class's own name and length, a static field of either name on its class only.
+#[test]
+fn static_name_and_length() {
+    answers_as_node("static_name_and_length_1");
+    answers_as_node("static_name_and_length_2");
+    answers_as_node("static_name_and_length_3");
+}
+
+/// J105-SYX m4: an expando written on a class reads back through it and its subclasses, and Object.keys lists it.
+#[test]
+fn class_expando() {
+    answers_as_node("class_expando");
 }

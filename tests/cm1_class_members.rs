@@ -345,22 +345,17 @@ fn pa6_static_get_imported() {
     answers_as_node("pa6_static_get_imported");
 }
 
-/// Row 5: assigning a static getter is refused at run time.
+/// Row 5: assigning a static getter alone is V8's TypeError (J105-SYX M1; was refused at run
+/// time).
 #[test]
 fn pa2_static_get_assign() {
-    loud(
-        "pa2_static_get_assign",
-        "property assignment on a non-object is outside the subset",
-    );
+    answers_as_node("pa2_static_get_assign");
 }
 
-/// Row 5: Object.keys of a class is refused at run time.
+/// Row 5: Object.keys of a class with a static getter is [] (J105-SYX; was refused at run time).
 #[test]
 fn pa3_static_get_keys() {
-    loud(
-        "pa3_static_get_keys",
-        "the keys of type are outside the subset",
-    );
+    answers_as_node("pa3_static_get_keys");
 }
 
 /// Row 5: a static method read as a value stays refused.

@@ -34,8 +34,8 @@ fn class() {
     );
     assert_refused(
         // J105-SY1: an instance setter is accepted; a static one is refused.
-        "export class A { static set v(x: number) {} }\n",
-        "t.ts:1:18: unsupported static or computed method: static set v(x: number) {}",
+        "export class A { static *g() {} }\n",
+        "t.ts:1:18: unsupported static or computed method: static *g() {}",
     );
     assert_refused(
         "export class A { m(): number { return this.y; } }\n",

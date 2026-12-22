@@ -868,6 +868,11 @@ def _js_get(obj, key):
         return len(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
         return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
+        # J105-CM1 (row A), J105-SYX (B4): `C.X` of a compiled class (`_js_class_get`).
+        found = _js_class_get(obj, key)
+        if found is not _JS_ABSENT:
+            return found
     if isinstance(key, str) and key in _js_methods_of(obj):
         raise _js_method_value(key)
     if isinstance(key, str):
@@ -889,21 +894,6 @@ def _js_get(obj, key):
         if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
             raise _js_method_value(key)
         return _JS_UNDEFINED
-    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
-        # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
-        # as a value is refused (JS answers the function); an instance member is no static one.
-        # J105-SY1 (row 2): a static field (listed in `_js_statics`) is the class attribute.
-        for klass in obj.__mro__:
-            if key in klass.__dict__:
-                member = klass.__dict__[key]
-                if type(member) is _js_static_get:
-                    return member.fget()
-                if type(member) is _js_b_staticmethod:
-                    raise _js_method_value(key)
-                if key in _js_class_names(obj, "_js_statics"):
-                    # Its own once a write through a subclass defined it there, as JS does.
-                    return member
-                break
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
         # compiled code unconverted. JS would read its property; answering `undefined` here would
@@ -1011,7 +1001,7 @@ def _js_put(obj, key, value):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
         # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
-        # static getter of the same name (`_js_static_get.__get__`), which JS never calls here.
+        # static getter of the same name, which JS never calls here.
         # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).
         accessor = _js_b_next(
             (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
@@ -1022,15 +1012,10 @@ def _js_put(obj, key, value):
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
-        if (
-            isinstance(obj, type)
-            and _js_b_issubclass(obj, _JS_OBJECT_CLASS)
-            and key in _js_class_names(obj, "_js_statics")
-        ):
-            # J105-SY1 (row 2): a static field of a compiled class (an own one of `obj` once
-            # written, as JS defines it on the constructor written to). Past the dict test, so a
-            # plain object's write pays nothing for it.
-            setattr(obj, key, value)
+        if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
+            # J105-SY1 (row 2) / J105-SYX (B4, M1): a property of a compiled class (past the dict
+            # test, so a plain object's write pays nothing for it).
+            _js_class_put(obj, key, value)
             return
         error = _js_put_error(obj, key)
         if error is not None:
@@ -3690,8 +3675,6 @@ class _JsObject:
     # J103-UX (F1): the fields that hold a Promise-callable binding for the class's kept methods
     # (J103-UM4's held fields); crabpot writes the list only on a class that has one.
     _js_held: _ClassVar[frozenset[str]] = frozenset()
-    # J105-SY1 (row 2): the static fields (class attributes `_js_get` / `_js_put` answer).
-    _js_statics: _ClassVar[frozenset[str]] = frozenset()
     _js_frozen = False
 
     def __getattr__(self, name):
@@ -3833,10 +3816,7 @@ def _js_error_data(obj, key):
     else:
         value = ""
         for klass in type(obj).__mro__:
-            if key in klass.__dict__ and type(klass.__dict__[key]) not in (
-                _js_static_get,
-                _js_b_staticmethod,
-            ):
+            if key in klass.__dict__ and type(klass.__dict__[key]) is not _js_b_staticmethod:
                 value = klass.__dict__[key]
                 break
     return value if type(value) is str else ""
@@ -3893,17 +3873,96 @@ def _js_symbol_for(key=_JS_UNDEFINED):
     return symbol
 
 
-class _js_static_get:
-    """J105-CM1 (row A): `static get X() { ... }` of a compiled class: `C.X` runs the getter at
-    each read, as JS's accessor on the constructor does."""
+class _js_static_accessor:
+    """J105-CM1 (row A), J105-SYX (M1): `static get X() { ... }` / `static set X(v) { ... }` of a
+    compiled class, stored under `_js_s_X` (apart from the instance members): `C.X` runs the
+    getter at each read (`undefined` with none), `C.X = v` the setter (V8's TypeError with
+    none). It has no `__get__`: only `_js_get` / `_js_put` reach it."""
 
-    __slots__ = ("fget",)
+    __slots__ = ("fget", "fset")
 
-    def __init__(self, fget):
+    def __init__(self, fget, fset):
         self.fget = fget
+        self.fset = fset
 
-    def __get__(self, obj, owner=None):
-        return self.fget()
+
+# J105-SYX (B4): a static property of a compiled class lives under `_js_s_<key>` in the class
+# dicts: a field's value (an own one of the class it was defined or written on) or a
+# `_js_static_accessor`. A static METHOD stays under its own name (a `staticmethod`). `name` and
+# `length` are each class's own: a static field of that name answers only on its class.
+_JS_CLASS_OWN_PROPS: _Final = frozenset({"name", "length"})
+
+
+def _js_class_get(cls, key):
+    """`C.key` of a compiled class: `_JS_ABSENT` when the class chain declares nothing of the name
+    (the caller answers what a function answers)."""
+    slot = "_js_s_" + key
+    if key in _JS_CLASS_OWN_PROPS:
+        chain = (cls,)
+    else:
+        chain = cls.__mro__
+    for klass in chain:
+        own = klass.__dict__
+        if slot in own:
+            member = own[slot]
+            if type(member) is _js_static_accessor:
+                return _JS_UNDEFINED if member.fget is None else member.fget()
+            return member
+        if type(own.get(key)) is _js_b_staticmethod:
+            raise _js_method_value(key)
+    if key == "name":
+        return cls._js_name
+    if key == "length":
+        # The constructor's parameters before the first default or rest (the lowered `__init__`
+        # keeps that shape); a default constructor's is 0, whatever the base's.
+        if "_js_length" in cls.__dict__:
+            return cls.__dict__["_js_length"]
+        init = cls.__dict__.get("__init__")
+        if init is None:
+            return 0
+        return init.__code__.co_argcount - 1 - len(init.__defaults__ or ())
+    return _JS_ABSENT
+
+
+def _js_class_put(cls, key, value):
+    """`C.key = value` of a compiled class: a static setter runs (V8's TypeError for a getter
+    alone); anything else defines or sets the class's own `_js_s_<key>` (an expando too, as JS
+    allows on a constructor). A static method, and `name` / `length` / `prototype` the class did
+    not declare as a static field, are outside the subset."""
+    key = key if isinstance(key, str) else _js_str(key)
+    slot = "_js_s_" + key
+    if key in _JS_CLASS_OWN_PROPS or key == "prototype":
+        member = cls.__dict__.get(slot, _JS_ABSENT)
+        if member is _JS_ABSENT or type(member) is _js_static_accessor:
+            raise TypeError(f"crabpot: assigning {key!r} of a class is outside the subset")
+        setattr(cls, slot, value)
+        return
+    for klass in cls.__mro__:
+        own = klass.__dict__
+        if slot in own:
+            member = own[slot]
+            if type(member) is _js_static_accessor:
+                if member.fset is None:
+                    raise _JsTypeError(
+                        f"Cannot set property {key} of {_js_function_source(cls)}"
+                        " which has only a getter"
+                    )
+                member.fset(value)
+                return
+            break
+        if type(own.get(key)) is _js_b_staticmethod:
+            raise TypeError(f"crabpot: assigning the static method {key!r} is outside the subset")
+    setattr(cls, slot, value)
+
+
+def _js_class_keys(cls):
+    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos, in the
+    order they were defined (an accessor, a method, `name`, `length` are not enumerable)."""
+    return [
+        k[6:]
+        for k, v in cls.__dict__.items()
+        if k[:6] == "_js_s_" and type(v) is not _js_static_accessor
+    ]
 
 
 def _js_object_get(obj, key):
@@ -4819,6 +4878,8 @@ def _js_own_property_names(value):
         return []
     if isinstance(value, _JsViewBase):
         return value._js_keys()
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+        return _js_class_keys(value)
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
