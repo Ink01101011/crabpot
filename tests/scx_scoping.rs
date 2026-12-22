@@ -348,6 +348,10 @@ node_probe!(
     "n35_patterns_over_map_iterator"
 );
 
+// M2 / SY1: the shape of yaml's 5 closure lines (YAMLMap.ts:267, 333 x2, YAMLSet.ts:207, 262): a loop
+// body's `let comment` a callback clears, `() => (comment = null)`, beside a function-level flag.
+node_probe!(m2_yaml_comment_callbacks, "n38_yaml_comment_callbacks");
+
 // Merge note (driver): FM's named-function-expression name (`self_name`, J105-FM3 4a5da73, not on
 // this branch) must give way to a block binding and a catch binding of the same spelling inside
 // the function. A named function expression is refused here, so this runs once FM is merged:
