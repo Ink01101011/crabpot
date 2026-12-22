@@ -1304,6 +1304,8 @@ pub struct Lowerer<'s> {
     imported_methods: HashSet<String>,
     /// J89-4a: the generator functions this module declares or imports, by source name.
     generator_fns: HashSet<String>,
+    /// J105-SY1 (row 1): the names only an erased (`declare` or type-only) namespace binds.
+    ambient: HashSet<String>,
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
@@ -1817,6 +1819,7 @@ impl<'s> Lowerer<'s> {
             try_depth: 0,
             imported_methods: HashSet::new(),
             generator_fns: HashSet::new(),
+            ambient: HashSet::new(),
             generator_call_ok: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
@@ -3089,6 +3092,13 @@ impl<'s> Lowerer<'s> {
             {
                 self.implemented.insert(id.name.to_string());
             }
+            // J105-SY1 (row 1): the names an erased namespace binds, known before any body that
+            // reads one is lowered.
+            if let Some(Declaration::TSNamespaceDeclaration(n)) = decl
+                && (n.declare || type_only_namespace(n))
+            {
+                self.ambient.insert(n.id.name.to_string());
+            }
         }
         let mut listed: HashSet<String> = HashSet::new();
         for stmt in &program.body {
@@ -3934,6 +3944,12 @@ impl<'s> Lowerer<'s> {
             }
             Declaration::TSEnumDeclaration(e) => {
                 self.refuse(e.span, "enum");
+            }
+            // J105-SY1 (row 1): a `declare namespace` is ambient (TypeScript emits nothing for
+            // it), as is a namespace every member of which is a type: erased. A name that only
+            // an ambient namespace binds reads as Node's ReferenceError (`ambient`).
+            Declaration::TSNamespaceDeclaration(n) if n.declare || type_only_namespace(n) => {
+                self.ambient.insert(n.id.name.to_string());
             }
             other => {
                 self.refuse(other.span(), "declaration");
@@ -5103,6 +5119,11 @@ impl<'s> Lowerer<'s> {
                     "_JS_INFINITY"
                 })
             };
+        }
+        // J105-SY1 (row 1): a name only an ambient (`declare`) namespace binds: nothing exists at
+        // run time, so the read is Node's ReferenceError.
+        if self.ambient.contains(name) && !self.classes.contains_key(name) {
+            return Py::atom(format!("_js_not_defined({})", py_str(name)));
         }
         let construct = format!("global {name}");
         self.refuse(span, construct)
@@ -10781,6 +10802,20 @@ impl<'s> Lowerer<'s> {
                         ..Py::atom(py_str("function"))
                     };
                 }
+                // J105-SY1 (row 1): `typeof` of a name only an ambient namespace binds (an
+                // unbound name), which JS answers without reading it.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && self.ambient.contains(id.name.as_str())
+                    && !self.is_scoped(id.name.as_str())
+                    && !self.globals.contains_key(id.name.as_str())
+                    && !self.classes.contains_key(id.name.as_str())
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
                 let value = self.expr(&u.argument);
                 Py {
                     is_str: true,
@@ -15393,12 +15428,35 @@ impl<'s> Lowerer<'s> {
         let mut own: BTreeSet<String> = BTreeSet::new();
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
         let mut own_getters: BTreeSet<String> = BTreeSet::new();
+        let mut declared: BTreeSet<String> = BTreeSet::new();
         for element in &c.body.body {
             match element {
                 ClassElement::PropertyDefinition(p)
                     if p.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition => {}
                 ClassElement::MethodDefinition(m)
                     if m.r#type == MethodDefinitionType::TSAbstractMethodDefinition => {}
+                // J105-SY1 (row 1): an overload signature (a method or constructor with no body)
+                // is TypeScript only: erased; the implementation signature is the function.
+                ClassElement::MethodDefinition(m)
+                    if m.value.body.is_none() && m.decorators.is_empty() => {}
+                // J105-SY1 (row 1): a `declare` field emits nothing (no own property until a
+                // write makes one), but the member is declared: a member of the attribute bag,
+                // `undefined` before its first write, `in` only after it. A static one is erased.
+                ClassElement::PropertyDefinition(p)
+                    if p.declare && !p.computed && p.decorators.is_empty() =>
+                {
+                    if p.r#static {
+                        continue;
+                    }
+                    match property_key_name(&p.key) {
+                        Some(key) if bag_name_ok(&key, is_error) => {
+                            declared.insert(key);
+                        }
+                        _ => {
+                            self.refuse(p.span, "static, computed or declared class field");
+                        }
+                    }
+                }
                 ClassElement::PropertyDefinition(p) => {
                     if p.r#static || p.computed || p.declare || !p.decorators.is_empty() {
                         self.refuse(p.span, "static, computed or declared class field");
@@ -15532,6 +15590,17 @@ impl<'s> Lowerer<'s> {
         for name in inherited.iter().filter(|n| usable(n) && !own.contains(*n)) {
             ctx.bag.insert(name.clone());
             ctx.members.insert(name.clone());
+        }
+        // J105-SY1 (row 1): the `declare` fields, members of the bag as an assigned member is.
+        let mut own_bag = own_bag;
+        for name in &declared {
+            if own.contains(name) || !usable(name) {
+                self.refuse(c.span, "duplicate class member");
+                continue;
+            }
+            ctx.bag.insert(name.clone());
+            ctx.members.insert(name.clone());
+            own_bag.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         let saved = self.class_ctx.replace(ctx);
@@ -18410,6 +18479,32 @@ fn pure_declaration(decl: &Declaration<'_>, b: Builtins) -> bool {
         Declaration::TSNamespaceDeclaration(n) => n.declare,
         Declaration::TSExternalModuleDeclaration(_) | Declaration::TSGlobalDeclaration(_) => true,
         Declaration::TSImportEqualsDeclaration(_) => false,
+    }
+}
+
+/// J105-SY1 (row 1): a namespace TypeScript emits nothing for: each member a type, an
+/// interface, an ambient (`declare`) declaration or such a namespace, exported or not.
+fn type_only_namespace(n: &TSNamespaceDeclaration<'_>) -> bool {
+    fn type_only(decl: &Declaration<'_>) -> bool {
+        match decl {
+            Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_) => true,
+            Declaration::TSNamespaceDeclaration(n) => n.declare || type_only_namespace(n),
+            Declaration::VariableDeclaration(v) => v.declare,
+            Declaration::ClassDeclaration(c) => c.declare,
+            Declaration::FunctionDeclaration(f) => f.declare,
+            Declaration::TSEnumDeclaration(e) => e.declare,
+            _ => false,
+        }
+    }
+    match &n.body {
+        TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner) => {
+            inner.declare || type_only_namespace(inner)
+        }
+        TSNamespaceDeclarationBody::TSModuleBlock(block) => block.body.iter().all(|s| match s {
+            Statement::ExportDeclaration(e) => type_only(&e.declaration),
+            Statement::EmptyStatement(_) => true,
+            other => other.as_declaration().is_some_and(type_only),
+        }),
     }
 }
 
