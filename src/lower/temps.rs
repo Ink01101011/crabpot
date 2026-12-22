@@ -354,6 +354,12 @@ impl Lowerer<'_> {
     /// stand.
     pub(super) fn member_assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Option<Py> {
         let place = place(&a.left);
+        if let Place::Static(m) = place
+            && !m.optional
+            && matches!(strip(&m.object), Expression::ThisExpression(_))
+        {
+            return self.this_assign_expr(a, m);
+        }
         let (object, key, name) = self.member_parts(&place)?;
         let value_of = |code: String, of: Py| Py {
             code,
@@ -396,6 +402,71 @@ impl Lowerer<'_> {
             "_js_set({}, {}, {})",
             held.object_again, held.key_again, right.code
         );
+        let code = match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+            _ => format!("({write} if _js_truthy({read}) else {v})"),
+        };
+        Some(Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            ..Py::default()
+        })
+    }
+
+    /// J105-EX1: `this.k = v`, `this.k op= v` or `this.k ??= v` used as a value (`var d =
+    /// this.d = new X()`, `f(this.n += 1)`), `k` a member the class declares (`this_member`):
+    /// `_js_set(self, "k", ...)`, which writes as the statement does (a setter runs, a getter-only
+    /// accessor is Node's TypeError) and answers the value assigned, never a re-read. A compound
+    /// form reads `self.k` once, then the right side, then writes; a logical one reads it once (a
+    /// walrus) and writes, the right side evaluated, only under its test. `None` (refused) where
+    /// such a walrus cannot stand, and in a `[[python_args]]` class's own constructor, whose
+    /// statement form writes through `_js_init_own`.
+    fn this_assign_expr(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        m: &StaticMemberExpression<'_>,
+    ) -> Option<Py> {
+        let name = m.property.name.as_str();
+        if self.python_args_ctor && self.ctor.is_some_and(|(depth, _)| depth == self.rets.len()) {
+            return None;
+        }
+        if is_logical(a.operator) && !self.walrus_ok() {
+            return None;
+        }
+        // The declared-member check and the receiver (`self`), each as the statement has them.
+        let current = self.this_member(name, m.span);
+        let object = self.expr(&m.object);
+        let key = py_str(name);
+        let value_of = |code: String, of: Py| Py {
+            code,
+            prec: ATOM,
+            pure: false,
+            own: false,
+            tuple: None,
+            elem: None,
+            returns: None,
+            ..of
+        };
+        if a.operator == AssignmentOperator::Assign {
+            let right = self.expr(&a.right);
+            let code = format!("_js_set({}, {key}, {})", object.code, right.code);
+            return Some(value_of(code, right));
+        }
+        if let Some(op) = compound_op(a.operator) {
+            let right = self.expr(&a.right);
+            let value = combine_member(op, Py::atom(current.code), right);
+            let code = format!("_js_set({}, {key}, {})", object.code, value.code);
+            return Some(value_of(code, value));
+        }
+        self.hot_tmp += 1;
+        let v = format!("_js_u{}", self.hot_tmp);
+        let read = format!("({v} := {})", current.code);
+        let right = self.expr(&a.right);
+        let write = format!("_js_set({}, {key}, {})", object.code, right.code);
         let code = match a.operator {
             AssignmentOperator::LogicalNullish => {
                 format!("({v} if not _js_is_nullish({read}) else {write})")

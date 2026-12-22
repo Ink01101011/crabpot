@@ -86,3 +86,34 @@ fn a_name_updated_on_the_right_inside_a_callback_stays_refused() {
         "update expression (++/--) used as a value",
     );
 }
+
+// ------------------------------------------------- row 2: a member assignment used as a value
+
+node_probe!(this_member_assigned_as_a_value, "m01_this_member_as_value");
+node_probe!(
+    this_member_compound_and_logical_as_values,
+    "m02_this_compound_logical"
+);
+node_probe!(
+    this_member_without_a_setter_throws_as_node,
+    "m03_this_getter_only"
+);
+node_probe!(
+    chained_member_assignments_as_values,
+    "m04_chained_member_values"
+);
+node_probe!(
+    member_assignments_in_conditions_and_short_circuits,
+    "m05_assignment_in_conditions"
+);
+
+/// `this.k = v` as a value is `_js_set(self, "k", v)` (the value assigned); a compound form reads
+/// `self.k` once.
+#[test]
+fn this_member_as_a_value_writes_through_js_set() {
+    let c = code(
+        "class S {\n  d: any = null;\n  n = 0;\n  constructor(e: number) {\n    var x = this.d = { e };\n    const y = (this.n += e);\n    this.n = x.e + y;\n  }\n}\nexport function f(): number {\n  return new S(2).n;\n}\n",
+    );
+    has_line(&c, "        x = _js_set(self, \"d\", {\"e\": e})");
+    has_line(&c, "        y = _js_set(self, \"n\", _js_add(self.n, e))");
+}
