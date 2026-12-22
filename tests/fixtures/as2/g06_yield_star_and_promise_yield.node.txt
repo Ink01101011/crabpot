@@ -1,0 +1,9 @@
+node v26.13.0
+--- stdout ---
+sync end
+v i1
+v i2-awaited
+yield* returned inner-ret
+v o1
+--- stderr ---
+--- exit 0 ---

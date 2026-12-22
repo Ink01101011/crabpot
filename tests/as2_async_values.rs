@@ -197,6 +197,33 @@ fn debounce_edges_answer_as_node() {
     agree("c09_debounce_edges");
 }
 
+// ---------------------------- row 4 (async-model.md 6): for await and async generators
+
+#[test]
+fn for_await_steps_as_node() {
+    agree_all(&[
+        "g01_for_await_array",
+        "g08_async_iter_protocol_errors",
+        "g10_await_in_for_of_with_timer",
+        "c17_for_await_sync_values",
+        "c20_for_await_errors",
+    ]);
+}
+
+#[test]
+fn async_generators_queue_and_close_as_node() {
+    agree_all(&[
+        "g02_async_generator_order",
+        "g03_async_generator_break_finally",
+        "g06_yield_star_and_promise_yield",
+        "g07_concurrent_next_queue",
+        "c16_for_await_exits_close",
+        "c18_async_generator_methods",
+        "c19_yield_star_delegation",
+        "c21_async_generator_return_value_and_await",
+    ]);
+}
+
 // ------------------------------------------------------------------- the Python face
 
 const LIB: &str = "export function later(ms: number, v: string): Promise<string> {\n  return new Promise((resolve) => setTimeout(resolve, ms, v));\n}\n\nexport function tick(log: string[]): void {\n  setTimeout(() => log.push('timer'), 20);\n  setImmediate(() => log.push('immediate'));\n  queueMicrotask(() => log.push('micro'));\n}\n\nexport const twice = async (n: number): Promise<number> => n * 2;\n";

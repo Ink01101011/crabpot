@@ -1,0 +1,10 @@
+node v26.13.0
+--- stdout ---
+undef caught TypeError: Cannot read properties of undefined (reading 'Symbol(Symbol.asyncIterator)')
+bool caught TypeError: x is not async iterable
+obj caught TypeError: x is not async iterable
+call caught TypeError: make(...) is not a function or its return value is not async iterable
+sync end
+empty ended
+--- stderr ---
+--- exit 0 ---

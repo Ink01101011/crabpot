@@ -7,6 +7,11 @@
 # `queueMicrotask` and the async generators here. Every name here is also a name of the core (`__all__`).
 
 from .runtime import (  # noqa: F401
+    _JS_ITER_TYPES,
+    _js_get,
+    _js_truthy,
+    _JsMap,
+    _JsSet,
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
     _Final,
@@ -139,6 +144,41 @@ __all__ = [
     "_js_p_queue_microtask",
     "_js_p_iteration",
     "_js_p_main",
+    "_JsAsyncIterResult",
+    "_JsAsyncForAwait",
+    "_JS_P_SYNC_ITERABLE",
+    "_JS_P_END",
+    "_js_p_symbol_method",
+    "_js_p_is_object",
+    "_js_p_fa_open",
+    "_js_p_fa_next",
+    "_js_p_from_sync",
+    "_JsAsyncUnwrap",
+    "_JsAsyncSyncCloser",
+    "_js_p_sync_close",
+    "_js_p_fa_step",
+    "_js_p_fa_close",
+    "_js_p_fa_closed",
+    "_js_p_fa_close_quiet",
+    "_js_p_fa_exit",
+    "_JsAsyncReturn",
+    "_JsAsyncYield",
+    "_JS_P_AG_START",
+    "_JS_P_AG_YIELD",
+    "_JS_P_AG_EXECUTING",
+    "_JS_P_AG_RETURNING",
+    "_JS_P_AG_DONE",
+    "_JsAsyncGenerator",
+    "_js_p_agen",
+    "_JsAsyncGenResume",
+    "_js_p_ag_await",
+    "_js_p_ag_step",
+    "_js_p_ag_complete",
+    "_js_p_ag_finish",
+    "_js_p_ag_drain",
+    "_js_p_ag_await_return",
+    "_JsAsyncGenReturned",
+    "_js_p_ag_delegate",
     "_js_p_forget",
     "_js_p_exit_note",
 ]
@@ -1538,6 +1578,559 @@ def _js_p_main():
         _js_sys.stderr.flush()
         raise SystemExit(1) from None
 
+
+
+# ---- for await, async generators (async-model.md 6; ECMA-262 7.4.3 GetIterator async, 27.1.6
+# %AsyncFromSyncIteratorPrototype%, 27.6 AsyncGenerator objects, 7.4.11 AsyncIteratorClose)
+@_mypyc_attr(native_class=False)
+class _JsAsyncIterResult:
+    """An iterator result an async-from-sync iterator answers (`{value, done}`), seen only by the
+    `for await` that awaits it: no JS code reads it."""
+
+    __slots__ = ("value", "done")
+
+    def __init__(self, value, done):
+        self.value = value
+        self.done = done
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncForAwait:
+    """One `for await` loop's iterator record: an async iterator (`it`, its `next` read once), or
+    a sync iteration (`sync`, a Python iterator) behind CreateAsyncFromSyncIterator; `value` the
+    current step's value."""
+
+    __slots__ = ("it", "next", "sync", "value")
+
+    def __init__(self, it, nxt, sync):
+        self.it = it
+        self.next = nxt
+        self.sync = sync
+        self.value = _JS_UNDEFINED
+
+
+_JS_P_SYNC_ITERABLE: _Final = (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)
+_JS_P_END: _Final = object()
+
+
+def _js_p_symbol_method(value, which):
+    """GetMethod(value, @@asyncIterator / @@iterator) for a value that is no builtin iterable: the
+    hook J105-RF's symbol keys fill (`_js_get_symbol(value, _JS_SYM_ASYNC_ITERATOR)`). Until RF's
+    symbol keys are in the runtime no value of the subset has one: `None`."""
+    return None
+
+
+def _js_p_is_object(value):
+    kind = type(value)
+    return not (
+        kind is str or kind is int or kind is float or kind is bool or value is None
+        or value is _JS_UNDEFINED or kind is _JsBigInt or kind is _JsSymbol
+    )
+
+
+def _js_p_fa_open(value, text, call):
+    """GetIterator(value, async) of `for await (... of value)` (and `yield*`): an async generator,
+    an object whose @@asyncIterator answers an iterator, else a sync iterable behind
+    CreateAsyncFromSyncIterator. `text` is the operand as V8 prints it in its TypeError (None: a
+    form the subset does not model), `call` whether it is a call."""
+    if type(value) is _JsAsyncGenerator:
+        return _JsAsyncForAwait(value, value._js_next, None)
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError(
+            f"Cannot read properties of {_js_str(value)} (reading 'Symbol(Symbol.asyncIterator)')"
+        )
+    method = _js_p_symbol_method(value, "asyncIterator")
+    if method is not None:
+        it = _js_with_this(method, value)()
+        if not _js_p_is_object(it):
+            raise _JsTypeError("Result of the Symbol.asyncIterator method is not an object")
+        if type(it) is _JsAsyncGenerator:
+            return _JsAsyncForAwait(it, it._js_next, None)
+        return _JsAsyncForAwait(it, _js_with_this(_js_get(it, "next"), it), None)
+    if isinstance(value, _JS_P_SYNC_ITERABLE):
+        return _JsAsyncForAwait(None, None, iter(value))
+    if text is None or not (
+        isinstance(value, (bool, int, float, _JsBigInt, dict)) or callable(value)
+    ):
+        raise TypeError("crabpot: for await over this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not async iterable")
+    raise _JsTypeError(f"{text} is not async iterable")
+
+
+def _js_p_fa_next(rec):
+    """The value a `for await` step awaits: `next()` of the async iterator, or the promise of
+    %AsyncFromSyncIteratorPrototype%.next."""
+    if rec.sync is None:
+        return rec.next()
+    p = _JsPromise()
+    try:
+        value = _js_b_next(rec.sync, _JS_P_END)
+    except BaseException as error:
+        _js_p_do_reject(p, _js_p_reason(error))
+        return p
+    if value is _JS_P_END:
+        _js_p_from_sync(rec, _JS_UNDEFINED, True, p, False)
+    else:
+        _js_p_from_sync(rec, value, False, p, True)
+    return p
+
+
+def _js_p_from_sync(rec, value, done, p, close_on_rejection):
+    """27.1.6.4 AsyncFromSyncIteratorContinuation: `value` resolved, its result `{value, done}`;
+    a rejected value closes the sync iterator first (g05) unless it is done."""
+    try:
+        wrapper = _js_p_resolve(value)
+    except BaseException as error:
+        reason = _js_p_reason(error)
+        if not done and close_on_rejection:
+            _js_p_sync_close(rec, True)
+        _js_p_do_reject(p, reason)
+        return
+    on_rejected = _JsAsyncSyncCloser(rec) if close_on_rejection and not done else None
+    _js_p_perform_then(wrapper, _JsAsyncUnwrap(done), on_rejected, p)
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncUnwrap:
+    __slots__ = ("done",)
+
+    def __init__(self, done):
+        self.done = done
+
+    def __call__(self, value=_JS_UNDEFINED):
+        return _JsAsyncIterResult(value, self.done)
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncSyncCloser:
+    """The rejection handler that closes the sync iterator (IteratorClose with the rejection)."""
+
+    __slots__ = ("rec",)
+
+    def __init__(self, rec):
+        self.rec = rec
+
+    def __call__(self, reason=_JS_UNDEFINED):
+        _js_p_sync_close(self.rec, True)
+        raise _js_p_raisable(reason)
+
+
+def _js_p_sync_close(rec, quiet):
+    """The sync iterator's `return()`: a generator's `close()` (its `finally` runs), nothing for an
+    array, a string, a Map or a Set. `quiet`: a throw completion, whose own error wins."""
+    close = getattr(rec.sync, "close", None)
+    if close is None:
+        return
+    if quiet:
+        try:
+            close()
+        except BaseException as error:
+            _js_p_reason(error)
+        return
+    close()
+
+
+def _js_p_fa_step(rec, result):
+    """After the step's await: True when done; else the value is `rec.value`. A result that is no
+    object is V8's TypeError."""
+    if type(result) is _JsAsyncIterResult:
+        if result.done:
+            return True
+        rec.value = result.value
+        return False
+    if not _js_p_is_object(result):
+        raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
+    if _js_truthy(_js_get(result, "done")):
+        return True
+    rec.value = _js_get(result, "value")
+    return False
+
+
+def _js_p_fa_close(rec):
+    """AsyncIteratorClose on a `break`, a `return` or a generator's return: the value to await
+    (`return()`'s answer), or None when the iterator has no `return`."""
+    if rec.sync is not None:
+        p = _JsPromise()
+        if getattr(rec.sync, "close", None) is None:
+            _js_p_fulfill(p, _JsAsyncIterResult(_JS_UNDEFINED, True))
+            return p
+        try:
+            _js_p_sync_close(rec, False)
+        except BaseException as error:
+            _js_p_do_reject(p, _js_p_reason(error))
+            return p
+        _js_p_from_sync(rec, _JS_UNDEFINED, True, p, False)
+        return p
+    it = rec.it
+    if type(it) is _JsAsyncGenerator:
+        return it._js_return(_JS_UNDEFINED)
+    method = _js_get(it, "return")
+    if method is None or method is _JS_UNDEFINED:
+        return None
+    if _js_typeof(method) != "function":
+        raise TypeError("crabpot: an iterator's return that is not a function is outside the subset")
+    return _js_with_this(method, it)()
+
+
+def _js_p_fa_closed(result):
+    """The awaited answer of `return()` on a normal exit must be an object."""
+    if not _js_p_is_object(result):
+        raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
+
+
+def _js_p_fa_close_quiet(rec):
+    """AsyncIteratorClose with a throw completion: `return()` is called, its answer awaited, and
+    anything it throws or rejects with is dropped (the loop's own error wins)."""
+    try:
+        return _js_p_fa_close(rec)
+    except BaseException as error:
+        _js_p_reason(error)
+        return None
+
+
+def _js_p_fa_exit(rec, error):
+    """How a `for await` left by an exception closes its iterator: 0 not at all (the body was
+    dropped: GeneratorExit), 1 quietly (a JS throw), 2 as a normal exit (an async generator's
+    `return()` unwinding the body)."""
+    kind = type(error)
+    if kind is _js_b_GeneratorExit:
+        return 0
+    if kind is _JsAsyncReturn:
+        return 2
+    return 1
+
+
+class _JsAsyncReturn(BaseException):
+    """A return completion sent into an async generator's body at a `yield` (`it.return(v)`): its
+    `finally` blocks run, no `catch` sees it."""
+
+    def __init__(self, value):
+        BaseException.__init__(self)
+        self.value = value
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncYield:
+    """What an async generator's body suspends with at a JS `yield` (a bare Python `yield x` is an
+    `await`)."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        self.value = value
+
+
+_JS_P_AG_START: _Final = 0
+_JS_P_AG_YIELD: _Final = 1
+_JS_P_AG_EXECUTING: _Final = 2
+_JS_P_AG_RETURNING: _Final = 3
+_JS_P_AG_DONE: _Final = 4
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncGenerator(_JsViewBase):
+    """An async generator object (27.6): its body (a Python generator), its state, the queue of
+    `next` / `throw` / `return` requests `(kind, value, promise)` (kind 0, 1, 2), and its two await
+    reactions."""
+
+    __slots__ = ("gen", "state", "queue", "mode", "on_fulfill", "on_reject")
+    _js_kind = "AsyncGenerator"
+    _js_tag = "AsyncGenerator"
+
+    def __init__(self, gen):
+        self.gen = gen
+        self.state = _JS_P_AG_START
+        self.queue = _js_p_collections.deque()
+        self.mode = 0
+        self.on_fulfill = (None, _JsAsyncGenResume(self, False))
+        self.on_reject = (None, _JsAsyncGenResume(self, True))
+
+    def _js_read(self, key):
+        if key in ("next", "return", "throw"):
+            return self._js_method(key)
+        raise TypeError(f"crabpot: reading {key!r} of an async generator is outside the subset")
+
+    def _js_method(self, key):
+        if key == "next":
+            return self._js_next
+        if key == "return":
+            return self._js_return
+        if key == "throw":
+            return self._js_throw
+        raise TypeError(f"crabpot: .{key}() of an async generator is outside the subset")
+
+    def _js_next(self, value=_JS_UNDEFINED, *_args):
+        p = _JsPromise()
+        state = self.state
+        if state == _JS_P_AG_DONE:
+            _js_p_fulfill(p, {"value": _JS_UNDEFINED, "done": True})
+            return p
+        self.queue.append((0, value, p))
+        if state == _JS_P_AG_START:
+            _js_p_ag_step(self, 0, None, False)
+        elif state == _JS_P_AG_YIELD:
+            _js_p_ag_step(self, 0, value, False)
+        return p
+
+    def _js_return(self, value=_JS_UNDEFINED, *_args):
+        p = _JsPromise()
+        self.queue.append((2, value, p))
+        state = self.state
+        if state == _JS_P_AG_START or state == _JS_P_AG_DONE:
+            if state == _JS_P_AG_START:
+                self.gen.close()
+            self.state = _JS_P_AG_RETURNING
+            _js_p_ag_await_return(self)
+        elif state == _JS_P_AG_YIELD:
+            self.state = _JS_P_AG_EXECUTING
+            _js_p_ag_await(self, value, 2, False)
+        return p
+
+    def _js_throw(self, reason=_JS_UNDEFINED, *_args):
+        p = _JsPromise()
+        state = self.state
+        if state == _JS_P_AG_START:
+            self.gen.close()
+            self.state = state = _JS_P_AG_DONE
+        if state == _JS_P_AG_DONE:
+            _js_p_do_reject(p, reason)
+            return p
+        self.queue.append((1, reason, p))
+        if state == _JS_P_AG_YIELD:
+            _js_p_ag_step(self, 1, reason, False)
+        return p
+
+    def _js_keys(self):
+        raise TypeError("crabpot: the keys of an async generator are outside the subset")
+
+    def _js_json_text(self):
+        return "{}"
+
+
+def _js_p_agen(gen):
+    """An `async function*` called: its async generator object; the body has not started."""
+    return _JsAsyncGenerator(gen)
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncGenResume:
+    """An async generator's await reaction: resume its body with the value (or the reason)."""
+
+    __slots__ = ("g", "throw")
+
+    def __init__(self, g, throw):
+        self.g = g
+        self.throw = throw
+
+    def __call__(self, argument=_JS_UNDEFINED):
+        g = self.g
+        _js_p_ag_step(g, 1 if self.throw else g.mode, argument, True)
+
+
+def _js_p_ag_await(g, awaited, mode, resumed):
+    """Await `awaited` in the body, then resume it in `mode` (0 its value sent, 2 a return of it).
+    Answers None when the step must stop here (a reaction or a job will resume it), else the
+    `(mode, argument)` to continue with in place (async-model.md 3.2's fast path)."""
+    g.mode = mode
+    jobs = _JS_P_AGENT.jobs
+    kind = type(awaited)
+    if kind is _JsPromise:
+        state = awaited.state
+        if state == _JS_P_PENDING:
+            awaited.fulfills.append(g.on_fulfill)
+            awaited.rejects.append(g.on_reject)
+            awaited.handled = True
+            return None
+        if state == _JS_P_FULFILLED:
+            if resumed and not jobs and awaited.jobs is jobs:
+                awaited.handled = True
+                return (mode, awaited.value)
+            _js_p_jobs_of(awaited).append((_js_p_reaction_job, g.on_fulfill, awaited.value))
+        else:
+            if not awaited.handled:
+                _js_p_tracker_handle(awaited)
+            if resumed and not jobs and awaited.jobs is jobs:
+                awaited.handled = True
+                return (1, awaited.value)
+            _js_p_jobs_of(awaited).append((_js_p_reaction_job, g.on_reject, awaited.value))
+        awaited.handled = True
+        return None
+    if kind is dict:
+        thenable = "then" in awaited and _js_then_of(awaited) is not None
+    elif (
+        kind is str or kind is int or kind is float or kind is bool or kind is list
+        or awaited is None or awaited is _JS_UNDEFINED
+    ):
+        thenable = False
+    elif kind is _JsNullProto or isinstance(awaited, _JS_OBJECT_CLASS):
+        thenable = _js_then_of(awaited) is not None
+    else:
+        _js_p_foreign(awaited)
+        thenable = False
+    if thenable:
+        promise = _js_p_resolve(awaited)
+        promise.fulfills.append(g.on_fulfill)
+        promise.rejects.append(g.on_reject)
+        promise.handled = True
+        return None
+    if resumed and not jobs:
+        return (mode, awaited)
+    jobs.append((_js_p_reaction_job, g.on_fulfill, awaited))
+    return None
+
+
+def _js_p_ag_step(g, mode, argument, resumed):
+    """Resume the body (`mode` 0 send `argument`, 1 throw it, 2 return it) and run it to its next
+    await, `yield` or end (27.6.3 AsyncGeneratorStart, AsyncGeneratorYield,
+    AsyncGeneratorUnwrapYieldResumption)."""
+    gen = g.gen
+    while True:
+        g.state = _JS_P_AG_EXECUTING
+        try:
+            if mode == 0:
+                out = gen.send(argument)
+            elif mode == 1:
+                out = gen.throw(_js_p_raisable(argument))
+            else:
+                out = gen.throw(_JsAsyncReturn(argument))
+        except _js_b_StopIteration as stop:
+            _js_p_ag_finish(g, 0, stop.value)
+            return
+        except _JsAsyncReturn as ret:
+            _js_p_ag_finish(g, 0, ret.value)
+            return
+        except BaseException as error:
+            _js_p_ag_finish(g, 1, _js_p_reason(error))
+            return
+        if type(out) is _JsAsyncYield:
+            _js_p_ag_complete(g, 0, out.value, False)
+            queue = g.queue
+            if not queue:
+                g.state = _JS_P_AG_YIELD
+                return
+            kind, value, _p = queue[0]
+            if kind != 2:
+                mode = kind
+                argument = value
+                continue
+            follow = _js_p_ag_await(g, value, 2, resumed)
+        else:
+            follow = _js_p_ag_await(g, out, 0, resumed)
+        if follow is None:
+            return
+        mode, argument = follow
+
+
+def _js_p_ag_complete(g, kind, value, done):
+    """AsyncGeneratorCompleteStep: the first request's promise settles."""
+    _k, _v, p = g.queue.popleft()
+    if kind == 1:
+        _js_p_do_reject(p, value)
+    else:
+        _js_p_fulfill(p, {"value": value, "done": done})
+
+
+def _js_p_ag_finish(g, kind, value):
+    """The body ended (a return of `value`, or a JS throw of it): the first request settles, then
+    the rest drain."""
+    g.state = _JS_P_AG_DONE
+    _js_p_ag_complete(g, kind, value, True)
+    _js_p_ag_drain(g)
+
+
+def _js_p_ag_drain(g):
+    """AsyncGeneratorDrainQueue: every request left settles done; a `return` awaits its value."""
+    queue = g.queue
+    while queue:
+        kind, value, _p = queue[0]
+        if kind == 2:
+            g.state = _JS_P_AG_RETURNING
+            _js_p_ag_await_return(g)
+            return
+        if kind == 1:
+            _js_p_ag_complete(g, 1, value, True)
+        else:
+            _js_p_ag_complete(g, 0, _JS_UNDEFINED, True)
+
+
+def _js_p_ag_await_return(g):
+    """AsyncGeneratorAwaitReturn: the first request is a `return(v)` on a generator that is not
+    running: `v` is awaited, then the request settles `{value: v, done: true}`."""
+    _k, value, _p = g.queue[0]
+    try:
+        promise = _js_p_resolve(value)
+    except BaseException as error:
+        g.state = _JS_P_AG_DONE
+        _js_p_ag_complete(g, 1, _js_p_reason(error), True)
+        _js_p_ag_drain(g)
+        return
+    _js_p_perform_then(promise, _JsAsyncGenReturned(g, False), _JsAsyncGenReturned(g, True), None)
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncGenReturned:
+    __slots__ = ("g", "throw")
+
+    def __init__(self, g, throw):
+        self.g = g
+        self.throw = throw
+
+    def __call__(self, value=_JS_UNDEFINED):
+        g = self.g
+        g.state = _JS_P_AG_DONE
+        _js_p_ag_complete(g, 1 if self.throw else 0, value, True)
+        _js_p_ag_drain(g)
+
+
+def _js_p_ag_delegate(value, text, call):
+    """`yield* value` in an async generator (14.4.14, async): the inner iterator's results are
+    yielded as they are (no await of the value); what the outer receives (a value, a throw, a
+    return) goes on to the inner's `next`, `throw` or `return`. Its answer is the inner's return
+    value. Run by the body as `(yield from _js_p_ag_delegate(...))`."""
+    rec = _js_p_fa_open(value, text, call)
+    it = rec.it
+    is_gen = type(it) is _JsAsyncGenerator
+    kind = 0
+    received = _JS_UNDEFINED
+    while True:
+        if kind == 0:
+            result = yield (rec.next(received) if rec.sync is None else _js_p_fa_next(rec))
+        else:
+            method = None
+            if rec.sync is None:
+                if is_gen:
+                    method = it._js_throw if kind == 1 else it._js_return
+                else:
+                    method = _js_get(it, "throw" if kind == 1 else "return")
+                    if method is not None and method is not _JS_UNDEFINED:
+                        method = _js_with_this(method, it)
+            if method is None or method is _JS_UNDEFINED:
+                if kind == 2:
+                    if rec.sync is not None:
+                        yield _js_p_fa_close(rec)
+                    raise _JsAsyncReturn(received)
+                closing = _js_p_fa_close(rec)
+                if closing is not None:
+                    _js_p_fa_closed((yield closing))
+                raise _JsTypeError("The iterator does not provide a 'throw' method")
+            result = yield method(received)
+        if _js_p_fa_step(rec, result):
+            done_value = result.value if type(result) is _JsAsyncIterResult else _js_get(result, "value")
+            if kind == 2:
+                raise _JsAsyncReturn((yield done_value))
+            return done_value
+        kind = 0
+        try:
+            received = yield _JsAsyncYield(rec.value)
+        except _JsAsyncReturn as ret:
+            kind = 2
+            received = ret.value
+        except _js_b_GeneratorExit:
+            raise
+        except BaseException as error:
+            kind = 1
+            received = _js_p_reason(error)
 
 def _js_p_forget(agent):
     """The process ends: nothing queued is left to name at exit."""

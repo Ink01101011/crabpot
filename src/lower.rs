@@ -1537,6 +1537,10 @@ pub struct Lowerer<'s> {
     pm_async: Option<(usize, usize)>,
     /// J105-AS1: the `yield`s (awaits) the current package-mode async body wrote.
     pm_yields: usize,
+    /// J105-AS2 (async-model.md 6): the `rets` depth of the package-mode `async function*` being
+    /// lowered: a JS `yield v` is `(yield _JsAsyncYield((yield v)))`, `yield*` delegates through
+    /// `_js_p_ag_delegate`, `return v` awaits `v`.
+    pm_agen: Option<usize>,
     /// J105-AS1: the module uses the promise model: a compiled program entry drains it.
     /// J105-AS1: the module uses the promise model, so a program entry ends by running the loop
     /// (`lib.rs`, `program_trailer`).
@@ -2025,6 +2029,7 @@ impl<'s> Lowerer<'s> {
             async_ret_depth: None,
             pm_async: None,
             pm_yields: 0,
+            pm_agen: None,
             pm_used: false,
             next_pm_async: false,
             timer_args: HashSet::new(),
@@ -3405,7 +3410,10 @@ impl<'s> Lowerer<'s> {
                             && let Some(sig) = self.sigs.get_mut(id.name.as_str())
                         {
                             sig.params.iter_mut().for_each(|p| *p = None);
-                            self.generator_fns.insert(id.name.to_string());
+                            // J105-AS2: an async generator's call answers an object used anywhere.
+                            if !(f.r#async && self.ctx.promise_model) {
+                                self.generator_fns.insert(id.name.to_string());
+                            }
                         }
                         // J105-FM2b (FM1 spec 5.5): one that reads `arguments` has one body, untyped,
                         // whose `def` takes `*_js_args`.
@@ -4785,7 +4793,8 @@ impl<'s> Lowerer<'s> {
             FnSource::Decl(f) => {
                 // J89-4a: a module `function*` lowers to a Python generator function.
                 // J103-C1: an `async function` lowers to a plain `def` (its `await`s erased).
-                if f.r#async && f.generator {
+                // J105-AS2: in package mode an `async function*` is an async generator.
+                if f.r#async && f.generator && !(self.ctx.promise_model && !self.in_kept()) {
                     self.refuse(f.span, "async generator function");
                 }
                 let body = f.body.as_ref().map(|b| b.statements.as_slice());
@@ -4809,7 +4818,10 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
         }
-        let generator = matches!(source, FnSource::Decl(f) if f.generator);
+        let agen = matches!(source, FnSource::Decl(f) if f.r#async && f.generator)
+            && self.ctx.promise_model
+            && !self.in_kept();
+        let generator = matches!(source, FnSource::Decl(f) if f.generator) && !agen;
         let saved_generator = std::mem::replace(&mut self.in_generator, generator);
         let saved_yields = std::mem::replace(&mut self.yields, 0);
         let saved_try = std::mem::replace(&mut self.try_depth, 0);
@@ -4849,9 +4861,10 @@ impl<'s> Lowerer<'s> {
         // J105-AS2: so is a module-level async arrow.
         let pm = self.ctx.promise_model
             && match source {
-                FnSource::Decl(f) => f.r#async && !f.generator,
+                FnSource::Decl(f) => f.r#async && (!f.generator || agen),
                 FnSource::Arrow(a) => a.r#async,
             };
+        let saved_agen = std::mem::replace(&mut self.pm_agen, agen.then_some(self.rets.len()));
         // J105-FM3 (CMR M2): an async function's `return` adopts a thenable (in package mode
         // the promise's own resolve function does).
         let saved_async_ret = std::mem::replace(
@@ -4940,7 +4953,15 @@ impl<'s> Lowerer<'s> {
         match (source, statements) {
             (_, Some(statements)) => {
                 self.block(statements, 1, out);
-                if generator {
+                if agen {
+                    if !ends_in_exit(statements) {
+                        out.push("    return _JS_UNDEFINED".to_string());
+                    }
+                    // An `async function*` body is a generator even with no `yield` or `await`.
+                    if self.pm_yields == 0 {
+                        out.push("    yield  # an async function* is a generator".to_string());
+                    }
+                } else if generator {
                     // J89-4a: a body with no `yield` is still a generator, as `function*` is.
                     if self.yields == 0 {
                         if !ends_in_exit(statements) {
@@ -5038,11 +5059,16 @@ impl<'s> Lowerer<'s> {
                 FnSource::Arrow(a) => a.span,
             };
             self.pm_check_lambdas(&out[head_at..at], span);
-            let wrapper = pm_async_wrap(&mut out[head_at], name, yields, false);
+            let wrapper = if agen {
+                pm_agen_wrap(&mut out[head_at], name)
+            } else {
+                pm_async_wrap(&mut out[head_at], name, yields, false)
+            };
             out.splice(at..at, wrapper);
         }
         self.pm_async = saved_pm;
         self.pm_yields = saved_pm_yields;
+        self.pm_agen = saved_agen;
     }
 
     /// J87: bind each parameter to what the body may assume of it: its annotation's fact in the
@@ -6510,6 +6536,17 @@ impl<'s> Lowerer<'s> {
                 } else {
                     out.push(format!("{p}return"));
                 }
+            }
+            // J105-AS2: an async generator's `return v` awaits `v` (14.10.1, async); `return;`
+            // does not.
+            Statement::ReturnStatement(r)
+                if self.pm_agen == Some(self.rets.len()) && r.argument.is_some() =>
+            {
+                let arg = r.argument.as_ref().expect("checked above");
+                let value = self.expr(arg);
+                self.observe_return(Fact::default());
+                self.pm_yields += 1;
+                out.push(format!("{p}return (yield {})", value.code));
             }
             Statement::ReturnStatement(r) => match &r.argument {
                 Some(arg) => {
@@ -9224,6 +9261,8 @@ impl<'s> Lowerer<'s> {
             let depth = self.rets.len();
             if matches!(self.async_fn, Some((AsyncMode::Kept, at, _, _)) if at == depth) {
                 self.for_await(f, indent, out);
+            } else if self.pm_async.is_some_and(|(d, _)| d == depth) {
+                self.pm_for_await(f, indent, out);
             } else {
                 let construct = self.keep_hint("for await");
                 self.refuse(f.span, construct);
@@ -9609,6 +9648,136 @@ impl<'s> Lowerer<'s> {
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 2, out);
         self.breaks.pop();
+    }
+
+    /// J105-AS2 (async-model.md 6): `for await (const x of it)` in a package-mode async body (a
+    /// generator): GetIterator async (`_js_p_fa_open`), each step's `next()` awaited
+    /// (`(yield ...)`), its result checked (`_js_p_fa_step`). Left by a `break`, a `return` or a
+    /// generator's return, the iterator's `return()` is awaited and its answer checked
+    /// (`finally`); left by a JS throw, it is awaited and whatever it does dropped (`except`). A
+    /// body dropped while suspended (GeneratorExit) closes nothing, as JS never resumes it.
+    fn pm_for_await(&mut self, f: &ForOfStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        // The head: one name, or an array pattern of names and holes (`[k, v]`, read through the
+        // value's iterator, `_js_destructure`).
+        let mut bound: Vec<(String, Option<String>)> = Vec::new();
+        match &f.left {
+            ForStatementLeft::VariableDeclaration(v)
+                if v.kind != VariableDeclarationKind::Var && v.declarations.len() == 1 =>
+            {
+                match &v.declarations[0].id {
+                    BindingPattern::BindingIdentifier(id) => {
+                        bound.push((id.name.to_string(), None))
+                    }
+                    BindingPattern::ArrayPattern(pattern) if pattern.rest.is_none() => {
+                        for element in &pattern.elements {
+                            match element {
+                                Some(BindingPattern::BindingIdentifier(id)) => {
+                                    bound.push((id.name.to_string(), Some(String::new())))
+                                }
+                                None => bound.push((String::new(), Some(String::new()))),
+                                _ => {
+                                    self.refuse(v.span, "for await with this destructuring head");
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.refuse(v.span, "for await with this destructuring head");
+                        return;
+                    }
+                }
+            }
+            other => {
+                self.refuse(
+                    other.span(),
+                    "for await over anything but a const or let name",
+                );
+                return;
+            }
+        }
+        // A generator function's call iterates here as in a for-of (J89-4a).
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let (text, call) = iter_operand_text(&f.right);
+        let n = self.tmp;
+        self.tmp += 1;
+        let rec = format!("_js_fa{n}");
+        let live = format!("_js_fa{n}x");
+        let caught = format!("_js_fa{n}e");
+        let closing = format!("_js_fa{n}c");
+        let pattern = bound.first().is_some_and(|(_, p)| p.is_some());
+        let mut names = Vec::new();
+        for (js, _) in &bound {
+            if js.is_empty() {
+                names.push("_js_hole".to_string());
+            } else {
+                names.push(self.local_py(js));
+                self.bind(js, Fact::default());
+            }
+        }
+        self.pm_yields += 1;
+        out.push(format!(
+            "{p}{rec} = _js_p_fa_open({}, {text}, {call})",
+            right.code
+        ));
+        out.push(format!("{p}{live} = False"));
+        out.push(format!("{p}try:"));
+        out.push(format!("{p}    while True:"));
+        out.push(format!("{p}        {live} = False"));
+        out.push(format!(
+            "{p}        if _js_p_fa_step({rec}, (yield _js_p_fa_next({rec}))):"
+        ));
+        out.push(format!("{p}            break"));
+        out.push(format!("{p}        {live} = True"));
+        if pattern {
+            out.push(format!(
+                "{p}        {}{} = _js_destructure({rec}.value, {})",
+                names.join(", "),
+                if names.len() == 1 { "," } else { "" },
+                names.len()
+            ));
+        } else {
+            out.push(format!("{p}        {} = {rec}.value", names[0]));
+        }
+        let start = out.len();
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&f.body, indent + 2, out);
+        self.breaks.pop();
+        if out.len() == start {
+            out.push(format!("{p}        pass"));
+        }
+        out.push(format!("{p}except BaseException as {caught}:"));
+        out.push(format!("{p}    if {live}:"));
+        out.push(format!("{p}        {live} = False"));
+        out.push(format!(
+            "{p}        if _js_p_fa_exit({rec}, {caught}) == 1:"
+        ));
+        out.push(format!(
+            "{p}            {closing} = _js_p_fa_close_quiet({rec})"
+        ));
+        out.push(format!("{p}            if {closing} is not None:"));
+        out.push(format!("{p}                try:"));
+        out.push(format!("{p}                    (yield {closing})"));
+        out.push(format!("{p}                except Exception:"));
+        out.push(format!("{p}                    pass"));
+        out.push(format!(
+            "{p}        elif _js_p_fa_exit({rec}, {caught}) == 2:"
+        ));
+        out.push(format!("{p}            {closing} = _js_p_fa_close({rec})"));
+        out.push(format!("{p}            if {closing} is not None:"));
+        out.push(format!(
+            "{p}                _js_p_fa_closed((yield {closing}))"
+        ));
+        out.push(format!("{p}    raise"));
+        out.push(format!("{p}finally:"));
+        out.push(format!("{p}    if {live}:"));
+        out.push(format!("{p}        {live} = False"));
+        out.push(format!("{p}        {closing} = _js_p_fa_close({rec})"));
+        out.push(format!("{p}        if {closing} is not None:"));
+        out.push(format!("{p}            _js_p_fa_closed((yield {closing}))"));
     }
 
     /// An expression in a condition slot: a Python bool, through `_js_truthy` unless it already is.
@@ -10826,6 +10995,9 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                 }
+            }
+            Expression::YieldExpression(y) if self.pm_agen == Some(self.rets.len()) => {
+                self.pm_agen_yield(y)
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
@@ -13375,6 +13547,33 @@ impl<'s> Lowerer<'s> {
         Some(Py::atom(format!("(yield {})", value.code)))
     }
 
+    /// J105-AS2 (async-model.md 6): `yield v` in a package-mode async generator: `v` awaited, then
+    /// yielded (`_JsAsyncYield`); what the expression answers is what the next `next(x)` sends.
+    /// `yield* e` delegates to `e`'s async iterator (`_js_p_ag_delegate`).
+    fn pm_agen_yield(&mut self, y: &YieldExpression<'_>) -> Py {
+        let open = self.pm_async.map_or(0, |(_, open)| open);
+        if self.lambda_caps.len() > open {
+            return self.refuse(y.span, PM_AWAIT_IN_LAMBDA_REFUSAL);
+        }
+        self.pm_yields += 1;
+        if y.delegate {
+            let Some(arg) = &y.argument else {
+                return self.refuse(y.span, "yield* without an operand");
+            };
+            let value = self.expr(arg);
+            let (text, call) = iter_operand_text(arg);
+            return Py::atom(format!(
+                "(yield from _js_p_ag_delegate({}, {text}, {call}))",
+                value.code
+            ));
+        }
+        let value = match &y.argument {
+            Some(arg) => self.expr(arg).code,
+            None => "_JS_UNDEFINED".to_string(),
+        };
+        Py::atom(format!("(yield _JsAsyncYield((yield {value})))"))
+    }
+
     /// J105-AS1 (async-model.md 2.5): `Promise.<name>(...)` in package mode, a static of
     /// `_async.py`.
     fn pm_static(&mut self, c: &CallExpression<'_>, name: &str) -> Py {
@@ -15078,6 +15277,23 @@ impl<'s> Lowerer<'s> {
                 let mut all = vec![callee.code, py_str(&text)];
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
+            // J105-AS2: an async arrow called where it is written (`(async () => { ... })()`), in
+            // package mode: the function value it is, called at once (its promise the answer).
+            Expression::ArrowFunctionExpression(a)
+                if a.r#async && self.ctx.promise_model && !self.in_kept() =>
+            {
+                let saved = self.module_init;
+                if self.scopes.is_empty() {
+                    self.module_init = true;
+                }
+                let callee = self.expr(&c.callee);
+                self.module_init = saved;
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!("{}({})", callee.code, args.join(", ")))
             }
             other => self.refuse(other.span(), "call of a computed callee"),
         }
@@ -22547,6 +22763,27 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
 /// type against `_JS_FOR_OF_TYPES` (an array, a string, a Map, a Set, a generator, a live
 /// iterator) inline first, so such a loop pays no call (the hot-loop cost of ruling 2 stays
 /// within 5%); any other value, and any other operand, goes through `_js_for_of`.
+/// J105-AS2: the operand of `for await` / `yield*` as V8 prints it in its TypeError (a Python
+/// string literal, or `None` for a form the subset does not model) and whether it is a call.
+fn iter_operand_text(source: &Expression<'_>) -> (String, &'static str) {
+    // V8 words a call `f(...)` here (`f(...) is not a function or its return value is not async
+    // iterable`), where its sync for-of words it `f`.
+    if let Expression::CallExpression(c) = strip(source) {
+        let text = callee_text(&c.callee)
+            .filter(|t| !t.contains("(...)"))
+            .map_or("None".to_string(), |t| py_str(&format!("{t}(...)")));
+        return (text, "True");
+    }
+    let (text, call) = match strip(source) {
+        Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+        other => (literal_text(other).or_else(|| callee_text(other)), "False"),
+    };
+    let text = text
+        .filter(|t| !t.contains("(...)"))
+        .map_or("None".to_string(), |t| py_str(&t));
+    (text, call)
+}
+
 fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
     if (right.is_list || right.is_str || right.is_map) && !right.top {
         return right.code.clone();
@@ -24892,6 +25129,25 @@ fn pm_async_wrap(head: &mut String, name: &str, yields: bool, method: bool) -> V
         format!("_js_async_sync({callee}, {args})")
     };
     vec![String::new(), wrapper, format!("{indent}    return {call}")]
+}
+
+/// J105-AS2 (async-model.md 6): an `async function*`'s `def` becomes its body `_js_ab_<name>`, a
+/// generator, and `<name>` a `def` of the same parameters answering the async generator object
+/// (`_js_p_agen`); the body starts at the first `next()`.
+fn pm_agen_wrap(head: &mut String, name: &str) -> Vec<String> {
+    let indent: String = head.chars().take_while(|c| *c == ' ').collect();
+    let open = head.find('(').expect("a def line");
+    let close = balanced_close(head, open).expect("a def line closes its parameters");
+    let params = head[open + 1..close].to_string();
+    let wrapper = head.clone();
+    let body = format!("_js_ab_{name}");
+    *head = head.replacen(&format!("def {name}("), &format!("def {body}("), 1);
+    let args = pass_params(&params).join(", ");
+    vec![
+        String::new(),
+        wrapper,
+        format!("{indent}    return _js_p_agen({body}({args}))"),
+    ]
 }
 
 /// J105-AS1: the first argument is an expression-bodied, non-async arrow: a callback lambda

@@ -1,0 +1,30 @@
+node v26.13.0
+--- stdout ---
+sync end
+t1
+ret saw r1
+throw saw t1
+nested saw b11
+t2
+r finally
+t finally
+b1 finally
+t3
+r finally after await
+t finally after await
+b1 finally after await
+t4
+caught RangeError: body threw at t1
+t5
+byReturn returned r1
+byThrow done
+t6
+nested saw b21
+t7
+b2 finally
+t8
+b2 finally after await
+nested done
+byBreakNested done
+--- stderr ---
+--- exit 0 ---

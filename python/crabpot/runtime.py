@@ -4446,6 +4446,9 @@ def _js_object_tag(value):
     elif type(value).__name__ == "_JsPromise":
         # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
         tag = "Promise"
+    elif type(value).__name__ == "_JsAsyncGenerator":
+        # J105-AS2: an async generator object of package mode, `[object AsyncGenerator]`.
+        tag = "AsyncGenerator"
     if tag is None:
         raise TypeError(
             f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"

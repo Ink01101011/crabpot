@@ -1,0 +1,18 @@
+node v26.13.0
+--- stdout ---
+sync end
+v 1
+caught Error: r2
+ch h
+ch i
+entry a [promise]
+set s1
+set s2
+arr ok
+caught TypeError: second
+timed a
+timed b
+timed c
+main done
+--- stderr ---
+--- exit 0 ---
