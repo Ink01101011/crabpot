@@ -1012,6 +1012,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 
 ## Async functions (J103-C1, owner ruling R1 2026-12-11; the mixed mode, J103-UM1..UM5)
 
+**Package mode (J105-AS0 spec, built by AS1/AS2; not implemented yet).** A compile call with no host
+file will lower every async form to the promise model of [async-model.md](async-model.md): a
+`JsPromise` per call, crabpot's own job queue and timers in Node's order, and a `JsPromise` for a
+Python caller (owner ruling Q-P6-1 (B)). Everything below describes host-row mode (a call with a
+host file). It stays exactly as written.
+
 **R1 as amended by the owner (2026-12-12, mixed mode 4): async erasure by default; a function the
 host file marks kept, because its TS runs work at once, is `async def` in Python, reached from sync
 code only through a named boundary.** The host file chooses, per function, one of the kinds below;
