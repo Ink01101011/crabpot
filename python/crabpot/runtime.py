@@ -35,6 +35,7 @@ _js_b_format = format
 _js_b_GeneratorExit = GeneratorExit
 _js_b_globals = globals
 _js_b_hasattr = hasattr
+_js_b_issubclass = issubclass
 _js_b_map = map
 _js_b_memoryview = memoryview
 _js_b_NameError = NameError
@@ -885,7 +886,7 @@ def _js_get(obj, key):
         if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
             raise _js_method_value(key)
         return _JS_UNDEFINED
-    if isinstance(obj, type) and issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
         # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
         # as a value is refused (JS answers the function); an instance member is no static one.
         for klass in obj.__mro__:
@@ -893,7 +894,7 @@ def _js_get(obj, key):
             if member is not None:
                 if type(member) is _js_static_get:
                     return member.fget()
-                if type(member) is staticmethod:
+                if type(member) is _js_b_staticmethod:
                     raise _js_method_value(key)
                 break
     if not _js_is_subset_leaf(obj):
