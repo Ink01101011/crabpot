@@ -99,6 +99,11 @@ reason = "J105-FX2 row 2: a typed twin's guarded entry hands back a number the t
 files = 15
 
 [[class]]
+name = "maybe-float"
+reason = "J105-FX3 (owner ruling 2026-12-22, the wide wrap): a value that may be an integral float where the number model spells an int is handed back int-when-exact where a Python caller or a container reads it as it stands (a `return`, an arrow's body, an array literal's element, an object literal's value): a read of a binding some assignment binds to such a value (`s += 0.5`, `t = _js_add(a, b)`) is `s if type(s) is not float else _js_double_out(s)`, and a `_js_add(l, r)` neither operand of which is proven anything but a number, or a `_js_max(...)` / `_js_min(...)`, is `_js_double_out(...)` of it. An int, a string and any other value pass through unchanged; the same value in JS. 19 files, 51 lines at the pin (the import block's `_js_double_out` in 12 more is runtime-emission's); a typed twin gets the same wraps, so twin collapse (J90-P2) is unchanged."
+files = 19
+
+[[class]]
 name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
@@ -370,3 +375,20 @@ class = "int-when-exact"
 kind = "line"
 side = "added"
 pattern = '^\s*return (?:_js_double_out\(\w+__typed\(.*\)\)|_js_ret if type\(_js_ret := \w+__typed\(.*\)\) is not float else _js_double_out\(_js_ret\))$'
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
+pattern = '(?<![\w.])(\w+) if type\(\1\) is not float else _js_double_out\(\1\)'
+repl = '\1'
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
+pattern = '(?<![\w.])_js_double_out\((?=_js_add\(|_js_max\(|_js_min\(|\(_js_h\d+ \+ )'
+repl = '_js_fx3_out('
+
+[[rule]]
+class = "maybe-float"
+kind = "unwrap"
+names = ["_js_fx3_out"]
