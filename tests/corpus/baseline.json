@@ -18,10 +18,10 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 365468,
-  "shipped": 232699,
-  "submodule_max": 131833,
-  "total": 557525
+  "runtime": 371668,
+  "shipped": 237192,
+  "submodule_max": 131985,
+  "total": 579975
  },
  "corpus": {
   "as_is": {
@@ -460,12 +460,15 @@
   ],
   "classes": {
    "b3-lowering": 58,
+   "builtin-alias": 1,
    "class-tostring": 2,
+   "host-class-method-dispatch": 1,
    "import-order": 18,
+   "int-when-exact": 15,
    "regex-engine": 53,
    "runtime-emission": 66,
    "sidecar": 65,
-   "typed-twin": 41
+   "typed-twin": 45
   },
   "ok": true
  },
@@ -517,7 +520,7 @@
   }
  },
  "dictionary": {
-  "rows": 155,
+  "rows": 193,
   "failed": 0
  },
  "known": {
