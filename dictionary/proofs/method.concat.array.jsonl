@@ -1,0 +1,10 @@
+{"id": "two-lists", "receiver": [1, 2], "args": [[3, 4]]}
+{"id": "scalar", "receiver": ["a"], "args": ["b"]}
+{"id": "undefined-arg", "receiver": [], "args": [{"$": "undefined"}]}
+{"id": "null-arg", "receiver": [1], "args": [null]}
+{"id": "object-arg", "receiver": [], "args": [{"a": 1}]}
+{"id": "nested", "receiver": [[1]], "args": [[[2]]]}
+{"id": "none", "receiver": [1], "args": []}
+{"id": "fresh", "program": "const a = [1]; const b = a.concat(); b.push(2); result = [a, b];", "note": "the answer is a new array"}
+{"id": "nan-kept", "receiver": [], "args": [{"$": "NaN"}, [{"$": "-0"}]]}
+{"id": "off-any", "guard": false, "program": "const r: any = JSON.parse('[1]'); result = r.concat([2]);", "note": "a receiver not proven an array takes method.concat"}
