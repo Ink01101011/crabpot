@@ -225,6 +225,13 @@ fn async_generators_queue_and_close_as_node() {
     ]);
 }
 
+/// J105-ASX (ASR m3): a program entry whose module body throws still runs the microtasks queued
+/// before the throw (Node's ES-module evaluation), then exits 1 with Node's error line.
+#[test]
+fn a_top_level_throw_runs_the_queued_microtasks_first() {
+    agree_all(&["c23_top_level_throw_runs_queued_microtasks"]);
+}
+
 // ------------------------------------------------------------------- the Python face
 
 const LIB: &str = "export function later(ms: number, v: string): Promise<string> {\n  return new Promise((resolve) => setTimeout(resolve, ms, v));\n}\n\nexport function tick(log: string[]): void {\n  setTimeout(() => log.push('timer'), 20);\n  setImmediate(() => log.push('immediate'));\n  queueMicrotask(() => log.push('micro'));\n}\n\nexport const twice = async (n: number): Promise<number> => n * 2;\n";

@@ -2228,6 +2228,26 @@ def _js_p_exit_note():
     """Owner ruling Q-AS0-1: JS work left queued when an importing interpreter exits is not run;
     one stderr line names it."""
     agent = _JS_P_AGENT
+    # J105-ASX (ASR m3): a compiled program entry whose module body threw: Node (an ES module)
+    # still runs the microtasks queued before the throw, then reports it; no timer runs, and the
+    # importer's advice does not apply.
+    main = _js_sys.modules.get("__main__")
+    if (
+        getattr(_js_sys, "last_value", None) is not None
+        and main is not None
+        and getattr(main, "_js_p_main", None) is _js_p_main
+    ):
+        try:
+            _js_p_checkpoint()
+        except BaseException:  # noqa: BLE001 - the body's own throw is the one reported
+            pass
+        _js_sys.stdout.flush()
+        error = _js_sys.last_value
+        if isinstance(error, _JsError):
+            # Node's `<name>: <message>` line after Python's traceback, as `_js_p_main` writes it.
+            _js_sys.stderr.write(f"\n{_js_p_error_line(error)}\n")
+            _js_sys.stderr.flush()
+        return
     jobs = len(agent.jobs) + len(agent.ticks)
     timers = agent.timer_refs + agent.immediate_refs
     if jobs or timers:
