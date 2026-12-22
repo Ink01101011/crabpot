@@ -123,3 +123,15 @@ fn tojson_on_chain() {
         fixture!("tojson_chain_forms"),
     ]);
 }
+
+/// SY2R B3 (driver note 2026-12-22): `Object.getPrototypeOf` of a root compiled class is
+/// `Function.prototype` (`typeof` "function", the same object as a function's), so a walk up a
+/// class chain ends at `Object.prototype` and then `null`.
+#[test]
+fn get_prototype_of_root_class() {
+    agree(&[
+        fixture!("proto_of_class_chain"),
+        fixture!("proto_of_root_class"),
+        fixture!("proto_walk_class"),
+    ]);
+}
