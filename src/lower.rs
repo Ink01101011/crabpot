@@ -1304,6 +1304,9 @@ pub struct Lowerer<'s> {
     scope_vars: Vec<Vec<String>>,
     /// J105-MS1: lowering a module-level statement's body (`module_statement`).
     in_top_statement: bool,
+    /// J105-ASX (ASR B1): `self.rets.len()` inside the `_js_top<n>` body being lowered (0 outside
+    /// one): an `await` at that depth is at module level.
+    top_statement_rets: usize,
     /// J105-MS1: the item `program` is lowering (its index among the module's items).
     cur_item: usize,
     /// J105-MS1: each module-level `let` binding: (source name, its item, the index of the line
@@ -1944,6 +1947,7 @@ impl<'s> Lowerer<'s> {
             live_exports: Vec::new(),
             live_reads: HashSet::new(),
             in_top_statement: false,
+            top_statement_rets: 0,
             collected_vars: Vec::new(),
             collect_var_names: HashSet::new(),
             collect_module_stmt: false,
@@ -4262,7 +4266,9 @@ impl<'s> Lowerer<'s> {
         out.push(format!("def {name}():"));
         let def_at = out.len();
         self.in_top_statement = true;
+        let saved_top_rets = std::mem::replace(&mut self.top_statement_rets, self.rets.len());
         self.block(stmts, 1, out);
+        self.top_statement_rets = saved_top_rets;
         self.in_top_statement = false;
         if out.len() == def_at {
             out.push("    pass".to_string());
@@ -10893,7 +10899,11 @@ impl<'s> Lowerer<'s> {
             // `await` (`call`), so the call has run to its end, effects and throw included, before
             // anything after the `await` runs, on Node as in Python.
             Expression::AwaitExpression(a) => {
-                if self.rets.is_empty() {
+                // J105-ASX (ASR B1): in package mode a module-level statement's `await` (its
+                // `_js_top<n>` body) is refused too: the erased lowering would drop it.
+                if self.rets.is_empty()
+                    || (self.ctx.promise_model && self.top_statement_rets == self.rets.len())
+                {
                     return self.refuse(a.span, "await outside an async function");
                 }
                 // J105-AS1: package mode: the body is a generator, `await` a `yield`.

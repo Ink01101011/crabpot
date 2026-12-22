@@ -377,3 +377,37 @@ fn a_host_file_keeps_the_erased_emission() {
         "{pm}"
     );
 }
+
+/// J105-ASX (ASR B1): an `await` at module level is refused in package mode in every position
+/// (subset.md: `await outside an async function`): a statement, a condition, a call argument and
+/// a loop body. Until ASX it was dropped silently (ASR probes r42, r51-r55).
+#[test]
+fn top_level_await_is_refused_in_package_mode() {
+    let head = "async function f(): Promise<number> {\n  return 1;\n}\n";
+    for body in [
+        "await f();\n",
+        "if ((await f()) === 1) {\n  console.log('one');\n}\n",
+        "console.log(await f());\n",
+        "for (const x of [1, 2]) {\n  await f();\n  console.log(x);\n}\n",
+        "await new Promise(() => {});\n",
+        "try {\n  await Promise.reject(new Error('e'));\n} catch (e) {\n  console.log('c');\n}\n",
+    ] {
+        let source = format!("{head}{body}");
+        let refused =
+            crabpot::compile_modules(&[("src/main.ts", source.as_str())], &b3_support::options())
+                .err()
+                .unwrap_or_else(|| panic!("compiled:\n{body}"));
+        assert!(
+            refused
+                .iter()
+                .any(|line| line.contains("unsupported await outside an async function")),
+            "{body}: {refused:?}"
+        );
+    }
+    // An await inside an async function a module-level statement holds is lowered.
+    let inner = format!(
+        "{head}if (true) {{\n  const g = async () => {{\n    console.log(await f());\n  }};\n  g();\n}}\n"
+    );
+    crabpot::compile_modules(&[("src/main.ts", inner.as_str())], &b3_support::options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+}
