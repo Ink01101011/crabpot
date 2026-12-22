@@ -362,7 +362,8 @@ fn q1_a_host_row_declares_argv_for_a_package() {
 /// is Node's or a loud refusal, never another tag; every shipped locale answers.
 #[test]
 fn q2_navigator_language_is_icus_default_locale() {
-    let matrix = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ngx/q2_locale_matrix.jsonl");
+    let matrix =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ngx/q2_locale_matrix.jsonl");
     let code = format!(
         "import json, sys\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
          f = r._js_module_getattr('_js_node_default_locale')\n\
@@ -380,4 +381,10 @@ fn q2_navigator_language_is_icus_default_locale() {
     assert_eq!(runtime_python("q2", &code), "1935 34\n");
     assert_node("q2_navigator_language");
     assert_loud("q2_navigator_language_alias");
+}
+
+/// NGR L1: `process.stdout.write(chunk)` as a whole statement writes as Node; read as a value it stays refused.
+#[test]
+fn l1_stdout_write_in_statement_position() {
+    assert_node("l1_stdout_write");
 }

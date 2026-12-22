@@ -12672,6 +12672,32 @@ impl<'s> Lowerer<'s> {
         if c.optional {
             return self.optional_call(c);
         }
+        // J105-NGX (NGR L1): `process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement:
+        // the chunk's bytes on the stream (`_js_node_stream_write`). Its answer (whether the data was flushed) is
+        // never read here; read as a value the call stays a run-time refusal (the answer depends on the reader).
+        if as_statement
+            && let Expression::StaticMemberExpression(m) = strip(&c.callee)
+            && m.property.name == "write"
+            && !m.optional
+            && let Expression::StaticMemberExpression(s) = strip(&m.object)
+            && !s.optional
+            && let Some(fd) = match s.property.name.as_str() {
+                "stdout" => Some(1),
+                "stderr" => Some(2),
+                _ => None,
+            }
+            && let Expression::Identifier(p) = strip(&s.object)
+            && p.name == "process"
+            && self.is_host_global("process")
+            && self.ctx.adapters.global("process.stdout").is_none()
+        {
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let mut all = vec![fd.to_string()];
+            all.extend(args.into_iter().map(|a| a.code));
+            return Py::atom(format!("_js_node_stream_write({})", all.join(", ")));
+        }
         // J103-U4: the `super(...)` an Error subclass's constructor opens with is its base's
         // `__init__`; `this` is not bound while its arguments are evaluated.
         if let Expression::Super(_) = &c.callee {

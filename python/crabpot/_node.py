@@ -31,10 +31,12 @@ from .runtime import (  # noqa: F401
     _js_os,
     _js_re,
     _js_str,
+    _js_symbol_text,
     _js_sys,
     _JS_UNDEFINED,
     _JsHostObject,
     _JsRangeError,
+    _JsViewBase,
     _JsReferenceError,
     _JsSymbol,
     _JsTypeError,
@@ -65,6 +67,7 @@ __all__ = [
     "_js_node_specific_type",
     "_js_node_coded",
     "_js_node_exit_code_set",
+    "_js_node_stream_write",
     "_JsNodeProcess",
     "_JS_NODE_PROCESS",
     "_JsNodeNavigator",
@@ -389,12 +392,56 @@ def _js_node_specific_type(value):
             value = _js_from_units(_js_code_units(value)[:25]) + "..."
         return f"type string ('{value}')" if "'" not in value else f"type string ({_js_json(value)})"
     if type(value) is _JsSymbol:
-        return f"type symbol ({_js_str(value)})"
+        return f"type symbol ({_js_symbol_text(value)})"
+    if type(value) is int or type(value) is float:
+        if value == 0 and _js_math.copysign(1.0, value) < 0:
+            return "type number (-0)"
+        return f"type number ({_js_num_str(value)})"
     if type(value) is dict:
         return "an instance of Object"
     if type(value) is list:
         return "an instance of Array"
-    raise TypeError("crabpot: process.exitCode of this value is outside the subset (Node's error text)")
+    if isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, BaseException):
+        return f"an instance of {type(value)._js_name}"
+    raise TypeError("crabpot: Node's ERR_INVALID_ARG_TYPE text for this value is outside the subset")
+
+
+def _js_node_stream_write(fd, chunk=_JS_UNDEFINED, *rest):
+    """`process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement (J105-NGX, NGR L1): a
+    string's UTF-8 (a lone surrogate as U+FFFD), a Buffer's or a Uint8Array's / Uint32Array's bytes, in order with
+    `console.log`'s lines; `null` and any other chunk throw Node's TypeErrors (ERR_STREAM_NULL_VALUES,
+    ERR_INVALID_ARG_TYPE). An encoding or a callback, and a DataView, are outside the subset."""
+    if rest:
+        raise TypeError("crabpot: process.stdout.write with an encoding or a callback is outside the subset")
+    if type(chunk) is str:
+        data = chunk.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode("utf-8")
+    elif isinstance(chunk, (bytes, bytearray, memoryview)):
+        data = bytes(chunk)
+    elif isinstance(getattr(chunk, "_js_view", None), memoryview):
+        data = bytes(chunk._js_view.cast("B"))
+    elif chunk is None:
+        raise _js_node_coded(_JsTypeError("May not write null values to stream"), "ERR_STREAM_NULL_VALUES")
+    elif type(chunk).__name__ == "_JsBinDataView" or isinstance(chunk, _JsViewBase):
+        raise TypeError("crabpot: process.stdout.write of a DataView or a view other than a typed array is outside"
+                        " the subset")
+    else:
+        raise _js_node_coded(
+            _JsTypeError(
+                'The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView.'
+                f" Received {_js_node_specific_type(chunk)}"
+            ),
+            "ERR_INVALID_ARG_TYPE",
+        )
+    stream = _js_sys.stdout if fd == 1 else _js_sys.stderr
+    buffer = getattr(stream, "buffer", None)
+    stream.flush()
+    if buffer is None:
+        stream.write(data.decode("utf-8", "replace"))
+        stream.flush()
+    else:
+        buffer.write(data)
+        buffer.flush()
+    return _JS_UNDEFINED
 
 
 def _js_node_coded(error, code):

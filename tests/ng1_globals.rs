@@ -107,7 +107,7 @@ fn what_is_not_reproduced_is_refused_at_run_time() {
         ("console.dir([1], { showHidden: true })", false),
         ("console.log('%s', process)", false),
         ("process.emitWarning('w')", false),
-        ("process.stdout.write('x')", false),
+        ("console.log(process.stdout.write('x'))", false),
         ("console.log(navigator.locks)", false),
     ]
     .iter()
