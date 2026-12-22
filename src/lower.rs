@@ -1351,6 +1351,10 @@ pub struct Lowerer<'s> {
     cur_indent: usize,
     /// J88-2: how many callback lambdas enclose the expression being lowered.
     in_callback: usize,
+    /// J105-FM2b: how many of them are an optional chain's `_js_opt_then` lambdas, whose one
+    /// parameter no source name reads: a function value made there may be a `def` before the
+    /// statement (making a closure has no effect, so the chain's short-circuit is kept).
+    chain_lambdas: usize,
     /// J90-P2: the operand of `&&` being lowered cannot change an array's length (`pure_test`),
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
@@ -1794,6 +1798,7 @@ impl<'s> Lowerer<'s> {
             pre: Vec::new(),
             cur_indent: 0,
             in_callback: 0,
+            chain_lambdas: 0,
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
@@ -8939,6 +8944,7 @@ impl<'s> Lowerer<'s> {
             && !self.declared_sync(&m.object, m.property.name.as_str(), true)
             && !self.match_data(&m.object, m.property.name.as_str())
             && !self.decl_field(&m.object, m.property.name.as_str())
+            && self.method_value_refused(&m.object, m.property.name.as_str())
         {
             let construct = method_as_value(m.property.name.as_str());
             return self.refuse(m.span, construct);
@@ -9082,6 +9088,7 @@ impl<'s> Lowerer<'s> {
             && !self.declared_data(&m.object, name)
             && !self.decl_field(&m.object, name)
             && !self.record_read(&m.object, name)
+            && self.method_value_refused(&m.object, name)
         {
             let construct = method_as_value(name);
             return self.refuse(m.span, construct);
@@ -9528,7 +9535,10 @@ impl<'s> Lowerer<'s> {
         let (object, key, optional, span) = match &c.expression {
             ChainElement::StaticMemberExpression(m) => {
                 let name = m.property.name.as_str();
-                if self.is_method_name(&m.object, name) && !self.declared_data(&m.object, name) {
+                if self.is_method_name(&m.object, name)
+                    && !self.declared_data(&m.object, name)
+                    && self.method_value_refused(&m.object, name)
+                {
                     let construct = method_as_value(name);
                     return self.refuse(m.span, construct);
                 }
@@ -9539,6 +9549,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(name) = key.value.as_str()
                     && self.is_method_name(&m.object, name)
                     && !self.declared_data(&m.object, name)
+                    && self.method_value_refused(&m.object, name)
                 {
                     let construct = method_as_value(name);
                     return self.refuse(m.span, construct);
@@ -9605,12 +9616,14 @@ impl<'s> Lowerer<'s> {
         self.chain_subst
             .push((strip_parens(inner).span(), name.clone()));
         self.in_callback += 1;
+        self.chain_lambdas += 1;
         let rest = match &c.expression {
             ChainElement::StaticMemberExpression(m) => self.static_member(m),
             ChainElement::ComputedMemberExpression(m) => self.computed_member(m),
             ChainElement::CallExpression(call) => self.call(call),
             _ => unreachable!("matched above"),
         };
+        self.chain_lambdas -= 1;
         self.in_callback -= 1;
         self.chain_subst.pop();
         Some(Py::atom(format!(
@@ -9631,7 +9644,9 @@ impl<'s> Lowerer<'s> {
         self.chain_subst
             .push((strip_parens(inner).span(), name.clone()));
         self.in_callback += 1;
+        self.chain_lambdas += 1;
         let rest = self.expr(e);
+        self.chain_lambdas -= 1;
         self.in_callback -= 1;
         self.chain_subst.pop();
         Py::atom(format!(
@@ -10507,6 +10522,31 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let value = self.expr(&u.argument);
+                // J105-FM2b row 1: `typeof o.m` / `typeof o?.m`, `m` named like a method, read
+                // through `_js_get`: a method answers `function` without being read as a value
+                // (yaml's `typeof value?.toJSON === 'function'`).
+                if let Some(name) = member_name(&u.argument)
+                    && let Some(rest) = value
+                        .code
+                        .strip_prefix("_js_get(")
+                        .map(|r| ("_js_typeof_get(", r))
+                        .or_else(|| {
+                            value
+                                .code
+                                .strip_prefix("_js_opt_get(")
+                                .map(|r| ("_js_typeof_opt_get(", r))
+                        })
+                    && rest.1.ends_with(&format!(", {})", py_str(name)))
+                    && one_expression(&rest.1[..rest.1.len() - 1])
+                    && is_js_method_name(name)
+                        | is_method_row(name)
+                        | self.is_class_method_name(name)
+                {
+                    return Py {
+                        is_str: true,
+                        ..Py::atom(format!("{}{}", rest.0, rest.1))
+                    };
+                }
                 Py {
                     is_str: true,
                     ..Py::atom(format!("_js_typeof({})", value.code))
@@ -12138,6 +12178,7 @@ impl<'s> Lowerer<'s> {
         if let Some((object, name)) = method
             && self.is_method_name(object, name)
             && !self.declared_data(object, name)
+            && self.method_value_refused(object, name)
         {
             let construct = method_as_value(name);
             return self.refuse(c.span, construct);
@@ -15880,6 +15921,41 @@ impl<'s> Lowerer<'s> {
             }
     }
 
+    /// J105-FM2b row 1 (FM1 spec 6.1): a member named like a method, read as a value, stays
+    /// refused only where the method is certain: on `this` (FM3 owns `this`) and on a receiver whose
+    /// declared type is compiled classes one of which has `name` as a method (or any member that is
+    /// not a data field). Any other receiver reads through `_js_get`, which answers a field (an
+    /// event's `at`, a token's `end`, a record's `split`, a tag's `test` holding a function) and
+    /// stops loudly at run time on a class's or a builtin's method.
+    fn method_value_refused(&mut self, object: &Expression<'_>, name: &str) -> bool {
+        if matches!(strip(object), Expression::ThisExpression(_)) {
+            return true;
+        }
+        // A name proven a string, an array or a Map (a builtin's method value is not compiled).
+        if let Expression::Identifier(id) = strip(object)
+            && let Some(key) = self.var_key(id.name.as_str())
+            && self
+                .current(&key)
+                .is_some_and(|f| !f.top && (f.str_ || f.list || f.map || f.num || f.match_))
+            && (is_js_method_name(name) || is_method_row(name))
+        {
+            return true;
+        }
+        // A compiled class itself: its static method read as a value.
+        if self.class_ref(object).is_some() {
+            return true;
+        }
+        self.decl_of(object).classes.is_some_and(|keys| {
+            keys.iter().any(|key| {
+                self.ctx.class_infos.get(key).is_none_or(|info| {
+                    info.sync_methods.contains(name)
+                        || info.async_methods.contains(name)
+                        || (info.declared.contains(name) && !info.fields.contains(name))
+                })
+            })
+        })
+    }
+
     /// Whether a compiled or adapter class defines `name` as a method.
     fn is_class_method_name(&self, name: &str) -> bool {
         self.imported_methods.contains(name)
@@ -15962,7 +16038,7 @@ impl<'s> Lowerer<'s> {
         }
         // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
         // the binding (`module_init`).
-        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -16076,7 +16152,7 @@ impl<'s> Lowerer<'s> {
         if names_receiver_fm2(&text) {
             return self.refuse(f.span, "function expression");
         }
-        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
             return self.refuse(f.span, "function expression");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -18982,6 +19058,18 @@ fn uses_ident(code: &str, name: &str) -> bool {
         let after = code[at + name.len()..].chars().next();
         !before.is_some_and(ident) && !after.is_some_and(ident)
     })
+}
+
+/// J105-FM2b: the key of `o.k` / `o?.k` (through parentheses and a chain).
+fn member_name<'a>(e: &'a Expression<'_>) -> Option<&'a str> {
+    match strip(e) {
+        Expression::StaticMemberExpression(m) => Some(m.property.name.as_str()),
+        Expression::ChainExpression(c) => match &c.expression {
+            ChainElement::StaticMemberExpression(m) => Some(m.property.name.as_str()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn method_as_value(name: &str) -> String {

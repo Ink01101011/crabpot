@@ -2173,6 +2173,20 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. A call of
   any other computed callee (`o['delete'](k)`, `this.#m`, `f()()`) stays refused (`call of a
   computed callee`).
+- **A member named like a method, read as a value** (J105-FM2b, FM1 spec 6.1). On a receiver
+  the compiler does not prove is a string, an array, a Map, a number, a match array, a compiled
+  class itself or an instance of a compiled class with that method (a parameter typed as an
+  interface or a union, `any`, a cast, a call's answer), the read is `_js_get(o, "k")` /
+  `_js_opt_get(o, "k")`, as any other member is: an own property (an event's `at`, a token's
+  `end`, a record's `split`, a tag's `test` holding a function, called as `tag.test?.(v)`) is
+  answered, and a method of a class instance or of a builtin prototype stops loudly at run time
+  (`crabpot: reading the method 'k' as a value is outside the subset`), never a different answer.
+  `typeof o.k` / `typeof o?.k` of such a member is `_js_typeof_get` / `_js_typeof_opt_get`:
+  `function` for a class's or builtin prototype's method (or one a plain object inherits) without
+  reading it, else the type of the property. On `this` (J105-FM3) and on a proven receiver above
+  it stays refused (`method .k read as a value`). A function value (an arrow or a function
+  expression) made among an optional call's arguments (`tag.resolve?.(v, (msg) => ...)`) is a
+  `def` made before the statement, as anywhere else.
 - **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
   class constructor is never called with `new` in the subset. In a class (an arrow in a
   constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.
@@ -2231,8 +2245,9 @@ with `interface Opts { map: string }` reads the field (`tests/types.rs`, pinned 
 annotation only lifts the compile-time refusal: `_js_get` still raises at run time for a name that
 is a method of the value's actual JS type (an array, a string, a `Map`, an instance), so a value
 that is not what its annotation says (`any`, an adapter, `JSON.parse`) cannot read a method as
-data. An untyped or `any` receiver, a method signature (`get(): number`), a function-typed field
-(`get: () => number`) and a read through `as` stay refused. A computed key the compiler cannot see
+data. J105-FM2b: an untyped or `any` receiver, a method signature, a function-typed field and a
+read through `as` read through `_js_get` too (*Functions as values*); only a receiver proven a
+builtin value, a compiled class or an instance of one with the method stays refused. A computed key the compiler cannot see
 is checked at run time (below).
 J89-5: the annotating type may also be IMPORTED from a compiled module of the same call (`import {
 type Pool } from './store.js'`, `import type { ... }`): it declares there what it declares in the

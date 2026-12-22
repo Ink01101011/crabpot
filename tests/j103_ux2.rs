@@ -625,28 +625,21 @@ fn j103_ux2_e5_an_adapter_answer_carries_its_declared_type() {
     );
 }
 
-/// The twins: an adapter function with no declared return type, a cast, and a type the row's
-/// module does not declare stay refused at compile time; an adapter whose Python answers an
+/// The twins: an adapter function with no declared return type and a cast read through `_js_get`
+/// since J105-FM2b (a field, or a loud stop on a method), as Node answers; an adapter whose Python answers an
 /// object with the method is refused at run time (`_js_get`'s net), where Node reads `undefined`
 /// from a `Map` (a cast lies there).
 #[test]
 fn j103_ux2_e5_twins_stay_refused() {
     let untyped = "import { Clash } from './clash.js';\nimport { untyped } from './seam.js';\nexport function main(): string {\n  return String(untyped('a').store) + String(new Clash().store());\n}\n";
-    let lines = seam_case(untyped, &[]).expect_err("an untyped adapter answer stays refused");
-    assert!(
-        lines.iter().any(|l| l.ends_with(
-            "unsupported method .store read as a value (a method may only be called directly): untyped('a').store"
-        )),
-        "{lines:?}"
-    );
+    // J105-FM2b row 1 (FM1 spec 6.1, case 4): an untyped adapter answer reads through `_js_get`
+    // (a field, or a loud stop on a method), so it compiles and answers as Node does.
+    let (js, py) = seam_case(untyped, &[]).unwrap_or_else(|l| panic!("refused:\n{}", l.join("\n")));
+    same_main(&js, &py);
     let cast = "import { Clash } from './clash.js';\nimport { parseArgs } from './seam.js';\nexport function main(): string {\n  return String((parseArgs([]) as unknown as Clash).store) + String(new Clash().store());\n}\n";
-    let lines = seam_case(cast, &[]).expect_err("a cast stays refused");
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("unsupported method .store read as a value")),
-        "{lines:?}"
-    );
+    // A cast declares nothing: it reads through `_js_get` too (J105-FM2b).
+    let (js, py) = seam_case(cast, &[]).unwrap_or_else(|l| panic!("refused:\n{}", l.join("\n")));
+    same_main(&js, &py);
     let lying = "import { Clash } from './clash.js';\nimport { lying } from './seam.js';\nexport function main(): string {\n  return String(new Clash().store());\n}\nexport function read(): string {\n  return String(lying()['store']);\n}\n";
     let (js, py) =
         seam_case(lying, &["read"]).unwrap_or_else(|l| panic!("refused:\n{}", l.join("\n")));

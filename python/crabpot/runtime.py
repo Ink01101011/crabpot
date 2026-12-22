@@ -5304,6 +5304,38 @@ def _js_opt_then(obj, then):
     return then(obj)
 
 
+def _js_typeof_get(obj, key):
+    """J105-FM2b: `typeof obj.key` where `key` names a method somewhere: a method of a compiled
+    class, of a builtin prototype or inherited from `Object.prototype` is `function` (what JS
+    answers), found without reading it as a value; an own property is its value's type."""
+    if type(key) is str:
+        if isinstance(obj, _JS_OBJECT_CLASS):
+            own = obj.__dict__
+            if not (key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"))):
+                if key in _js_class_names(type(obj), "_js_own_methods"):
+                    return "function"
+        elif type(obj) is dict:
+            if key not in obj and key in _JS_OBJECT_PROTO_NAMES:
+                return "function"
+        elif isinstance(obj, str):
+            if key in _JS_STRING_METHODS:
+                return "function"
+        elif isinstance(obj, list):
+            if key in _JS_ARRAY_METHODS:
+                return "function"
+        elif obj is not None and obj is not _JS_UNDEFINED and key in _js_methods_of(obj):
+            if not isinstance(obj, dict):
+                return "function"
+    return _js_typeof(_js_get(obj, key))
+
+
+def _js_typeof_opt_get(obj, key):
+    """`typeof obj?.key` (`_js_typeof_get`): `undefined` when `obj` is null or undefined."""
+    if obj is None or obj is _JS_UNDEFINED:
+        return "undefined"
+    return _js_typeof_get(obj, key)
+
+
 def _js_opt_get(obj, key):
     """`obj?.[key]` / `obj?.key`: `undefined` when `obj` is null or undefined, else the read."""
     if obj is None or obj is _JS_UNDEFINED:
