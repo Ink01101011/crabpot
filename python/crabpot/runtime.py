@@ -5236,18 +5236,19 @@ def _js_destructure(value, count, text=None, call=False, rest=False):
         # is not closed here, so the next destructuring of it resumes where this one stopped.
         items = []
         walk = iter(value)
-        done = False
         for _ in range(count):
             try:
                 items.append(_js_b_next(walk))
             except _js_b_StopIteration:
-                done = True
+                if rest:
+                    return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
                 break
-        if rest:
-            tail = [] if done else list(walk)
-            return items + [_JS_UNDEFINED] * (count - len(items)) + [tail]
-        if not done and type(walk) is _JS_GENERATOR_TYPE:
-            walk.close()
+        else:
+            # Every item the pattern names was read: the iteration may have more.
+            if rest:
+                return items + [list(walk)]
+            if type(walk) is _JS_GENERATOR_TYPE:
+                walk.close()
     else:
         if text is not None:
             if call:
