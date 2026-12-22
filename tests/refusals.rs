@@ -336,10 +336,11 @@ fn g2_refusals() {
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
     );
-    // A compound assignment to an element of `this` (J105-OP2 accepts any other receiver).
+    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
+    // `ex1/m07`); a name written as a value inside a callback still is not.
     assert_refused(
-        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k] += 1;\n  }\n}\n",
-        "t.ts:4:5: unsupported compound assignment to a property of anything but a local: (this as any)[k] += 1",
+        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
+        "t.ts:3:25: unsupported assignment inside an expression: n += x",
     );
     // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
     assert_refused(

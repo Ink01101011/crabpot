@@ -149,16 +149,18 @@ fn temporaries_refuse_where_they_cannot_stand() {
     b3_support::refused(
         &[(
             "src/a.ts",
-            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] ??= 0));\n}\n",
+            "export function f(xs: string[]): unknown[] {\n  let n: any = null;\n  return xs.map((k) => (n ??= k));\n}\n",
         )],
-        "assignment inside an expression: o[k] ??= 0",
+        "assignment inside an expression: n ??= k",
     );
+    // J105-EX1: a member's compound or logical value inside a callback is lowered now
+    // (`_js_update_with` / `_js_logical_with`, fixture `ex1/m06`); a name's is not.
     b3_support::refused(
         &[(
             "src/a.ts",
-            "export function f(o: Record<string, number>, xs: string[]): unknown[] {\n  return xs.map((k) => (o[k] += 1));\n}\n",
+            "export function f(xs: number[]): unknown[] {\n  let n = 0;\n  return xs.map((k) => (n += k));\n}\n",
         )],
-        "assignment inside an expression: o[k] += 1",
+        "assignment inside an expression: n += k",
     );
     b3_support::refused(
         &[(
