@@ -3955,6 +3955,23 @@ def _js_class_put(cls, key, value):
     setattr(cls, slot, value)
 
 
+def _js_class_in(cls, key):
+    """J105-SYX (B6): `key in C` of a compiled class: its static fields, accessors and methods
+    along the chain, a function's own `name` / `length` / `prototype`, and what
+    `Function.prototype` and `Object.prototype` hold."""
+    slot = "_js_s_" + key
+    for klass in cls.__mro__:
+        own = klass.__dict__
+        if slot in own or type(own.get(key)) is _js_b_staticmethod:
+            return True
+    return key in _JS_FUNCTION_IN_NAMES or key in _JS_OBJECT_PROTO_NAMES
+
+
+_JS_FUNCTION_IN_NAMES: _Final = frozenset(
+    {"name", "length", "prototype", "call", "apply", "bind", "caller", "arguments"}
+)
+
+
 def _js_class_keys(cls):
     """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos, in the
     order they were defined (an accessor, a method, `name`, `length` are not enumerable)."""
@@ -5405,6 +5422,8 @@ def _js_in(key, obj):
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
+        return _js_class_in(obj, key)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES

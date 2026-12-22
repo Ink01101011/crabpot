@@ -494,3 +494,12 @@ fn static_name_and_length() {
 fn class_expando() {
     answers_as_node("class_expando");
 }
+
+/// J105-SYX B6 (SYR p58, p59, p62; new): 'k' in C answers for a compiled class: its static fields, accessors and methods along the chain, a function's own and inherited names.
+#[test]
+fn in_operator_on_class() {
+    answers_as_node("in_operator_on_class_1");
+    answers_as_node("in_operator_on_class_2");
+    answers_as_node("in_operator_on_class_3");
+    answers_as_node("in_operator_on_class_4");
+}
