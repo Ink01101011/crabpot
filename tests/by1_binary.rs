@@ -148,6 +148,20 @@ fn buffer_loads_binary_only_for_a_module_that_needs_it() {
     assert_eq!(stdout, "[2] False\nTrue\n");
 }
 
+/// J105-BYX (J105-BYR B2, B3, m1, m2): `Buffer` / `Uint8Array` read as values answer their statics (an alias calls
+/// them; a typed array's `from` read unbound throws V8's TypeError), `buf.fill` reads its arguments as lib/buffer.js
+/// `_fill` does (a string in its encoding, a view repeated, offset and end validated), and a TextDecoder label outside
+/// WHATWG's table is Node's ERR_ENCODING_NOT_SUPPORTED. At J105-BY1 (`446e460`) the statics read `undefined`, a
+/// string or a Buffer filled zeros, and the label and the empty fill were refused.
+#[test]
+fn byx_statics_fill_and_labels_print_what_node_prints() {
+    prints_what_node_prints(
+        "byx",
+        include_str!("fixtures/by1/byx.ts"),
+        include_str!("fixtures/by1/byx.node.stdout.txt"),
+    );
+}
+
 /// J105-BYX (J105-BYR B4): a host's Buffer (a `bytearray` from its `Buffer.concat` adapter) reads
 /// `toString(encoding, start, end)` with lib/buffer.js's range rules, as a `_binary` Buffer does. At J105-BY1
 /// (`446e460`) the range was dropped and the whole buffer answered.

@@ -19,6 +19,7 @@ from .runtime import (  # noqa: F401
     _js_b_memoryview,
     _js_get,
     _js_importlib,
+    _js_is_primitive,
     _js_len,
     _js_loosen,
     _js_num_str,
@@ -34,6 +35,7 @@ from .runtime import (  # noqa: F401
     _JsRangeError,
     _JsSyntaxError,
     _JsSet,
+    _JsSymbol,
     _JsTypedBase,
     _JsTypeError,
     _JsViewBase,
@@ -144,6 +146,7 @@ __all__ = [
     "_JS_BIN_UTF8_LABELS",
     "_JS_BIN_UTF16_LABELS",
     "_JsBinTextDecoder",
+    "_JS_BIN_WHATWG_LABELS",
     "_js_bin_textdecoder_new",
 ]
 
@@ -1749,24 +1752,65 @@ class _JsBinTextDecoder(_JsViewBase):
         return "{}"
 
 
+_JS_BIN_WHATWG_LABELS: _Final = frozenset(
+    # J105-BYX (BYR m1): every label of Node v26.13.0's `internal/encoding` table (WHATWG Encoding), as Node
+    # holds it; a label outside it is Node's ERR_ENCODING_NOT_SUPPORTED, one inside it this port lacks is refused.
+    (
+        "unicode-1-1-utf-8 unicode11utf8 unicode20utf8 utf8 utf-8 x-unicode20utf8 866 cp866 csibm866 ibm866 "
+        "csisolatin2 iso-8859-2 iso-ir-101 iso8859-2 iso88592 iso_8859-2 iso_8859-2:1987 l2 latin2 csisolatin3 "
+        "iso-8859-3 iso-ir-109 iso8859-3 iso88593 iso_8859-3 iso_8859-3:1988 l3 latin3 csisolatin4 iso-8859-4 iso- "
+        "ir-110 iso8859-4 iso88594 iso_8859-4 iso_8859-4:1988 l4 latin4 csisolatincyrillic cyrillic iso-8859-5 iso- "
+        "ir-144 iso8859-5 iso88595 iso_8859-5 iso_8859-5:1988 arabic asmo-708 csiso88596e csiso88596i "
+        "csisolatinarabic ecma-114 iso-8859-6 iso-8859-6-e iso-8859-6-i iso-ir-127 iso8859-6 iso88596 iso_8859-6 "
+        "iso_8859-6:1987 csisolatingreek ecma-118 elot_928 greek greek8 iso-8859-7 iso-ir-126 iso8859-7 iso88597 "
+        "iso_8859-7 iso_8859-7:1987 sun_eu_greek csiso88598e csisolatinhebrew hebrew iso-8859-8 iso-8859-8-e iso- "
+        "ir-138 iso8859-8 iso88598 iso_8859-8 iso_8859-8:1988 visual csiso88598i iso-8859-8-i logical csisolatin6 "
+        "iso-8859-10 iso-ir-157 iso8859-10 iso885910 l6 latin6 iso-8859-13 iso8859-13 iso885913 iso-8859-14 "
+        "iso8859-14 iso885914 csisolatin9 iso-8859-15 iso8859-15 iso885915 iso_8859-15 l9 iso-8859-16 cskoi8r koi "
+        "koi8 koi8-r koi8_r koi8-ru koi8-u csmacintosh mac macintosh x-mac-roman dos-874 iso-8859-11 iso8859-11 "
+        "iso885911 tis-620 windows-874 cp1250 windows-1250 x-cp1250 cp1251 windows-1251 x-cp1251 ansi_x3.4-1968 ascii "
+        "cp1252 cp819 csisolatin1 ibm819 iso-8859-1 iso-ir-100 iso8859-1 iso88591 iso_8859-1 iso_8859-1:1987 l1 "
+        "latin1 us-ascii windows-1252 x-cp1252 cp1253 windows-1253 x-cp1253 cp1254 csisolatin5 iso-8859-9 iso-ir-148 "
+        "iso8859-9 iso88599 iso_8859-9 iso_8859-9:1989 l5 latin5 windows-1254 x-cp1254 cp1255 windows-1255 x-cp1255 "
+        "cp1256 windows-1256 x-cp1256 cp1257 windows-1257 x-cp1257 cp1258 windows-1258 x-cp1258 x-mac-cyrillic x-mac- "
+        "ukrainian chinese csgb2312 csiso58gb231280 gb2312 gb_2312 gb_2312-80 gbk iso-ir-58 x-gbk gb18030 big5 "
+        "big5-hkscs cn-big5 csbig5 x-x-big5 cseucpkdfmtjapanese euc-jp x-euc-jp csiso2022jp iso-2022-jp csshiftjis "
+        "ms932 ms_kanji shift-jis shift_jis sjis windows-31j x-sjis cseuckr csksc56011987 euc-kr iso-ir-149 korean "
+        "ks_c_5601-1987 ks_c_5601-1989 ksc5601 ksc_5601 windows-949 csiso2022kr hz-gb-2312 iso-2022-cn iso-2022-cn- "
+        "ext iso-2022-kr replacement unicodefffe utf-16be csunicode iso-10646-ucs-2 ucs-2 unicode unicodefeff "
+        "utf-16le utf-16 x-user-defined"
+    ).split()
+)
+
+
 def _js_bin_textdecoder_new(label=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
-    """`new TextDecoder(label, {fatal, ignoreBOM})` for the UTF-8 and UTF-16LE labels; another label is outside
-    the subset."""
+    """`new TextDecoder(label, {fatal, ignoreBOM})` in lib/internal/encoding.js's order: the label made a string,
+    the options checked (an object or null, else ERR_INVALID_ARG_TYPE), then the label looked up (one outside
+    WHATWG's table is ERR_ENCODING_NOT_SUPPORTED). The UTF-8 and UTF-16LE decoders are ported; another real label is
+    outside the subset."""
     name = "utf-8"
+    if label is not _JS_UNDEFINED and not isinstance(label, str):
+        if not _js_is_primitive(label):
+            raise TypeError("crabpot: a TextDecoder label that is not a primitive is outside the subset")
+        label = _js_str(label)
+    if options is not _JS_UNDEFINED and options is not None and not isinstance(options, dict):
+        if _js_is_primitive(options):
+            raise _js_bin_invalid_arg_type('The "options" argument must be of type object', options)
+        raise TypeError("crabpot: TextDecoder options that are no plain object are outside the subset")
     if label is not _JS_UNDEFINED:
-        if not isinstance(label, str):
-            raise TypeError("crabpot: a TextDecoder label that is not a string is outside the subset")
         key = label.strip(" \t\n\f\r").lower()
         if key in _JS_BIN_UTF8_LABELS:
             name = "utf-8"
         elif key in _JS_BIN_UTF16_LABELS:
             name = "utf-16le"
+        elif label not in _JS_BIN_WHATWG_LABELS and key not in _JS_BIN_WHATWG_LABELS:
+            raise _js_bin_node_error(
+                _JsBinNodeRangeError, "ERR_ENCODING_NOT_SUPPORTED", f'The "{label}" encoding is not supported'
+            )
         else:
             raise TypeError(f"crabpot: a TextDecoder for the label {label!r} is outside the subset")
     fatal = ignore = False
-    if options is not _JS_UNDEFINED:
-        if not isinstance(options, dict):
-            raise TypeError("crabpot: TextDecoder options that are no plain object are outside the subset")
+    if isinstance(options, dict):
         fatal = _js_truthy(options.get("fatal", _JS_UNDEFINED))
         ignore = _js_truthy(options.get("ignoreBOM", _JS_UNDEFINED))
     return _JsBinTextDecoder(name, fatal, ignore)

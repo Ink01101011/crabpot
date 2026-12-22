@@ -9,5 +9,8 @@
 {"id": "bad-input", "program": "const d = new TextDecoder(); result = ['abc', 5, null, [1]].map((v) => { try { d.decode(v as unknown as Uint8Array); return 'none'; } catch (e) { const x = e as Error & { code: string }; return [x.name, x.message, x.code]; } });"}
 {"id": "stream", "program": "result = new TextDecoder().decode(new Uint8Array([97]), { stream: true });", "expect": "refused", "note": "streaming decode keeps state between calls: outside the subset"}
 {"id": "other-label", "program": "result = new TextDecoder('windows-1252').encoding;", "expect": "refused"}
-{"id": "unknown-label", "program": "result = new TextDecoder('nonsense').encoding;", "expect": "refused", "note": "Node throws RangeError ERR_ENCODING_NOT_SUPPORTED; the label table is not modelled"}
+{"id": "unknown-label", "program": "result = new TextDecoder('nonsense').encoding;", "note": "Node throws RangeError ERR_ENCODING_NOT_SUPPORTED (J105-BYX, BYR m1: the WHATWG label table is modelled)"}
 {"id": "off-spread", "program": "const a: any[] = ['utf-8']; result = new TextDecoder(...a).encoding;", "guard": false, "expect": "refused"}
+{"id": "real-label-unported", "program": "result = new TextDecoder('latin1').encoding;", "expect": "refused", "note": "J105-BYX: a WHATWG label whose decoder this port lacks stops loudly"}
+{"id": "options-checked-first", "program": "new TextDecoder('nonsense', 5 as unknown as object);", "note": "J105-BYX: Node checks the options before the label"}
+{"id": "null-options", "program": "result = new TextDecoder('utf8', null as unknown as object).encoding;", "note": "J105-BYX: null options are allowed"}

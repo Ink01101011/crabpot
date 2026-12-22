@@ -12,6 +12,9 @@
 {"id": "other-label", "canon": "\"windows-1252\""}
 {"id": "unknown-label", "canon": "throw(\"RangeError\",\"The \\\"nonsense\\\" encoding is not supported\")"}
 {"id": "off-spread", "canon": "\"utf-8\""}
+{"id": "real-label-unported", "canon": "\"windows-1252\""}
+{"id": "options-checked-first", "canon": "throw(\"TypeError\",\"The \\\"options\\\" argument must be of type object. Received type number (5)\")"}
+{"id": "null-options", "canon": "\"utf-8\""}
 {"id": "gen.arg0.0", "canon": "throw(\"RangeError\",\"The \\\"1\\\" encoding is not supported\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"RangeError\",\"The \\\"0\\\" encoding is not supported\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"RangeError\",\"The \\\"abc\\\" encoding is not supported\")"}
