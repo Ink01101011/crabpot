@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof URL.parse;"}
+{"id": "held", "program": "const f = URL.parse; const u = f('http://A/b'); result = [u === null ? null : u.href, f('nope')];"}
+{"id": "identity", "program": "result = URL.parse === URL.parse;"}
+{"id": "guard", "program": "result = typeof URL.parse === 'function';"}
+{"id": "nullish", "program": "const f = URL.parse; result = f('bad') ?? 'fallback';"}
+{"id": "call-form", "guard": false, "program": "result = URL.parse('bad');", "note": "a call is url.parse"}

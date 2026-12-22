@@ -40,6 +40,9 @@
 #                                   `ascending` = the first group, an integer, grows along the file (numbered definitions).
 #   relocate    pattern, indent     the file may move or copy lines (context: a changed line matches `pattern`); with
 #                                   indent = false the match ignores leading indentation (block-scoped closures).
+#   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
+#                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
+#                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
 #   destructure-guard  (no fields)   J105-SCX: a pure ADDITION of one line of the fixed shape
@@ -68,10 +71,13 @@ whole_files = ["_ts2py_runtime.py"]
 # J105-HP3: the runtime is a core plus lazily imported submodules; `--emit-runtime` writes `_regex.py` (the JS RegExp
 # engine) beside the core, and (J105-PYX) `_unidata.py` (its Unicode 17.0 tables, loaded on the first non-ASCII fold or
 # group name), and (J105-VR3) `_binary.py` (typed arrays, ArrayBuffer, DataView, crypto), and (J105-DT1) `_date.py` (the
-# Date value). bantamkit commits none at the pin, so each is new, explained as a whole: four more files.
-new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py"]
+# Date value), and (J105-NG2) `_url.py` (URL and URLSearchParams). bantamkit commits none at the pin, so each is new,
+# explained as a whole: five more files.
+new_files = ["_regex.py", "_unidata.py", "_binary.py", "_date.py", "_url.py"]
 import_block = true
-files = 66
+# J105-NG2X (driver ruling 2026-12-22 'NG2X G6'): 66 -> 67, the one file NG2 adds to `new_files` (`_url.py`); the 66 other files of
+# the class are exactly main 76ea6ea's (G6 OK there with 66; feat/url's set is that set plus `_url.py`, checked file by file).
+files = 67
 
 [[class]]
 name = "sidecar"
@@ -88,6 +94,11 @@ files = 58
 name = "typed-twin"
 reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47."
 files = 47
+
+[[class]]
+name = "sort-claim"
+reason = "J105-NG2X (NG2R B1, driver ruling 2026-12-22 'NG2X G6'): `.sort()` answers `undefined` for a URLSearchParams, so the `array` its row returns is claimed only on a receiver proven an array (`receiver_ret`). A row loop over the answer of a sort on any other receiver (graph `const sorted = entriesOf(refs).sort(...)`) is then the general `for name, raws in _js_rows(<_js_for_of wrap of sorted_>, 2, (0, 1))` where the reference iterated `sorted_` and destructured each element through a `_js_rN` temp; the typed twin `_build_strong__typed`, which differed from its base only by that loop, collapses to `_build_strong__typed = build_strong`; the module's later row temps are renumbered. Rule kind `sort-rows` (member_bantamkit.py `undo_sort_rows`) rewrites the REFERENCE by those three proven steps only (a loop over a local last bound by `_js_m_sort(...)` in the same def, the same targets, count and indices; a twin removed only when its body equals the base's other lines up to a one-to-one temp renaming; temps renamed one-to-one in order of first use), and classifies the rest as before; `--selftest` proves it red on near misses. 1 file (graph.py) at the pin."
+files = 1
 
 [[class]]
 name = "import-order"
@@ -441,6 +452,10 @@ class = "destructure-text"
 kind = "rewrite"
 pattern = '_js_destructure\((\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)), (\d+), "[A-Za-z_$][\w$]*", True\)'
 repl = '_js_destructure(\1, \2)'
+
+[[rule]]
+class = "sort-claim"
+kind = "sort-rows"
 
 [[rule]]
 class = "for-of-wrap"

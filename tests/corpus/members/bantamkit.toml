@@ -4,11 +4,12 @@
 # flags the crabpot switch uses (--adapter-module on the three compile commands, --runtime-module on --emit-adapters).
 # {crabpot} = the compiler under test, {out} = a fresh output directory. 73 outputs when all five succeed (69 until
 # J105-HP3: `--emit-runtime` now also writes the runtime's `_regex.py` submodule beside `_ts2py_runtime.py`; 70 until
-# J105-PYX added `_unidata.py`; 71 until J105-VR3 added `_binary.py`; 72 until J105-DT1 added `_date.py`).
+# J105-PYX added `_unidata.py`; 71 until J105-VR3 added `_binary.py`; 72 until J105-DT1 added `_date.py`;
+# 73 until J105-NG2 added `_url.py`).
 name = "bantamkit"
 manifest = "bantamkit.sha256"
 gate = "G6"
-outputs = 73
+outputs = 74
 
 [[repo]]
 name = "bantamkit"
