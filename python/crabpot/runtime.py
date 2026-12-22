@@ -3326,7 +3326,13 @@ def _js_pow(base, exponent):
         a, b = _js_bigint_operands(base, exponent)
         if b < 0:
             raise _JsRangeError("Exponent must be positive")
-        if abs(a) > 1 and b > 0 and (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS:
+        if abs(a) > 1 and b > 0 and (
+            (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS
+            # J105-BIX (M3): b * log2|a| is the answer's width to well within one bit (a double's
+            # log2 of an int is exact to 1e-15), so past the limit plus one it is V8's RangeError
+            # before any work; only a width within a bit or two of the limit is computed.
+            or b * _js_math.log2(abs(a)) > _JS_BIG_MAX_BITS + 2
+        ):
             raise _JsRangeError("Maximum BigInt size exceeded")
         power = a**b
         if power.bit_length() > _JS_BIG_MAX_BITS:
@@ -3636,21 +3642,93 @@ def _js_int_to_radix(value, radix):
     # CPython puts on `str(int)`, which JS does not have).
     if radix == 10 and -_JS_STR_INT_CAP < value < _JS_STR_INT_CAP:
         return str(value)
-    negative = value < 0
-    if radix == 10:
-        # J105-BI1: a BigInt past the cap, in 4,000-digit groups (each below `str`'s limit).
-        rest, groups = abs(value), []
-        while rest:
-            rest, group = divmod(rest, _JS_STR_INT_CAP)
-            groups.append(group)
-        tail = "".join(str(group).rjust(4000, "0") for group in reversed(groups[:-1]))
-        return ("-" if negative else "") + str(groups[-1]) + tail
+    sign = "-" if value < 0 else ""
     value = abs(value)
-    out = []
-    while value:
-        value, digit = divmod(value, radix)
-        out.append(_JS_DIGITS[digit])
-    return ("-" if negative else "") + "".join(reversed(out))
+    # J105-BIX (M3): no digit-by-digit loop over a huge value (quadratic). A power-of-two radix
+    # regroups the bits `format` writes; any other is divide and conquer (`_js_big_digits`).
+    if radix == 16:
+        return sign + format(value, "x")
+    if radix == 2:
+        return sign + format(value, "b")
+    if radix == 8:
+        return sign + format(value, "o")
+    if radix == 4:
+        return sign + format(value, "x").translate(_JS_HEX_TO_QUAD).lstrip("0")
+    if radix == 10:
+        return sign + _js_big_decimal_text(value)
+    if radix == 32:
+        bits = format(value, "b")
+        bits = bits.rjust(-(-len(bits) // 5) * 5, "0")
+        return sign + "".join(_JS_DIGITS[int(bits[i : i + 5], 2)] for i in range(0, len(bits), 5))
+    return sign + _js_big_digits(value, radix)
+
+
+# J105-BIX (M3): radix 4 from hex, two base-4 digits per hex digit.
+_JS_HEX_TO_QUAD: _Final = str.maketrans(
+    {c: "0123"[int(c, 16) >> 2] + "0123"[int(c, 16) & 3] for c in "0123456789abcdef"}
+)
+
+
+def _js_big_decimal_text(value):
+    """J105-BIX (M3): the decimal digits of a positive int past `str`'s 4,300-digit limit, as
+    CPython 3.12's `_pylong` writes them: the int split by bits into exact `decimal` sums (whose
+    products libmpdec does in n log n), then one linear `str`. Near Node's time on 3.11 too."""
+    context = _js_decimal.Context(
+        prec=_js_decimal.MAX_PREC, Emax=_js_decimal.MAX_EMAX, Emin=_js_decimal.MIN_EMIN
+    )
+    context.traps[_js_decimal.Inexact] = 1
+    powers = {}
+
+    def exact(rest, width):
+        # `rest` < 2**width, as an exact Decimal.
+        if width <= 4096:
+            return _js_decimal.Decimal(rest)
+        low_width = width >> 1
+        high = rest >> low_width
+        power = powers.get(low_width)
+        if power is None:
+            power = powers[low_width] = context.power(_js_decimal.Decimal(2), low_width)
+        return context.add(
+            exact(rest - (high << low_width), low_width),
+            context.multiply(exact(high, width - low_width), power),
+        )
+
+    return str(exact(value, value.bit_length()))
+
+
+def _js_big_digits(value, radix):
+    """J105-BIX (M3): the digits of a positive int in `radix`, divide and conquer: split by
+    radix**(k * 2**i) (each half padded to its width), the leaves `str` (radix 10, below its
+    4,300-digit limit) or a loop over a value of about 1,024 bits; near n log n with CPython's
+    big-int division (3.12+), and never digit by digit over the whole value."""
+    if radix == 10:
+        width, leaf = 4000, str
+    else:
+        width = max(1, int(1024 / _js_math.log2(radix)))
+
+        def leaf(rest):
+            out = []
+            while rest:
+                rest, digit = divmod(rest, radix)
+                out.append(_JS_DIGITS[digit])
+            return "".join(reversed(out)) or "0"
+
+    # powers[i] = radix ** (width * 2**i), until powers[-1] ** 2 is past `value`.
+    powers = [radix**width]
+    while 2 * powers[-1].bit_length() - 2 < value.bit_length():
+        powers.append(powers[-1] * powers[-1])
+
+    def digits(rest, level):
+        # `rest` < powers[level + 1]: its digits with no leading zero.
+        if level < 0 or rest < powers[0]:
+            return leaf(rest)
+        high, low = divmod(rest, powers[level])
+        low_text = digits(low, level - 1)
+        if not high:
+            return low_text
+        return digits(high, level - 1) + low_text.rjust(width << level, "0")
+
+    return digits(value, len(powers) - 1)
 
 
 def _js_double_to_radix(value, radix):
@@ -3852,11 +3930,20 @@ def _js_string_to_bigint(value):
         return int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
     if len(text) <= 4000:
         return int(text)
-    digits = text.lstrip("+-")
-    total = 0
-    for start in range(0, len(digits), 4000):
-        chunk = digits[start : start + 4000]
-        total = total * 10 ** len(chunk) + int(chunk)
+    # J105-BIX (M3): past `int()`'s 4,300-digit limit, divide and conquer (halves joined by one
+    # multiplication each), not a chunk loop (quadratic).
+    powers = {}
+
+    def read(digits):
+        if len(digits) <= 4000:
+            return int(digits)
+        half = len(digits) >> 1
+        power = powers.get(half)
+        if power is None:
+            power = powers[half] = 10**half
+        return read(digits[:-half]) * power + read(digits[-half:])
+
+    total = read(text.lstrip("+-"))
     return -total if text[0] == "-" else total
 
 
@@ -3916,6 +4003,9 @@ def _js_bigint_as_int_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
     v = _js_to_bigint(value).value
     if n == 0:
         return _JsBigInt(0)
+    if type(value) is _JsSymbol:
+        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
+        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
     if (v if v >= 0 else ~v).bit_length() < n:
         return _JsBigInt(v)
     v &= (1 << n) - 1
@@ -4003,9 +4093,6 @@ def _js_inherited(key):
     answers with an inherited function, which the subset does not model, so it raises instead."""
     return TypeError(f"crabpot: reading the inherited {key!r} is outside the subset")
 
-    if type(value) is _JsSymbol:
-        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
-        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
 
 def _js_class_names(cls, attribute):
     # J90-P: the union over the MRO, made once per class and attribute. Both members are class

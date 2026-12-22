@@ -64,6 +64,12 @@ node_case!(
 node_case!(bigint_index_answers_as_node, "bix-t08", "t08_index");
 // J105-BIX (M2): a sort comparator's answer through ToNumber (a BigInt is the TypeError).
 node_case!(sort_comparator_answer_is_to_number, "bix-t09", "t09_sort");
+// J105-BIX (M3): huge values in every radix, and the exponent past V8's limit refused up front.
+node_case!(
+    huge_bigint_text_and_pow_answer_as_node,
+    "bix-t10",
+    "t10_huge"
+);
 // J105-BIX (m2): ToBigInt of a Symbol is V8's TypeError with the Symbol's text.
 node_case!(symbol_to_bigint_answers_as_node, "bix-t11", "t11_texts");
 
