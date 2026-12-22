@@ -78,3 +78,14 @@ fn b3_to_primitive_this() {
         fixture!("class_tostring_this_fn"),
     ]);
 }
+
+/// M1: `JSON.stringify` calls a plain object's or a class instance's `toJSON` (SerializeJSONProperty
+/// step 2), the object its `this` and the property's key its argument, once, before a replacer.
+#[test]
+fn m1_json_to_json() {
+    agree(&[
+        fixture!("tojson_no_this"),
+        fixture!("tojson_this"),
+        fixture!("tojson_forms"),
+    ]);
+}

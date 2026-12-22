@@ -2423,7 +2423,14 @@ def _js_own_keys(obj):
     return indices + list(_js_itertools.filterfalse(chosen.__contains__, keys))
 
 
-def _js_json(value):
+def _js_json(value, key="", to_json=True):
+    """SerializeJSONProperty without a replacer or a gap. J105-FMX (M1): an object's own or class
+    `toJSON` is called first, the object its `this` and `key` its argument (once: its answer's
+    own `toJSON` is not)."""
+    if to_json:
+        method = _js_to_json_of(value)
+        if method is not None:
+            return _js_json(_js_call_this(method, value, (key,)), key, False)
     if value is None:
         return "null"
     if value is _JS_UNDEFINED or callable(value):
@@ -2438,7 +2445,7 @@ def _js_json(value):
     if isinstance(value, str):
         return _js_json_quote(value)
     if isinstance(value, list):
-        parts = [_js_json(item) for item in value]
+        parts = [_js_json(item, str(index)) for index, item in enumerate(value)]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
     if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
         return "{}"
@@ -2448,11 +2455,23 @@ def _js_json(value):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
         parts = []
         for key in _js_own_keys(value):
-            part = _js_json(value[lookup[key]])
+            part = _js_json(value[lookup[key]], key)
             if part is not None:
                 parts.append(_js_json_quote(key) + ":" + part)
         return "{" + ",".join(parts) + "}"
     raise TypeError(f"crabpot: JSON.stringify of {type(value).__name__} is outside the subset")
+
+
+def _js_to_json_of(value):
+    """J105-FMX (M1): the `toJSON` function of a plain object (an own key) or a compiled class
+    instance (a member or a class method), else `None`."""
+    if isinstance(value, dict):
+        method = value.get("toJSON")
+    elif isinstance(value, _JS_OBJECT_CLASS):
+        return _js_own_callable(value, "toJSON")
+    else:
+        return None
+    return method if callable(method) and not isinstance(method, type) else None
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
@@ -7916,6 +7935,9 @@ def _js_json_full(value, replacer, gap):
             # J105-DTX (DTR m2): a Date's `toJSON` first (its ISO text, or null when invalid),
             # before the replacer sees the value, as SerializeJSONProperty orders them.
             value = value._js_method("toJSON")(key)
+        elif (method := _js_to_json_of(value)) is not None:
+            # J105-FMX (M1): an object's own or class `toJSON`, the object its `this`.
+            value = _js_call_this(method, value, (key,))
         if replacer is not None:
             value = replacer(key, value)
         if value is None:
