@@ -117,3 +117,88 @@ fn this_member_as_a_value_writes_through_js_set() {
     has_line(&c, "        x = _js_set(self, \"d\", {\"e\": e})");
     has_line(&c, "        y = _js_set(self, \"n\", _js_add(self.n, e))");
 }
+
+// ------------------------------------- row 3: destructuring assignment, as a statement and a value
+
+node_probe!(
+    object_pattern_statement_with_defaults,
+    "d01_object_statement_defaults"
+);
+node_probe!(object_pattern_into_module_lets, "d02_module_lets");
+node_probe!(
+    destructuring_as_a_value_is_its_right_side,
+    "d03_value_identity"
+);
+node_probe!(
+    object_pattern_of_null_throws_v8s_sentence,
+    "d04_null_errors"
+);
+node_probe!(array_patterns_swap_holes_and_strings, "d05_swap_and_arrays");
+node_probe!(
+    nested_patterns_with_defaults_in_order,
+    "d06_nested_and_defaults"
+);
+node_probe!(
+    member_targets_evaluate_before_the_read,
+    "d07_member_targets_order"
+);
+node_probe!(object_rest_after_computed_keys, "d08_rest_and_keys");
+node_probe!(array_pattern_sees_its_own_writes, "d09_array_write_seen");
+node_probe!(
+    destructuring_in_conditions_and_short_circuits,
+    "d10_in_conditions_and_loops"
+);
+node_probe!(
+    a_default_reads_the_binding_before_the_write,
+    "x01_defaults_read_old_binding"
+);
+node_probe!(
+    this_frozen_and_typed_array_targets,
+    "x02_targets_this_frozen_typed"
+);
+node_probe!(array_pattern_steps_map_and_set_iterators, "x03_iterators");
+node_probe!(
+    array_pattern_with_a_default_of_a_non_iterable,
+    "x04_not_iterable"
+);
+
+/// A parenthesized object pattern statement is its steps: the right side held, V8's guard, one
+/// read per property, a default under `is _JS_UNDEFINED`; names and holes keep the one unpacking.
+#[test]
+fn object_pattern_statement_lowers_step_by_step() {
+    let c = code(
+        "export function f(c: any): string {\n  let r: any = false;\n  ({ c, r = false } = c);\n  let a: any;\n  let b: any;\n  [a, b] = [b, a];\n  return String(c) + r + a + b;\n}\n",
+    );
+    has_line(&c, "    _js_t1 = c");
+    has_line(&c, "    _js_destructure_guard(_js_t1, \"c\", \"c\")");
+    has_line(&c, "    c = _js_get(_js_t1, \"c\")");
+    has_line(&c, "    r = _js_get(_js_t1, \"r\")");
+    has_line(&c, "    if r is _JS_UNDEFINED:");
+    has_line(&c, "        r = False");
+}
+
+/// Forms whose V8 TypeError the subset does not model, or that cannot bind where they stand, stay
+/// refused.
+#[test]
+fn unmodelled_destructuring_forms_stay_refused() {
+    for (src, why) in [
+        (
+            "export function f(o: any): any {\n  let c: any;\n  ({ d: [c] } = o);\n  return c;\n}\n",
+            "array destructuring nested in an object pattern",
+        ),
+        (
+            "export function f(o: any): any {\n  let a: any;\n  let r: any;\n  [a, ...r] = o;\n  return r;\n}\n",
+            "destructuring rest element",
+        ),
+        (
+            "export function f(xs: any[]): any {\n  let a: any;\n  xs.forEach((x) => ({ a } = x));\n  return a;\n}\n",
+            "assignment inside an expression",
+        ),
+        (
+            "export function f(o: any): any {\n  let a: any;\n  ({ k: { ...a } } = o);\n  return a;\n}\n",
+            "nested object destructuring whose first key is computed or missing",
+        ),
+    ] {
+        b3_support::refused(&[("src/app.ts", src)], why);
+    }
+}

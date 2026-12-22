@@ -4786,6 +4786,48 @@ def _js_destructure_guard(value, text, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
 
 
+def _js_read_guard(value, key):
+    """J105-EX1: an object pattern (nested, or whose first property has a default) given `null` /
+    `undefined`: V8's TypeError, worded as the read of its first `key` (`_js_get`'s sentence), before
+    any key or target of the pattern is evaluated."""
+    if value is None or value is _JS_UNDEFINED:
+        _js_get(value, key)
+
+
+def _js_pattern_walk(value):
+    """J105-EX1: the items an array assignment pattern steps one at a time (`_js_pattern_next`):
+    an array read live by index (a write of an earlier element is seen; once past its end it stays
+    done), a string by code point, a Map, Set or iterator lazily; then `undefined` forever. What
+    does not iterate raises V8's TypeError as `_js_destructure` does."""
+    if isinstance(value, list):
+        return _js_list_walk(value)
+    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _js_iter_walk(iter(value))
+    _js_not_iterable(value)
+    raise TypeError("crabpot: destructuring this value is outside the subset")
+
+
+def _js_list_walk(items):
+    i = 0
+    while i < len(items):
+        yield items[i]
+        i += 1
+    while True:
+        yield _JS_UNDEFINED
+
+
+def _js_iter_walk(walk):
+    for item in walk:
+        yield item
+    while True:
+        yield _JS_UNDEFINED
+
+
+def _js_pattern_next(walk):
+    """J105-EX1: the next item of `_js_pattern_walk` (one IteratorStep)."""
+    return _js_b_next(walk)
+
+
 def _js_destructure_param_guard(value, key):
     """ADLC B3 (#27), R2.13: a parameter `{ key, ... }` given `null` / `undefined`: V8's TypeError,
     worded with the value (`undefined`, `object null`) and the first property `key` (None: none)."""

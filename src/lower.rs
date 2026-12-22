@@ -19,6 +19,7 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+mod patterns;
 mod rows;
 mod temps;
 
@@ -5672,6 +5673,14 @@ impl<'s> Lowerer<'s> {
             }
             return;
         }
+        // J105-EX1: `({ a } = o);` (parenthesized, as an object pattern must be) and `(i++);` are
+        // statements as their unparenthesized forms are.
+        let e = match strip_parens(e) {
+            inner @ (Expression::AssignmentExpression(_) | Expression::UpdateExpression(_)) => {
+                inner
+            }
+            _ => e,
+        };
         match e {
             Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
             // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
@@ -6457,6 +6466,16 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        // J105-EX1: a destructuring pattern used as a value: the right side's value.
+        if a.operator == AssignmentOperator::Assign
+            && matches!(
+                &a.left,
+                AssignmentTarget::ArrayAssignmentTarget(_)
+                    | AssignmentTarget::ObjectAssignmentTarget(_)
+            )
+        {
+            return self.destructure_expr(a);
+        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
             // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
@@ -8365,8 +8384,27 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Place::Other => match &a.left {
-                AssignmentTarget::ArrayAssignmentTarget(t) if op.is_none() => {
+                // J105-EX1: names and holes keep `array_assignment`'s one unpacking; any other
+                // pattern (defaults, members, nesting) and every object pattern step by step.
+                AssignmentTarget::ArrayAssignmentTarget(t)
+                    if op.is_none()
+                        && t.rest.is_none()
+                        && t.elements.iter().all(|e| {
+                            matches!(
+                                e,
+                                None | Some(
+                                    AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_)
+                                )
+                            )
+                        }) =>
+                {
                     self.array_assignment(t, &a.right, indent, out);
+                }
+                AssignmentTarget::ArrayAssignmentTarget(_)
+                | AssignmentTarget::ObjectAssignmentTarget(_)
+                    if op.is_none() =>
+                {
+                    self.destructure_stmt(a, indent, out);
                 }
                 other => {
                     self.refuse(other.span(), "assignment target");
