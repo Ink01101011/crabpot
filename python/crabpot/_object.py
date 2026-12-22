@@ -1014,7 +1014,7 @@ def _js_ob_define(obj, key, desc, throw):
     loudly."""
     kind = type(obj)
     if isinstance(obj, _JsProxyBase):
-        if obj._px_define(key, desc):
+        if obj._px_define(key, desc, throw):
             return True
         if throw:
             raise _JsTypeError(f"'defineProperty' on proxy: trap returned falsish for property '{_js_ob_key_text(key)}'")

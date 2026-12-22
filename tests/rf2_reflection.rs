@@ -276,3 +276,17 @@ fn error_side_record_keeps_message_hidden() {
         answers_as_node(probe);
     }
 }
+
+/// J105-RFX (RFR B5): a proxy's failed [[Set]] in strict code is V8's TypeError for the step that
+/// failed (a read-only or getter-only target property, a non-extensible target, the receiver's
+/// `defineProperty` trap, a `set` trap), not always the `set` trap's text.
+#[test]
+fn proxy_set_failure_names_the_failing_step() {
+    for probe in [
+        "rfx_q17_proxy_gopd_define_traps",
+        "rfx_q53_proxy_define_only_set",
+        "rfx_x09_proxy_set_fail_texts",
+    ] {
+        answers_as_node(probe);
+    }
+}

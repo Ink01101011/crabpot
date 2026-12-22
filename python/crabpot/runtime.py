@@ -1146,8 +1146,7 @@ def _js_put_error(obj, key):
 
 def _js_proxy_put(obj, key, value):
     """J105-RF2 (object model 7.1): a proxy's [[Set]]; a falsish answer throws in strict code."""
-    if not obj._px_set(key, value, obj):
-        raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_proxy_key_text(key)}'")
+    obj._px_set(key, value, obj, True)  # J105-RFX (RFR B5): V8's text for the step that failed.
 
 
 def _js_put(obj, key, value):

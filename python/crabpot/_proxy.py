@@ -9,7 +9,15 @@
 # (`__all__`).
 from .runtime import (  # noqa: F401
     _JS_OB_ABSENT,
+    _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
+    _JsNullProto,
+    _JsObDesc,
+    _JsObProp,
+    _JsObj,
+    _JsProxyBase,
+    _JsSymbol,
+    _JsTypeError,
     _js_b_hasattr,
     _js_call_loose,
     _js_call_this,
@@ -19,8 +27,6 @@ from .runtime import (  # noqa: F401
     _js_is_primitive,
     _js_json,
     _js_json_quote,
-    _js_to_primitive,
-    _JS_SYM_TO_PRIMITIVE,
     _js_ob_define,
     _js_ob_is_extensible,
     _js_ob_is_object,
@@ -36,14 +42,9 @@ from .runtime import (  # noqa: F401
     _js_ob_to_descriptor,
     _js_ob_validate_and_apply,
     _js_str,
+    _js_to_primitive,
     _js_truthy,
     _js_with_this,
-    _JsObDesc,
-    _JsObj,
-    _JsObProp,
-    _JsProxyBase,
-    _JsSymbol,
-    _JsTypeError,
 )
 
 __all__ = [
@@ -54,6 +55,7 @@ __all__ = [
     "_js_px_complete",
     "_js_px_compatible",
     "_js_px_ordinary_set",
+    "_js_px_holder",
     "_JsPxObject",
     "_JsPxArray",
     "_JsPxFunction",
@@ -111,35 +113,53 @@ def _js_px_compatible(extensible, desc, current, key):
     return True
 
 
-def _js_px_ordinary_set(obj, key, value, receiver):
+def _js_px_ordinary_set(obj, key, value, receiver, throw=False):
     """OrdinarySet(obj, key, value, receiver) (ECMA-262 10.1.9.2) for a receiver other than `obj`:
     the property found on `obj` decides, but a data property is written on the receiver (through its
     own [[GetOwnProperty]] and [[DefineOwnProperty]], a proxy's traps included: zod's transparent
-    proxy, o61). Answers whether it succeeded."""
+    proxy, o61). Answers whether it succeeded; with `throw` (strict code's `p.k = v`) a failure is
+    V8's TypeError for the step that failed (J105-RFX, RFR B5: V8 names it, not the `set` trap)."""
     if isinstance(obj, _JsProxyBase):
-        return obj._px_set(key, value, receiver)
+        return obj._px_set(key, value, receiver, throw)
     prop = _js_ob_own(obj, key)
     if prop is None:
         parent = _js_get_prototype_of(obj)
         if isinstance(parent, _JsProxyBase):
-            return parent._px_set(key, value, receiver)
+            return parent._px_set(key, value, receiver, throw)
         prop = _JsObProp(False, _JS_UNDEFINED, None, None, True, True, True)
     if prop.accessor:
         if prop.set is _JS_UNDEFINED:
+            if throw:
+                raise _JsTypeError(f"Cannot set property {_js_ob_key_text(key)} of {_js_px_holder(obj)} which has only a getter")
             return False
         _js_call_this(prop.set, receiver, [value])
         return True
     if not prop.writable or not _js_ob_is_object(receiver):
+        if throw:
+            if not prop.writable:
+                raise _JsTypeError(
+                    f"Cannot assign to read only property '{_js_ob_key_text(key)}' of object '{_js_px_holder(obj)}'"
+                )
+            raise TypeError("crabpot: a proxy [[Set]] with a primitive receiver is outside the subset")
         return False
     existing = _js_ob_own(receiver, key)
     desc = _JsObDesc()
     desc.value = value
     if existing is not None:
         if existing.accessor or not existing.writable:
+            if throw:
+                raise _JsTypeError(f"Cannot redefine property: {_js_ob_key_text(key)}")
             return False
     else:
         desc.writable = desc.enumerable = desc.configurable = True
-    return _js_ob_define(receiver, key, desc, False)
+    return _js_ob_define(receiver, key, desc, throw)
+
+
+def _js_px_holder(obj):
+    """How V8 prints the object holding the property in a failed proxy [[Set]]'s text."""
+    if type(obj) in (dict, _JsObj, _JsNullProto):
+        return "#<Object>"
+    raise TypeError("crabpot: the text of a failed proxy [[Set]] on this target is outside the subset")
 
 
 class _JsPxObject(_JsProxyBase):
@@ -249,13 +269,15 @@ class _JsPxObject(_JsProxyBase):
                 )
         return prop
 
-    def _px_define(self, key, desc):
-        """[[DefineOwnProperty]] (10.5.6): whether it succeeded."""
+    def _px_define(self, key, desc, throw=False):
+        """[[DefineOwnProperty]] (10.5.6): whether it succeeded. With no trap the target's own, and
+        with `throw` its own TypeError (J105-RFX, RFR B5: `Cannot define property b, object is not
+        extensible`, not the trap's text)."""
         key = _js_ob_key(key)
         handler, target = self._px_parts("defineProperty")
         trap = _js_px_trap(handler, "defineProperty")
         if trap is None:
-            return _js_ob_define(target, key, desc, False)
+            return _js_ob_define(target, key, desc, throw)
         if not _js_truthy(_js_px_call(trap, handler, [target, key, _js_px_desc_object(desc)])):
             return False
         current = _js_ob_own(target, key)
@@ -339,14 +361,16 @@ class _JsPxObject(_JsProxyBase):
                 )
         return value
 
-    def _px_set(self, key, value, receiver):
-        """[[Set]] (10.5.9): whether it succeeded."""
+    def _px_set(self, key, value, receiver, throw=False):
+        """[[Set]] (10.5.9): whether it succeeded; with `throw`, V8's TypeError for a failure."""
         key = _js_ob_key(key)
         handler, target = self._px_parts("set")
         trap = _js_px_trap(handler, "set")
         if trap is None:
-            return _js_px_ordinary_set(target, key, value, receiver)
+            return _js_px_ordinary_set(target, key, value, receiver, throw)
         if not _js_truthy(_js_px_call(trap, handler, [target, key, value, receiver])):
+            if throw:
+                raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_ob_key_text(key)}'")
             return False
         current = _js_ob_own(target, key)
         if current is not None and not current.configurable:
@@ -528,8 +552,7 @@ class _JsPxArray(_JsPxObject):
         return self._px_get(_js_str(index), self)
 
     def __setitem__(self, index, value):
-        if not self._px_set(_js_str(index), value, self):
-            raise _JsTypeError(f"'set' on proxy: trap returned falsish for property '{_js_str(index)}'")
+        self._px_set(_js_str(index), value, self, True)
 
     def __iter__(self):
         for i in range(len(self)):
