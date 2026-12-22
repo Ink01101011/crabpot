@@ -36,3 +36,14 @@ fn member_subtraction_writes_js_sub() {
     assert!(c.contains("_js_set(o, \"k\", _js_sub(_js_get(o, \"k\"), n))"), "{c}");
     assert!(c.contains("n - m"), "{c}");
 }
+
+const BIG_EQ: &str = include_str!("fixtures/opx/t02_big_eq_long.ts");
+const BIG_EQ_NODE: &str = include_str!("fixtures/opx/t02_big_eq_long.node.txt");
+
+/// M2: a BigInt against a decimal string of more than 4,300 digits (Python's int-string limit)
+/// answers as Node, without `int()`.
+#[test]
+fn bigint_against_a_long_decimal_string_answers_as_node() {
+    let got = b3_support::run("opx-t02", &[("src/t02.ts", BIG_EQ)], "t02");
+    assert_eq!(got, BIG_EQ_NODE);
+}

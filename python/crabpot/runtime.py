@@ -199,6 +199,31 @@ def _js_strict_eq(left, right):
     return left is right
 
 
+def _js_big_eq_decimal(value, text):
+    """J105-OPX: `value == StringToBigInt(text)` for a signed decimal `text`, the answer `int(text)`
+    gives without its limit: Python refuses to convert more than 4,300 digits (`ValueError`), JS
+    answers. A value whose bit length cannot match the digit count is not equal (no conversion); a
+    long one that can is read in chunks."""
+    negative = text[0] == "-"
+    digits = text.lstrip("+-").lstrip("0")
+    if not digits or not value:
+        return not digits and not value
+    if (value < 0) != negative:
+        return False
+    magnitude = abs(value)
+    if len(digits) <= 4000:
+        return magnitude == int(digits)
+    # 10**(n-1) <= magnitude < 10**n: its bit length lies between those of the two powers.
+    bits = magnitude.bit_length()
+    if not (len(digits) - 1) * 3.3219280948873623 - 1 < bits < len(digits) * 3.3219280948873623 + 2:
+        return False
+    total = 0
+    for start in range(0, len(digits), 4000):
+        chunk = digits[start : start + 4000]
+        total = total * 10 ** len(chunk) + int(chunk)
+    return magnitude == total
+
+
 def _js_loose_eq(left, right):
     """`left == right`, IsLooselyEqual: `null == undefined` and nothing else is; a number against
     a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
@@ -238,7 +263,7 @@ def _js_loose_eq(left, right):
                 return False
             if text[:2].lower() in ("0x", "0o", "0b"):
                 return big.value == int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
-            return big.value == int(text)
+            return _js_big_eq_decimal(big.value, text)
         other = _js_num(other)
         if other != other or other in (_js_math.inf, -_js_math.inf):
             return False
