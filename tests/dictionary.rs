@@ -70,8 +70,8 @@ fn appendix_a_counts() {
         *per_file.entry(row.file.as_str()).or_default() += 1;
     }
     let expected: BTreeMap<&str, usize> = [
-        ("ecma/string.toml", 30),
-        ("ecma/array.toml", 24),
+        ("ecma/string.toml", 31),
+        ("ecma/array.toml", 27),
         ("ecma/object.toml", 11),
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
@@ -87,7 +87,8 @@ fn appendix_a_counts() {
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
+    // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift.
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 106);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 36);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
@@ -144,7 +145,15 @@ fn every_row_has_the_keys_the_spec_requires() {
         let id = &row.id;
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
-            Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-TF1: a receiver-guarded method row (`method.concat.array`) is named
+            // `method.<name>.<receiver>`.
+            Js::Method(m) => {
+                assert_eq!(group, "method", "{id}");
+                assert!(
+                    name == m || (row.guarded && name.starts_with(&format!("{m}."))),
+                    "{id}"
+                );
+            }
             Js::Static(ns, m) => {
                 assert_eq!(
                     (group, name),
@@ -177,7 +186,10 @@ fn every_row_has_the_keys_the_spec_requires() {
             !row.guarded
                 || matches!(row.js, Js::Global(_))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
-                || spread_only_guard(&row.file, id),
+                || spread_only_guard(&row.file, id)
+                // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
+                // its own type fact).
+                || matches!(id.as_str(), "method.concat.array" | "method.concat.string"),
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
@@ -396,5 +408,6 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
-    assert_eq!(seen, 146 + OP_ROWS + DATE_METHODS.len());
+    // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift.
+    assert_eq!(seen, 150 + OP_ROWS + DATE_METHODS.len());
 }

@@ -4143,6 +4143,13 @@ def _js_frozen_array(method, receiver, args):
         if n == 0:
             raise length_error()
         raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+    if method == "shift":
+        # J105-TF1: index 1 moves to 0 first (a hole there deletes 0); one element is deleted.
+        if n == 0:
+            raise length_error()
+        if n == 1 or _js_is_hole(receiver, 1):
+            raise _JsTypeError("Cannot delete property '0' of [object Array]")
+        raise read_only(0)
     if method == "reverse":
         if n < 2:
             return
@@ -6390,6 +6397,91 @@ def _js_m_unshift(receiver, *items):
         _js_frozen_array("unshift", items_list, items)
     items_list[0:0] = items
     return len(items_list)
+
+
+def _js_m_concat(receiver, *items):
+    """J105-TF1: `x.concat(...items)`. An array (Array.prototype.concat): a new array of its
+    elements, then each item's elements when it is an array (IsConcatSpreadable: no value of the
+    subset carries `Symbol.isConcatSpreadable`, so exactly the arrays spread), else the item
+    itself as one element (`undefined`, `null`, a string, an array-like object); a hole would be
+    kept, which tells it from `undefined`, so an operand with holes left is outside the subset. A
+    string (String.prototype.concat): each item's ToString appended. `null` / `undefined`: Node's
+    TypeError for the read. Any other receiver calls its own `concat`, as Node does; none is
+    outside the subset (Node's `... is not a function` names the source text)."""
+    if type(receiver) is list:
+        if len(items) == 1 and type(items[0]) is list:
+            return receiver + items[0]
+        out = receiver[:]
+    elif isinstance(receiver, list):
+        _js_no_holes(".concat()", receiver)
+        out = list(receiver)
+    elif isinstance(receiver, str):
+        if not items:
+            return receiver
+        return receiver + "".join(
+            item if type(item) is str else _js_concat_text(item) for item in items
+        )
+    elif receiver is None or receiver is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
+    else:
+        return _js_own_method_call(receiver, "concat", items)
+    for item in items:
+        if type(item) is list:
+            out.extend(item)
+        elif isinstance(item, list):
+            _js_no_holes(".concat()", item)
+            out.extend(item)
+        else:
+            out.append(item)
+    return out
+
+
+def _js_concat_text(item):
+    """ToString of one argument of String.prototype.concat (an object's through ToPrimitive with
+    the string hint; a Symbol is Node's TypeError)."""
+    if type(item) is _JsSymbol:
+        raise _JsTypeError("Cannot convert a Symbol value to a string")
+    return _js_str(_js_to_primitive(item, "string"))
+
+
+def _js_own_method_call(receiver, key, args):
+    """J105-TF1: `receiver.key(...args)` where `receiver` is not the builtin's own kind: a function
+    held under `key` is called with the arguments and its answer passed through, as Node calls it;
+    anything else (Node's `... is not a function`, worded by the source text) is outside the
+    subset."""
+    fn = _js_call_member(receiver, key, key)
+    if _js_typeof(fn) != "function" or getattr(fn, "__name__", "") == "not_callable":
+        raise _js_outside(key, receiver)
+    return fn(*args)
+
+
+def _js_m_shift(receiver):
+    """J105-TF1: `x.shift()`. An array (Array.prototype.shift): its first element removed and
+    answered, `undefined` for an empty one; a frozen one is Node's TypeError at the first write;
+    holes move down with the elements (a hole first answers `undefined`). `null` / `undefined`:
+    Node's TypeError for the read. Any other receiver calls its own `shift`, as Node does; none is
+    outside the subset."""
+    if type(receiver) is list:
+        if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+            _js_frozen_array("shift", receiver, ())
+        return receiver.pop(0) if receiver else _JS_UNDEFINED
+    if isinstance(receiver, list):
+        if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+            _js_frozen_array("shift", receiver, ())
+        if not receiver:
+            return _JS_UNDEFINED
+        if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes:
+            marks = receiver._js_hole_at
+            first = receiver.pop(0)
+            if marks:
+                if marks[0] == 1:
+                    receiver._js_holes -= 1
+                del marks[0]
+            return first
+        return receiver.pop(0)
+    if receiver is None or receiver is _JS_UNDEFINED:
+        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'shift')")
+    return _js_own_method_call(receiver, "shift", ())
 
 
 def _js_m_clear(receiver):

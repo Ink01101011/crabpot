@@ -26,6 +26,19 @@ macro_rules! node_probe {
     };
 }
 
+node_probe!(c01_concat_undefined, "c01_concat_undefined");
+node_probe!(c02_concat_null, "c02_concat_null");
+node_probe!(c03_concat_string, "c03_concat_string");
+node_probe!(c04_concat_arraylike, "c04_concat_arraylike");
+node_probe!(c05_concat_any_any, "c05_concat_any_any");
+node_probe!(c06_concat_string_receiver, "c06_concat_string_receiver");
+node_probe!(c07_concat_null_receiver, "c07_concat_null_receiver");
+node_probe!(c08_concat_own_method, "c08_concat_own_method");
+node_probe!(c11_target_concat, "c11_target_concat");
+node_probe!(c12_concat_fresh_copy, "c12_concat_fresh_copy");
+node_probe!(c14_concat_nan_negzero, "c14_concat_nan_negzero");
+node_probe!(c15_concat_typed_list_ops, "c15_concat_typed_list_ops");
+node_probe!(c16_concat_map_set, "c16_concat_map_set");
 node_probe!(h01_has_arr_str, "h01_has_arr_str");
 node_probe!(h02_has_arr_num, "h02_has_arr_num");
 node_probe!(h03_has_arr_length, "h03_has_arr_length");
@@ -56,6 +69,7 @@ node_probe!(
 node_probe!(i07_includes_frac_inf, "i07_includes_frac_inf");
 node_probe!(i08_includes_holey_pos, "i08_includes_holey_pos");
 node_probe!(n01_split_len_limit, "n01_split_len_limit");
+node_probe!(n02_unshift_pop_neighbours, "n02_unshift_pop_neighbours");
 node_probe!(
     n03_includes_one_arg_str_list,
     "n03_includes_one_arg_str_list"
@@ -73,6 +87,14 @@ node_probe!(p08_split_limit_big, "p08_split_limit_big");
 node_probe!(p09_split_regex_limit_sticky, "p09_split_regex_limit_sticky");
 node_probe!(p10_split_astral_limit, "p10_split_astral_limit");
 node_probe!(p11_split_bigint_limit, "p11_split_bigint_limit");
+node_probe!(s01_shift_empty, "s01_shift_empty");
+node_probe!(s02_shift_values, "s02_shift_values");
+node_probe!(s03_shift_any, "s03_shift_any");
+node_probe!(s05_shift_spread_copy, "s05_shift_spread_copy");
+node_probe!(s07_shift_frozen, "s07_shift_frozen");
+node_probe!(s08_shift_holey, "s08_shift_holey");
+node_probe!(s09_shift_loop, "s09_shift_loop");
+node_probe!(s10_shift_null, "s10_shift_null");
 
 /// A key not proven a string or a number goes through `_js_has_own` (the key converted first); a
 /// proven string key keeps `_js_object_has_own`.
@@ -83,6 +105,24 @@ fn has_own_property_call_with_any_key_is_js_has_own() {
     );
     assert!(c.contains("_js_has_own(o, k)"), "{c}");
     assert!(c.contains("_js_object_has_own(o, s)"), "{c}");
+}
+
+/// `.concat` and `.shift` are rows: the helper, called with the receiver and the arguments.
+#[test]
+fn concat_and_shift_call_their_helpers() {
+    let c = code(
+        "export function f(a: any, b: any): any {\n  const x = a.shift();\n  return [x, a.concat(b, 1), 'p'.concat(b)];\n}\n",
+    );
+    assert!(c.contains("_js_m_shift(a)"), "{c}");
+    assert!(c.contains("_js_m_concat(a, b, 1)"), "{c}");
+    assert!(c.contains("_js_m_concat(\"p\", b)"), "{c}");
+}
+
+/// A proven array's `concat` answers a list (row `method.concat.array`): its `length` is `len`.
+#[test]
+fn concat_of_a_proven_array_is_a_list() {
+    let c = code("export function f(b: any): number {\n  return [1].concat(b).length;\n}\n");
+    assert!(c.contains("len(_js_m_concat([1], b))"), "{c}");
 }
 
 /// `s.split(sep, limit).length` keeps the limit (`_js_split_len` takes it).

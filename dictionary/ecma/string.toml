@@ -338,6 +338,19 @@ status  = "verified"
 why     = "String.prototype.trimEnd removes exactly JS whitespace and line terminators from the end (U+FEFF, U+00A0, U+2028 and U+3000 are; U+200B and U+180E are not) and keeps the front."
 
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
+[[meaning]]
+id      = "method.concat.string"
+js      = ".concat"
+py      = "_js_m_concat"
+when    = { receiver = "string" }
+arity   = [0, "inf"]
+returns = "string"
+protos  = ["String"]
+node    = "26.13.0"
+proof   = "proofs/method.concat.string.jsonl"
+status  = "verified"
+why     = "J105-TF1: String.prototype.concat on a proven string: each argument's ToString appended in order (an array is its join, null and undefined their names, an object through its toString)."
+
 [[names]]
 kind  = "builtin-methods"
 proto = "String"
