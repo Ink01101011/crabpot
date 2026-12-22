@@ -75,13 +75,13 @@ files = 65
 
 [[class]]
 name = "regex-engine"
-reason = "bantamkit's `re`-based RegExp lowering is replaced by crabpot's JS RegExp engine (program literal, match objects, `_js_m_*` helpers); types narrowed on values that now come out of match objects are generic again. J105-FX3 row 4: 53 -> 57, no new change of this class: in context, graph, hostinstall and tokenledger a line js-sub changes also holds a comparison helper (`_js_gt(count, _js_sub(...))`) that this class's binop rules read the same on both sides, and every rule that rewrites a changed line is counted."
-files = 57
+reason = "bantamkit's `re`-based RegExp lowering is replaced by crabpot's JS RegExp engine (program literal, match objects, `_js_m_*` helpers); types narrowed on values that now come out of match objects are generic again. J105-FX3 row 4: 53 -> 57, no new change of this class: in context, graph, hostinstall and tokenledger a line js-sub changes also holds a comparison helper (`_js_gt(count, _js_sub(...))`) that this class's binop rules read the same on both sides, and every rule that rewrites a changed line is counted. J105-FX4: 57 -> 58, no new change of this class: tiers' only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer and of a property write's `_js_add`), and one of them (`_js_put(family, 2, ..._js_len(segments)...)`) holds a helper this class's rules read the same on both sides; every rule that rewrites a changed line is counted."
+files = 58
 
 [[class]]
 name = "typed-twin"
-reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change."
-files = 46
+reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too. J105-CFX2 row 2: 45 -> 46, context.py, whose only twin is `_own__typed = _own`: its for-of lines `for-of-wrap` changes call `_own(...)`, which the twin-names rule normalises, so the class counts there with no twin change. J105-FX4: 46 -> 47 (with CFX2's context), jobbudget, whose only changed lines are maybe-float's (`_js_double_out(...)` of a `reduce` call's answer, a `push`ed `_js_max` and an object value's `_js_min`): the `push` line calls `_floor_div`, a function with a twin, so the twin-names rule reads it the same on both sides and is counted too. With both (merge of main 5d30506 into FX4): 47."
+files = 47
 
 [[class]]
 name = "import-order"
@@ -122,8 +122,8 @@ files = 47
 
 [[class]]
 name = "maybe-float"
-reason = "J105-FX3 (owner ruling 2026-12-22, the wide wrap): a value that may be an integral float where the number model spells an int is handed back int-when-exact where a Python caller or a container reads it as it stands (a `return`, an arrow's body, an array literal's element, an object literal's value): a read of a binding some assignment binds to such a value (`s += 0.5`, `t = _js_add(a, b)`) is `s if type(s) is not float else _js_double_out(s)`, and a `_js_add(l, r)` neither operand of which is proven anything but a number, or a `_js_max(...)` / `_js_min(...)`, is `_js_double_out(...)` of it. An int, a string and any other value pass through unchanged; the same value in JS. 19 files, 51 lines at the pin (the import block's `_js_double_out` in 12 more is runtime-emission's); a typed twin gets the same wraps, so twin collapse (J90-P2) is unchanged."
-files = 19
+reason = "J105-FX3 (owner ruling 2026-12-22, the wide wrap): a value that may be an integral float where the number model spells an int is handed back int-when-exact where a Python caller or a container reads it as it stands (a `return`, an arrow's body, an array literal's element, an object literal's value): a read of a binding some assignment binds to such a value (`s += 0.5`, `t = _js_add(a, b)`) is `s if type(s) is not float else _js_double_out(s)`, and a `_js_add(l, r)` neither operand of which is proven anything but a number, or a `_js_max(...)` / `_js_min(...)`, is `_js_double_out(...)` of it. An int, a string and any other value pass through unchanged; the same value in JS. 19 files, 51 lines at the pin (the import block's `_js_double_out` in 12 more is runtime-emission's); a typed twin gets the same wraps, so twin collapse (J90-P2) is unchanged. J105-FX4 (the same ruling, the remaining exit sites): the same two wraps where a container keeps the value or it is the value of the expression that leaves: a conditional's branch (`(s if type(s) is not float else _js_double_out(s)) if c else 1`; a branch proven a float, `_js_double_out(W)`, as FX1 hands back a returned one), an operand of `||` / `&&` / `??`, an assignment's value (`_js_double_out((t := s))`), a `push` / `unshift` / `splice` item, a `Map.set` key and value, a `Set.add` item, a property, field or element write (`_js_put(o, k, _js_double_out(_js_add(_js_get(o, k), x)))` for `o[k] += x`), and a callback's answer (a `map` lambda's element), and a `reduce` call's answer once (`_js_double_out(_js_m_reduce(...))`, its accumulator the native float); an inline guarded add (`(a + b if type(a) is int ... else _js_add(a, b))`) has only its `_js_add` fallback wrapped (its first arm answers an exact int), FX3's lines of that form included. 90 lines in 26 files move (2 of them FX3's skillfile literal elements, whose guarded add now has only its fallback wrapped; the import block's `_js_double_out` in 12 of the files is runtime-emission's): 33 files, 130 hunks at the pin."
+files = 33
 
 [[class]]
 name = "js-sub"
@@ -436,14 +436,26 @@ repl = '\1'
 [[rule]]
 class = "maybe-float"
 kind = "rewrite"
+pattern = '\((\w+) if type\(\1\) is not float else _js_double_out\(\1\)\)(?= if )'
+repl = '\1'
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
 pattern = '(?<![\w.])(\w+) if type\(\1\) is not float else _js_double_out\(\1\)'
 repl = '\1'
 
 [[rule]]
 class = "maybe-float"
 kind = "rewrite"
-pattern = '(?<![\w.])_js_double_out\((?=_js_add\(|_js_max\(|_js_min\(|\(_js_h\d+ \+ )'
+pattern = '(?<![\w.])_js_double_out\((?=_js_add\(|_js_max\(|_js_min\(|_js_m_reduce(?:Right)?\(|\(_js_h\d+ \+ |\(\w+ := )'
 repl = '_js_fx3_out('
+
+[[rule]]
+class = "maybe-float"
+kind = "rewrite"
+pattern = '(?<= else )_js_double_out\(([A-Za-z_]\w*)\)$'
+repl = '\1'
 
 [[rule]]
 class = "maybe-float"
