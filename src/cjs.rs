@@ -498,10 +498,11 @@ pub const IMPORT_CONDITIONS: &[&str] = &["import", "node", "module-sync", "defau
 ///   matched with `conditions` in the object's key order: the target, as written (Node probes no
 ///   extension); a subpath it does not export is `Some(None)` (Node throws
 ///   ERR_PACKAGE_PATH_NOT_EXPORTED);
-/// - without `exports`, and only for a `require` (`cjs`): `name/sub` as a file (`sub`, `.js`,
-///   `.json`, `.node`) then as a directory (`index.js`, ...); `name` through its `main` (as a file,
-///   then as a directory), then `index.js`, `index.json`, `index.node`. `found` answers whether a
-///   path exists (a module of the call or a file on disk): the first that does is the module.
+/// - without `exports`, for a `require` (`cjs`): `name/sub` as a file (`sub`, `.js`, `.json`,
+///   `.node`) then as a directory (`index.js`, ...); `name` through its `main` (as a file, then as
+///   a directory), then `index.js`, `index.json`, `index.node`; for an `import`, `name` through a
+///   string `main` the same way (Node's legacy main resolution). `found` answers whether a path
+///   exists (a module of the call or a file on disk): the first that does is the module.
 ///
 /// `None`: the package is not one of these (the caller resolves it as before).
 pub fn package_entry(
@@ -526,7 +527,9 @@ pub fn package_entry(
         let target = exports_resolve(exports, &subpath, conditions);
         return Some(target.and_then(|t| below(name, &t)));
     }
-    if !cjs {
+    // An `import` without `exports`: a subpath and a package without a string `main` resolve as
+    // before (`resolve_module`); its `main` as Node's legacy main resolution reads it.
+    if !cjs && (sub.is_some() || !matches!(json.get("main"), Some(Json::Str(m)) if !m.is_empty())) {
         return None;
     }
     let first = |candidates: Vec<String>| candidates.into_iter().find(|c| found(c));

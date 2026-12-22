@@ -427,9 +427,29 @@ fn packaged_compile(case: &str) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
 /// directory's own package.json `main` (`require('./lib')`, `require('./')` of a package root).
 #[test]
 fn r3_requires_resolve_as_node_resolves_them() {
-    let modules = packaged_compile("r3_closure")
-        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let dir = std::env::temp_dir().join(format!("crabpot-mo1-r3-{}", std::process::id()));
+    packaged_answers_as_node("r3_closure");
+}
+
+/// One module instance for a package an `import` and a `require` both load (its state shared,
+/// `===` the same object), and an ES package's default export beside a CommonJS one.
+#[test]
+fn r3_a_package_loads_once_for_import_and_require() {
+    packaged_answers_as_node("r3_instances");
+}
+
+/// `require` of a `.json` file stays refused (the subset compiles no JSON module).
+#[test]
+fn r3_a_json_require_stays_refused() {
+    refused(
+        "r3_json",
+        "r3_json/use.cjs:2:14: unsupported global require: require",
+    );
+}
+
+fn packaged_answers_as_node(case: &str) {
+    let modules =
+        packaged_compile(case).unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-mo1-{case}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
@@ -455,7 +475,7 @@ fn r3_requires_resolve_as_node_resolves_them() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), node("r3_closure"));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), node(case), "{case}");
 }
 
 /// A subpath the package's `exports` does not list (Node: ERR_PACKAGE_PATH_NOT_EXPORTED) is
