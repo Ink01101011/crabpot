@@ -421,3 +421,33 @@ fn l4_column_widths_are_icus() {
     assert!(got.starts_with("True "), "{got}");
     assert_node("l4_column_width");
 }
+
+/// NGR L5 (integration item for AS): with the event loop's tick queue (`_js_p_next_tick`, faked here) emitWarning
+/// and the FORCE_COLOR warning are scheduled, and the lines are Node's (recorded: `emitWarning('w1')`,
+/// `('w2', 'DeprecationWarning', 'DEP0001')`, `('w3', { type: 'CustomWarning', code: 'X1', detail: 'more' })`);
+/// without it both stay refusals (`b3_...`, ng1's loud cases).
+#[test]
+fn l5_warnings_are_scheduled_on_the_tick_queue_when_there_is_one() {
+    let code = "import sys, io\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
+        node = sys.modules['pkg._node'] if 'pkg._node' in sys.modules else None\n\
+        r._js_module_getattr('_js_node_pid')\nnode = sys.modules['pkg._node']\n\
+        jobs = []\n\
+        real = node._js_module_getattr\n\
+        def fake(name):\n    if name == '_js_p_next_tick':\n        return lambda f, a, b: jobs.append((f, a, b))\n    return real(name)\n\
+        before = node._js_node_next_tick()\n\
+        node._js_module_getattr = fake\n\
+        err = io.StringIO()\nsys.stderr = err\n\
+        node._js_node_emit_warning('w1')\n\
+        node._js_node_emit_warning('w2', 'DeprecationWarning', 'DEP0001')\n\
+        node._js_node_emit_warning('w3', {'type': 'CustomWarning', 'code': 'X1', 'detail': 'more'})\n\
+        print('sync', len(jobs), repr(err.getvalue()))\n\
+        for f, a, b in jobs:\n    f(a, b)\n\
+        sys.stderr = sys.__stderr__\n\
+        import os, re\nprint(before is None)\n\
+        print(re.sub(r'\\(node:\\d+\\)', '(node:PID)', err.getvalue()), end='')\n";
+    assert_eq!(
+        runtime_python("l5", code),
+        "sync 3 ''\nTrue\n(node:PID) Warning: w1\n(Use `node --trace-warnings ...` to show where the warning was created)\n\
+         (node:PID) [DEP0001] DeprecationWarning: w2\n(node:PID) [X1] CustomWarning: w3\nmore\n"
+    );
+}

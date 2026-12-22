@@ -4917,7 +4917,10 @@ def _js_console_colors(stream):
     if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
         depth = _js_module_getattr("_js_node_color_depth")(env)
         if depth > 1 and (env.get("NO_COLOR", "") != "" or env.get("NODE_DISABLE_COLORS", "") != ""):
-            raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
+            # J105-NGX (NGR L5): Node prints its warning once, on a later tick; `_node` schedules it when the event
+            # loop's tick queue is there (AS's `_js_p_next_tick`), else this stays a refusal.
+            if not _js_module_getattr("_js_node_force_color_warning")(env):
+                raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
         return depth > 2
     return _js_console_tty(stream) and _js_module_getattr("_js_node_color_depth")(env) > 2
 

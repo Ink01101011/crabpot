@@ -22,6 +22,7 @@ from .runtime import (  # noqa: F401
     _JS_HEX_DIGITS,
     _js_json,
     _js_math,
+    _js_module_getattr,
     _js_num_str,
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTO_NAMES,
@@ -55,6 +56,11 @@ __all__ = [
     "_JS_NODE_STDERR",
     "_js_node_platform",
     "_js_node_pid",
+    "_JS_NODE_WARNED",
+    "_js_node_warning_text",
+    "_js_node_warning_write",
+    "_js_node_next_tick",
+    "_js_node_force_color_warning",
     "_js_node_emit_warning",
     "_JS_NODE_PROCESS_REFUSED",
     "_JsNodeRecord",
@@ -268,14 +274,79 @@ def _js_node_pid():
     return _js_os.getpid()
 
 
-def _js_node_emit_warning(*_args):
-    """`process.emitWarning(...)`: Node prints the warning on a later tick (`process.nextTick`), after the code
-    running now; a synchronous Python call has no later tick, so printing it here could come before output Node
-    prints first. Outside the subset at run time."""
-    raise TypeError(
-        "crabpot: process.emitWarning is outside the subset (Node prints the warning on a later tick, which a"
-        " synchronous Python call does not have)"
-    )
+# Whether Node's one-time hint after the first warning was printed, and whether the FORCE_COLOR warning was.
+_JS_NODE_WARNED: _Final = [False, False]
+
+
+def _js_node_warning_text(message, kind="Warning", code=None, detail=None):
+    """The lines Node's default `warning` listener writes on stderr (lib/internal/process/warning.js `onWarning`):
+    `(node:<pid>) [<code>] <type>: <message>`, the detail on its own line, and after the first warning of the process
+    the `--trace-warnings` hint."""
+    text = f"(node:{_js_os.getpid()}) " + (f"[{code}] " if code is not None else "") + f"{kind}: {message}"
+    if detail is not None:
+        text += "\n" + detail
+    if not _JS_NODE_WARNED[0]:
+        _JS_NODE_WARNED[0] = True
+        text += "\n(Use `node --trace-warnings ...` to show where the warning was created)"
+    return text + "\n"
+
+
+def _js_node_warning_write(text, _unused=None):
+    _js_sys.stdout.flush()
+    _js_sys.stderr.write(_js_node_warning_text(*text))
+    _js_sys.stderr.flush()
+
+
+def _js_node_next_tick():
+    """AS2's tick queue (`_async`'s `_js_p_next_tick(callback, a, b)`, process.nextTick's), or None while the event
+    loop is not part of the runtime. Integration item (J105-NGX): AS names and exports it."""
+    try:
+        return _js_module_getattr("_js_p_next_tick")
+    except AttributeError:
+        return None
+
+
+def _js_node_force_color_warning(env):
+    """FORCE_COLOR beside NO_COLOR / NODE_DISABLE_COLORS: Node's warning, once, on a later tick. True when it is
+    scheduled (or was), False when there is no tick queue (the caller refuses)."""
+    if _JS_NODE_WARNED[1]:
+        return True
+    tick = _js_node_next_tick()
+    if tick is None:
+        return False
+    _JS_NODE_WARNED[1] = True
+    name = "NO_COLOR" if env.get("NO_COLOR", "") != "" else "NODE_DISABLE_COLORS"
+    tick(_js_node_warning_write, (f"The '{name}' env is ignored due to the 'FORCE_COLOR' env being set.",), None)
+    return True
+
+
+def _js_node_emit_warning(warning=_JS_UNDEFINED, kind=_JS_UNDEFINED, code=_JS_UNDEFINED, *_rest):
+    """`process.emitWarning(message[, type[, code]])` / `(message, { type, code, detail })`: Node prints the warning
+    on a later tick (`process.nextTick`), after the code running now. With the event loop's tick queue (AS) it is
+    scheduled so; without it a synchronous Python call has no later tick, so the call is refused."""
+    if type(warning) is not str:
+        raise TypeError("crabpot: process.emitWarning of anything but a string message is outside the subset")
+    detail = None
+    if type(kind) is dict:
+        options = kind
+        kind = options.get("type", _JS_UNDEFINED)
+        code = options.get("code", _JS_UNDEFINED)
+        detail = options.get("detail", _JS_UNDEFINED)
+        detail = None if detail is _JS_UNDEFINED else detail
+        if detail is not None and type(detail) is not str or set(options) - {"type", "code", "detail"}:
+            raise TypeError("crabpot: process.emitWarning options other than type, code and detail are outside the subset")
+    kind = "Warning" if kind is _JS_UNDEFINED else kind
+    code = None if code is _JS_UNDEFINED else code
+    if type(kind) is not str or (code is not None and type(code) is not str):
+        raise TypeError("crabpot: process.emitWarning with a type or code that is not a string is outside the subset")
+    tick = _js_node_next_tick()
+    if tick is None:
+        raise TypeError(
+            "crabpot: process.emitWarning is outside the subset (Node prints the warning on a later tick, which a"
+            " synchronous Python call does not have)"
+        )
+    tick(_js_node_warning_write, (warning, kind, code, detail), None)
+    return _JS_UNDEFINED
 
 
 _JS_NODE_PROCESS_REFUSED: _Final = {
