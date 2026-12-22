@@ -1,0 +1,12 @@
+ones false true
+rev false
+same true true false
+plus true true
+neg false true false
+off false false false
+pad true
+zeros true true false
+lead true
+short true true true false true
+edge true false
+edge2 true false

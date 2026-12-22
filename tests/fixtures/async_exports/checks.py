@@ -64,6 +64,13 @@ d.log_line()
 print("host loop", host.ran_on)
 
 
+
+async def bounded(coro):
+    """Run `coro` under the 20 s bound without a wrapper task: on 3.11 `asyncio.wait_for(coro, t)` runs `coro`
+    in a task of its own, which the "no task is left" check below would then see (3.12 awaits it in place)."""
+    async with asyncio.timeout(20):
+        return await coro
+
 # 2. The host cancels the handler while the drafter's kept method awaits the sampler, three
 #    modules down: the walk's `catch` does not take the cancellation (no `unreachable` line),
 #    `render`'s `finally` runs, the task ends cancelled, the request is cancelled, no task is left.
@@ -83,7 +90,7 @@ async def cancel():
     return result, host.replies[0].cancelled(), left
 
 
-print("cancel", asyncio.run(asyncio.wait_for(cancel(), 20)), d.log_line())
+print("cancel", asyncio.run(bounded(cancel())), d.log_line())
 
 
 # 3. An error raised in another module's kept export crosses to the host as the very object

@@ -1,0 +1,25 @@
+str 11
+null -1
+undef NaN
+arr 4
+big 0 bigint
+mix TypeError: Cannot mix BigInt and other types, use explicit conversions
+mix2 TypeError: Cannot mix BigInt and other types, use explicit conversions
+negzero true
+poszero true
+float 2
+bool 0
+nan NaN
+val 11 11
+valnull -1
+valundef NaN
+valbig 0 bigint
+valmix TypeError: Cannot mix BigInt and other types, use explicit conversions
+el -1 calls 1
+el0 10
+el2 NaN
+el3 4
+el4 0 bigint
+elval -2 -2 calls 1
+key 11 calls 1
+keyval 10 10 calls 1
