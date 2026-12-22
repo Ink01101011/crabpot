@@ -148,7 +148,7 @@ fn what_export_star_cannot_carry_is_refused() {
             ("src/mid.ts", "export * as ns from './missing';\n"),
             ("src/a.ts", A),
         ],
-        "src/mid.ts:1:1: unsupported export * as a namespace: export * as ns from './missing';",
+        "src/mid.ts:1:1: unsupported export * as a namespace of a module not compiled in the same call: export * as ns from './missing';",
     );
     refused_with(
         &[("src/mid.ts", "export * from './missing';\n")],

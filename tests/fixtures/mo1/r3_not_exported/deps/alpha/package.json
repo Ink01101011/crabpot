@@ -1,0 +1,1 @@
+{ "name": "alpha", "main": "./main.js", "exports": { ".": { "import": "./imp.mjs", "require": "./req.js", "default": "./main.js" } } }

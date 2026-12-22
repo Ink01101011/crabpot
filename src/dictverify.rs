@@ -514,13 +514,13 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
                     Ok(format!("({recv}).{m}"))
                 }
                 Js::Static(ns, m) => Ok(format!("{ns}.{m}")),
-                Js::Global(g) => Ok(g.clone()),
+                Js::Global(g) | Js::Node(_, g) => Ok(g.clone()),
                 Js::Op(_) => Err("an `op:` row has no position".to_string()),
             };
         }
         Some(Position::New) => match &row.js {
             Js::Static(ns, m) => return Ok(format!("new {ns}.{m}({list})")),
-            Js::Global(g) => return Ok(format!("new {g}({list})")),
+            Js::Global(g) | Js::Node(_, g) => return Ok(format!("new {g}({list})")),
             _ => {}
         },
         _ => {}
@@ -531,7 +531,8 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
             Ok(format!("({recv}).{m}({list})"))
         }
         Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
-        Js::Global(g) => Ok(format!("{g}({list})")),
+        // J105-MO1: a `node:` row's export is bound by its import (`node_header`).
+        Js::Global(g) | Js::Node(_, g) => Ok(format!("{g}({list})")),
         Js::Op(op) => op_expr(op, args),
     }
 }
@@ -1568,6 +1569,20 @@ pub fn verify_row_with(
     source: NodeSource,
     setup: &Setup,
 ) -> Result<Outcome, String> {
+    // J105-MO1: a `node:` row's cases call the export its import binds, first in the module.
+    let node_setup;
+    let setup = match &row.js {
+        Js::Node(module, name) if setup.header.is_empty() => {
+            let mut s = setup.clone();
+            s.header = format!(
+                "import {{ {name} }} from {};\n",
+                json_str(&format!("node:{module}"))
+            );
+            node_setup = s;
+            &node_setup
+        }
+        _ => setup,
+    };
     let mut outcome = Outcome {
         id: row.id.clone(),
         ..Outcome::default()

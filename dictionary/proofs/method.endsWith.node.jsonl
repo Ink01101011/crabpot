@@ -7,6 +7,7 @@
 {"id": "negative-end-position", "canon": "false"}
 {"id": "undefined-end-position", "canon": "true"}
 {"id": "lone-trail-surrogate", "canon": "true"}
+{"id": "regex-argument", "canon": "throw(\"TypeError\",\"First argument to String.prototype.endsWith must not be a regular expression\")"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.endsWith is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.endsWith is not a function\")"}
 {"id": "gen.recv.2", "canon": "false"}

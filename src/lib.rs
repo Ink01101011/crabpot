@@ -46,6 +46,7 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_url", include_str!("../python/crabpot/_url.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -745,18 +746,45 @@ pub fn compile_modules(
     // `index.js` (`cjs::resolve_require`).
     // J105-MSX: one on disk whose text the call was not given may name one: refused too.
     let on_disk = |path: &str| options.exists.as_ref().is_some_and(|f| f(path));
-    let has_main = |dir: &str| -> bool {
+    // J105-MO1: its main, when the call has the package.json's text (`Some(Some(main))`; a
+    // `"main"` that is not a non-empty string is ignored, as Node ignores it); `Some(None)`: a
+    // package.json on disk whose text the call was not given.
+    let main_of = |dir: &str| -> Option<Option<String>> {
         let mut given = scope_files
             .iter()
             .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
             .filter(|s| s.dir == dir)
             .peekable();
         if given.peek().is_none() {
-            return on_disk(&format!("{dir}/package.json"));
+            return on_disk(&format!("{dir}/package.json")).then_some(None);
         }
-        given.any(|s| cjs::package_fields(&s.text).is_ok_and(|(_, main)| main))
+        given.find_map(|s| {
+            let json = dictverify::Json::parse(s.text.trim_start_matches('\u{feff}')).ok()?;
+            match json.get("main") {
+                Some(dictverify::Json::Str(m)) if !m.is_empty() => Some(Some(m.clone())),
+                _ => None,
+            }
+        })
     };
     let is_cjs = |path: &str| kinds.get(path) == Some(&cjs::ModuleKind::Cjs);
+    // J105-MO1 (C02): each mapped package's own package.json, when the call has it (a source, or
+    // the scope the CLI found above one of its modules), so a bare specifier of it resolves
+    // through its `exports` / `main` as Node does (`cjs::package_entry`).
+    let packages: Vec<lower::Package> = options
+        .packages
+        .iter()
+        .map(|p| {
+            let json = scope_files
+                .iter()
+                .chain(options.module_scopes.iter().filter_map(|(_, s)| s.as_ref()))
+                .find(|s| s.dir == p.name)
+                .map(|s| s.text.clone());
+            lower::Package {
+                json: p.json.clone().or(json),
+                ..p.clone()
+            }
+        })
+        .collect();
     let allocators: Vec<Allocator> = sources.iter().map(|_| Allocator::default()).collect();
     let mut programs = Vec::new();
     let mut desugared: HashMap<String, esm::Desugar> = HashMap::new();
@@ -826,12 +854,27 @@ pub fn compile_modules(
                 source,
                 &parsed.program,
                 &parsed.tokens,
-                &options.packages,
+                &packages,
                 &|m| sources.iter().any(|(p, _)| *p == m),
                 &on_disk,
-                &has_main,
+                &main_of,
                 &is_cjs,
             );
+            // J105-MOX (owner ruling Q-MOR-1 (A)): a construct of a sloppy-mode module that strict
+            // mode rejects is refused where it stands (the module is parsed as a strict module next,
+            // which would refuse the whole file).
+            if !info.sloppy_syntax.is_empty() {
+                for (start, end, message) in &info.sloppy_syntax {
+                    let (line, col) = line_col(source, *start);
+                    let span = Span::new(*start, (*end).max(*start));
+                    errors.push(format!(
+                        "{display_path}:{line}:{col}: unsupported sloppy-mode syntax ({message}): {}",
+                        snippet(source, span)
+                    ));
+                }
+                programs.push(parsed.program);
+                continue;
+            }
             cjs_info = Some(info);
             let text: &str = allocator.alloc_str(text.as_deref().unwrap_or(source));
             let again = Parser::new(allocator, text, SourceType::mjs())
@@ -863,9 +906,16 @@ pub fn compile_modules(
             base_text,
             &base_program,
             &base_tokens,
-            &options.packages,
+            &packages,
             &|m| sources.iter().any(|(p, _)| *p == m),
         );
+        // J105-MO1 (C01): an ES module for certain has no `module`, `exports` or `require`.
+        if kind == cjs::ModuleKind::Esm {
+            let typed_module = scope_of(display_path).is_some_and(
+                |s| matches!(cjs::package_type(&s.text), Ok(Some(t)) if t == "module"),
+            );
+            desugar.esm_free = esm::esm_for_certain(display_path, &base_program, typed_module);
+        }
         if let Some(info) = cjs_info {
             if info.default_name.is_some() {
                 desugar.default_name = info.default_name.clone();
@@ -916,7 +966,7 @@ pub fn compile_modules(
             .unwrap_or_else(|| "._crabpot_adapters".to_string()),
         adapters: Arc::new(options.host.adapters.clone()),
         mixed: !options.host.async_kept.is_empty(),
-        packages: options.packages.clone(),
+        packages: packages.clone(),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -971,7 +1021,7 @@ pub fn compile_modules(
                 }
                 stem
             }
-            Some(root) => match package_layout(display_path, root, &options.packages) {
+            Some(root) => match package_layout(display_path, root, &packages) {
                 Ok(layout) => {
                     let dotted = layout.dotted.join(".");
                     // A module `a.b` and a package `a.b` (or a module inside it) are one name in
@@ -1093,7 +1143,7 @@ pub fn compile_modules(
             .zip(&programs)
             .map(|((path, _), program)| (*path, program))
             .collect();
-        lower::close_re_exports(&mut ctx.modules, &pairs, &options.packages);
+        lower::close_re_exports(&mut ctx.modules, &pairs, &packages);
     }
     // ADLC B3 (#27, owner ruling 2026-12-18): the modules a barrel loads that nothing kept needs,
     // proved load-pure (`barrel_skips`), are left out: not lowered, not written, and the names
@@ -1104,7 +1154,7 @@ pub fn compile_modules(
             .zip(&programs)
             .map(|((path, _), program)| (*path, program))
             .collect();
-        lower::barrel_skips(&ctx.modules, &pairs, &options.packages)
+        lower::barrel_skips(&ctx.modules, &pairs, &packages)
     };
     let (sources, programs, stems) = {
         let mut kept_sources: Vec<(&str, &str)> = Vec::new();
@@ -1184,7 +1234,7 @@ pub fn compile_modules(
         .map(|((display_path, _), program)| {
             (
                 display_path.to_string(),
-                lower::class_bases_in(program, display_path, &options.packages, &|m| {
+                lower::class_bases_in(program, display_path, &packages, &|m| {
                     sources.iter().any(|(path, _)| *path == m)
                 }),
             )
@@ -1220,8 +1270,7 @@ pub fn compile_modules(
     // imports that lead back to it (a cycle): those are written after its body.
     let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
     for ((display_path, _), program) in sources.iter().zip(&programs) {
-        let mut targets =
-            lower::compiled_imports(program, display_path, &ctx.modules, &options.packages);
+        let mut targets = lower::compiled_imports(program, display_path, &ctx.modules, &packages);
         // J105-MS2: the modules a CommonJS module's requires inside a statement load.
         if let Some(c) = desugared.get(*display_path).and_then(|d| d.cjs.as_ref()) {
             targets.extend(
@@ -1263,7 +1312,7 @@ pub fn compile_modules(
         for ((display_path, _), program) in sources.iter().zip(&programs) {
             every.insert(
                 display_path.to_string(),
-                lower::imported_modules(program, display_path, &ctx.modules, &options.packages),
+                lower::imported_modules(program, display_path, &ctx.modules, &packages),
             );
         }
         let adapter_methods: HashSet<String> = options
@@ -1312,122 +1361,145 @@ pub fn compile_modules(
     // first finds which ones are assigned (`Lowerer::let_writes`), the second reads each through
     // its module object (`ModuleExports::live`). Writes are the declaring module's own, so they
     // do not depend on how an importer reads: two passes settle.
-    for _pass in 0..2 {
-        for _ in 0..MAX_COMPILE_ROUNDS {
-            settled.clear();
-            let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
-            for ((display_path, source), program) in sources.iter().zip(&programs) {
-                let cyclic_imports: HashSet<String> = edges
-                    .get(*display_path)
-                    .map(|targets| {
-                        targets
-                            .iter()
-                            .filter(|t| reaches(t, display_path))
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let mut module_ctx = lower::ModuleCtx {
-                    path: display_path.to_string(),
-                    cyclic_imports,
-                    esm: desugared.get(*display_path).cloned().unwrap_or_default(),
-                    ..ctx.clone()
-                };
-                // ADLC B3 (#27): imports start from this module's package in the package layout.
-                if let Some(layout) = layouts.get(*display_path) {
-                    let package = layout.package();
-                    module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
-                    module_ctx.package = Some(package);
-                }
-                if let Some(private) = private_methods.get(*display_path) {
-                    module_ctx.class_methods.extend(private.iter().cloned());
-                }
-                module_ctx.read_methods = read_methods.get(*display_path).cloned();
-                // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
-                module_ctx.rebound = options
-                    .host
-                    .rebound
-                    .iter()
-                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                    .map(|r| r.name.clone())
-                    .collect();
-                // J103-UM1: the functions of this module kept async or crossing into one.
-                if let Some(rows) = async_rows.get(*display_path) {
-                    module_ctx.kept_fns = rows.kept.clone();
-                    module_ctx.boundary_fns = rows.boundary.clone();
-                    module_ctx.kept_public = rows.public.clone();
-                }
-                // J103-U4: the classes of this module a `[[python_args]]` row names.
-                module_ctx.python_args = options
-                    .host
-                    .python_args
-                    .iter()
-                    .filter(|r| host::path_ends(display_path, r.module.as_str()))
-                    .map(|r| (r.name.clone(), r.doc.clone()))
-                    .collect();
-                // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
-                // under the facts the last one left standing, until a round observes exactly what it
-                // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
-                let mut assume = types::Assume::default();
-                let mut rounds = 0;
-                let (lowerer, body) = loop {
-                    let mut lowerer =
-                        lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
-                    let body = lowerer.program(program);
-                    let next = lowerer.next_assume();
-                    rounds += 1;
-                    if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
-                        break (lowerer, body);
+    // J105-MO1 (C02): the modules of an ordered import cycle (`ModuleCtx::ordered_cycle`): a
+    // module whose lowering met a module-level read of a name imported in a cycle, and every
+    // module of its cycle; the passes run again until no new one is found.
+    let mut ordered: HashSet<String> = HashSet::new();
+    loop {
+        for _pass in 0..2 {
+            for _ in 0..MAX_COMPILE_ROUNDS {
+                settled.clear();
+                let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
+                for ((display_path, source), program) in sources.iter().zip(&programs) {
+                    let cyclic_imports: HashSet<String> = edges
+                        .get(*display_path)
+                        .map(|targets| {
+                            targets
+                                .iter()
+                                .filter(|t| reaches(t, display_path))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let mut module_ctx = lower::ModuleCtx {
+                        path: display_path.to_string(),
+                        cyclic_imports,
+                        ordered_cycle: ordered.contains(*display_path),
+                        esm: desugared.get(*display_path).cloned().unwrap_or_default(),
+                        ..ctx.clone()
+                    };
+                    // ADLC B3 (#27): imports start from this module's package in the package layout.
+                    if let Some(layout) = layouts.get(*display_path) {
+                        let package = layout.package();
+                        module_ctx.adapter_module = deepen(&ctx.adapter_module, package.len());
+                        module_ctx.package = Some(package);
                     }
-                    assume = next;
-                };
-                proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
-                settled.push((lowerer, body, rounds));
+                    if let Some(private) = private_methods.get(*display_path) {
+                        module_ctx.class_methods.extend(private.iter().cloned());
+                    }
+                    module_ctx.read_methods = read_methods.get(*display_path).cloned();
+                    // G8-2 (J96-X): the names this module's `[[rebound]]` rows name.
+                    module_ctx.rebound = options
+                        .host
+                        .rebound
+                        .iter()
+                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                        .map(|r| r.name.clone())
+                        .collect();
+                    // J103-UM1: the functions of this module kept async or crossing into one.
+                    if let Some(rows) = async_rows.get(*display_path) {
+                        module_ctx.kept_fns = rows.kept.clone();
+                        module_ctx.boundary_fns = rows.boundary.clone();
+                        module_ctx.kept_public = rows.public.clone();
+                    }
+                    // J103-U4: the classes of this module a `[[python_args]]` row names.
+                    module_ctx.python_args = options
+                        .host
+                        .python_args
+                        .iter()
+                        .filter(|r| host::path_ends(display_path, r.module.as_str()))
+                        .map(|r| (r.name.clone(), r.doc.clone()))
+                        .collect();
+                    // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
+                    // under the facts the last one left standing, until a round observes exactly what it
+                    // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
+                    let mut assume = types::Assume::default();
+                    let mut rounds = 0;
+                    let (lowerer, body) = loop {
+                        let mut lowerer =
+                            lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
+                        let body = lowerer.program(program);
+                        let next = lowerer.next_assume();
+                        rounds += 1;
+                        if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
+                            break (lowerer, body);
+                        }
+                        assume = next;
+                    };
+                    proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                    settled.push((lowerer, body, rounds));
+                }
+                let same = ctx
+                    .modules
+                    .iter()
+                    .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
+                if same {
+                    break;
+                }
+                for (path, m) in ctx.modules.iter_mut() {
+                    m.rets = proved.remove(path).unwrap_or_default();
+                }
             }
-            let same = ctx
-                .modules
+
+            // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
+            // import copies it once, which is its live value only when its module assigns it nowhere
+            // after its declaration. Every assignment to it is a module function's `global` write
+            // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
+            // `let` its module writes is refused here, where it stands.
+            let let_writes: HashMap<String, BTreeSet<String>> = sources
                 .iter()
-                .all(|(path, m)| proved.get(path).cloned().unwrap_or_default() == m.rets);
-            if same {
+                .zip(&settled)
+                .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
+                .collect();
+            let stale = settled.iter().any(|(lowerer, _, _)| {
+                lowerer.let_imports.iter().any(|(origin, name, _)| {
+                    let_writes.get(origin).is_some_and(|w| w.contains(name))
+                        && !ctx
+                            .modules
+                            .get(origin)
+                            .is_some_and(|m| m.live.contains(name))
+                })
+            });
+            if !stale {
                 break;
             }
             for (path, m) in ctx.modules.iter_mut() {
-                m.rets = proved.remove(path).unwrap_or_default();
+                if let Some(writes) = let_writes.get(path) {
+                    m.live = m
+                        .lets
+                        .iter()
+                        .filter(|n| writes.contains(*n))
+                        .cloned()
+                        .collect();
+                }
             }
         }
-
-        // J105-MA3: a module-level `let` is offered to importers as a `const` is (`scan_module`); an
-        // import copies it once, which is its live value only when its module assigns it nowhere
-        // after its declaration. Every assignment to it is a module function's `global` write
-        // (`Lowerer::let_writes`), any other one is refused in its own module, so an import of a
-        // `let` its module writes is refused here, where it stands.
-        let let_writes: HashMap<String, BTreeSet<String>> = sources
-            .iter()
-            .zip(&settled)
-            .map(|((path, _), (lowerer, _, _))| (path.to_string(), lowerer.let_writes.clone()))
-            .collect();
-        let stale = settled.iter().any(|(lowerer, _, _)| {
-            lowerer.let_imports.iter().any(|(origin, name, _)| {
-                let_writes.get(origin).is_some_and(|w| w.contains(name))
-                    && !ctx
-                        .modules
-                        .get(origin)
-                        .is_some_and(|m| m.live.contains(name))
-            })
-        });
-        if !stale {
+        let mut grown: HashSet<String> = HashSet::new();
+        for ((path, _), (lowerer, _, _)) in sources.iter().zip(&settled) {
+            if !lowerer.cycle_eval_use || ordered.contains(*path) {
+                continue;
+            }
+            for (other, _) in sources.iter() {
+                if other == path || (reaches(path, other) && reaches(other, path)) {
+                    grown.insert(other.to_string());
+                }
+            }
+        }
+        grown.retain(|m| !ordered.contains(m));
+        if grown.is_empty() {
             break;
         }
-        for (path, m) in ctx.modules.iter_mut() {
-            if let Some(writes) = let_writes.get(path) {
-                m.live = m
-                    .lets
-                    .iter()
-                    .filter(|n| writes.contains(*n))
-                    .cloned()
-                    .collect();
-            }
-        }
+        ordered.extend(grown);
     }
     let let_writes: HashMap<String, BTreeSet<String>> = sources
         .iter()
@@ -1448,6 +1520,45 @@ pub fn compile_modules(
         }
     }
 
+    // J105-MOX (MOR M3): the modules whose module-time code may raise the ReferenceError Node
+    // decorates when it escapes a module's evaluation (`<g> is not defined` for a CommonJS global
+    // in an ES module): one whose own code holds a site (a read of a CommonJS global in an ES
+    // module, `_js_not_defined`, or the text `is not defined`, which an error it makes and throws
+    // must spell), or that imports a module with a site in a function (which its module-time code
+    // may call), transitively. Only those are wrapped (`emit`), so a module with no such site, as
+    // every module of the G6 member, does not move.
+    let site = |body: &str| uses(body, "_js_not_defined") || body.contains("is not defined");
+    let fn_site: HashSet<&str> = sources
+        .iter()
+        .zip(&settled)
+        .filter(|(_, (_, body, _))| body.lines().any(|l| l.starts_with([' ', '\t']) && site(l)))
+        .map(|((path, _), _)| *path)
+        .collect();
+    let mut fn_site_reach: HashSet<String> = fn_site.iter().map(|p| p.to_string()).collect();
+    loop {
+        let grown: Vec<String> = edges
+            .iter()
+            .filter(|(path, targets)| {
+                !fn_site_reach.contains(*path) && targets.iter().any(|t| fn_site_reach.contains(t))
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        if grown.is_empty() {
+            break;
+        }
+        fn_site_reach.extend(grown);
+    }
+    let esm_scope: HashSet<&str> = sources
+        .iter()
+        .zip(&settled)
+        .filter(|((path, _), (_, body, _))| {
+            site(body)
+                || edges
+                    .get(*path)
+                    .is_some_and(|targets| targets.iter().any(|t| fn_site_reach.contains(t)))
+        })
+        .map(|((path, _), _)| *path)
+        .collect();
     let mut out = Vec::new();
     for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
@@ -1476,7 +1587,8 @@ pub fn compile_modules(
         }
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
-        let code = emit(source, display_path, options, depth, &lowerer, &body);
+        let wrap = esm_scope.contains(*display_path);
+        let code = emit(source, display_path, options, depth, &lowerer, &body, wrap);
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1521,6 +1633,7 @@ fn emit(
     depth: usize,
     lowerer: &lower::Lowerer<'_>,
     body: &str,
+    esm_scope: bool,
 ) -> String {
     let mut exports = lowerer.exports.clone();
     exports.sort();
@@ -1630,6 +1743,7 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        || (*n == "_js_esm_scope" && esm_scope)
                 })
                 .collect();
             if !used.is_empty() {
@@ -1693,6 +1807,10 @@ fn emit(
             None => {}
         }
     }
+    // J105-MO1 (C02): an ordered cycle's module writes its imports where its body marks them
+    // (`lower::IMPORTS_MARK`), after what it binds before them.
+    let marked = body.contains(lower::IMPORTS_MARK);
+    let mut imp = String::new();
     for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
         let names: Vec<String> = names
@@ -1709,12 +1827,18 @@ fn emit(
                 }
             })
             .collect();
-        out.push_str(&format!("from {module} import {}\n", names.join(", ")));
+        imp.push_str(&format!("from {module} import {}\n", names.join(", ")));
     }
     // J90-P7: an imported class or function a shim rebinds is an `Any` variable, which mypyc reads
     // from the module's globals at each use (it binds an imported name to its definition).
     for name in &bound_imports {
-        out.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
+        imp.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
+    }
+    // J105-MOX (MOR M3): what the module runs, wrapped (`esm_scope`) so that an error escaping its
+    // evaluation gets Node's decoration (`_js_esm_scope`).
+    let header_end = out.len();
+    if !marked {
+        out.push_str(&imp);
     }
     match &options.runtime_module {
         None => out.push_str("\n\n"),
@@ -1732,7 +1856,15 @@ fn emit(
     if keeps {
         out.push_str("_js_kept_module(__name__)\n\n\n");
     }
-    out.push_str(body);
+    if marked {
+        let imp: String = imp
+            .lines()
+            .map(|l| format!("{l}  # noqa: E402\n"))
+            .collect();
+        out.push_str(&body.replacen(lower::IMPORTS_MARK, &imp, 1));
+    } else {
+        out.push_str(body);
+    }
     // J90-2: the imports of an import cycle, after every name of this module is bound (so the
     // cycle imports in either order); the body reads them only when a function runs.
     if !lowerer.late_imports.is_empty() {
@@ -1747,6 +1879,23 @@ fn emit(
                 names.join(", ")
             ));
         }
+    }
+    if esm_scope {
+        let run = out.split_off(header_end);
+        let run = run.trim_start_matches('\n');
+        out.push_str("try:\n");
+        for line in run.trim_end_matches('\n').split('\n') {
+            if line.is_empty() {
+                out.push('\n');
+            } else {
+                out.push_str("    ");
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out.push_str("except BaseException as _js_escaped:\n");
+        out.push_str("    _js_esm_scope(_js_escaped)\n");
+        out.push_str("    raise\n");
     }
     out
 }

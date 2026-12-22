@@ -7,3 +7,4 @@
 {"id": "same-array", "program": "const a = [2, 1]; const b = a.sort(); result = [a === b, a];"}
 {"id": "surrogates", "program": "result = ['\\ud83d\\ude04', '\\uffff', 'a'].sort();", "note": "by code unit"}
 {"id": "descending", "program": "result = [1, 3, 2].sort((a: number, b: number) => b - a);"}
+{"id": "params-compare-ignored", "program": "const p: any = new URLSearchParams('b=1&a=2'); let calls = 0; p.sort((x: any, y: any) => { calls++; return 0; }); result = [p.toString(), calls];", "note": "J105-NG2X (NG2R m2): a URLSearchParams sorts by name and ignores the comparator, as Node does"}

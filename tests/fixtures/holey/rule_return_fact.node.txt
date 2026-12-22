@@ -1,0 +1,16 @@
+every=true
+some=false
+filter=0
+map=[<hole>,number:5,<hole>](3)
+length=3
+index=undefined,5
+spread=[undefined,number:5,undefined](3)
+args=undefined,5,undefined
+destructure=undefined,5
+forof=3/2
+includes=false,true
+join=-5-
+in=false,true
+slice=[<hole>,number:5,<hole>](3)
+concat=[<hole>,number:5,<hole>,number:7](4)
+push=4[<hole>,number:5,<hole>,number:8](4)

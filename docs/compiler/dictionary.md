@@ -93,7 +93,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
 | `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
-| `node:<module>.<name>`, `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using them is a load error in 0.2.0. |
+| `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core holds no `node/` group yet; the seam's test loads `tests/fixtures/dictionary/node/buffer.toml`. |
+| `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using one is a load error in 0.2.0. |
 
 ### 2.3 `emit`
 
@@ -768,6 +769,40 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **Proofs** run in `UTC` and `America/New_York` (`tz`): 1970..2037 in New York for the local ones, with refused cases outside; the UTC ones also run in New York past 2037.
 - `method.getFullYear` etc. are not in a `builtin-methods` list; `tests/dictionary.rs` names them (`DATE_METHODS`).
 
+### 5.4b7 What J105-NG2 added (URL and URLSearchParams, C12c `URL`)
+
+10 verified core rows in `url.toml`, helpers in the lazily loaded `_url` submodule (`docs/compiler/architecture.md`, "`_url`"):
+
+- **`global.URL.value`**, **`global.URLSearchParams.value`** (`emit = "value"`, `_JS_URL`, `_JS_URL_SEARCH_PARAMS`):
+  `typeof URL`, `URL` held or passed.
+- **`global.URL.new`** (arity `[0, 2]`), **`global.URLSearchParams.new`** (`[0, 1]`); **`global.URL.call`**,
+  **`global.URLSearchParams.call`** (Node's `Class constructor X cannot be invoked without 'new'`).
+- **`url.canParse`**, **`url.parse`** (`URL.canParse(input, base)`, `URL.parse(input, base)`), and
+  **`url.canParse.value`**, **`url.parse.value`**: the first `Ns.name` rows of position `value` (`typeof URL.canParse`,
+  `const f = URL.parse`), named `<ns>.<name>.value` as a global's value row is (`tests/dictionary.rs` names the shape).
+- **`method.has`, `method.delete`** take a second argument (arity `[1, 2]`): a URLSearchParams' value to match; a
+  Map or a Set ignores it, as JS does. `method.delete` keeps `returns = "boolean"`: a URLSearchParams' `delete`
+  answers `undefined`, which every boolean use the probes tried reads as Node does (`typeof`, `!`, `?:`, `||`,
+  `??`, `===`, `String`, template).
+- **The harness** prints a URL `URL{}` and a URLSearchParams `URLSearchParams{}` on both sides, as `node_driver.mjs`
+  does: the proofs read their answers through `href`, `toString()` and the getters.
+
+### 5.4b8 What J105-NG2X changed (the J105-NG2R findings)
+
+- **`method.set.one`** (`collection.toml`, helper `_js_m_set1`, arity `[1, 1]`, `when = { arity = [1, 1], spread =
+  false }`): `x.set(key)` with one argument. A URLSearchParams throws `ERR_MISSING_ARGS`, a Map stores `undefined`, a
+  typed array copies at offset 0. `method.set` then answers only two arguments, so `params.set(name, undefined)`
+  writes `"undefined"`; its one-argument cases are `"guard": false`. The first method row split by its argument
+  count: named `method.<name>.<count>` and guarded by `arity` and `spread = false` alone (`tests/dictionary.rs`,
+  `arity_spread_guard`), so a spread argument is still a builtin call (C12).
+- **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
+  receiver proven a list (sort) or a list, Map or Set (delete) (`src/lower.rs` `receiver_ret`, the DTX precedent): a
+  URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
+  does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
+- **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
+  right-to-left host case answers (`rtl-host`), with cases for the joiners, Ada's normalization and the code points
+  Node always fails (J105-NG2X M2, m4); **`global.URLSearchParams.new`**'s `set-undefined` answers.
+
 ### 5.4c What J105-DX4 built (the host layer, sections 4.1, 4.3, 5.4 stamps, 6)
 
 - **Host `[[meaning]]` rows** are read from the `--config` file (`src/host.rs` `meaning`,
@@ -1034,7 +1069,7 @@ produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `gr
 | Template | Example (probe) |
 |---|---|
 | `builtin method .<name>` | `unsupported builtin method .substring: s.substring(1)` |
-| `argument count for .<name>` | `unsupported argument count for .split: s.split(",", 2)` |
+| `argument count for .<name>` | `unsupported argument count for .split: s.split(",", 2)` (J105-TF1: that form is a row now; `x.toExponential(2)` still prints the template) |
 | `builtin call <Ns>.<name>` | `unsupported builtin call Math.ceil: Math.ceil(x)` |
 | `argument count for <Ns>.<name>` | `unsupported argument count for Math.round: Math.round()` |
 | `argument count for <name>()` | `unsupported argument count for parseInt(): parseInt()` |
@@ -1044,7 +1079,7 @@ produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `gr
 `call of a computed callee` today (MEASURED); VR's rows replace both. A `refuse` row prints
 `unsupported <why>`; the templates above remain the answer when NO row exists. Builtin-specific sentences
 that live in code (`argument count for structuredClone()`, `Atomics.wait other than a sleep on a fresh
-buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`) stay code in
+buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`, gone since J105-TF1: any key is `_js_has_own`) stay code in
 DX2; a later unit may turn one into a `refuse` row only with the same bytes.
 
 ### 7.4 The byte-identical proof (DX2)

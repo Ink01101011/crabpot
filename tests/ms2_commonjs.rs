@@ -337,19 +337,11 @@ fn p25_module_id_is_refused() {
     refused("p25_module_id", "unsupported global module: module");
 }
 
-/// Sloppy mode (no 'use strict'): refused, one line.
+/// Sloppy mode (no 'use strict'): J105-MOX (owner ruling Q-MOR-1 (A)) compiles it, with sloppy
+/// write semantics (until then one whole-file refusal line).
 #[test]
-fn p26_a_sloppy_module_is_refused() {
-    match compile("p26_sloppy") {
-        Ok(_) => panic!("compiled"),
-        Err(lines) => assert_eq!(
-            lines,
-            vec![format!(
-                "p26_sloppy/a.js:1:1: unsupported {}: ",
-                crabpot::cjs::SLOPPY
-            )]
-        ),
-    }
+fn p26_a_sloppy_module_compiles() {
+    assert_eq!(run("p26_sloppy"), node("p26_sloppy"));
 }
 
 /// A require inside an array: refused (its module would load at another time).
