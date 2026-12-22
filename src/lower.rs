@@ -16613,6 +16613,15 @@ impl<'s> Lowerer<'s> {
         base: Option<&str>,
     ) -> HashMap<String, Private> {
         let derived = base.is_some_and(|b| b != "_JsError" && b != "_JsPyArgsError");
+        let no_builtins = Builtins {
+            number: false,
+            math: false,
+        };
+        let checked = derived
+            || c.body.body.iter().any(|element| {
+                matches!(element, ClassElement::PropertyDefinition(p)
+                    if !p.r#static && p.value.as_ref().is_some_and(|e| !pure_value(e, no_builtins)))
+            });
         // FNV-1a over the class's module, name and position: stable from run to run.
         let mut hash: u32 = 0x811c_9dc5;
         for byte in format!("{}#{name}@{}", self.ctx.path, c.span.start).bytes() {
@@ -16667,6 +16676,7 @@ impl<'s> Lowerer<'s> {
                     kind,
                     class_py: class_py.to_string(),
                     derived,
+                    checked,
                     brand: None,
                 },
             );
@@ -16774,7 +16784,7 @@ impl<'s> Lowerer<'s> {
     ) -> String {
         let attr = &private.attr;
         match (private.kind, object) {
-            (PrivateKind::Field, None) if stmt && !private.derived => {
+            (PrivateKind::Field, None) if stmt && !private.checked => {
                 format!("self.{attr} = {value}")
             }
             (PrivateKind::Accessor, None) if stmt && private.brand.is_none() => {
@@ -19487,6 +19497,10 @@ struct Private {
     /// The class extends a compiled class, whose constructor may run the class's code on an
     /// instance its fields are not on yet: a write to `this.#x` checks the brand there.
     derived: bool,
+    /// J105-SYX (B1): a plain write `this.#x = v` checks the slot exists: the class is derived,
+    /// or one of its instance field initializers runs code (a call, a `new`, a getter read) that
+    /// may write a later field before its initializer defined it (V8's TypeError).
+    checked: bool,
     /// For such a class with private methods or accessors: the slot (`_js_p_<hash>_`) its
     /// constructor writes where JS adds the methods' brand (before the fields), which a call
     /// or an accessor checks (`None`: being an instance of the class is the brand).

@@ -416,3 +416,12 @@ fn getter_only_write_names_error() {
     answers_as_node("getter_only_write_names_error_2");
     answers_as_node("getter_only_write_names_error_3");
 }
+
+/// SYR p01/p02/p56 (B1): a private field written (or updated) before its own initializer ran is V8's TypeError, in a base class whose initializer calls a method and in a derived class; a class with such an initializer otherwise writes as usual.
+#[test]
+fn private_write_before_initializer_throws() {
+    answers_as_node("private_write_before_initializer_throws_1");
+    answers_as_node("private_write_before_initializer_throws_2");
+    answers_as_node("private_write_before_initializer_throws_3");
+    answers_as_node("private_write_before_initializer_throws_4");
+}
