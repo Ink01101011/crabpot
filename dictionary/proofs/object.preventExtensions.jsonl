@@ -1,0 +1,5 @@
+{"id": "add", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o: any = Object.preventExtensions({ a: 1 }); result = t(() => { o.b = 1; return 'no'; });"}
+{"id": "write-delete", "program": "const o: any = Object.preventExtensions({ a: 1, b: 2 }); o.a = 5; delete o.b; result = [o.a, Object.keys(o)];"}
+{"id": "returns", "program": "const o = {}; result = Object.preventExtensions(o) === o;"}
+{"id": "primitive", "program": "result = [Object.preventExtensions(1), Object.preventExtensions('a')];"}
+{"id": "define", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o = Object.preventExtensions({}); result = t(() => Object.defineProperty(o, 'x', { value: 1 }));"}

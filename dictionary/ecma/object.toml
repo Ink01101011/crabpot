@@ -123,6 +123,119 @@ proof   = "proofs/object.is.jsonl"
 status  = "verified"
 why     = "Object.is: SameValue, so NaN equals NaN, +0 differs from -0, 1 differs from '1', null from undefined, two objects are equal only when they are the same one, BigInts by value."
 
+# J105-RF1 (docs/compiler/object-model.md sections 2-3): property descriptors and integrity levels. A plain object
+# whose allocation site the compiler promoted (rule P) is the runtime's `_JsObj`; a plain `dict` it did not promote
+# meets a non-default descriptor under rule R (a loud stop, never a different answer). Helpers in `_object.py`.
+[[meaning]]
+id      = "object.defineProperty"
+js      = "Object.defineProperty"
+py      = "_js_ob_define_property"
+arity   = [0, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.defineProperty.jsonl"
+status  = "verified"
+why     = "Object.defineProperty: ToPropertyDescriptor then ValidateAndApplyPropertyDescriptor with V8's texts; absent fields default to false on a new property; a non-enumerable key is hidden from keys, JSON and spread; a read-only write throws (strict code); redefining a non-configurable property throws unless SameValue-identical; answers the object."
+
+[[meaning]]
+id      = "object.defineProperties"
+js      = "Object.defineProperties"
+py      = "_js_ob_define_properties"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.defineProperties.jsonl"
+status  = "verified"
+why     = "Object.defineProperties: every descriptor of the own enumerable keys read first, then each defined in key order; a refusal part-way leaves the earlier ones defined; answers the object."
+
+[[meaning]]
+id      = "object.getOwnPropertyDescriptor"
+js      = "Object.getOwnPropertyDescriptor"
+py      = "_js_ob_get_own_property_descriptor"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertyDescriptor.jsonl"
+status  = "verified"
+why     = "Object.getOwnPropertyDescriptor: a fresh {value, writable, enumerable, configurable} or {get, set, enumerable, configurable} for an own property (a string's index and length, an array's index and length, a frozen object's read-only keys), undefined for a missing one, a TypeError for null and undefined."
+
+[[meaning]]
+id      = "object.getOwnPropertyDescriptors"
+js      = "Object.getOwnPropertyDescriptors"
+py      = "_js_ob_get_own_property_descriptors"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertyDescriptors.jsonl"
+status  = "verified"
+why     = "Object.getOwnPropertyDescriptors: every own key, symbols too, to its descriptor, in own-key order."
+
+[[meaning]]
+id      = "object.getOwnPropertyNames"
+js      = "Object.getOwnPropertyNames"
+py      = "_js_ob_get_own_property_names"
+arity   = [0, 1]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertyNames.jsonl"
+status  = "verified"
+why     = "Object.getOwnPropertyNames: every own string key, the non-enumerable ones too (an array's and a string's length), array indices first, then insertion order; a number none; null and undefined throw."
+
+[[meaning]]
+id      = "object.getOwnPropertySymbols"
+js      = "Object.getOwnPropertySymbols"
+py      = "_js_ob_get_own_property_symbols"
+arity   = [0, 1]
+returns = "array"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertySymbols.jsonl"
+status  = "verified"
+why     = "Object.getOwnPropertySymbols: every own symbol key in insertion order, the non-enumerable ones too; a plain object, an array or a primitive has none; null and undefined throw."
+
+[[meaning]]
+id      = "object.seal"
+js      = "Object.seal"
+py      = "_js_ob_seal"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.seal.jsonl"
+status  = "verified"
+why     = "Object.seal: every own property non-configurable, no property added any more (a write still changes a value, a delete throws); a primitive is answered as it is."
+
+[[meaning]]
+id      = "object.isSealed"
+js      = "Object.isSealed"
+py      = "_js_ob_is_sealed"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/object.isSealed.jsonl"
+status  = "verified"
+why     = "Object.isSealed: true for a primitive, a frozen or sealed object and a non-extensible object whose every property is non-configurable; false for a fresh object or array."
+
+[[meaning]]
+id      = "object.preventExtensions"
+js      = "Object.preventExtensions"
+py      = "_js_ob_prevent_extensions"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.preventExtensions.jsonl"
+status  = "verified"
+why     = "Object.preventExtensions: no property can be added any more (an addition throws in strict code); existing ones stay writable and deletable; a primitive is answered as it is."
+
+[[meaning]]
+id      = "object.isExtensible"
+js      = "Object.isExtensible"
+py      = "_js_ob_is_extensible"
+arity   = [0, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/object.isExtensible.jsonl"
+status  = "verified"
+why     = "Object.isExtensible: false for a primitive and for a frozen, sealed or non-extensible object, true otherwise."
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"

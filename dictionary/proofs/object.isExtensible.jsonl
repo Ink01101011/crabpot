@@ -1,0 +1,6 @@
+{"id": "fresh", "program": "result = Object.isExtensible({});"}
+{"id": "prevented", "program": "result = Object.isExtensible(Object.preventExtensions({}));"}
+{"id": "sealed", "program": "result = Object.isExtensible(Object.seal({}));"}
+{"id": "frozen", "program": "result = Object.isExtensible(Object.freeze({}));"}
+{"id": "primitive", "program": "result = [Object.isExtensible(1), Object.isExtensible('a'), Object.isExtensible(null)];"}
+{"id": "array", "program": "result = Object.isExtensible([1]);"}

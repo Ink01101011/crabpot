@@ -1,0 +1,7 @@
+{"id": "fresh", "program": "result = Object.isSealed({ a: 1 });"}
+{"id": "sealed", "program": "result = Object.isSealed(Object.seal({ a: 1 }));"}
+{"id": "frozen", "program": "result = Object.isSealed(Object.freeze({ a: 1 }));"}
+{"id": "empty-non-extensible", "program": "result = Object.isSealed(Object.preventExtensions({}));"}
+{"id": "non-extensible-with-key", "program": "result = Object.isSealed(Object.preventExtensions({ a: 1 }));"}
+{"id": "primitive", "program": "result = [Object.isSealed(1), Object.isSealed('a'), Object.isSealed(null)];"}
+{"id": "array", "program": "result = Object.isSealed([1]);"}

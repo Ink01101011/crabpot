@@ -1,0 +1,24 @@
+{"node": "26.13.0", "flags": []}
+{"id": "none", "canon": "0"}
+{"id": "two", "canon": "[\"Symbol(b)\",\"Symbol(a)\"]"}
+{"id": "array", "canon": "0"}
+{"id": "string", "canon": "0"}
+{"id": "null", "canon": "\"TypeError: Cannot convert undefined or null to object\""}
+{"id": "hidden", "canon": "1"}
+{"id": "gen.arg0.0", "canon": "[]"}
+{"id": "gen.arg0.1", "canon": "[]"}
+{"id": "gen.arg0.2", "canon": "[]"}
+{"id": "gen.arg0.3", "canon": "[]"}
+{"id": "gen.arg0.4", "canon": "[]"}
+{"id": "gen.arg0.5", "canon": "[]"}
+{"id": "gen.arg0.6", "canon": "[]"}
+{"id": "gen.arg0.7", "canon": "[]"}
+{"id": "gen.arg0.8", "canon": "[]"}
+{"id": "gen.arg0.9", "canon": "[]"}
+{"id": "gen.arg0.10", "canon": "[]"}
+{"id": "gen.arg0.11", "canon": "[]"}
+{"id": "gen.arg0.12", "canon": "[]"}
+{"id": "gen.arg0.13", "canon": "[]"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}

@@ -1,0 +1,6 @@
+{"id": "plain", "program": "result = Object.getOwnPropertyDescriptors({ a: 1, b: 'x' });"}
+{"id": "hidden", "program": "const o: any = { a: 1 }; Object.defineProperty(o, 'h', { value: 2 }); result = Object.getOwnPropertyDescriptors(o);"}
+{"id": "string", "program": "result = Object.getOwnPropertyDescriptors('ab');"}
+{"id": "empty", "program": "result = Object.getOwnPropertyDescriptors({});"}
+{"id": "null", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.getOwnPropertyDescriptors(null));"}
+{"id": "symbol-key", "program": "const s = Symbol('s'); const o: any = { a: 1 }; o[s] = 2; result = Reflect.ownKeys(Object.getOwnPropertyDescriptors(o)).length;"}

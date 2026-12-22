@@ -1,0 +1,7 @@
+{"id": "plain", "program": "result = Object.getOwnPropertyNames({ b: 1, a: 2, '1': 3 });"}
+{"id": "hidden", "program": "const o: any = { a: 1 }; Object.defineProperty(o, 'h', { value: 2 }); result = Object.getOwnPropertyNames(o);"}
+{"id": "string", "program": "result = Object.getOwnPropertyNames('ab');"}
+{"id": "array", "program": "result = Object.getOwnPropertyNames([1, 2]);"}
+{"id": "number", "program": "result = Object.getOwnPropertyNames(5);"}
+{"id": "null", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.getOwnPropertyNames(null));"}
+{"id": "regexp", "program": "result = Object.getOwnPropertyNames(/a/g);"}
