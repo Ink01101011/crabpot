@@ -107,7 +107,15 @@ assert side["crabpot_function_sources"] == 1
 assert len(side["source_sha256"]) == 64
 got = {}
 for e in side["functions"]:
-    assert sorted(e) == ["line", "qualname", "text"], e
+    # J105-FM2b: an entry may carry the function's face (`name`, `length`), and an entry whose
+    # text is not certain gives none (`null`): it is there for its face only.
+    assert sorted(e) in (
+        ["line", "qualname", "text"],
+        ["length", "line", "qualname", "text"],
+        ["length", "line", "name", "qualname", "text"],
+    ), e
+    if e["text"] is None:
+        continue
     name = table.get(e["qualname"])
     if name is None:
         print("unmapped " + e["qualname"])
@@ -179,6 +187,9 @@ fn strip_as_node() {
 /// before the sidecar) with `compile_modules`; the emitted code must not change (DR20.6).
 /// J105-FX2 row 2 moved three lines: `t13_callbacks`, `t14e_rest_params_edges` and `t24_live_reads`
 /// each have a guarded entry that now hands its typed twin's number back through `_js_double_out`.
+/// J105-FM2 row 1 moved two: an unannotated parameter is spelled `=_JS_UNDEFINED` (a call may
+/// leave it out, as JS reads a missing argument): `s01_strip` (`def _f18(a=_JS_UNDEFINED)` twice)
+/// and `t06_optional_call` (`def g(n=_JS_UNDEFINED, *_js_extra)`).
 /// J105-FX3 (the wide wrap) moved 22: every changed line is a value that may be an integral float
 /// handed back int-when-exact at a `return`, an arrow's body or a literal (`s if type(s) is not
 /// float else _js_double_out(s)`, `_js_double_out(_js_add(...))`), 44 lines in all. J105-FX3 row
@@ -197,8 +208,24 @@ fn strip_as_node() {
 /// leaves through a conditional's branch or a callback's answer (a `push`ed or field-written
 /// `_js_add`, `_js_max`, `_js_min` or inline guarded add, `o.k += x`, a `reduce` call's answer),
 /// 50 lines in all.
+/// J105-FM3 row 5 moved `t06_optional_call` and `t06b_optional_call_words`: only their optional
+/// calls of a member (`m?.briefContext?.(...)`, `o.z?.(...)`, `o.w[k]?.(...)`), whose callee is now
+/// `_js_opt_ref(receiver, key)` (the receiver is the call's `this`) where it was a plain read;
+/// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
+/// (J105-FM3): regenerated with `generate_code_hashes`. J105-FM4 (driver note 3): every arrow's
+/// parameters are spelled `=_JS_UNDEFINED` (an arrow called with fewer arguments reads `undefined`);
+/// regenerated with `generate_code_hashes`. J105-FMX (B1) moved 7 (`r02_fix1`, `t05_field_call`,
+/// `t05b_field_call_order`, `t07_object_method`, `t10_class_field_arrow`, `t14g_spread_everywhere`,
+/// `t23a_method_comment`): each changed line is a member call `_js_call_member(o, k, text)(...)`
+/// that now passes the call's argument count, `_js_call_member(o, k, text, n)(...)`, and nothing
+/// else; regenerated with `generate_code_hashes`.
 /// J105-SCX (SCR n32 / n34, G6 class `destructure-guard`) moved `r02_fix1`: one line, the guard
 /// `_js_destructure_guard(g, "g", "year")` added before its object pattern's first read.
+/// Merge of main 3264386 into FM (J105-FMX): regenerated; only `r02_fix1` differs from both sides,
+/// holding FMX's argument counts and SCX's guard line together.
+/// J105-FMX (driver ruling `def-arity-head`): `r01_replace`, `r02_fix1`, `s01_strip`,
+/// `t13_callbacks` and `t15e_switch_block_edges` regenerated: only the `def` heads of functions read
+/// as a value change (each parameter `=_JS_UNDEFINED`, `*_js_extra` appended).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -340,8 +367,9 @@ export function probe(): string {
     assert!(plain.sidecar.unwrap().contains("\"qualname\": \"_g\""));
 }
 
-/// A function with a TypeScript node the strip does not know writes no entry, and its neighbours
-/// do: the entry is a text Node answers, or none.
+/// A function with a TypeScript node the strip does not know writes no text, and its neighbours
+/// do: the entry is a text Node answers, or none (J105-FM2b: its entry gives its face only,
+/// `"text": null`).
 #[test]
 fn unknown_typescript_writes_no_entry() {
     let source = r#"function declares(a: number): number {
@@ -362,7 +390,9 @@ export function probe(): string {
     let sidecar = module.sidecar.expect("plain has an entry");
     assert!(sidecar.contains("\"qualname\": \"_plain\""), "{sidecar}");
     assert!(
-        !sidecar.contains("\"qualname\": \"_declares\""),
+        // J105-FMX (`def-arity-head`): line 15 since `declares`, read as a value, spells its
+        // parameters `=_JS_UNDEFINED`, and the runtime import block names `_JS_UNDEFINED` too.
+        sidecar.contains("\"qualname\": \"_declares\", \"line\": 15, \"text\": null,"),
         "{sidecar}"
     );
 }

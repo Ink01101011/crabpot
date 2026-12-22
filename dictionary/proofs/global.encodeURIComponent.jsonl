@@ -1,0 +1,22 @@
+{"id": "plain", "args": ["abc"]}
+{"id": "space", "args": ["a b"]}
+{"id": "reserved", "args": [";/?:@&=+$,#"]}
+{"id": "unreserved", "args": ["-_.!~*'()"]}
+{"id": "percent", "args": ["100%"]}
+{"id": "two-byte", "args": ["é"]}
+{"id": "three-byte", "args": ["ก"]}
+{"id": "astral", "args": ["😄"]}
+{"id": "lone-high", "args": [{"$": "units", "v": [55296]}]}
+{"id": "lone-low", "args": [{"$": "units", "v": [56320]}]}
+{"id": "pair-units", "args": [{"$": "units", "v": [55357, 56836]}]}
+{"id": "high-then-char", "args": [{"$": "units", "v": [55296, 97]}]}
+{"id": "number", "args": [42]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "null", "args": [null]}
+{"id": "no-argument", "args": []}
+{"id": "array", "args": [[1, "a b"]]}
+{"id": "empty", "args": [""]}
+{"id": "controls", "args": ["\n\t\u0000"]}
+{"id": "unicode-mix", "args": ["a ü/ก?x=1&y=😄#h"]}
+{"id": "thrown-and-caught", "program": "try { encodeURIComponent('\\ud800'); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, e instanceof URIError]; }"}
+{"id": "off-spread", "program": "const a = ['x y']; result = encodeURIComponent(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}

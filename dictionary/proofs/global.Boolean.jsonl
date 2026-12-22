@@ -1,0 +1,14 @@
+{"id": "none", "args": [], "note": "Boolean() is false"}
+{"id": "empty-string", "args": [""]}
+{"id": "string", "args": ["0"], "note": "a non-empty string is true"}
+{"id": "zero", "args": [0]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "number", "args": [-2.5]}
+{"id": "null-arg", "args": [null]}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "false-arg", "args": [false]}
+{"id": "empty-array", "args": [[]], "note": "every object is true"}
+{"id": "empty-object", "args": [{}]}
+{"id": "bigint-zero", "args": [{"$": "bigint", "v": "0"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "7"}]}

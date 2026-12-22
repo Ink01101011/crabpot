@@ -1,0 +1,27 @@
+{"id": "plain", "args": ["abc"]}
+{"id": "space", "args": ["a%20b"]}
+{"id": "reserved-escapes", "args": ["%3B%2F%3F%3A%40%26%3D%2B%24%2C%23"]}
+{"id": "lower-hex", "args": ["%c3%a9"]}
+{"id": "two-byte", "args": ["%C3%A9"]}
+{"id": "three-byte", "args": ["%E0%B8%81"]}
+{"id": "astral", "args": ["%F0%9F%98%84"]}
+{"id": "bare-percent", "args": ["%"]}
+{"id": "short-escape", "args": ["%4"]}
+{"id": "bad-hex", "args": ["%G1"]}
+{"id": "lone-continuation", "args": ["%80"]}
+{"id": "truncated", "args": ["%E0%A4%A"]}
+{"id": "missing-continuation", "args": ["%E0%A4"]}
+{"id": "bad-continuation", "args": ["%E0%41%81"]}
+{"id": "overlong", "args": ["%C0%80"]}
+{"id": "encoded-surrogate", "args": ["%ED%A0%80"]}
+{"id": "past-max", "args": ["%F4%90%80%80"]}
+{"id": "f8-lead", "args": ["%F8%80%80%80%80"]}
+{"id": "percent-text", "args": ["100%25"]}
+{"id": "plus", "args": ["a+b"]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "null", "args": [null]}
+{"id": "number", "args": [7]}
+{"id": "no-argument", "args": []}
+{"id": "mixed", "args": ["x%20%E0%B8%81%3D%25y"]}
+{"id": "round-trip", "program": "const s = 'a ü/ก?x=1&y=😄#h'; result = [decodeURIComponent(encodeURIComponent(s)), decodeURIComponent(encodeURI(s))];"}
+{"id": "off-spread", "program": "const a = ['x']; result = decodeURIComponent(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}

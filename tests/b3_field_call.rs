@@ -26,11 +26,12 @@ fn a_callee_v8_words_differently_is_refused() {
 }
 
 #[test]
-fn an_optional_chain_callee_is_refused() {
-    for call in ["o?.a.z()", "o?.a?.z()", "o.a?.z()", "o?.z()"] {
-        let source = format!(
-            "interface A {{ z: () => number }}\ninterface B {{ a: A; z: () => number }}\nexport function f(o: B | undefined): unknown {{ return {call}; }}\n"
-        );
-        b3_support::refused(&[("src/t05d.ts", &source)], "callee");
-    }
+fn an_optional_chain_callee_answers_as_node() {
+    // J105-FM2b (FM1 spec 9.3): V8 v26.13.0 prints an optional chain's callee as written
+    // (`o?.a.z is not a function`), as `callee_text_opt` does, so these compile now and answer
+    // as Node (recorded in `tests/fixtures/fm2b/chain_callees.node.txt`).
+    let source = include_str!("fixtures/fm2b/chain_callees.ts");
+    let node = include_str!("fixtures/fm2b/chain_callees.node.txt");
+    let got = b3_support::run("t05d", &[("src/t05d.ts", source)], "t05d");
+    assert_eq!(got, node);
 }

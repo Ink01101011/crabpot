@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Object.keys;"}
+{"id": "identity", "program": "const a = Object.keys; result = [a === Object.keys, Object.keys === Object.keys];"}
+{"id": "name", "program": "result = Object.keys.name;"}
+{"id": "length", "program": "result = Object.keys.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object.keys) === Object.keys;"}
+{"id": "call", "program": "const f = Object.keys; result = f({ a: 1, b: 2 });"}
+{"id": "off-shadowed-name", "program": "const Object = { keys: 1 }; result = Object.keys;", "guard": false, "note": "a binding of the name never reaches the value row"}

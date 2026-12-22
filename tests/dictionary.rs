@@ -97,17 +97,23 @@ fn appendix_a_counts() {
         *per_file.entry(row.file.as_str()).or_default() += 1;
     }
     let expected: BTreeMap<&str, usize> = [
-        ("ecma/string.toml", 33),
-        ("ecma/array.toml", 27),
-        ("ecma/object.toml", 11),
-        ("ecma/math.toml", 12),
-        ("ecma/number.toml", 7),
-        ("ecma/collection.toml", 7),
-        ("ecma/global.toml", 36),
+        // J105-TF1: + 3 string and 3 array method rows.
+        ("ecma/string.toml", 35),
+        ("ecma/array.toml", 28),
+        ("ecma/object.toml", 21),
+        ("ecma/math.toml", 20),
+        ("ecma/number.toml", 13),
+        // J105-FM4 and J105-NG2X: + one row each.
+        ("ecma/collection.toml", 9),
+        // J105-FM2b row 5: + global.Boolean.
+        // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
+        // J105-BI1: + 3 rows.
+        ("ecma/global.toml", 64),
         ("ecma/json.toml", 2),
-        ("ecma/regexp.toml", 2),
-        ("ecma/date.toml", 45),
-        ("ecma/buffer.toml", 26),
+        ("ecma/regexp.toml", 3),
+        ("ecma/date.toml", 49),
+        // J105-BY1: + 13 rows; J105-FMX: FM4's and BY's Uint8Array value rows are one row.
+        ("ecma/buffer.toml", 29),
         ("ecma/operator.toml", OP_ROWS),
         // J105-NG2: URL and URLSearchParams.
         ("ecma/url.toml", 10),
@@ -119,12 +125,13 @@ fn appendix_a_counts() {
     // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
+    // J105-FM4: + the builtin value rows (statics and globals). Merged in J105-FMX: both sides' additions.
     // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
     // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
     // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 60);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 49);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 91);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 83);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -234,6 +241,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || matches!(row.js, Js::Global(_))
                 || (matches!(row.js, Js::Static(..)) && position_value(&row.file, id))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
+                || (matches!(row.js, Js::Static(..)) && id.ends_with(".value"))
                 || spread_only_guard(&row.file, id)
                 || arity_spread_guard(&row.file, id)
                 // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
@@ -472,11 +480,15 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
+    // J105-FM2b row 5: + global.Boolean.
+    // J105-FM4: + 54 builtin value rows (row 1) and 11 rows of driver note 3 (the URI functions and
+    // AggregateError, calls and values).
     // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
     // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
     // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
-    assert_eq!(seen, 166 + OP_ROWS + DATE_METHODS.len() + 13);
+    // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
+    assert_eq!(seen, 232 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
 }

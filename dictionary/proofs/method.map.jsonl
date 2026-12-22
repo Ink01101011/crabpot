@@ -4,5 +4,5 @@
 {"id": "undefined-results", "program": "result = [1, 2].map((x: number) => undefined);"}
 {"id": "float-results", "program": "result = [1, 2].map((x: number) => x / 4);"}
 {"id": "array-arg", "program": "result = [1, 2].map((x: number, i: number, a: number[]) => a.length);"}
-{"id": "callback-by-name", "program": "result = [1, 2].map(String);", "expect": "refused", "note": "a callback that is not an inline arrow is refused at compile time"}
+{"id": "callback-by-name", "program": "result = [1, 2].map(String);", "note": "J105-FM2 row 3: a builtin function by name is its call row, called with as many of the callback's arguments as it takes"}
 {"id": "two-args-arrow", "program": "result = [10, 20].map((x: number, i: number) => x + i);"}

@@ -187,11 +187,11 @@ when    = { position = "value" }
 emit    = "value"
 py      = "_JS_BIN_UINT8ARRAY"
 arity   = [0, 0]
-returns = "any"
+returns = "function"
 node    = "26.13.0"
 proof   = "proofs/global.Uint8Array.value.jsonl"
 status  = "verified"
-why     = "the Uint8Array constructor read as a value: typeof 'function', the same value every time"
+why     = "the Uint8Array constructor read as a value: typeof 'function', the same value every time, its name and length, new through it, and its statics (from / of called with this = the value, unbound from V8's TypeError). J105-FMX: FM4's row and BY's row merged into this one (the class itself, not a _JsBuiltin stand-in, so U.from reaches its bound static)"
 
 [[meaning]]
 id      = "buffer.from"
@@ -336,3 +336,44 @@ node  = "26.13.0"
 names = [
     "equals",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.ArrayBuffer.value"
+js      = "ArrayBuffer"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ArrayBuffer.value.jsonl"
+status  = "verified"
+why     = "new ArrayBuffer(n) through the value; ArrayBuffer.isView read through it; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "global.DataView.value"
+js      = "DataView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATAVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.DataView.value.jsonl"
+status  = "verified"
+why     = "new DataView(buffer) through the value; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "arraybuffer.isView.value"
+js      = "ArrayBuffer.isView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER_ISVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/arraybuffer.isView.value.jsonl"
+status  = "verified"
+why     = "the ArrayBuffer.isView row's function as a value: one object (===), called with JS's arguments, Node's name and length"

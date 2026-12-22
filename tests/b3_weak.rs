@@ -70,8 +70,10 @@ fn keys_are_identity_and_ids_are_never_reused() {
 /// A method read as a value is refused already, so no bound method reaches a key.
 #[test]
 fn a_method_key_is_refused() {
-    let source = "class C { m(): number { return 1; } }\n\
+    // J105-FM3: `c.m` of a proven instance is a method value (`tests/fm3_this.rs`); `this.m`
+    // in the class stays refused.
+    let source = "class C { m(): number { return 1; } k(w: WeakSet<object>): void { w.add(this.m); } }\n\
          export function probe(): string {\n\
-         const c = new C(); const w = new WeakSet<object>(); w.add(c.m); return 'x';\n}\n";
+         const c = new C(); const w = new WeakSet<object>(); c.k(w); return 'x';\n}\n";
     b3_support::refused(&[("src/t19d.ts", source)], "read as a value");
 }

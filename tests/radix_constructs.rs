@@ -81,11 +81,8 @@ fn the_rest_stays_refused() {
         "export function g(): number;\n",
         "unsupported function overload signature",
     );
-    // `new Array` with other than one argument (`tests/holey_array.rs` has one).
-    refused(
-        "export function f(): number[] { return new Array<number>(1, 2); }\n",
-        "unsupported new Array",
-    );
+    // `new Array` with other than one argument (`tests/holey_array.rs` has one) is J105-FM4's builtin
+    // value's `new` (`tests/fm4_builtins.rs`).
     // `.fill` with a range was refused here until J105-VR3's `method.fill` row, whose proof holds it
     // (`dictionary/proofs/method.fill.jsonl`, `array-holes-range`).
     // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);
@@ -96,13 +93,20 @@ fn the_rest_stays_refused() {
         "class C {\n  get #g(): number {\n    return 1;\n  }\n  f(): void {\n    this.#g++;\n  }\n}\n",
         "unsupported assignment target",
     );
-    // A Math function taking more than one argument, and a shadowed Math.
+    // A Math function taking more than one argument.
     refused(
         "export function f(xs: number[]): number[] { return xs.map(Math.max); }\n",
         "unsupported callback that is not an inline arrow function",
     );
-    refused(
-        "const Math = { abs: (x: number): number => x };\nexport function f(xs: number[]): number[] { return xs.map(Math.abs); }\n",
-        "callback",
-    );
+    // J105-FM2b row 5: a shadowed Math is a module binding, so `Math.abs` is a member read
+    // (`_js_callback_member`): the module's own function, not the builtin.
+    let shadowed = crabpot::compile_modules(
+        &[(
+            "t.ts",
+            "const Math = { abs: (x: number): number => x };\nexport function f(xs: number[]): number[] { return xs.map(Math.abs); }\n",
+        )],
+        &options(),
+    )
+    .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    assert!(shadowed[0].code.contains("_js_callback_member("));
 }

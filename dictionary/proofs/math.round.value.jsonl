@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Math.round;"}
+{"id": "identity", "program": "const a = Math.round; result = [a === Math.round, Math.round === Math.round];"}
+{"id": "name", "program": "result = Math.round.name;"}
+{"id": "length", "program": "result = Math.round.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.round) === Math.round;"}
+{"id": "call", "program": "const f = Math.round; result = [f(2.5), f(-2.5)];"}
+{"id": "off-shadowed-name", "program": "const Math = { round: 1 }; result = Math.round;", "guard": false, "note": "a binding of the name never reaches the value row"}

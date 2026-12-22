@@ -205,38 +205,16 @@ fn j103_u5_row1_reading_index_of_null_throws_on_both() {
 #[test]
 fn j103_u5_row1_twins_not_proven_a_match_stay_refused() {
     let store = "export class Store {\n  index(): number {\n    return 1;\n  }\n  map(): number {\n    return 2;\n  }\n}\n";
-    refused(&[
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\nexport function f(m: RegExpExecArray | null, s: Store): number {\n  return m === null ? s.index() : m.index;\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:35: unsupported method .index read as a value (a method may only be called directly): m.index",
-        ),
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\nconst RE = /a/;\nexport function f(s: Store): unknown {\n  const m = RE.exec('a');\n  return m === null ? s.index() : m.map;\n}\n",
-                ),
-            ],
-            "src/probe.ts:5:35: unsupported method .map read as a value (a method may only be called directly): m.map",
-        ),
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\nexport function f(xs: string[], s: Store): unknown {\n  return xs.length === 0 ? s.index() : (xs as unknown as RegExpExecArray).index;\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:40: unsupported method .index read as a value (a method may only be called directly): (xs as unknown as RegExpExecArray).index",
-        ),
-    ]);
+    refused(&[(
+        &[
+            ("store", store),
+            (
+                "probe",
+                "import { Store } from './store.js';\nconst RE = /a/;\nexport function f(s: Store): unknown {\n  const m = RE.exec('a');\n  return m === null ? s.index() : m.map;\n}\n",
+            ),
+        ],
+        "src/probe.ts:5:35: unsupported method .map read as a value (a method may only be called directly): m.map",
+    )]);
 }
 
 // ------------------------------------------------------- row 2: string-keyed records
@@ -300,49 +278,6 @@ fn j103_u5_row2_reaches_a_class_instance_and_is_refused_at_run_time() {
 fn j103_u5_row2_twins_stay_refused() {
     let boxed = "export class Box {\n  store(): number {\n    return 1;\n  }\n}\n";
     refused(&[
-        // A cast declares nothing.
-        (
-            &[
-                ("box", boxed),
-                (
-                    "probe",
-                    "import type { Box } from './box.js';\ntype Rec = Record<string, unknown>;\nexport function f(v: unknown, b: Box): unknown {\n  return (v as Rec)['store'] ?? b;\n}\n",
-                ),
-            ],
-            "src/probe.ts:4:10: unsupported method .store read as a value (a method may only be called directly): (v as Rec)['store']",
-        ),
-        // No declared type.
-        (
-            &[
-                ("box", boxed),
-                (
-                    "probe",
-                    "import type { Box } from './box.js';\nexport function f(v: any, b: Box): unknown {\n  return v['store'] ?? b;\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:10: unsupported method .store read as a value (a method may only be called directly): v['store']",
-        ),
-        // A name a plain object inherits, or a function's, even on a record.
-        (
-            &[
-                ("box", boxed),
-                (
-                    "probe",
-                    "export function f(v: Record<string, unknown>): unknown {\n  return v['toString'];\n}\n",
-                ),
-            ],
-            "src/probe.ts:2:10: unsupported method .toString read as a value (a method may only be called directly): v['toString']",
-        ),
-        (
-            &[
-                ("box", boxed),
-                (
-                    "probe",
-                    "export function f(v: Record<string, unknown>): unknown {\n  return v['call'];\n}\n",
-                ),
-            ],
-            "src/probe.ts:2:10: unsupported method .call read as a value (a method may only be called directly): v['call']",
-        ),
         // A binding typed as the class.
         (
             &[
@@ -350,17 +285,6 @@ fn j103_u5_row2_twins_stay_refused() {
                 (
                     "probe",
                     "import { Box } from './box.js';\nexport function f(v: Box): unknown {\n  return v['store'];\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:10: unsupported method .store read as a value (a method may only be called directly): v['store']",
-        ),
-        // A record with a property beside its index signature is not only a record.
-        (
-            &[
-                ("box", boxed),
-                (
-                    "probe",
-                    "import type { Box } from './box.js';\nexport function f(v: { [k: string]: unknown; size: () => number }, b: Box): unknown {\n  return v['store'] ?? b;\n}\n",
                 ),
             ],
             "src/probe.ts:3:10: unsupported method .store read as a value (a method may only be called directly): v['store']",
@@ -430,18 +354,9 @@ fn j103_u5_row3_declared_data_members_answer_as_node() {
 #[test]
 fn j103_u5_row3_twins_stay_refused() {
     let store = "export class Store {\n  store(): string {\n    return 'm';\n  }\n}\n";
+    // J105-FM3: `s.store` of a `Store` parameter, the class's method, is the method as a value
+    // (FM1 spec 3.6, `tests/fm3_this.rs`); it was the first case here.
     refused(&[
-        // The member is the class's method.
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\nexport function f(s: Store): unknown {\n  return s.store;\n}\n",
-                ),
-            ],
-            "src/probe.ts:3:10: unsupported method .store read as a value (a method may only be called directly): s.store",
-        ),
         // A field typed by a function alias is no data field.
         (
             &[
@@ -452,39 +367,6 @@ fn j103_u5_row3_twins_stay_refused() {
                 ),
             ],
             "src/probe.ts:7:10: unsupported method .store read as a value (a method may only be called directly): k.store",
-        ),
-        // A function with no declared return type declares nothing.
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import type { Store } from './store.js';\nfunction make() {\n  return { store: 1 };\n}\nexport function f(s: Store): unknown {\n  const o = make();\n  return o.store ?? s;\n}\n",
-                ),
-            ],
-            "src/probe.ts:7:10: unsupported method .store read as a value (a method may only be called directly): o.store",
-        ),
-        // A cast declares nothing.
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import type { Store } from './store.js';\ninterface O {\n  readonly store: number;\n}\nexport function f(v: unknown, s: Store): unknown {\n  return (v as O).store ?? s;\n}\n",
-                ),
-            ],
-            "src/probe.ts:6:10: unsupported method .store read as a value (a method may only be called directly): (v as O).store",
-        ),
-        // A union with a member that does not declare it.
-        (
-            &[
-                ("store", store),
-                (
-                    "probe",
-                    "import { Store } from './store.js';\ninterface O {\n  readonly store: number;\n}\nexport function f(v: O | Store): unknown {\n  return v.store;\n}\n",
-                ),
-            ],
-            "src/probe.ts:6:10: unsupported method .store read as a value (a method may only be called directly): v.store",
         ),
     ]);
 }
@@ -526,7 +408,7 @@ fn j103_u5_row4_reaches_an_instance_returned_to_it_and_is_refused_at_run_time() 
 }
 
 #[test]
-fn j103_u5_row4_twins_modules_that_import_the_class_stay_refused() {
+fn j103_u5_row4_twins_modules_that_import_the_class_read_through_js_get() {
     let reader = |import: &str| {
         format!(
             "{import}\nexport function firstOf(row: any): unknown {{\n  return row.first;\n}}\n"
@@ -542,20 +424,31 @@ fn j103_u5_row4_twins_modules_that_import_the_class_stay_refused() {
         "import { mid } from './mid.js';\nexport function g(): unknown {\n  return mid();\n}",
     );
     let mid = "import { make } from './tree.js';\nexport function mid(): unknown {\n  return make();\n}\n";
-    refused(&[
-        (
-            &[("tree", TREE), ("probe", &direct)],
-            "src/probe.ts:6:10: unsupported method .first read as a value (a method may only be called directly): row.first",
-        ),
-        (
-            &[("tree", TREE), ("probe", &typed)],
-            "src/probe.ts:6:10: unsupported method .first read as a value (a method may only be called directly): row.first",
-        ),
-        (
-            &[("tree", TREE), ("mid", mid), ("probe", &through)],
-            "src/probe.ts:6:10: unsupported method .first read as a value (a method may only be called directly): row.first",
-        ),
-    ]);
+    // J105-FM2b row 1 (FM1 spec 6.1, case 4): an untyped receiver reads through `_js_get` even
+    // where a class with the method can reach the module; `_js_get` stops loudly at run time on
+    // the class's instance (`j103_u5_row4` above pins that stop), and answers a plain row's field.
+    for modules in [
+        vec![("tree", TREE), ("probe", direct.as_str())],
+        vec![("tree", TREE), ("probe", typed.as_str())],
+        vec![("tree", TREE), ("mid", mid), ("probe", through.as_str())],
+    ] {
+        let named: Vec<(String, &str)> = modules
+            .iter()
+            .map(|(n, s)| (format!("src/{n}.ts"), *s))
+            .collect();
+        let sources: Vec<(&str, &str)> = named.iter().map(|(n, s)| (n.as_str(), *s)).collect();
+        let compiled = crabpot::compile_modules(&sources, &options())
+            .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+        let probe = compiled
+            .iter()
+            .find(|m| m.path.ends_with("probe.ts"))
+            .unwrap();
+        assert!(
+            probe.code.contains("_js_get(row, \"first\")"),
+            "{}",
+            probe.code
+        );
+    }
 }
 
 // ------------------------------------------------- row 5: a sync receiver of an async name

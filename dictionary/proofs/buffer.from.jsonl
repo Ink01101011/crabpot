@@ -35,7 +35,7 @@
 {"id": "string-conversion", "program": "const b = Buffer.from('héllo'); result = [String(b), '' + b, `${b}`];"}
 {"id": "index-and-length", "program": "const b = Buffer.from('abc'); result = [b[0], b[2], b[3], b.length, b.byteLength, Object.keys(b)];"}
 {"id": "write-through-index", "program": "const b = Buffer.from('abc'); b[0] = 300; b[1] = -1; b[2] = 1.9; b[5] = 1; result = [b.toString('hex'), b.length];"}
-{"id": "subarray-shares", "program": "const b = Buffer.from('abcdef'); const s = b.subarray(2, 4); s[0] = 90; result = [b.toString(), s.toString(), s instanceof Uint8Array, Buffer.isBuffer(s)];", "expect": "refused", "note": "instanceof a global constructor is the function-model lane: refused loudly until it lands"}
+{"id": "subarray-shares", "program": "const b = Buffer.from('abcdef'); const s = b.subarray(2, 4); s[0] = 90; result = [b.toString(), s.toString(), s instanceof Uint8Array, Buffer.isBuffer(s)];", "note": "J105-FMX (merge of BY #89): instanceof a global constructor compiles since FM4 (FM1 spec 7.3)"}
 {"id": "subarray-shares-bytes", "program": "const b = Buffer.from('abcdef'); const s = b.subarray(2, 4); s[0] = 90; result = [b.toString(), s.toString(), Buffer.isBuffer(s)];"}
 {"id": "slice-is-a-view", "program": "const b = Buffer.from('abcdef'); const s = b.slice(1, -1); s[0] = 90; result = [b.toString(), s.toString(), Buffer.isBuffer(s)];", "note": "Buffer.prototype.slice does not copy"}
 {"id": "off-spread", "program": "const a: any[] = ['a']; result = Buffer.from(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}

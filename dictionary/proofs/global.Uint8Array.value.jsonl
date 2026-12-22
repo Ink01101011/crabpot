@@ -1,9 +1,14 @@
 {"id": "typeof", "program": "result = typeof Uint8Array;"}
-{"id": "feature-test", "program": "result = typeof Uint8Array === 'function' ? 'yes' : 'no';"}
-{"id": "same", "program": "const a = Uint8Array; result = [a === Uint8Array, a === a];"}
-{"id": "truthy", "program": "result = Uint8Array ? 'yes' : 'no';"}
-{"id": "in-array", "program": "result = [Uint8Array].length;"}
-{"id": "off-shadowed-name", "program": "const Uint8Array = 5; result = Uint8Array;", "guard": false}
+{"id": "identity", "program": "const a = Uint8Array; result = [a === Uint8Array, Uint8Array === Uint8Array];", "note": "J105-FM4"}
+{"id": "name", "program": "result = Uint8Array.name;", "note": "J105-FM4"}
+{"id": "length", "program": "result = Uint8Array.length;", "note": "J105-FM4"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Uint8Array) === Uint8Array;", "note": "J105-FM4"}
+{"id": "new", "program": "const f = Uint8Array; result = new f([1, 2])[1];", "note": "J105-FM4"}
+{"id": "feature-test", "program": "result = typeof Uint8Array === 'function' ? 'yes' : 'no';", "note": "J105-BY1"}
+{"id": "same", "program": "const a = Uint8Array; result = [a === Uint8Array, a === a];", "note": "J105-BY1"}
+{"id": "truthy", "program": "result = Uint8Array ? 'yes' : 'no';", "note": "J105-BY1"}
+{"id": "in-array", "program": "result = [Uint8Array].length;", "note": "J105-BY1"}
+{"id": "off-shadowed-name", "program": "const Uint8Array = 5; result = Uint8Array;", "guard": false, "note": "a binding of the name never reaches the value row"}
 {"id": "static-data", "program": "const U = Uint8Array; result = [U.BYTES_PER_ELEMENT, Uint8Array.BYTES_PER_ELEMENT, U.name, U.length];", "note": "J105-BYX (BYR B2)"}
 {"id": "alias-call", "program": "const U = Uint8Array; result = [U.from([1, 300]), U.of(4, 5), U.fromBase64('YQ==')];", "note": "J105-BYX (BYR B2): called with this = U"}
 {"id": "unbound-from", "program": "const f = Uint8Array.from; result = [typeof f, f === Uint8Array.from]; f([1]);", "note": "J105-BYX (BYR B2): from read unbound throws V8's TypeError"}

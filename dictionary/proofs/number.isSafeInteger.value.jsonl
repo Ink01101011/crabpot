@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Number.isSafeInteger;"}
+{"id": "identity", "program": "const a = Number.isSafeInteger; result = [a === Number.isSafeInteger, Number.isSafeInteger === Number.isSafeInteger];"}
+{"id": "name", "program": "result = Number.isSafeInteger.name;"}
+{"id": "length", "program": "result = Number.isSafeInteger.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Number.isSafeInteger) === Number.isSafeInteger;"}
+{"id": "call", "program": "const f = Number.isSafeInteger; result = [f(1), f(2 ** 53)];"}
+{"id": "off-shadowed-name", "program": "const Number = { isSafeInteger: 1 }; result = Number.isSafeInteger;", "guard": false, "note": "a binding of the name never reaches the value row"}

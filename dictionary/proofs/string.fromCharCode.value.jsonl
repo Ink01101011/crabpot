@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof String.fromCharCode;"}
+{"id": "identity", "program": "const a = String.fromCharCode; result = [a === String.fromCharCode, String.fromCharCode === String.fromCharCode];"}
+{"id": "name", "program": "result = String.fromCharCode.name;"}
+{"id": "length", "program": "result = String.fromCharCode.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(String.fromCharCode) === String.fromCharCode;"}
+{"id": "call", "program": "const f = String.fromCharCode; result = [f(65, 66), f()];"}
+{"id": "off-shadowed-name", "program": "const String = { fromCharCode: 1 }; result = String.fromCharCode;", "guard": false, "note": "a binding of the name never reaches the value row"}

@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof TypeError;"}
+{"id": "identity", "program": "const a = TypeError; result = [a === TypeError, TypeError === TypeError];"}
+{"id": "name", "program": "result = TypeError.name;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(TypeError) === TypeError;"}
+{"id": "new", "program": "const f = TypeError; const x = new f('m'); result = [x.message, x instanceof TypeError, x instanceof Error, x.constructor === TypeError];"}
+{"id": "call", "program": "const f = TypeError; result = String(f('q'));"}
+{"id": "off-shadowed-name", "program": "const TypeError = 5; result = TypeError;", "guard": false, "note": "a binding of the name never reaches the value row"}
