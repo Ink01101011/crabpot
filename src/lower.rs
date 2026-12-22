@@ -10563,11 +10563,11 @@ impl<'s> Lowerer<'s> {
             && let Some(class) = self.class_ctx.as_ref()
         {
             let name = m.property.name.as_str();
-            if !class.methods.contains(name)
-                && (class.members.contains(name)
-                    || class.bag.contains(name)
-                    || class.shadow.contains(name))
-            {
+            // A bag or shadowing member is read as its attribute (the method until shadowed).
+            if class.bag.contains(name) || class.shadow.contains(name) {
+                return Some(Py::atom(format!("_js_opt_ref(self, {}, getattr)", py_str(name))));
+            }
+            if !class.methods.contains(name) && class.members.contains(name) {
                 return Some(Py::atom(format!("_js_opt_ref(self, {})", py_str(name))));
             }
             return None;
@@ -13695,11 +13695,14 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
+                        // A bag or shadowing member is read as its attribute (the method until
+                        // shadowed, which `_js_get` refuses to read as a value).
                         return Py::atom(format!(
-                            "_js_call_member(self, {}, {}, {})({})",
+                            "_js_call_member(self, {}, {}, {}{})({})",
                             py_str(method),
                             py_str(&format!("this.{method}")),
                             arg_count(&c.arguments),
+                            if bag { ", getattr" } else { "" },
                             args.join(", ")
                         ));
                     }

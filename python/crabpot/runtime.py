@@ -4325,19 +4325,20 @@ def _js_dispatch(receiver, name, builtin, *args):
     return builtin(receiver, *args)
 
 
-def _js_call_member(receiver, key, text, count=-1):
+def _js_call_member(receiver, key, text, count=-1, read=_js_get):
     """ADLC B3 (#27): the function of `receiver.key(...)`, `key` neither a builtin method nor a
     compiled class's method: the property's value, then called with the arguments. The receiver
     is read first (a nullish one raises before any argument runs); a non-function answers a
     callable raising `<text> is not a function`. J105-FM3: the receiver is `this` for a function
     that reads it. J105-FMX (B1): `count` is the arguments passed (`-1`: a spread); a function
-    declaring another number gets `undefined` padding and extras dropped, as in JS."""
+    declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
+    `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed)."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
-    fn = _js_get(receiver, key)
+    fn = read(receiver, key)
     # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
     # (a Python function first: the common case, one type test; FMX B1: kept as is when its
     # parameter count is `count` or it takes a rest).
@@ -4529,11 +4530,11 @@ def _js_object_proto_tostring(*_args, _js_this=_JS_UNDEFINED):
 _js_this_fn(_js_object_proto_tostring)
 
 
-def _js_opt_ref(receiver, key):
+def _js_opt_ref(receiver, key, read=_js_get):
     """J105-FM3 (FM1 spec 3.2): the callee of `receiver.key?.(...)`: `undefined` when the property
     is null or undefined, a function that gets `receiver` as `this` when it is one, else the value
-    (the call then raises `<text> is not a function`)."""
-    fn = _js_get(receiver, key)
+    (the call then raises `<text> is not a function`); `read` as `_js_call_member`'s."""
+    fn = read(receiver, key)
     if fn is None:
         return _JS_UNDEFINED
     if fn is _JS_UNDEFINED or not callable(fn):
