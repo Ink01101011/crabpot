@@ -2764,6 +2764,16 @@ def _js_loosen(function, count):
     return pad
 
 
+def _js_callback(function):
+    """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`, `f` a
+    parameter or a local): cut to the arguments it declares (`_js_loosen`). A value that is not a
+    function (or a class, which JS refuses to call without `new`) is a loud stop: V8's TypeError
+    text for it is not modelled."""
+    if not callable(function) or isinstance(function, type):
+        raise TypeError("crabpot: a callback that is not a function is outside the subset")
+    return _js_loosen(function, 3)
+
+
 def _js_replace_build(text, units, hits, plan):
     """DR-TX1: the string `replace` / `replaceAll` make of `text` from `hits`, each
     `(start, end, caps, groups)` over `units` (the matches are all found before any replacer

@@ -10627,6 +10627,58 @@ impl<'s> Lowerer<'s> {
                             LAMBDA,
                         ));
                     }
+                    // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
+                    // `xs.map(parseInt)`): its call row's helper, called with as many of the
+                    // callback's arguments as the builtin takes, as JS passes them (`parseInt`
+                    // reads the index as its radix: `1,NaN,NaN`).
+                    Expression::Identifier(id)
+                        if !self.is_scoped(id.name.as_str())
+                            && !self.globals.contains_key(id.name.as_str())
+                            && matches!(
+                                id.name.as_str(),
+                                "String"
+                                    | "Number"
+                                    | "parseInt"
+                                    | "parseFloat"
+                                    | "isNaN"
+                                    | "isFinite"
+                            )
+                            && let Some(row) =
+                                dictionary::active().rows_of(id.name.as_str()).find(|row| {
+                                    matches!(
+                                        row.guard.position(),
+                                        None | Some(dictionary::Position::Call)
+                                    ) && !row.guard.typed()
+                                })
+                            && row.min_max().1 >= 1 =>
+                    {
+                        let n = row.min_max().1;
+                        let helper = row.helper().to_string();
+                        let params: Vec<String> =
+                            (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
+                        let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
+                        out.push(Py::new(
+                            format!(
+                                "lambda {}, *_: {helper}({})",
+                                params.join(", "),
+                                pass.join(", ")
+                            ),
+                            LAMBDA,
+                        ));
+                    }
+                    // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
+                    // a module binding that holds one): handed over as it is, cut to the arguments
+                    // it declares (`_js_callback`, `_js_loosen`); a value that is not a
+                    // function is a loud stop, not Python's own TypeError.
+                    Expression::Identifier(id)
+                        if (self.is_scoped(id.name.as_str())
+                            || self.self_name(id.name.as_str()).is_some()
+                            || self.globals.contains_key(id.name.as_str()))
+                            && !self.generator_fns.contains(id.name.as_str()) =>
+                    {
+                        let value = self.expr(e);
+                        out.push(Py::atom(format!("_js_callback({})", value.code)));
+                    }
                     other => {
                         self.refuse(
                             other.span(),

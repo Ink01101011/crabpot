@@ -141,3 +141,34 @@ fn kept_loop_closures_and_block_declarations_stay_refused() {
         "unsupported nested function declaration",
     );
 }
+
+/// Row 3 (FM1 spec 3.4): a function value by name (a parameter, a local `const` arrow, a nested
+/// declaration of three parameters) passed to `map`, `filter`, `reduce`, `sort` gets Node's
+/// arguments (value, index, array; the accumulator first), cut to what it declares; `String`,
+/// `Number`, `parseInt` (`1,NaN,NaN`: the index is its radix), `parseFloat`, `isNaN`, `isFinite`
+/// by name are their call rows. At the start SHA each was `callback that is not an inline arrow
+/// function`.
+#[test]
+fn function_values_and_builtins_as_callbacks() {
+    agrees(
+        "callbacks",
+        "mjs",
+        fixture!("callbacks.mjs"),
+        fixture!("callbacks.node.txt"),
+    );
+}
+
+/// Row 3: a value that is not a function handed to a callback slot is a loud stop (Node's
+/// `TypeError: 5 is not a function` is caught by the source's `catch`; V8's text for it is not
+/// modelled, so crabpot stops instead of answering differently).
+#[test]
+fn a_callback_that_is_not_a_function_stops_loudly() {
+    let src = "function apply(xs, f) { try { return xs.map(f).join('|'); } catch (e) { return 'caught ' + e.name; } }\nexport function probe() { return apply([1, 2], 5); }\n";
+    match b3_support::try_run_entry("fm2-cbloud", &[("src/cbloud.mjs", src)], "cbloud", "probe") {
+        Ok(got) => panic!("answered {got:?}; Node answers `caught TypeError`"),
+        Err(stderr) => assert!(
+            stderr.contains("crabpot: a callback that is not a function is outside the subset"),
+            "{stderr}"
+        ),
+    }
+}
