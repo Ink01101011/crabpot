@@ -25,8 +25,8 @@ The source tree is the development package for 0.1.0. Cargo publication is inten
 The runtime is a **core** (`python/crabpot/runtime.py`, `crabpot::RUNTIME`) plus **submodules** the core imports
 the first time one of their names is needed (`python/crabpot/_regex.py` first: the JavaScript RegExp engine; `_unidata`, J105-PYX: its Unicode 17.0 tables, which `_regex`
 loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
-the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_date`,
-`_binary`, `_node` come with the jobs that add their code). A program that never needs a submodule never loads
+the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
+(J105-VR3) and `_date` (J105-DT1) below; `_node` comes with the job that adds its code). A program that never needs a submodule never loads
 it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 650,000 B
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
 
@@ -142,6 +142,72 @@ a property that is not an index on a typed array (read or write), `instanceof Ui
 typed array to `console.log` or `structuredClone`, and allocations past 2^28 bytes (Node allocates more; the
 subset stops loudly rather than exhaust the host).
 
+
+### `_date`: the Date value (J105-DT1, C12c `Date`)
+
+**What it holds.** `python/crabpot/_date.py`, prefixes `_js_dt_`, `_JsDate`, `_JS_DT_` (one `_JS_SUBMODULES` line, one
+`RUNTIME_SUBMODULES` line, `if TYPE_CHECKING: from ._date import *` in the core, and `_date.py` in G6's `new_files` and
+the other runtime-file lists, as `_binary.py` is). Its value is one class:
+
+| JS | class | storage |
+|---|---|---|
+| a `Date` | `_JsDate` (a subclass of the core's `_JsTimeBase`, itself a `_JsViewBase`) | one slot, the time value: an `int` of milliseconds since the epoch in TimeClip's range (`abs(t) <= 8.64e15`), or the float NaN for an invalid Date. Nothing else: the local fields are computed when read |
+
+**Construct** (`global.Date.new`, `_js_dt_new`): no argument is the clock (`_js_now`); one argument is a Date's own time
+value, else ToPrimitive (default hint), then a string is parsed (the core's ISO reader, `_JS_DATE_ISO`, with a local
+date-time read through the local zone; any other string, V8's legacy formats, is refused) and anything else is
+ToNumber; two to seven are fields in local time (`MakeDay` / `MakeTime`, a year 0..99 is 1900 + year, a month past 11
+or below 0 runs into the next or previous year, a NaN field is an invalid Date). TimeClip last: past ±8.64e15 or not
+finite is NaN, the rest truncated toward zero (`new Date(1.9)` is 1, `new Date(-1.9)` is -1, `-0` is 0).
+`Date.UTC(...)` (`date.utc`, `_js_dt_utc`) is the same field arithmetic in UTC (one argument is a year; none is NaN).
+`Date()` called (`global.Date.call`, `_js_dt_call`) is the clock's `toString()`; its arguments are ignored.
+
+**Local time.** ECMA-262 21.4.1.25-26 as V8 answers it: LocalTime(t) = t + offset(t); UTC(local) takes, in a gap
+(the spring-forward hour), the offset before the transition, so 02:30 on 2026-03-08 in New York is 03:30 EDT, and in
+an overlap (the fall-back hour) the earlier instant, so 01:30 on 2026-11-01 is 01:30 EDT. Python's `zoneinfo` with
+`fold=0` answers both exactly so (PEP 495: in a gap fold 0 uses the offset before, in an overlap the first). The zone
+is `TZ`, read on each local-time answer (one cached `ZoneInfo` per key):
+- `UTC`: offset 0 for every time value, no `zoneinfo` import at all;
+- `America/New_York`: `zoneinfo.ZoneInfo`, imported the first time a local-time answer is needed (`_js_dt_zone`),
+  for a time value in 1970-01-01T00:00Z .. 2038-01-01T00:00Z, the range the proofs and the sweep cover; outside it
+  a local-time answer is refused (Node's ICU and the system tz database are not proven to agree there: before 1883
+  New York is LMT, -4:56:02, which Node prints as `GMT-0456` and counts as a 296-minute `getTimezoneOffset`);
+- any other value, `TZ` unset (Node then takes the machine's zone) or empty (Node's name is `GMT+00:00`): every
+  local-time answer is refused, naming `TZ`. A UTC answer (`getTime`, `getUTC*`, `toISOString`, `toJSON`,
+  `Date.UTC`, a date-only or zoned ISO string) needs no zone and is never refused for it.
+`getTimezoneOffset()` is `(t - LocalTime(t)) / 60000`, positive west (300 for EST, 240 for EDT).
+
+**The zone's name.** `toString()` (and so `String(d)`, a template literal, `d + ''`, `Date()`) ends with ICU's long
+name, `(Coordinated Universal Time)`, `(Eastern Standard Time)`, `(Eastern Daylight Time)`; the table holds only
+these three, each recorded from Node 26.13.0, and the daylight one is chosen by `zoneinfo`'s `dst()`. A zone outside
+the table is refused, never guessed. An invalid Date is `Invalid Date` in every zone.
+
+**How the core reaches it.** `_JsTimeBase(_JsViewBase)` is an empty class in the core, so every helper that already
+asks a `_JsViewBase` value (J105-VR3) asks a Date too, and the code stays in `_date.py`:
+
+| JS site | lowered to | the core's branch |
+|---|---|---|
+| `d.getFullYear()`, `.getMonth()`, `.getDate()`, `.getDay()`, `.getHours()`, `.getMinutes()`, `.getSeconds()`, `.getMilliseconds()`, their `getUTC*` twins, `.getTimezoneOffset()`, `.toJSON()` (no rows: not builtin method names) | `_js_call_member` | `_JsViewBase._js_method` |
+| `d.getTime()`, `d.toISOString()` (any receiver but the fused `new Date(x)` forms) | `_js_date_method` (core, as before) | now asks a `_JsTimeBase` value; anything else is still refused |
+| `d.valueOf()` | new row `method.valueOf`, `_js_m_valueOf` (core) | a Date's time value; a primitive is itself; anything else refused |
+| `d.toString()`, `String(d)`, `` `${d}` `` | `_js_m_toString`, `_js_str` | `_js_text` |
+| `d + x`, `d == x` (hint default: string), `d - e`, `+d`, `d < e`, `d * 2`, `isNaN(d)`, `Number(d)` (hint number) | `_js_add`, `_js_loose_eq`, `_js_sub`, `_js_to_number` ... through `_js_to_primitive` | one new branch: a `_JsTimeBase` with hint `number` is its time value; the default and string hints go to `_js_str` |
+| `JSON.stringify(d)` | `_js_json` | `_js_json_text` (`toJSON`: the ISO string, `null` when invalid) |
+| `d instanceof Date` | `_js_is_date` (core) | `isinstance(value, _JsTimeBase)` |
+| `typeof d`, `d === e`, truthiness, `Object.keys(d)` | `_js_typeof`, `_js_strict_eq`, `_js_truthy`, `_js_own_property_names` | `object`, identity, `true`, `_js_keys` (none) |
+| the fused `new Date(x).toISOString()` / `.getUTC<Field>()` (bantamkit's 42 sites) | `_js_date_to_iso`, `_js_date_utc` (core, unchanged for a number) | a string or a Date argument, refused before, now goes through `_js_dt_new` |
+
+**What stays in the core, and why.** `_js_date_parse` (`Date.parse`, row `date.parse`), `_js_date_to_iso`,
+`_js_date_utc`, `_js_civil`, `_js_is_date` and `_js_date_method` keep their names and places: bantamkit's generated
+modules import `_js_date_to_iso` and `_js_date_utc` from the core (31 and 11 sites at release/1.0.0), so G6 sees no
+changed import and no changed body of theirs for a number argument; only their non-number branch reaches `_date`.
+`Date.parse` of a local date-time (no `Z` or offset), refused until now, loads `_date` for the zone. A program that
+makes no Date and reads no local time never loads `_date.py`, and a UTC-only program never imports `zoneinfo`.
+
+**Refused, by name.** The setters (`setFullYear`, ...), `toDateString`, `toTimeString`, `toUTCString`,
+`toLocale*String`, `getYear`, `Symbol.toPrimitive` read directly, a property read or write on a Date, `Date` read as a
+value (`ctor === Date`), `new Date(bigint)` (Node's TypeError message is not modelled), a non-ISO string, and every
+local-time answer outside the zones and the range above.
 
 ## Experimental downstream compatibility audit (ADLC A3, #26)
 
