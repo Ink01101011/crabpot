@@ -4797,13 +4797,13 @@ def _js_destructure_param_guard(value, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{what}' as it is {was}.")
 
 
-def _js_destructure_param(value, count, after_object):
+def _js_destructure_param(value, count, after_object, rest=False):
     """ADLC B3 (#27), R2.13: the first `count` items a parameter `[a, b]` reads: `_js_destructure`
     for what iterates (an array, a string, a Map, a Set); V8's wording for a primitive or a plain
     object; a run-time refusal for any other value and for `null` / `undefined` after an object
     pattern parameter, where V8 words it as a property read."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _js_destructure(value, count)
+        return _js_destructure(value, count, rest=rest)
     tail = " is not iterable (cannot read property Symbol(Symbol.iterator))"
     if value is None or value is _JS_UNDEFINED:
         if not after_object:
@@ -5206,7 +5206,7 @@ _JS_SET_PROTO_NAMES: _Final = frozenset(
 )
 
 
-def _js_destructure(value, count, text=None, call=False):
+def _js_destructure(value, count, text=None, call=False, rest=False):
     """The first `count` items an array pattern reads: through the iterator, so a string gives code
     points; short input reads `undefined`. What does not iterate is V8's TypeError (J105-CFX, CFR
     r32), worded by the value's kind (`object null is not iterable (cannot read property
@@ -5214,9 +5214,15 @@ def _js_destructure(value, count, text=None, call=False):
     member initializer and an assignment pattern; a value of any other kind is a run-time refusal.
     V8 names a declaration's bare-name initializer instead (`n is not iterable`; a call of one,
     `<text> is not a function or its return value is not iterable`): `text` / `call`, which the
-    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b)."""
+    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b).
+    J105-SC1: `rest` (a `...rest` element) appends one more item, a new array of every item the
+    iteration has left (a hole of the source reads `undefined`, as V8's iterator reads it). A
+    generator the pattern leaves before its end is closed (V8's IteratorClose calls `return`, so
+    its `finally` runs now and a later `next` is done)."""
     if isinstance(value, list):
         items = value[:count]
+        if rest:
+            return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
     elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         # ADLC B3 (#27), X6F2: lazily, as V8 steps an iterator: `next` is called once per item the
         # pattern names (a hole too), never for one it does not, and once the iterator is done a
@@ -5224,11 +5230,18 @@ def _js_destructure(value, count, text=None, call=False):
         # is not closed here, so the next destructuring of it resumes where this one stopped.
         items = []
         walk = iter(value)
+        done = False
         for _ in range(count):
             try:
                 items.append(_js_b_next(walk))
             except _js_b_StopIteration:
+                done = True
                 break
+        if rest:
+            tail = [] if done else list(walk)
+            return items + [_JS_UNDEFINED] * (count - len(items)) + [tail]
+        if not done and type(walk) is _JS_GENERATOR_TYPE:
+            walk.close()
     else:
         if text is not None:
             if call:
@@ -5237,6 +5250,80 @@ def _js_destructure(value, count, text=None, call=False):
         _js_not_iterable(value)
         raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
+
+
+@_mypyc_attr(native_class=False)
+class _JsPatternIter:
+    """J105-SC1: an array pattern with a default or a nested pattern, stepped as V8 steps it: one
+    `next` per element, each element's default or nested pattern done before the next `next` (a
+    default may change the array, a generator may change what a default reads). An array is read
+    by index against its live length, as V8's array iterator reads it. `close` is V8's
+    IteratorClose: a generator left before its end is closed (its `finally` runs)."""
+
+    __slots__ = ("_js_list", "_js_at", "_js_walk", "_js_done")
+
+    def __init__(self, value):
+        self._js_list = value if isinstance(value, list) else None
+        self._js_at = 0
+        self._js_walk = None if self._js_list is not None else iter(value)
+        self._js_done = False
+
+    def step(self):
+        if self._js_done:
+            return _JS_UNDEFINED
+        items = self._js_list
+        if items is not None:
+            if self._js_at < len(items):
+                self._js_at += 1
+                return items[self._js_at - 1]
+            self._js_done = True
+            return _JS_UNDEFINED
+        try:
+            return _js_b_next(self._js_walk)
+        except _js_b_StopIteration:
+            self._js_done = True
+            return _JS_UNDEFINED
+
+    def rest(self):
+        out = []
+        while True:
+            item = self.step()
+            if self._js_done:
+                return out
+            out.append(item)
+
+    def close(self):
+        if not self._js_done and type(self._js_walk) is _JS_GENERATOR_TYPE:
+            self._js_walk.close()
+        self._js_done = True
+
+
+def _js_destructure_nested(value, count, rest=False):
+    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern. V8 words a
+    value there that does not iterate with the enclosing pattern's source (`Cannot destructure
+    property 'Symbol(Symbol.iterator)' of 'o' as it is undefined.`), which the call does not
+    pass: a run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _js_destructure(value, count, rest=rest)
+    raise TypeError(
+        "crabpot: an array pattern nested in an object pattern, given a value that does not"
+        " iterate, is outside the subset"
+    )
+
+
+def _js_destructure_open(value, text=None, call=False, param=None, nested=False):
+    """J105-SC1: the iteration an array pattern with a default or a nested pattern steps
+    (`_JsPatternIter`), or V8's TypeError for a value that does not iterate, worded as
+    `_js_destructure` words a declaration's (`text`, `call`) or, for a parameter (`param` is
+    whether an object pattern parameter comes before it), as `_js_destructure_param` does."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return _JsPatternIter(value)
+    if nested:
+        _js_destructure_nested(value, 0)
+    if param is not None:
+        _js_destructure_param(value, 0, param)
+    _js_destructure(value, 0, text, call)
+    raise TypeError("crabpot: destructuring this value is outside the subset")
 
 
 # ------------------------------------------------------------ J87-3 (#316 G1): pricing, jobbudget

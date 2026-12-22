@@ -125,9 +125,10 @@ fn what_cannot_be_exact_stays_refused() {
         "destructuring default that names its own binding",
     );
     let nested = "export function probe(): string {\n  const o = { a: { b: 1 }, c: 2 };\n  const { a: { b }, ...rest } = o;\n  return JSON.stringify([b, rest]);\n}\n";
-    b3_support::refused(
-        &[("src/r3.ts", nested)],
-        "nested, computed or defaulted destructuring",
+    // J105-SC1: a nested pattern compiles now (Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r3n", &[("src/r3n.ts", nested)], "r3n"),
+        "[1,{\"c\":2}]\n"
     );
     let looped = "export function probe(): string {\n  const fns: Array<() => unknown> = [];\n  for (const o of [{ a: 1, b: 2 }]) {\n    let { a, ...rest } = o;\n    rest = { b: 3 };\n    fns.push(() => rest);\n  }\n  return JSON.stringify(fns.map((f) => f()));\n}\n";
     b3_support::refused(&[("src/r4.ts", looped)], "function defined inside a loop");

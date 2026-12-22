@@ -51,6 +51,9 @@ enum PatternSource<'a, 'b> {
     Param(&'a str, bool),
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
     ForOf(&'a str),
+    /// J105-SC1: the temporary holding what an enclosing pattern's element or property read, for
+    /// a nested pattern; `true` when that enclosing pattern is an object pattern.
+    Nested(&'a str, bool),
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -1502,6 +1505,9 @@ pub struct Lowerer<'s> {
     /// J103-U3: what a `sort` comparator's two parameters are (`element_param` of the receiver),
     /// for the `callback` the comparator is lowered by next.
     sort_elem: Option<Fact>,
+    /// J105-SC1: the bindings of the declaration (or parameter) whose pattern is being lowered,
+    /// with where each name starts: a default naming one bound at or after it is refused.
+    pattern_ids: Vec<(u32, String)>,
 }
 
 /// J89-3: what `fast_loop_plan` found in a counted loop's body.
@@ -1890,6 +1896,7 @@ impl<'s> Lowerer<'s> {
             ret_facts: Vec::new(),
             sealed_sort: false,
             sort_elem: None,
+            pattern_ids: Vec::new(),
         }
     }
 
@@ -4532,6 +4539,8 @@ impl<'s> Lowerer<'s> {
                     let saved_pre = std::mem::take(&mut self.pre);
                     let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
                     let start = out.len();
+                    self.pattern_ids.clear();
+                    binding_ids(pattern, &mut self.pattern_ids);
                     match pattern {
                         BindingPattern::ObjectPattern(o) => {
                             self.object_pattern_decl(
@@ -5005,6 +5014,10 @@ impl<'s> Lowerer<'s> {
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
                     self.declare_pattern(element, konst, stack, all);
+                }
+                // J105-SC1: `...rest` is a binding of the pattern.
+                if let Some(rest) = &a.rest {
+                    self.declare_pattern(&rest.argument, konst, stack, all);
                 }
             }
             BindingPattern::ObjectPattern(o) => {
@@ -7909,6 +7922,10 @@ impl<'s> Lowerer<'s> {
             }
         }
         for d in &v.declarations {
+            if !matches!(d.id, BindingPattern::BindingIdentifier(_)) {
+                self.pattern_ids.clear();
+                binding_ids(&d.id, &mut self.pattern_ids);
+            }
             let id = match &d.id {
                 BindingPattern::BindingIdentifier(id) => id,
                 BindingPattern::ArrayPattern(a) => {
@@ -16477,10 +16494,27 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
         };
-        if a.rest.is_some() {
-            self.refuse(a.span, "destructuring rest element");
+        // J105-SC1: `...rest` binds a new array of the items the iteration has left.
+        let rest = match &a.rest {
+            None => None,
+            Some(r) => match &r.argument {
+                BindingPattern::BindingIdentifier(id) => Some(id.as_ref()),
+                other => {
+                    self.refuse(other.span(), "array destructuring rest that is a pattern");
+                    return;
+                }
+            },
+        };
+        // J105-SC1: an element with a default or a nested pattern is stepped one element at a
+        // time (`array_pattern_steps`).
+        if a.elements
+            .iter()
+            .flatten()
+            .any(|e| !matches!(e, BindingPattern::BindingIdentifier(_)))
+        {
+            self.array_pattern_steps(a, rest, init, source, indent, out);
             return;
         }
         // J103-U5: each element of a declared tuple is declared its element type.
@@ -16498,11 +16532,11 @@ impl<'s> Lowerer<'s> {
                     names.push(self.local_py(id.name.as_str()))
                 }
                 None => names.push("_".to_string()),
-                Some(other) => {
-                    self.refuse(other.span(), "nested or defaulted destructuring");
-                    return;
-                }
+                Some(_) => unreachable!("array_pattern_steps lowers every other element"),
             }
+        }
+        if let Some(id) = rest {
+            names.push(self.local_py(id.name.as_str()));
         }
         if names.iter().all(|n| n == "_") {
             self.refuse(a.span, "destructuring that binds nothing");
@@ -16516,6 +16550,8 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             })
             .collect();
+        let count = a.elements.len();
+        let rest_arg = if rest.is_some() { ", rest=True" } else { "" };
         let line = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
@@ -16526,23 +16562,186 @@ impl<'s> Lowerer<'s> {
                 } else {
                     bare_name_text(init)
                 };
-                self.destructured(&names, &sources, value, text)
+                self.destructured_rest(&names, &sources, value, text, rest.is_some())
             }
             (None, PatternSource::Param(temp, after_object)) => {
                 for source in sources.iter().flatten() {
                     self.bind(source, Fact::default());
                 }
                 format!(
-                    "{} = _js_destructure_param({temp}, {}, {})",
+                    "{} = _js_destructure_param({temp}, {count}, {}{rest_arg})",
                     unpack_target(&names),
-                    names.len(),
                     if after_object { "True" } else { "False" }
+                )
+            }
+            // J105-SC1: an array pattern nested in an array pattern: worded by the value's kind;
+            // in an object pattern V8 words a non-iterable with the enclosing pattern's source,
+            // which `_js_destructure_nested` refuses at run time.
+            (None, PatternSource::Nested(temp, in_object)) => {
+                for source in sources.iter().flatten() {
+                    self.bind(source, Fact::default());
+                }
+                let helper = if in_object {
+                    "_js_destructure_nested"
+                } else {
+                    "_js_destructure"
+                };
+                format!(
+                    "{} = {helper}({temp}, {count}{rest_arg})",
+                    unpack_target(&names)
                 )
             }
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
             (None, PatternSource::ForOf(_)) => unreachable!("a for-of item is an object pattern"),
         };
         out.push(format!("{}{line}", pad(indent)));
+        if let Some(id) = rest {
+            self.bind(id.name.as_str(), Fact::list());
+        }
+    }
+
+    /// J105-SC1: an array pattern with a default or a nested pattern among its elements: one
+    /// `step` per element (`_JsPatternIter`), each element's default (only for `undefined`) and
+    /// nested pattern done before the next step, as V8 interleaves them; then the rest, or V8's
+    /// IteratorClose, which also runs when a default or a nested pattern throws.
+    fn array_pattern_steps(
+        &mut self,
+        a: &ArrayPattern<'_>,
+        rest: Option<&BindingIdentifier<'_>>,
+        init: Option<&Expression<'_>>,
+        source: PatternSource<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let it = format!("_js_it{}", self.tmp);
+        self.tmp += 1;
+        let open = match (init, source) {
+            (Some(init), _) => {
+                let value = self.expr(init);
+                let text = if value.is_list || value.is_str || value.is_map {
+                    None
+                } else {
+                    bare_name_text(init)
+                };
+                match text {
+                    None => format!("_js_destructure_open({})", value.code),
+                    Some((text, call)) => format!(
+                        "_js_destructure_open({}, {}{})",
+                        value.code,
+                        py_str(&text),
+                        if call { ", True" } else { "" }
+                    ),
+                }
+            }
+            (None, PatternSource::Param(temp, after_object)) => format!(
+                "_js_destructure_open({temp}, param={})",
+                if after_object { "True" } else { "False" }
+            ),
+            (None, PatternSource::Nested(temp, false)) => format!("_js_destructure_open({temp})"),
+            (None, PatternSource::Nested(temp, true)) => {
+                format!("_js_destructure_open({temp}, nested=True)")
+            }
+            (None, PatternSource::Init(_) | PatternSource::ForOf(_)) => {
+                self.refuse(a.span, "nested or defaulted destructuring");
+                return;
+            }
+        };
+        out.push(format!("{p}{it} = {open}"));
+        out.push(format!("{p}try:"));
+        let inner = indent + 1;
+        let q = pad(inner);
+        for element in &a.elements {
+            let Some(element) = element else {
+                out.push(format!("{q}{it}.step()"));
+                continue;
+            };
+            let (target, default) = match element {
+                BindingPattern::AssignmentPattern(d) => (&d.left, Some(&d.right)),
+                other => (other, None),
+            };
+            let slot = match target {
+                BindingPattern::BindingIdentifier(id) => self.local_py(id.name.as_str()),
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    tmp
+                }
+                BindingPattern::AssignmentPattern(_) => {
+                    self.refuse(target.span(), "nested or defaulted destructuring");
+                    return;
+                }
+            };
+            out.push(format!("{q}{slot} = {it}.step()"));
+            if let Some(default) = default
+                && !self.pattern_default(element.span(), target, default, &slot, inner, out)
+            {
+                return;
+            }
+            match target {
+                BindingPattern::BindingIdentifier(id) => {
+                    self.bind(id.name.as_str(), Fact::default())
+                }
+                BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
+                    o,
+                    PatternSource::Nested(&slot, false),
+                    o.span,
+                    inner,
+                    out,
+                ),
+                BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                    n,
+                    PatternSource::Nested(&slot, false),
+                    n.span,
+                    inner,
+                    out,
+                ),
+                BindingPattern::AssignmentPattern(_) => {}
+            }
+        }
+        match rest {
+            Some(id) => {
+                let py = self.local_py(id.name.as_str());
+                out.push(format!("{q}{py} = {it}.rest()"));
+                self.bind(id.name.as_str(), Fact::list());
+            }
+            None => out.push(format!("{q}{it}.close()")),
+        }
+        out.push(format!("{p}except BaseException:"));
+        out.push(format!("{q}{it}.close()"));
+        out.push(format!("{q}raise"));
+    }
+
+    /// J105-SC1: `slot = d` when `slot` read `undefined` (not `null`), as a pattern's default is
+    /// applied. A default that names a binding its declaration binds at or after this element
+    /// reads it in its TDZ (a ReferenceError in JS; Python would read whatever the local held):
+    /// refused. False when refused.
+    fn pattern_default(
+        &mut self,
+        at: Span,
+        target: &BindingPattern<'_>,
+        default: &Expression<'_>,
+        slot: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> bool {
+        let text = self.text(default.span()).to_string();
+        let mut ids = Vec::new();
+        binding_ids(target, &mut ids);
+        let later = self
+            .pattern_ids
+            .iter()
+            .filter(|(pos, _)| *pos >= at.start)
+            .chain(ids.iter())
+            .any(|(_, name)| word_count(&text, name) > 0);
+        if later {
+            self.refuse(at, "destructuring default that names its own binding");
+            return false;
+        }
+        let value = self.expr(default);
+        out.push(format!("{}if {slot} is _JS_UNDEFINED:", pad(indent)));
+        out.push(format!("{}{slot} = {}", pad(indent + 1), value.code));
+        true
     }
 
     /// J87: `<names> = <value>` through the iterator, binding each name to what the value proves of
@@ -16554,6 +16753,20 @@ impl<'s> Lowerer<'s> {
         value: Py,
         text: Option<(String, bool)>,
     ) -> String {
+        self.destructured_rest(names, sources, value, text, false)
+    }
+
+    /// J105-SC1: `destructured`, the last of `names` a `...rest` when `rest`.
+    fn destructured_rest(
+        &mut self,
+        names: &[String],
+        sources: &[Option<&str>],
+        value: Py,
+        text: Option<(String, bool)>,
+        rest: bool,
+    ) -> String {
+        let count = names.len() - usize::from(rest);
+        let rest_arg = if rest { ", rest=True" } else { "" };
         let tuple = value.tuple.clone();
         for (i, source) in sources.iter().enumerate() {
             if let Some(source) = source {
@@ -16569,21 +16782,19 @@ impl<'s> Lowerer<'s> {
             }
         }
         match tuple {
-            Some(t) if t.len() == names.len() && names.len() > 1 => {
+            Some(t) if !rest && t.len() == names.len() && names.len() > 1 => {
                 format!("{} = {}", names.join(", "), value.code)
             }
             _ => match text {
                 None => format!(
-                    "{} = _js_destructure({}, {})",
+                    "{} = _js_destructure({}, {count}{rest_arg})",
                     unpack_target(names),
                     value.code,
-                    names.len()
                 ),
                 Some((text, call)) => format!(
-                    "{} = _js_destructure({}, {}, {}{})",
+                    "{} = _js_destructure({}, {count}, {}{}{rest_arg})",
                     unpack_target(names),
                     value.code,
-                    names.len(),
                     py_str(&text),
                     if call { ", True" } else { "" }
                 ),
@@ -16606,8 +16817,15 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
         };
+        // J105-SC1: a nested object pattern reads its first property first, and that read raises
+        // V8's TypeError on `undefined` / `null` (`Cannot read properties of undefined (reading
+        // 'k')`); with no property to read, V8 words it with the enclosing pattern's source.
+        if matches!(source, PatternSource::Nested(..)) && o.properties.is_empty() {
+            self.refuse(o.span, "nested object pattern with no property");
+            return;
+        }
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
         let rest = match &o.rest {
             None => None,
@@ -16645,7 +16863,7 @@ impl<'s> Lowerer<'s> {
                 let first = o.properties.first();
                 if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
                     let key = first
-                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
                     out.push(format!(
                         "{}_js_destructure_param_guard({temp}, {key})",
@@ -16660,7 +16878,7 @@ impl<'s> Lowerer<'s> {
                 let first = o.properties.first();
                 if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
                     let key = first
-                        .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
                     out.push(format!(
                         "{}_js_destructure_guard({temp}, \".for\", {key})",
@@ -16669,6 +16887,7 @@ impl<'s> Lowerer<'s> {
                 }
                 temp.to_string()
             }
+            (None, PatternSource::Nested(temp, _)) => temp.to_string(),
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
         };
         if let (Some(init), true) = (init, rest.is_some()) {
@@ -16680,7 +16899,7 @@ impl<'s> Lowerer<'s> {
                 first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_)));
             if !defaulted {
                 let key = first
-                    .and_then(|p| property_key_name(&p.key).filter(|_| !p.computed))
+                    .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                     .map_or_else(|| "None".to_string(), |k| py_str(&k));
                 let text =
                     printable_source(init).map_or_else(|| "None".to_string(), |t| py_str(&t));
@@ -16697,11 +16916,50 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::AssignmentPattern(a) => (&a.left, Some(&a.right)),
                 other => (other, None),
             };
-            let (Some(key), false, BindingPattern::BindingIdentifier(id)) =
-                (property_key_name(&property.key), property.computed, target)
-            else {
+            let (Some(key), false) = (pattern_key(&property.key), property.computed) else {
                 self.refuse(property.span, "nested, computed or defaulted destructuring");
                 continue;
+            };
+            // J105-SC1: a nested pattern destructures what the property reads (after its
+            // default), before the next property is read, as V8 does.
+            let id = match target {
+                BindingPattern::BindingIdentifier(id) => id,
+                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
+                    let tmp = format!("_js_obj{}", self.tmp);
+                    self.tmp += 1;
+                    out.push(format!(
+                        "{}{tmp} = _js_get({source}, {})",
+                        pad(indent),
+                        py_str(&key)
+                    ));
+                    if let Some(default) = default
+                        && !self.pattern_default(property.span, target, default, &tmp, indent, out)
+                    {
+                        continue;
+                    }
+                    match target {
+                        BindingPattern::ObjectPattern(n) => self.object_pattern_decl(
+                            n,
+                            PatternSource::Nested(&tmp, true),
+                            n.span,
+                            indent,
+                            out,
+                        ),
+                        BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
+                            n,
+                            PatternSource::Nested(&tmp, true),
+                            n.span,
+                            indent,
+                            out,
+                        ),
+                        _ => {}
+                    }
+                    continue;
+                }
+                BindingPattern::AssignmentPattern(_) => {
+                    self.refuse(property.span, "nested, computed or defaulted destructuring");
+                    continue;
+                }
             };
             // J103-C1: an async member taken out of its object would be called unseen.
             if self.ctx.async_members.contains(&key) {
@@ -16717,7 +16975,14 @@ impl<'s> Lowerer<'s> {
             if let Some(default) = default {
                 let names_rest = rest
                     .is_some_and(|r| word_count(self.text(default.span()), r.name.as_str()) > 0);
-                if names_rest || word_count(self.text(default.span()), id.name.as_str()) > 0 {
+                // J105-SC1: or any binding of the declaration bound after this property.
+                let names_later = self.pattern_ids.iter().any(|(pos, name)| {
+                    *pos >= property.span.start && word_count(self.text(default.span()), name) > 0
+                });
+                if names_rest
+                    || names_later
+                    || word_count(self.text(default.span()), id.name.as_str()) > 0
+                {
                     // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
                     self.refuse(
                         property.span,
@@ -16734,7 +16999,7 @@ impl<'s> Lowerer<'s> {
         if let Some(id) = rest {
             let mut taken = Vec::new();
             for property in &o.properties {
-                match property_key_name(&property.key) {
+                match pattern_key(&property.key) {
                     Some(key) if !property.computed => taken.push(py_str(&key)),
                     _ => return,
                 }
@@ -17139,6 +17404,22 @@ fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
             && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
             && !name.contains('$')
+    })
+}
+
+/// J105-SC1: the key a destructuring property reads: `property_key_name`'s, or a string literal
+/// key no identifier spells (`"~standard"`, `"a-b"`). Such a key can only be an own property
+/// a plain object or `_js_set` stored under its JS spelling, so `_js_get` reads it as JS does;
+/// an identifier-like key with a `$` stays refused (a class field's Python spelling differs).
+fn pattern_key(key: &PropertyKey<'_>) -> Option<String> {
+    property_key_name(key).or_else(|| match key {
+        PropertyKey::StringLiteral(s) => s.value.as_str().map(str::to_string).filter(|k| {
+            k.is_empty()
+                || !k
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        }),
+        _ => None,
     })
 }
 
