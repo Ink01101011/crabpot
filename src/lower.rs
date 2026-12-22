@@ -6795,7 +6795,9 @@ impl<'s> Lowerer<'s> {
         let test = if value.fact().dict_ && !value.fact().top {
             format!("\"then\" not in {bind}")
         } else {
-            format!("type({bind}) is dict and \"then\" not in {name} or type({name}) in _JS_NO_THEN")
+            format!(
+                "type({bind}) is dict and \"then\" not in {name} or type({name}) in _JS_NO_THEN"
+            )
         };
         Py::new(format!("({name} if {test} else _js_adopt({name}))"), ATOM)
     }
@@ -10565,7 +10567,10 @@ impl<'s> Lowerer<'s> {
             let name = m.property.name.as_str();
             // A bag or shadowing member is read as its attribute (the method until shadowed).
             if class.bag.contains(name) || class.shadow.contains(name) {
-                return Some(Py::atom(format!("_js_opt_ref(self, {}, getattr)", py_str(name))));
+                return Some(Py::atom(format!(
+                    "_js_opt_ref(self, {}, getattr)",
+                    py_str(name)
+                )));
             }
             if !class.methods.contains(name) && class.members.contains(name) {
                 return Some(Py::atom(format!("_js_opt_ref(self, {})", py_str(name))));
@@ -13862,7 +13867,10 @@ impl<'s> Lowerer<'s> {
                     // J105-FMX (FM4 leftover 1): a cast callee (`(C.s as any)()`) escaped the type
                     // checker's arity check: called as JS calls it (`_js_call_value`).
                     if is_cast(&c.callee) {
-                        let mut all = vec![format!("{py}.{method}"), py_str(&format!("{}.{method}", object.name))];
+                        let mut all = vec![
+                            format!("{py}.{method}"),
+                            py_str(&format!("{}.{method}", object.name)),
+                        ];
                         all.extend(args);
                         return Py::atom(format!("_js_call_value({})", all.join(", ")));
                     }
