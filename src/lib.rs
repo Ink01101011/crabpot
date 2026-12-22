@@ -1398,11 +1398,10 @@ pub fn compile_modules(
             })
             .collect();
         if !notes.is_empty() {
-            ctx.reflect = Arc::new(reflect::plan(
-                notes
-                    .iter()
-                    .map(|(path, l)| (*path, &l.reflect_sites[..], &l.reflect_binds)),
-            ));
+            ctx.reflect =
+                Arc::new(reflect::plan(notes.iter().map(|(path, l)| {
+                    (*path, &l.reflect_sites[..], &l.reflect_binds)
+                })));
         }
     }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
