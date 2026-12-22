@@ -289,3 +289,49 @@ print("staged")
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// J105-CSX: every `src` citation of the corpus case files points at a real vendored line (not a lone brace, a comment or
+/// past the end of the file), so a citation cannot rot silently. Red proof: a scratch copy with one broken citation fails.
+#[test]
+fn case_src_citations_point_at_vendored_lines() {
+    let checker = root().join("scripts/corpus/checksrc.py");
+    let ok = Command::new(python())
+        .args(["-I"])
+        .arg(&checker)
+        .output()
+        .unwrap();
+    assert!(
+        ok.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ok.stdout),
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let dir = scratch("checksrc");
+    let cases = dir.join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    for entry in std::fs::read_dir(root().join("tests/corpus/cases")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, cases.join(path.file_name().unwrap())).unwrap();
+    }
+    let file = cases.join("uuid.jsonl");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("uuid/src/validate.ts:3-5"));
+    std::fs::write(
+        &file,
+        text.replacen("uuid/src/validate.ts:3-5", "uuid/src/validate.ts:500", 1),
+    )
+    .unwrap();
+    let bad = Command::new(python())
+        .args(["-I"])
+        .arg(&checker)
+        .arg("--cases-dir")
+        .arg(&cases)
+        .output()
+        .unwrap();
+    assert!(
+        !bad.status.success(),
+        "a broken citation must fail the checker"
+    );
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("PAST EOF"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
