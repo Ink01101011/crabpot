@@ -729,7 +729,6 @@ def _js_to_primitive(value, hint="number"):
                 if name == "toString" and not _js_has_own_member(value, name):
                     return "[object Object]"
                 continue
-            # J105-FMX (B3): the object is the method's `this`.
             result = _js_call_this(method, value, ())
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
@@ -2424,9 +2423,8 @@ def _js_own_keys(obj):
 
 
 def _js_json(value, key="", to_json=True):
-    """SerializeJSONProperty without a replacer or a gap. J105-FMX (M1): an object's own or class
-    `toJSON` is called first, the object its `this` and `key` its argument (once: its answer's
-    own `toJSON` is not)."""
+    """SerializeJSONProperty, no replacer or gap. J105-FMX (M1): a `toJSON` is called first
+    (`this` the object, `key` its argument), once."""
     if to_json:
         method = _js_to_json_of(value)
         if method is not None:
@@ -2463,8 +2461,7 @@ def _js_json(value, key="", to_json=True):
 
 
 def _js_to_json_of(value):
-    """J105-FMX (M1): the `toJSON` function of a plain object (an own key) or a compiled class
-    instance (a member or a class method), else `None`."""
+    """J105-FMX (M1): a plain object's or compiled instance's callable `toJSON`, else `None`."""
     if isinstance(value, dict):
         method = value.get("toJSON")
     elif isinstance(value, _JS_OBJECT_CLASS):
@@ -3022,10 +3019,8 @@ def _js_loosen(function, count):
 
 
 def _js_callback(function):
-    """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`, `f` a
-    parameter or a local): cut to the arguments it declares (`_js_loosen`). A value that is not a
-    function (or a class, which JS refuses to call without `new`) is a loud stop: V8's TypeError
-    text for it is not modelled."""
+    """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`): cut
+    to the arguments it declares (`_js_loosen`). A non-function (or a class) is a loud stop."""
     if not callable(function) or isinstance(function, type):
         raise TypeError("crabpot: a callback that is not a function is outside the subset")
     return _js_loosen(function, 3)
@@ -4239,8 +4234,7 @@ def _js_invoke(receiver, name, *args):
         method = (
             _js_shadowing(receiver, name) if name in receiver.__dict__ else getattr(receiver, name)
         )
-        # J105-FMX (B1): a method that declares another number of parameters than the call
-        # passes (an `any` receiver, an interface's wider signature) is called as JS calls it.
+        # J105-FMX (B1): another parameter count than passed is called as JS calls it.
         if type(method) is _js_types.MethodType:
             code = method.__func__.__code__
             if code.co_argcount == len(args) + 1 or code.co_flags & 4:
@@ -4334,16 +4328,12 @@ def _js_dispatch(receiver, name, builtin, *args):
 
 
 def _js_call_member(receiver, key, text, count=-1):
-    """ADLC B3 (#27): the function of `receiver.key(...)` where `key` is neither a builtin method
-    nor a method a compiled class declares: the property's value (a plain object's own key, a
-    class instance's field), which the caller then calls with the arguments. The receiver is read
-    first, so a nullish one is Node's TypeError for the read before any argument runs; a value
-    that is not a function answers a callable that raises Node's `<text> is not a function` once
-    the arguments are evaluated. J105-FM3: the receiver is the call's `this` (`_js_this`) for a
-    function that reads it, a bound function keeps its own. A compiled class called without `new`
-    is outside the subset. J105-FMX (B1): `count` is the number of arguments the call passes
-    (`-1`: not known, a spread); a function that declares another number of parameters is called
-    as JS calls it, `undefined` for a parameter not passed and an argument not declared dropped."""
+    """ADLC B3 (#27): the function of `receiver.key(...)`, `key` neither a builtin method nor a
+    compiled class's method: the property's value, then called with the arguments. The receiver
+    is read first (a nullish one raises before any argument runs); a non-function answers a
+    callable raising `<text> is not a function`. J105-FM3: the receiver is `this` for a function
+    that reads it. J105-FMX (B1): `count` is the arguments passed (`-1`: a spread); a function
+    declaring another number gets `undefined` padding and extras dropped, as in JS."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     if isinstance(receiver, _JsViewBase):
@@ -4351,8 +4341,8 @@ def _js_call_member(receiver, key, text, count=-1):
         return receiver._js_method(key)
     fn = _js_get(receiver, key)
     # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
-    # (a Python function first: the common case, one type test). J105-FMX (B1): one length test
-    # keeps the function as it is when it declares exactly the arguments passed (or takes a rest).
+    # (a Python function first: the common case, one type test; FMX B1: kept as is when its
+    # parameter count is `count` or it takes a rest).
     if type(fn) is _js_types.FunctionType:
         code = fn.__code__
         if code in _JS_THIS_FNS:
@@ -4378,8 +4368,7 @@ def _js_call_member(receiver, key, text, count=-1):
     return _js_with_this(fn, receiver)
 
 
-# J105-FMX (B1): module-level, so `_js_call_member` holds no closure over its locals (a cell per
-# call would cost every member call).
+# J105-FMX (B1): module-level, so `_js_call_member` makes no closure cell per call.
 def _js_loose_call_star(fn, *args):
     return _js_call_loose(fn, args)
 
@@ -4389,10 +4378,8 @@ def _js_this_call_star(fn, this, *args):
 
 
 def _js_call_key(receiver, key, text, count=-1):
-    """J105-FM2b (FM1 spec 6.1): the function of `receiver['key'](...)`, a string-literal key: a
-    compiled class instance's method, a Map's / Set's / WeakMap's / WeakSet's builtin method
-    (`m['delete'](k)`), else the property holding a function (`_js_call_member`, `count` the
-    arguments passed)."""
+    """J105-FM2b (FM1 spec 6.1): the function of `receiver['key'](...)`: a compiled instance's
+    method, a Map/Set/WeakMap/WeakSet builtin method, else `_js_call_member`'s."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and key in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
@@ -4427,8 +4414,7 @@ def _js_call_value(fn, text, *args):
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
     the subset."""
     if type(fn) is _js_types.FunctionType:
-        # J105-FMX (B1): called as JS calls it (`undefined` for a parameter not passed, an
-        # argument not declared dropped); one length test when the arity matches.
+        # J105-FMX (B1): JS's arity, one length test when it matches.
         code = fn.__code__
         if code.co_argcount == len(args) or code.co_flags & 4:
             return fn(*args)
@@ -4440,9 +4426,8 @@ def _js_call_value(fn, text, *args):
     return fn(*args)
 
 
-# J105-FM3 (FM1 spec 2.1): the compiled functions that read their own `this` (their `def` takes the
-# keyword-only `_js_this`): each one's code object, shared by every closure its `def` makes (the
-# function itself where it has none, a mypyc build's).
+# J105-FM3 (FM1 spec 2.1): the code objects of compiled functions that read their own `this`
+# (keyword-only `_js_this`); the function itself in a mypyc build.
 _JS_THIS_FNS: set = set()
 
 
@@ -4466,9 +4451,7 @@ def _js_call_this(fn, this, args):
     """J105-FM3 (FM1 spec 3.2): `fn` called with `this` and `args`: a function that reads its own
     `this` gets it; a bound function keeps its own; any other function never reads it."""
     if type(fn) is _js_types.FunctionType:
-        # J105-FM4: a Python function first (one type test, its code read once). Called as JS
-        # calls it: `undefined` for a parameter not passed, an argument not declared dropped
-        # (date-fns' `constructFrom.bind(null, d)` mapped over dates).
+        # J105-FM4: a Python function first (one type test), called with JS's arity.
         code = fn.__code__
         if code in _JS_THIS_FNS:
             # J105-FMX (B1): the this-taking branch pads and cuts as the plain one does.
@@ -4499,9 +4482,8 @@ def _js_with_this(fn, this):
 
 
 def _js_object_tag(value):
-    """J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(value)`: `[object <tag>]` with the
-    builtin tag of each value class the subset has; a value whose tag is not modelled (a typed
-    array, a Python object, a promise) stops loudly."""
+    """J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(value)`: `[object <tag>]`
+    for each value class the subset has; an unmodelled tag (typed array, promise) stops loudly."""
     tag = None
     if value is _JS_UNDEFINED:
         tag = "Undefined"
@@ -4573,9 +4555,9 @@ def _js_fn_call(fn, text, this=_JS_UNDEFINED, *args):
 
 
 def _js_fn_apply(fn, text, this=_JS_UNDEFINED, items=_JS_UNDEFINED, *_rest):
-    """J105-FM3 (FM1 spec 3.2, 9.4): `fn.apply(this, items)`: the arguments are CreateListFromArrayLike
-    of `items` (nothing for `null` / `undefined`, a hole is `undefined`, an array-like object's
-    indices below its `length`); a primitive is V8's TypeError."""
+    """J105-FM3 (FM1 spec 3.2, 9.4): `fn.apply(this, items)`, the arguments
+    CreateListFromArrayLike(items) (none for nullish, a hole `undefined`, an array-like's indices
+    below `length`); a primitive is V8's TypeError."""
     if _js_typeof(fn) != "function":
         return _js_call_member(fn, "apply", text)(this, items)
     return _js_call_this(fn, this, _js_list_from_array_like(items))
@@ -4623,12 +4605,10 @@ _JS_METHOD_VALUES: dict = {}
 
 
 def _js_method_of(receiver, name, first, length):
-    """J105-FM3 (FM1 spec 3.6, 6.3): `receiver.name` read as a value, `receiver` proven an instance
-    of compiled classes whose `name` is a sync method: the class's method as a value
-    (`_JsMethodValue`), the same object at every read. `first` is the property of `this` the
-    method reads before anything else (`""`: it reads no `this`; `None`: not known), `length` its
-    JS `length` (`None`: not known). An own property of that name, or a
-    receiver that is no compiled instance, reads as `_js_get` does."""
+    """J105-FM3 (FM1 spec 3.6, 6.3): `receiver.name` as a value, `receiver` a compiled instance
+    whose `name` is a sync method: the same `_JsMethodValue` at every read. `first` is the `this`
+    property the method reads first (`""`: none; `None`: unknown), `length` its JS length. An own
+    property, or a receiver that is no compiled instance, reads as `_js_get` does."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     if not isinstance(receiver, _JS_OBJECT_CLASS) or name in receiver.__dict__:
@@ -4654,10 +4634,9 @@ def _js_method_of(receiver, name, first, length):
 
 @_mypyc_attr(native_class=False)
 class _JsMethodValue:
-    """J105-FM3 (FM1 spec 3.6): a compiled class's method read as a value. Called with an instance
-    of its class as `this` it runs; with `undefined` or `null`, where its first step is a read of
-    a property of `this`, it throws V8's read error before its body runs; with any other `this`
-    it stops loudly (its body reads `self.x`, which only an instance answers)."""
+    """J105-FM3 (FM1 spec 3.6): a compiled class's method as a value. With an instance as `this`
+    it runs; with nullish `this` and a first step reading `this`, V8's read error; with any other
+    `this`, a loud stop."""
 
     __slots__ = ("_js_owner", "_js_name", "_js_fn", "_js_first", "_js_length", "_js_static")
 
@@ -4696,9 +4675,8 @@ class _JsMethodValue:
 
 @_mypyc_attr(native_class=False)
 class _JsBound:
-    """J105-FM3 (FM1 spec 2.2): a bound function. Called (plainly, as a method, through `.call` or
-    `.apply`), it calls its target with its own `this` and its partial arguments first. `new` of
-    one is the prototype model (refused at compile time)."""
+    """J105-FM3 (FM1 spec 2.2): a bound function: however called, it calls its target with its
+    own `this` and partials first. `new` of one is refused (the prototype model)."""
 
     __slots__ = ("_js_target", "_js_this", "_js_partials")
 
@@ -4723,12 +4701,10 @@ class _JsBound:
 
 @_mypyc_attr(native_class=False)
 class _JsBuiltin:
-    """J105-FM4 (FM1 spec 7.1): a builtin function or constructor read as a value (`String`, `Map`,
-    `parseInt`, `Array.isArray`, ...): one object per builtin, so `===` is identity. Called, it runs
-    the helper of the builtin's call row with JavaScript's arguments (a missing one `undefined`, an
-    extra one dropped); `new` of it (`_js_new`) runs its `new` row's helper. Helpers are named,
-    resolved at the first use (a submodule's loads then). `name` and `length` are Node's; a static
-    member it has a value row for reads as that value, any other property stops loudly."""
+    """J105-FM4 (FM1 spec 7.1): a builtin function or constructor as a value (`String`, `Map`,
+    `parseInt`, ...), one object per builtin (`===` is identity). Called, it runs its call row's
+    helper with JS's arguments; `new` (`_js_new`) runs its `new` row's. Helpers resolve at first
+    use. `name`/`length` are Node's; a static with a value row reads as it, else a loud stop."""
 
     __slots__ = ("_js_label", "_js_length", "_js_call", "_js_lo", "_js_hi", "_js_make", "_js_statics")
 
@@ -4950,9 +4926,8 @@ def _js_builtin_prototype(name):
     return proto
 
 def _js_builtin_kind(value):
-    """J105-FM4 (FM1 spec 7.2, 7.3): the builtin constructor whose instance (or primitive) `value`
-    is, by its `_JS_BUILTIN_TABLE` key; `None` for anything else (a compiled class instance, an
-    Error, a function, a Symbol, a BigInt, a host object)."""
+    """J105-FM4 (FM1 spec 7.2, 7.3): the `_JS_BUILTIN_TABLE` key of the builtin whose
+    instance (or primitive) `value` is; `None` for anything else."""
     kind = type(value)
     if kind is str:
         return "String"
@@ -4985,9 +4960,9 @@ _JS_VIEW_KINDS: _Final = {
 
 
 def _js_instanceof_builtin(value, name) -> bool:
-    """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` a builtin constructor the
-    compiler knows unshadowed. A primitive is no instance of anything (no wrapper objects in the
-    subset); `Object` is every object but a null-prototype one; `Function` every function."""
+    """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` an unshadowed builtin
+    constructor. A primitive is no instance; `Object` is every object but a null-prototype one;
+    `Function` every function."""
     if name == "Object":
         return not (
             _js_is_primitive(value)
@@ -5003,9 +4978,8 @@ def _js_instanceof_builtin(value, name) -> bool:
 
 
 def _js_new(ctor, text, *args):
-    """J105-FM4 (FM1 spec 7.2): `new (ctor)(...args)` of a value: a builtin value's `new` row, a
-    compiled class (or a builtin Error class) called as its own `new` with JavaScript's arguments.
-    Anything else is V8's `<text> is not a constructor` for a value no function is, else outside the
+    """J105-FM4 (FM1 spec 7.2): `new (ctor)(...args)` of a value: a builtin's `new` row, a
+    compiled class or builtin Error class. Else V8's `<text> is not a constructor`, or outside the
     subset (a plain function's `new` is the prototype model)."""
     if type(ctor) is _JsBuiltin:
         return ctor._js_construct(args)
@@ -6620,9 +6594,8 @@ def _js_opt_then(obj, then):
 
 
 def _js_arguments_at(args, key):
-    """J105-FM2b (FM1 spec 5.5): `arguments[key]` of a function's `*_js_args`: an index in range
-    is that argument; any other number (negative, fractional, past the end) reads no property,
-    `undefined`; a canonical index string is the index. Any other key is outside the subset."""
+    """J105-FM2b (FM1 spec 5.5): `arguments[key]`: an index in range is that argument, any
+    other number `undefined`, a canonical index string the index; any other key a loud stop."""
     if isinstance(key, str) and key.isdigit() and (key == "0" or key[0] != "0"):
         key = int(key)
     if isinstance(key, bool) or not isinstance(key, (int, float)):
@@ -6641,9 +6614,9 @@ def _js_arguments_callee():
 
 
 def _js_typeof_get(obj, key):
-    """J105-FM2b: `typeof obj.key` where `key` names a method somewhere: a method of a compiled
-    class, of a builtin prototype or inherited from `Object.prototype` is `function` (what JS
-    answers), found without reading it as a value; an own property is its value's type."""
+    """J105-FM2b: `typeof obj.key`, `key` a method name somewhere: a compiled class's, builtin
+    prototype's or `Object.prototype` method is `function` (found without reading it); an own
+    property is its value's type."""
     if type(key) is str:
         if isinstance(obj, _JS_OBJECT_CLASS):
             own = obj.__dict__
@@ -10152,15 +10125,14 @@ def _js_then_of(value):
     return then
 
 
-# J105-FMX (M2): the types no `await` adopts (a dict is one without a `then` key): the inline test
-# before `_js_adopt` (`lower.rs`, `adopt`).
+# J105-FMX (M2): types `await` never adopts (lower.rs `adopt`'s inline test).
 _JS_NO_THEN: _Final = frozenset({str, int, float, bool, list, type(None), _JsUndefined})
 
 
 @_mypyc_attr(native_class=False)
 class _JsAdoptFn:
-    """J105-FMX (M2): a resolving function `_js_adopt` hands a thenable's `then`
-    (CreateResolvingFunctions: `length` 1, `name` "", one already-resolved flag the pair shares)."""
+    """J105-FMX (M2): a resolving function `_js_adopt` hands `then` (`length` 1, `name` "",
+    one flag shared by the pair)."""
 
     __slots__ = ("_js_state", "_js_ok")
 
@@ -10178,12 +10150,11 @@ class _JsAdoptFn:
 
 
 def _js_adopt(value):
-    """J105-FM3 (CMR M2): `await value` (and an async function's `return value`) in erased code:
-    NewPromiseResolveThenableJob run where the `await` is. Erased code has no other job that could
-    run first (an async call is awaited where it is made), so the job's place in Node's queue is
-    not observable here; package mode queues it (J105-AS1). A thenable's `then` is called once with
-    two `_JsAdoptFn` (its `this` the thenable); the first settles it: a value resolved is adopted
-    again, one rejected is thrown. A `then` that settles neither before it returns stops loudly."""
+    """J105-FM3 (CMR M2): `await value` (and an async `return value`) in erased code:
+    NewPromiseResolveThenableJob run at the `await` (erased code runs no other job in between, so
+    Node's later job is not observable; AS1's package mode queues it). `then` is called once with
+    two `_JsAdoptFn`, `this` the thenable; the first call wins: a value is adopted again, a
+    rejection thrown. A `then` that settles neither before it returns stops loudly."""
     kind = type(value)
     if kind is dict:
         # The common case first: a plain object with no `then` is itself.
@@ -10210,9 +10181,8 @@ def _js_adopt(value):
 
 
 def _js_kept_return(value):
-    """J105-FM3 (CMR M2): `return value` in a kept async function: JS's promise adopts a thenable
-    in jobs of its own, whose turns beside concurrent work are not modelled, so one stops loudly;
-    any other value is itself."""
+    """J105-FM3 (CMR M2): `return value` in a kept async function: a thenable (adopted in JS
+    jobs whose turns are not modelled) stops loudly; any other value is itself."""
     if _js_then_of(value) is not None:
         raise TypeError(
             "crabpot: returning a thenable from a function that runs work at once is outside the subset"
@@ -10228,8 +10198,7 @@ async def _js_await(value):
     import asyncio
 
     if _js_then_of(value) is not None:
-        # J105-FM3 (CMR M2): Node runs the thenable's `then` in a job of its own; the turns that
-        # takes beside concurrent work are not modelled.
+        # J105-FM3 (CMR M2): Node's thenable job beside concurrent work is not modelled.
         raise TypeError(
             "crabpot: awaiting a thenable in a function that runs work at once is outside the subset"
         )
