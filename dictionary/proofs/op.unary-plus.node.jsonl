@@ -19,6 +19,12 @@
 {"id": "bigint", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
 {"id": "float", "canon": "2.5"}
 {"id": "neg-zero", "canon": "-0"}
+{"id": "date-utc", "canon": "1797847200005"}
+{"id": "date-invalid", "canon": "NaN"}
+{"id": "date-unknown", "canon": "0"}
+{"id": "date-max", "canon": "8640000000000000"}
+{"id": "date-local-ny", "canon": "1772955000000"}
+{"id": "date-local-utc", "canon": "1772937000000"}
 {"id": "gen.arg0.0", "canon": "1"}
 {"id": "gen.arg0.1", "canon": "0"}
 {"id": "gen.arg0.2", "canon": "NaN"}
