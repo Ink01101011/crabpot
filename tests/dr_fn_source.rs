@@ -214,7 +214,11 @@ fn strip_as_node() {
 /// regenerated with `generate_code_hashes`. Merge of main fa130fd (FX4) into FM
 /// (J105-FM3): regenerated with `generate_code_hashes`. J105-FM4 (driver note 3): every arrow's
 /// parameters are spelled `=_JS_UNDEFINED` (an arrow called with fewer arguments reads `undefined`);
-/// regenerated with `generate_code_hashes`.
+/// regenerated with `generate_code_hashes`. J105-FMX (B1) moved 7 (`r02_fix1`, `t05_field_call`,
+/// `t05b_field_call_order`, `t07_object_method`, `t10_class_field_arrow`, `t14g_spread_everywhere`,
+/// `t23a_method_comment`): each changed line is a member call `_js_call_member(o, k, text)(...)`
+/// that now passes the call's argument count, `_js_call_member(o, k, text, n)(...)`, and nothing
+/// else; regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
