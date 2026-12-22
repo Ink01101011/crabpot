@@ -7,6 +7,21 @@
 {"id": "lone-lead-surrogate", "canon": "true"}
 {"id": "empty-receiver", "canon": "true"}
 {"id": "longer-needle", "canon": "false"}
+{"id": "position-past", "canon": "false"}
+{"id": "empty-needle-past-end", "canon": "true"}
+{"id": "position-nan", "canon": "true"}
+{"id": "position-negative", "canon": "true"}
+{"id": "position-fraction", "canon": "true"}
+{"id": "array-nan", "canon": "true"}
+{"id": "array-from-end", "canon": "true"}
+{"id": "array-from-end-miss", "canon": "false"}
+{"id": "array-from-far-negative", "canon": "true"}
+{"id": "array-from-infinity", "canon": "false"}
+{"id": "array-from-minus-infinity", "canon": "true"}
+{"id": "array-negative-zero", "canon": "true"}
+{"id": "array-empty-position-object", "canon": "[false,0]"}
+{"id": "regex-needle", "canon": "throw(\"TypeError\",\"First argument to String.prototype.includes must not be a regular expression\")"}
+{"id": "regex-needle-one-arg", "canon": "throw(\"TypeError\",\"First argument to String.prototype.includes must not be a regular expression\")"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.includes is not a function\")"}
 {"id": "gen.recv.2", "canon": "false"}
@@ -38,3 +53,19 @@
 {"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
 {"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
 {"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}

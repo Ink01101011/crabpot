@@ -44,7 +44,35 @@ node_probe!(h15_has_inherited, "h15_has_inherited");
 node_probe!(h16_has_bigint_key, "h16_has_bigint_key");
 node_probe!(h17_has_symbol_null, "h17_has_symbol_null");
 node_probe!(h18_has_class_unassigned, "h18_has_class_unassigned");
+node_probe!(i01_includes_nan, "i01_includes_nan");
+node_probe!(i02_includes_neg, "i02_includes_neg");
+node_probe!(i03_includes_str_pos, "i03_includes_str_pos");
+node_probe!(i04_includes_def_position, "i04_includes_def_position");
+node_probe!(i05_includes_regex_needle, "i05_includes_regex_needle");
+node_probe!(
+    i06_includes_regex_needle_pos,
+    "i06_includes_regex_needle_pos"
+);
+node_probe!(i07_includes_frac_inf, "i07_includes_frac_inf");
+node_probe!(i08_includes_holey_pos, "i08_includes_holey_pos");
+node_probe!(n01_split_len_limit, "n01_split_len_limit");
+node_probe!(
+    n03_includes_one_arg_str_list,
+    "n03_includes_one_arg_str_list"
+);
 node_probe!(n04_object_has_own_instance, "n04_object_has_own_instance");
+node_probe!(n05_startswith_regex, "n05_startswith_regex");
+node_probe!(p01_split_minus1, "p01_split_minus1");
+node_probe!(p02_split_zero, "p02_split_zero");
+node_probe!(p03_split_frac, "p03_split_frac");
+node_probe!(p04_split_regex_capture, "p04_split_regex_capture");
+node_probe!(p05_split_undefined_sep, "p05_split_undefined_sep");
+node_probe!(p06_split_any_limit, "p06_split_any_limit");
+node_probe!(p07_split_limit_object, "p07_split_limit_object");
+node_probe!(p08_split_limit_big, "p08_split_limit_big");
+node_probe!(p09_split_regex_limit_sticky, "p09_split_regex_limit_sticky");
+node_probe!(p10_split_astral_limit, "p10_split_astral_limit");
+node_probe!(p11_split_bigint_limit, "p11_split_bigint_limit");
 
 /// A key not proven a string or a number goes through `_js_has_own` (the key converted first); a
 /// proven string key keeps `_js_object_has_own`.
@@ -55,4 +83,11 @@ fn has_own_property_call_with_any_key_is_js_has_own() {
     );
     assert!(c.contains("_js_has_own(o, k)"), "{c}");
     assert!(c.contains("_js_object_has_own(o, s)"), "{c}");
+}
+
+/// `s.split(sep, limit).length` keeps the limit (`_js_split_len` takes it).
+#[test]
+fn split_length_keeps_the_limit() {
+    let c = code("export function f(s: string): number {\n  return s.split(',', 2).length;\n}\n");
+    assert!(c.contains("_js_split_len(s, \",\", 2)"), "{c}");
 }

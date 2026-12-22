@@ -2,9 +2,24 @@
 {"id": "each-unit", "receiver": "abc", "args": [""]}
 {"id": "empty-both", "receiver": "", "args": [""]}
 {"id": "empty-receiver", "receiver": "", "args": [","]}
-{"id": "undefined-separator", "receiver": "a,b", "args": [{"$": "undefined"}], "expect": "refused", "note": "Node: ['a,b']; the subset stops loudly"}
+{"id": "undefined-separator", "receiver": "a,b", "args": [{"$": "undefined"}], "note": "J105-TF1: no separator, the whole string"}
 {"id": "dash-separator", "receiver": "a-b-c", "args": ["-"]}
 {"id": "separator-is-receiver", "receiver": "abc", "args": ["abc"]}
 {"id": "astral-split-by-unit", "receiver": "😄", "args": [""], "note": "splits an astral character into its two code units"}
 {"id": "trailing-separator", "receiver": "a,b,", "args": [","]}
 {"id": "adjacent-separators", "receiver": "a,,b", "args": [","]}
+{"id": "limit-two", "receiver": "a,b,c", "args": [",", 2]}
+{"id": "limit-minus-one", "receiver": "a,b,c", "args": [",", -1], "note": "ToUint32(-1) is 2**32 - 1"}
+{"id": "limit-zero", "receiver": "a,b,c", "args": [",", 0]}
+{"id": "limit-fraction", "receiver": "a,b,c", "args": [",", 2.7]}
+{"id": "limit-nan", "receiver": "a,b,c", "args": [",", {"$": "NaN"}]}
+{"id": "limit-undefined", "receiver": "a,b,c", "args": [",", {"$": "undefined"}]}
+{"id": "limit-2-32", "receiver": "a,b,c", "args": [",", 4294967296], "note": "ToUint32 wraps to 0"}
+{"id": "limit-string", "receiver": "a,b,c", "args": [",", "2"]}
+{"id": "undefined-separator-limit", "receiver": "abc", "args": [{"$": "undefined"}, 1]}
+{"id": "undefined-separator-limit-zero", "receiver": "abc", "args": [{"$": "undefined"}, 0]}
+{"id": "empty-separator-limit", "receiver": "abc", "args": ["", 2]}
+{"id": "null-separator", "receiver": "anullb", "args": [null]}
+{"id": "number-separator", "receiver": "a1b1c", "args": [1, 2]}
+{"id": "regex-capture-limit", "program": "result = 'a,b,c'.split(/(,)/, 2);", "note": "a capture counts as a part"}
+{"id": "regex-limit", "program": "result = 'a1b2c3'.split(/\\d/, 2);"}

@@ -1556,11 +1556,18 @@ def _js_same_value_zero(left, right):
     return _js_strict_eq(left, right)
 
 
-def _js_m_includes(receiver, item):
+def _js_m_includes(receiver, item, position=_JS_UNDEFINED):
+    if position is not _JS_UNDEFINED:
+        return _js_includes_from(receiver, item, position)
     if isinstance(receiver, _JS_BYTES):
         # J94-5: `buf.includes(value)` is `buf.indexOf(value) !== -1` (lib/buffer.js).
         return _js_buffer_index_of(receiver, item, _JS_UNDEFINED) != -1
     if isinstance(receiver, str):
+        if isinstance(item, _JsRegExp):
+            # J105-TF1: IsRegExp(searchString) is Node's TypeError, not a search for its text.
+            raise _JsTypeError(
+                "First argument to String.prototype.includes must not be a regular expression"
+            )
         needle = _js_str(item)
         if receiver.isascii() and needle.isascii():
             return needle in receiver
@@ -1577,8 +1584,48 @@ def _js_m_includes(receiver, item):
     raise _js_outside("includes", receiver)
 
 
+def _js_includes_from(receiver, item, position):
+    """J105-TF1: `x.includes(item, position)` with a position. A string: `item` must not be a
+    RegExp (Node's TypeError), then ToString, and the search starts at ToIntegerOrInfinity of the
+    position clamped to [0, length] in UTF-16 units (an empty needle is found at any start). An
+    array: an empty one answers false before the position is converted; else the position is
+    ToIntegerOrInfinity, +Infinity answers false, a negative one counts from the end (clamped to
+    0), and elements from there are compared by SameValueZero (NaN is found; a hole reads as
+    `undefined`). A Buffer is `indexOf(item, position) !== -1`."""
+    if isinstance(receiver, _JS_BYTES):
+        return _js_buffer_index_of(receiver, item, position) != -1
+    if isinstance(receiver, str):
+        if isinstance(item, _JsRegExp):
+            raise _JsTypeError(
+                "First argument to String.prototype.includes must not be a regular expression"
+            )
+        needle = _js_str(item)
+        units = _js_code_units(receiver)
+        start = _js_clamp_position(position, len(units))
+        return units.find(_js_code_units(needle), start) != -1
+    if isinstance(receiver, list):
+        size = len(receiver)
+        if size == 0:
+            return False
+        n = _js_to_integer(position)
+        if n == _js_math.inf:
+            return False
+        if n < 0:
+            n = max(size + n, 0)
+        for index in range(int(n), size):
+            if _js_same_value_zero(receiver[index], item):
+                return True
+        return False
+    raise _js_outside("includes", receiver)
+
+
 def _js_m_startsWith(receiver, prefix, position=_JS_UNDEFINED):
     if isinstance(receiver, str):
+        if isinstance(prefix, _JsRegExp):
+            # J105-TF1: IsRegExp of the argument is Node's TypeError.
+            raise _JsTypeError(
+                "First argument to String.prototype.startsWith must not be a regular expression"
+            )
         prefix = _js_str(prefix)
         if position is _JS_UNDEFINED:
             if receiver.isascii() and prefix.isascii():
@@ -1602,12 +1649,15 @@ def _js_clamp_position(position, length):
     return 0 if n < 0 else (length if n > length else int(n))
 
 
-def _js_split_len(receiver, separator):
+def _js_split_len(receiver, separator, limit=_JS_UNDEFINED):
     """J94-4P: `len(_js_m_split(receiver, separator))`. For two `str`s and a non-empty separator,
     `_js_m_split` splits the receiver's UTF-16 units at each of the separator's, left to right and
     never overlapping, which is what `str.count` counts: one part more than that. An ASCII
     separator is counted in the receiver itself: the units differ from its characters only where
     an astral character is two surrogate units, and no ASCII unit is either of those."""
+    if limit is not _JS_UNDEFINED:
+        # J105-TF1: `s.split(sep, limit).length`, the general call's `len`.
+        return len(_js_m_split(receiver, separator, limit))
     if type(receiver) is str and type(separator) is str and separator:
         if separator.isascii():
             return receiver.count(separator) + 1
@@ -1639,7 +1689,9 @@ def _js_m_search(receiver, pattern):
     return _js_regexp_span(r.program, found)[0]
 
 
-def _js_m_split(receiver, separator):
+def _js_m_split(receiver, separator, limit=_JS_UNDEFINED):
+    if limit is not _JS_UNDEFINED:
+        return _js_split_limit(receiver, separator, limit)
     # J94-6P: two exact `str`s and a non-empty ASCII separator first (every split by a literal),
     # with the J94-4P test below inlined: no surrogate code point in the receiver, so the cuts are
     # `str.split`'s and each part is canonical. Anything else takes the steps below, as before.
@@ -1673,7 +1725,46 @@ def _js_m_split(receiver, separator):
         if _js_lacks_surrogate(units):
             return parts
         return [_js_from_units(part) for part in parts]
+    if isinstance(receiver, str) and separator is _JS_UNDEFINED:
+        # J105-TF1: no separator: the whole string, one part.
+        return [receiver]
+    if isinstance(receiver, str) and type(separator) is not _JsSymbol:
+        # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
+        # ToString (an object's through ToPrimitive with the string hint).
+        return _js_m_split(receiver, _js_str(_js_to_primitive(separator, "string")))
     raise _js_outside("split", receiver)
+
+
+def _js_to_uint32(value):
+    """ToUint32: ToNumber (after ToPrimitive), NaN and the infinities 0, else the integer part
+    modulo 2**32."""
+    if type(value) is int and 0 <= value <= 0xFFFFFFFF:
+        return value
+    number = _js_to_number(_js_to_primitive(value))
+    if number != number or number in (_js_math.inf, -_js_math.inf):
+        return 0
+    return int(number) & 0xFFFFFFFF
+
+
+def _js_split_limit(receiver, separator, limit):
+    """J105-TF1: `s.split(separator, limit)` (String.prototype.split, and RegExp.prototype
+    [@@split] for a regex): the limit is ToUint32 (undefined is 2**32 - 1, -1 is 2**32 - 1, a
+    fraction truncates, NaN and 0 answer `[]`), converted before the separator's ToString; the
+    answer is the first `limit` parts of the split with no limit (each part, and each capture of a
+    regex, counts as one), which is where the spec's loop stops."""
+    if not isinstance(receiver, str):
+        raise _js_outside("split", receiver)
+    lim = _js_to_uint32(limit)
+    if isinstance(separator, _JsRegExp):
+        return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
+    if separator is not _JS_UNDEFINED and not isinstance(separator, str):
+        if type(separator) is _JsSymbol:
+            raise _js_outside("split", receiver)
+        separator = _js_str(_js_to_primitive(separator, "string"))
+    if lim == 0:
+        return []
+    parts = _js_m_split(receiver, separator)
+    return parts if len(parts) <= lim else parts[:lim]
 
 
 # J86-5: `_js_code_units` of a non-ASCII string, remembered. The answer is a function of the
@@ -5737,6 +5828,11 @@ def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
         # `CPyStr_Endswith` (a C int) and boxed that as an int, so the compiled answer was 1 / 0.
         return True if receiver.endswith(suffix) else False
     if isinstance(receiver, str):
+        if isinstance(suffix, _JsRegExp):
+            # J105-TF1: IsRegExp of the argument is Node's TypeError.
+            raise _JsTypeError(
+                "First argument to String.prototype.endsWith must not be a regular expression"
+            )
         suffix = _js_str(suffix)
         if end is not _JS_UNDEFINED:
             # J103-U6 (B1a): `s.endsWith(suffix, end)`: the end clamped as `startsWith`'s start.
