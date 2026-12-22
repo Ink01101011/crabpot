@@ -8790,6 +8790,13 @@ impl<'s> Lowerer<'s> {
                 }
             };
             let name = self.local_py(id.name.as_str());
+            // J105-SCX (SCR section 4): a declaration binds a new value to its Python local: what
+            // an earlier binding of that spelling held (a promise, an async arrow) is not it.
+            let base = self.local_base(id.name.as_str());
+            self.promise_locals.remove(&base);
+            self.live_of.remove(&base);
+            self.kept_locals.remove(&base);
+            self.host_arrows.remove(&base);
             self.declare_annotation(id.name.as_str(), d.type_annotation.as_deref());
             // J103-U5: an unannotated binding is declared what its initializer declares.
             if d.type_annotation.is_none()
@@ -8868,10 +8875,14 @@ impl<'s> Lowerer<'s> {
                 // J103-UX (F3): held in its block's live list until it is observed.
                 if let Some(list) = self.live_lists.last().cloned() {
                     out.push(format!("{p}{list}.append({name})"));
-                    self.live_of.insert(id.name.to_string(), list);
+                    self.live_of.insert(self.local_base(id.name.as_str()), list);
                 }
-                self.promise_locals.insert(id.name.to_string());
-                self.unconsumed.push((id.name.to_string(), indent, d.span));
+                // J105-SCX (SCR section 4): keyed by the Python local, so a block binding of the
+                // same spelling is another one.
+                self.promise_locals
+                    .insert(self.local_base(id.name.as_str()));
+                self.unconsumed
+                    .push((self.local_base(id.name.as_str()), indent, d.span));
                 continue;
             }
             // J86: `const f = (...) => ...` inside a function is a nested `def` (a closure).
@@ -8881,11 +8892,11 @@ impl<'s> Lowerer<'s> {
                 // J103-UM2: in a kept function, an async arrow is an `async def` its calls start.
                 if a.r#async && self.in_kept() {
                     self.note_concurrent();
-                    self.kept_locals.insert(id.name.to_string());
+                    self.kept_locals.insert(self.local_base(id.name.as_str()));
                 } else if a.r#async && self.registers {
                     // J103-UM3: held for a host callback: an `async def` whose reads are policed.
-                    self.kept_locals.insert(id.name.to_string());
-                    self.host_arrows.insert(id.name.to_string());
+                    self.kept_locals.insert(self.local_base(id.name.as_str()));
+                    self.host_arrows.insert(self.local_base(id.name.as_str()));
                     self.host_async = true;
                     self.note_host_concurrent(None);
                 }
@@ -10516,7 +10527,7 @@ impl<'s> Lowerer<'s> {
                 // J103-UM3: an async arrow held for a host callback is handed to one, or to a kept
                 // call's Promise-callable parameter in a kept body; a kept function is a value
                 // only where a host callback is.
-                if self.is_scoped(name) && self.host_arrows.contains(name) {
+                if self.is_scoped(name) && self.host_arrows.contains(&self.local_base(name)) {
                     if self.callback_slots.contains(&id.span) || self.kept_args.contains(&id.span) {
                         return self.resolve(name, id.span);
                     }
@@ -10533,16 +10544,16 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-UM2: a kept function's async arrow is only ever called; its promise held in
                 // a const is read only where it is observed.
-                if self.is_scoped(name) && self.kept_locals.contains(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
-                if self.is_scoped(name) && self.promise_locals.contains(name) {
+                if self.is_scoped(name) && self.promise_locals.contains(&self.local_base(name)) {
                     if !self.promise_slots.contains(&id.span) {
                         return self.refuse(id.span, PROMISE_LOCAL_READ_REFUSAL);
                     }
                     self.consume_local(name);
                     // J103-UX (F3): observed here, so out of its block's live list.
-                    if let Some(list) = self.live_of.get(name).cloned() {
+                    if let Some(list) = self.live_of.get(&self.local_base(name)).cloned() {
                         let held = self.resolve(name, id.span);
                         return Py::atom(format!("_js_seen({list}, {})", held.code));
                     }
@@ -12559,7 +12570,7 @@ impl<'s> Lowerer<'s> {
                     return true;
                 }
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.kept_locals.contains(name) && self.is_scoped(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return true;
                 }
                 if self.is_scoped(name) {
@@ -12600,7 +12611,7 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.kept_locals.contains(name) && self.is_scoped(name) {
+                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
                     return true;
                 }
                 !self.is_scoped(name) && self.kept_callees.contains(name)
@@ -12892,7 +12903,10 @@ impl<'s> Lowerer<'s> {
                 matches!(name, "then" | "catch" | "finally") && self.is_promise_expr(&m.object)
             }
             Expression::Identifier(id) => {
-                self.promise_locals.contains(id.name.as_str()) && self.is_scoped(id.name.as_str())
+                self.is_scoped(id.name.as_str())
+                    && self
+                        .promise_locals
+                        .contains(&self.local_base(id.name.as_str()))
             }
             _ => false,
         }
@@ -12979,8 +12993,9 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let indent = self.cur_indent;
+        let py = self.local_base(name);
         self.unconsumed
-            .retain(|(n, at, _)| !(n == name && *at == indent));
+            .retain(|(n, at, _)| !(*n == py && *at == indent));
     }
 
     /// J103-UM2: the end of a kept body: a promise held in a const and not observed.
@@ -13199,7 +13214,7 @@ impl<'s> Lowerer<'s> {
                     Expression::Identifier(id) => {
                         let name = id.name.as_str();
                         if self.is_scoped(name) {
-                            self.host_arrows.contains(name)
+                            self.host_arrows.contains(&self.local_base(name))
                         } else {
                             self.ctx.kept_fns.contains(name)
                         }
@@ -13260,7 +13275,7 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 self.async_locals.contains(name)
-                    || (self.is_scoped(name) && !self.kept_locals.contains(name))
+                    || (self.is_scoped(name) && !self.kept_locals.contains(&self.local_base(name)))
             }
             Expression::StaticMemberExpression(m) => {
                 if let Expression::Identifier(ns) = strip(&m.object)

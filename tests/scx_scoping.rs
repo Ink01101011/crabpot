@@ -347,3 +347,21 @@ node_probe!(
     sc_patterns_over_a_map_iterator,
     "n35_patterns_over_map_iterator"
 );
+
+// Merge note (driver): FM's named-function-expression name (`self_name`, J105-FM3 4a5da73, not on
+// this branch) must give way to a block binding and a catch binding of the same spelling inside
+// the function. A named function expression is refused here, so this runs once FM is merged:
+// the merger removes the `#[ignore]` (Node's answer is recorded).
+#[test]
+#[ignore = "needs J105-FM3 (named function expressions); the merger enables it"]
+fn fm_self_name_gives_way_to_block_and_catch_bindings() {
+    let file = "n36_named_fn_expr_vs_block_bindings";
+    let src = include_str!("fixtures/scx/n36_named_fn_expr_vs_block_bindings.ts");
+    let node = include_str!("fixtures/scx/n36_named_fn_expr_vs_block_bindings.node.txt");
+    let got = b3_support::run(
+        "scx-n36",
+        &[("src/n36_named_fn_expr_vs_block_bindings.ts", src)],
+        file,
+    );
+    assert_eq!(got, node);
+}
