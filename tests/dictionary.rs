@@ -80,7 +80,7 @@ fn appendix_a_counts() {
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
-        ("ecma/buffer.toml", 13),
+        ("ecma/buffer.toml", 26),
         ("ecma/operator.toml", OP_ROWS),
     ]
     .into_iter()
@@ -88,8 +88,8 @@ fn appendix_a_counts() {
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 36);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 54); // J105-BY1: + 7
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 42); // J105-BY1: + 6
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -145,6 +145,14 @@ fn every_row_has_the_keys_the_spec_requires() {
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
             Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-BY1: a static member read as a value (`typeof Uint8Array.fromBase64`) is `<ns>.<name>.value`.
+            Js::Static(ns, m) if id.ends_with(".value") => {
+                assert_eq!(
+                    (group, name),
+                    (ns.to_lowercase().as_str(), format!("{m}.value").as_str()),
+                    "{id}"
+                )
+            }
             Js::Static(ns, m) => {
                 assert_eq!(
                     (group, name),
@@ -177,6 +185,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             !row.guarded
                 || matches!(row.js, Js::Global(_))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
+                || (matches!(row.js, Js::Static(..)) && id.ends_with(".value"))
                 || spread_only_guard(&row.file, id),
             "{id}: the migrated rows are unguarded"
         );
@@ -396,5 +405,7 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
-    assert_eq!(seen, 146 + OP_ROWS + DATE_METHODS.len());
+    // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
+    // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
+    assert_eq!(seen, 146 + OP_ROWS + DATE_METHODS.len() + 13);
 }
