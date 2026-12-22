@@ -103,7 +103,10 @@ node_probe!(r74_shift_frozen_hole_first, "r74_shift_frozen_hole_first");
 node_probe!(r37_split_symbol_limit, "r37_split_symbol_limit");
 node_probe!(r55_has_tostring_symbol_key, "r55_has_tostring_symbol_key");
 node_probe!(r63_concat_tostring_symbol, "r63_concat_tostring_symbol");
-node_probe!(r64_split_sep_tostring_symbol, "r64_split_sep_tostring_symbol");
+node_probe!(
+    r64_split_sep_tostring_symbol,
+    "r64_split_sep_tostring_symbol"
+);
 node_probe!(r71_tmpl_tostring_symbol, "r71_tmpl_tostring_symbol");
 node_probe!(tp_symbol_conversions, "tp_symbol_conversions");
 node_probe!(tp_rows, "tp_rows");
@@ -112,7 +115,10 @@ node_probe!(tp_symbol_plus, "tp_symbol_plus");
 node_probe!(m1_nonascii, "m1_nonascii");
 // J105-TF1X (M2): concat keeps each spread array's holes.
 node_probe!(r08_isarray_concat_holey, "r08_isarray_concat_holey");
-node_probe!(r66_concat_unproven_holey_recv, "r66_concat_unproven_holey_recv");
+node_probe!(
+    r66_concat_unproven_holey_recv,
+    "r66_concat_unproven_holey_recv"
+);
 node_probe!(m2_concat_holes, "m2_concat_holes");
 // J105-TF1X (M3): own properties of an Error, a RegExp, a Map, a Set and a Date.
 node_probe!(r47_has_regex_lastindex, "r47_has_regex_lastindex");
