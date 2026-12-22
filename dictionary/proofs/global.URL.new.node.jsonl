@@ -1,0 +1,53 @@
+{"node": "26.13.0", "flags": []}
+{"id": "basic", "canon": "[\"http://user:pw@example.com/b?x=1#h\",\"http://example.com\",\"http:\",\"user\",\"pw\",\"example.com\",\"example.com\",\"\",\"/b\",\"?x=1\",\"#h\"]"}
+{"id": "relative", "canon": "[\"http://h/a/x\",\"http://h/a/b/\",\"http://h/a/\",\"http://h//x\",\"http://h/a/b/c?z\",\"http://h/a/b/c?q#z\",\"http://h/a/b/c?q\",\"http://o/p\",\"http://h/a/k\"]"}
+{"id": "file", "canon": "[\"file:///C:/\",\"file:///c:/x/y\",\"file:///etc\",\"file://host/share\"]"}
+{"id": "non-special", "canon": "[\"foo://a/b%20c\",\"foo:a b%20?q\",\"foo:/.//p\",\"sc://%C3%B1/\",\"sc://a%/\",\"mailto:A@B.c\"]"}
+{"id": "whitespace", "canon": "[\"http://a/bc\",\"http://example.com/x\"]"}
+{"id": "default-ports", "canon": "[\"http://example.com/\",\"https://a/\",\"ws://a/\",\"wss://a/\",\"ftp://a/\",\"http://a:8080/\",\"http://a/\"]"}
+{"id": "ipv4", "canon": "[\"127.0.0.1\",\"127.0.0.1\",\"127.0.0.1\",\"255.255.255.255\",\"127.0.0.1\"]"}
+{"id": "ipv6", "canon": "[\"[::1]\",\"[::1]\",\"[1:0:0:2::3]\",\"[::ffff:102:304]\",\"[ffff::a]:8\"]"}
+{"id": "idna", "canon": "[\"xn--bcher-kva.de\",\"xn--bcher-kva.de\",\"xn--zca.de\",\"xn--3xa.gr\",\"abc.com\",\"a.b\",\"xn--r8jz45g.xn--zckzah\",\"viii.com\",\"xn--bcher-kva.de\",\"xn--a\",\"xn--tda.de\"]"}
+{"id": "invalid", "canon": "[[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"a\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://a b/\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://1.2.3.4.5\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://foo.09\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://[1::2::3]/\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://\\u00ad/\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://%FF.de\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://\\u0301a\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://\\u00e9.xn--a\",[\"code\",\"input\"]],[\"TypeError\",\"Invalid URL\",\"ERR_INVALID_URL\",\"http://a:65536\",[\"code\",\"input\"]]]"}
+{"id": "invalid-base", "canon": "[\"Invalid URL\",\"ERR_INVALID_URL\",\"a\",\"b\",[\"code\",\"input\",\"base\"],\"TypeError: Invalid URL\",true]"}
+{"id": "no-argument", "canon": "[\"TypeError\",\"The \\\"url\\\" argument must be specified\",\"ERR_MISSING_ARGS\"]"}
+{"id": "conversions", "canon": "[\"\\\"http://h/a%20b?c%20d#e%20f\\\"\",\"http://h/a%20b?c%20d#e%20f\",\"http://h/a%20b?c%20d#e%20f\",\"http://h/a%20b?c%20d#e%20f\",\"http://h/a%20b?c%20d#e%20f\",\"http://h/a%20b?c%20d#e%20f\",[],\"object\"]"}
+{"id": "setters", "canon": "[\"https://u:p@h.com:8/a/b?c=d#e\",\"https://a%20b%40c:p%3Aw@h.com:8/a/b?c=d#e\",\"https://a%20b%40c:p%3Aw@x.org:9/a/b?c=d#e\",\"https://a%20b%40c:p%3Aw@x.org:9/a/b?c=d#e\",\"https://a%20b%40c:p%3Aw@x.org/a/b?c=d#e\",\"https://a%20b%40c:p%3Aw@x.org/z?c=d#e\",\"https://a%20b%40c:p%3Aw@x.org/z?a=1%202#h%20i\",\"foo:bar\",\"null\"]"}
+{"id": "search-params-link", "canon": "[\"http://h/p?x=1&y=a+b%26c#f\",\"3\",null,true,1,\"http://h/p?b=3#f\"]"}
+{"id": "opaque-space", "canon": "[\"a:b c%20?x\",\"a:b c d\",\"a:b c%20\"]"}
+{"id": "instanceof", "canon": "[true,true,false]"}
+{"id": "rtl-host-refused", "canon": "\"xn--5dbqzzl.com\""}
+{"id": "call-form", "canon": "\"Class constructor URL cannot be invoked without 'new'\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Invalid URL\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"The \\\"url\\\" argument must be specified\")"}

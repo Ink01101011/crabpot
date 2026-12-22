@@ -1,0 +1,14 @@
+{"id": "string", "program": "const a = new URLSearchParams('?a=1&b=2&a=3'); result = [a.toString(), a.getAll('a'), a.size, a.get('b'), a.get('x')];"}
+{"id": "pairs", "program": "result = new URLSearchParams([['x', '1'], ['y', '2']]).toString();"}
+{"id": "record", "program": "result = new URLSearchParams({ b: '1', '2': 'x', a: '2', '1': 'y' }).toString();"}
+{"id": "copy", "program": "const a = new URLSearchParams('a=1'); const d = new URLSearchParams(a); d.append('b', '2'); result = [a.toString(), d.toString(), d === a];"}
+{"id": "empty", "program": "result = [new URLSearchParams().toString(), new URLSearchParams('').size];"}
+{"id": "form-decoding", "program": "result = new URLSearchParams('a+b=c+d&%zz=%41&x&=y&&').toString();"}
+{"id": "form-encoding", "program": "result = new URLSearchParams([['!\\'()~*-._ \u00e9', 'a+b&c']]).toString();"}
+{"id": "non-ascii-init", "program": "result = [new URLSearchParams('\u00e9%zz%2B').toString(), new URLSearchParams('\uff61 %%C3%A9~A').toString(), new URLSearchParams('\u00e9=%C3%A9').get('\u00e9')];", "note": "Node's parseParams keeps the low byte of each unit when decodeURIComponent throws"}
+{"id": "bad-pairs", "program": "const out: unknown[] = []; for (const init of [[['a']], [['a', 'b', 'c']], [1]]) { try { new URLSearchParams(init as unknown as string[][]); } catch (e) { const x = e as Error & { code: string }; out.push([x.name, x.message, x.code]); } } result = out;"}
+{"id": "methods", "program": "const s = new URLSearchParams('z=1&a=2&z=0&b=3'); const out: unknown[] = [s.has('a'), s.has('q')]; s.set('z', '9'); out.push(s.toString()); s.delete('a'); s.append('a', 'x'); s.sort(); out.push(s.toString()); result = out;"}
+{"id": "iteration", "program": "const s = new URLSearchParams('a=1&b=2&a=3'); const out: unknown[] = []; for (const [k, v] of s) out.push(k + '=' + v); const seen: string[] = []; s.forEach((v, k) => { seen.push(k + ':' + v); }); result = [out, [...s.keys()], [...s.values()], [...s.entries()], Array.from(s), seen];"}
+{"id": "sort-utf16", "program": "const s = new URLSearchParams('z=1&a=2&z=0&\\uFFFD=1&\\u{1F600}=2&\\uFF61=3&A=4'); s.sort(); result = s.toString();"}
+{"id": "set-undefined-refused", "program": "const s = new URLSearchParams('a=1'); s.set('b', undefined as unknown as string); result = s.toString();", "expect": "refused", "note": "the .set row cannot tell a missing value from undefined: refused"}
+{"id": "call-form", "guard": false, "program": "let r: unknown = 'none'; try { (URLSearchParams as unknown as (s: string) => void)('a'); } catch (e) { r = (e as Error).message; } result = r;", "note": "URLSearchParams(...) is the call row"}

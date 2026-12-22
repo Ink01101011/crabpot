@@ -34,6 +34,18 @@ fn spread_only_guard(file: &str, id: &str) -> bool {
     when.is_some_and(|w| w.len() == 1 && w.get("spread").and_then(|v| v.as_bool()) == Some(false))
 }
 
+/// J105-NG2: the row's guard is `position = "value"` alone (an `Ns.name` read as a value).
+fn position_value(file: &str, id: &str) -> bool {
+    let text = CORE_FILES.iter().find(|(f, _)| *f == file).unwrap().1;
+    let doc: toml::Table = text.parse().unwrap();
+    let rows = doc["meaning"].as_array().unwrap();
+    let row = rows.iter().find(|r| r["id"].as_str() == Some(id)).unwrap();
+    let when = row.get("when").and_then(|w| w.as_table());
+    when.is_some_and(|w| {
+        w.len() == 1 && w.get("position").and_then(|v| v.as_str()) == Some("value")
+    })
+}
+
 #[test]
 fn the_core_dictionary_loads() {
     dictionary::check_core().unwrap();
@@ -82,14 +94,18 @@ fn appendix_a_counts() {
         ("ecma/date.toml", 45),
         ("ecma/buffer.toml", 13),
         ("ecma/operator.toml", OP_ROWS),
+        // J105-NG2: URL and URLSearchParams.
+        ("ecma/url.toml", 10),
     ]
     .into_iter()
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 47);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 36);
+    // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
+    // global rows.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 51);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 42);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -145,10 +161,13 @@ fn every_row_has_the_keys_the_spec_requires() {
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
             Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-NG2: a `position = "value"` row of `Ns.name` (`URL.canParse` read as a value) is
+            // named `<ns>.<name>.value`, as a global's is.
             Js::Static(ns, m) => {
-                assert_eq!(
-                    (group, name),
-                    (ns.to_lowercase().as_str(), m.as_str()),
+                let value = format!("{m}.value");
+                assert_eq!(group, ns.to_lowercase().as_str(), "{id}");
+                assert!(
+                    name == m || (row.guarded && position_value(&row.file, id) && name == value),
                     "{id}"
                 )
             }
@@ -176,6 +195,7 @@ fn every_row_has_the_keys_the_spec_requires() {
         assert!(
             !row.guarded
                 || matches!(row.js, Js::Global(_))
+                || (matches!(row.js, Js::Static(..)) && position_value(&row.file, id))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
                 || spread_only_guard(&row.file, id),
             "{id}: the migrated rows are unguarded"
@@ -396,5 +416,6 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
-    assert_eq!(seen, 146 + OP_ROWS + DATE_METHODS.len());
+    // J105-NG2: + the ten rows of `ecma/url.toml`.
+    assert_eq!(seen, 156 + OP_ROWS + DATE_METHODS.len());
 }

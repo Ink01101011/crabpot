@@ -6,12 +6,12 @@
 id      = "method.has"
 js      = ".has"
 py      = "_js_m_has"
-arity   = [1, 1]
+arity   = [1, 2]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.has.jsonl"
 status  = "verified"
-why     = "has() of a Map and of a Set: SameValueZero (NaN equals NaN, -0 equals +0), object keys by identity, '1' differs from 1."
+why     = "has() of a Map and of a Set: SameValueZero (NaN equals NaN, -0 equals +0), object keys by identity, '1' differs from 1. J105-NG2: a second argument is a URLSearchParams' value to match; a Map or a Set ignores it (evaluated, as JS does)."
 
 [[meaning]]
 id      = "method.get"
@@ -50,12 +50,12 @@ why     = "Set.add: answers the set itself (chainable), a duplicate is ignored, 
 id      = "method.delete"
 js      = ".delete"
 py      = "_js_m_delete"
-arity   = [1, 1]
+arity   = [1, 2]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.delete.jsonl"
 status  = "verified"
-why     = "delete() of a Map and of a Set: answers whether the entry existed, the size drops, insertion order of the rest is kept, NaN and -0 follow SameValueZero."
+why     = "delete() of a Map and of a Set: answers whether the entry existed, the size drops, insertion order of the rest is kept, NaN and -0 follow SameValueZero. J105-NG2: a second argument is a URLSearchParams' value to match (its delete answers undefined); a Map or a Set ignores it."
 
 [[meaning]]
 id      = "method.clear"

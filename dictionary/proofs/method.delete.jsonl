@@ -6,3 +6,7 @@
 {"id": "nan", "program": "const s = new Set([NaN]); result = [s.delete(NaN), s.size];"}
 {"id": "neg-zero", "program": "const s = new Set([0]); result = [s.delete(-0), s.size];"}
 {"id": "order-kept", "program": "const m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]); m.delete(2); result = [...m.keys()];"}
+{"id": "params-pair", "program": "const s = new URLSearchParams('a=1&a=2&b=3'); const r = s.delete('a', '2'); result = [r, s.toString()];", "note": "J105-NG2: URLSearchParams.delete(name, value) answers undefined"}
+{"id": "params-undefined-value", "program": "const s = new URLSearchParams('a=1&a=2&b=3'); s.delete('a', undefined as unknown as string); result = s.toString();"}
+{"id": "map-second-argument", "program": "const m = new Map([['a', 1]]) as unknown as { delete(k: string, v: string): boolean; size: number }; result = [m.delete('a', 'zz'), m.size];", "note": "J105-NG2: a Map ignores a second argument"}
+{"id": "url-params-link", "program": "const u = new URL('http://h/?x=1&x=2'); u.searchParams.delete('x', '1'); result = u.href;"}

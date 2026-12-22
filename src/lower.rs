@@ -10559,6 +10559,21 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_is_date({})", value.code), ATOM)
                     }
+                    // J105-NG2: `x instanceof URL` / `URLSearchParams`, the builtins (not a compiled class
+                    // or a local of that name): every one the subset makes is `_url`'s `_JsURL` /
+                    // `_JsURLSearchParams` and nothing else is one.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if matches!(id.name.as_str(), "URL" | "URLSearchParams")
+                            && !self.is_local(id.name.as_str())
+                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))
+                            && !self.classes.contains_key(id.name.as_str())) =>
+                    {
+                        let class = match strip(&b.right) {
+                            Expression::Identifier(id) if id.name == "URL" => "_JsURL",
+                            _ => "_JsURLSearchParams",
+                        };
+                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
