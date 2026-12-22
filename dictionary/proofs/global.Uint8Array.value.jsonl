@@ -7,3 +7,4 @@
 {"id": "static-data", "program": "const U = Uint8Array; result = [U.BYTES_PER_ELEMENT, Uint8Array.BYTES_PER_ELEMENT, U.name, U.length];", "note": "J105-BYX (BYR B2)"}
 {"id": "alias-call", "program": "const U = Uint8Array; result = [U.from([1, 300]), U.of(4, 5), U.fromBase64('YQ==')];", "note": "J105-BYX (BYR B2): called with this = U"}
 {"id": "unbound-from", "program": "const f = Uint8Array.from; result = [typeof f, f === Uint8Array.from]; f([1]);", "note": "J105-BYX (BYR B2): from read unbound throws V8's TypeError"}
+{"id": "unbound-optional-call", "program": "const f = Uint8Array.from; try { f?.([1]); result = 'none'; } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (BYR leftover 4): an optional call of the unbound from throws V8's TypeError"}

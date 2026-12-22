@@ -28,3 +28,8 @@
 {"id": "buffer-to-base64", "program": "const u = Uint8Array.fromBase64('YWI='); result = [Buffer.from(u).toBase64(), typeof Buffer.from('ab').toBase64, typeof u.toBase64];"}
 {"id": "uint32-has-none", "program": "const u = Uint8Array.fromBase64('YQ=='); result = [typeof (new Uint32Array(1) as unknown as { toBase64?: unknown }).toBase64, u.length];"}
 {"id": "off-spread", "program": "const a: any[] = ['YQ==']; result = Uint8Array.fromBase64(...a).length;", "guard": false, "expect": "refused"}
+{"id": "space-and-padding-ok", "program": "result = [Uint8Array.fromBase64('AAA= '), Uint8Array.fromBase64('QQ Q='), Uint8Array.fromBase64('QQ=\\n=')].map((u) => Array.from(u).join(','));", "note": "J105-BYX (M1): simdutf's two-pass order, once refused"}
+{"id": "space-and-padding-single", "program": "try { result = Array.from(Uint8Array.fromBase64('A= ')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1)"}
+{"id": "space-and-padding-character", "program": "try { result = Array.from(Uint8Array.fromBase64('AAA A=')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1): the first pass reads 'AAA ' alone"}
+{"id": "space-and-padding-strict", "program": "try { result = Array.from(Uint8Array.fromBase64('AAA AA=', { lastChunkHandling: 'strict' })).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1)"}
+{"id": "above-latin1", "program": "try { result = Array.from(Uint8Array.fromBase64('QUJ\\u0144')).join(','); } catch (e) { const x = e as Error; result = [x.name, x.message]; }", "note": "J105-BYX (M1): a two-byte string's unit is never data"}

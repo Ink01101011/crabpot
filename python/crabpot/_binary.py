@@ -24,6 +24,7 @@ from .runtime import (  # noqa: F401
     _js_loosen,
     _js_num_str,
     _js_outside,
+    _js_re,
     _js_slice_bound,
     _js_str,
     _js_to_integer,
@@ -125,16 +126,23 @@ __all__ = [
     "_JS_BIN_BUFFER",
     "_JS_BIN_UINT8ARRAY",
     "_JS_BIN_B64_SPACE",
-    "_JS_BIN_B64_STRIP",
-    "_JS_BIN_B64_STD",
-    "_JS_BIN_B64_URL",
     "_JS_BIN_B64_ERR_CHAR",
     "_JS_BIN_B64_ERR_SINGLE",
     "_JS_BIN_B64_ERR_BITS",
+    "_JS_BIN_B64_CODES",
+    "_JS_BIN_B64_RUN",
+    "_JS_BIN_B64_OK",
+    "_JS_BIN_B64_CHAR",
+    "_JS_BIN_B64_REMAINDER",
+    "_JS_BIN_B64_BITS",
+    "_JS_BIN_B64_SMALL",
+    "_JS_BIN_B64_WORDS",
     "_js_bin_base64_options",
-    "_js_bin_base64_chunk",
+    "_js_bin_base64_maximal",
+    "_js_bin_base64_find_end",
+    "_js_bin_base64_tail",
+    "_js_bin_base64_details",
     "_js_bin_base64_decode",
-    "_js_bin_base64_decode_text",
     "_js_bin_uint8array_from_base64",
     "_js_bin_unbound",
     "_JS_BIN_STATIC_READS",
@@ -1394,12 +1402,35 @@ _JS_BIN_UINT8ARRAY: _Final = _JsBinUint8Array
 
 # --- base64 as TC39 `Uint8Array.fromBase64` / `toBase64` read it (V8's SyntaxError words).
 _JS_BIN_B64_SPACE: _Final = " \t\n\f\r"
-_JS_BIN_B64_STRIP: _Final = {ord(c): None for c in _JS_BIN_B64_SPACE}
-_JS_BIN_B64_STD: _Final = frozenset(_JS_BIN_B64_ALPHABET)
-_JS_BIN_B64_URL: _Final = frozenset(_JS_BIN_B64_ALPHABET.replace("+/", "-_"))
 _JS_BIN_B64_ERR_CHAR: _Final = "Found a character that cannot be part of a valid base64 string."
 _JS_BIN_B64_ERR_SINGLE: _Final = "The base64 input terminates with a single character, excluding padding (=)."
 _JS_BIN_B64_ERR_BITS: _Final = "The base64 input terminates with non-zero padding bits."
+# simdutf 7.7.0 (Node 26.13.0's `process.versions.simdutf`), src/tables/base64_tables.h:791 `to_base64_value` and
+# `to_base64_url_value`: a data character is its sextet, the five ASCII spaces are 64, anything else (`=`, a
+# character above U+00FF, the other alphabet's two) is 255.
+_JS_BIN_B64_CODES: _Final = {
+    alphabet: {
+        **{char: index for index, char in enumerate(_JS_BIN_B64_ALPHABET.replace("+/", tail))},
+        **{char: 64 for char in _JS_BIN_B64_SPACE},
+    }
+    for alphabet, tail in (("base64", "+/"), ("base64url", "-_"))
+}
+# The run of data characters `base64_tail_decode_impl`'s four-at-a-time loop takes in one go.
+_JS_BIN_B64_RUN: _Final = {
+    "base64": _js_re.compile(r"[A-Za-z0-9+/]*"),
+    "base64url": _js_re.compile(r"[A-Za-z0-9_-]*"),
+}
+# simdutf's error_code values the decoder answers.
+_JS_BIN_B64_OK: _Final = 0
+_JS_BIN_B64_CHAR: _Final = 1
+_JS_BIN_B64_REMAINDER: _Final = 2
+_JS_BIN_B64_BITS: _Final = 3
+_JS_BIN_B64_SMALL: _Final = 4
+_JS_BIN_B64_WORDS: _Final = {
+    _JS_BIN_B64_CHAR: _JS_BIN_B64_ERR_CHAR,
+    _JS_BIN_B64_REMAINDER: _JS_BIN_B64_ERR_SINGLE,
+    _JS_BIN_B64_BITS: _JS_BIN_B64_ERR_BITS,
+}
 
 
 def _js_bin_base64_options(options, writing):
@@ -1434,68 +1465,164 @@ def _js_bin_base64_options(options, writing):
     return alphabet, handling, omit
 
 
-def _js_bin_base64_chunk(values, strict):
-    """The bytes of a chunk of 2 or 3 sextets (4 is whole); `strict` insists the dropped bits are zero."""
-    count = len(values)
-    held = 0
-    for value in values:
-        held = (held << 6) | value
-    if count == 2:
-        if strict and held & 15:
-            raise _JsSyntaxError(_JS_BIN_B64_ERR_BITS)
-        return [held >> 4]
-    if count == 3:
-        if strict and held & 3:
-            raise _JsSyntaxError(_JS_BIN_B64_ERR_BITS)
-        return [held >> 10, (held >> 2) & 255]
-    return [held >> 16, (held >> 8) & 255, held & 255]
+# --- `Uint8Array.fromBase64` ported from simdutf 7.7.0, the decoder V8 (Node 26.13.0) calls: the length of the
+# output is `maximal_binary_length_from_base64`, and `base64_to_binary_safe` decodes the first `outlen / 3 * 4`
+# characters as if they were the whole text (only whole chunks) before it decodes the rest. File:line references
+# are to that release's source tree. V8 calls it with base64 or base64url (never `accept_garbage`), so the
+# `ignore_garbage` branches are left out.
+def _js_bin_base64_maximal(text):
+    """src/scalar/base64.h:676 `maximal_binary_length_from_base64`."""
+    length = len(text)
+    padding = 0
+    if length > 0 and text[length - 1] == "=":
+        padding = 1
+        if length > 1 and text[length - 2] == "=":
+            padding = 2
+    actual = length - padding
+    if actual % 4 <= 1:
+        return actual // 4 * 3
+    return actual // 4 * 3 + actual % 4 - 1
+
+
+def _js_bin_base64_find_end(text, start, stop, codes):
+    """src/scalar/base64.h:98 `find_end` over `text[start:stop]`: (equalsigns, equallocation, srclen,
+    full_input_length), the locations relative to `start`."""
+    full = stop - start
+    end = stop
+    while end > start and codes.get(text[end - 1]) == 64:
+        end -= 1
+    equals = 0
+    location = end - start
+    if end > start and text[end - 1] == "=":
+        location = end - 1 - start
+        end -= 1
+        equals = 1
+        while end > start and codes.get(text[end - 1]) == 64:
+            end -= 1
+        if end > start and text[end - 1] == "=":
+            location = end - 1 - start
+            end -= 1
+            equals = 2
+    return equals, location, end - start, full
+
+
+def _js_bin_base64_tail(text, start, stop, padding, alphabet, handling, room, out):
+    """src/scalar/base64.h:159 `base64_tail_decode_impl` over `text[start:stop]` (padding removed), appending to
+    `out`: (error, input_count, padding_error). `room` is None (no capacity check) or the output it may write."""
+    codes = _JS_BIN_B64_CODES[alphabet]
+    run = _JS_BIN_B64_RUN[alphabet]
+    partial = handling == "stop-before-partial" or handling == "only-full-chunks"
+    limit = None if room is None else len(out) + room
+    altchars = b"-_" if alphabet == "base64url" else None
+    src = start
+    while True:
+        # :208, the four-at-a-time loop: a run of whole chunks of data characters.
+        quads = (min(run.match(text, src, stop).end(), stop) - src) // 4
+        if limit is not None and quads > (limit - len(out)) // 3:
+            fit = (limit - len(out)) // 3
+            out += _js_base64.b64decode(text[src : src + fit * 4], altchars=altchars)
+            return _JS_BIN_B64_SMALL, src + fit * 4 - start, False
+        if quads:
+            out += _js_base64.b64decode(text[src : src + quads * 4], altchars=altchars)
+            src += quads * 4
+        current = src
+        sextets = []
+        # :252
+        while len(sextets) < 4 and src < stop:
+            code = codes.get(text[src], 255)
+            if code <= 63:
+                sextets.append(code)
+            elif code > 64:
+                return _JS_BIN_B64_CHAR, src - start, False
+            src += 1
+        idx = len(sextets)
+        if idx != 4:
+            # :265
+            if idx + padding > 4:
+                return _JS_BIN_B64_CHAR, src - start, True
+            if handling == "loose" and idx >= 2 and padding > 0 and (idx + padding) & 3:
+                return _JS_BIN_B64_CHAR, src - start, True
+            if handling == "strict" and idx >= 2 and (idx + padding) & 3:
+                return _JS_BIN_B64_REMAINDER, src - start, True
+            if (
+                handling == "stop-before-partial" and padding + idx < 4 and idx != 0 and (idx >= 2 or padding == 0)
+            ) or (handling == "only-full-chunks" and (idx >= 2 or padding == 0)):
+                return _JS_BIN_B64_OK, current - start, False
+            if idx == 2:
+                triple = (sextets[0] << 18) + (sextets[1] << 12)
+                if handling == "strict" and triple & 0xFFFF:
+                    return _JS_BIN_B64_BITS, src - start, False
+                if limit is not None and limit - len(out) < 1:
+                    return _JS_BIN_B64_SMALL, current - start, False
+                out.append(triple >> 16)
+            elif idx == 3:
+                triple = (sextets[0] << 18) + (sextets[1] << 12) + (sextets[2] << 6)
+                if handling == "strict" and triple & 0xFF:
+                    return _JS_BIN_B64_BITS, src - start, False
+                if limit is not None and limit - len(out) < 2:
+                    return _JS_BIN_B64_SMALL, current - start, False
+                out.extend(((triple >> 16) & 255, (triple >> 8) & 255))
+            elif idx == 1 and (not partial or padding > 0):
+                return _JS_BIN_B64_REMAINDER, src - start, False
+            elif idx == 0 and padding > 0:
+                return _JS_BIN_B64_CHAR, src - start, True
+            return _JS_BIN_B64_OK, src - start, False
+        # :365
+        if limit is not None and limit - len(out) < 3:
+            return _JS_BIN_B64_SMALL, current - start, False
+        triple = (sextets[0] << 18) + (sextets[1] << 12) + (sextets[2] << 6) + sextets[3]
+        out.extend((triple >> 16, (triple >> 8) & 255, triple & 255))
+
+
+def _js_bin_base64_details(text, start, stop, alphabet, handling, room, out):
+    """src/scalar/base64.h:698 `base64_to_binary_details_impl` (`room` None) and :752 `..._safe_impl` over
+    `text[start:stop]`, appending to `out`: (error, input_count)."""
+    codes = _JS_BIN_B64_CODES[alphabet]
+    equals, location, length, full = _js_bin_base64_find_end(text, start, stop, codes)
+    if length == 0:
+        if equals > 0:
+            return _JS_BIN_B64_CHAR, location
+        return _JS_BIN_B64_OK, full
+    before = len(out)
+    end = start + length
+    error, count, padding_error = _js_bin_base64_tail(text, start, end, equals, alphabet, handling, room, out)
+    written = len(out) - before
+    partial = handling == "stop-before-partial" or handling == "only-full-chunks"
+    # :415 `patch_tail_result`
+    if padding_error:
+        count = location
+    if error == _JS_BIN_B64_OK and (not partial or written % 3 != 0):
+        count = full
+    if not partial and error == _JS_BIN_B64_OK and equals > 0:
+        if written % 3 == 0 or written % 3 + 1 + equals != 4:
+            return _JS_BIN_B64_CHAR, location
+    if partial and error == _JS_BIN_B64_OK and count < full:
+        while count < full and codes.get(text[start + count]) == 64:
+            count += 1
+        if count < full:
+            while count > 0 and codes.get(text[start + count - 1]) == 64:
+                count -= 1
+    return error, count
 
 
 def _js_bin_base64_decode(text, alphabet, handling):
-    """V8 words an error of a text with both whitespace and `=` in it by a second path (which of the two SyntaxErrors
-    depends on where the whitespace sits); that is not modelled, so such an error stops loudly."""
-    try:
-        return _js_bin_base64_decode_text(text, alphabet, handling)
-    except _JsSyntaxError:
-        if "=" in text and any(c in text for c in _JS_BIN_B64_SPACE):
-            raise TypeError(
-                "crabpot: the error of a base64 text with both whitespace and padding in it is outside the subset"
-            ) from None
-        raise
-
-
-def _js_bin_base64_decode_text(text, alphabet, handling):
-    """`Uint8Array.fromBase64` as V8 (simdutf) decodes and words it, measured on Node 26.13.0: whitespace is skipped,
-    up to two trailing `=` are padding, a data character outside the alphabet or an `=` anywhere else is the
-    "character" error, a last chunk of one is the "single character" error; `strict` wants the padding that fills the
-    chunk and zero spare bits, `loose` takes a chunk of 2 or 3 without or with its padding, `stop-before-partial`
-    drops a chunk that is not whole."""
-    url = alphabet == "base64url"
-    body = text.translate(_JS_BIN_B64_STRIP)
-    data = body.rstrip("=")
-    pad = len(body) - len(data)
-    if pad > 2 or not (_JS_BIN_B64_URL if url else _JS_BIN_B64_STD).issuperset(data):
-        raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
-    rest = len(data) % 4
-    whole = len(data) - rest
-    out = bytearray(_js_base64.b64decode(data[:whole], altchars=b"-_" if url else None)) if whole else bytearray()
-    if rest == 0:
-        if pad:
-            raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
-        return out
-    if rest == 1:
-        if pad or handling != "stop-before-partial":
-            raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
-        return out
-    full = 2 if rest == 2 else 1  # the padding that fills the chunk
-    if pad == full:
-        return out + bytes(_js_bin_base64_chunk([_JS_BIN_B64_VALUES[c] for c in data[whole:]], handling == "strict"))
-    if pad and (handling == "loose" or pad > full):
-        raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
-    if handling == "loose":
-        return out + bytes(_js_bin_base64_chunk([_JS_BIN_B64_VALUES[c] for c in data[whole:]], False))
-    if handling == "strict":
-        raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
+    """src/implementation.cpp:2368 `base64_to_binary_safe_impl` with `outlen` = `maximal_binary_length_from_base64`
+    (what V8's `Uint8Array.fromBase64` passes): the first `outlen / 3 * 4` characters decode alone, as only whole
+    chunks, then the rest; an error is V8's SyntaxError with simdutf's error's words."""
+    length = len(text)
+    outlen = _js_bin_base64_maximal(text)
+    # :2383, `base64_length_from_binary(outlen / 3 * 3)` is `outlen / 3 * 4` with or without padding.
+    safe = min(length, outlen // 3 * 4)
+    done = safe == length
+    out = bytearray()
+    error, count = _js_bin_base64_details(text, 0, safe, alphabet, handling if done else "only-full-chunks", None, out)
+    if error == _JS_BIN_B64_OK and not done:
+        # :2420
+        error, _count = _js_bin_base64_details(text, count, length, alphabet, handling, outlen - len(out), out)
+    if error == _JS_BIN_B64_SMALL:
+        raise TypeError("crabpot: a base64 text whose output outgrows simdutf's estimate is outside the subset")
+    if error != _JS_BIN_B64_OK:
+        raise _JsSyntaxError(_JS_BIN_B64_WORDS[error])
     return out
 
 

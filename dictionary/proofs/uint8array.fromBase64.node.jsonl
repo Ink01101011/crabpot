@@ -29,6 +29,11 @@
 {"id": "buffer-to-base64", "canon": "[\"YWI=\",\"function\",\"function\"]"}
 {"id": "uint32-has-none", "canon": "[\"undefined\",1]"}
 {"id": "off-spread", "canon": "1"}
+{"id": "space-and-padding-ok", "canon": "[\"0,0\",\"65,4\",\"65\"]"}
+{"id": "space-and-padding-single", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "space-and-padding-character", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
+{"id": "space-and-padding-strict", "canon": "[\"SyntaxError\",\"The base64 input terminates with a single character, excluding padding (=).\"]"}
+{"id": "above-latin1", "canon": "[\"SyntaxError\",\"Found a character that cannot be part of a valid base64 string.\"]"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"input argument must be a string\")"}
 {"id": "gen.arg0.2", "canon": "Uint8Array[105,183]"}

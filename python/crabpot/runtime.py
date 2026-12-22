@@ -3976,8 +3976,11 @@ def _js_call_member(receiver, key, text):
 def _js_call_value(fn, text, *args):
     """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
-    the subset."""
+    the subset. J105-BYX: a typed array's `from` / `of` read as a value is such a class (`_js_bin_unbound`); its call
+    throws V8's TypeError."""
     if isinstance(fn, type):
+        if getattr(fn, "_js_static_bound", None) is not None:
+            return fn(*args)
         raise TypeError("crabpot: calling a class without new is outside the subset")
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
