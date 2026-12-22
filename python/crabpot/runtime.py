@@ -522,6 +522,9 @@ def _js_str(value):
         return _js_dict_to_string(value)
     if isinstance(value, _JsProxyBase):
         return _js_str(value._px_to_primitive("string"))
+    unwrap = getattr(type(value), "_js_unwrap", None)
+    if unwrap is not None:
+        return _js_str(unwrap(value))
     if isinstance(value, _JsRegExp):
         return _js_regexp_to_string(value)
     if isinstance(value, _JsViewBase):
@@ -758,6 +761,10 @@ def _js_to_primitive(value, hint="number"):
     if isinstance(value, _JsProxyBase):
         # J105-RF2 (object model 7.1): ToPrimitive through the proxy's [[Get]].
         return value._px_to_primitive(hint)
+    unwrap = getattr(type(value), "_js_unwrap", None)
+    if unwrap is not None:
+        # J105-RF2 (object model 5.6): `Object(primitive)`'s wrapper is its primitive.
+        return unwrap(value)
     if hint == "number" and isinstance(value, _JsTimeBase):
         # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
         return value._js_time()
@@ -2500,6 +2507,9 @@ def _js_json(value):
         # J105-RF2 (object model 7.1, o58): `toJSON` read first, then an array's length and
         # elements or an object's enumerable own keys and values, each through the proxy.
         return value._px_json()
+    if getattr(type(value), "_js_unwrap", None) is not None and not isinstance(value._js_unwrap(), _JsBigInt):
+        # J105-RF2 (object model 5.6): a String, Number or Boolean wrapper is its primitive.
+        return _js_json(value._js_unwrap())
     if (type(value) is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS):
         # J105-RF1 (object model 3.3, o18, o75): the own enumerable string keys, each read with
         # [[Get]] (a getter runs); symbol keys are skipped. A class instance answers the same way.
@@ -4454,6 +4464,9 @@ def _js_object_tag(value):
         tag = own if type(own) is str else "Object"
     elif isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
         tag = type(value).__name__[3:]
+    elif getattr(type(value), "_js_tag", None) is not None:
+        # J105-RF2 (object model 5.6): a wrapper's tag is its primitive's.
+        tag = value._js_tag()
     elif isinstance(value, _JsProxyBase):
         # J105-RF2 (object model 7.1): IsArray / callable through the proxy, then its @@toStringTag.
         tag = value._px_tag()
@@ -5383,6 +5396,9 @@ def _js_own_property_names(value):
     if isinstance(value, _JsPrototype):
         # J105-RF2 (object model 5.5): a builtin prototype's members are not enumerable.
         return []
+    if getattr(type(value), "_js_unwrap", None) is not None:
+        # J105-RF2 (object model 5.6): a wrapper's own keys, a string's indices.
+        return value._js_keys()
     if isinstance(value, list):
         kind = type(value)
         if kind is list:
@@ -6002,6 +6018,10 @@ def _js_in(key, obj):
         return obj._px_has(key)
     if obj is _JS_OBJECT_PROTOTYPE:
         return key in _JS_OBJECT_PROTO_NAMES
+    has = getattr(type(obj), "_js_has", None)
+    if has is not None:
+        # J105-RF2 (object model 5.6): `key in Object(primitive)` (lodash's `baseHasIn`).
+        return has(obj, key)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES

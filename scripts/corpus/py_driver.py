@@ -132,6 +132,9 @@ def canon(v, seen=()):
         for i, x in enumerate(v):
             parts.append("<hole>" if holes is not None and i < len(holes) and holes[i] == 1 else canon(x, seen))
         return "[" + ",".join(parts) + "]"
+    if type(v).__name__ == "_JsObWrapper":  # J105-RF2: `Object(primitive)` prints as node_driver.mjs prints a wrapper
+        value = v._js_value
+        return v._js_tag() + "{" + ",".join(f"{escape(str(i))}:{escape(runtime._js_get(value, i))}" for i in range(runtime._js_len(value) if isinstance(value, str) else 0)) + "}"
     if type(v) is getattr(runtime, "_JsObj", None):  # J105-RF1: a promoted object prints its enumerable own keys, as Node's `Object.keys`
         return "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
     if isinstance(v, dict):

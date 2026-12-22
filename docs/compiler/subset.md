@@ -1840,6 +1840,12 @@ Where an earlier table above says "refused" for a form listed here, this section
   as values (`Function.prototype.toString.call(Map)`, `getNative(root, 'Map')`: FM4's), a direct call
   `o.hasOwnProperty(k)` (a method row), `Function.prototype()` called in place; writing, defining or deleting on a builtin
   prototype stops loudly at run time.
+- **`Object(value)` and `new Object(value)` (J105-RF2, docs/compiler/object-model.md 5.6; rows `global.Object.call`, `global.Object.new` in `dictionary/ecma/object.toml`).**
+  ToObject: an object is returned as it is, `null`, `undefined` or no argument give a new `{}`, a string, number, boolean or
+  BigInt gives a fresh wrapper object: `typeof` `object`, `===` only to itself, `==` and `String` through its primitive, a
+  string's `length`, indices and `Object.keys` read through, `in` answers the primitive's own and prototype names (lodash's
+  `baseHasIn`), `Object.prototype.toString` its tag, JSON its primitive. Refused: `Object(symbol)` (a loud stop), `instanceof`
+  against `Number` / `String` / `Boolean` (J105-FM4's builtin constructors as values), a spread argument.
 - **`new Proxy(target, handler)` and `Proxy.revocable` (J105-RF2, docs/compiler/object-model.md 7.1; `rf2_reflection`).** Every trap
   (`get`, `set`, `has`, `deleteProperty`, `ownKeys`, `getOwnPropertyDescriptor`, `defineProperty`, `getPrototypeOf`,
   `isExtensible`, `preventExtensions`, `apply`, `construct`) runs where JS runs it, in ECMA-262 10.5's order, with its

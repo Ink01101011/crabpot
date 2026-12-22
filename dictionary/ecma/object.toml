@@ -236,6 +236,31 @@ proof   = "proofs/object.isExtensible.jsonl"
 status  = "verified"
 why     = "Object.isExtensible: false for a primitive and for a frozen, sealed or non-extensible object, true otherwise."
 
+# J105-RF2 (object model 5.6, o41): `Object(value)` and `new Object(value)` are ToObject. Helpers in `_object.py`.
+[[meaning]]
+id      = "global.Object.call"
+js      = "Object"
+when    = { position = "call", spread = false }
+py      = "_js_ob_object"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Object.call.jsonl"
+status  = "verified"
+why     = "Object(value): an object as it is (Object(o) === o), null, undefined or no argument a new {}, a primitive a fresh wrapper object (typeof 'object', === only to itself, == its primitive, a string's length, indices and keys read through, in sees the prototype's names); a symbol's wrapper is refused"
+
+[[meaning]]
+id      = "global.Object.new"
+js      = "Object"
+when    = { position = "new", spread = false }
+py      = "_js_ob_object"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Object.new.jsonl"
+status  = "verified"
+why     = "new Object(value): what Object(value) answers: the object itself, a new {} for null, undefined or no argument, a primitive's wrapper (typeof 'object', a new identity each time, == its primitive)"
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"

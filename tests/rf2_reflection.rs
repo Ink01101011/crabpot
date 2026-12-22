@@ -129,6 +129,14 @@ node! {
     s51_fn_tostring_compiled;
     /// Rows 1 and 3 (o62): the native text lodash's `reIsNative` tests, builtins and bound ones native.
     s52b_native_pattern;
+    /// Row 2 (5.6): `Object(o)` is `o`, `Object(null)` a new `{}`.
+    s41_object_call_objects;
+    /// Row 2 (5.6, o41): `Object(primitive)` is a wrapper: `typeof`, identity, `==`, a string's keys.
+    s42_object_call_primitives;
+    /// Row 2 (5.6): lodash's `baseHasIn`, `key in Object(value)`.
+    s43_object_call_in;
+    /// Row 2 (5.6): `new Object(value)`.
+    s44_new_object;
 }
 
 /// Row 5 (7.3): a key Python can weakly reference (a `_JsObj`, a function) leaves the WeakMap when

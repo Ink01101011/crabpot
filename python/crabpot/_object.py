@@ -15,6 +15,7 @@ from .runtime import (  # noqa: F401
     _JS_FROZEN,
     _JS_HOLEY_CLASS,
     _JS_MATCH_ARRAY_CLASS,
+    _JS_NUMBER_METHODS,
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTO_NAMES,
     _JS_OBJECT_PROTOTYPE,
@@ -33,6 +34,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_PRIMITIVE,
     _JS_SYM_TO_STRING_TAG,
     _JS_SYM_UNSCOPABLES,
+    _JS_STRING_METHODS,
     _JS_SYMBOL_REGISTRY,
     _JS_UNDEFINED,
     _Final,
@@ -178,6 +180,8 @@ __all__ = [
     "_JS_OB_PROTO_MEMBERS",
     "_js_ob_register_natives",
     "_js_ob_proto_member",
+    "_JsObWrapper",
+    "_js_ob_object",
     "_js_ob_needs_object",
     "_js_ob_reflect_own_keys",
     "_js_ob_reflect_get",
@@ -1563,6 +1567,72 @@ def _js_ob_proto_member(key):
     if member is None:
         raise _js_inherited(key)
     return member
+
+
+# ---------------------------------------------------------------- Object(value) (5.6, o41)
+
+
+class _JsObWrapper:
+    """`Object(primitive)`: a wrapper object around a string, number, boolean or BigInt (5.6, o41).
+    `typeof` is `object`; its identity is its own (`Object(1) === Object(1)` is false) while `==`
+    compares through ToPrimitive (the primitive); a property read, `in` and `Object.keys` see what
+    the primitive's own and prototype properties are (`Object('ab').length`, `'1' in Object('ab')`).
+    Any other use is the core's loud stop for an unmodelled value."""
+
+    __slots__ = ("_js_value",)
+
+    def __init__(self, value):
+        self._js_value = value
+
+    def _js_read(self, key):
+        """`_js_get`'s hook: the primitive's own property or its prototype's."""
+        return _js_get(self._js_value, key)
+
+    def _js_unwrap(self):
+        """ToPrimitive of the wrapper: its [[PrimitiveValue]] (the prototype's `valueOf`)."""
+        return self._js_value
+
+    def _js_has(self, key):
+        """`key in wrapper`: a string's indices and `length`, then the prototype's names."""
+        value = self._js_value
+        if type(key) is _JsSymbol:
+            return False
+        if type(value) is str:
+            if key == "length":
+                return True
+            index = _js_index_key(key)
+            if index is not None and _js_str(index) == key and 0 <= index < _js_len(value):
+                return True
+            return key in _JS_STRING_METHODS
+        if type(value) in (int, float):
+            return key in _JS_NUMBER_METHODS
+        return key in _JS_OBJECT_PROTO_NAMES
+
+    def _js_keys(self):
+        """`Object.keys(wrapper)`: a string's indices, nothing for any other primitive."""
+        value = self._js_value
+        return [str(i) for i in range(_js_len(value))] if type(value) is str else []
+
+    def _js_tag(self):
+        value = self._js_value
+        if isinstance(value, bool):
+            return "Boolean"
+        if type(value) is str:
+            return "String"
+        return "BigInt" if isinstance(value, _JsBigInt) else "Number"
+
+
+def _js_ob_object(value=_JS_UNDEFINED):
+    """`Object(value)` and `new Object(value)` (ToObject, 5.6): an object as it is; `null`,
+    `undefined` and no argument a new plain object; a primitive its wrapper; a symbol stops loudly
+    (its wrapper is not modelled)."""
+    if value is None or value is _JS_UNDEFINED:
+        return {}
+    if type(value) is _JsSymbol:
+        raise TypeError("crabpot: Object(symbol) is outside the subset")
+    if _js_is_primitive(value):
+        return _JsObWrapper(value)
+    return value
 
 
 # ---------------------------------------------------------------- Reflect (3.6)
