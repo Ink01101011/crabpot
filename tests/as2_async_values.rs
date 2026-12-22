@@ -261,6 +261,43 @@ fn a_python_caller_drives_the_timers() {
     );
 }
 
+const WALK: &str = "export async function walk(x: any, log: (s: string) => void): Promise<string> {\n  try {\n    for await (const v of x) log('v ' + v);\n    log('done');\n  } catch (e) {\n    log('caught ' + String(e));\n  }\n  return 'end';\n}\n";
+
+/// Row 4's symbol-keyed iterators (async-model.md 6: "Symbol.asyncIterator is the well-known
+/// symbol RF maps"): until J105-RF's symbol keys are in the runtime no compiled object has one, so
+/// this test fills the hook (`_js_p_symbol_method`) the way RF's `_js_get_symbol` will answer and
+/// drives AS2's protocol paths with Python-made iterators. The orders are Node's for AS0's g04
+/// (`next` once per step, no `return` after done) and g05 (a sync iterator whose value rejects is
+/// closed before the rejection reaches the body).
+#[test]
+fn symbol_keyed_iterators_step_through_the_hook() {
+    let (dir, _) = package("hook", &[("src/walk.ts", WALK)]);
+    let script = "import pkg._crabpot_runtime as rt\nfrom pkg.walk import walk\ndef hook(value, which):\n    return value.get('@@' + which) if type(value) is dict else None\nrt._js_p_symbol_method = hook\nout = []\nlog = out.append\ndef g04():\n    state = {'i': 0}\n    def nxt():\n        state['i'] += 1\n        i = state['i']\n        log(f'next {i}')\n        return rt._js_p_resolve({'value': i, 'done': i > 2})\n    def ret():\n        log('return')\n        return rt._js_p_resolve({'done': True})\n    return {'next': nxt, 'return': ret}\nwalk({'@@asyncIterator': g04}, log)\nlog('sync end')\nrt.run_loop()\nprint(out)\nout.clear()\ndef g05():\n    state = {'i': 0}\n    def nxt():\n        state['i'] += 1\n        i = state['i']\n        return {'value': rt._js_p_reject(rt._JsError('r2')) if i == 2 else i, 'done': i > 3}\n    def ret():\n        log('sync return called')\n        return {}\n    return {'next': nxt, 'return': ret}\nwalk({'@@iterator': g05}, log)\nlog('sync end')\nrt.run_loop()\nprint(out)\n";
+    let out = Command::new(python())
+        .current_dir(&dir)
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "['next 1', 'sync end', 'v 1', 'next 2', 'v 2', 'next 3', 'done']\n\
+         ['sync end', 'v 1', 'sync return called', 'caught Error: r2']\n",
+        "{stderr}"
+    );
+}
+
+/// `await` of a `JsPromise` in asyncio yields to asyncio's loop while the JS timer that settles
+/// it is not due, so another asyncio task runs meanwhile (it no longer blocks the loop).
+#[test]
+fn awaiting_a_js_promise_lets_asyncio_tasks_run() {
+    let script = "import asyncio\nfrom pkg.lib import later\nlog = []\nasync def other():\n    await asyncio.sleep(0.01)\n    log.append('asyncio task')\nasync def main():\n    task = asyncio.ensure_future(other())\n    v = await later(60, 'js value')\n    log.append(v)\n    await task\nasyncio.run(main())\nprint(log)\n";
+    let (stdout, stderr, code) = face("asyncio", script);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stdout, "['asyncio task', 'js value']\n", "{stderr}");
+}
+
 /// A compile with a host file keeps refusing what package mode now lowers (G6).
 #[test]
 fn a_host_file_keeps_the_refusals() {

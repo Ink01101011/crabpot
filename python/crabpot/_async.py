@@ -142,6 +142,7 @@ __all__ = [
     "_js_p_clear_immediate",
     "_js_p_process_immediates",
     "_js_p_queue_microtask",
+    "_js_p_wait_ms",
     "_js_p_iteration",
     "_js_p_main",
     "_JsAsyncIterResult",
@@ -151,6 +152,7 @@ __all__ = [
     "_js_p_symbol_method",
     "_js_p_is_object",
     "_js_p_fa_open",
+    "_JsAsyncSyncProtocol",
     "_js_p_fa_next",
     "_js_p_from_sync",
     "_JsAsyncUnwrap",
@@ -334,10 +336,21 @@ class _JsPromise:
         return _js_p_outcome(self)
 
     def __await__(self):
+        """`await p` in asyncio: JS jobs and due callbacks run at once; while the next JS timer is
+        not due the awaiting task yields to asyncio's loop (`asyncio.sleep`), so other tasks run
+        meanwhile (J105-AS2)."""
         _js_p_python_handles(self)
-        _js_p_drive(self)
-        if False:  # pragma: no cover - makes this a generator: an asyncio-compatible awaitable
-            yield None
+        agent = _JS_P_AGENT
+        _js_p_checkpoint()
+        while self.state == _JS_P_PENDING:
+            wait = _js_p_wait_ms(agent)
+            if wait is None:
+                break
+            if wait > 0:
+                import asyncio
+
+                yield from asyncio.sleep(wait / 1000).__await__()
+            _js_p_iteration(agent)
         return _js_p_outcome(self)
 
     @classmethod
@@ -972,9 +985,13 @@ def _js_p_step(r, throw, argument, resumed=False):
             else:
                 awaited = gen.send(argument)
         except _js_b_StopIteration as stop:
+            # The body ended: its two reactions (each holding the record) are dropped, so the
+            # record is freed at once, not left as a cycle for the collector (J105-AS2 perf).
+            r.on_fulfill = r.on_reject = None
             _js_p_do_resolve(r.promise, stop.value)
             return
         except BaseException as error:
+            r.on_fulfill = r.on_reject = None
             _js_p_do_reject(r.promise, _js_p_reason(error))
             return
         # Await (27.7.5.3) with the fast path of async-model.md 3.2: no promise is made for a value
@@ -1524,20 +1541,31 @@ def _js_p_queue_microtask(callback=_JS_UNDEFINED, *_args):
     return _JS_UNDEFINED
 
 
+def _js_p_wait_ms(agent):
+    """How long the loop waits before its next iteration, in ms: None when nothing ref'd is left
+    (the loop has ended), 0 when an immediate is waiting, else until the first timer list is due."""
+    if not agent.immediate_refs and not agent.timer_refs:
+        return None
+    if agent.immediates:
+        return 0
+    heap = agent.heap
+    while heap and (heap[0][2].expiry != heap[0][0] or heap[0][2].id != heap[0][1]):
+        _js_p_heapq.heappop(heap)
+    if heap:
+        wait = heap[0][0] - _js_p_now(agent)
+        return wait if wait > 0 else 0
+    return 0
+
+
 def _js_p_iteration(agent):
     """One loop iteration: the timers phase, then the check phase (the immediates). Before it,
     when nothing ref'd is left, the loop has ended (False). With no immediate waiting, it first
     sleeps until the next timer list is due (the poll phase's wait)."""
-    if not agent.immediate_refs and not agent.timer_refs:
+    wait = _js_p_wait_ms(agent)
+    if wait is None:
         return False
-    if not agent.immediates:
-        heap = agent.heap
-        while heap and (heap[0][2].expiry != heap[0][0] or heap[0][2].id != heap[0][1]):
-            _js_p_heapq.heappop(heap)
-        if heap:
-            wait = heap[0][0] - _js_p_now(agent)
-            if wait > 0:
-                _js_p_time.sleep(wait / 1000)
+    if wait > 0:
+        _js_p_time.sleep(wait / 1000)
     now = _js_p_now(agent)
     _js_p_process_timers(agent, now)
     _js_p_checkpoint()
@@ -1649,6 +1677,12 @@ def _js_p_fa_open(value, text, call):
         return _JsAsyncForAwait(it, _js_with_this(_js_get(it, "next"), it), None)
     if isinstance(value, _JS_P_SYNC_ITERABLE):
         return _JsAsyncForAwait(None, None, iter(value))
+    method = _js_p_symbol_method(value, "iterator")
+    if method is not None:
+        it = _js_with_this(method, value)()
+        if not _js_p_is_object(it):
+            raise _JsTypeError("Result of the Symbol.iterator method is not an object")
+        return _JsAsyncForAwait(None, None, _JsAsyncSyncProtocol(it, _js_get(it, "next")))
     if text is None or not (
         isinstance(value, (bool, int, float, _JsBigInt, dict)) or callable(value)
     ):
@@ -1656,6 +1690,42 @@ def _js_p_fa_open(value, text, call):
     if call:
         raise _JsTypeError(f"{text} is not a function or its return value is not async iterable")
     raise _JsTypeError(f"{text} is not async iterable")
+
+
+@_mypyc_attr(native_class=False)
+class _JsAsyncSyncProtocol:
+    """A JS sync iterator (an object @@iterator answered) as the Python iterator
+    CreateAsyncFromSyncIterator steps: `next()` read once, its results checked; `close()` its
+    `return()`, when it has one."""
+
+    __slots__ = ("it", "next")
+
+    def __init__(self, it, nxt):
+        self.it = it
+        self.next = nxt
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        result = _js_with_this(self.next, self.it)()
+        if not _js_p_is_object(result):
+            raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
+        if _js_truthy(_js_get(result, "done")):
+            raise _js_b_StopIteration
+        return _js_get(result, "value")
+
+    def returns(self):
+        method = _js_get(self.it, "return")
+        return method is not None and method is not _JS_UNDEFINED
+
+    def close(self):
+        method = _js_get(self.it, "return")
+        if method is None or method is _JS_UNDEFINED:
+            return
+        result = _js_with_this(method, self.it)()
+        if not _js_p_is_object(result):
+            raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
 
 
 def _js_p_fa_next(rec):
@@ -1752,7 +1822,10 @@ def _js_p_fa_close(rec):
     (`return()`'s answer), or None when the iterator has no `return`."""
     if rec.sync is not None:
         p = _JsPromise()
-        if getattr(rec.sync, "close", None) is None:
+        sync = rec.sync
+        if getattr(sync, "close", None) is None or (
+            type(sync) is _JsAsyncSyncProtocol and not sync.returns()
+        ):
             _js_p_fulfill(p, _JsAsyncIterResult(_JS_UNDEFINED, True))
             return p
         try:
@@ -2035,6 +2108,8 @@ def _js_p_ag_finish(g, kind, value):
     """The body ended (a return of `value`, or a JS throw of it): the first request settles, then
     the rest drain."""
     g.state = _JS_P_AG_DONE
+    # Its body never resumes again: the reactions that hold it go (no cycle left to collect).
+    g.on_fulfill = g.on_reject = None
     _js_p_ag_complete(g, kind, value, True)
     _js_p_ag_drain(g)
 
