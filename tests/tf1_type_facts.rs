@@ -93,6 +93,11 @@ node_probe!(s02_shift_values, "s02_shift_values");
 node_probe!(s03_shift_any, "s03_shift_any");
 node_probe!(s05_shift_spread_copy, "s05_shift_spread_copy");
 node_probe!(s07_shift_frozen, "s07_shift_frozen");
+// J105-TF1X (B2): TF1R's frozen arrays with holes; the first failing step of shift decides.
+node_probe!(r25_shift_frozen_holey2, "r25_shift_frozen_holey2");
+node_probe!(r26_shift_frozen_holey1, "r26_shift_frozen_holey1");
+node_probe!(r27_shift_frozen_hole_at1, "r27_shift_frozen_hole_at1");
+node_probe!(r74_shift_frozen_hole_first, "r74_shift_frozen_hole_first");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");

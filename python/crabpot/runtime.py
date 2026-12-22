@@ -4176,12 +4176,23 @@ def _js_frozen_array(method, receiver, args):
             raise length_error()
         raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
     if method == "shift":
-        # J105-TF1: index 1 moves to 0 first (a hole there deletes 0); one element is deleted.
+        # J105-TF1X (B2): ECMA-262 Array.prototype.shift step by step, the first failing step
+        # deciding the error: each index k from 1 moves to k - 1 (a present k sets k - 1, read
+        # only when k - 1 is there, else an add to a non-extensible object; an absent k deletes
+        # k - 1, which fails only when k - 1 is there), then the last index is deleted, then the
+        # length is set.
         if n == 0:
             raise length_error()
-        if n == 1 or _js_is_hole(receiver, 1):
-            raise _JsTypeError("Cannot delete property '0' of [object Array]")
-        raise read_only(0)
+        for k in range(1, n):
+            if not _js_is_hole(receiver, k):
+                if _js_is_hole(receiver, k - 1):
+                    raise _js_frozen_error(receiver, k - 1, False)
+                raise read_only(k - 1)
+            if not _js_is_hole(receiver, k - 1):
+                raise _JsTypeError(f"Cannot delete property '{k - 1}' of [object Array]")
+        if not _js_is_hole(receiver, n - 1):
+            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+        raise length_error()
     if method == "reverse":
         if n < 2:
             return
