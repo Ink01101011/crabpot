@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof RegExp;"}
+{"id": "identity", "program": "const a = RegExp; result = [a === RegExp, RegExp === RegExp];"}
+{"id": "name", "program": "result = RegExp.name;"}
+{"id": "length", "program": "result = RegExp.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(RegExp) === RegExp;"}
+{"id": "call", "program": "const f = RegExp; const re = /a/; result = [f('a+', 'g').test('caa'), new f('b').test('abc'), f(re) === re];"}
+{"id": "off-shadowed-name", "program": "const RegExp = 5; result = RegExp;", "guard": false, "note": "a binding of the name never reaches the value row"}

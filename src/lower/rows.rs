@@ -420,11 +420,34 @@ impl Lowerer<'_> {
         let Expression::Identifier(ns) = strip(&m.object) else {
             return None;
         };
-        if m.optional || !self.is_host_global(ns.name.as_str()) {
+        if m.optional {
             return None;
         }
-        let phrase = Phrase::Static(ns.name.as_str(), m.property.name.as_str());
+        // J105-FM4: `A.isArray` where `const A = Array`.
+        let alias = self.builtin_alias(ns.name.as_str());
+        let ns = match &alias {
+            Some(builtin) => builtin.as_str(),
+            None if self.is_host_global(ns.name.as_str()) => ns.name.as_str(),
+            None => return None,
+        };
+        let phrase = Phrase::Static(ns, m.property.name.as_str());
         self.pick_value(phrase, m.span)
+    }
+
+    /// J105-FM4: whether the global `name` has a verified `position = "value"` row that writes a
+    /// builtin's value object (`_JS_V_<NAME>`, a builtin read as a value), without selecting it.
+    pub(super) fn builtin_value(&self, name: &str) -> bool {
+        let site = Site {
+            position: Position::Value,
+            receiver: V_ALL,
+            args: Vec::new(),
+            spread: false,
+        };
+        dictionary::active().select(name, &site).is_some_and(|row| {
+            row.status == Status::Verified
+                && row.emit == Emit::Value
+                && row.helper().starts_with("_JS_V_")
+        })
     }
 
     fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {

@@ -1231,6 +1231,13 @@ pub struct Lowerer<'s> {
     /// J90-P: module-level `const` arrows `(v) => Object.entries(v)`, which `new Map(f(x))`
     /// reads as `new Map(Object.entries(x))`.
     entries_aliases: HashSet<String>,
+    /// J105-FM4 (FM1 spec 7.1): `const` bindings of a builtin read as a value (`const O = Object`),
+    /// by binding key: the builtin's name, whose facts (statics, `new`, `instanceof`) they carry.
+    builtin_aliases: HashMap<Key, String>,
+    /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
+    module_builtin_inits: HashMap<String, String>,
+    /// J105-FM4: the expression being lowered is an operand of `===` / `!==` (`eq_operand`).
+    proto_operand: bool,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
     module_lets: HashSet<String>,
     /// J105-MS1: names this module re-exports that are live bindings of another module:
@@ -1851,6 +1858,9 @@ impl<'s> Lowerer<'s> {
             module_consts: HashSet::new(),
             fn_objects: HashMap::new(),
             entries_aliases: HashSet::new(),
+            builtin_aliases: HashMap::new(),
+            module_builtin_inits: HashMap::new(),
+            proto_operand: false,
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
             cur_item: 0,
@@ -3396,6 +3406,15 @@ impl<'s> Lowerer<'s> {
                                     }
                                     if v.kind == VariableDeclarationKind::Const {
                                         self.module_consts.insert(id.name.to_string());
+                                        // J105-FM4: `const O = Object` at module level (checked
+                                        // unshadowed where it is used, `builtin_named`).
+                                        if let Some(Expression::Identifier(b)) =
+                                            init.as_ref().map(strip)
+                                            && b.name != id.name
+                                        {
+                                            self.module_builtin_inits
+                                                .insert(id.name.to_string(), b.name.to_string());
+                                        }
                                         if let Some(Expression::NumericLiteral(n)) = init
                                             && n.value >= 1.0
                                             && n.value.fract() == 0.0
@@ -4405,7 +4424,13 @@ impl<'s> Lowerer<'s> {
                 (&a.params, a.span.start, body)
             }
         };
-        let names = self.params(params);
+        let mut names = self.params(params);
+        // J105-FM4 (driver note 3, MOR f14): an arrow is a value a caller the type checker does not
+        // see may call with fewer arguments (`pick as unknown as () => string`): every parameter
+        // reads `undefined` when its argument is missing, as JS's do (it was Python's TypeError).
+        if matches!(source, FnSource::Arrow(_)) {
+            default_all(&mut names);
+        }
         let mut locals = self.param_locals(params, &names);
         if let Some(statements) = statements {
             let mut stack = vec![locals.clone()];
@@ -5571,6 +5596,81 @@ impl<'s> Lowerer<'s> {
             && !self.sigs.contains_key(name)
             && !self.classes.contains_key(name)
             && !self.namespaces.contains_key(name)
+    }
+
+    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names here: the unshadowed global itself when it
+    /// has a value row, or the builtin a `const` alias of it was bound to (still unshadowed here).
+    fn builtin_named(&self, name: &str) -> Option<String> {
+        if self.is_host_global(name) {
+            return self.builtin_value(name).then(|| name.to_string());
+        }
+        let key = self.var_key(name)?;
+        let builtin = match self.builtin_aliases.get(&key) {
+            Some(builtin) => builtin,
+            None if !self.is_scoped(name) => self.module_builtin_inits.get(name)?,
+            None => return None,
+        };
+        (self.is_host_global(builtin) && self.builtin_value(builtin)).then(|| builtin.clone())
+    }
+
+    /// J105-FM4 (FM1 spec 7.3): the builtin constructor `x instanceof name` tests, unshadowed (or
+    /// through a `const` alias): one whose instances the subset makes, or `Object` / `Function`.
+    fn instanceof_builtin(&self, name: &str) -> Option<String> {
+        let builtin = match self.builtin_alias(name) {
+            Some(builtin) => builtin,
+            None if self.is_host_global(name) => name.to_string(),
+            None => return None,
+        };
+        matches!(
+            builtin.as_str(),
+            "Object"
+                | "Function"
+                | "String"
+                | "Number"
+                | "Boolean"
+                | "Array"
+                | "Date"
+                | "Map"
+                | "Set"
+                | "ArrayBuffer"
+                | "DataView"
+                | "Uint8Array"
+                | "Uint32Array"
+        )
+        .then_some(builtin)
+    }
+
+    /// J105-FM4: `<Builtin>.prototype` as a value, only ever compared by identity: a stand-in no
+    /// value of the subset is (`Object.prototype` has its own arm). Reading through it is refused
+    /// (`_js_get` of a stand-in), so it is written only where it is an operand of `===` / `!==`.
+    fn builtin_prototype(&mut self, builtin: &str) -> Option<Py> {
+        if !self.proto_operand {
+            return None;
+        }
+        matches!(
+            builtin,
+            "Number"
+                | "String"
+                | "Boolean"
+                | "Array"
+                | "Function"
+                | "Date"
+                | "RegExp"
+                | "Map"
+                | "Set"
+        )
+        .then(|| Py {
+            pure: true,
+            ..Py::atom(format!("_js_builtin_prototype({})", py_str(builtin)))
+        })
+    }
+
+    /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.
+    fn builtin_alias(&self, name: &str) -> Option<String> {
+        if self.is_host_global(name) {
+            return None;
+        }
+        self.builtin_named(name)
     }
 
     /// ADLC B3 (#27), R2.22: `structuredClone` or `globalThis.structuredClone`, the one global
@@ -7041,8 +7141,14 @@ impl<'s> Lowerer<'s> {
 
     /// `callee` names the builtin `Array` (no binding of this module or scope shadows it).
     fn builtin_array(&self, callee: &Expression<'_>) -> bool {
-        matches!(strip(callee), Expression::Identifier(id) if id.name == "Array")
-            && !self.is_local("Array")
+        let Expression::Identifier(id) = strip(callee) else {
+            return false;
+        };
+        // J105-FM4: or a `const` alias of it.
+        if id.name != "Array" {
+            return self.builtin_alias(id.name.as_str()).as_deref() == Some("Array");
+        }
+        !self.is_local("Array")
             && !self.scopes.iter().any(|s| s.contains("Array"))
             && !self.globals.contains_key("Array")
     }
@@ -8272,6 +8378,13 @@ impl<'s> Lowerer<'s> {
             if v.kind == VariableDeclarationKind::Const
                 && let Some(key) = self.var_key(id.name.as_str())
             {
+                // J105-FM4: `const A = Array`: `A` carries the builtin's facts.
+                if let Some(Expression::Identifier(init)) = d.init.as_ref().map(strip)
+                    && init.name != id.name
+                    && let Some(builtin) = self.builtin_named(init.name.as_str())
+                {
+                    self.builtin_aliases.insert(key.clone(), builtin);
+                }
                 self.consts.insert(key);
             }
             // J89-3: `const t = new Float64Array(n)`: a list of floats (SUBSET.md, *Typed arrays*).
@@ -9693,6 +9806,20 @@ impl<'s> Lowerer<'s> {
         if let Some(py) = self.pick_static_value(m) {
             return py;
         }
+        // J105-FM4 (FM1 spec 7.1): a builtin read as a value answers `name`, `length` and the statics
+        // its value rows name; any other member (`Array.prototype.push`, `Symbol.iterator`) keeps
+        // the builtin's compile-time refusal.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && !matches!(m.property.name.as_str(), "name" | "length")
+            && let Some(builtin) = self.builtin_named(id.name.as_str())
+        {
+            if m.property.name == "prototype"
+                && let Some(py) = self.builtin_prototype(&builtin)
+            {
+                return py;
+            }
+            return self.refuse(id.span, format!("global {builtin}"));
+        }
         self.str_spread = None;
         let object = self.member_object(&m.object);
         // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
@@ -11042,6 +11169,22 @@ impl<'s> Lowerer<'s> {
                     {
                         Py::boolean(format!("_js_is_date({})", value.code), ATOM)
                     }
+                    // J105-FM4 (FM1 spec 7.3): a builtin constructor (or a `const` alias of one):
+                    // the runtime class test, a primitive never an instance.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if self.instanceof_builtin(id.name.as_str()).is_some()) =>
+                    {
+                        let Expression::Identifier(id) = strip(&b.right) else {
+                            unreachable!("matched above")
+                        };
+                        let name = self
+                            .instanceof_builtin(id.name.as_str())
+                            .expect("matched above");
+                        Py::boolean(
+                            format!("_js_instanceof_builtin({}, {})", value.code, py_str(&name)),
+                            ATOM,
+                        )
+                    }
                     None => {
                         self.refuse(b.span, "instanceof anything but a compiled or Error class")
                     }
@@ -11090,14 +11233,24 @@ impl<'s> Lowerer<'s> {
         let l = if is_nullish_literal(right) {
             self.peek(left)
         } else {
-            self.expr(left)
+            self.eq_operand(left)
         };
         let r = if is_nullish_literal(left) {
             self.peek(right)
         } else {
-            self.expr(right)
+            self.eq_operand(right)
         };
         self.strict_eq_parts(l, Some(left), r, right, negate)
+    }
+
+    /// J105-FM4: an operand of `===` / `!==`; a `<Builtin>.prototype` there is its stand-in.
+    fn eq_operand(&mut self, e: &Expression<'_>) -> Py {
+        let proto = matches!(strip(e), Expression::StaticMemberExpression(m)
+            if m.property.name == "prototype" && !m.optional);
+        let saved = std::mem::replace(&mut self.proto_operand, proto);
+        let py = self.expr(e);
+        self.proto_operand = saved;
+        py
     }
 
     /// `subject === <test>` with the subject already lowered (a `switch` discriminant, J86).
@@ -11634,6 +11787,18 @@ impl<'s> Lowerer<'s> {
                     {
                         let value = self.expr(e);
                         out.push(Py::atom(format!("_js_callback({})", with_this(value.code))));
+                    }
+                    // J105-FM4 (FM1 spec 7.1): any other builtin with a value row by name
+                    // (`xs.map(encodeURIComponent)`): its value object, which takes the arguments
+                    // its JS function declares (`_JsBuiltin`); a class is a loud stop.
+                    Expression::Identifier(id)
+                        if self.builtin_named(id.name.as_str()).is_some() =>
+                    {
+                        let value = self.expr(e);
+                        if value.code == "None" {
+                            return None;
+                        }
+                        out.push(Py::atom(format!("_js_callback({})", value.code)));
                     }
                     // J105-FM3: a call's answer (`xs.map(f.bind(t))`), checked as a function value.
                     Expression::CallExpression(_) => {
@@ -13339,6 +13504,19 @@ impl<'s> Lowerer<'s> {
                 {
                     return self.refuse(c.span, "calling a class without new");
                 }
+                // J105-FM4 (FM1 spec 7.1): `Object(v)`, `Array(a, b)`, `RegExp(p)`, `Map()`, `Set()`
+                // (no call row): the builtin's value, called with JS's arguments (`Map()` is V8's
+                // TypeError). The binary constructors keep their refusal (VR3's proofs).
+                if matches!(name, "Object" | "Array" | "RegExp" | "Map" | "Set")
+                    && self.is_host_global(name)
+                    && self.builtin_value(name)
+                    && let Some(value) = self.pick_global_value(name, id.span)
+                {
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!("{}({})", value.code, args.join(", ")));
+                }
                 if !self.is_scoped(name)
                     && let Some(sig) = self.sigs.get(name).cloned()
                 {
@@ -13589,6 +13767,12 @@ impl<'s> Lowerer<'s> {
                     && !self.classes.contains_key(object.name.as_str())
                 {
                     return self.static_call(object.name.as_str(), method, c);
+                }
+                // J105-FM4 (FM1 spec 7.1): `O.keys(x)`, `const O = Object`: the builtin's own static.
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && let Some(builtin) = self.builtin_alias(object.name.as_str())
+                {
+                    return self.static_call(&builtin, method, c);
                 }
                 // J94-5 (#316 G6): `ns.f.g(...)`, `ns` a namespace-imported Node module
                 // (`fs.realpathSync.native(p)`): the module's adapter row named `f.g`, called
@@ -14285,6 +14469,21 @@ impl<'s> Lowerer<'s> {
                     return Py::atom("None");
                 };
                 let mut all = vec![callee.code, py_str(&text)];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
+            // J105-FM4 (row 4, the G5 case `new Function('return ' + s)()`): a `new` expression's
+            // answer called, with no `this`; V8 words the callee `(intermediate value)`.
+            Expression::NewExpression(_) => {
+                let callee = self.expr(&c.callee);
+                if callee.code == "None" {
+                    return callee;
+                }
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, true) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str("(intermediate value)")];
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
@@ -15013,11 +15212,29 @@ impl<'s> Lowerer<'s> {
         if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
             return holey;
         }
+        // J105-FM4 (FM1 spec 7.2): `new (x.constructor)(...)`: the constructor `x` answers
+        // (`_js_constructor_of`: a builtin's value, a compiled class), constructed at run time.
+        if let Expression::StaticMemberExpression(m) = strip(&n.callee)
+            && m.property.name == "constructor"
+            && !m.optional
+            && !self.class_this(&m.object)
+        {
+            let object = self.expr(&m.object);
+            let text = py_str(self.text(m.span));
+            let Some(args) = self.args(&n.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let mut all = vec![format!("_js_constructor_of({})", object.code), text];
+            all.extend(args);
+            return Py::atom(format!("_js_new({})", all.join(", ")));
+        }
         let Expression::Identifier(id) = strip(&n.callee) else {
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
         };
-        let name = id.name.as_str();
+        // J105-FM4: `new A(...)`, `const A = Array`: the builtin's own `new`.
+        let alias = self.builtin_alias(id.name.as_str());
+        let name = alias.as_deref().unwrap_or(id.name.as_str());
         if name == "Promise" && !self.is_local(name) {
             return self.refuse(n.span, PROMISE_REFUSAL);
         }
@@ -15109,6 +15326,21 @@ impl<'s> Lowerer<'s> {
                 && let Some(py) = self.pick_new(name, n)
             {
                 return py;
+            }
+            // J105-FM4 (FM1 spec 7.1): `new Object(v)` and `new Array(a, b, ...)` (or a `const`
+            // alias): the builtin value's own `new` (`_js_new`).
+            if matches!(name, "Object" | "Array")
+                && !shadowed
+                && self.is_host_global(name)
+                && let Some(ctor) = self.pick_global_value(name, id.span)
+            {
+                let text = py_str(self.text(n.callee.span()));
+                let Some(args) = self.args(&n.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![ctor.code, text];
+                all.extend(args);
+                return Py::atom(format!("_js_new({})", all.join(", ")));
             }
             let construct = format!("new {}", self.text(n.callee.span()));
             return self.refuse(n.span, construct);
@@ -17272,12 +17504,15 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let name = id.name.as_str();
-        if self.scopes.iter().any(|s| s.contains(name)) {
+        // J105-FM4: `const E = TypeError`: the builtin Error class it is bound to.
+        let alias = self.builtin_alias(name);
+        if alias.is_none() && self.scopes.iter().any(|s| s.contains(name)) {
             return None;
         }
-        if let Some(py) = self.classes.get(name) {
+        if let Some(py) = self.classes.get(name).filter(|_| alias.is_none()) {
             return Some(py.clone());
         }
+        let name = alias.as_deref().unwrap_or(name);
         match name {
             "Error" if !self.is_local(name) => Some("_JsError".to_string()),
             "TypeError" if !self.is_local(name) => Some("_JsTypeError".to_string()),
@@ -17286,6 +17521,12 @@ impl<'s> Lowerer<'s> {
             "SyntaxError" if !self.is_local(name) => Some("_JsSyntaxError".to_string()),
             // DR-T12F1: `x instanceof RegExp`; every RegExp the subset makes is a `_JsRegExp`.
             "RegExp" if !self.is_local(name) => Some("_JsRegExp".to_string()),
+            // J105-FM4 (driver note): the other three builtin Errors (VR2's rows make them).
+            "EvalError" if !self.is_local(name) => Some("_JsEvalError".to_string()),
+            "ReferenceError" if !self.is_local(name) => Some("_JsReferenceError".to_string()),
+            "URIError" if !self.is_local(name) => Some("_JsUriError".to_string()),
+            // J105-FM4 (driver note 3): `AggregateError` (its rows make one).
+            "AggregateError" if !self.is_local(name) => Some("_JsAggregateError".to_string()),
             _ => None,
         }
     }
@@ -17607,13 +17848,10 @@ impl<'s> Lowerer<'s> {
         }
         let in_loop = self.breaks.contains(&BreakTarget::Loop);
         let mut names = self.params(a.params);
-        if loose {
-            for (_, py) in names.iter_mut() {
-                if !py.ends_with("=_JS_UNDEFINED") && !py.starts_with('*') {
-                    py.push_str("=_JS_UNDEFINED");
-                }
-            }
-        }
+        // J105-FM4 (driver note 3, MOR f14): every arrow, as a module-level one (`default_all`);
+        // `loose` (J88-2) arrows had it already.
+        let _ = loose;
+        default_all(&mut names);
         let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
@@ -20717,6 +20955,16 @@ fn nested_fn_ok(f: &Function<'_>) -> bool {
 /// always had it.
 fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
     p.optional || p.initializer.is_some() || after_default || js || p.type_annotation.is_none()
+}
+
+/// J105-FM4 (driver note 3): every parameter spelled with `=_JS_UNDEFINED` (a rest parameter is
+/// already the catch-all): JS passes `undefined` for each missing argument.
+fn default_all(names: &mut [(String, String)]) {
+    for (_, py) in names.iter_mut() {
+        if !py.ends_with("=_JS_UNDEFINED") && !py.starts_with('*') && !py.contains('=') {
+            py.push_str("=_JS_UNDEFINED");
+        }
+    }
 }
 
 fn join_params(names: &[(String, String)]) -> String {

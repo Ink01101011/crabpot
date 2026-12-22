@@ -63,11 +63,8 @@ fn the_rest_stays_refused() {
         "export function g(): number;\n",
         "unsupported function overload signature",
     );
-    // `new Array` with other than one argument (`tests/holey_array.rs` has one).
-    refused(
-        "export function f(): number[] { return new Array<number>(1, 2); }\n",
-        "unsupported new Array",
-    );
+    // `new Array` with other than one argument (`tests/holey_array.rs` has one) is J105-FM4's builtin
+    // value's `new` (`tests/fm4_builtins.rs`).
     // `.fill` with a range was refused here until J105-VR3's `method.fill` row, whose proof holds it
     // (`dictionary/proofs/method.fill.jsonl`, `array-holes-range`).
     // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);

@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Uint8Array;"}
+{"id": "identity", "program": "const a = Uint8Array; result = [a === Uint8Array, Uint8Array === Uint8Array];"}
+{"id": "name", "program": "result = Uint8Array.name;"}
+{"id": "length", "program": "result = Uint8Array.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Uint8Array) === Uint8Array;"}
+{"id": "new", "program": "const f = Uint8Array; result = new f([1, 2])[1];"}
+{"id": "off-shadowed-name", "program": "const Uint8Array = 5; result = Uint8Array;", "guard": false, "note": "a binding of the name never reaches the value row"}

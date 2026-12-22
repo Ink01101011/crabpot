@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Math.min;"}
+{"id": "identity", "program": "const a = Math.min; result = [a === Math.min, Math.min === Math.min];"}
+{"id": "name", "program": "result = Math.min.name;"}
+{"id": "length", "program": "result = Math.min.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.min) === Math.min;"}
+{"id": "call", "program": "const f = Math.min; result = [f(1, 3, 2), f()];"}
+{"id": "off-shadowed-name", "program": "const Math = { min: 1 }; result = Math.min;", "guard": false, "note": "a binding of the name never reaches the value row"}

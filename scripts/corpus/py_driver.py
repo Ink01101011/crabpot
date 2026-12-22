@@ -105,7 +105,8 @@ def canon(v, seen=()):
         if kind == "DataView":  # `Array.from` of a DataView is empty
             return "DataView[]"
         return kind + "[" + ",".join(canon(x) for x in v) + "]"
-    if callable(v) and not isinstance(v, (BaseException, dict, list)) and not hasattr(v, "_js_name"):
+    # J105-FM4: a class (a compiled one, a builtin Error read as a value) is a function too.
+    if callable(v) and not isinstance(v, (BaseException, dict, list)) and (isinstance(v, type) or not hasattr(v, "_js_name")):
         return "<function>"
     if id(v) in seen:
         return "<cycle>"

@@ -478,3 +478,213 @@ node    = "26.13.0"
 proof   = "proofs/symbol.for.jsonl"
 status  = "verified"
 why     = "Symbol.for(key): the registry's symbol for ToString(key), the same value at each call with an equal key, never === to a Symbol() value; description is the key string"
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.String.value"
+js      = "String"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_STRING"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.String.value.jsonl"
+status  = "verified"
+why     = "a function: ToString of its argument ('' for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Number.value"
+js      = "Number"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_NUMBER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Number.value.jsonl"
+status  = "verified"
+why     = "a function: ToNumeric of its argument (0 for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Boolean.value"
+js      = "Boolean"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_BOOLEAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Boolean.value.jsonl"
+status  = "verified"
+why     = "a function: ToBoolean of its argument (false for none); `new` of it (a wrapper object) is refused"
+
+[[meaning]]
+id      = "global.Array.value"
+js      = "Array"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Array.value.jsonl"
+status  = "verified"
+why     = "Array(...items) and new Array(...items); one number is a length (0 is [], an invalid one a RangeError, any other a holey array, refused)"
+
+[[meaning]]
+id      = "global.Object.value"
+js      = "Object"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_OBJECT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Object.value.jsonl"
+status  = "verified"
+why     = "Object(v) and new Object(v): {} for null or undefined, an object itself; a primitive's wrapper is refused"
+
+[[meaning]]
+id      = "global.parseInt.value"
+js      = "parseInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEINT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseInt.value.jsonl"
+status  = "verified"
+why     = "the parseInt row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.parseFloat.value"
+js      = "parseFloat"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_PARSEFLOAT"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.parseFloat.value.jsonl"
+status  = "verified"
+why     = "the parseFloat row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isNaN.value"
+js      = "isNaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISNAN"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isNaN.value.jsonl"
+status  = "verified"
+why     = "the isNaN row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.isFinite.value"
+js      = "isFinite"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ISFINITE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.isFinite.value.jsonl"
+status  = "verified"
+why     = "the isFinite row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "global.Error.value"
+js      = "Error"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Error.value.jsonl"
+status  = "verified"
+why     = "the Error class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.TypeError.value"
+js      = "TypeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_TYPEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.value.jsonl"
+status  = "verified"
+why     = "the TypeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.RangeError.value"
+js      = "RangeError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_RANGEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.value.jsonl"
+status  = "verified"
+why     = "the RangeError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.SyntaxError.value"
+js      = "SyntaxError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_SYNTAXERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.SyntaxError.value.jsonl"
+status  = "verified"
+why     = "the SyntaxError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.EvalError.value"
+js      = "EvalError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_EVALERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.EvalError.value.jsonl"
+status  = "verified"
+why     = "the EvalError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.ReferenceError.value"
+js      = "ReferenceError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_REFERENCEERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ReferenceError.value.jsonl"
+status  = "verified"
+why     = "the ReferenceError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+[[meaning]]
+id      = "global.URIError.value"
+js      = "URIError"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_URIERROR"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.URIError.value.jsonl"
+status  = "verified"
+why     = "the URIError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"

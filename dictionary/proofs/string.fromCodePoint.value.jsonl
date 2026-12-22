@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof String.fromCodePoint;"}
+{"id": "identity", "program": "const a = String.fromCodePoint; result = [a === String.fromCodePoint, String.fromCodePoint === String.fromCodePoint];"}
+{"id": "name", "program": "result = String.fromCodePoint.name;"}
+{"id": "length", "program": "result = String.fromCodePoint.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(String.fromCodePoint) === String.fromCodePoint;"}
+{"id": "call", "program": "const f = String.fromCodePoint; result = f(0x1f600).length;"}
+{"id": "off-shadowed-name", "program": "const String = { fromCodePoint: 1 }; result = String.fromCodePoint;", "guard": false, "note": "a binding of the name never reaches the value row"}

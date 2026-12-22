@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Date.parse;"}
+{"id": "identity", "program": "const a = Date.parse; result = [a === Date.parse, Date.parse === Date.parse];"}
+{"id": "name", "program": "result = Date.parse.name;"}
+{"id": "length", "program": "result = Date.parse.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Date.parse) === Date.parse;"}
+{"id": "call", "program": "const f = Date.parse; result = f('2020-01-01T00:00:00Z');"}
+{"id": "off-shadowed-name", "program": "const Date = { parse: 1 }; result = Date.parse;", "guard": false, "note": "a binding of the name never reaches the value row"}

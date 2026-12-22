@@ -561,6 +561,9 @@ def _js_function_source(f):
         f = f._js_fn
     if f is _js_object_proto_tostring:
         return "function toString() { [native code] }"
+    if type(f) is _JsBuiltin:
+        # J105-FM4: V8's text for a builtin function.
+        return f"function {f._js_label}() {{ [native code] }}"
     entry = _js_function_entry(f)
     if entry is not None and entry[1] is not None:
         return entry[1]
@@ -594,7 +597,7 @@ def _js_function_face(f, key):
     """J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
     sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
     keeps the loud stop."""
-    if type(f) is _JsBound or type(f) is _JsMethodValue:
+    if type(f) is _JsBound or type(f) is _JsMethodValue or type(f) is _JsBuiltin:
         return f._js_face(key)
     if f is _js_object_proto_tostring:
         return "toString" if key == "name" else 0
@@ -917,6 +920,9 @@ def _js_get(obj, key):
         return len(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
         return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+    if type(obj) is _JsBuiltin:
+        # J105-FM4 (FM1 spec 7.1): a builtin read as a value answers its face and its statics.
+        return obj._js_read(key)
     if isinstance(key, str) and key in _js_methods_of(obj):
         raise _js_method_value(key)
     if isinstance(key, str):
@@ -3434,6 +3440,118 @@ def _js_parse_int(text, radix=_JS_UNDEFINED):
     return _js_num(sign * value)
 
 
+# J105-FM4 (driver note 3): encodeURI / encodeURIComponent / decodeURI / decodeURIComponent
+# (ECMA-262 19.2.6): the ASCII units each keeps as itself, and the ones decodeURI keeps escaped.
+_JS_URI_ALNUM: _Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+_JS_URI_COMPONENT_KEEP: _Final = frozenset(_JS_URI_ALNUM + "-_.!~*'()")
+_JS_URI_KEEP: _Final = frozenset(_JS_URI_ALNUM + "-_.!~*'()" + ";/?:@&=+$,#")
+_JS_URI_RESERVED: _Final = frozenset(";/?:@&=+$,#")
+_JS_URI_HEX: _Final = frozenset("0123456789ABCDEFabcdef")
+
+
+def _js_uri_encode(value, keep):
+    """Encode (ECMA-262 19.2.6.5): each unit not in `keep` as the `%XX` of its code point's UTF-8
+    bytes (upper-case hex); a lone surrogate is V8's `URIError: URI malformed`."""
+    text = _js_str(value)
+    if text.isascii() and all(c in keep for c in text):
+        return text
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        code = ord(c)
+        i += 1
+        if code < 128 and c in keep:
+            out.append(c)
+            continue
+        if 0xDC00 <= code <= 0xDFFF:
+            raise _JsUriError("URI malformed")
+        if 0xD800 <= code <= 0xDBFF:
+            # A pair held as two code points (a canonical string holds it as one).
+            if i < n and 0xDC00 <= ord(text[i]) <= 0xDFFF:
+                code = 0x10000 + ((code - 0xD800) << 10) + (ord(text[i]) - 0xDC00)
+                i += 1
+            else:
+                raise _JsUriError("URI malformed")
+        for byte in chr(code).encode("utf-8"):
+            out.append("%" + _js_b_format(byte, "02X"))
+    return "".join(out)
+
+
+def _js_uri_byte(text, i):
+    """The byte `%XX` at `i` of `text` spells; anything else is `URIError: URI malformed`."""
+    if i + 2 >= len(text):
+        raise _JsUriError("URI malformed")
+    if text[i] != "%" or text[i + 1] not in _JS_URI_HEX or text[i + 2] not in _JS_URI_HEX:
+        raise _JsUriError("URI malformed")
+    return int(text[i + 1 : i + 3], 16)
+
+
+def _js_uri_decode(value, reserved):
+    """Decode (ECMA-262 19.2.6.6): each `%XX` run that spells one UTF-8 code point is that
+    character (an ASCII one in `reserved` keeps its escape); a bad escape, a bad or overlong
+    sequence, an encoded surrogate or a code point past U+10FFFF is `URIError: URI malformed`."""
+    text = _js_str(value)
+    if "%" not in text:
+        return text
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c != "%":
+            out.append(c)
+            i += 1
+            continue
+        start = i
+        lead = _js_uri_byte(text, i)
+        i += 3
+        if lead < 0x80:
+            ch = chr(lead)
+            out.append(text[start:i] if ch in reserved else ch)
+            continue
+        if lead & 0xE0 == 0xC0:
+            size = 2
+        elif lead & 0xF0 == 0xE0:
+            size = 3
+        elif lead & 0xF8 == 0xF0:
+            size = 4
+        else:
+            raise _JsUriError("URI malformed")
+        octets = [lead]
+        for _ in range(size - 1):
+            if i >= n or text[i] != "%":
+                raise _JsUriError("URI malformed")
+            byte = _js_uri_byte(text, i)
+            if byte & 0xC0 != 0x80:
+                raise _JsUriError("URI malformed")
+            octets.append(byte)
+            i += 3
+        try:
+            # Strict UTF-8: no overlong form, no encoded surrogate, nothing past U+10FFFF.
+            out.append(_js_b_bytes(octets).decode("utf-8"))
+        except UnicodeDecodeError:
+            raise _JsUriError("URI malformed") from None
+    return "".join(out)
+
+
+def _js_encode_uri(value=_JS_UNDEFINED, *_):
+    return _js_uri_encode(value, _JS_URI_KEEP)
+
+
+def _js_encode_uri_component(value=_JS_UNDEFINED, *_):
+    return _js_uri_encode(value, _JS_URI_COMPONENT_KEEP)
+
+
+def _js_decode_uri(value=_JS_UNDEFINED, *_):
+    return _js_uri_decode(value, _JS_URI_RESERVED)
+
+
+def _js_decode_uri_component(value=_JS_UNDEFINED, *_):
+    return _js_uri_decode(value, frozenset())
+
+
 # StrDecimalLiteral's longest prefix (J105-VR1): the grammar of `_JS_DECIMAL` without its end anchor.
 _JS_DECIMAL_PREFIX: _Final = _js_re.compile(
     r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", _js_re.ASCII
@@ -4138,7 +4256,9 @@ def _js_call_this(fn, this, args):
         return fn._js_apply(this, args)
     if isinstance(fn, type):
         raise TypeError("crabpot: calling a class without new is outside the subset")
-    return fn(*args)
+    # J105-FM4 (row 4, date-fns' `constructFrom.bind(null, d)` mapped over dates): as JS calls it,
+    # with `undefined` for a parameter not passed and an argument not declared dropped.
+    return _js_call_loose(fn, args)
 
 
 def _js_with_this(fn, this):
@@ -4354,7 +4474,7 @@ class _JsBound:
     def __init__(self, target, this, partials):
         self._js_target = target
         self._js_this = this
-        self._js_partials = tuple(partials)
+        self._js_partials = _js_b_tuple(partials)
 
     def __call__(self, *args):
         return _js_call_this(self._js_target, self._js_this, (*self._js_partials, *args))
@@ -4368,6 +4488,305 @@ class _JsBound:
         if type(inner) is not int:
             return 0
         return max(0, inner - len(self._js_partials))
+
+
+@_mypyc_attr(native_class=False)
+class _JsBuiltin:
+    """J105-FM4 (FM1 spec 7.1): a builtin function or constructor read as a value (`String`, `Map`,
+    `parseInt`, `Array.isArray`, ...): one object per builtin, so `===` is identity. Called, it runs
+    the helper of the builtin's call row with JavaScript's arguments (a missing one `undefined`, an
+    extra one dropped); `new` of it (`_js_new`) runs its `new` row's helper. Helpers are named,
+    resolved at the first use (a submodule's loads then). `name` and `length` are Node's; a static
+    member it has a value row for reads as that value, any other property stops loudly."""
+
+    __slots__ = ("_js_label", "_js_length", "_js_call", "_js_lo", "_js_hi", "_js_make", "_js_statics")
+
+    def __init__(self, name, length, call, lo, hi, make=None, statics=None):
+        self._js_label = name
+        self._js_length = length
+        self._js_call = call
+        self._js_lo = lo
+        self._js_hi = hi
+        self._js_make = make
+        self._js_statics = statics
+
+    def __call__(self, *args):
+        call = self._js_call
+        if call is None:
+            raise _JsTypeError(f"Constructor {self._js_label} requires 'new'")
+        if call == "":
+            raise TypeError(f"crabpot: calling {self._js_label} without new is outside the subset")
+        if len(args) > self._js_hi:
+            args = args[: self._js_hi]
+        elif len(args) < self._js_lo:
+            args = (*args, *([_JS_UNDEFINED] * (self._js_lo - len(args))))
+        return _js_helper(call)(*args)
+
+    def _js_construct(self, args):
+        make = self._js_make
+        if make is None:
+            raise TypeError(f"crabpot: new {self._js_label} is outside the subset")
+        return _js_helper(make)(*args)
+
+    def _js_face(self, key):
+        return self._js_label if key == "name" else self._js_length
+
+    def _js_read(self, key):
+        if key == "name" or key == "length":
+            return self._js_face(key)
+        statics = self._js_statics
+        if statics is not None and key in statics:
+            return _JS_BUILTIN_VALUES[statics[key]]
+        raise TypeError(
+            f"crabpot: reading {_js_str(key)!r} of the builtin {self._js_label} is outside the subset"
+        )
+
+
+def _js_helper(name):
+    """J105-FM4: the runtime helper `name` (a core global, else a submodule's, loaded now)."""
+    helper = _js_b_globals().get(name)
+    return _js_module_getattr(name) if helper is None else helper
+
+
+def _js_fx_string(*args):
+    """`String(...)` called through its value: no argument is `''`, else ToString of the first."""
+    return "" if not args else _js_str(args[0])
+
+
+def _js_fx_array(*args):
+    """`Array(...)` / `new Array(...)` through its value: the arguments as the array's items; one
+    argument is `_js_array_holey`'s (a number is a length)."""
+    if len(args) == 1:
+        return _js_array_holey(args[0])
+    return list(args)
+
+
+def _js_fx_object(value=_JS_UNDEFINED, *_rest):
+    """`Object(v)` / `new Object(v)` through its value: `{}` for null or undefined, an object
+    itself; a primitive's wrapper object is outside the subset."""
+    if value is None or value is _JS_UNDEFINED:
+        return {}
+    if _js_is_primitive(value) or type(value) is _JsSymbol:
+        raise TypeError("crabpot: Object() of a primitive (a wrapper object) is outside the subset")
+    return value
+
+
+def _js_fx_regexp(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED, *_rest):
+    """`RegExp(p)` called without `new`: `p` itself when it is a RegExp and no flags are given."""
+    if isinstance(pattern, _JsRegExp) and flags is _JS_UNDEFINED:
+        return pattern
+    return _js_helper("_js_regexp_new")(pattern, flags)
+
+
+def _js_fx_map(entries=_JS_UNDEFINED, *_rest):
+    return _JsMap(None if entries is _JS_UNDEFINED else entries)
+
+
+def _js_fx_set(items=_JS_UNDEFINED, *_rest):
+    return _JsSet(None if items is _JS_UNDEFINED else items)
+
+
+_JS_INF: _Final = 1 << 30
+# J105-FM4: (name, length, call helper or None / "" , lo, hi, new helper, statics) of each builtin value;
+# a static is (owner, name) -> the key of its own entry. The helpers are the rows' (dictionary/ecma).
+_JS_BUILTIN_TABLE: _Final = {
+    "String": ("String", 1, "_js_fx_string", 0, 1, None, {"fromCharCode": "String.fromCharCode", "fromCodePoint": "String.fromCodePoint"}),
+    "Number": ("Number", 1, "_js_number", 0, 1, None, {"isInteger": "Number.isInteger", "isNaN": "Number.isNaN", "isFinite": "Number.isFinite", "isSafeInteger": "Number.isSafeInteger", "parseInt": "parseInt", "parseFloat": "parseFloat"}),
+    "Boolean": ("Boolean", 1, "_js_boolean", 0, 1, None, None),
+    "Array": ("Array", 1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", {"isArray": "Array.isArray"}),
+    "Object": ("Object", 1, "_js_fx_object", 0, 1, "_js_fx_object", {"keys": "Object.keys", "values": "Object.values", "entries": "Object.entries", "freeze": "Object.freeze", "isFrozen": "Object.isFrozen", "getPrototypeOf": "Object.getPrototypeOf", "hasOwn": "Object.hasOwn", "fromEntries": "Object.fromEntries", "assign": "Object.assign", "is": "Object.is"}),
+    "Date": ("Date", 7, "_js_dt_call", 0, 7, "_js_dt_new", {"now": "Date.now", "parse": "Date.parse", "UTC": "Date.UTC"}),
+    "RegExp": ("RegExp", 2, "_js_fx_regexp", 0, 2, "_js_regexp_new", None),
+    "Map": ("Map", 0, None, 0, 0, "_js_fx_map", None),
+    "Set": ("Set", 0, None, 0, 0, "_js_fx_set", None),
+    "ArrayBuffer": ("ArrayBuffer", 1, None, 0, 0, "_js_bin_arraybuffer_new", {"isView": "ArrayBuffer.isView"}),
+    "DataView": ("DataView", 1, None, 0, 0, "_js_bin_dataview_new", None),
+    "Uint8Array": ("Uint8Array", 3, None, 0, 0, "_js_bin_uint8array_new", None),
+    "parseInt": ("parseInt", 2, "_js_parse_int", 2, 2, None, None),
+    "parseFloat": ("parseFloat", 1, "_js_parse_float", 1, 1, None, None),
+    "encodeURI": ("encodeURI", 1, "_js_encode_uri", 1, 1, None, None),
+    "encodeURIComponent": ("encodeURIComponent", 1, "_js_encode_uri_component", 1, 1, None, None),
+    "decodeURI": ("decodeURI", 1, "_js_decode_uri", 1, 1, None, None),
+    "decodeURIComponent": ("decodeURIComponent", 1, "_js_decode_uri_component", 1, 1, None, None),
+    "isNaN": ("isNaN", 1, "_js_global_is_nan", 1, 1, None, None),
+    "isFinite": ("isFinite", 1, "_js_global_is_finite", 1, 1, None, None),
+    "Array.isArray": ("isArray", 1, "_js_is_array", 1, 1, None, None),
+    "Object.keys": ("keys", 1, "_js_object_keys", 1, 1, None, None),
+    "Object.values": ("values", 1, "_js_object_values", 1, 1, None, None),
+    "Object.entries": ("entries", 1, "_js_object_entries", 1, 1, None, None),
+    "Object.freeze": ("freeze", 1, "_js_freeze", 1, 1, None, None),
+    "Object.isFrozen": ("isFrozen", 1, "_js_is_frozen", 1, 1, None, None),
+    "Object.getPrototypeOf": ("getPrototypeOf", 1, "_js_get_prototype_of", 1, 1, None, None),
+    "Object.hasOwn": ("hasOwn", 2, "_js_object_has_own", 2, 2, None, None),
+    "Object.fromEntries": ("fromEntries", 1, "_js_object_from_entries", 1, 1, None, None),
+    "Object.assign": ("assign", 2, "_js_object_assign", 1, _JS_INF, None, None),
+    "Object.is": ("is", 2, "_js_object_is", 2, 2, None, None),
+    "Number.isInteger": ("isInteger", 1, "_js_number_is_integer", 1, 1, None, None),
+    "Number.isNaN": ("isNaN", 1, "_js_number_is_nan", 1, 1, None, None),
+    "Number.isFinite": ("isFinite", 1, "_js_number_is_finite", 1, 1, None, None),
+    "Number.isSafeInteger": ("isSafeInteger", 1, "_js_number_is_safe_integer", 1, 1, None, None),
+    "String.fromCharCode": ("fromCharCode", 1, "_js_from_char_code", 0, _JS_INF, None, None),
+    "String.fromCodePoint": ("fromCodePoint", 1, "_js_from_code_point", 0, _JS_INF, None, None),
+    "Date.now": ("now", 0, "_js_now", 0, 0, None, None),
+    "Date.parse": ("parse", 1, "_js_date_parse", 1, 1, None, None),
+    "Date.UTC": ("UTC", 7, "_js_dt_utc", 0, 7, None, None),
+    "ArrayBuffer.isView": ("isView", 1, "_js_bin_is_view", 1, 1, None, None),
+    "Math.max": ("max", 2, "_js_max", 0, _JS_INF, None, None),
+    "Math.min": ("min", 2, "_js_min", 0, _JS_INF, None, None),
+    "Math.floor": ("floor", 1, "_js_floor", 1, 1, None, None),
+    "Math.ceil": ("ceil", 1, "_js_ceil", 1, 1, None, None),
+    "Math.trunc": ("trunc", 1, "_js_trunc", 1, 1, None, None),
+    "Math.round": ("round", 1, "_js_round", 1, 1, None, None),
+    "Math.sign": ("sign", 1, "_js_sign", 1, 1, None, None),
+    "Math.pow": ("pow", 2, "_js_math_pow", 2, 2, None, None),
+}
+
+
+class _JsBuiltinValues(dict):
+    """J105-FM4: `_JS_BUILTIN_VALUES[key]`, each builtin value made at its first read."""
+
+    def __missing__(self, key):
+        name, length, call, lo, hi, make, statics = _JS_BUILTIN_TABLE[key]
+        value = self[key] = _JsBuiltin(name, length, call, lo, hi, make, statics)
+        return value
+
+
+_JS_BUILTIN_VALUES: _Final = _JsBuiltinValues()
+
+# J105-FM4: the value rows' names (dictionary/ecma, `emit = "value"`): each builtin's one object;
+# a builtin Error constructor is its class (`instanceof` and `x.constructor` answer the class).
+_JS_V_STRING: _Final = _JS_BUILTIN_VALUES["String"]
+_JS_V_NUMBER: _Final = _JS_BUILTIN_VALUES["Number"]
+_JS_V_BOOLEAN: _Final = _JS_BUILTIN_VALUES["Boolean"]
+_JS_V_ARRAY: _Final = _JS_BUILTIN_VALUES["Array"]
+_JS_V_OBJECT: _Final = _JS_BUILTIN_VALUES["Object"]
+_JS_V_DATE: _Final = _JS_BUILTIN_VALUES["Date"]
+_JS_V_REGEXP: _Final = _JS_BUILTIN_VALUES["RegExp"]
+_JS_V_MAP: _Final = _JS_BUILTIN_VALUES["Map"]
+_JS_V_SET: _Final = _JS_BUILTIN_VALUES["Set"]
+_JS_V_ARRAYBUFFER: _Final = _JS_BUILTIN_VALUES["ArrayBuffer"]
+_JS_V_DATAVIEW: _Final = _JS_BUILTIN_VALUES["DataView"]
+_JS_V_UINT8ARRAY: _Final = _JS_BUILTIN_VALUES["Uint8Array"]
+_JS_V_PARSEINT: _Final = _JS_BUILTIN_VALUES["parseInt"]
+_JS_V_PARSEFLOAT: _Final = _JS_BUILTIN_VALUES["parseFloat"]
+_JS_V_ENCODEURI: _Final = _JS_BUILTIN_VALUES["encodeURI"]
+_JS_V_ENCODEURICOMPONENT: _Final = _JS_BUILTIN_VALUES["encodeURIComponent"]
+_JS_V_DECODEURI: _Final = _JS_BUILTIN_VALUES["decodeURI"]
+_JS_V_DECODEURICOMPONENT: _Final = _JS_BUILTIN_VALUES["decodeURIComponent"]
+_JS_V_ISNAN: _Final = _JS_BUILTIN_VALUES["isNaN"]
+_JS_V_ISFINITE: _Final = _JS_BUILTIN_VALUES["isFinite"]
+_JS_V_ARRAY_ISARRAY: _Final = _JS_BUILTIN_VALUES["Array.isArray"]
+_JS_V_OBJECT_KEYS: _Final = _JS_BUILTIN_VALUES["Object.keys"]
+_JS_V_OBJECT_VALUES: _Final = _JS_BUILTIN_VALUES["Object.values"]
+_JS_V_OBJECT_ENTRIES: _Final = _JS_BUILTIN_VALUES["Object.entries"]
+_JS_V_OBJECT_FREEZE: _Final = _JS_BUILTIN_VALUES["Object.freeze"]
+_JS_V_OBJECT_ISFROZEN: _Final = _JS_BUILTIN_VALUES["Object.isFrozen"]
+_JS_V_OBJECT_GETPROTOTYPEOF: _Final = _JS_BUILTIN_VALUES["Object.getPrototypeOf"]
+_JS_V_OBJECT_HASOWN: _Final = _JS_BUILTIN_VALUES["Object.hasOwn"]
+_JS_V_OBJECT_FROMENTRIES: _Final = _JS_BUILTIN_VALUES["Object.fromEntries"]
+_JS_V_OBJECT_ASSIGN: _Final = _JS_BUILTIN_VALUES["Object.assign"]
+_JS_V_OBJECT_IS: _Final = _JS_BUILTIN_VALUES["Object.is"]
+_JS_V_NUMBER_ISINTEGER: _Final = _JS_BUILTIN_VALUES["Number.isInteger"]
+_JS_V_NUMBER_ISNAN: _Final = _JS_BUILTIN_VALUES["Number.isNaN"]
+_JS_V_NUMBER_ISFINITE: _Final = _JS_BUILTIN_VALUES["Number.isFinite"]
+_JS_V_NUMBER_ISSAFEINTEGER: _Final = _JS_BUILTIN_VALUES["Number.isSafeInteger"]
+_JS_V_STRING_FROMCHARCODE: _Final = _JS_BUILTIN_VALUES["String.fromCharCode"]
+_JS_V_STRING_FROMCODEPOINT: _Final = _JS_BUILTIN_VALUES["String.fromCodePoint"]
+_JS_V_DATE_NOW: _Final = _JS_BUILTIN_VALUES["Date.now"]
+_JS_V_DATE_PARSE: _Final = _JS_BUILTIN_VALUES["Date.parse"]
+_JS_V_DATE_UTC: _Final = _JS_BUILTIN_VALUES["Date.UTC"]
+_JS_V_ARRAYBUFFER_ISVIEW: _Final = _JS_BUILTIN_VALUES["ArrayBuffer.isView"]
+_JS_V_MATH_MAX: _Final = _JS_BUILTIN_VALUES["Math.max"]
+_JS_V_MATH_MIN: _Final = _JS_BUILTIN_VALUES["Math.min"]
+_JS_V_MATH_FLOOR: _Final = _JS_BUILTIN_VALUES["Math.floor"]
+_JS_V_MATH_CEIL: _Final = _JS_BUILTIN_VALUES["Math.ceil"]
+_JS_V_MATH_TRUNC: _Final = _JS_BUILTIN_VALUES["Math.trunc"]
+_JS_V_MATH_ROUND: _Final = _JS_BUILTIN_VALUES["Math.round"]
+_JS_V_MATH_SIGN: _Final = _JS_BUILTIN_VALUES["Math.sign"]
+_JS_V_MATH_POW: _Final = _JS_BUILTIN_VALUES["Math.pow"]
+
+
+
+def _js_builtin_prototype(name):
+    """J105-FM4: `<name>.prototype` compared by identity (`o === Array.prototype`): the stand-in
+    `Object.getPrototypeOf` answers for that builtin's values, which no other value is."""
+    proto = _JS_PROTOTYPES.get(name)
+    if proto is None:
+        proto = _JS_PROTOTYPES[name] = _JsPrototype(name + ".prototype")
+    return proto
+
+def _js_builtin_kind(value):
+    """J105-FM4 (FM1 spec 7.2, 7.3): the builtin constructor whose instance (or primitive) `value`
+    is, by its `_JS_BUILTIN_TABLE` key; `None` for anything else (a compiled class instance, an
+    Error, a function, a Symbol, a BigInt, a host object)."""
+    kind = type(value)
+    if kind is str:
+        return "String"
+    if kind is bool:
+        return "Boolean"
+    if kind is int or kind is float:
+        return "Number"
+    if isinstance(value, list):
+        return "Array"
+    if kind is dict:
+        return "Object"
+    if isinstance(value, _JsMap):
+        return "Map"
+    if isinstance(value, _JsSet):
+        return "Set"
+    if isinstance(value, _JsRegExp):
+        return "RegExp"
+    if isinstance(value, _JsViewBase):
+        return _JS_VIEW_KINDS.get(kind.__name__)
+    return None
+
+
+_JS_VIEW_KINDS: _Final = {
+    "_JsDate": "Date",
+    "_JsBinArrayBuffer": "ArrayBuffer",
+    "_JsBinDataView": "DataView",
+    "_JsBinUint8Array": "Uint8Array",
+    "_JsBinUint32Array": "Uint32Array",
+}
+
+
+def _js_instanceof_builtin(value, name) -> bool:
+    """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` a builtin constructor the
+    compiler knows unshadowed. A primitive is no instance of anything (no wrapper objects in the
+    subset); `Object` is every object but a null-prototype one; `Function` every function."""
+    if name == "Object":
+        return not (
+            _js_is_primitive(value)
+            or type(value) is _JsSymbol
+            or type(value) is _JsNullProto
+            or value is _JS_OBJECT_PROTOTYPE
+        )
+    if name == "Function":
+        return _js_typeof(value) == "function"
+    if _js_is_primitive(value) or type(value) is _JsSymbol:
+        return False
+    return _js_builtin_kind(value) == name
+
+
+def _js_new(ctor, text, *args):
+    """J105-FM4 (FM1 spec 7.2): `new (ctor)(...args)` of a value: a builtin value's `new` row, a
+    compiled class (or a builtin Error class) called as its own `new` with JavaScript's arguments.
+    Anything else is V8's `<text> is not a constructor` for a value no function is, else outside the
+    subset (a plain function's `new` is the prototype model)."""
+    if type(ctor) is _JsBuiltin:
+        return ctor._js_construct(args)
+    if isinstance(ctor, type) and _js_b_issubclass(ctor, _JS_OBJECT_CLASS):
+        code = getattr(ctor.__init__, "__code__", None)
+        if code is not None and not code.co_flags & 4:
+            size = max(code.co_argcount - 1, 0)
+            if len(args) > size:
+                args = args[:size]
+            elif len(args) < size:
+                args = (*args, *([_JS_UNDEFINED] * (size - len(args))))
+        return ctor(*args)
+    if _js_typeof(ctor) != "function":
+        raise _JsTypeError(f"{text} is not a constructor")
+    raise TypeError("crabpot: new of a function that is not a class is outside the subset")
 
 
 # ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
@@ -4755,6 +5174,49 @@ class _JsUriError(_JsError):
     name = "URIError"
 
 
+@_mypyc_attr(native_class=False)
+class _JsAggregateError(_JsError):
+    """J105-FM4 (driver note 3): `AggregateError(errors, message)`: `message` as Error's, then
+    `errors`, an array of what `errors` iterates; what does not iterate is V8's TypeError."""
+
+    _js_name = "AggregateError"
+    _js_own = frozenset({"message", "name", "toString", "errors"})
+    name = "AggregateError"
+
+    def __init__(self, errors=_JS_UNDEFINED, message=_JS_UNDEFINED, *_):
+        _JsError.__init__(self, message)
+        if isinstance(errors, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+            self.errors = list(errors)
+            return
+        if errors is _JS_UNDEFINED:
+            shown = "undefined"
+        elif errors is None:
+            shown = "object null"
+        elif type(errors) is bool or type(errors) is int or type(errors) is float:
+            shown = _js_typeof(errors) + " " + _js_str(errors)
+        elif type(errors) is dict:
+            shown = "object"
+        else:
+            raise TypeError("crabpot: AggregateError of this value is outside the subset")
+        raise _JsTypeError(f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))")
+
+
+# J105-FM4: the builtin Error constructors read as values (their value rows) are their classes.
+_JS_V_ERROR: _Final = _JsError
+_JS_V_TYPEERROR: _Final = _JsTypeError
+_JS_V_RANGEERROR: _Final = _JsRangeError
+_JS_V_SYNTAXERROR: _Final = _JsSyntaxError
+_JS_V_EVALERROR: _Final = _JsEvalError
+_JS_V_REFERENCEERROR: _Final = _JsReferenceError
+_JS_V_URIERROR: _Final = _JsUriError
+_JS_V_AGGREGATEERROR: _Final = _JsAggregateError
+
+
+def _js_make_aggregate_error(errors=_JS_UNDEFINED, message=_JS_UNDEFINED):
+    """`AggregateError(errors, message)` and `new AggregateError(errors, message)` (one object)."""
+    return _JsAggregateError(errors, message)
+
+
 def _js_code_generation_disallowed(*_args):
     """`new Function(...)`, `Function(...)` and `eval(...)` as Node runs them with
     `--disallow-code-generation-from-strings` (the owner's eval-class ruling): nothing is
@@ -5013,7 +5475,8 @@ def _js_get_prototype_of(value):
         return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
-    kind = (
+    # J105-FM4: a builtin's values share its prototype stand-in with `<Builtin>.prototype`.
+    kind = _js_builtin_kind(value) or (
         "Boolean"
         if isinstance(value, bool)
         else "Number"
@@ -5067,6 +5530,10 @@ def _js_own_property_names(value):
         return []
     if isinstance(value, _JsViewBase):
         return value._js_keys()
+    if type(value) is _JsBuiltin:
+        # J105-FM4: every own property of a builtin function (`name`, `length`, `prototype`, its
+        # statics) is non-enumerable.
+        return []
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
@@ -5571,6 +6038,12 @@ def _js_in(key, obj):
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    if type(obj) is _JsBuiltin:
+        # J105-FM4: a builtin value has its face and the statics its value rows name; any other
+        # key (inherited from Function.prototype or another own static) is not modelled.
+        if key in ("name", "length", "prototype") or (obj._js_statics and key in obj._js_statics):
+            return True
+        raise TypeError(f"crabpot: {key!r} in the builtin {obj._js_label} is outside the subset")
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES
@@ -5593,7 +6066,11 @@ def _js_in_symbol(key, obj):
         raise _JsTypeError(
             f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
         )
-    if isinstance(obj, (dict, list, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp)):
+    # J105-FM4 (row 4, date-fns' `constructFromSymbol in date`): a Date, a binary view and a builtin
+    # read as a value hold no symbol key either.
+    if isinstance(obj, (dict, list, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp, _JsViewBase)) or (
+        type(obj) is _JsBuiltin
+    ):
         return False
     raise _js_python_object(obj, "a symbol in")
 
@@ -6963,6 +7440,13 @@ def _js_constructor_of(value):
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
         return type(value)
+    # J105-FM4 (FM1 spec 7.2): a builtin's instance (or primitive) answers the builtin's value, the
+    # object `String`, `Array`, `Map`, ... read as a value is; a null-prototype object has none.
+    if type(value) is _JsNullProto:
+        return _JS_UNDEFINED
+    kind = _js_builtin_kind(value)
+    if kind is not None and kind in _JS_BUILTIN_TABLE:
+        return _JS_BUILTIN_VALUES[kind]
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 
 
@@ -6993,6 +7477,10 @@ def _js_constructor_name(value):
         return "Set"
     if isinstance(value, BaseException):
         return type(value).__name__
+    # J105-FM4: a Date, a RegExp, binary data: its builtin's name.
+    kind = _js_builtin_kind(value)
+    if kind is not None:
+        return kind
     raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
 
 

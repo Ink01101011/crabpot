@@ -172,3 +172,57 @@ node  = "26.13.0"
 names = [
     "equals",
 ]
+
+# J105-FM4: builtin values (FM1 spec 7.1): the builtin read as a value is one runtime object (identity holds),
+# called with JavaScript's arguments, `new` of it its `new` row, `name` and `length` Node's (`_JsBuiltin`).
+[[meaning]]
+id      = "global.ArrayBuffer.value"
+js      = "ArrayBuffer"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.ArrayBuffer.value.jsonl"
+status  = "verified"
+why     = "new ArrayBuffer(n) through the value; ArrayBuffer.isView read through it; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "global.DataView.value"
+js      = "DataView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_DATAVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.DataView.value.jsonl"
+status  = "verified"
+why     = "new DataView(buffer) through the value; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "global.Uint8Array.value"
+js      = "Uint8Array"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_UINT8ARRAY"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.Uint8Array.value.jsonl"
+status  = "verified"
+why     = "new Uint8Array(...) through the value; a call without new is V8's TypeError"
+
+[[meaning]]
+id      = "arraybuffer.isView.value"
+js      = "ArrayBuffer.isView"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_V_ARRAYBUFFER_ISVIEW"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/arraybuffer.isView.value.jsonl"
+status  = "verified"
+why     = "the ArrayBuffer.isView row's function as a value: one object (===), called with JS's arguments, Node's name and length"
