@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof btoa;"}
+{"id": "feature-test", "program": "result = typeof btoa === 'function' ? 'yes' : 'no';"}
+{"id": "same", "program": "const a = btoa; result = a === btoa;"}
+{"id": "truthy", "program": "result = btoa ? 1 : 0;"}
+{"id": "in-array", "program": "result = [btoa].length;"}
+{"id": "off-shadowed-name", "program": "const btoa = 5; result = btoa;", "guard": false}

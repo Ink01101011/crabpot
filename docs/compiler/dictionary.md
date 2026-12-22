@@ -410,11 +410,21 @@ They meet at two points:
    `J105-DX1-scripts/bantamkit_globals.sh`). Each that a 0.2.0 core row comes to cover (VR's `process.env`,
    DT's `Date`, VR3's typed arrays) must either be dropped in favour of the core row or gain
    `override = true` + a proof when bantamkit switches (Phase 2 job S). No such overlap exists at
-   c99a814 (none of the 12 is a core row today). **A global adapter of `kind = "class"` is outside this
+   c99a814 (none of the 12 is a core row then); J105-BY1 made `Buffer.from`, `Buffer.alloc` and
+   `Buffer.allocUnsafe` core rows (see the dotted-function rule below). **A global adapter of `kind = "class"` is outside this
    rule** (owner ruling 2026-12-22, J105-DT1's `src/host.rs` change): the lowering selects a global class
    adapter at `new X(...)` before any `position = "new"` core row of `X` and never at a call, and a class
    carries no proof, so `override = true` and a proof apply only to function and constant adapters. A host
    `Date` class adapter keeps the meaning it had before the core layer gained `global.Date.new`.
+   **A dotted global function adapter (`Obj.method`) without `override` keeps loading too** (owner ruling
+   2026-12-22 Q-BY-1 (a); J105-BYX's `src/host.rs` change, on the DT1 precedent): that
+   overlap exists since J105-BY1 (`buffer.from`, `buffer.alloc`, `buffer.allocUnsafe` against bantamkit's
+   `Buffer.from`, `Buffer.alloc`, `Buffer.allocUnsafe` at 7a760ea6). The lowering selects such an adapter at
+   a call before any core row of that name (`static_call` consults adapters first), so the core helper never
+   runs where the host's adapter is meant and the host's output does not move (G6). Job S adds
+   `override = true` + a proof when bantamkit's host file moves, or drops the adapter. `override = true`
+   still needs its proof; a bare-name or constant global adapter that a core row means still stops at load
+   (test `a_dotted_global_function_adapter_keeps_loading_and_wins_the_call`).
 
 ### 4.2 Community layer contract (after 0.2.0)
 
@@ -640,9 +650,9 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
   for `.entries`, `.keys` and `.values` (an array receiver answers a fresh list, which a direct print shows differently from
   Node's Array Iterator; the array receiver is proven through spread, `for-of` and `Array.from`).
 - **A nondeterministic row** (a hand case with `property`) has no generated cases and no two-seed comparison of the clock.
-- **Buffer rows.** A Buffer exists in a program only through an adapter and the compiler declares none, so a proof compile
-  declares one row, `Buffer.from` (`src/dictverify.rs`, `proof_host`), whose Python builds a `bytearray`. It supplies receivers
-  only; the answer under proof is the row's helper on those bytes, against Node's own Buffer.
+- **Buffer rows.** J105-BY1: a proof compile declares no adapter. `Buffer.from` is a dictionary row (`buffer.toml`), so the
+  rows that need a Buffer receiver (`method.subarray`, `method.equals`, `method.toString`) are proven on the Buffers the
+  row itself makes, against Node's own Buffer.
 - **`[[names]]` lists** (5.6): each `builtin-methods` name must be an own function of its prototype in Node 26.13.0 (the
   functions Node has that no list holds are counted, not failed: a list holds the names the lowering refuses to read as
   values); `object-prototype` must equal `Object.prototype`'s own names plus `__proto__` and the runtime's
@@ -697,6 +707,33 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 - **The harness** prints a typed array `Uint8Array[1,2]`, an ArrayBuffer `ArrayBuffer{}`, a DataView `DataView[]` and crypto `Crypto{}` on both sides, as `node_driver.mjs` does.
 - **Moved proofs.** `array.isArray`'s `typed-array` case answers now (it expected a refusal); `tests/radix_constructs.rs`' fill-with-a-range refusal is `method.fill`'s `array-holes-range` case;
   the refusal twins of `tests/dictionary_guards.rs` and `tests/j103_ux2.rs` are `Int8Array` now.
+
+### 5.4b4a What J105-BY1 added (Buffer, TextEncoder, TextDecoder, `Uint8Array.fromBase64`: C12a binary data)
+
+- **Rows** (`ecma/buffer.toml`, 13): `global.Buffer.value` and `global.Uint8Array.value` (the constructor read as a value:
+  `typeof Buffer`, `Buffer === x`; both are the runtime's classes, `_JS_BIN_BUFFER`, `_JS_BIN_UINT8ARRAY`),
+  `global.atob.value` and `global.btoa.value`, `uint8array.fromBase64.value` (a static member read as a value is named
+  `<ns>.<name>.value`: `tests/dictionary.rs` allows that one id suffix and that one guard), `buffer.from`, `buffer.alloc`,
+  `buffer.allocUnsafe`, `buffer.allocUnsafeSlow`, `buffer.isBuffer`, `uint8array.fromBase64`, `global.TextEncoder.new`,
+  `global.TextDecoder.new`. `method.toString`'s arity is `[0, 3]` for a Buffer's `toString(encoding, start, end)`.
+- **Buffer is a `Uint8Array`** (`_JsBinBuffer(_JsBinUint8Array)`, kind `Buffer`): a view over an `ArrayBuffer`. `Buffer.from`
+  of a string copies; of an `ArrayBuffer` shares it (`byteOffset`, `length`, Node's RangeError words); of an array, array-like
+  or typed array copies. `subarray` and `slice` are views.
+- **The pool.** Node 26.13.0's `Buffer.poolSize` is 65536 and the pool's `ArrayBuffer` is 65600 bytes. `allocUnsafe`, an
+  array, a typed array and a string below 32768 bytes (a string by the estimate `units` or its UTF-8 size) are cut from it at
+  an offset aligned to 8; a new pool starts when the next does not fit. `alloc`, `allocUnsafeSlow` and a larger value own
+  their `ArrayBuffer`. The first `byteOffset` of a run is unspecified in Node (it depends on what ran before), so only the
+  shape (equal buffers, offsets 8 apart for 1..8 bytes) is proven; the contents of `allocUnsafe` are unspecified too, so its
+  proof is `property` cases (a hand case with `property` has no generated cases).
+- **Refused, loudly**: `Buffer.allocUnsafe(n, alignment)`, a fractional `allocUnsafe` size, any buffer over 2**28 bytes, a
+  streaming `TextDecoder` (`{stream: true}`), a label other than `utf-8` and `utf-16le` (and their aliases), an `inspect`
+  string that is not simple, and `new Uint8Array(x)` where `Uint8Array` is an imported binding (lodash: `root.Uint8Array`).
+- **Errors** are Node's: `ERR_INVALID_ARG_TYPE` with its `Received ...` words, `ERR_OUT_OF_RANGE` (numeric separators above
+  2**32), `ERR_UNKNOWN_ENCODING`, `ERR_BUFFER_OUT_OF_BOUNDS`. `String(e)` is `TypeError [CODE]: message` for Node's own errors
+  and plain `TypeError: message` for `TextDecoder`'s `ERR_ENCODING_INVALID_ENCODED_DATA` (C++ made), as Node prints them.
+- **`method.toString`** now reads its radix only for a number or a BigInt; a string, boolean, array or object ignores every
+  argument, as JS does (Python raised the radix RangeError first).
+- The proof-only `Buffer.from` adapter of `proof_host` is gone (5.4b).
 
 ### 5.4b5 What J105-DT1 added (the Date value, C12c `Date`)
 

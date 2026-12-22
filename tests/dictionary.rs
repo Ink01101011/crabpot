@@ -107,7 +107,7 @@ fn appendix_a_counts() {
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
         ("ecma/date.toml", 45),
-        ("ecma/buffer.toml", 13),
+        ("ecma/buffer.toml", 26),
         ("ecma/operator.toml", OP_ROWS),
         // J105-NG2: URL and URLSearchParams.
         ("ecma/url.toml", 10),
@@ -120,13 +120,15 @@ fn appendix_a_counts() {
     // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
     // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
+    // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
+    // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
     // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
     // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
     // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
-    // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 58);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 53);
+    // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value). Merged with J105-BY1 (+7 static, +6 global): 65 and 59.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 65);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 59);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -480,5 +482,7 @@ fn every_verified_row_is_proven() {
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    assert_eq!(seen, 166 + 15 + OP_ROWS + DATE_METHODS.len());
+    // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
+    // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
+    assert_eq!(seen, 166 + 15 + OP_ROWS + DATE_METHODS.len() + 13);
 }

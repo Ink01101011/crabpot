@@ -18,14 +18,14 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 462155,
-  "shipped": 289204,
+  "runtime": 464743,
+  "shipped": 290488,
   "submodule_max": 131985,
-  "total": 802655
+  "total": 863710
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1266,
+   "refusal_lines": 1242,
    "classes": {
     "C01": 1,
     "C02": 4,
@@ -35,7 +35,7 @@
     "C06b": 6,
     "C08": 239,
     "C11": 95,
-    "C12a": 67,
+    "C12a": 43,
     "C12b": 184,
     "C12c": 175,
     "C13": 165
@@ -43,7 +43,7 @@
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1600,
+   "refusal_lines": 1576,
    "classes": {
     "C01": 350,
     "C02": 4,
@@ -55,7 +55,7 @@
     "C08": 238,
     "C09": 11,
     "C11": 95,
-    "C12a": 67,
+    "C12a": 43,
     "C12b": 174,
     "C12c": 155,
     "C13": 198
@@ -93,8 +93,8 @@
    "files": 23,
    "loc": 1241,
    "compiles": false,
-   "as_is_refusal_lines": 8,
-   "rename_refusal_lines": 8,
+   "as_is_refusal_lines": 3,
+   "rename_refusal_lines": 3,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 95,
@@ -104,13 +104,13 @@
    "name": "nanoid",
    "files": 3,
    "loc": 211,
-   "compiles": false,
-   "as_is_refusal_lines": 3,
-   "rename_refusal_lines": 3,
+   "compiles": true,
+   "as_is_refusal_lines": 0,
+   "rename_refusal_lines": 0,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 26,
-   "cases_matched": 0
+   "cases_matched": 13
   },
   "zod-v4-core": {
    "name": "zod-v4-core",
@@ -153,8 +153,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 148,
-   "rename_refusal_lines": 148,
+   "as_is_refusal_lines": 140,
+   "rename_refusal_lines": 140,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -237,8 +237,8 @@
    "files": 61,
    "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 390,
-   "rename_refusal_lines": 481,
+   "as_is_refusal_lines": 382,
+   "rename_refusal_lines": 473,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -260,8 +260,8 @@
  "g1": 2,
  "differential": {
   "counts": {
-   "match": 90,
-   "refused": 816
+   "match": 103,
+   "refused": 803
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -329,6 +329,19 @@
    "ms:readme-parse-7|UTC",
    "ms:readme-parse-8|UTC",
    "ms:readme-parse-9|UTC",
+   "nanoid:custom-alphabet-multi-byte|UTC",
+   "nanoid:custom-alphabet-non-integer-size|UTC",
+   "nanoid:nanoid-default-size-and-alphabet|UTC",
+   "nanoid:nanoid-negative-size-throws|UTC",
+   "nanoid:nanoid-size-10|UTC",
+   "nanoid:nanoid-size-as-string|UTC",
+   "nanoid:nanoid-too-big-throws|UTC",
+   "nanoid:non-secure-default-length|UTC",
+   "nanoid:non-secure-zero-size|UTC",
+   "nanoid:random-length|UTC",
+   "nanoid:random-negative-throws|UTC",
+   "nanoid:url-alphabet-is-the-64-symbol-string|UTC",
+   "nanoid:url-alphabet-reexport|UTC",
    "selftest:checked-ok|UTC",
    "selftest:checked-throws|UTC",
    "selftest:clamp-above|UTC",
@@ -410,7 +423,7 @@
    "nanoid": {
     "package": "nanoid",
     "total": 26,
-    "matched": 0
+    "matched": 13
    },
    "p-limit-yocto-queue": {
     "package": "p-limit-yocto-queue",
@@ -555,7 +568,7 @@
   }
  },
  "dictionary": {
-  "rows": 216,
+  "rows": 229,
   "failed": 0
  },
  "known": {

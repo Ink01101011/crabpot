@@ -463,9 +463,16 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             row("h.sign", "Math.expm1", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),
             e("row h.sign: node \"25.0.0\": a host row's proof runs on \"26.13.0\""),
         ),
-        // Spec 4.1 point 2: a global adapter that a core row also means.
+        // Spec 4.1 point 2: a global adapter that a core row also means. J105-BYX (ruling
+        // Q-BY-1 (a)): a dotted function adapter without `override` loads (test
+        // `a_dotted_global_function_adapter_keeps_loading_and_wins_the_call`); a bare name does
+        // not, and `override = true` still needs its proof.
         (
-            adapter("Math.round", ""),
+            adapter("parseInt", ""),
+            e("adapter parseInt (a global) means the core row global.parseInt without override = true and a proof"),
+        ),
+        (
+            adapter("Math.round", "override = true\n"),
             e("adapter Math.round (a global) means the core row math.round without override = true and a proof"),
         ),
         (
@@ -1063,6 +1070,67 @@ fn the_new_statement_and_method_value_forms_agree_with_node() {
         "    return (s, _JS_NAN)[1]",
     ] {
         assert!(out.code.lines().any(|l| l == line), "{line}\n{}", out.code);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-BYX (BYR B1, driver ruling Q-BY-1 (a), on the DT1 class-adapter precedent): a host's
+/// dotted global *function* adapters `Buffer.from`, `Buffer.alloc`, `Buffer.allocUnsafe` (and
+/// `Math.round`) load without `override` beside the core rows of the same name, and a call still
+/// lowers to the adapter: `static_call` consults adapters before any core row, so the host keeps
+/// the meaning it had before the core layer gained the rows. Without the host the same source is
+/// the core rows. At J105-BY1 (`446e460`) the load stopped with "adapter Buffer.from (a global)
+/// means the core row buffer.from without override = true and a proof".
+#[test]
+fn a_dotted_global_function_adapter_keeps_loading_and_wins_the_call() {
+    let dir = scratch("by-dotted");
+    std::fs::write(
+        dir.join("adapters.py"),
+        "def buffer_from(*a):\n    return bytearray()\n\ndef buffer_alloc(*a):\n    return bytearray()\n\ndef buffer_alloc_unsafe(*a):\n    return bytearray()\n\ndef math_round(x):\n    return x\n",
+    )
+    .unwrap();
+    let mut toml =
+        String::from("generator = \"crabpot (test host)\"\nadapter_source = \"adapters.py\"\n");
+    for (name, py) in [
+        ("Buffer.from", "buffer_from"),
+        ("Buffer.alloc", "buffer_alloc"),
+        ("Buffer.allocUnsafe", "buffer_alloc_unsafe"),
+        ("Math.round", "math_round"),
+    ] {
+        toml.push_str(&format!(
+            "\n[[adapter]]\nname = \"{name}\"\npy_name = \"{py}\"\nkind = \"function\"\nwhy = \"test: a host's own {name}\"\n"
+        ));
+    }
+    let host = crabpot::Host::parse_named(&toml, &dir, "crabpot.toml", false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let source = "export function f(s: string): number {\n  const a = Buffer.from(s, \"utf8\");\n  const b = Buffer.alloc(4);\n  const c = Buffer.allocUnsafe(4);\n  return Math.round(a.length + b.length + c.length);\n}\n";
+    let py = crabpot::compile(source, "src/f.ts", &options(Arc::new(host)))
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    for want in [
+        "buffer_from(s, \"utf8\")",
+        "buffer_alloc(4)",
+        "buffer_alloc_unsafe(4)",
+        "math_round(",
+    ] {
+        assert!(py.contains(want), "{want}: {py}");
+    }
+    for core in [
+        "_js_bin_buffer_from",
+        "_js_bin_buffer_alloc",
+        "_JS_BIN_BUFFER",
+    ] {
+        assert!(!py.contains(core), "{core}: {py}");
+    }
+    // Without the host the same source is the core rows.
+    let core = crabpot::compile(source, "src/f.ts", &options(Arc::default()))
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    for want in [
+        "_js_bin_buffer_from(s, \"utf8\")",
+        "_js_bin_buffer_alloc(4)",
+        "_js_bin_buffer_alloc_unsafe(4)",
+        "_js_round(",
+    ] {
+        assert!(core.contains(want), "{want}: {core}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

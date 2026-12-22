@@ -1,0 +1,6 @@
+{"id": "buffers", "program": "result = [Buffer.isBuffer(Buffer.from('a')), Buffer.isBuffer(Buffer.alloc(1)), Buffer.isBuffer(Buffer.from('abc').subarray(1)), Buffer.isBuffer(Buffer.allocUnsafe(1))];"}
+{"id": "not-buffers", "program": "result = [Buffer.isBuffer(new Uint8Array(1)), Buffer.isBuffer(new ArrayBuffer(1)), Buffer.isBuffer('a'), Buffer.isBuffer([1]), Buffer.isBuffer({}), Buffer.isBuffer(null), Buffer.isBuffer(undefined)];"}
+{"id": "no-argument", "program": "result = (Buffer.isBuffer as unknown as () => boolean)();"}
+{"id": "numbers", "program": "result = [Buffer.isBuffer(1), Buffer.isBuffer(true)];"}
+{"id": "off-spread", "program": "const a: any[] = [1]; result = Buffer.isBuffer(...a);", "guard": false, "expect": "refused"}
+{"id": "typed-array-slice", "program": "result = [Buffer.isBuffer(new Uint8Array(2).subarray(1)), Buffer.isBuffer(Buffer.from('ab').slice(1))];"}
