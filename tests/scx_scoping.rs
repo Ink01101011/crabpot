@@ -28,3 +28,34 @@ node_probe!(
     b2_catch_inside_two_shadow_loop_heads,
     "n01_catch_inside_head_rename"
 );
+
+// M1 (and m6 j01): a default reads a later binding only through an identifier reference, not a
+// string, a member name or an object key of that spelling.
+node_probe!(
+    m1_default_object_key_names_a_binding,
+    "e13_word_count_false_refusal"
+);
+node_probe!(
+    m1_default_string_names_a_later_binding,
+    "e13b_default_string_names_later_binding"
+);
+node_probe!(
+    m1_default_member_names_a_later_binding,
+    "e13c_default_member_names_later_binding"
+);
+node_probe!(
+    m1_parameter_default_string_names_a_later_binding,
+    "j01_param_default_string_names_later"
+);
+
+#[test]
+fn m1_a_default_reading_a_later_binding_stays_refused() {
+    for src in [
+        "export function f(o: any): number {\n  const { a = b, b } = o;\n  return a + b;\n}\n",
+        "export function f(o: any): number {\n  const { a = `${b}`, b } = o;\n  return a + b;\n}\n",
+        "export function f({ a = b, b }: any): number {\n  return a + b;\n}\n",
+        "export function f(o: any): number {\n  const { a = { k: b }, b } = o;\n  return a + b;\n}\n",
+    ] {
+        b3_support::refused(&[("src/m1.ts", src)], "default");
+    }
+}

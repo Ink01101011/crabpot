@@ -4936,7 +4936,7 @@ impl<'s> Lowerer<'s> {
         let p = &params.items[at];
         let check = |default: &Expression<'_>, later: Vec<&String>| -> Option<Span> {
             let text = self.text(default.span());
-            let reads = |n: &String| word_count(text, n) > 0;
+            let reads = |n: &String| reads_ident(text, n);
             (later.into_iter().any(reads) || body_only.iter().copied().any(reads))
                 .then(|| default.span())
         };
@@ -17378,7 +17378,7 @@ impl<'s> Lowerer<'s> {
             .iter()
             .filter(|(pos, _)| *pos >= at.start)
             .chain(ids.iter())
-            .any(|(_, name)| word_count(&text, name) > 0);
+            .any(|(_, name)| reads_ident(&text, name));
         if later {
             self.refuse(at, "destructuring default that names its own binding");
             return false;
@@ -17618,15 +17618,15 @@ impl<'s> Lowerer<'s> {
                 py_str(&key)
             ));
             if let Some(default) = default {
-                let names_rest = rest
-                    .is_some_and(|r| word_count(self.text(default.span()), r.name.as_str()) > 0);
+                let names_rest =
+                    rest.is_some_and(|r| reads_ident(self.text(default.span()), r.name.as_str()));
                 // J105-SC1: or any binding of the declaration bound after this property.
                 let names_later = self.pattern_ids.iter().any(|(pos, name)| {
-                    *pos >= property.span.start && word_count(self.text(default.span()), name) > 0
+                    *pos >= property.span.start && reads_ident(self.text(default.span()), name)
                 });
                 if names_rest
                     || names_later
-                    || word_count(self.text(default.span()), id.name.as_str()) > 0
+                    || reads_ident(self.text(default.span()), id.name.as_str())
                 {
                     // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
                     self.refuse(
@@ -22631,6 +22631,103 @@ fn word_count(text: &str, name: &str) -> usize {
                 && !text[at + name.len()..].chars().next().is_some_and(ident)
         })
         .count()
+}
+
+/// J105-SCX (SCR M1): `text` (an expression's source) reads `name` as an identifier reference:
+/// a whole token outside string literals, template text and comments, that is not a member name
+/// (after `.` or `?.`) nor an object literal's key (after `{` or `,` and before `:`). A key of a
+/// method, a computed member, or a name in a nested function still counts (the test errs toward
+/// refusing).
+fn reads_ident(text: &str, name: &str) -> bool {
+    let b = text.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    // The byte before `i` that is not white space, and the one from `j` on.
+    let prev = |i: usize| {
+        b[..i]
+            .iter()
+            .rev()
+            .find(|c| !c.is_ascii_whitespace())
+            .copied()
+    };
+    let next = |j: usize| b[j..].iter().find(|c| !c.is_ascii_whitespace()).copied();
+    let mut depth_tpl: Vec<usize> = Vec::new(); // brace depth at each `${` opened in a template
+    let mut braces = 0usize;
+    let mut i = 0;
+    let mut in_tpl = false;
+    while i < b.len() {
+        let c = b[i];
+        if in_tpl {
+            match c {
+                b'\\' => i += 2,
+                b'`' => {
+                    in_tpl = false;
+                    i += 1;
+                }
+                b'$' if b.get(i + 1) == Some(&b'{') => {
+                    in_tpl = false;
+                    depth_tpl.push(braces);
+                    braces += 1;
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+            continue;
+        }
+        match c {
+            b'\'' | b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != c {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'`' => {
+                in_tpl = true;
+                i += 1;
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            b'{' => {
+                braces += 1;
+                i += 1;
+            }
+            b'}' => {
+                braces = braces.saturating_sub(1);
+                if depth_tpl.last() == Some(&braces) {
+                    depth_tpl.pop();
+                    in_tpl = true;
+                }
+                i += 1;
+            }
+            _ if ident(c) => {
+                let start = i;
+                while i < b.len() && ident(b[i]) {
+                    i += 1;
+                }
+                if &text[start..i] != name || b[start].is_ascii_digit() {
+                    continue;
+                }
+                let before = prev(start);
+                let member = before == Some(b'.');
+                let key = matches!(before, Some(b'{') | Some(b',')) && next(i) == Some(b':');
+                if !member && !key {
+                    return true;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    false
 }
 
 /// `word` appears in `line` as a whole identifier.
