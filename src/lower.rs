@@ -635,9 +635,44 @@ const ASYNC_BINDING_REFUSAL: &str =
 const INLINE_ASYNC_REFUSAL: &str =
     "async member of an object type written inside a function (declare the type at module level)";
 
+/// J105-NGX (NGR M1): a block binding named like an NG1 global: name, its scope's range, its function's range, span.
+type BlockShadow = (String, (u32, u32), (u32, u32), Span);
+
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
+/// J105-NGX (NGR M1): the globals J105-NG1 made mapped (rows `global.escape`, `global.unescape`,
+/// `global.self.value`, `global.global.value`, `global.navigator.value`); a block binding of one compiled
+/// before NG1 and compiles again, unless the module names the global outside the binding's scope.
+const NG1_SCOPED_GLOBALS: [&str; 5] = ["escape", "unescape", "self", "global", "navigator"];
+
+/// J105-NGX (NGR M1): the byte offsets in `code` (comments already blanked) where `name` stands as an
+/// identifier token, except a member name after a single `.` (`...name` is a spread of it). Strings, templates
+/// and regexes are read as code too (telling a regex from a division needs the parser): their text can only add
+/// offsets, so the scan may refuse a binding it could keep, never keep one it must refuse.
+fn identifier_offsets(code: &str, name: &str) -> Vec<usize> {
+    let bytes = code.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if ident(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && ident(bytes[i]) {
+                i += 1;
+            }
+            let member =
+                start >= 1 && bytes[start - 1] == b'.' && !(start >= 2 && bytes[start - 2] == b'.');
+            if &code[start..i] == name && !member {
+                out.push(start);
+            }
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
 fn is_mapped_global(name: &str) -> bool {
     // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
     // of the core dictionary (`dictionary/ecma/global.toml`).
@@ -1258,6 +1293,15 @@ pub struct Lowerer<'s> {
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
+    /// J105-NGX (NGR M1): block-scoped bindings named like a global J105-NG1 mapped (`NG1_SCOPED_GLOBALS`): the
+    /// name, the source range its scope covers, the range of the Python function it is a local of, and the
+    /// declaration's span. Decided at the end of the module
+    /// (`block_shadow_reads`).
+    block_shadows: Vec<BlockShadow>,
+    /// J105-NGX (Q-NGR-1 = A): the module reads `process.argv` or names `process.exitCode`, so it ends with the program-entry trailer
+    /// (`if __name__ == "__main__": _js_program_end()`, `lib.rs`), which applies `process.exitCode` as the exit
+    /// status when the module runs as a program.
+    pub program_end: bool,
     /// J105-MA2 (CP1's cause B, the `let` side): the Python local of each block declaration that
     /// gets its own, by the block's range (`block`), and the ones in force while lowering.
     block_renames: HashMap<u32, Vec<(String, String)>>,
@@ -1328,6 +1372,11 @@ pub struct Lowerer<'s> {
     /// J103-U4: the constructor being lowered (its depth in `rets`, and whether its class extends
     /// an Error class), for `new.target.name` and a `return` of a value.
     ctor: Option<(usize, bool)>,
+    /// J105-NGX (driver gate, semver `new SemVer(version)` answering `version`): the Python name of
+    /// the base class whose constructor is being lowered, and whether a `return` of a value was
+    /// written in it (`_js_cls_ctor_return(self, value, Class)`): the class then takes the
+    /// metaclass `_JsClsNew`, whose call answers that value from `new`.
+    ctor_answers: Option<(String, bool)>,
     /// J103-UX (review F2): the constructor being lowered is a `[[python_args]]` class's: its
     /// `this.k = v` sets `k` only where a Python subclass does not define it (`_js_init_own`).
     python_args_ctor: bool,
@@ -2084,6 +2133,8 @@ impl<'s> Lowerer<'s> {
             decl_tally: HashMap::new(),
             decl_sites: HashMap::new(),
             collect_ranges: Vec::new(),
+            block_shadows: Vec::new(),
+            program_end: false,
             block_renames: HashMap::new(),
             renamed_at: HashMap::new(),
             scope_twins: Vec::new(),
@@ -2115,6 +2166,7 @@ impl<'s> Lowerer<'s> {
             pending_objects: Vec::new(),
             class_ctx: None,
             ctor: None,
+            ctor_answers: None,
             python_args_ctor: false,
             before_super: false,
             super_base: None,
@@ -4250,6 +4302,22 @@ impl<'s> Lowerer<'s> {
             self.exports.push(py);
         }
 
+        self.block_shadow_reads(program.span);
+        // J105-NGX (merge of main 8eccb66, G6): only a module that reads `process.argv` or names `process.exitCode`
+        // is a program entry; any other module (a package's, which may read `process.env`) keeps no trailer, and an
+        // exitCode set where the entry names neither is the loud package-mode refusal.
+        let code = self.code_text(program.span);
+        self.program_end = identifier_offsets(&code, "process").into_iter().any(|at| {
+            let rest = code[at + "process".len()..].trim_start();
+            rest.strip_prefix('.').is_some_and(|rest| {
+                let rest = rest.trim_start();
+                ["exitCode", "argv"].iter().any(|member| {
+                    rest.strip_prefix(member).is_some_and(|tail| {
+                        !tail.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$')
+                    })
+                })
+            })
+        });
         // J105-MO1 (C02): an ordered cycle's prelude: its `var`s, TDZ table and functions, then
         // `__getattr__` (Node's ReferenceError for an export read before it is initialized, and
         // the live re-exports), then the imports (`IMPORTS_MARK`), then the rest of the body.
@@ -6061,7 +6129,14 @@ impl<'s> Lowerer<'s> {
                         && let BindingPattern::BindingIdentifier(id) = &param.pattern
                         && is_mapped_global(id.name.as_str())
                     {
-                        self.refuse_block_shadow(id.name.as_str(), id.span);
+                        self.collect_ranges.push((
+                            handler.span.start,
+                            handler.span.end,
+                            false,
+                            true,
+                        ));
+                        self.refuse_block_shadow(id.name.as_str(), id.span, false);
+                        self.collect_ranges.pop();
                     }
                     // J105-SC1: the catch binding is a binding of the handler's scope, so a
                     // declaration of its name in a block inside shadows it (`rename_shadows`).
@@ -6161,8 +6236,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        if is_mapped_global(&name) {
-            self.refuse_block_shadow(&name, id.span);
+        if is_mapped_global(&name) && self.refuse_block_shadow(&name, id.span, true) {
             return;
         }
         if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
@@ -6201,13 +6275,66 @@ impl<'s> Lowerer<'s> {
     }
 
     /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
-    fn refuse_block_shadow(&mut self, name: &str, span: Span) {
+    /// J105-NGX (NGR M1): a kept block binding of an `NG1_SCOPED_GLOBALS` name is refused if the Python
+    /// function it is a local of (the body, nested functions included) names the global outside the scopes of
+    /// its bindings of that name: one Python local per name per function, so that read would answer the
+    /// binding instead of the global. Another function's read of the global is unaffected.
+    fn block_shadow_reads(&mut self, whole: Span) {
+        if self.block_shadows.is_empty() {
+            return;
+        }
+        let code = self.code_text(whole);
+        let shadows = std::mem::take(&mut self.block_shadows);
+        let mut seen = HashSet::new();
+        for (name, _, function, decl) in &shadows {
+            if !seen.insert((name.clone(), decl.start)) {
+                continue;
+            }
+            let scopes: Vec<(u32, u32)> = shadows
+                .iter()
+                .filter(|(other, _, f, _)| other == name && f == function)
+                .map(|(_, scope, _, _)| *scope)
+                .collect();
+            let outside = identifier_offsets(&code, name).into_iter().any(|at| {
+                let at = whole.start + at as u32;
+                function.0 <= at
+                    && at < function.1
+                    && !scopes.iter().any(|(start, end)| *start <= at && at < *end)
+            });
+            if outside {
+                self.refuse(
+                    *decl,
+                    format!(
+                        "local binding that shadows a global the module also reads (`{name}`): one Python local per name per function"
+                    ),
+                );
+            }
+        }
+    }
+
+    fn refuse_block_shadow(&mut self, name: &str, span: Span, var: bool) -> bool {
+        // J105-NGX (NGR M1): a binding of a global J105-NG1 mapped is ordinary scoping, as it was before NG1: it
+        // is kept, and refused only if the module also names the global outside every such binding's scope.
+        if NG1_SCOPED_GLOBALS.contains(&name) {
+            // A `var` is the function's binding: its scope is the function's body (the first range).
+            let range = if var {
+                self.collect_ranges.first()
+            } else {
+                self.collect_ranges.last()
+            };
+            let scope = range.map_or((span.start, span.end), |r| (r.0, r.1));
+            let function = self.collect_ranges.first().map_or(scope, |r| (r.0, r.1));
+            self.block_shadows
+                .push((name.to_string(), scope, function, span));
+            return false;
+        }
         self.refuse(
             span,
             format!(
                 "block-scoped binding `{name}` shadows a global the compiler maps to a runtime helper (declare it at the function's own level or rename it)"
             ),
         );
+        true
     }
 
     /// J105-SCX (SCR B1): `name`, declared at `at` in a block from `start` (the function body's
@@ -6247,8 +6374,10 @@ impl<'s> Lowerer<'s> {
             BindingPattern::BindingIdentifier(id) => {
                 let name = id.name.to_string();
                 // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
-                if stack.len() > 2 && is_mapped_global(&name) {
-                    self.refuse_block_shadow(&name, id.span);
+                if stack.len() > 2
+                    && is_mapped_global(&name)
+                    && self.refuse_block_shadow(&name, id.span, false)
+                {
                     return;
                 }
                 let (start, _, in_switch, block) =
@@ -6487,6 +6616,13 @@ impl<'s> Lowerer<'s> {
         {
             let construct = format!("global require ({why})");
             return self.refuse(span, construct);
+        }
+        // J105-NGX (M1, after SC's scoping): a read of an NG1 global outside the block that binds its name is the
+        // one refusal `block_shadow_reads` makes at the end of the module (C09, the cause); no second line here.
+        if NG1_SCOPED_GLOBALS.contains(&name)
+            && self.block_shadows.iter().any(|shadow| shadow.0 == name)
+        {
+            return Py::atom(name);
         }
         let construct = format!("global {name}");
         self.refuse(span, construct)
@@ -7384,10 +7520,19 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("{p}return"));
                 } else {
                     let value = self.expr(arg);
-                    out.push(format!(
-                        "{p}return _js_cls_ctor_return(self, {})",
-                        value.code
-                    ));
+                    match &mut self.ctor_answers {
+                        Some((class, answers)) => {
+                            *answers = true;
+                            out.push(format!(
+                                "{p}return _js_cls_ctor_return(self, {}, {class})",
+                                value.code
+                            ));
+                        }
+                        None => out.push(format!(
+                            "{p}return _js_cls_ctor_return(self, {})",
+                            value.code
+                        )),
+                    }
                 }
             }
             Statement::ReturnStatement(r) => match &r.argument {
@@ -11380,7 +11525,13 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
-                return self.refuse(m.span, "process.env as a value: no declared adapter");
+                // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
+                return Py {
+                    pure: true,
+                    no_null: true,
+                    no_undef: true,
+                    ..Py::atom("_JS_NODE_ENV")
+                };
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -11395,13 +11546,52 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                return self.refuse(m.span, "process.pid: no declared adapter");
+                // J105-NG1: without a host row, the running process's id.
+                return returned(Ret::Num, "_js_node_pid()".to_string());
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
                 .or_default()
                 .insert(adapter.py_name.to_string());
             return returned(Ret::Num, format!("{}()", adapter.py_name));
+        }
+        // J105-NGX (Q-NGR-1 = A): `process.argv` declared by the host (`process.argv`, a function row answering
+        // the array), as `process.pid` is; without one the core answers it in a compiled program entry only.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && m.property.name == "argv"
+            && !self.is_local("process")
+            && let Some(adapter) = self.ctx.adapters.global("process.argv")
+        {
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            return returned(Ret::Any, format!("{}()", adapter.py_name));
+        }
+        // J105-NG1: a member of `process` the core does not model (`cwd`, `exit`, ...) is refused where it is
+        // written, as `process` itself was before; the modelled ones read `_JS_NODE_PROCESS` (the row
+        // `global.process.value`). J105-NGX: `argv` / `exitCode` (by mode, Q-NGR-1), `versions` / `release`
+        // (pinned, Q-P6-4) are decided at run time.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && id.name == "process"
+            && self.is_host_global("process")
+            && !matches!(
+                m.property.name.as_str(),
+                "env"
+                    | "platform"
+                    | "stdout"
+                    | "stderr"
+                    | "pid"
+                    | "version"
+                    | "emitWarning"
+                    | "argv"
+                    | "exitCode"
+                    | "versions"
+                    | "release"
+            )
+        {
+            return self.refuse(id.span, "global process");
         }
         // ADLC B3 (#27, B3-X1F1): `x.constructor.name` is the constructor's JS name
         // (`_js_constructor_name`); the constructor itself is read by the arm below.
@@ -12344,10 +12534,14 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J87-3: a read of the process environment (`adapters.rs`, `process.env`): a string, or
-    /// `undefined` when the variable is unset.
-    fn process_env_read(&mut self, key: String, span: Span) -> Py {
+    /// `undefined` when the variable is unset. J105-NG1: without a host row, the core's live view
+    /// of `os.environ` (`_JsNodeEnv`).
+    fn process_env_read(&mut self, key: String, _span: Span) -> Py {
         let Some(adapter) = self.ctx.adapters.global("process.env") else {
-            return self.refuse(span, "process.env read: no declared adapter");
+            return Py {
+                no_null: true,
+                ..Py::atom(format!("_js_get(_JS_NODE_ENV, {key})"))
+            };
         };
         self.imports
             .entry(self.ctx.adapter_module.clone())
@@ -12662,6 +12856,14 @@ impl<'s> Lowerer<'s> {
                             continue;
                         }
                     };
+                    // J105-NGX (J105-NGR B5): `__proto__: v` (an identifier or string key, not computed and not
+                    // shorthand) sets the new object's prototype in JS (`{ __proto__: null }` is a null-prototype
+                    // object, `{ __proto__: p }` inherits p's properties); it is not an own key. The meaning is
+                    // the prototype model's (job PM); until then it is refused, never an own `__proto__` key.
+                    if key == "__proto__" && !p.shorthand && !p.method {
+                        self.refuse(p.span, "object literal __proto__ (a prototype link)");
+                        continue;
+                    }
                     // J105-MA3: an integer-like string key (`'0': v`) is a dict key as written:
                     // every reflective read (`_js_own_keys`) answers array indices first, ascending,
                     // as Node does, and reads by key need no order. As for a computed key, no fact
@@ -13263,6 +13465,17 @@ impl<'s> Lowerer<'s> {
                 }
             }
             UnaryOperator::Typeof => {
+                // J105-NG1: `typeof self`, a global Node does not define: `'undefined'`, nothing read.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && id.name == "self"
+                    && self.is_host_global("self")
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
                 // ADLC B3 (#27), R2.22: `typeof structuredClone` / `typeof globalThis.structuredClone`.
                 if self.is_structured_clone(&u.argument) {
                     return Py {
@@ -15164,6 +15377,32 @@ impl<'s> Lowerer<'s> {
         }
         if c.optional {
             return self.optional_call(c);
+        }
+        // J105-NGX (NGR L1): `process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement:
+        // the chunk's bytes on the stream (`_js_node_stream_write`). Its answer (whether the data was flushed) is
+        // never read here; read as a value the call stays a run-time refusal (the answer depends on the reader).
+        if as_statement
+            && let Expression::StaticMemberExpression(m) = strip(&c.callee)
+            && m.property.name == "write"
+            && !m.optional
+            && let Expression::StaticMemberExpression(s) = strip(&m.object)
+            && !s.optional
+            && let Some(fd) = match s.property.name.as_str() {
+                "stdout" => Some(1),
+                "stderr" => Some(2),
+                _ => None,
+            }
+            && let Expression::Identifier(p) = strip(&s.object)
+            && p.name == "process"
+            && self.is_host_global("process")
+            && self.ctx.adapters.global("process.stdout").is_none()
+        {
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let mut all = vec![fd.to_string()];
+            all.extend(args.into_iter().map(|a| a.code));
+            return Py::atom(format!("_js_node_stream_write({})", all.join(", ")));
         }
         if let Some(lowered) = self.arguments_call(c) {
             return lowered;
@@ -17089,7 +17328,11 @@ impl<'s> Lowerer<'s> {
         // index) as it declares (JS ignores the rest); any other value is refused, as there.
         // J105-DX2: the row's `callback` (`array.from`: 1).
         let callback = row.callback;
-        let Some(args) = self.args_py(&c.arguments, callback, false) else {
+        // J105-NG1: a console row (any number of arguments: `console.error('X', ...args)`) takes a
+        // spread one too, iterated as JS iterates it (`_js_spread_args`); its proofs hold spread
+        // cases. Other rows of any arity keep refusing one until theirs do.
+        let spread_ok = object == "console" && max == usize::MAX;
+        let Some(args) = self.args_py(&c.arguments, callback, spread_ok) else {
             return Py::atom("None");
         };
         // J103-U2: under a fact the argument's type proves (a `typeof x === 'number'` split,
@@ -17278,6 +17521,12 @@ impl<'s> Lowerer<'s> {
                 // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed, built empty.
                 "WeakMap" | "WeakSet" => {
                     if !n.arguments.is_empty() {
+                        // J105-NG1: `new WeakSet(iterable)`, its `position = "new"` row.
+                        if name == "WeakSet"
+                            && let Some(py) = self.pick_new(name, n)
+                        {
+                            return py;
+                        }
                         return self.refuse(n.span, format!("{name} with entries"));
                     }
                     Some(
@@ -19219,6 +19468,12 @@ impl<'s> Lowerer<'s> {
         } else {
             dynamic_base.clone().unwrap_or_else(|| base.to_string())
         };
+        let head_at = out.len();
+        let head_line = if iterable {
+            format!("class {name}({header}, _JsIterable):")
+        } else {
+            format!("class {name}({header}):")
+        };
         if iterable {
             out.push(format!("class {name}({header}, _JsIterable):"));
         } else {
@@ -19448,6 +19703,10 @@ impl<'s> Lowerer<'s> {
             self.push_scope(locals, owner);
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), derived));
+            let saved_answers = std::mem::replace(
+                &mut self.ctor_answers,
+                (!derived).then(|| (name.clone(), false)),
+            );
             let saved_python_args_ctor =
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
@@ -19539,6 +19798,18 @@ impl<'s> Lowerer<'s> {
                 out.push("        pass".to_string());
             }
             self.ctor = saved_ctor;
+            // J105-NGX: a base class whose constructor returns a value answers it from `new`.
+            if let Some((_, true)) = std::mem::replace(&mut self.ctor_answers, saved_answers) {
+                // The header written above (found by its text, should a line have gone in before it).
+                let at = out
+                    .iter()
+                    .rposition(|line| *line == head_line)
+                    .unwrap_or(head_at);
+                out[at] = format!(
+                    "{}, metaclass=_JsClsNew):",
+                    &head_line[..head_line.len() - 2]
+                );
+            }
             self.python_args_ctor = saved_python_args_ctor;
             self.rets.pop();
             self.pop_scope();

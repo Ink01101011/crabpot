@@ -18,45 +18,45 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 519859,
-  "shipped": 330179,
+  "runtime": 529585,
+  "shipped": 335982,
   "submodule_max": 131985,
-  "total": 918826
+  "total": 1008088
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 717,
+   "refusal_lines": 691,
    "classes": {
     "C01": 2,
     "C02": 4,
     "C03": 1,
     "C04": 3,
     "C06": 79,
-    "C06b": 19,
+    "C06b": 38,
     "C08": 9,
     "C11": 95,
     "C12a": 37,
     "C12b": 177,
-    "C12c": 115,
+    "C12c": 70,
     "C13": 176
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1071,
+   "refusal_lines": 1050,
    "classes": {
     "C01": 351,
     "C02": 4,
     "C03": 2,
     "C04": 3,
     "C06": 81,
-    "C06b": 19,
+    "C06b": 35,
     "C08": 11,
     "C09": 11,
     "C11": 95,
     "C12a": 37,
     "C12b": 159,
-    "C12c": 103,
+    "C12c": 66,
     "C13": 195
    },
    "c14": 0
@@ -79,21 +79,21 @@
    "name": "semver",
    "files": 48,
    "loc": 2917,
-   "compiles": false,
-   "as_is_refusal_lines": 5,
-   "rename_refusal_lines": 225,
+   "compiles": true,
+   "as_is_refusal_lines": 0,
+   "rename_refusal_lines": 220,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
-   "cases_matched": 0
+   "cases_matched": 51
   },
   "uuid": {
    "name": "uuid",
    "files": 23,
    "loc": 1241,
    "compiles": false,
-   "as_is_refusal_lines": 3,
-   "rename_refusal_lines": 3,
+   "as_is_refusal_lines": 2,
+   "rename_refusal_lines": 2,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 95,
@@ -116,8 +116,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 332,
-   "rename_refusal_lines": 332,
+   "as_is_refusal_lines": 330,
+   "rename_refusal_lines": 330,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -140,8 +140,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 60,
-   "rename_refusal_lines": 60,
+   "as_is_refusal_lines": 52,
+   "rename_refusal_lines": 52,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 109,
@@ -152,8 +152,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 73,
-   "rename_refusal_lines": 73,
+   "as_is_refusal_lines": 64,
+   "rename_refusal_lines": 64,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -164,8 +164,8 @@
    "files": 6,
    "loc": 2471,
    "compiles": false,
-   "as_is_refusal_lines": 7,
-   "rename_refusal_lines": 28,
+   "as_is_refusal_lines": 3,
+   "rename_refusal_lines": 29,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 21,
@@ -175,13 +175,13 @@
    "name": "kleur",
    "files": 2,
    "loc": 163,
-   "compiles": false,
-   "as_is_refusal_lines": 8,
-   "rename_refusal_lines": 8,
+   "compiles": true,
+   "as_is_refusal_lines": 0,
+   "rename_refusal_lines": 0,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 43,
-   "cases_matched": 0
+   "cases_matched": 43
   },
   "dequal": {
    "name": "dequal",
@@ -224,8 +224,8 @@
    "files": 1,
    "loc": 497,
    "compiles": false,
-   "as_is_refusal_lines": 26,
-   "rename_refusal_lines": 28,
+   "as_is_refusal_lines": 24,
+   "rename_refusal_lines": 26,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 47,
@@ -236,8 +236,8 @@
    "files": 61,
    "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 198,
-   "rename_refusal_lines": 308,
+   "as_is_refusal_lines": 211,
+   "rename_refusal_lines": 321,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -256,11 +256,11 @@
    "cases_matched": 35
   }
  },
- "g1": 5,
+ "g1": 6,
  "differential": {
   "counts": {
-   "match": 251,
-   "refused": 655
+   "match": 345,
+   "refused": 561
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -373,6 +373,49 @@
    "eval-class:try-catch-reports-instanceof|UTC",
    "fixed-phrase-globalthis:function-return-this-is-the-global-object|UTC",
    "fixed-phrase-globalthis:function-return-this-typeof|UTC",
+   "kleur:boolean-false|UTC",
+   "kleur:boolean-true|UTC",
+   "kleur:chain-disabled-leaves-text|UTC",
+   "kleur:chain-red-bold|UTC",
+   "kleur:chain-three|UTC",
+   "kleur:code-bgBlack|UTC",
+   "kleur:code-bgBlue|UTC",
+   "kleur:code-bgCyan|UTC",
+   "kleur:code-bgGreen|UTC",
+   "kleur:code-bgMagenta|UTC",
+   "kleur:code-bgRed|UTC",
+   "kleur:code-bgWhite|UTC",
+   "kleur:code-bgYellow|UTC",
+   "kleur:code-black|UTC",
+   "kleur:code-blue|UTC",
+   "kleur:code-bold|UTC",
+   "kleur:code-cyan|UTC",
+   "kleur:code-dim|UTC",
+   "kleur:code-gray|UTC",
+   "kleur:code-green|UTC",
+   "kleur:code-grey|UTC",
+   "kleur:code-hidden|UTC",
+   "kleur:code-inverse|UTC",
+   "kleur:code-italic|UTC",
+   "kleur:code-magenta|UTC",
+   "kleur:code-red|UTC",
+   "kleur:code-reset|UTC",
+   "kleur:code-strikethrough|UTC",
+   "kleur:code-underline|UTC",
+   "kleur:code-white|UTC",
+   "kleur:code-yellow|UTC",
+   "kleur:enabled-flag-by-default|UTC",
+   "kleur:float-argument|UTC",
+   "kleur:integer-negative|UTC",
+   "kleur:integer-zero-chain|UTC",
+   "kleur:integer-zero|UTC",
+   "kleur:nested-dim-inside-bold|UTC",
+   "kleur:nested-same-close-code-reopens-outer|UTC",
+   "kleur:no-argument-returns-undefined|UTC",
+   "kleur:null-comes-back-null|UTC",
+   "kleur:toggle-support|UTC",
+   "kleur:wrap-four-deep|UTC",
+   "kleur:wrap-red-bold|UTC",
    "minimist-old-cjs:boolean-default-null|UTC",
    "minimist-old-cjs:boolean-default-true|UTC",
    "minimist-old-cjs:boolean-true-all-double-hyphen|UTC",
@@ -514,7 +557,58 @@
    "selftest:sum-basic|UTC",
    "selftest:sum-empty|UTC",
    "selftest:sum-float|UTC",
-   "selftest:words-gap|UTC"
+   "selftest:words-gap|UTC",
+   "semver:diff-equal-is-null|UTC",
+   "semver:diff-major|UTC",
+   "semver:diff-premajor|UTC",
+   "semver:eq-loose-equal-forms|UTC",
+   "semver:gt-loose-v-prefix|UTC",
+   "semver:gt-numeric-minor|UTC",
+   "semver:gt-prerelease-lower|UTC",
+   "semver:inc-fixture-major-1|UTC",
+   "semver:inc-fixture-minor-2|UTC",
+   "semver:inc-fixture-patch-3|UTC",
+   "semver:inc-fixture-patch-4|UTC",
+   "semver:inc-fixture-premajor-8|UTC",
+   "semver:inc-fixture-preminor-7|UTC",
+   "semver:inc-fixture-prerelease-5|UTC",
+   "semver:inc-fixture-prerelease-6|UTC",
+   "semver:inc-fixture-release-9|UTC",
+   "semver:inc-junk-version-is-null|UTC",
+   "semver:inc-loose-tag|UTC",
+   "semver:inc-release-of-release-is-null|UTC",
+   "semver:inc-unknown-release-is-null|UTC",
+   "semver:readme-clean-foo-null|UTC",
+   "semver:readme-clean-loose-foo|UTC",
+   "semver:readme-clean-padded|UTC",
+   "semver:readme-clean-range-is-null|UTC",
+   "semver:readme-clean|UTC",
+   "semver:readme-gt|UTC",
+   "semver:readme-inc-identifier-base-1|UTC",
+   "semver:readme-inc-identifier-base-false|UTC",
+   "semver:readme-inc-prerelease-id|UTC",
+   "semver:readme-lt|UTC",
+   "semver:readme-satisfies|UTC",
+   "semver:readme-valid-junk|UTC",
+   "semver:readme-valid|UTC",
+   "semver:satisfies-caret-excludes-prerelease|UTC",
+   "semver:satisfies-caret-with-build|UTC",
+   "semver:satisfies-hyphen-range|UTC",
+   "semver:satisfies-hyphen-upper-bound|UTC",
+   "semver:satisfies-lte-excludes-prerelease|UTC",
+   "semver:satisfies-star-empty|UTC",
+   "semver:valid-junk-is-null|UTC",
+   "semver:valid-range-1|UTC",
+   "semver:valid-range-2|UTC",
+   "semver:valid-range-3|UTC",
+   "semver:valid-range-4|UTC",
+   "semver:valid-range-5|UTC",
+   "semver:valid-range-6|UTC",
+   "semver:valid-range-7|UTC",
+   "semver:valid-range-8|UTC",
+   "semver:valid-range-9|UTC",
+   "semver:valid-range-garbage-is-null|UTC",
+   "semver:valid-range-stray-build-is-null|UTC"
   ],
   "cases": {
    "date-fns-10-fns": {
@@ -545,7 +639,7 @@
    "kleur": {
     "package": "kleur",
     "total": 43,
-    "matched": 0
+    "matched": 43
    },
    "lodash-es-10-fns": {
     "package": "lodash-es-10-fns",
@@ -595,7 +689,7 @@
    "semver": {
     "package": "semver",
     "total": 54,
-    "matched": 0
+    "matched": 51
    },
    "uuid": {
     "package": "uuid",
@@ -624,9 +718,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 75,
+  "outputs": 77,
   "imports": {
-   "modules": 75,
+   "modules": 77,
    "failed": 0
   },
   "identical": 5,
@@ -662,7 +756,7 @@
    "js-sub": 44,
    "maybe-float": 33,
    "regex-engine": 58,
-   "runtime-emission": 68,
+   "runtime-emission": 70,
    "sidecar": 65,
    "sort-claim": 1,
    "swap-tuple": 2,
@@ -718,7 +812,7 @@
   }
  },
  "dictionary": {
-  "rows": 294,
+  "rows": 309,
   "failed": 0
  },
  "known": {
@@ -905,6 +999,24 @@
    "from": 97,
    "to": 485,
    "reason": "J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node."
+  },
+  {
+   "row": "package qs-old-cjs as_is",
+   "from": 198,
+   "to": 211,
+   "reason": "J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM"
+  },
+  {
+   "row": "package picomatch rename",
+   "from": 28,
+   "to": 29,
+   "reason": "J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM"
+  },
+  {
+   "row": "package qs-old-cjs rename",
+   "from": 308,
+   "to": 321,
+   "reason": "J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM"
   }
  ]
 }

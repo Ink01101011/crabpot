@@ -393,6 +393,8 @@ fn q35_static_this_plain() {
 // J105-SY2X (SY2R B1): a value returned from a base class's constructor. `this` and a primitive leave
 // `this` the answer of `new`, as in JS; an object other than `this` (which JS answers from `new` of
 // the class and of every class extending it) is refused at run time, never dropped by `super()`.
+// J105-NGX (driver gate, semver): `new` of that class itself answers the object (metaclass
+// `_JsClsNew`), as Node does; `new` of a class extending it stays loud.
 const CTOR_RETURN: &str =
     "a constructor's return of an object other than this is outside the subset";
 
@@ -402,11 +404,15 @@ fn base_ctor_return_value_is_refused() {
         "b1_base_ctor_return_object_shared",
         "b1_base_ctor_return_object_literal",
         "b1_base_ctor_return_object_method",
-        "b1_root_ctor_return_object",
-        "b1_root_ctor_return_object_uncaught",
     ] {
         loud(probe, CTOR_RETURN);
     }
+}
+
+#[test]
+fn root_ctor_return_object_answers_it_from_new_as_node() {
+    answers_as_node("b1_root_ctor_return_object");
+    answers_as_node("b1_root_ctor_return_object_uncaught");
 }
 
 #[test]

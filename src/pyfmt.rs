@@ -297,6 +297,13 @@ pub fn is_py_keyword(name: &str) -> bool {
 /// J105-NK1: each test reads the name as Python does, in NFKC (`py_key`): `_ｊｓ_get` is `_js_get`
 /// to Python, `ｌｅｎ` is `len` and `Ｎｏｎｅ` is `None`. An ASCII name is its own key.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
+    // J105-NGX (driver gate, semver `($0, from, ...) => ...`): `$` is a JavaScript identifier character and no
+    // Python one. A name holding one is spelled `_jsx_` and the hex of its UTF-8 bytes (`$0` -> `_jsx_2430`):
+    // one spelling per name, in the reserved `_js` space no other source name reaches.
+    if name.contains('$') {
+        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+        return format!("_jsx_{hex}");
+    }
     let mut out = snake_case(name);
     if py_key(name).to_ascii_lowercase().starts_with("_js") {
         out.insert_str(0, "_jsv");

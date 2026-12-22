@@ -1,0 +1,8 @@
+{"node": "26.13.0", "flags": []}
+{"id": "read-throws", "canon": "[\"ReferenceError\",\"self is not defined\"]"}
+{"id": "in-condition", "canon": "\"self is not defined\""}
+{"id": "member-throws", "canon": "\"ReferenceError\""}
+{"id": "arguments-not-reached", "canon": "1"}
+{"id": "typeof", "canon": "\"undefined\""}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "throw(\"ReferenceError\",\"self is not defined\")"}

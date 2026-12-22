@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof crypto.randomUUID;"}
+{"id": "truthy", "program": "result = !!crypto.randomUUID;"}
+{"id": "feature-test", "program": "result = crypto.randomUUID ? 'yes' : 'no';"}
+{"id": "in-condition", "program": "let r = 0; if (crypto.randomUUID) { r = 1; } result = r;"}
+{"id": "detached-call-throws", "program": "const f = crypto.randomUUID; let r: unknown = 'none'; try { f(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;", "note": "Node: ERR_INVALID_THIS, the method needs its crypto"}
+{"id": "off-call", "program": "result = crypto.randomUUID().length;", "guard": false, "note": "a call: crypto.randomUUID"}

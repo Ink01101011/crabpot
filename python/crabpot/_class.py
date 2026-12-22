@@ -22,6 +22,8 @@ __all__ = [
     "_js_cls_heritage",
     "_js_cls_super_static",
     "_js_cls_ctor_return",
+    "_JsClsAnswer",
+    "_JsClsNew",
 ]
 
 
@@ -101,11 +103,38 @@ def _js_cls_super_static(cls, key):
     return _JS_UNDEFINED
 
 
-def _js_cls_ctor_return(this, value):
+def _js_cls_ctor_return(this, value, cls=None):
     """`return value` in the constructor of a class that extends no other (J105-SY2X, SY2R B1): `None`
     (`__init__`'s answer, `this` stays the result of `new`) for `this` itself and for a primitive, as
-    JS ignores those; an object would be the answer of `new`, for this class and for every class that
-    extends it, which a Python constructor cannot give: outside the subset, loudly."""
+    JS ignores those. An object is the answer of `new`: J105-NGX (driver gate, semver's `new
+    SemVer(version)` answering `version`), when `this` was made by `new` of the class `cls` itself
+    (whose metaclass `_JsClsNew` answers it), it ends the constructor with `_JsClsAnswer`. For a class
+    that extends `cls` it would be what that class's `super()` binds `this` to, which a Python
+    constructor cannot give: outside the subset, loudly."""
     if value is this or value is None or _js_typeof(value) not in ("object", "function"):
         return None
+    if cls is not None and type(this) is cls:
+        raise _JsClsAnswer(value)
     raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")
+
+
+class _JsClsAnswer(BaseException):
+    """J105-NGX: the object a base class's constructor returned, on its way to `_JsClsNew.__call__`. A
+    `BaseException`, so no lowered `catch` (`except Exception`) takes it; a `finally` still runs, as JS
+    runs it on a `return`."""
+
+    def __init__(self, value):
+        BaseException.__init__(self)
+        self.value = value
+
+
+class _JsClsNew(type):
+    """J105-NGX: the metaclass of a compiled class whose constructor returns a value (the compiler
+    writes `metaclass=_JsClsNew` only on such a class): `new C(...)` (a call of `C`) answers the object
+    the constructor returned (`_js_cls_ctor_return`), else the instance, as JS's [[Construct]] does."""
+
+    def __call__(cls, *args, **kwargs):
+        try:
+            return type.__call__(cls, *args, **kwargs)
+        except _JsClsAnswer as answer:
+            return answer.value

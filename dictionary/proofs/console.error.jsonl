@@ -10,10 +10,10 @@
 {"id": "lone-surrogate", "args": [{"$": "units", "v": [55296]}], "note": "Node writes U+FFFD"}
 {"id": "percent-alone", "args": ["100%"], "note": "one argument: no format processing"}
 {"id": "percent-in-later-argument", "args": ["a", "%s"], "note": "only the first argument is a format string"}
-{"id": "object-refused", "args": [{"a": 1}], "expect": "refused"}
-{"id": "array-refused", "args": [[1, 2]], "expect": "refused"}
-{"id": "format-specifier-refused", "args": ["%s", "x"], "expect": "refused", "note": "util.format would substitute"}
-{"id": "percent-percent-refused", "args": ["100%%", 1], "expect": "refused"}
+{"id": "object", "args": [{"a": 1}], "note": "J105-NG1: util.inspect"}
+{"id": "array", "args": [[1, 2]], "note": "J105-NG1: util.inspect"}
+{"id": "format-specifier", "args": ["%s", "x"], "note": "J105-NG1: util.format substitutes"}
+{"id": "percent-percent", "args": ["100%%", 1], "note": "J105-NG1: %% is one %"}
 {"id": "function-refused", "program": "result = console.error(() => 1);", "expect": "refused"}
-{"id": "as-callback-refused", "program": "const g = console.error; result = typeof g;", "expect": "refused", "note": "read as a value: not translated"}
-{"id": "off-spread", "program": "const xs = ['a', 1]; console.error(...xs); result = 0;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time (Node prints a 1)"}
+{"id": "as-value", "program": "const g = console.error; result = typeof g;", "note": "J105-NG1: read as a value: the row global.console.value", "guard": false}
+{"id": "spread", "program": "const xs = ['a', 1]; console.error(...xs); result = 0;", "note": "J105-NG1: a spread argument, iterated as JS iterates it (Node prints a 1)"}

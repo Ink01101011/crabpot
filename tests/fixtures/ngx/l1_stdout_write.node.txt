@@ -1,0 +1,18 @@
+ab
+c
+�|é|😀
+hi
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined
+ERR_STREAM_NULL_VALUES TypeError May not write null values to stream
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type symbol (Symbol(s))
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1.5)
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (-0)
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (NaN)
+ERR_INVALID_ARG_TYPE TypeError The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1e+21)
+--stderr--
+e
+--exit 0

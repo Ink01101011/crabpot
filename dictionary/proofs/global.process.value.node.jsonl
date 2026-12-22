@@ -1,0 +1,13 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "[\"object\",\"object\",\"function\",\"object\",\"number\"]"}
+{"id": "env-missing-and-set", "canon": "[\"object\",\"a\",undefined,true,false]"}
+{"id": "env-write-coerces", "canon": "[\"object\",\"1\",\"string\",\"true\"]"}
+{"id": "env-delete", "canon": "[\"object\",true,false,undefined]"}
+{"id": "env-keys", "canon": "[\"object\",true]"}
+{"id": "platform-and-version", "canon": "[\"darwin\",\"v26.13.0\",1,2]"}
+{"id": "pid", "canon": "[\"object\",true,true]"}
+{"id": "strings", "canon": "[\"[object process]\",\"[object Object]\",\"[object process]\"]"}
+{"id": "argv-refused", "canon": "3"}
+{"id": "unknown-member-refused", "canon": "<function>"}
+{"id": "off-shadowed-name", "canon": "\"y\""}
+{"id": "gen.min-arity", "canon": "<process>"}

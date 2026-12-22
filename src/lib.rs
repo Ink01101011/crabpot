@@ -46,6 +46,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_inspect", include_str!("../python/crabpot/_inspect.py")),
+    ("_node", include_str!("../python/crabpot/_node.py")),
     ("_url", include_str!("../python/crabpot/_url.py")),
     ("_class", include_str!("../python/crabpot/_class.py")),
 ];
@@ -1747,6 +1749,7 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        || (*n == "_js_program_end" && lowerer.program_end)
                         || (*n == "_js_esm_scope" && esm_scope)
                 })
                 .collect();
@@ -1900,6 +1903,12 @@ fn emit(
         out.push_str("except BaseException as _js_escaped:\n");
         out.push_str("    _js_esm_scope(_js_escaped)\n");
         out.push_str("    raise\n");
+    }
+    // J105-NGX (Q-NGR-1 = A): a module that reads `process.argv` or names `process.exitCode`, run as a program (`python -m pkg.main`) exits with
+    // `process.exitCode`, as Node does when its loop ends. Outside MO's ESM `try` (AS's `program_trailer` takes this
+    // over: `_js_p_main()` then `_js_program_end()`).
+    if lowerer.program_end {
+        out.push_str("\n\nif __name__ == \"__main__\":\n    _js_program_end()\n");
     }
     out
 }

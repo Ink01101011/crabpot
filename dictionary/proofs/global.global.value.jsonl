@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof global;"}
+{"id": "identity", "program": "result = global === globalThis;"}
+{"id": "not-nullish", "program": "result = [global == null, global === undefined];"}
+{"id": "passed", "program": "const id = (x: unknown): unknown => x; result = id(global) === globalThis;"}
+{"id": "in-expression", "program": "const g = typeof global == 'object' && global; result = g === globalThis;", "note": "lodash's freeGlobal test"}
+{"id": "property-refused", "program": "result = typeof (global as unknown as { Array: unknown }).Array;", "expect": "refused", "note": "Node: 'function'"}
+{"id": "off-shadowed-name", "program": "const global = 5; result = global;", "guard": false, "note": "a binding of the name never reaches the global row"}

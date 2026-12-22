@@ -82,6 +82,15 @@ def num(x):
     return ("-" if x < 0 else "") + body
 
 
+# J105-NG1: the runtime's host objects, each printed as one opaque value (node_driver.mjs prints Node's the same way).
+HOST_OBJECTS = {
+    "_JsNodeProcess": "<process>",
+    "_JsNodeEnv": "<process.env>",
+    "_JsNodeNavigator": "<navigator>",
+    "_JsNodeConsole": "<console>",
+}
+
+
 def canon(v, seen=()):
     if v is UNDEFINED:
         return "undefined"
@@ -95,6 +104,9 @@ def canon(v, seen=()):
         return escape(v)
     if v is runtime._JS_GLOBAL_THIS:  # J105-VR2: the global object, one opaque value in the subset
         return "<globalThis>"
+    host = HOST_OBJECTS.get(type(v).__name__)  # J105-NG1: the host objects, as node_driver.mjs prints them
+    if host is not None:
+        return host
     if isinstance(v, runtime._JsTimeBase):  # J105-DT1: a Date, as node_driver.mjs prints it
         t = v._js_time()
         return "Date(" + ("Invalid" if t != t else runtime._js_date_to_iso(t)) + ")"
@@ -121,6 +133,8 @@ def canon(v, seen=()):
         return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
     if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
         return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
+    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap):  # J105-NG1: no own keys, as Node's driver prints one
+        return ("WeakSet" if type(v) is runtime._JsWeakSet else "WeakMap") + "{}"
     if isinstance(v, runtime._JsLiveIter):  # J105-DX3b: `m.keys()` and `matchAll` print as Node's iterator does
         return "Iterator{}"
     if isinstance(v, runtime._JsPrototype):  # J105-DX3b: a prototype stand-in prints as Node prints that prototype
@@ -189,7 +203,9 @@ for c in plan["cases"]:
             path = c.get("py_call") or ".".join(snake(p) for p in c["call"].split("."))
             target = module
             for part in path.split("."):
-                target = getattr(target, part)
+                # J105-NGX: a step into a plain JS object (a dict) reads its key: a CommonJS module's
+                # `module.exports = {...}` is such an object (`py_call` "_jsd_init.valid").
+                target = target[part] if type(target) is dict else getattr(target, part)
             args = [decode(a) for a in c.get("args", [])]
             value = target(*args) if callable(target) else target
         text = canon(value)
