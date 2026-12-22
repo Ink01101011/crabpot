@@ -220,7 +220,7 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | Gate | What | Now | 0.2.0 target |
 |---|---|---|---|
 | G1 | packages compiling with 0 refusals and matching Node on their case file | 6 / 16 | >= 8 / 16 packages |
-| G2 | corpus refusal lines (as-is; rename device) | 415; 788 | <= 600 lines |
+| G2 | corpus refusal lines (as-is; rename device) | 177; 531 | <= 600 lines |
 | G3 | lines classified C14 "other" (as-is; rename device) | 0; 0 | 0 |
 | G4 | silent mismatches | 0 | 0 |
 | G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (12/15 match) | equal to Node |
@@ -231,20 +231,20 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|
 | ms | 1 | 244 | yes | 0 | 0 | 33 / 33 |
-| semver | 48 | 2,917 | yes | 0 | 220 | 51 / 54 |
+| semver | 48 | 2,917 | yes | 0 | 183 | 51 / 54 |
 | uuid | 23 | 1,241 | no | 2 | 2 | 0 / 95 |
 | nanoid | 3 | 211 | yes | 0 | 0 | 26 / 26 |
-| zod-v4-core | 21 | 17,253 | no | 155 | 155 | 0 / 66 |
+| zod-v4-core | 21 | 17,253 | no | 16 | 16 | 0 / 66 |
 | date-fns(10 fns) | 22 | 2,301 | yes | 0 | 0 | 32 / 32 |
-| lodash-es(10 fns) | 212 | 6,082 | no | 43 | 43 | 0 / 109 |
-| yaml | 76 | 10,587 | no | 23 | 23 | 0 / 118 |
-| picomatch | 6 | 2,471 | no | 3 | 29 | 0 / 21 |
+| lodash-es(10 fns) | 212 | 6,082 | no | 7 | 7 | 0 / 109 |
+| yaml | 76 | 10,587 | no | 14 | 14 | 0 / 118 |
+| picomatch | 6 | 2,471 | yes | 0 | 27 | 20 / 21 |
 | kleur | 2 | 163 | yes | 0 | 0 | 43 / 43 |
 | dequal | 2 | 113 | yes | 0 | 0 | 32 / 33 |
 | p-limit+yocto-queue | 2 | 238 | no | 1 | 1 | 0 / 57 |
 | mitt | 1 | 123 | yes | 0 | 0 | 22 / 22 |
-| events (old, prototype) | 1 | 497 | no | 16 | 18 | 0 / 47 |
-| qs (old, CJS) | 61 | 4,173 | no | 172 | 296 | 0 / 40 |
+| events (old, prototype) | 1 | 497 | no | 4 | 6 | 0 / 47 |
+| qs (old, CJS) | 61 | 4,173 | no | 133 | 274 | 0 / 40 |
 | minimist (old, CJS) | 1 | 271 | yes | 0 | 1 | 35 / 35 |
 
 | Class | Lines as-is | Lines rename device |
@@ -253,17 +253,17 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 | C02 | 4 | 4 |
 | C03 | 1 | 2 |
 | C04 | 3 | 3 |
-| C06 | 30 | 32 |
-| C06b | 39 | 36 |
-| C08 | 9 | 11 |
+| C06 | 19 | 18 |
+| C07 | 1 | 1 |
+| C08 | 6 | 8 |
 | C09 | 0 | 11 |
 | C11 | 2 | 2 |
-| C12a | 37 | 37 |
-| C12b | 42 | 38 |
-| C12c | 66 | 62 |
-| C13 | 180 | 199 |
+| C12a | 32 | 32 |
+| C12b | 36 | 32 |
+| C12c | 62 | 58 |
+| C13 | 9 | 9 |
 
-Runtime sizes: RUNTIME (the core) 559,518 B of 560,000, shipped 356,908 B of 380,000, largest submodule 131,985 B of 150,000, core and submodules 1,251,954 B of 1,500,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 559,029 B of 560,000, shipped 357,432 B of 380,000, largest submodule 142,688 B of 150,000, core and submodules 1,301,387 B of 1,500,000. Gate Python 3.12.13.
 
 Unmasked (refusal lines that rose because new code became visible): corpus as_is 1489 -> 2712: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus as_is C14 20 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package semver as_is 48 -> 550: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 3 -> 19: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core as_is C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is 212 -> 644: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package picomatch as_is 6 -> 117: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package kleur as_is 2 -> 38: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package dequal as_is 2 -> 26: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is 2 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package events-old-prototype as_is 1 -> 63: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package qs-old-cjs as_is 5 -> 112: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package minimist-old-cjs as_is 1 -> 4: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus rename C14 25 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core rename C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns rename C14 2 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename 5 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random); package nanoid rename 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random); package dequal as_is 15 -> 16: J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2); package dequal rename 15 -> 16: J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2); corpus as_is 1213 -> 1473: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs as_is 89 -> 394: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; corpus rename 1464 -> 1807: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs rename 97 -> 485: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs as_is 198 -> 211: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM; package picomatch rename 28 -> 29: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM; package qs-old-cjs rename 308 -> 321: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM
 

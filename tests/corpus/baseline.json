@@ -18,46 +18,46 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 559518,
-  "shipped": 356908,
-  "submodule_max": 131985,
-  "total": 1251954
+  "runtime": 559029,
+  "shipped": 357432,
+  "submodule_max": 142688,
+  "total": 1301387
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 415,
+   "refusal_lines": 177,
    "classes": {
     "C01": 2,
     "C02": 4,
     "C03": 1,
     "C04": 3,
-    "C06": 30,
-    "C06b": 39,
-    "C08": 9,
+    "C06": 19,
+    "C07": 1,
+    "C08": 6,
     "C11": 2,
-    "C12a": 37,
-    "C12b": 42,
-    "C12c": 66,
-    "C13": 180
+    "C12a": 32,
+    "C12b": 36,
+    "C12c": 62,
+    "C13": 9
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 788,
+   "refusal_lines": 531,
    "classes": {
     "C01": 351,
     "C02": 4,
     "C03": 2,
     "C04": 3,
-    "C06": 32,
-    "C06b": 36,
-    "C08": 11,
+    "C06": 18,
+    "C07": 1,
+    "C08": 8,
     "C09": 11,
     "C11": 2,
-    "C12a": 37,
-    "C12b": 38,
-    "C12c": 62,
-    "C13": 199
+    "C12a": 32,
+    "C12b": 32,
+    "C12c": 58,
+    "C13": 9
    },
    "c14": 0
   }
@@ -81,7 +81,7 @@
    "loc": 2917,
    "compiles": true,
    "as_is_refusal_lines": 0,
-   "rename_refusal_lines": 220,
+   "rename_refusal_lines": 183,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
@@ -116,8 +116,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 155,
-   "rename_refusal_lines": 155,
+   "as_is_refusal_lines": 16,
+   "rename_refusal_lines": 16,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -140,8 +140,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 43,
-   "rename_refusal_lines": 43,
+   "as_is_refusal_lines": 7,
+   "rename_refusal_lines": 7,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 109,
@@ -152,8 +152,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 23,
-   "rename_refusal_lines": 23,
+   "as_is_refusal_lines": 14,
+   "rename_refusal_lines": 14,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -163,13 +163,13 @@
    "name": "picomatch",
    "files": 6,
    "loc": 2471,
-   "compiles": false,
-   "as_is_refusal_lines": 3,
-   "rename_refusal_lines": 29,
+   "compiles": true,
+   "as_is_refusal_lines": 0,
+   "rename_refusal_lines": 27,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 21,
-   "cases_matched": 0
+   "cases_matched": 20
   },
   "kleur": {
    "name": "kleur",
@@ -224,8 +224,8 @@
    "files": 1,
    "loc": 497,
    "compiles": false,
-   "as_is_refusal_lines": 16,
-   "rename_refusal_lines": 18,
+   "as_is_refusal_lines": 4,
+   "rename_refusal_lines": 6,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 47,
@@ -236,8 +236,8 @@
    "files": 61,
    "loc": 4173,
    "compiles": false,
-   "as_is_refusal_lines": 172,
-   "rename_refusal_lines": 296,
+   "as_is_refusal_lines": 133,
+   "rename_refusal_lines": 274,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 40,
@@ -259,8 +259,8 @@
  "g1": 6,
  "differential": {
   "counts": {
-   "match": 349,
-   "refused": 560
+   "match": 369,
+   "refused": 540
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -533,6 +533,26 @@
    "nanoid:random-negative-throws|UTC",
    "nanoid:url-alphabet-is-the-64-symbol-string|UTC",
    "nanoid:url-alphabet-reexport|UTC",
+   "picomatch:readme-array-of-patterns|UTC",
+   "picomatch:readme-expand-range-option|UTC",
+   "picomatch:readme-extglob-a|UTC",
+   "picomatch:readme-extglob-b|UTC",
+   "picomatch:readme-extglob-recursion-limit|UTC",
+   "picomatch:readme-format-option|UTC",
+   "picomatch:readme-make-re-risky-extglob-literal|UTC",
+   "picomatch:readme-match-base|UTC",
+   "picomatch:readme-multiple-extglobs|UTC",
+   "picomatch:readme-nested-extglobs|UTC",
+   "picomatch:readme-plus-group-one|UTC",
+   "picomatch:readme-plus-group-zero|UTC",
+   "picomatch:readme-single-pattern-miss|UTC",
+   "picomatch:readme-slash-star|UTC",
+   "picomatch:readme-star-group-many|UTC",
+   "picomatch:readme-star-group-zero|UTC",
+   "picomatch:readme-star-js-1|UTC",
+   "picomatch:readme-star-js-2|UTC",
+   "picomatch:readme-star-js-3|UTC",
+   "picomatch:readme-star-js-4|UTC",
    "selftest:checked-ok|UTC",
    "selftest:checked-throws|UTC",
    "selftest:clamp-above|UTC",
@@ -678,7 +698,7 @@
    "picomatch": {
     "package": "picomatch",
     "total": 21,
-    "matched": 0
+    "matched": 20
    },
    "qs-old-cjs": {
     "package": "qs-old-cjs",
@@ -817,7 +837,7 @@
   }
  },
  "dictionary": {
-  "rows": 354,
+  "rows": 356,
   "failed": 0
  },
  "known": {
