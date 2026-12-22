@@ -673,6 +673,23 @@ the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance a
 reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
 `ma3/t36_underscore_members`).
 
+**Untyped members, the attribute bag (J105-CM1, C05).** A member no declaration names, which the
+class's own code assigns (`this.x = e`, any compound operator, `++` / `--`, in the constructor, a
+method, a getter or an arrow nested in one), is a member of the class: an instance attribute that
+exists only once assigned, so own keys, spread, `in` and `JSON.stringify` see each instance's
+assignment order, as JS's own properties do; it is never pre-initialised in `__init__`. Its name is
+listed in `_js_own` (so a `_x` member is visible), and a read before its assignment is `undefined`
+(`_JsObject.__getattr__` answers `undefined` for a listed name no attribute holds). Its type facts
+are unknown: no first assignment types it. `this.f(...)` of such a member reads it, then calls it
+(`_js_call_value`: Node's `this.f is not a function` for any other value). The members are read
+from the class's source text (`types::assigned_this_members`): a mention in a template literal's
+text may add a name, which then reads `undefined` as JS reads a property never assigned. Refused,
+with `this.<x> for a member the class does not declare`: a name no code of the class assigns, a
+name that is not an ASCII Python identifier, a Python keyword, a `__` or `_js` name, a name
+`Object.prototype` gives (`constructor`, `toString`, ...: JS reads the inherited one before the
+assignment), on an Error subclass `args` / `with_traceback` / `add_note`, and a name of a static
+method of the class (fixtures `cm1/`).
+
 **A `[[python_args]]` class (J103-U4).** A class a host's `[[python_args]]` row names (it must
 `extends Error` itself) is built on `_JsPyArgsError`: Python callers construct it as CPython
 constructs an exception (any arguments; `args`, `str()`, `repr()` and pickling are `Exception`'s),

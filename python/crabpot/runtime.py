@@ -3513,6 +3513,13 @@ class _JsObject:
     _js_held: _ClassVar[frozenset[str]] = frozenset()
     _js_frozen = False
 
+    def __getattr__(self, name):
+        # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
+        # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
+        if name in _js_class_names(type(self), "_js_own"):
+            return _JS_UNDEFINED
+        raise AttributeError(name)
+
     def __setattr__(self, name, value):
         if self._js_frozen:
             if name in self.__dict__:

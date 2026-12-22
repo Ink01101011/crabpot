@@ -611,6 +611,25 @@ fn is_object_proto_name(name: &str) -> bool {
     dictionary::active().is_object_proto_name(name)
 }
 
+/// J105-CM1 (C05): whether a member the class assigns but never declares may be an attribute of
+/// the attribute bag: an ASCII Python identifier (Python reads a non-ASCII one NFKC-folded, JS
+/// does not), no Python keyword, no `__` name (mangled in a class body) or runtime `_js` name,
+/// none of the attributes Python's exceptions carry on an Error subclass, and no name an object
+/// inherits from `Object.prototype` (read before its assignment, JS answers the inherited
+/// function). Any other name stays refused.
+fn bag_name_ok(name: &str, is_error: bool) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !is_py_keyword(name)
+        && !name.starts_with("__")
+        && !name.to_ascii_lowercase().starts_with("_js")
+        && !(is_error && matches!(name, "args" | "with_traceback" | "add_note"))
+        && !is_object_proto_name(name)
+}
+
 fn returned(ret: Ret, code: String) -> Py {
     Py {
         is_bool: ret == Ret::Bool,
@@ -924,6 +943,10 @@ struct ClassCtx {
     members: HashSet<String>,
     /// Methods only (callable as `this.m(...)`).
     methods: HashSet<String>,
+    /// J105-CM1 (C05): the members no declaration types, which the class's code (or a compiled
+    /// base's) assigns through `this.<name> = ...`: an own property only once assigned, read
+    /// as `undefined` before (`_JsObject.__getattr__`). Their type facts are unknown.
+    bag: HashSet<String>,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -12020,6 +12043,23 @@ impl<'s> Lowerer<'s> {
                         .class_ctx
                         .as_ref()
                         .is_some_and(|class| class.members.contains(method));
+                    // J105-CM1 (C05): a member of the attribute bag (no declaration types it): its
+                    // value is read first (`undefined` before its assignment), then called, or
+                    // Node's `this.f is not a function`.
+                    let bag = self
+                        .class_ctx
+                        .as_ref()
+                        .is_some_and(|class| class.bag.contains(method));
+                    if bag {
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        let mut all =
+                            vec![format!("self.{method}"), py_str(&format!("this.{method}"))];
+                        all.extend(args);
+                        return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                    }
                     if !declared && field {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
@@ -14836,6 +14876,26 @@ impl<'s> Lowerer<'s> {
             }
             ctx.methods.insert("toString".to_string());
         }
+        // J105-CM1 (C05): the members the class's own code assigns (`this.x = ...`), none of
+        // them typed (`ClassInfo::assigned`).
+        let static_names: BTreeSet<String> = statics
+            .iter()
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
+        let usable = |name: &String| {
+            bag_name_ok(name, is_error)
+                && !static_names.contains(name)
+                && !(is_error && matches!(name.as_str(), "message" | "name" | "toString"))
+        };
+        let own_bag: BTreeSet<String> = types::assigned_this_members(self.text(c.span))
+            .into_iter()
+            .filter(|name| usable(name) && !own.contains(name))
+            .collect();
+        for name in &own_bag {
+            ctx.bag.insert(name.clone());
+            ctx.members.insert(name.clone());
+        }
+        let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
@@ -14866,7 +14926,7 @@ impl<'s> Lowerer<'s> {
         ));
         out.push(format!(
             "    _js_own: _ClassVar[frozenset[str]] = {}",
-            set(&own)
+            set(&own_listed)
         ));
         out.push(format!(
             "    _js_own_methods: _ClassVar[frozenset[str]] = {}",

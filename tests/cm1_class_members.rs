@@ -1,0 +1,154 @@
+//! J105-CM1 (C05): untyped class members, the attribute bag. Each fixture is a directory under
+//! `tests/fixtures/cm1/` whose `main.ts` exports `probe()`; `main.node.txt` is Node v26.13.0's
+//! answer, recorded by running Node on the fixture as written. A fixture the subset refuses is
+//! pinned by its refusal sentence; one refused at run time (loud) by the runtime's message.
+mod b3_support;
+
+use std::path::PathBuf;
+
+fn dir(probe: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cm1")
+        .join(probe)
+}
+
+fn source(probe: &str) -> String {
+    std::fs::read_to_string(dir(probe).join("main.ts")).unwrap()
+}
+
+fn answers_as_node(probe: &str) {
+    let text = source(probe);
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    assert_eq!(
+        b3_support::run(probe, &[("src/main.ts", text.as_str())], "main"),
+        node,
+        "{probe}"
+    );
+}
+
+fn refused(probe: &str, expected: &str) {
+    let text = source(probe);
+    b3_support::refused(&[("src/main.ts", text.as_str())], expected);
+}
+
+fn loud(probe: &str, expected: &str) {
+    let text = source(probe);
+    match b3_support::try_run(probe, &[("src/main.ts", text.as_str())], "main") {
+        Ok(out) => panic!("{probe}: answered {out:?}, not refused at run time"),
+        Err(stderr) => assert!(stderr.contains(expected), "{probe}: {stderr}"),
+    }
+}
+
+/// Row 1: a member assigned later reads undefined before its assignment.
+#[test]
+fn p04_read_before_assign() {
+    answers_as_node("p04_read_before_assign");
+}
+
+/// Row 1: a name the class never assigns stays refused.
+#[test]
+fn p05_never_assigned() {
+    refused("p05_never_assigned", "this.valeu for a member the class does not declare");
+}
+
+/// Row 1: members named like Python or dict attributes are plain attributes.
+#[test]
+fn p06_python_names() {
+    answers_as_node("p06_python_names");
+}
+
+/// Row 1: a member named like an Object.prototype member stays refused.
+#[test]
+fn p07_named_constructor() {
+    refused("p07_named_constructor", "this.constructor for a member the class does not declare");
+}
+
+/// Row 1: a toString member stays refused (read before assignment JS answers the inherited one).
+#[test]
+fn p07_named_tostring() {
+    refused("p07_named_toString", "this.toString for a member the class does not declare");
+}
+
+/// Row 1: a __proto__ member stays refused.
+#[test]
+fn p07_named_proto_() {
+    refused("p07_named___proto__", "this.__proto__ for a member the class does not declare");
+}
+
+/// Row 1: a runtime _js name stays refused.
+#[test]
+fn p07_named_js_name() {
+    refused("p07_named__js_name", "this._js_name for a member the class does not declare");
+}
+
+/// Row 1: a Python dunder name stays refused.
+#[test]
+fn p07_named_dict_() {
+    refused("p07_named___dict__", "this.__dict__ for a member the class does not declare");
+}
+
+/// Row 1: a Python keyword stays refused.
+#[test]
+fn p07_named_class() {
+    refused("p07_named_class", "this.class for a member the class does not declare");
+}
+
+/// Row 1: an arrow-valued member is called with its lexical this.
+#[test]
+fn p08_arrow_member() {
+    answers_as_node("p08_arrow_member");
+}
+
+/// Row 1: a member written as an int then a float prints and compares as JS.
+#[test]
+fn p11_int_then_float() {
+    answers_as_node("p11_int_then_float");
+}
+
+/// Row 1: ToPrimitive of an instance whose toString method reads an assigned member.
+#[test]
+fn p12_tostring_method() {
+    answers_as_node("p12_tostring_method");
+}
+
+/// Row 1: compound assignment and ++ before the first assignment start from undefined.
+#[test]
+fn p13_compound_before_assign() {
+    answers_as_node("p13_compound_before_assign");
+}
+
+/// Row 1: this.f() before f is assigned is Node TypeError text.
+#[test]
+fn p14_call_unassigned() {
+    answers_as_node("p14_call_unassigned");
+}
+
+/// Row 1: a member named like a static method stays refused.
+#[test]
+fn p18_static_same_name() {
+    refused("p18_static_same_name", "this.make for a member the class does not declare");
+}
+
+/// Row 1: members holding instances, arrays and Maps keep their typeof and methods.
+#[test]
+fn p23_member_typeof_and_delete_free() {
+    answers_as_node("p23_member_typeof_and_delete_free");
+}
+
+/// Row 1: a constructor delegating to a method that assigns the members.
+#[test]
+fn p24_parse_delegate() {
+    answers_as_node("p24_parse_delegate");
+}
+
+/// Row 1: members assigned and read in arrows nested in methods.
+#[test]
+fn p25_member_in_arrow_callback() {
+    answers_as_node("p25_member_in_arrow_callback");
+}
+
+/// Row 1: a member holding a shared sentinel compares by identity.
+#[test]
+fn p28_member_equality() {
+    answers_as_node("p28_member_equality");
+}
