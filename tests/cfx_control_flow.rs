@@ -74,3 +74,63 @@ fn switch_keeps_the_discriminant_in_place_when_every_test_is_inert() {
     );
     assert!(!c.contains("_js_switch"), "{c}");
 }
+
+// ------------------------------------- row 2 (CFR B2 + M1): the own keys of a RegExp match array
+
+node_probe!(for_in_over_an_exec_match_array, "r40_forin_exec_keys");
+node_probe!(
+    for_in_over_match_and_match_all_arrays,
+    "r41_forin_split_match"
+);
+node_probe!(object_keys_of_an_exec_match_array, "r43_keys_exec");
+node_probe!(
+    for_in_over_a_d_flag_match_and_its_indices,
+    "r40b_forin_match_d"
+);
+
+/// A `list` subclass other than the runtime's holey and match arrays may carry keys of its own:
+/// `Object.keys` and for-in refuse it loudly instead of answering its indices.
+#[test]
+fn keys_of_another_list_subclass_are_refused() {
+    let dir = std::env::temp_dir().join(format!("crabpot-cfx-m1-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    let script = r#"
+from pkg import _crabpot_runtime as r
+
+class Bag(list):
+    pass
+
+for fn in (r._js_object_keys, lambda v: list(r._js_for_in(v))):
+    try:
+        print(fn(Bag([1, 2])))
+    except TypeError as e:
+        print(e)
+print(r._js_object_keys([1, 2]))
+"#;
+    let out = std::process::Command::new(
+        std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()),
+    )
+    .current_dir(&dir)
+    .args(["-c", script])
+    .output()
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let refused = "crabpot: the keys of Bag are outside the subset\n";
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("{refused}{refused}['0', '1']\n")
+    );
+}

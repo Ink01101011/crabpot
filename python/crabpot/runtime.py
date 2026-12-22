@@ -4419,10 +4419,18 @@ def _js_own_property_names(value):
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
-        if type(value) is _JS_HOLEY_CLASS and value._js_holes:
-            # ADLC B3 (#27): a hole is no own property.
-            return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
-        return [str(index) for index in range(len(value))]
+        kind = type(value)
+        if kind is list:
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_HOLEY_CLASS:
+            if value._js_holes:
+                # ADLC B3 (#27): a hole is no own property.
+                return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_MATCH_ARRAY_CLASS:
+            return _js_match_array_keys(value)
+        # J105-CFX (CFR M1): any other list subclass may carry keys of its own.
+        raise TypeError(f"crabpot: the keys of {kind.__name__} are outside the subset")
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
     if isinstance(value, _JS_OBJECT_CLASS):
@@ -4446,6 +4454,20 @@ def _js_own_property_names(value):
     if isinstance(value, _JsViewBase):
         return value._js_keys()
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
+
+
+def _js_match_array_keys(value):
+    """J105-CFX (CFR B2): a RegExp match array's own enumerable keys, in V8's order: its indices,
+    then `index`, `input` and `groups`, then `indices` under the `d` flag. The `indices` array
+    itself (its `index` is `undefined` here) has its indices and `groups` only."""
+    keys = [str(index) for index in range(len(value))]
+    if value.index is _JS_UNDEFINED:
+        keys.append("groups")
+        return keys
+    keys += ("index", "input", "groups")
+    if getattr(value, "indices", _JS_UNDEFINED) is not _JS_UNDEFINED:
+        keys.append("indices")
+    return keys
 
 
 def _js_object_keys(value):
@@ -4486,6 +4508,11 @@ def _js_for_in_walk(value, keys):
     elif isinstance(value, list):
         holey = type(value) is _JS_HOLEY_CLASS
         for key in keys:
+            if not key[:1].isdigit():
+                # J105-CFX (CFR B2): a match array's `index`, `input`, `groups` or `indices`
+                # (no array key can be deleted in the subset).
+                yield key
+                continue
             index = int(key)
             if index < len(value) and not (holey and _js_is_hole(value, index)):
                 yield key
