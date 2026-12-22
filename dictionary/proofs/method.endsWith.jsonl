@@ -6,3 +6,4 @@
 {"id": "negative-end-position", "receiver": "hello", "args": ["h", -1], "note": "clamped to 0: only the empty string ends there"}
 {"id": "undefined-end-position", "receiver": "hello", "args": ["lo", {"$": "undefined"}], "note": "undefined is the length"}
 {"id": "lone-trail-surrogate", "receiver": "😄", "args": [{"$": "units", "v": [56836]}]}
+{"id": "regex-argument", "program": "result = 'x/a/'.endsWith(/a/ as any);", "note": "J105-TF1: Node's TypeError"}

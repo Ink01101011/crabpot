@@ -743,6 +743,22 @@ pub struct ModuleExports {
 }
 
 impl ModuleExports {
+    /// J105-MO1 (C02): the name a module of an ordered import cycle (`ModuleCtx::ordered_cycle`)
+    /// gives its export bound as `py` in its `ReferenceError` before that binding is initialized
+    /// (its module's `__getattr__`, `_js_cycle_getattr`): the declared name of the first export
+    /// (in source-name order) bound as `py`. An importer whose local name differs reads through
+    /// `_js_cycle_get`, which names its own.
+    pub fn cycle_name(&self, py: &str) -> Option<String> {
+        let mut exported: Vec<&String> = self
+            .names
+            .iter()
+            .filter(|(_, (p, _))| p == py)
+            .map(|(n, _)| n)
+            .collect();
+        exported.sort();
+        exported.first().map(|n| self.declared(n).to_string())
+    }
+
     /// ADLC B3 (#27): the name the module declares for an export: `default` is the name
     /// `export default <name>` names, any other export is itself.
     pub fn declared<'a>(&'a self, exported: &'a str) -> &'a str {
@@ -771,6 +787,14 @@ pub fn origin_of(
 }
 
 pub type ClassBase = (String, String, Option<(String, String)>);
+
+/// J105-MO1: a module of an ordered cycle read through a stand-in (`Lowerer::pending_objects`):
+/// its alias, its relative reference and its export table (Python name, JS name).
+type PendingObject = (String, String, Vec<(String, String)>);
+
+/// J105-MO1 (C02): where an ordered cycle's module body places its imports (`lib.rs` writes them
+/// there): after its functions, `var`s and `__getattr__`, before the rest of its body.
+pub const IMPORTS_MARK: &str = "# crabpot: imports\n";
 
 /// J94-8: each top-level class of `program` that extends a plain name: (the class, that name,
 /// and where the name is imported from when it is: the resolved module path and the name that
@@ -883,6 +907,15 @@ pub struct ModuleCtx {
     /// import cycle, as `hotindex.ts` and `memory/store.ts` are). Their names are imported at
     /// the END of the Python module (`late_imports`), when every name of this one is bound.
     pub cyclic_imports: HashSet<String>,
+    /// J105-MO1 (C02): this module is in an import cycle one of whose modules reads, at module
+    /// level, a binding imported from the cycle (`lib.rs`: the modules whose first lowering met
+    /// such a read, `Lowerer::cycle_eval_use`, and every module of their cycles). Then Node's
+    /// evaluation order is Python's: every import is written where Node links it (before the
+    /// body, in source order; a cyclic one as its module object, `_jsm_<leaf>`, each read
+    /// `_jsm_<leaf>.<name>`), the module's functions and `var`s are bound before its imports
+    /// (Node initializes them when it links the module), and a read of a binding its module has
+    /// not initialized yet is Node's `ReferenceError` (the module's `__getattr__`).
+    pub ordered_cycle: bool,
     /// G8-2 (J96-X): this module's Python names a `[[rebound]]` row names. A call of one from
     /// this module runs its guarded entry by name (read from the module's globals at call time),
     /// never its typed body, and proves nothing of its answer: a hand-written shim may have
@@ -1094,6 +1127,9 @@ pub struct Lowerer<'s> {
     error_classes: HashSet<String>,
     /// J87-3: source names of adapter functions, which may be passed as a `.sort` comparator.
     adapter_fns: HashSet<String>,
+    /// J105-MO1 (C02): each local an import of a `node:` builtin module binds to its dictionary
+    /// rows (`node/<module>.toml`): the module (without `node:`) and the export's name.
+    node_imports: HashMap<String, (String, String)>,
     /// J103-UX2 (e5): the imported adapter functions whose TypeScript declares a return type
     /// (`ModuleCtx::adapter_fn_decls`), by local name.
     adapter_decls: HashMap<String, DeclTy>,
@@ -1174,6 +1210,12 @@ pub struct Lowerer<'s> {
     /// J90-2: the Python names `late_imports` binds; none may be read while the module itself is
     /// being executed (a module-level initializer, an `extends`), when it may not be bound yet.
     cyclic_py: HashSet<String>,
+    /// J105-MO1: a module-level read of a name imported in a cycle was met (`module_eval_use`):
+    /// `lib.rs` lowers the module's cycle again as an ordered cycle (`ModuleCtx::ordered_cycle`).
+    pub cycle_eval_use: bool,
+    /// J105-MO1: in an ordered cycle, each module object of the cycle this module reads: (its
+    /// alias, its relative reference, its export table for `_JsPendingModule`).
+    pending_objects: Vec<PendingObject>,
     /// J86: the class whose body is being lowered.
     class_ctx: Option<ClassCtx>,
     /// J103-U4: the constructor being lowered (its depth in `rets`, and whether its class extends
@@ -1250,6 +1292,12 @@ pub struct Lowerer<'s> {
     /// line that binds it, its span). A read of one in its dead zone would find the builtin, not
     /// Python's `NameError`: refused when module-time code may reach one (`tdz_names`).
     module_builtin_decls: Vec<(String, String, usize, usize, Span)>,
+    /// J105-MOX (MOR M1): every module-level `const` and class, (source name, Python name): in an
+    /// ordered cycle a partner may run a hoisted function that reads one before it is bound.
+    module_lexical_decls: Vec<(String, String)>,
+    /// J105-MOX (Q-MOR-1 (A)): the spans of the class bodies lowered so far (strict code, also in
+    /// a sloppy-mode module): `sloppy_at`.
+    strict_spans: Vec<(u32, u32)>,
     /// J105-MS1: the module-level `var` names, in the order they are first declared (each is
     /// bound to `undefined` before any statement of the module runs, as JS hoists it).
     module_vars: Vec<String>,
@@ -1743,6 +1791,7 @@ impl<'s> Lowerer<'s> {
             globals: HashMap::new(),
             error_classes: HashSet::new(),
             adapter_fns: HashSet::new(),
+            node_imports: HashMap::new(),
             adapter_decls: HashMap::new(),
             codepoint_fns: HashSet::new(),
             hash_fns: HashSet::new(),
@@ -1775,6 +1824,8 @@ impl<'s> Lowerer<'s> {
             module_aliases: HashMap::new(),
             late_imports: BTreeMap::new(),
             cyclic_py: HashSet::new(),
+            cycle_eval_use: false,
+            pending_objects: Vec::new(),
             class_ctx: None,
             ctor: None,
             python_args_ctor: false,
@@ -1795,6 +1846,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
+            module_lexical_decls: Vec::new(),
+            strict_spans: Vec::new(),
             cur_item: 0,
             top_statements: 0,
             inplace_at: None,
@@ -2122,7 +2175,25 @@ impl<'s> Lowerer<'s> {
             }
         };
         let entry = format!("{leaf} as {alias}");
-        let into = if self.ctx.cyclic_imports.contains(path) {
+        // J105-MO1 (C02): in an ordered cycle, a module of the cycle is read through a pending
+        // stand-in until its import binds it (`_JsPendingModule`).
+        if self.ctx.ordered_cycle
+            && self.ctx.cyclic_imports.contains(path)
+            && !self.pending_objects.iter().any(|(a, _, _)| *a == alias)
+        {
+            let mut table: Vec<(String, String)> = m
+                .names
+                .values()
+                .map(|(py, _)| py.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|py| m.cycle_name(&py).map(|n| (py, n)))
+                .collect();
+            table.sort();
+            self.pending_objects
+                .push((alias.clone(), target.clone(), table));
+        }
+        let into = if self.ctx.cyclic_imports.contains(path) && !self.ctx.ordered_cycle {
             self.cyclic_py.insert(alias.clone());
             &mut self.late_imports
         } else {
@@ -3387,6 +3458,32 @@ impl<'s> Lowerer<'s> {
                 fn_items.push(is_function_declaration(stmt));
             }
         }
+        // J105-MO1 (C02): in an ordered cycle, `__getattr__` (`_js_cycle_getattr`) serves the
+        // live re-exports too: only their table is written, first after the imports.
+        let ordered = self.ctx.ordered_cycle && cjs.is_none();
+        // Each entry names its module by its relative reference (`.x`), looked up among the
+        // loaded modules at the read: an indirect binding reads its module whoever loaded it, and
+        // a module not loaded yet has not initialized it.
+        let mut live_pairs: Vec<String> = Vec::new();
+        if ordered && !self.live_exports.is_empty() {
+            let mut live = std::mem::take(&mut self.live_exports);
+            live.sort();
+            live.dedup();
+            for (py, alias, attr) in &live {
+                let target = self
+                    .module_aliases
+                    .iter()
+                    .find(|(_, a)| *a == alias)
+                    .map(|(t, _)| t.clone())
+                    .expect("a live re-export's module object has an alias");
+                live_pairs.push(format!(
+                    "{}: ({}, {})",
+                    py_str(py),
+                    py_str(&target),
+                    py_str(attr)
+                ));
+            }
+        }
         // J105-MS1: the live bindings this module re-exports, read from their module objects.
         if !self.live_exports.is_empty() {
             let mut live = std::mem::take(&mut self.live_exports);
@@ -3409,8 +3506,49 @@ impl<'s> Lowerer<'s> {
             ]);
             fn_items.push(false);
         }
+        // J105-MO1 (C02): module-time code that reaches, through the functions it calls, a name
+        // imported in a cycle: Python would run it before the cycle binds the name (a NameError
+        // Node does not raise, or not as Node's ReferenceError): the cycle is ordered as Node's
+        // (`lib.rs` lowers it again).
+        if !self.ctx.ordered_cycle && !self.cyclic_py.is_empty() {
+            let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+            let mut bodies: HashMap<&str, &str> = HashMap::new();
+            for part in &parts {
+                for (name, body) in &part.bodies {
+                    bodies.entry(name.as_str()).or_insert(body.as_str());
+                }
+            }
+            let reaches = parts.iter().enumerate().any(|(k, part)| {
+                let own = if fn_items[k] {
+                    item_binds(&items[k])
+                } else {
+                    Vec::new()
+                };
+                module_needs(part, &bodies, &own)
+                    .iter()
+                    .any(|n| self.cyclic_py.contains(n))
+            });
+            if reaches {
+                self.cycle_eval_use = true;
+            }
+        }
         let tdz = self.tdz_names(&items, &fn_items);
-        let mut items = hoist_function_items(items, &fn_items);
+        // J105-MO1 (C02): an ordered cycle's functions are bound before its imports (Node binds
+        // them when it links the module), so they are written first, in source order.
+        let mut fn_part: Vec<Vec<String>> = Vec::new();
+        let mut items = if ordered {
+            let mut rest = Vec::new();
+            for (item, is_fn) in items.into_iter().zip(&fn_items) {
+                if *is_fn {
+                    fn_part.push(item);
+                } else {
+                    rest.push(item);
+                }
+            }
+            rest
+        } else {
+            hoist_function_items(items, &fn_items)
+        };
         if !tdz.is_empty() {
             let pairs: Vec<String> = tdz
                 .iter()
@@ -3445,6 +3583,80 @@ impl<'s> Lowerer<'s> {
             self.exports.push(py);
         }
 
+        // J105-MO1 (C02): an ordered cycle's prelude: its `var`s, TDZ table and functions, then
+        // `__getattr__` (Node's ReferenceError for an export read before it is initialized, and
+        // the live re-exports), then the imports (`IMPORTS_MARK`), then the rest of the body.
+        if ordered {
+            let mut head: Vec<Vec<String>> = Vec::new();
+            let mut first = 0;
+            if !self.module_vars.is_empty() {
+                first += 1;
+            }
+            if !tdz.is_empty() {
+                first += 1;
+            }
+            head.extend(items.drain(..first));
+            let mut pending = self.pending_objects.clone();
+            pending.sort();
+            for (alias, target, table) in &pending {
+                let pairs: Vec<String> = table
+                    .iter()
+                    .map(|(py, n)| format!("{}: {}", py_str(py), py_str(n)))
+                    .collect();
+                head.push(vec![format!(
+                    "{alias} = _JsPendingModule(__package__, {}, {{{}}})",
+                    py_str(target),
+                    pairs.join(", ")
+                )]);
+            }
+            head.extend(fn_part);
+            let me = self
+                .ctx
+                .modules
+                .get(&self.ctx.path)
+                .cloned()
+                .unwrap_or_default();
+            let mut table: Vec<(String, String)> = me
+                .names
+                .values()
+                .map(|(py, _)| py.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|py| me.cycle_name(&py).map(|n| (py, n)))
+                .collect();
+            table.sort();
+            let pairs: Vec<String> = table
+                .iter()
+                .map(|(py, n)| format!("{}: {}", py_str(py), py_str(n)))
+                .collect();
+            head.push(vec![format!(
+                "__getattr__ = _js_cycle_getattr(globals(), {{{}}}, {{{}}})",
+                pairs.join(", "),
+                live_pairs.join(", ")
+            )]);
+            let mut rest = Vec::new();
+            rest.append(&mut items);
+            let mut body = String::new();
+            for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
+                body.push_str(&format!(
+                    "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
+                    py_str(source),
+                    py_str(flags)
+                ));
+            }
+            if !self.regex_programs.is_empty() {
+                body.push_str("\n\n");
+            }
+            let blocks: Vec<String> = head.iter().map(|l| l.join("\n") + "\n").collect();
+            body.push_str(&blocks.join("\n\n"));
+            body.push_str("\n\n");
+            body.push_str(IMPORTS_MARK);
+            items = rest;
+            body.push_str("\n\n");
+            let blocks: Vec<String> = items.iter().map(|lines| lines.join("\n") + "\n").collect();
+            body.push_str(&blocks.join("\n\n"));
+            return body;
+        }
         let mut body = String::new();
         for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
             body.push_str(&format!(
@@ -3485,6 +3697,7 @@ impl<'s> Lowerer<'s> {
             .collect();
         hit.sort();
         if let Some(py) = hit.first() {
+            self.cycle_eval_use = true;
             let construct = format!("module-level use of {py}, imported in an import cycle");
             self.refuse(span, construct);
         }
@@ -3499,6 +3712,8 @@ impl<'s> Lowerer<'s> {
     /// J105-MSX (MSR B3): a module-level `const` or class `name` bound as `py` by line `line` of
     /// the current item, when `py` spells a Python builtin (`module_builtin_decls`).
     fn note_builtin_decl(&mut self, name: &str, py: &str, line: usize, span: Span) {
+        self.module_lexical_decls
+            .push((name.to_string(), py.to_string()));
         if is_py_builtin(py) {
             self.module_builtin_decls.push((
                 name.to_string(),
@@ -3510,6 +3725,136 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-MOX (MOR M1, M2): in an ordered cycle (`ModuleCtx::ordered_cycle`) every function
+    /// declaration is bound in the prelude, above the imports mark, and a cycle partner may run
+    /// any of them (an export, or a value it was given) while the cycle evaluates: before this
+    /// module's `let`, `const` and class bindings run, and before the imports at the mark bind
+    /// their names (an import of a module outside the cycle too). Each such name a function may
+    /// read, through every function it calls, is in the module's `_JS_TDZ_NAMES` table: Python's
+    /// `NameError` there is Node's catchable `ReferenceError`, the JS name the importer's. A
+    /// write is checked where it stands (`tdz_put`).
+    fn ordered_tdz_names(&self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
+        if !self.ctx.ordered_cycle {
+            return Vec::new();
+        }
+        let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+        let mut bodies: HashMap<&str, &str> = HashMap::new();
+        for part in &parts {
+            for (name, body) in &part.bodies {
+                bodies.entry(name.as_str()).or_insert(body.as_str());
+            }
+        }
+        let mut reach: BTreeSet<String> = BTreeSet::new();
+        let mut todo: Vec<String> = Vec::new();
+        for (k, item) in items.iter().enumerate() {
+            if fn_items[k] {
+                for name in item_binds(item) {
+                    if let Some(body) = bodies.get(name.as_str()) {
+                        todo.extend(identifiers(body));
+                    }
+                    // A default parameter's value runs at each call, in the body (`def f(v=_JS_UNDEFINED)`).
+                }
+            }
+        }
+        while let Some(name) = todo.pop() {
+            if reach.insert(name.clone())
+                && let Some(body) = bodies.get(name.as_str())
+            {
+                todo.extend(identifiers(body));
+            }
+        }
+        let vars: HashSet<&str> = self.module_vars.iter().map(String::as_str).collect();
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut add = |py: &str, src: &str| {
+            if reach.contains(py) && !out.iter().any(|(p, _)| p == py) {
+                out.push((py.to_string(), src.to_string()));
+            }
+        };
+        // The module's own `let` (not `var`: bound to `undefined` in the prelude), `const` and
+        // class bindings.
+        let mut lets: Vec<&String> = self
+            .module_lets
+            .iter()
+            .filter(|n| !vars.contains(n.as_str()) && *n != "module$exports" && *n != "exports")
+            .collect();
+        lets.sort();
+        for src in lets {
+            if let Some(py) = self.globals.get(src.as_str()) {
+                add(py, src);
+            }
+        }
+        for (src, py) in &self.module_lexical_decls {
+            if !is_py_builtin(py) {
+                add(py, src);
+            }
+        }
+        // The names the imports at the mark bind (a cycle partner's and any other module's).
+        let mut imported: Vec<&String> = self
+            .imports
+            .values()
+            .chain(self.late_imports.values())
+            .flatten()
+            .collect();
+        imported.sort();
+        imported.dedup();
+        for py in imported {
+            if let Some((src, _)) = self.globals.iter().filter(|(_, p)| *p == py).min() {
+                add(py, src);
+            }
+        }
+        out
+    }
+
+    /// J105-MOX (MOR M1): a write of the module-level `let` `name` from a function in an ordered
+    /// cycle: a partner may run the function before the declaration does, where JS throws its
+    /// ReferenceError after evaluating the value (PutValue) and Python would bind it silently.
+    /// J105-MOX (owner ruling Q-MOR-1 (A)): whether the code at `at` runs in sloppy mode: a
+    /// CommonJS module without `'use strict'` (`CjsInfo::sloppy`), outside every class body.
+    pub(crate) fn sloppy_at(&self, at: u32) -> bool {
+        self.ctx.esm.cjs.as_ref().is_some_and(|c| c.sloppy)
+            && !self.strict_spans.iter().any(|&(s, e)| s <= at && at < e)
+    }
+
+    /// J105-MOX (Q-MOR-1 (A)): the runtime helper of a property write or `delete` at `at`: in
+    /// sloppy code its `_sloppy` twin, which ignores a write that fails (a frozen object, a
+    /// primitive, a getter-only accessor, ...) where strict code throws Node's TypeError, and
+    /// answers `false` for a `delete` that fails.
+    pub(crate) fn write_helper(&self, strict: &'static str, at: u32) -> &'static str {
+        if !self.sloppy_at(at) {
+            return strict;
+        }
+        match strict {
+            "_js_put" => "_js_put_sloppy",
+            "_js_set" => "_js_set_sloppy",
+            "_js_prop_update" => "_js_prop_update_sloppy",
+            "_js_update_at" => "_js_update_at_sloppy",
+            "_js_delete" => "_js_delete_sloppy",
+            other => other,
+        }
+    }
+
+    fn tdz_put(&self, name: &str, right: &Expression<'_>, value: String) -> String {
+        // A right side that always reads the binding itself raises there first (Node's TDZ
+        // ReferenceError at the read, `_JS_TDZ_NAMES`): no check of the write (`count = count + 1`).
+        let guarded = !reads_always(right, name)
+            && self.ctx.ordered_cycle
+            && (!self.def_globals.is_empty() || !self.global_writes.is_empty())
+            && !self.is_scoped(name)
+            && self.module_lets.contains(name)
+            && !self.module_vars.iter().any(|v| v == name)
+            && name != "module$exports"
+            && name != "exports";
+        if !guarded {
+            return value;
+        }
+        let py = &self.globals[name];
+        format!(
+            "_js_tdz_put(globals(), {}, {}, {value})",
+            py_str(py),
+            py_str(name)
+        )
+    }
+
     /// J105-MS1: the module-level `let` bindings that module-time code may reach before
     /// their declaration runs (in their temporal dead zone): what an item standing before the
     /// declaration (or the declaration's own initializer) may read at module time, through every
@@ -3518,8 +3863,9 @@ impl<'s> Lowerer<'s> {
     /// `ReferenceError` by the module's `_JS_TDZ_NAMES` table. A write there would bind it
     /// silently (JS throws): a binding some reachable function assigns (`global`) is refused.
     fn tdz_names(&mut self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
+        let mut out = self.ordered_tdz_names(items, fn_items);
         if self.module_decls.is_empty() && self.module_builtin_decls.is_empty() {
-            return Vec::new();
+            return out;
         }
         let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
         let mut bodies: HashMap<&str, &str> = HashMap::new();
@@ -3536,7 +3882,6 @@ impl<'s> Lowerer<'s> {
             })
         };
         let mut needs: Vec<Option<BTreeSet<String>>> = vec![None; items.len()];
-        let mut out = Vec::new();
         let decls = std::mem::take(&mut self.module_decls);
         // J105-MSX (MSR B3): a `let` (in the table), then each `const` or class whose Python name
         // is a builtin (`Some`: only checked, not in the table).
@@ -3601,7 +3946,9 @@ impl<'s> Lowerer<'s> {
                 );
                 self.refuse(*span, construct);
             }
-            out.push((py, src.clone()));
+            if !out.iter().any(|(p, _)| *p == py) {
+                out.push((py, src.clone()));
+            }
         }
         self.module_decls = decls;
         self.module_builtin_decls = builtin_decls;
@@ -3897,8 +4244,9 @@ impl<'s> Lowerer<'s> {
                             out.push(format!("{name} = {}", value.code));
                             if let Some((m, _)) = put {
                                 let object = self.expr(&m.object);
+                                let helper = self.write_helper("_js_put", m.span.start);
                                 out.push(format!(
-                                    "_js_put({}, {}, {name})",
+                                    "{helper}({}, {}, {name})",
                                     object.code,
                                     py_str(m.property.name.as_str())
                                 ));
@@ -5119,6 +5467,9 @@ impl<'s> Lowerer<'s> {
             };
             return self.with_binding_facts(name, read);
         }
+        if let Some((module, export)) = self.node_imports.get(name).cloned() {
+            return self.node_import_value(&module, &export, span);
+        }
         if self.globals.contains_key(name) {
             return self.global_read(name, span, true);
         }
@@ -5142,8 +5493,57 @@ impl<'s> Lowerer<'s> {
                 })
             };
         }
+        // J105-MO1 (C01): `module`, `exports` or `require` read in an ES module, which has none:
+        // Node's ReferenceError, thrown where the read stands.
+        if self.free_cjs_global(name) {
+            return Py::atom(format!("_js_not_defined({})", py_str(name)));
+        }
+        // J105-MOX (MOR m2): a require the resolver refuses with Node's reason says so.
+        if name == "require"
+            && let Some(why) = self
+                .ctx
+                .esm
+                .cjs
+                .as_ref()
+                .and_then(|c| c.unresolved.get(&span.start))
+        {
+            let construct = format!("global require ({why})");
+            return self.refuse(span, construct);
+        }
         let construct = format!("global {name}");
         self.refuse(span, construct)
+    }
+
+    /// J105-MO1 (C01): `name` is `module`, `exports` or `require`, bound nowhere in this module,
+    /// which Node runs as an ES module for certain (`esm::esm_for_certain`): no binding at all.
+    /// J105-MO1 (C02): an export of a `node:` builtin module read as a value: its `position =
+    /// "value"` row, if one holds; else refused (its rows are calls).
+    fn node_import_value(&mut self, module: &str, export: &str, span: Span) -> Py {
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Node(module, export),
+            position: dictionary::Position::Value,
+            receiver: None,
+            args: &[],
+            span,
+        };
+        match self.pick(&call) {
+            rows::Pick::Done(py) => py,
+            rows::Pick::Base(_) | rows::Pick::None => {
+                let construct = format!(
+                    "import of {export} from node:{module} read as a value (no dictionary row reads it so)"
+                );
+                self.refuse(span, construct)
+            }
+        }
+    }
+
+    fn free_cjs_global(&self, name: &str) -> bool {
+        matches!(name, "module" | "exports" | "require")
+            && self.ctx.esm.esm_free
+            && self.ctx.esm.cjs.is_none()
+            && !self.globals.contains_key(name)
+            && !self.is_scoped(name)
+            && !self.catch_params.iter().any(|(n, _)| n == name)
     }
 
     /// A module-level name read as a value. J87: a module function read anywhere but as a direct
@@ -6515,8 +6915,13 @@ impl<'s> Lowerer<'s> {
         // The binding keeps the flags only (its array may be mutated after this point), and so
         // does the value: it is what `x` holds, reachable through `x` from here on.
         self.bind(name, combined.fact().shallow());
+        let written = if a.operator == AssignmentOperator::Assign {
+            self.tdz_put(name, &a.right, combined.code.clone())
+        } else {
+            combined.code.clone()
+        };
         Py {
-            code: format!("({x} := {})", combined.code),
+            code: format!("({x} := {written})"),
             prec: ATOM,
             pure: false,
             own: false,
@@ -6640,8 +7045,9 @@ impl<'s> Lowerer<'s> {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        let helper = self.write_helper("_js_prop_update", u.span.start);
         Some(format!(
-            "_js_prop_update({}, {}, {delta}, {prefix})",
+            "{helper}({}, {}, {delta}, {prefix})",
             object.code,
             py_str(m.property.name.as_str())
         ))
@@ -6673,8 +7079,9 @@ impl<'s> Lowerer<'s> {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        let helper = self.write_helper("_js_update_at", u.span.start);
         Some(format!(
-            "_js_update_at({}, {}, {delta}, {prefix})",
+            "{helper}({}, {}, {delta}, {prefix})",
             object.code, key.code
         ))
     }
@@ -6714,8 +7121,10 @@ impl<'s> Lowerer<'s> {
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
     /// `Object.hasOwn(o, k)`: `_js_object_has_own`. The two convert `o` and `k` in the other order,
-    /// which no one sees unless converting `k` runs code, so `k` must be proven a string or a
-    /// number.
+    /// which no one sees unless converting `k` runs code, so that form needs `k` proven a string or
+    /// a number. J105-TF1: any other `k` is `_js_has_own(o, k)`, which converts `k` first
+    /// (ToPropertyKey: an object's `toString` runs before a nullish `o` throws), as
+    /// `hasOwnProperty` does.
     fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
             return None;
@@ -6749,15 +7158,14 @@ impl<'s> Lowerer<'s> {
         };
         let object = self.expr(object);
         let key = self.expr(key);
-        if !(key.is_str || key.is_num) {
-            return Some(self.refuse(
-                c.span,
-                "Object.prototype.hasOwnProperty.call with a key not proven a string or a number",
-            ));
-        }
+        let helper = if key.is_str || key.is_num {
+            "_js_object_has_own"
+        } else {
+            "_js_has_own"
+        };
         Some(Py {
             is_bool: true,
-            ..Py::atom(format!("_js_object_has_own({}, {})", object.code, key.code))
+            ..Py::atom(format!("{helper}({}, {})", object.code, key.code))
         })
     }
 
@@ -6773,8 +7181,12 @@ impl<'s> Lowerer<'s> {
     /// builtin `Array`, one argument): `_js_array_holey(n)`, `n` holes (a `_JsHoleyArray`; Node's
     /// `RangeError` for an invalid length), or `[n]` for any other `n`. A hole reads as
     /// `undefined`; what tells a hole from `undefined` raises outside the subset at run time while
-    /// any is left. The value carries no list fact: every inline path for a list tests
-    /// `type(xs) is list`, which a `_JsHoleyArray` fails, so it takes the runtime's helpers.
+    /// any is left. The value carries no list fact of its own, but the list fact is
+    /// `isinstance(v, list)` (`types.rs`), so one reaches it through `Array.isArray` narrowing, a
+    /// return, parameter or element fact. Every inline path for a list either tests
+    /// `type(xs) is list` (which a `_JsHoleyArray` fails, so it takes the runtime's helpers) or is
+    /// hole-correct: the `every` / `some` / `filter` / `map` comprehension's `_js_bounded` /
+    /// `_js_bounded_map` carry the hole test (J105-TF1X B1; `tests/holey_array.rs` holds the table).
     fn array_holey(
         &mut self,
         callee: &Expression<'_>,
@@ -8155,13 +8567,19 @@ impl<'s> Lowerer<'s> {
         {
             let value = self.expr(&current.right);
             let mut names = Vec::new();
-            for id in targets {
+            let mut code = value.code.clone();
+            for id in &targets {
                 names.push(self.local_target(id.name.as_str(), id.span).code);
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &current.right, &value);
                 self.bind(id.name.as_str(), value.fact());
             }
-            out.push(format!("{p}{} = {}", names.join(" = "), value.code));
+            // J105-MOX (MOR M1): JS writes right to left (the innermost target first); each
+            // write checks its binding.
+            for id in targets.iter().rev() {
+                code = self.tdz_put(id.name.as_str(), &current.right, code);
+            }
+            out.push(format!("{p}{} = {code}", names.join(" = ")));
             return;
         }
         // J103-CX: a binding or member annotated Promise-callable may be assigned one.
@@ -8204,7 +8622,14 @@ impl<'s> Lowerer<'s> {
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &a.right, &value);
                 self.bind(id.name.as_str(), value.fact());
-                out.push(format!("{p}{} = {}", target.code, value.code));
+                // J105-MOX (MOR M1): a plain `=` reads nothing first (a compound one reads the
+                // binding, which raises in its dead zone).
+                let code = if op.is_none() {
+                    self.tdz_put(id.name.as_str(), &a.right, value.code.clone())
+                } else {
+                    value.code.clone()
+                };
+                out.push(format!("{p}{} = {code}", target.code));
             }
             Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
@@ -8283,8 +8708,9 @@ impl<'s> Lowerer<'s> {
                 let object = self.expr(&m.object);
                 // J105-FX4: a property a Python caller reads as it stands.
                 let value = self.exit_expr(&a.right);
+                let helper = self.write_helper("_js_put", a.span.start);
                 out.push(format!(
-                    "{p}_js_put({}, {}, {})",
+                    "{p}{helper}({}, {}, {})",
                     object.code,
                     py_str(m.property.name.as_str()),
                     value.code
@@ -8336,8 +8762,10 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
                 // J89-3: in the proven copy of a counted loop, a fresh array its guard checked long
-                // enough, at the loop variable: the store itself.
-                if self.is_fast_index(&m.expression)
+                // enough, at the loop variable: the store itself. J105-MOX: not in sloppy code,
+                // whose write to a frozen array is ignored (`_js_put_sloppy`).
+                if !self.sloppy_at(a.span.start)
+                    && self.is_fast_index(&m.expression)
                     && let Expression::Identifier(id) = strip(&m.object)
                     && self
                         .fast
@@ -8358,7 +8786,8 @@ impl<'s> Lowerer<'s> {
                 let key = self.expr(&m.expression);
                 // J105-FX4: an element or a property a Python caller reads as it stands.
                 let value = self.exit_expr(&a.right);
-                let code = format!("_js_put({}, {}, {})", object.code, key.code, value.code);
+                let helper = self.write_helper("_js_put", a.span.start);
+                let code = format!("{helper}({}, {}, {})", object.code, key.code, value.code);
                 match self.hot_stmt(&code, &p, since) {
                     Some(lines) => out.extend(lines),
                     None => out.push(format!("{p}{code}")),
@@ -10582,6 +11011,9 @@ impl<'s> Lowerer<'s> {
             if let (Expression::UnaryExpression(u), Expression::StringLiteral(name)) =
                 (strip_parens(side), strip_parens(other))
                 && u.operator == UnaryOperator::Typeof
+                // J105-MO1: `typeof module` in an ES module is the string `"undefined"` (no read).
+                && !matches!(strip(&u.argument), Expression::Identifier(id)
+                    if self.free_cjs_global(id.name.as_str()))
             {
                 let test = match name.value.as_str() {
                     Some("string") => Some("isinstance({}, str)"),
@@ -10869,6 +11301,16 @@ impl<'s> Lowerer<'s> {
                         ..Py::atom(py_str("function"))
                     };
                 }
+                // J105-MO1 (C01): `typeof module` in an ES module, which has no `module`.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && self.free_cjs_global(id.name.as_str())
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
                 let value = self.expr(&u.argument);
                 Py {
                     is_str: true,
@@ -10900,12 +11342,14 @@ impl<'s> Lowerer<'s> {
                 Expression::ComputedMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = self.expr(&m.expression);
-                    Py::boolean(format!("_js_delete({}, {})", object.code, key.code), ATOM)
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {})", object.code, key.code), ATOM)
                 }
                 Expression::StaticMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = py_str(m.property.name.as_str());
-                    Py::boolean(format!("_js_delete({}, {key})", object.code), ATOM)
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
                 }
                 _ => self.refuse(u.span, "delete of anything but a member"),
             },
@@ -12630,6 +13074,27 @@ impl<'s> Lowerer<'s> {
                         Ret::Num,
                         format!("hash_hex_int({}, {}, {digits})", py_str(alg), value.code),
                     ));
+                }
+                // J105-MO1 (C02): an export of a `node:` builtin module, called: its row.
+                if !self.is_scoped(name)
+                    && let Some((module, export)) = self.node_imports.get(name).cloned()
+                {
+                    let call = rows::RowCall {
+                        phrase: rows::Phrase::Node(&module, &export),
+                        position: self.call_position(c.span),
+                        receiver: None,
+                        args: &c.arguments,
+                        span: c.span,
+                    };
+                    return match self.pick(&call) {
+                        rows::Pick::Done(py) => py,
+                        rows::Pick::Base(_) | rows::Pick::None => {
+                            let construct = format!(
+                                "import of {export} from node:{module} (no dictionary row's guard holds here)"
+                            );
+                            self.refuse(c.span, construct)
+                        }
+                    };
                 }
                 // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
@@ -14745,10 +15210,37 @@ impl<'s> Lowerer<'s> {
                         }
                     }
                 }
+                // J105-MO1 (C02): the `node:` module seam: an export of a Node builtin module with
+                // a dictionary row group (`dictionary/node/<module>.toml`) is bound to its rows; an
+                // export with no row keeps the refusal below.
+                None if spec.strip_prefix("node:").is_some_and(|m| {
+                    let d = crate::dictionary::active();
+                    d.is_node_module(m) && d.rows_of(&format!("{spec}.{imported}")).next().is_some()
+                }) =>
+                {
+                    let module = spec.trim_start_matches("node:").to_string();
+                    self.claim(local, &py_name(local, false, false), span);
+                    self.node_imports
+                        .insert(local.to_string(), (module, imported.to_string()));
+                }
                 None => {
-                    let construct = format!(
-                        "import of {imported} from {shown}: no compiled module and no declared adapter"
-                    );
+                    // J105-MOX (MOR m2): where Node's resolver throws for a mapped package, its
+                    // reason and error code.
+                    let modules = &self.ctx.modules;
+                    let why = crate::cjs::package_entry(
+                        spec,
+                        &self.ctx.packages,
+                        crate::cjs::IMPORT_CONDITIONS,
+                        false,
+                        &|m| modules.contains_key(m),
+                    )
+                    .and_then(Result::err);
+                    let construct = match why {
+                        Some(why) => format!("import of {imported} from {shown} ({why})"),
+                        None => format!(
+                            "import of {imported} from {shown}: no compiled module and no declared adapter"
+                        ),
+                    };
                     self.refuse(span, construct);
                     // Bound anyway, so each use is not refused again as an unknown global.
                     self.globals
@@ -14895,6 +15387,61 @@ impl<'s> Lowerer<'s> {
             self.imported_from
                 .insert(local.to_string(), (origin.clone(), declared.to_string()));
             self.live_reads.insert(local.to_string());
+            return;
+        }
+        // J105-MO1 (C02): in an ordered cycle, a binding of a module of the cycle is read
+        // through its module object at every read (`ModuleCtx::ordered_cycle`); every fact of it
+        // is kept.
+        let cycle_read = if self.ctx.ordered_cycle
+            && kept.is_none()
+            && inplace.is_none()
+            && !module.cjs
+            && let Some(path) = resolved
+                .as_ref()
+                .filter(|p| self.ctx.cyclic_imports.contains(*p))
+        {
+            let object = self.module_object(path, &module);
+            let attr = module
+                .names
+                .get(imported)
+                .map_or(py.clone(), |(p, _)| p.clone());
+            let named = if alias.is_some() { imported } else { local };
+            let read = if alias.is_none() && module.cycle_name(&attr).as_deref() == Some(local) {
+                format!("{object}.{attr}")
+            } else {
+                format!(
+                    "_js_cycle_get({object}, {}, {})",
+                    py_str(&attr),
+                    py_str(named)
+                )
+            };
+            Some(read)
+        } else {
+            None
+        };
+        if let Some(read) = cycle_read {
+            if let Some(path) = &resolved {
+                self.import_sources
+                    .insert(local.to_string(), (path.clone(), imported.to_string()));
+                self.imported_from
+                    .insert(local.to_string(), (origin.clone(), declared.to_string()));
+            }
+            self.globals.insert(local.to_string(), read.clone());
+            if let Some(fact) = origin_module.rets.get(declared) {
+                self.imported_rets.insert(local.to_string(), fact.clone());
+            }
+            if origin_module.generators.contains(declared) {
+                self.generator_fns.insert(local.to_string());
+            }
+            if origin_module.asyncs.contains(declared) {
+                self.async_fns.insert(local.to_string());
+            }
+            if is_class && origin_module.error_classes.contains(declared) {
+                self.error_classes.insert(local.to_string());
+            }
+            if is_class {
+                self.classes.insert(local.to_string(), read);
+            }
             return;
         }
         let binding = resolved
@@ -15045,15 +15592,21 @@ impl<'s> Lowerer<'s> {
                 entries.push(format!("{}: {py}", py_str(name)));
             }
         }
+        // J105-MO1 (C02): one namespace object per module, as Node's: every importer (and every
+        // `export * as`) reads the one the module object holds (`_js_module_ns`).
+        let Some(path) = resolved.as_ref() else {
+            return;
+        };
+        let target = self.module_object(path, &module);
         self.claim(ns, &ns_py, span);
         self.globals.insert(ns.to_string(), ns_py.clone());
         if exported && !self.exports.contains(&ns_py) {
             self.exports.push(ns_py.clone());
         }
-        self.ns_lines
-            .entry(at)
-            .or_default()
-            .push(format!("{ns_py} = _JsModuleNs({{{}}})", entries.join(", ")));
+        self.ns_lines.entry(at).or_default().push(format!(
+            "{ns_py} = _js_module_ns({target}, {{{}}})",
+            entries.join(", ")
+        ));
     }
 
     /// J89-5: a type imported from a compiled module of the call (`import type { Fact }`,
@@ -15140,6 +15693,22 @@ impl<'s> Lowerer<'s> {
                     && let Some((alias, attr)) = self.live_binding(path, local)
                 {
                     self.live_exports.push((py.clone(), alias, attr));
+                    let binding = self.binding_of(resolved.as_deref(), local);
+                    self.claim_binding(exported, &py, binding, specifier.span);
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
+                    continue;
+                }
+                // J105-MO1 (C02): in an ordered cycle, a re-export of a module of the cycle is
+                // served by `__getattr__` from its module object (Node's indirect binding).
+                if self.ctx.ordered_cycle
+                    && let Some(path) = resolved.as_ref()
+                    && self.ctx.cyclic_imports.contains(path)
+                    && !module.cjs
+                {
+                    let object = self.module_object(path, &module);
+                    self.live_exports.push((py.clone(), object, py.clone()));
                     let binding = self.binding_of(resolved.as_deref(), local);
                     self.claim_binding(exported, &py, binding, specifier.span);
                     if !self.exports.contains(&py) {
@@ -15243,8 +15812,25 @@ impl<'s> Lowerer<'s> {
     /// `export { a, b } from './m'` would be. `export * as ns`, an import attribute, a source
     /// that is no compiled module of the call, and a kept async function are refused.
     fn export_star(&mut self, e: &ExportAllDeclaration<'_>) {
-        if e.exported.is_some() {
-            self.refuse(e.span, "export * as a namespace");
+        // J105-MO1 (C02): `export * as ns` of a compiled module is rewritten into the namespace
+        // import it exports (`esm::desugar`); what is left here is refused, saying why.
+        if let Some(exported) = &e.exported {
+            let name = exported.name();
+            let construct = if self.ctx.esm.ns_spelled.contains(name.as_str()) {
+                format!(
+                    "export * as a namespace, {name}, which the module also spells as a name (export * as binds no local name)"
+                )
+            } else if e.with_clause.is_some() {
+                "export * as a namespace with an import attribute".to_string()
+            } else if self
+                .resolve_compiled(e.source.value.as_str().unwrap_or_default())
+                .is_some_and(|p| self.ctx.modules.contains_key(&p))
+            {
+                "export * as a namespace whose name is not a plain identifier".to_string()
+            } else {
+                "export * as a namespace of a module not compiled in the same call".to_string()
+            };
+            self.refuse(e.span, construct);
             return;
         }
         if e.with_clause.is_some() {
@@ -15298,6 +15884,17 @@ impl<'s> Lowerer<'s> {
             // J105-MS1: a live binding is served by `__getattr__` (`re_export`).
             if let Some((alias, attr)) = self.live_binding(&path, &name) {
                 self.live_exports.push((py.clone(), alias, attr));
+                let binding = self.binding_of(Some(&path), &name);
+                self.claim_binding(&name, &py, binding, e.span);
+                if !self.exports.contains(&py) {
+                    self.exports.push(py);
+                }
+                continue;
+            }
+            // J105-MO1 (C02): in an ordered cycle, served by `__getattr__` (`re_export`).
+            if self.ctx.ordered_cycle && self.ctx.cyclic_imports.contains(&path) && !module.cjs {
+                let object = self.module_object(&path, &module);
+                self.live_exports.push((py.clone(), object, py.clone()));
                 let binding = self.binding_of(Some(&path), &name);
                 self.claim_binding(&name, &py, binding, e.span);
                 if !self.exports.contains(&py) {
@@ -15378,6 +15975,16 @@ impl<'s> Lowerer<'s> {
                     && let Some((alias, attr)) = self.live_binding(&path, &imported)
                 {
                     self.live_exports.push((py.clone(), alias, attr));
+                    if !self.exports.contains(&py) {
+                        self.exports.push(py);
+                    }
+                    continue;
+                }
+                // J105-MO1 (C02): in an ordered cycle, served by `__getattr__` (`re_export`).
+                if self.ctx.ordered_cycle && self.ctx.cyclic_imports.contains(&path) && !module.cjs
+                {
+                    let object = self.module_object(&path, &module);
+                    self.live_exports.push((py.clone(), object, py.clone()));
                     if !self.exports.contains(&py) {
                         self.exports.push(py);
                     }
@@ -15688,6 +16295,7 @@ impl<'s> Lowerer<'s> {
             ctx.members.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
+        self.strict_spans.push((c.span.start, c.span.end));
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
@@ -17512,6 +18120,10 @@ pub struct Package {
     /// (`sorted/base`). Empty: every subpath is its path below the package. Not empty: only the
     /// subpaths listed import (Node refuses any other), each the longest listed prefix.
     pub exports: Vec<(String, String)>,
+    /// J105-MO1 (C02): the text of its own `package.json` (`<name>/package.json`), when the call
+    /// has it (`lib.rs` fills it): with no `exports` above, a bare specifier of the package
+    /// resolves through its `exports`, `main` and `index.js` as Node does (`cjs::package_entry`).
+    pub json: Option<String>,
 }
 
 /// ADLC B3 (#27): a bare specifier through the mapped packages: `name` is `<name>` (its
@@ -17558,6 +18170,14 @@ pub fn resolve_module(
     packages: &[Package],
     known: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
+    // J105-MO1 (C02): a mapped package whose package.json has `exports`: the target the import
+    // conditions select; a subpath it does not export resolves to nothing (refused).
+    if !(spec.starts_with("./") || spec.starts_with("../") || spec.starts_with("node:"))
+        && let Some(entry) =
+            crate::cjs::package_entry(spec, packages, crate::cjs::IMPORT_CONDITIONS, false, known)
+    {
+        return entry.ok().flatten();
+    }
     // J105-MA1 (Finding 0): a specifier that names a compiled JavaScript module as it is
     // (`./x.js`, `./x.mjs`) is that module, as Node resolves it; only otherwise is `./x.js` the
     // TypeScript convention's `x.ts`.
@@ -17664,6 +18284,12 @@ pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
                     out.insert(id.name.to_string());
                 }
             }
+        } else if decl.is_none() {
+            // J105-MOX (driver item 2): a `var` a block, branch or loop at module level declares
+            // (`scan_module`).
+            let mut vars = Vec::new();
+            statement_vars(stmt, &mut vars);
+            out.extend(vars.into_iter().map(|id| id.name.to_string()));
         }
     }
     out
@@ -18436,12 +19062,10 @@ pub fn scan_module(
                 // as a snapshot (`from .m import X` copies the value once). J105-MA3: it is
                 // offered as a `const` is; the copy is the live value when the module assigns it
                 // nowhere after its declaration, and an import of one it assigns is refused after
-                // the compile (`lib.rs`). A `var` and an ambient declaration are not offered.
-                if !matches!(
-                    v.kind,
-                    VariableDeclarationKind::Const | VariableDeclarationKind::Let
-                ) || v.declare
-                {
+                // the compile (`lib.rs`). J105-MOX (driver item 2): a `var` is offered as a `let`
+                // is (Node exports it as a live binding, `undefined` until its declaration runs).
+                // An ambient declaration is not offered.
+                if v.declare {
                     continue;
                 }
                 for d in &v.declarations {
@@ -18481,6 +19105,21 @@ pub fn scan_module(
                 class_methods.push((name, declared));
             }
             _ => {}
+        }
+    }
+    // J105-MOX (driver item 2): a `var` a block, branch or loop at module level declares is a
+    // module binding as well, which `export { w }` exports.
+    for stmt in &program.body {
+        if stmt.as_declaration().is_some() || matches!(stmt, Statement::ExportDeclaration(_)) {
+            continue;
+        }
+        let mut vars = Vec::new();
+        statement_vars(stmt, &mut vars);
+        for id in vars {
+            let name = id.name.as_str();
+            locals
+                .entry(name.to_string())
+                .or_insert_with(|| (py_name(name, true, true), false));
         }
     }
     for stmt in &program.body {
@@ -18720,7 +19359,8 @@ fn top_level_bindings(program: &Program<'_>) -> HashSet<String> {
 /// module needs, proved safe to leave out. Roots are the modules no other module of the call
 /// imports; a kept module keeps every module it imports a name from (each module the name passes
 /// through as a re-export, to the one that declares it), and a root keeps everything its
-/// `export *` re-exports (its whole surface is the product). What a kept module that is not a
+/// `export *` re-exports (its whole surface is the product), as does a namespace a kept module
+/// reads (`import * as ns`, `export * as ns`: J105-MOX, MOR B3). What a kept module that is not a
 /// root reaches only through `export *` is SKIPPED when it and every module it imports,
 /// transitively, are `load_pure` and resolve: Node evaluates it, but evaluating it observes
 /// nothing, cannot throw, and no kept module reads a name of it. Anything else it reaches is
@@ -18730,8 +19370,9 @@ pub fn barrel_skips(
     programs: &[(&str, &Program<'_>)],
     packages: &[Package],
 ) -> HashSet<String> {
-    // Per module: (target or None when no compiled module, Some(names) | None for `export *`).
-    type Edge = (Option<String>, Option<Vec<String>>);
+    // Per module: (target or None when no compiled module, Some(names) | None for `export *`,
+    // whether it reads the target's namespace: `import * as ns`, `export * as ns`).
+    type Edge = (Option<String>, Option<Vec<String>>, bool);
     let known = |m: &str| modules.contains_key(m);
     let mut edges: HashMap<String, Vec<Edge>> = HashMap::new();
     let mut pure: HashMap<String, bool> = HashMap::new();
@@ -18739,6 +19380,16 @@ pub fn barrel_skips(
         let mut list = Vec::new();
         let mut resolves = true;
         for stmt in &program.body {
+            // J105-MOX (MOR B3): a namespace (`import * as ns`, `export * as ns`) holds every name
+            // the target exports, its `export *` names too: they are all kept.
+            let ns =
+                match stmt {
+                    Statement::ImportDeclaration(i) => i.specifiers.iter().flatten().any(|s| {
+                        matches!(s, ImportDeclarationSpecifier::ImportNamespaceSpecifier(_))
+                    }),
+                    Statement::ExportAllDeclaration(e) => e.exported.is_some(),
+                    _ => false,
+                };
             let (source, names): (&StringLiteral<'_>, Option<Vec<String>>) = match stmt {
                 Statement::ImportDeclaration(i) => (
                     &i.source,
@@ -18784,7 +19435,7 @@ pub fn barrel_skips(
             {
                 resolves = false;
             }
-            list.push((target, names));
+            list.push((target, names, ns));
         }
         pure.insert(path.to_string(), resolves && load_pure(program));
         edges.insert(path.to_string(), list);
@@ -18793,7 +19444,7 @@ pub fn barrel_skips(
         .iter()
         .flat_map(|(path, list)| {
             list.iter()
-                .filter_map(|(t, _)| t.as_ref())
+                .filter_map(|(t, _, _)| t.as_ref())
                 .filter(move |t| *t != path)
         })
         .collect();
@@ -18831,7 +19482,7 @@ pub fn barrel_skips(
             if out.contains(&at) {
                 continue;
             }
-            for (t, names) in edges.get(&at).into_iter().flatten() {
+            for (t, names, _) in edges.get(&at).into_iter().flatten() {
                 if let (Some(t), None) = (t, names) {
                     stack.push(t.clone());
                 }
@@ -18850,8 +19501,11 @@ pub fn barrel_skips(
                 continue;
             }
             let root = roots.contains(&at);
-            for (t, names) in edges.get(&at).into_iter().flatten() {
+            for (t, names, ns) in edges.get(&at).into_iter().flatten() {
                 let Some(t) = t else { continue };
+                if *ns {
+                    stack.extend(stars(t));
+                }
                 match names {
                     None if root => stack.extend(stars(t)),
                     None => {}
@@ -18875,7 +19529,7 @@ pub fn barrel_skips(
             if !loaded.insert(at.clone()) {
                 continue;
             }
-            for (t, _) in edges.get(&at).into_iter().flatten() {
+            for (t, _, _) in edges.get(&at).into_iter().flatten() {
                 if let Some(t) = t {
                     stack.push(t.clone());
                 }
@@ -18902,7 +19556,7 @@ pub fn barrel_skips(
                 if !pure.get(&at).copied().unwrap_or(false) {
                     return false;
                 }
-                for (t, _) in edges.get(&at).into_iter().flatten() {
+                for (t, _, _) in edges.get(&at).into_iter().flatten() {
                     match t {
                         Some(t) => stack.push(t.clone()),
                         None => return false,
@@ -21999,6 +22653,37 @@ fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, String>> {
         table.insert(key.name.to_string(), value.name.to_string());
     }
     if table.is_empty() { None } else { Some(table) }
+}
+
+/// J105-MOX (MOR M1): whether evaluating `e` always reads the binding `name` (outside any function
+/// it holds, whatever the values: a branch of `?:`, the right of `&&` / `||` / `??` and an optional
+/// chain's tail are not always evaluated).
+fn reads_always(e: &Expression<'_>, name: &str) -> bool {
+    match strip(e) {
+        Expression::Identifier(id) => id.name == name,
+        Expression::BinaryExpression(b) => {
+            reads_always(&b.left, name) || reads_always(&b.right, name)
+        }
+        Expression::LogicalExpression(l) => reads_always(&l.left, name),
+        Expression::ConditionalExpression(c) => reads_always(&c.test, name),
+        Expression::UnaryExpression(u) => {
+            u.operator != UnaryOperator::Typeof && reads_always(&u.argument, name)
+        }
+        Expression::StaticMemberExpression(m) => !m.optional && reads_always(&m.object, name),
+        Expression::ComputedMemberExpression(m) => {
+            !m.optional && (reads_always(&m.object, name) || reads_always(&m.expression, name))
+        }
+        Expression::CallExpression(c) => {
+            !c.optional
+                && !has_optional(&c.callee)
+                && (reads_always(&c.callee, name)
+                    || c.arguments
+                        .iter()
+                        .any(|a| a.as_expression().is_some_and(|a| reads_always(a, name))))
+        }
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(|x| reads_always(x, name)),
+        _ => false,
+    }
 }
 
 /// An optional link anywhere in the member / call chain `e`.

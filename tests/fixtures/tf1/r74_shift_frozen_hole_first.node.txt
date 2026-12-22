@@ -1,0 +1,1 @@
+ERR TypeError: Cannot add property 0, object is not extensible|ERR TypeError: Cannot add property 1, object is not extensible|ERR TypeError: Cannot delete property '0' of [object Array]

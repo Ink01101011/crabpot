@@ -70,8 +70,8 @@ fn appendix_a_counts() {
         *per_file.entry(row.file.as_str()).or_default() += 1;
     }
     let expected: BTreeMap<&str, usize> = [
-        ("ecma/string.toml", 30),
-        ("ecma/array.toml", 24),
+        ("ecma/string.toml", 33),
+        ("ecma/array.toml", 27),
         ("ecma/object.toml", 11),
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
@@ -87,7 +87,9 @@ fn appendix_a_counts() {
     .collect();
     assert_eq!(per_file, expected);
     let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 102);
+    // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
+    // method.split.limit, method.includes.position.
+    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 108);
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 49);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 37);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
@@ -144,7 +146,15 @@ fn every_row_has_the_keys_the_spec_requires() {
         let id = &row.id;
         let (group, name) = id.split_once('.').expect("<group>.<name>");
         match &row.js {
-            Js::Method(m) => assert_eq!((group, name), ("method", m.as_str()), "{id}"),
+            // J105-TF1: a receiver-guarded method row (`method.concat.array`) is named
+            // `method.<name>.<receiver>`.
+            Js::Method(m) => {
+                assert_eq!(group, "method", "{id}");
+                assert!(
+                    name == m || (row.guarded && name.starts_with(&format!("{m}."))),
+                    "{id}"
+                );
+            }
             Js::Static(ns, m) => {
                 assert_eq!(
                     (group, name),
@@ -158,6 +168,15 @@ fn every_row_has_the_keys_the_spec_requires() {
                 assert_eq!(group, "global", "{id}");
                 assert!(
                     name == g || (row.guarded && name.starts_with(&format!("{g}."))),
+                    "{id}"
+                );
+            }
+            // J105-MO1: a `node:` row group's rows are `node.<module>.<name>[.<guard>]`.
+            Js::Node(module, export) => {
+                assert_eq!(group, "node", "{id}");
+                assert!(
+                    name == format!("{module}.{export}")
+                        || (row.guarded && name.starts_with(&format!("{module}.{export}."))),
                     "{id}"
                 );
             }
@@ -177,7 +196,17 @@ fn every_row_has_the_keys_the_spec_requires() {
             !row.guarded
                 || matches!(row.js, Js::Global(_))
                 || matches!(&row.js, Js::Static(ns, _) if ns == "console")
-                || spread_only_guard(&row.file, id),
+                || spread_only_guard(&row.file, id)
+                // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
+                // its own type fact) and the two-argument rows of `.split` and `.includes` (their
+                // own helper, so the one-argument helper pays nothing for the second).
+                || matches!(
+                    id.as_str(),
+                    "method.concat.array"
+                        | "method.concat.string"
+                        | "method.split.limit"
+                        | "method.includes.position"
+                ),
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
@@ -193,8 +222,14 @@ fn every_row_has_the_keys_the_spec_requires() {
         );
         assert!(row.returns.is_some() && row.arity.is_some(), "{id}");
         assert!(row.guarded || row.node_flags.is_empty(), "{id}");
+        // J105-TF1: the two-argument rows of `.split` and `.includes` name their own helper.
         if let Js::Method(m) = &row.js {
-            assert_eq!(row.helper(), format!("_js_m_{m}"), "{id}");
+            let own = match id.as_str() {
+                "method.split.limit" => "_js_split_limit".to_string(),
+                "method.includes.position" => "_js_includes_from".to_string(),
+                _ => format!("_js_m_{m}"),
+            };
+            assert_eq!(row.helper(), own, "{id}");
         }
     }
     // Array.from's callback index is data now (it was code in `static_call`).
@@ -397,5 +432,7 @@ fn every_verified_row_is_proven() {
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
     // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
-    assert_eq!(seen, 149 + OP_ROWS + DATE_METHODS.len());
+    // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
+    // method.split.limit, method.includes.position.
+    assert_eq!(seen, 155 + OP_ROWS + DATE_METHODS.len());
 }

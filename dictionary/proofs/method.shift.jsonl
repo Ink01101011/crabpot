@@ -1,0 +1,10 @@
+{"id": "first", "receiver": [1, 2, 3]}
+{"id": "empty", "receiver": []}
+{"id": "undefined-first", "receiver": [{"$": "undefined"}, 1]}
+{"id": "array-first", "receiver": [[1], 2]}
+{"id": "rest", "program": "const a = [1, 2, 3]; const x = a.shift(); result = [x, a];"}
+{"id": "until-empty", "program": "const a = ['a']; const x = a.shift(); const y = a.shift(); result = [x, y, a.length];"}
+{"id": "null-receiver", "receiver": null, "note": "TypeError for the read"}
+{"id": "frozen", "program": "const a = Object.freeze([1, 2]); result = (a as any).shift();", "note": "the first write is index 0"}
+{"id": "frozen-one", "program": "const a = Object.freeze([1]); result = (a as any).shift();", "note": "one element: index 0 is deleted"}
+{"id": "frozen-empty", "program": "const a: any = Object.freeze([]); result = a.shift();", "note": "empty: length is written"}

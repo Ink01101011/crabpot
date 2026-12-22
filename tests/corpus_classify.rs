@@ -217,6 +217,15 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         // J105-CFX (CFR m5): a jump with no target.
         ("break: break;", "C10"),
         ("continue: continue;", "C10"),
+        // J105-MOX (MOR B1): unmasked by the qs dependency closure (object-inspect `{ 8: 'b', ... }`).
+        ("property key: 8", "C06"),
+        // J105-MOX (MOR m2): Node's resolver throws for the specifier.
+        (
+            "import of v from pk/x (pk/x: a subpath pk's \"exports\" does not export (Node: ERR_PACKAGE_PATH_NOT_EXPORTED))",
+            "C02",
+        ),
+        // J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows.
+        ("sloppy-mode syntax (a with statement): with", "C01"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -233,7 +242,7 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     let research = classify("research");
     assert_eq!(research[..10], ["C14"; 10]);
     assert_eq!(research[10], "C03");
-    assert_eq!(research[13..], ["C14"; 6]);
+    assert_eq!(research[13..], ["C14"; 9]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

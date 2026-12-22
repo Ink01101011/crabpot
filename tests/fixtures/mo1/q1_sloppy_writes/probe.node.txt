@@ -1,0 +1,1 @@
+obj=1 | add=undefined | key=1 | arr=1 | push=2 | str=abcundefined | num=undefined | map=0 | inc=1,1 | pre=2 | idx=1 | cmp=1 | or=undefined | val=42 | del=false | delk=false | delnew=true | nul!TypeError: Cannot set properties of null (setting 'x') | ok={"a":2,"b":2} | cls!TypeError: Cannot set property g of #<K> which has only a getter | acc=1

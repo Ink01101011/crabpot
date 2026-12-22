@@ -2,9 +2,10 @@
 {"id": "each-unit", "receiver": "abc", "args": [""]}
 {"id": "empty-both", "receiver": "", "args": [""]}
 {"id": "empty-receiver", "receiver": "", "args": [","]}
-{"id": "undefined-separator", "receiver": "a,b", "args": [{"$": "undefined"}], "expect": "refused", "note": "Node: ['a,b']; the subset stops loudly"}
+{"id": "undefined-separator", "receiver": "a,b", "args": [{"$": "undefined"}], "note": "J105-TF1: no separator, the whole string"}
 {"id": "dash-separator", "receiver": "a-b-c", "args": ["-"]}
 {"id": "separator-is-receiver", "receiver": "abc", "args": ["abc"]}
 {"id": "astral-split-by-unit", "receiver": "😄", "args": [""], "note": "splits an astral character into its two code units"}
 {"id": "trailing-separator", "receiver": "a,b,", "args": [","]}
 {"id": "adjacent-separators", "receiver": "a,,b", "args": [","]}
+{"id": "null-separator", "receiver": "anullb", "args": [null]}
