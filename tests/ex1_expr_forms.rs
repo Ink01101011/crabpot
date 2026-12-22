@@ -289,5 +289,5 @@ fn value_forms_leave_int_when_exact() {
         "exits",
     )
     .unwrap();
-    assert_eq!(got.trim(), "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]");
+    assert_eq!(got.trim(), "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]");
 }

@@ -644,7 +644,8 @@ impl Lowerer<'_> {
         }
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
-        let read = format!("({v} := _js_ta_get({py}, {k}))");
+        // J105-EXX (EXR B1): the element kept is the value, int-when-exact as the written one.
+        let read = format!("({v} := _js_double_out(_js_ta_get({py}, {k})))");
         let right = self.exit_expr(&a.right);
         let write = format!("_js_ta_set({py}, {again}, {})", right.code);
         let code = match a.operator {
