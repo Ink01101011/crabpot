@@ -536,6 +536,9 @@ def _js_ob_in(key, obj):
     """`key in obj` for a value with a side record: own keys, then `Object.prototype`'s names."""
     if _js_ob_own(obj, key) is not None:
         return True
+    if type(obj) is _JsObj and obj._js_proto is None:
+        # J105-RF2 (object model 5.4): a null-prototype object inherits nothing.
+        return False
     return type(key) is str and key in _JS_OBJECT_PROTO_NAMES
 
 
@@ -564,7 +567,7 @@ def _js_ob_get(obj, key, receiver):
             return _js_ob_class_symbol(obj, key)
         if kind is _JsObj:
             value = dict.get(obj, key, _JS_UNDEFINED)
-            if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
+            if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj and obj._js_proto is not None:
                 raise _js_inherited(key)
             return value
         return _js_object_get(obj, key)

@@ -894,6 +894,9 @@ def _js_get(obj, key):
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
+            # J105-RF2 (object model 5.4): a null-prototype object inherits nothing.
+            if isinstance(obj, _JsNullProto) or (type(obj) is _JsObj and obj._js_proto is None):
+                return _JS_UNDEFINED
             raise _js_inherited(key)
         return value
     if type(key) is _JsSymbol:
@@ -5760,8 +5763,14 @@ def _js_in(key, obj):
     if type(obj) is dict:
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, dict):
-        if type(obj) is _JsObj and obj._js_side is not None:
-            return _js_ob_in(key, obj)
+        if type(obj) is _JsObj:
+            if obj._js_side is not None:
+                return _js_ob_in(key, obj)
+            if obj._js_proto is None:
+                return key in obj
+        elif isinstance(obj, _JsNullProto):
+            # J105-RF2 (object model 5.4, o76): no prototype, so no inherited name is `in` it.
+            return key in obj
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None and key in obj._js_side.props:
@@ -7271,6 +7280,9 @@ def _js_constructor_of(value):
         return value["constructor"]
     if type(value) is _JsObj and _js_object_has_own(value, "constructor"):
         return _js_get(value, "constructor")
+    if isinstance(value, _JsNullProto) or (type(value) is _JsObj and value._js_proto is None):
+        # J105-RF2 (object model 5.4): a null-prototype object inherits no `constructor`.
+        return value.get("constructor", _JS_UNDEFINED)
     if isinstance(value, _JS_OBJECT_CLASS) or (
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
@@ -7289,6 +7301,9 @@ def _js_constructor_name(value):
         return _js_get(value["constructor"], "name")
     if type(value) is _JsObj and _js_object_has_own(value, "constructor"):
         return _js_get(_js_get(value, "constructor"), "name")
+    if isinstance(value, _JsNullProto) or (type(value) is _JsObj and value._js_proto is None):
+        # J105-RF2 (object model 5.4): its `constructor` is an own property or `undefined`.
+        return _js_get(_js_constructor_of(value), "name")
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)._js_name
     if isinstance(value, bool):
