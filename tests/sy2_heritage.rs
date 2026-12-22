@@ -230,6 +230,15 @@ fn a26_super_getter_chain() {
     answers_as_node("a26_super_getter_chain");
 }
 
+/// J105-SY2 (refused): base extends builtin.
+#[test]
+fn a27_base_extends_builtin() {
+    refused(
+        "a27_base_extends_builtin",
+        "extends anything but an Error class",
+    );
+}
+
 /// J105-SY2 (match): cycle enter base.
 #[test]
 fn c01_cycle_enter_base() {

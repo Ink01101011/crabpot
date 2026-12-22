@@ -17297,13 +17297,19 @@ impl<'s> Lowerer<'s> {
                 Expression::Identifier(base)
                     if !self.is_scoped(base.name.as_str())
                         && self.class_key(base.name.as_str()).is_some_and(|k| {
+                            let chain = self.class_chain(&k);
                             self.ctx.class_infos.contains_key(&k)
-                                && self.class_chain(&k).iter().all(|c| {
+                                && chain.iter().all(|c| {
                                     self.ctx
                                         .class_infos
                                         .get(c)
                                         .is_some_and(|i| i.async_methods.is_empty())
                                 })
+                                // The chain ends at a class with no heritage of a name the
+                                // program does not compile (`extends Array`, which is refused).
+                                && chain.last().and_then(|c| self.ctx.class_infos.get(c)).is_some_and(
+                                    |i| i.base.as_deref().is_none_or(|b| b.is_empty()),
+                                )
                         })
                         && !self
                             .classes
