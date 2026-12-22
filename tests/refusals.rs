@@ -311,8 +311,10 @@ fn g1_refusals() {
         "export function f(x: any): number {\n  return Math.abs(...x);\n}\n",
         "t.ts:2:19: unsupported spread argument: ...x",
     );
+    // J105-SY2: a compiled class is a base (`tests/sy2_heritage.rs`), unless its chain has an
+    // async method (a kept method's dispatch is decided per class).
     assert_refused(
-        "export class A {}\nexport class B extends A {}\n",
+        "export class A { async f() { return 1; } }\nexport class B extends A {}\n",
         "t.ts:2:24: unsupported extends anything but an Error class: A",
     );
     assert_refused(

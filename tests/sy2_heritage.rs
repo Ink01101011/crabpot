@@ -1,0 +1,225 @@
+//! J105-SY2 (C06): class heritage. Each fixture is a directory under `tests/fixtures/sy2/` whose
+//! `main.ts` exports `probe()`; `main.node.txt` is Node v26.13.0's answer, recorded by running
+//! Node on the fixture as written (a throw that escapes `probe` recorded as
+//! `THROW <name>: <message>`). A fixture the subset refuses is pinned by its refusal sentence;
+//! one refused at run time (loud) by the runtime's message.
+mod b3_support;
+
+use std::path::PathBuf;
+
+fn dir(probe: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/sy2")
+        .join(probe)
+}
+
+/// The fixture's modules, as `(src/<file>, text)`, sorted by file name.
+fn sources(probe: &str) -> Vec<(String, String)> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir(probe))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            (format!("src/{name}"), std::fs::read_to_string(&p).unwrap())
+        })
+        .collect()
+}
+
+fn refs(owned: &[(String, String)]) -> Vec<(&str, &str)> {
+    owned
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect()
+}
+
+fn answers_as_node(probe: &str) {
+    let owned = sources(probe);
+    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
+    assert_eq!(
+        b3_support::run(probe, &refs(&owned), "main"),
+        node,
+        "{probe}"
+    );
+}
+
+#[allow(dead_code)]
+fn refused(probe: &str, expected: &str) {
+    let owned = sources(probe);
+    b3_support::refused(&refs(&owned), expected);
+}
+
+#[allow(dead_code)]
+fn loud(probe: &str, expected: &str) {
+    let owned = sources(probe);
+    match b3_support::try_run(probe, &refs(&owned), "main") {
+        Ok(out) => panic!("{probe}: answered {out:?}, not refused at run time"),
+        Err(stderr) => assert!(stderr.contains(expected), "{probe}: {stderr}"),
+    }
+}
+
+/// J105-SY2 (match): basic chain.
+#[test]
+fn a01_basic_chain() {
+    answers_as_node("a01_basic_chain");
+}
+
+/// J105-SY2 (match): super member.
+#[test]
+fn a02_super_member() {
+    answers_as_node("a02_super_member");
+}
+
+/// J105-SY2 (match): base ctor sees override.
+#[test]
+fn a03_base_ctor_sees_override() {
+    answers_as_node("a03_base_ctor_sees_override");
+}
+
+/// J105-SY2 (match): ctor args.
+#[test]
+fn a04_ctor_args() {
+    answers_as_node("a04_ctor_args");
+}
+
+/// J105-SY2 (match): static inherit.
+#[test]
+fn a05_static_inherit() {
+    answers_as_node("a05_static_inherit");
+}
+
+/// J105-SY2 (match): three level super.
+#[test]
+fn a06_three_level_super() {
+    answers_as_node("a06_three_level_super");
+}
+
+/// J105-SY2 (match): private both.
+#[test]
+fn a07_private_both() {
+    answers_as_node("a07_private_both");
+}
+
+/// J105-SY2 (match): base setter.
+#[test]
+fn a08_base_setter() {
+    answers_as_node("a08_base_setter");
+}
+
+/// J105-SY2 (match): field shadows method.
+#[test]
+fn a09_field_shadows_method() {
+    answers_as_node("a09_field_shadows_method");
+}
+
+/// J105-SY2 (match): new target name.
+#[test]
+fn a10_new_target_name() {
+    answers_as_node("a10_new_target_name");
+}
+
+/// J105-SY2 (match): string and proto.
+#[test]
+fn a11_string_and_proto() {
+    answers_as_node("a11_string_and_proto");
+}
+
+/// J105-SY2 (refused): this before super.
+#[test]
+fn a12_this_before_super() {
+    refused(
+        "a12_this_before_super",
+        "constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return",
+    );
+}
+
+/// J105-SY2 (loud): json instance.
+#[test]
+fn a13_json_instance() {
+    loud(
+        "a13_json_instance",
+        "JSON.stringify of _B is outside the subset",
+    );
+}
+
+/// J105-SY2 (match): error chain still.
+#[test]
+fn a14_error_chain_still() {
+    answers_as_node("a14_error_chain_still");
+}
+
+/// J105-SY2 (match): override getter with field.
+#[test]
+fn a15_override_getter_with_field() {
+    answers_as_node("a15_override_getter_with_field");
+}
+
+/// J105-SY2 (match): instanceof cross.
+#[test]
+fn a16_instanceof_cross() {
+    answers_as_node("a16_instanceof_cross");
+}
+
+/// J105-SY2 (match): super in field init.
+#[test]
+fn a17_super_in_field_init() {
+    answers_as_node("a17_super_in_field_init");
+}
+
+/// J105-SY2 (match): static method this free.
+#[test]
+fn a18_static_method_this_free() {
+    answers_as_node("a18_static_method_this_free");
+}
+
+/// J105-SY2 (match): method count args.
+#[test]
+fn a19_method_count_args() {
+    answers_as_node("a19_method_count_args");
+}
+
+/// J105-SY2 (match): bag members.
+#[test]
+fn a20_bag_members() {
+    answers_as_node("a20_bag_members");
+}
+
+/// J105-SY2 (loud): proto objects.
+#[test]
+fn a21_proto_objects() {
+    loud(
+        "a21_proto_objects",
+        "reading 'prototype' of a function is outside the subset",
+    );
+}
+
+/// J105-SY2 (loud): super tostring.
+#[test]
+fn a22_super_tostring() {
+    loud(
+        "a22_super_tostring",
+        "reading the inherited 'toString' is outside the subset",
+    );
+}
+
+/// J105-SY2 (refused): kept async base.
+#[test]
+fn a23_kept_async_base() {
+    refused("a23_kept_async_base", "extends anything but an Error class");
+}
+
+/// J105-SY2 (match): imported base.
+#[test]
+fn a24_imported_base() {
+    answers_as_node("a24_imported_base");
+}
+
+/// J105-SY2 (match): error super members.
+#[test]
+fn a25_error_super_members() {
+    answers_as_node("a25_error_super_members");
+}

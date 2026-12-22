@@ -1902,8 +1902,8 @@ Refused, one sentence each:
 | host file: `public` not one of the two words; `public` on an `[[async_boundary]]` row; an `async def` function adapter no kept row names | `async_kept <name> of <module>: public must be "boundary" or "none", not "<word>"`, `async_boundary <name> of <module>: public is a field of async_kept rows (a boundary is the public sync name itself)`, `adapter <name> of <module>: the adapter module defines async def <py_name>(...) and no async_kept row names it (an erased call would drop its coroutine: give it the row, or for a kept export compiled in another call the exporter's row)` |
 
 **Not in the subset.** A kept export as a host callback value (hand the host an async arrow that
-awaits it). A class extending a compiled class of another module (`extends anything but an Error
-class`), so a kept method is not overridden across modules. A namespace import of a module with a
+awaits it). A class extending a compiled class whose chain has an async method (`extends anything
+but an Error class`), so a kept method is never overridden (J105-SY2 lifted every other compiled base). A namespace import of a module with a
 kept export (`namespace import`).
 
 ## ADLC B3 (#27): constructs added for the ex-workflow closure
@@ -2503,3 +2503,15 @@ Each item below is a case the compiler or the runtime refuses although Node give
 - **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
 - **`structuredClone` nesting deeper than 1000 levels.** Past 1000 levels (the root is level 1) the clone raises `crabpot: structuredClone nesting deeper than 1000 levels is outside the subset`. Node 26.13.0 answered 2000 levels of plain object / array nesting and threw `RangeError` at 5000 in the probe of B3-T22F1; its limit depends on the stack size.
 - **The `__proto__` key.** Assigning `__proto__` (`o["__proto__"] = v`) is refused at run time, where Node answers.
+
+## J105-SY2: class heritage
+
+Pinned against Node 26.13.0 by `tests/sy2_heritage.rs` (fixtures `tests/fixtures/sy2/`).
+
+| JS | Python | Notes |
+|---|---|---|
+| `class B extends A {}`, `A` a class compiled in this program (declared above, or imported outside an import cycle) whose chain has no async method | `class _B(_A):` | Python's MRO is JS's prototype chain: inherited methods, getters, setters and statics; `instanceof`; the base constructor runs first, then the class's fields, then the rest of the body (the base constructor sees a subclass override, whose fields are still `undefined`); a class with no constructor forwards its arguments; `Object.getPrototypeOf(B)` is `A` |
+| `super.m(...)` / `super.x` in a constructor, field initializer, method or accessor | `super(_B, self).m(...)` for a method of the base chain; else `_js_cls_super_get(_B, self, "x")` (`_class.py`) | a getter runs on `this`; a field is `undefined` (it is an own property, not the base's); past the compiled classes `constructor` is the base, an Error base's `name` / `message` / `toString` are Error.prototype's; Object.prototype's other members stay refused at run time |
+| `super.m(...)` / `super.x` in a static method | `super(_B, _B).m(...)` (a static method of this module's base chain) or `_js_get(_A, "m")` | |
+| a derived constructor whose statements before `super(...)` name `this` | refused (`constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return`) | Node throws its ReferenceError there |
+

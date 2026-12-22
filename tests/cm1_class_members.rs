@@ -309,12 +309,13 @@ fn p09_error_inherit_order() {
     answers_as_node("p09_error_inherit_order");
 }
 
-/// Row 4: a subclass member named like a base method stays refused.
+/// Row 4: a subclass member named like a base method stays refused (J105-SY2: the base's method
+/// is known to the subclass now, so its read as a value is what is refused).
 #[test]
 fn p20_sub_shadows_base_method() {
     refused(
         "p20_sub_shadows_base_method",
-        "this.info for a member the class does not declare",
+        "method .info read as a value (a method may only be called directly)",
     );
 }
 

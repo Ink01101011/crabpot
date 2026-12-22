@@ -5313,6 +5313,11 @@ def _js_get_prototype_of(value):
         return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
+    # J105-SY2: a class that extends a compiled class: that class.
+    if isinstance(value, type) and issubclass(value, _JS_OBJECT_CLASS):
+        base = value.__mro__[1]
+        if "_js_own" in base.__dict__ and base is not _JS_OBJECT_CLASS:
+            return base
     kind = (
         "Boolean"
         if isinstance(value, bool)
@@ -10201,6 +10206,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toTimeString",
         "_js_m_toLocale",
     ),
+    "_class": ("_js_cls_", "_JsCls", "_JS_CLS_"),
 }
 _JS_LOADED: dict = {}
 
@@ -10245,3 +10251,4 @@ if _JS_TYPE_CHECKING:
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
+    from ._class import *  # noqa: F403

@@ -1422,6 +1422,12 @@ pub struct Lowerer<'s> {
     /// J105-SYX (m2): there, the base class's Python name when it is a class this module knows
     /// (`super.x` reads it as `C.x` would).
     static_super: Option<String>,
+    /// J105-SY2: lowering an instance member (constructor, field, method, accessor) of a derived
+    /// class: its Python name, which `super.x` starts its lookup after (`super(C, self)`).
+    instance_super: Option<String>,
+    /// J105-SY2: lowering a static method of a derived class: its Python name and its base's
+    /// (`super.m(...)` there is `super(C, C).m(...)`, the class as `this`).
+    static_method_super: Option<(String, String)>,
     /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
@@ -2057,6 +2063,8 @@ impl<'s> Lowerer<'s> {
             ambient: HashSet::new(),
             static_this: None,
             static_super: None,
+            instance_super: None,
+            static_method_super: None,
             static_lines: Vec::new(),
             class_statics: HashMap::new(),
             class_static_methods: HashMap::new(),
@@ -10570,6 +10578,16 @@ impl<'s> Lowerer<'s> {
                 py_str(m.property.name.as_str())
             ));
         }
+        // J105-SY2: `super.x` in an instance member of a derived class: `x` looked up from the
+        // base's prototype on, read with `this` as the receiver (a getter runs on it).
+        if let Expression::Super(_) = &m.object
+            && let Some(class) = self.instance_super.clone()
+        {
+            return Py::atom(format!(
+                "_js_cls_super_get({class}, self, {})",
+                py_str(m.property.name.as_str())
+            ));
+        }
         // J105-SY1 (row 2): `C.x` of a static field of a class this module declares (or `this.x`
         // in its static initializers): the class attribute, `undefined` before its initializer
         // runs. Any other key of a class reads through `_js_get`.
@@ -14317,6 +14335,60 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                // J105-SY2: `super.m(...)` in an instance member of a derived class: a method of
+                // the base chain, called on `this` (Python's `super(C, self)` walks the same MRO
+                // JS walks from the base's prototype); any other member is read, then called.
+                if let Expression::Super(_) = &m.object
+                    && let Some(class) = self.instance_super.clone()
+                {
+                    let known = self.class_ctx.as_ref().is_some_and(|ctx| {
+                        ctx.methods.contains(method) && !ctx.bag.contains(method)
+                    });
+                    let inherited = self.cur_class.as_ref().is_some_and(|key| {
+                        self.class_base_key(key)
+                            .is_some_and(|base| self.chain_has_method(&base, method))
+                    });
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    if known && inherited {
+                        return Py::atom(format!(
+                            "super({class}, self).{method}({})",
+                            args.join(", ")
+                        ));
+                    }
+                    let mut all = vec![
+                        format!("_js_cls_super_get({class}, self, {})", py_str(method)),
+                        py_str(&format!("(intermediate value).{method}")),
+                    ];
+                    all.extend(args);
+                    return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                }
+                // J105-SY2: `super.m(...)` in a static method of a derived class: a static method
+                // of the base chain, called with the class as `this`; any other member is read
+                // from the base, then called.
+                if let Expression::Super(_) = &m.object
+                    && let Some((class, base)) = self.static_method_super.clone()
+                {
+                    let known = self.base_static_method(method);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    if known {
+                        return Py::atom(format!(
+                            "super({class}, {class}).{method}({})",
+                            args.join(", ")
+                        ));
+                    }
+                    let mut all = vec![
+                        format!("_js_get({base}, {})", py_str(method)),
+                        py_str(&format!("(intermediate value).{method}")),
+                    ];
+                    all.extend(args);
+                    return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                }
                 // J86: `this.m(...)` calls a method the class declares, directly.
                 if let Expression::ThisExpression(_) = strip(&m.object) {
                     let declared = self
@@ -17190,6 +17262,7 @@ impl<'s> Lowerer<'s> {
         // forbids `new` of it); its abstract members are type-only and emit nothing.
         // J87-3: `extends` an Error class visible here (an adapter `ErrorClass` such as a host's
         // `AppError`, or one declared above) as well as `Error` itself.
+        let mut compiled_base: Option<String> = None;
         let error_base: Option<String> = match &c.heritage {
             None => None,
             Some(h) => match strip(&h.expression) {
@@ -17207,6 +17280,28 @@ impl<'s> Lowerer<'s> {
                             .is_some_and(|py| self.cyclic_py.contains(py)) =>
                 {
                     Some(self.classes[base.name.as_str()].clone())
+                }
+                // J105-SY2: a class compiled from this program (declared above, or imported
+                // outside a cycle), not an Error class: a Python subclass of it. Not one whose
+                // chain has an async method (a kept method's dispatch is decided per class).
+                Expression::Identifier(base)
+                    if !self.is_scoped(base.name.as_str())
+                        && self.class_key(base.name.as_str()).is_some_and(|k| {
+                            self.ctx.class_infos.contains_key(&k)
+                                && self.class_chain(&k).iter().all(|c| {
+                                    self.ctx
+                                        .class_infos
+                                        .get(c)
+                                        .is_some_and(|i| i.async_methods.is_empty())
+                                })
+                        })
+                        && !self
+                            .classes
+                            .get(base.name.as_str())
+                            .is_some_and(|py| self.cyclic_py.contains(py)) =>
+                {
+                    compiled_base = Some(self.classes[base.name.as_str()].clone());
+                    None
                 }
                 other => {
                     self.refuse(other.span(), "extends anything but an Error class");
@@ -17233,6 +17328,10 @@ impl<'s> Lowerer<'s> {
         if is_error {
             self.error_classes.insert(id.name.to_string());
         }
+        // J105-SY2: a derived class (of an Error class or of a compiled one): its constructor
+        // calls `super(...)` before it reads `this`, and one it lacks forwards its arguments.
+        let derived = is_error || compiled_base.is_some();
+        let error_base = error_base.or(compiled_base.clone());
         let base = error_base.as_deref().unwrap_or("_JsObject");
 
         let mut fields: Vec<&PropertyDefinition<'_>> = Vec::new();
@@ -17549,6 +17648,12 @@ impl<'s> Lowerer<'s> {
         // for a getter alone), as one to an own getter does.
         ctx.getters
             .extend(base_accessors.iter().filter(|n| !own.contains(*n)).cloned());
+        // J105-SY2: a compiled base's methods are callable as `this.m(...)` (Python's MRO finds
+        // them as JS's prototype chain does), unless an own member of that name shadows them.
+        for name in base_callables.iter().filter(|n| !own.contains(*n)) {
+            ctx.methods.insert(name.clone());
+            ctx.members.insert(name.clone());
+        }
         // J105-SYX (B4): only a static METHOD lives under its own name on the class.
         let static_names: BTreeSet<String> = statics
             .iter()
@@ -17600,6 +17705,10 @@ impl<'s> Lowerer<'s> {
         let saved_class = self.cur_class.replace(class_key.clone());
         // J105-SYX (m2): an enclosing class's `super` is not this class's.
         let outer_super = self.static_super.take();
+        let outer_instance_super = self.instance_super.take();
+        if derived {
+            self.instance_super = Some(name.clone());
+        }
 
         let set = |names: &BTreeSet<String>| -> String {
             if names.is_empty() {
@@ -17731,7 +17840,7 @@ impl<'s> Lowerer<'s> {
             // `super`, `new.target` or `return`s is refused, as is a second or nested `super`.
             let (prologue, opening, body): (&[Statement<'_>], &[Statement<'_>], &[Statement<'_>]) =
                 match constructor {
-                    Some(ctor) if is_error => {
+                    Some(ctor) if derived => {
                         if let Some(at) = body.iter().position(opens_with_super) {
                             let before = &body[..at];
                             let bad = before.iter().any(|st| {
@@ -17785,7 +17894,7 @@ impl<'s> Lowerer<'s> {
             } else {
                 signature.push("*_".to_string());
             }
-            if is_error && constructor.is_none() {
+            if derived && constructor.is_none() {
                 out.push("    def __init__(self, *args):".to_string());
                 out.push(format!("        {base}.__init__(self, *args)"));
             } else if forwards {
@@ -17838,7 +17947,7 @@ impl<'s> Lowerer<'s> {
             let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
             self.rets.push(None);
-            let saved_ctor = self.ctor.replace((self.rets.len(), is_error));
+            let saved_ctor = self.ctor.replace((self.rets.len(), derived));
             let saved_python_args_ctor =
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
@@ -17925,7 +18034,7 @@ impl<'s> Lowerer<'s> {
                 && body.is_empty()
                 && opening.is_empty()
                 && !forwards
-                && !(is_error && constructor.is_none())
+                && !(derived && constructor.is_none())
             {
                 out.push("        pass".to_string());
             }
@@ -18092,6 +18201,19 @@ impl<'s> Lowerer<'s> {
         }
         // J88-2: static methods, lowered with no class context (so `this` is refused).
         let instance_ctx = self.class_ctx.take();
+        self.instance_super = None;
+        // J105-SY2: `super.x` in a static method of a derived class: the base class's `x`.
+        let saved_static_super = std::mem::replace(
+            &mut self.static_super,
+            error_base.clone().filter(|_| derived),
+        );
+        let saved_method_super = std::mem::replace(
+            &mut self.static_method_super,
+            error_base
+                .clone()
+                .filter(|_| derived)
+                .map(|b| (name.clone(), b)),
+        );
         for m in statics {
             let key = match &m.key {
                 PropertyKey::PrivateIdentifier(_) => self.element_key(&m.key),
@@ -18130,6 +18252,8 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        self.static_super = saved_static_super;
+        self.static_method_super = saved_method_super;
         // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
         // (after its body, as JS runs them): `this` is the class. Written after the class
         // statement (`class_decl`).
@@ -18186,6 +18310,7 @@ impl<'s> Lowerer<'s> {
         self.static_this = saved_static;
         self.static_lines = lines;
         self.static_super = outer_super;
+        self.instance_super = outer_instance_super;
         self.privates.pop();
         drop(instance_ctx);
         self.class_ctx = saved;
@@ -18309,6 +18434,34 @@ impl<'s> Lowerer<'s> {
                 let local = format!("{module}#{base}");
                 self.ctx.class_infos.contains_key(&local).then_some(local)
             })
+    }
+
+    /// J105-SY2: a static method `name` some class on the chain above the class being lowered
+    /// declares (a compiled class of this module, as `class_static_methods` lists them).
+    fn base_static_method(&self, name: &str) -> bool {
+        let Some(key) = self.cur_class.as_ref() else {
+            return false;
+        };
+        let chain = self.class_chain(key);
+        chain.iter().skip(1).any(|k| {
+            k.rsplit_once('#').is_some_and(|(module, class)| {
+                module == self.ctx.path
+                    && self
+                        .class_static_methods
+                        .get(class)
+                        .is_some_and(|names| names.contains(name))
+            })
+        })
+    }
+
+    /// J105-SY2: some class on the chain from compiled class `key` up declares `method` as a
+    /// method (not a getter, a setter or a field).
+    fn chain_has_method(&self, key: &str, method: &str) -> bool {
+        self.class_chain(key).iter().any(|k| {
+            self.ctx.class_infos.get(k).is_some_and(|info| {
+                info.sync_methods.contains(method) && !info.fields.contains(method)
+            })
+        })
     }
 
     /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.
