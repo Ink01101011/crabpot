@@ -49,19 +49,31 @@ fn sources(case: &str) -> Vec<(String, String)> {
 }
 
 fn compile(case: &str) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
+    compile_with(case, &options(case))
+}
+
+fn compile_with(
+    case: &str,
+    options: &crabpot::Options,
+) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
     let owned = sources(case);
     let pairs: Vec<(&str, &str)> = owned
         .iter()
         .map(|(p, s)| (p.as_str(), s.as_str()))
         .collect();
-    crabpot::compile_modules(&pairs, &options(case))
+    crabpot::compile_modules(&pairs, options)
 }
 
 /// Compile the case, run `main.probe()` under Python and return what it printed, or
 /// `THROW <the last line of the error it raised>`.
 fn run(case: &str) -> String {
-    let modules = compile(case).unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let again = compile(case).unwrap();
+    run_with(case, &options(case))
+}
+
+fn run_with(case: &str, options: &crabpot::Options) -> String {
+    let modules = compile_with(case, options)
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let again = compile_with(case, options).unwrap();
     let dir = std::env::temp_dir().join(format!("crabpot-mo1-{case}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
@@ -264,4 +276,96 @@ fn r4_class_bases_live_lets_and_function_reads() {
     answers_as_node("r4_error_extends_use");
     answers_as_node("r4_let_live");
     answers_as_node("r4_fn_only");
+}
+
+// ---- row 5: the `node:` module seam
+
+/// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as
+/// `node/buffer.toml`, through the loader the core layer uses (the core holds no `node/` group).
+fn node_options(case: &str) -> crabpot::Options {
+    let group = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dictionary/node/buffer.toml"),
+    )
+    .unwrap();
+    let mut files: Vec<(&str, &str)> = crabpot::dictionary::CORE_FILES.to_vec();
+    files.push(("node/buffer.toml", group.as_str()));
+    let dictionary = crabpot::dictionary::load(&files, crabpot::runtime_single()).unwrap();
+    let host = crabpot::Host {
+        dictionary: Some(crabpot::dictionary::HostLayer {
+            rows: Vec::new(),
+            dictionary: Box::leak(Box::new(dictionary)),
+        }),
+        ..crabpot::Host::default()
+    };
+    crabpot::Options {
+        host: std::sync::Arc::new(host),
+        ..options(case)
+    }
+}
+
+fn node_answers_as_node(case: &str) {
+    assert_eq!(run_with(case, &node_options(case)), node(case), "{case}");
+}
+
+fn node_refused(case: &str, expected: &str) {
+    match compile_with(case, &node_options(case)) {
+        Ok(_) => panic!("{case}: compiled, not refused ({expected})"),
+        Err(lines) => assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "{case}: expected {expected:?} in\n  {}",
+            lines.join("\n  ")
+        ),
+    }
+}
+
+/// An import of a `node:` builtin module whose row group holds the export binds it to the row:
+/// a call is the row's helper (renamed imports too; a parameter of the same name shadows it).
+#[test]
+fn r5_a_node_import_binds_its_dictionary_rows() {
+    node_answers_as_node("r5_buffer");
+    node_answers_as_node("r5_buffer_renamed");
+    node_answers_as_node("r5_buffer_shadow");
+}
+
+/// An export with no row keeps today's refusal; a `refuse` row refuses with its `why`; a call row
+/// read as a value is refused; without the row group (the core layer) the import is refused as
+/// before.
+#[test]
+fn r5_what_the_row_group_does_not_hold_stays_refused() {
+    node_refused(
+        "r5_buffer_norow",
+        "import of isUtf8 from node:buffer: no compiled module and no declared adapter",
+    );
+    node_refused(
+        "r5_buffer_refuse",
+        "node:buffer transcode (no Python form yet)",
+    );
+    node_refused(
+        "r5_buffer_value",
+        "import of btoa from node:buffer read as a value (no dictionary row reads it so)",
+    );
+    refused(
+        "r5_buffer",
+        "import of btoa from node:buffer: no compiled module and no declared adapter",
+    );
+}
+
+/// The loader takes `node:<module>.<name>` rows from `node/<module>.toml` only.
+#[test]
+fn r5_node_rows_load_from_their_group_only() {
+    let row = "[[meaning]]\nid = \"node.buffer.btoa\"\njs = \"node:buffer.btoa\"\npy = \"_js_btoa\"\narity = [1, 1]\nreturns = \"string\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n";
+    let runtime = crabpot::runtime_single();
+    if let Err(e) = crabpot::dictionary::load(&[("node/buffer.toml", row)], runtime) {
+        panic!("{e}");
+    }
+    let elsewhere = crabpot::dictionary::load(&[("ecma/x.toml", row)], runtime).unwrap_err();
+    assert!(
+        elsewhere.contains("npm: and node: rows belong to the community layer"),
+        "{elsewhere}"
+    );
+    let other = crabpot::dictionary::load(&[("node/fs.toml", row)], runtime).unwrap_err();
+    assert!(
+        other.contains("a row of node/fs.toml means node:fs.<name>, an export of node:fs"),
+        "{other}"
+    );
 }

@@ -933,6 +933,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry). Still
   loud: in a cycle that is not ordered, a function called at module time that reads a name of the
   cycle before its module ran raises Python's `NameError` (Node: the value or its ReferenceError).
+- J105-MO1 (C02, row 5): the `node:` module seam. `import { x as y } from 'node:<module>'`, with no
+  host adapter for it, binds `y` to the dictionary rows of `node:<module>.x` when the dictionary
+  has a row group for the module (`dictionary/node/<module>.toml`, `docs/compiler/dictionary.md`
+  2.2): a call `y(...)` is the row's helper, as a global's row is written (fixtures `mo1/r5_*`,
+  with the test group `tests/fixtures/dictionary/node/buffer.toml`). An export with no row keeps
+  `import of x from node:<module>: no compiled module and no declared adapter`.
 - J90-3: a RE-EXPORT, `export { a, type T } from './m.js'` (`storage/index.ts`), binds each value
   name as `import { a } from './m.js'` would (a compiled module of the run, at the end of the module
   when it is in a cycle, or an adapter row) and exports it; a type is dropped. A renamed re-export,

@@ -1127,6 +1127,9 @@ pub struct Lowerer<'s> {
     error_classes: HashSet<String>,
     /// J87-3: source names of adapter functions, which may be passed as a `.sort` comparator.
     adapter_fns: HashSet<String>,
+    /// J105-MO1 (C02): each local an import of a `node:` builtin module binds to its dictionary
+    /// rows (`node/<module>.toml`): the module (without `node:`) and the export's name.
+    node_imports: HashMap<String, (String, String)>,
     /// J103-UX2 (e5): the imported adapter functions whose TypeScript declares a return type
     /// (`ModuleCtx::adapter_fn_decls`), by local name.
     adapter_decls: HashMap<String, DeclTy>,
@@ -1769,6 +1772,7 @@ impl<'s> Lowerer<'s> {
             globals: HashMap::new(),
             error_classes: HashSet::new(),
             adapter_fns: HashSet::new(),
+            node_imports: HashMap::new(),
             adapter_decls: HashMap::new(),
             codepoint_fns: HashSet::new(),
             hash_fns: HashSet::new(),
@@ -5256,6 +5260,9 @@ impl<'s> Lowerer<'s> {
             };
             return self.with_binding_facts(name, read);
         }
+        if let Some((module, export)) = self.node_imports.get(name).cloned() {
+            return self.node_import_value(&module, &export, span);
+        }
         if self.globals.contains_key(name) {
             return self.global_read(name, span, true);
         }
@@ -5290,6 +5297,27 @@ impl<'s> Lowerer<'s> {
 
     /// J105-MO1 (C01): `name` is `module`, `exports` or `require`, bound nowhere in this module,
     /// which Node runs as an ES module for certain (`esm::esm_for_certain`): no binding at all.
+    /// J105-MO1 (C02): an export of a `node:` builtin module read as a value: its `position =
+    /// "value"` row, if one holds; else refused (its rows are calls).
+    fn node_import_value(&mut self, module: &str, export: &str, span: Span) -> Py {
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Node(module, export),
+            position: dictionary::Position::Value,
+            receiver: None,
+            args: &[],
+            span,
+        };
+        match self.pick(&call) {
+            rows::Pick::Done(py) => py,
+            rows::Pick::Base(_) | rows::Pick::None => {
+                let construct = format!(
+                    "import of {export} from node:{module} read as a value (no dictionary row reads it so)"
+                );
+                self.refuse(span, construct)
+            }
+        }
+    }
+
     fn free_cjs_global(&self, name: &str) -> bool {
         matches!(name, "module" | "exports" | "require")
             && self.ctx.esm.esm_free
@@ -12690,6 +12718,27 @@ impl<'s> Lowerer<'s> {
                         format!("hash_hex_int({}, {}, {digits})", py_str(alg), value.code),
                     ));
                 }
+                // J105-MO1 (C02): an export of a `node:` builtin module, called: its row.
+                if !self.is_scoped(name)
+                    && let Some((module, export)) = self.node_imports.get(name).cloned()
+                {
+                    let call = rows::RowCall {
+                        phrase: rows::Phrase::Node(&module, &export),
+                        position: self.call_position(c.span),
+                        receiver: None,
+                        args: &c.arguments,
+                        span: c.span,
+                    };
+                    return match self.pick(&call) {
+                        rows::Pick::Done(py) => py,
+                        rows::Pick::Base(_) | rows::Pick::None => {
+                            let construct = format!(
+                                "import of {export} from node:{module} (no dictionary row's guard holds here)"
+                            );
+                            self.refuse(c.span, construct)
+                        }
+                    };
+                }
                 // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Global(name),
@@ -14794,6 +14843,19 @@ impl<'s> Lowerer<'s> {
                                 .extend(methods.iter().map(|m| m.to_string()));
                         }
                     }
+                }
+                // J105-MO1 (C02): the `node:` module seam: an export of a Node builtin module with
+                // a dictionary row group (`dictionary/node/<module>.toml`) is bound to its rows; an
+                // export with no row keeps the refusal below.
+                None if spec.strip_prefix("node:").is_some_and(|m| {
+                    let d = crate::dictionary::active();
+                    d.is_node_module(m) && d.rows_of(&format!("{spec}.{imported}")).next().is_some()
+                }) =>
+                {
+                    let module = spec.trim_start_matches("node:").to_string();
+                    self.claim(local, &py_name(local, false, false), span);
+                    self.node_imports
+                        .insert(local.to_string(), (module, imported.to_string()));
                 }
                 None => {
                     let construct = format!(
