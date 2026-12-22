@@ -123,16 +123,13 @@ fn an_mjs_package_answers_as_node() {
 }
 
 /// A `.cjs` file is CommonJS (J105-MS2 compiles it, `tests/ms2_commonjs.rs`); this one has no
-/// 'use strict' directive, and sloppy mode stays refused.
+/// 'use strict' directive: J105-MOX (owner ruling Q-MOR-1 (A)) compiles it in sloppy mode (until
+/// then refused whole).
 #[test]
-fn a_cjs_file_is_refused_as_commonjs() {
-    assert_refused(
-        "cjs_refused",
-        &format!(
-            "cjs_refused/util.cjs:1:1: unsupported {}: ",
-            crabpot::cjs::SLOPPY
-        ),
-    );
+fn a_cjs_file_compiles_as_commonjs_in_sloppy_mode() {
+    let modules =
+        compile("cjs_refused").unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    assert!(modules.iter().any(|m| m.path.ends_with("util.cjs")));
 }
 
 /// A `.js` file is parsed as JavaScript: TypeScript-only syntax in it is a syntax error.

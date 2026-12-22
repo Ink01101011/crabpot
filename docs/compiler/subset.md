@@ -23,7 +23,7 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
-| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, sloppy mode; J105-MS2) | By design: refused; no claim of full TypeScript compatibility |
+| Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, a construct only sloppy mode allows; J105-MS2, J105-MOX) | By design: refused; no claim of full TypeScript compatibility |
 | Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
 | Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
@@ -886,9 +886,30 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
     module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
     `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
-  - Refused (C01 sentences): a module without a `'use strict'` directive (`global module (a CommonJS
-    module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)`);
-    a module that binds `require`, `module` or `exports` itself; a require of a module in an import
+  - **Sloppy mode** (J105-MOX, owner ruling Q-MOR-1 (A), 2026-12-22): a CommonJS module without a
+    `'use strict'` directive compiles (until J105-MOX it was refused whole, `global module (a CommonJS
+    module without a 'use strict' directive runs in sloppy mode, ...)`). In it, outside every class
+    body (strict in every module), a property write that fails is ignored as sloppy mode ignores it,
+    where strict code throws Node's TypeError: a write to a frozen object or array (also its counted
+    loop's store, which then takes `_js_put_sloppy`), to a primitive (`s.length = 1`, `n.p = 1`), to a
+    `Map` / `Set`'s `size`, to a getter-only accessor, as `=`, a compound or logical assignment, `++` /
+    `--` (each answers what Node answers) (`_js_put_sloppy`, `_js_set_sloppy`,
+    `_js_prop_update_sloppy`, `_js_update_at_sloppy`; `Lowerer::sloppy_at`), and a `delete` that
+    fails is `false` (`_js_delete_sloppy`); a write to `null` / `undefined` throws in both modes. A
+    built-in that writes (`push`, `Object.assign`, `Object.defineProperty`) throws in both modes, as
+    in Node. Sloppy `this` (a plain call sees `globalThis`, a primitive boxed) and `arguments`
+    aliasing have no compiled site: `this` outside a class and `arguments` are refused in every module.
+    Every other construct strict mode rejects is refused where it stands, `sloppy-mode syntax
+    (<what>)` (C01): a legacy octal or leading-zero number, an octal escape in a string, a `with`
+    statement, `delete` of a name, a repeated parameter name, `eval` / `arguments` bound or assigned, a
+    name strict mode reserves used as a name, and a `'use strict'` string (as a function's first
+    statement it makes that function strict) (`cjs::sloppy_syntax`, from the tokens: oxc's parser does
+    not check these). Strict modules are written as before. Fixtures `mo1/q1_sloppy_writes`,
+    `q2_strict_control` (the same module with `'use strict'`: Node's TypeErrors), `q3_sloppy_syntax`,
+    `q4_strict_legal` (strict-legal forms the scan must not flag), `q6_sloppy_module_level`,
+    `q7_sloppy_loop_fn`; the four object-inspect files of the qs closure lose their whole-file line
+    and keep only their per-site lines (owners FM4, BY, RF).
+  - Refused (C01 sentences): a module that binds `require`, `module` or `exports` itself; a require of a module in an import
     cycle before a `module.exports = <declared name>` (`global require (a require of a module in an
     import cycle before this module assigns module.exports, where Node hands the cycle a partial
     exports object)`); a named or namespace import of a CommonJS module (`global module (an import of

@@ -122,6 +122,12 @@ NAMED = [
      r"^import of \S+ from \S+ \(.*\(Node: ERR_[A-Z_]+\)\)$",
      "an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not "
      "export, an invalid target, an invalid package config): refused with Node's reason and error code"),
+    # J105-MOX (owner ruling Q-MOR-1 (A)): a construct only sloppy mode allows, named from the start.
+    ("C01 CommonJS (require / module.exports)",
+     r"^sloppy-mode syntax \(",
+     "a construct of a CommonJS module without 'use strict' that strict mode rejects (a legacy octal number or "
+     "escape, `with`, `delete` of a name, a repeated parameter, `eval` / `arguments` bound, a reserved name, a "
+     "function-level 'use strict'): refused where it stands; the rest of the module compiles in sloppy mode"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",

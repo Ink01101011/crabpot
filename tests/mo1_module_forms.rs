@@ -376,6 +376,48 @@ fn g1_a_require_var_the_module_writes_again_is_its_own() {
     }
 }
 
+/// J105-MOX (owner ruling Q-MOR-1 (A)): a CommonJS module without 'use strict' compiles in sloppy
+/// mode: a failed property write is ignored (frozen object and array, primitive, `Map.size`,
+/// getter-only accessor; `=`, compound, logical, `++`, as a value; at module level and in a counted
+/// loop), a failed `delete` is `false`, a write to `null` still throws, and a class body stays
+/// strict. The same module with 'use strict' answers Node's TypeErrors, and strict-legal forms are
+/// not taken for sloppy ones. At START each module was refused whole.
+#[test]
+fn q1_a_sloppy_module_ignores_a_failed_write_as_node() {
+    for case in [
+        "q1_sloppy_writes",
+        "q2_strict_control",
+        "q4_strict_legal",
+        "q6_sloppy_module_level",
+        "q7_sloppy_loop_fn",
+    ] {
+        answers_as_node(case);
+    }
+}
+
+/// J105-MOX (Q-MOR-1 (A)): every other construct only sloppy mode allows is refused where it stands,
+/// with its reason (Node ran the module: `probe.node.txt`).
+#[test]
+fn q3_a_construct_only_sloppy_mode_allows_is_refused_where_it_stands() {
+    let Err(lines) = compile("q3_sloppy_syntax") else {
+        panic!("q3_sloppy_syntax: compiled");
+    };
+    let expected = [
+        "q3_sloppy_syntax/lib.js:2:9: unsupported sloppy-mode syntax (a legacy octal or leading-zero number): 010",
+        "q3_sloppy_syntax/lib.js:3:9: unsupported sloppy-mode syntax (an octal escape in a string): '\\101'",
+        "q3_sloppy_syntax/lib.js:4:9: unsupported sloppy-mode syntax (a legacy octal or leading-zero number): 08",
+        "q3_sloppy_syntax/lib.js:5:17: unsupported sloppy-mode syntax (a repeated parameter name): a",
+        "q3_sloppy_syntax/lib.js:8:1: unsupported sloppy-mode syntax (a with statement): with",
+        "q3_sloppy_syntax/lib.js:9:11: unsupported sloppy-mode syntax (delete of a name): delete",
+        "q3_sloppy_syntax/lib.js:10:5: unsupported sloppy-mode syntax (a name strict mode reserves): let",
+        "q3_sloppy_syntax/lib.js:11:5: unsupported sloppy-mode syntax (a name strict mode reserves): implements",
+        "q3_sloppy_syntax/lib.js:12:23: unsupported sloppy-mode syntax (a function-level 'use strict' directive (its function would be strict)): 'use strict'",
+        "q3_sloppy_syntax/lib.js:13:50: unsupported sloppy-mode syntax (a name strict mode reserves): let",
+        "q3_sloppy_syntax/lib.js:13:55: unsupported sloppy-mode syntax (a name strict mode reserves): implements",
+    ];
+    assert_eq!(lines, expected);
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as

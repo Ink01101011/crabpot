@@ -93,10 +93,213 @@ pub struct CjsInfo {
     /// J105-MOX (MOR m2): a require the resolver refuses with Node's reason (`resolve_require`'s
     /// `Err(Some(why))`), by the start of its `require` callee: the lowering words its refusal so.
     pub unresolved: std::collections::BTreeMap<u32, String>,
+    /// J105-MOX (owner ruling Q-MOR-1 (A), 2026-12-22): the module has no `'use strict'`
+    /// directive, so Node runs it in sloppy mode: outside a class body (always strict), a property
+    /// write that fails is ignored, not a TypeError (`Lowerer::sloppy_at`, `_js_put_sloppy`).
+    pub sloppy: bool,
+    /// J105-MOX (Q-MOR-1 (A)): each construct of a sloppy module that strict mode rejects (a
+    /// `with` statement, a legacy octal literal or escape, a repeated parameter name, `delete` of
+    /// a name, `eval` / `arguments` or a strict reserved word as a binding, ...), as
+    /// `(start, end, the parser's strict-mode message)`: refused where it stands (`lib.rs`).
+    pub sloppy_syntax: Vec<(u32, u32, String)>,
 }
 
-/// The refusal of a CommonJS module in sloppy mode.
-pub const SLOPPY: &str = "global module (a CommonJS module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)";
+/// J105-MOX (owner ruling Q-MOR-1 (A)): the constructs of a sloppy-mode script that strict mode
+/// rejects (oxc's parser does not check them), found in its tokens, each `(start, end, reason)`:
+/// - a legacy octal or leading-zero number (`010`, `08`) and an octal escape in a string (`'\101'`,
+///   `'\8'`);
+/// - a `with` statement; `delete` of a name;
+/// - a repeated parameter name of a `function`;
+/// - `eval` or `arguments` bound or assigned (a declaration, a parameter, `=`, `++`);
+/// - a name strict mode reserves (`let`, `static`, `implements`, `interface`, `package`, `private`,
+///   `protected`, `public`, and `yield` in a module with no generator) used as a name outside a
+///   class body (a property name after `.` or before `:`, and a `let` declaration, are not);
+/// - a `'use strict'` string, which as a function's first statement makes it strict.
+fn sloppy_syntax(source: &str, tokens: &[Token]) -> Vec<(u32, u32, String)> {
+    let text = |t: &Token| &source[t.start() as usize..t.end() as usize];
+    let kind = |at: usize| tokens.get(at).map(Token::kind);
+    let mut out: Vec<(u32, u32, String)> = Vec::new();
+    let mut put = |t: &Token, why: &str| out.push((t.start(), t.end(), why.to_string()));
+    // The class bodies (strict in every module): from the first `{` after `class` outside
+    // parentheses and brackets to its matching `}`.
+    let mut class_bodies: Vec<(u32, u32)> = Vec::new();
+    for (at, t) in tokens.iter().enumerate() {
+        if t.kind() != Kind::Class {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut open = None;
+        for (j, u) in tokens.iter().enumerate().skip(at + 1) {
+            match u.kind() {
+                Kind::LParen | Kind::LBrack => depth += 1,
+                Kind::RParen | Kind::RBrack => depth -= 1,
+                Kind::LCurly if depth == 0 => {
+                    open = Some(j);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(open) = open else { continue };
+        let mut braces = 0i32;
+        for u in &tokens[open..] {
+            match u.kind() {
+                Kind::LCurly => braces += 1,
+                Kind::RCurly => {
+                    braces -= 1;
+                    if braces == 0 {
+                        class_bodies.push((tokens[open].start(), u.end()));
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let in_class = |t: &Token| {
+        class_bodies
+            .iter()
+            .any(|&(s, e)| s <= t.start() && t.start() < e)
+    };
+    let generators = tokens
+        .windows(2)
+        .any(|w| w[0].kind() == Kind::Function && w[1].kind() == Kind::Star);
+    // The parameters of each `function` (a simple list: names and commas only).
+    let mut params: Vec<usize> = Vec::new();
+    for (at, t) in tokens.iter().enumerate() {
+        if t.kind() != Kind::Function {
+            continue;
+        }
+        let mut j = at + 1;
+        if kind(j) == Some(Kind::Star) {
+            j += 1;
+        }
+        if kind(j) != Some(Kind::LParen) {
+            j += 1;
+        }
+        if kind(j) != Some(Kind::LParen) {
+            continue;
+        }
+        let mut names: Vec<usize> = Vec::new();
+        let mut simple = true;
+        let mut k = j + 1;
+        while let Some(u) = kind(k) {
+            match u {
+                Kind::RParen => break,
+                Kind::Comma => {}
+                u if u.is_identifier_name() => names.push(k),
+                _ => simple = false,
+            }
+            k += 1;
+        }
+        params.extend(names.iter().copied());
+        if simple {
+            for (n, &i) in names.iter().enumerate() {
+                if names[..n]
+                    .iter()
+                    .any(|&m| text(&tokens[m]) == text(&tokens[i]))
+                {
+                    put(&tokens[i], "a repeated parameter name");
+                }
+            }
+        }
+    }
+    for (at, t) in tokens.iter().enumerate() {
+        let after_member = at > 0 && matches!(tokens[at - 1].kind(), Kind::Dot | Kind::QuestionDot);
+        match t.kind() {
+            k if k.is_number() => {
+                let raw = text(t).as_bytes();
+                if raw.len() > 1 && raw[0] == b'0' && raw[1].is_ascii_digit() {
+                    put(t, "a legacy octal or leading-zero number");
+                }
+            }
+            Kind::Str => {
+                let raw = text(t).as_bytes();
+                let mut i = 1;
+                while i + 1 < raw.len() {
+                    if raw[i] == b'\\' {
+                        let next = raw[i + 1];
+                        let octal = matches!(next, b'1'..=b'9')
+                            || (next == b'0' && raw.get(i + 2).is_some_and(u8::is_ascii_digit));
+                        if octal {
+                            put(t, "an octal escape in a string");
+                            break;
+                        }
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if raw.len() == 12 && &raw[1..11] == b"use strict" {
+                    put(
+                        t,
+                        "a function-level 'use strict' directive (its function would be strict)",
+                    );
+                }
+            }
+            Kind::With if !after_member && kind(at + 1) == Some(Kind::LParen) => {
+                put(t, "a with statement");
+            }
+            Kind::Delete => {
+                let mut j = at + 1;
+                let mut parens = 0;
+                while kind(j) == Some(Kind::LParen) {
+                    j += 1;
+                    parens += 1;
+                }
+                let named = kind(j).is_some_and(|k| k.is_identifier_name());
+                let mut close = j + 1;
+                for _ in 0..parens {
+                    if kind(close) == Some(Kind::RParen) {
+                        close += 1;
+                    }
+                }
+                let member = matches!(
+                    kind(if parens > 0 { close } else { j + 1 }),
+                    Some(Kind::Dot | Kind::QuestionDot | Kind::LBrack | Kind::LParen)
+                ) || (parens > 0 && kind(j + 1) != Some(Kind::RParen));
+                if named && !member {
+                    put(t, "delete of a name");
+                }
+            }
+            _ if after_member || in_class(t) => {}
+            _ if matches!(text(t), "eval" | "arguments") => {
+                let before = at.checked_sub(1).and_then(kind);
+                let next = kind(at + 1);
+                let bound = matches!(
+                    before,
+                    Some(Kind::Var | Kind::Let | Kind::Const | Kind::Function | Kind::Class)
+                ) || params.contains(&at)
+                    || (before == Some(Kind::LParen)
+                        && at >= 2
+                        && kind(at - 2) == Some(Kind::Catch))
+                    || next.is_some_and(|k| k.is_assignment_operator() || k.is_update_operator())
+                    || before.is_some_and(|k| k.is_update_operator());
+                if bound {
+                    put(t, "eval or arguments bound or assigned");
+                }
+            }
+            k if k.is_strict_mode_contextual_keyword()
+                || (k == Kind::Yield && !generators)
+                || k == Kind::Interface =>
+            {
+                let next = kind(at + 1);
+                let key = next == Some(Kind::Colon);
+                let declaration = k == Kind::Let
+                    && next.is_some_and(|n| {
+                        matches!(n, Kind::LBrack | Kind::LCurly) || n.is_identifier_name()
+                    });
+                if !key && !declaration {
+                    put(t, "a name strict mode reserves");
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
 
 /// `type` of a `package.json`: `Ok(Some(t))` for a string `"type"`, `Ok(None)` for none (or a
 /// value that is not a string, which Node reads as none), `Err` when the text is not JSON.
@@ -893,14 +1096,17 @@ pub fn rewrite(
     cjs_target: &dyn Fn(&str) -> bool,
 ) -> (Option<String>, CjsInfo) {
     let mut info = CjsInfo::default();
-    // Sloppy mode (no `'use strict'`) differs from the module's strict lowering in what a write
-    // to a read-only property, `this` in a plain call and `arguments` do: refused.
+    // J105-MOX (owner ruling Q-MOR-1 (A)): sloppy mode (no `'use strict'`) compiles with sloppy
+    // write semantics (`CjsInfo::sloppy`); `this` outside a class and `arguments` are refused in
+    // every module, so no compiled site sees sloppy `this` or `arguments` aliasing. Every other
+    // construct only sloppy mode allows is refused where it stands (`CjsInfo::sloppy_syntax`).
     if !program
         .directives
         .iter()
         .any(|d| d.directive.as_str() == "use strict")
     {
-        info.refusals.push((0, 0, SLOPPY.to_string()));
+        info.sloppy = true;
+        info.sloppy_syntax = sloppy_syntax(source, tokens);
     }
     let bound = bound_names(program);
     if ["require", "module", "exports"]

@@ -1039,6 +1039,82 @@ def _js_put(obj, key, value):
     obj[key] = value
 
 
+def _js_write_fails(obj, key):
+    """J105-MOX (owner ruling Q-MOR-1 (A)): whether `obj[key] = value` fails in a way strict code
+    throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
+    boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
+    object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
+    both modes, and a write outside the subset stays outside it: `False` for those."""
+    if isinstance(obj, (str, int, float, _JsBigInt)):
+        return True
+    if isinstance(obj, (_JsMap, _JsSet)):
+        return key == "size" and type(key) is str
+    if isinstance(obj, (dict, list)):
+        return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        key = key if isinstance(key, str) else _js_str(key)
+        accessor = _js_b_next(
+            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
+        )
+        return type(accessor) is _js_b_property and accessor.fset is None
+    return False
+
+
+def _js_put_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `obj.key = value` in sloppy code: `_js_put`, except that a write
+    that fails (`_js_write_fails`) is ignored, as sloppy mode ignores it."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+
+
+def _js_set_sloppy(obj, key, value):
+    """J105-MOX (Q-MOR-1 (A)): `_js_set` in sloppy code: the value assigned, a failed write
+    ignored."""
+    if not _js_write_fails(obj, key):
+        _js_put(obj, key, value)
+    return value
+
+
+def _js_prop_update_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_prop_update` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_prop_update(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        old = _js_num(old)
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_update_at_sloppy(obj, key, delta, prefix):
+    """J105-MOX (Q-MOR-1 (A)): `_js_update_at` in sloppy code: the same read and answer, a failed
+    write ignored."""
+    if not _js_write_fails(obj, key):
+        return _js_update_at(obj, key, delta, prefix)
+    old = _js_to_numeric(_js_get(obj, key))
+    if isinstance(old, _JsBigInt):
+        new = _JsBigInt(old.value + delta)
+    else:
+        new = _js_num(old + delta)
+    return new if prefix else old
+
+
+def _js_delete_sloppy(obj, key):
+    """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
+    Node's TypeError (an own key of a frozen object, an export of a module namespace object),
+    else `_js_delete`."""
+    if isinstance(obj, dict):
+        name = key if isinstance(key, str) else _js_str(key)
+        if name in obj and (
+            isinstance(obj, _JsModuleNs) or (_JS_FROZEN and id(obj) in _JS_FROZEN)
+        ):
+            return False
+    return _js_delete(obj, key)
+
+
 # ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
 # that many slots would exhaust memory, so past this the write is outside the subset).
 _JS_HOLE_GROWTH_MAX: _Final = 2**24

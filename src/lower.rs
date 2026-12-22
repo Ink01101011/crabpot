@@ -1295,6 +1295,9 @@ pub struct Lowerer<'s> {
     /// J105-MOX (MOR M1): every module-level `const` and class, (source name, Python name): in an
     /// ordered cycle a partner may run a hoisted function that reads one before it is bound.
     module_lexical_decls: Vec<(String, String)>,
+    /// J105-MOX (Q-MOR-1 (A)): the spans of the class bodies lowered so far (strict code, also in
+    /// a sloppy-mode module): `sloppy_at`.
+    strict_spans: Vec<(u32, u32)>,
     /// J105-MS1: the module-level `var` names, in the order they are first declared (each is
     /// bound to `undefined` before any statement of the module runs, as JS hoists it).
     module_vars: Vec<String>,
@@ -1844,6 +1847,7 @@ impl<'s> Lowerer<'s> {
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
             module_lexical_decls: Vec::new(),
+            strict_spans: Vec::new(),
             cur_item: 0,
             top_statements: 0,
             inplace_at: None,
@@ -3804,6 +3808,31 @@ impl<'s> Lowerer<'s> {
     /// J105-MOX (MOR M1): a write of the module-level `let` `name` from a function in an ordered
     /// cycle: a partner may run the function before the declaration does, where JS throws its
     /// ReferenceError after evaluating the value (PutValue) and Python would bind it silently.
+    /// J105-MOX (owner ruling Q-MOR-1 (A)): whether the code at `at` runs in sloppy mode: a
+    /// CommonJS module without `'use strict'` (`CjsInfo::sloppy`), outside every class body.
+    pub(crate) fn sloppy_at(&self, at: u32) -> bool {
+        self.ctx.esm.cjs.as_ref().is_some_and(|c| c.sloppy)
+            && !self.strict_spans.iter().any(|&(s, e)| s <= at && at < e)
+    }
+
+    /// J105-MOX (Q-MOR-1 (A)): the runtime helper of a property write or `delete` at `at`: in
+    /// sloppy code its `_sloppy` twin, which ignores a write that fails (a frozen object, a
+    /// primitive, a getter-only accessor, ...) where strict code throws Node's TypeError, and
+    /// answers `false` for a `delete` that fails.
+    pub(crate) fn write_helper(&self, strict: &'static str, at: u32) -> &'static str {
+        if !self.sloppy_at(at) {
+            return strict;
+        }
+        match strict {
+            "_js_put" => "_js_put_sloppy",
+            "_js_set" => "_js_set_sloppy",
+            "_js_prop_update" => "_js_prop_update_sloppy",
+            "_js_update_at" => "_js_update_at_sloppy",
+            "_js_delete" => "_js_delete_sloppy",
+            other => other,
+        }
+    }
+
     fn tdz_put(&self, name: &str, value: String) -> String {
         let guarded = self.ctx.ordered_cycle
             && (!self.def_globals.is_empty() || !self.global_writes.is_empty())
@@ -4212,8 +4241,9 @@ impl<'s> Lowerer<'s> {
                             out.push(format!("{name} = {}", value.code));
                             if let Some((m, _)) = put {
                                 let object = self.expr(&m.object);
+                                let helper = self.write_helper("_js_put", m.span.start);
                                 out.push(format!(
-                                    "_js_put({}, {}, {name})",
+                                    "{helper}({}, {}, {name})",
                                     object.code,
                                     py_str(m.property.name.as_str())
                                 ));
@@ -7012,8 +7042,9 @@ impl<'s> Lowerer<'s> {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        let helper = self.write_helper("_js_prop_update", u.span.start);
         Some(format!(
-            "_js_prop_update({}, {}, {delta}, {prefix})",
+            "{helper}({}, {}, {delta}, {prefix})",
             object.code,
             py_str(m.property.name.as_str())
         ))
@@ -7045,8 +7076,9 @@ impl<'s> Lowerer<'s> {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        let helper = self.write_helper("_js_update_at", u.span.start);
         Some(format!(
-            "_js_update_at({}, {}, {delta}, {prefix})",
+            "{helper}({}, {}, {delta}, {prefix})",
             object.code, key.code
         ))
     }
@@ -8668,8 +8700,9 @@ impl<'s> Lowerer<'s> {
                 let object = self.expr(&m.object);
                 // J105-FX4: a property a Python caller reads as it stands.
                 let value = self.exit_expr(&a.right);
+                let helper = self.write_helper("_js_put", a.span.start);
                 out.push(format!(
-                    "{p}_js_put({}, {}, {})",
+                    "{p}{helper}({}, {}, {})",
                     object.code,
                     py_str(m.property.name.as_str()),
                     value.code
@@ -8721,8 +8754,10 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
                 // J89-3: in the proven copy of a counted loop, a fresh array its guard checked long
-                // enough, at the loop variable: the store itself.
-                if self.is_fast_index(&m.expression)
+                // enough, at the loop variable: the store itself. J105-MOX: not in sloppy code,
+                // whose write to a frozen array is ignored (`_js_put_sloppy`).
+                if !self.sloppy_at(a.span.start)
+                    && self.is_fast_index(&m.expression)
                     && let Expression::Identifier(id) = strip(&m.object)
                     && self
                         .fast
@@ -8743,7 +8778,8 @@ impl<'s> Lowerer<'s> {
                 let key = self.expr(&m.expression);
                 // J105-FX4: an element or a property a Python caller reads as it stands.
                 let value = self.exit_expr(&a.right);
-                let code = format!("_js_put({}, {}, {})", object.code, key.code, value.code);
+                let helper = self.write_helper("_js_put", a.span.start);
+                let code = format!("{helper}({}, {}, {})", object.code, key.code, value.code);
                 match self.hot_stmt(&code, &p, since) {
                     Some(lines) => out.extend(lines),
                     None => out.push(format!("{p}{code}")),
@@ -11290,12 +11326,14 @@ impl<'s> Lowerer<'s> {
                 Expression::ComputedMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = self.expr(&m.expression);
-                    Py::boolean(format!("_js_delete({}, {})", object.code, key.code), ATOM)
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {})", object.code, key.code), ATOM)
                 }
                 Expression::StaticMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = py_str(m.property.name.as_str());
-                    Py::boolean(format!("_js_delete({}, {key})", object.code), ATOM)
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
                 }
                 _ => self.refuse(u.span, "delete of anything but a member"),
             },
@@ -16241,6 +16279,7 @@ impl<'s> Lowerer<'s> {
             ctx.members.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
+        self.strict_spans.push((c.span.start, c.span.end));
         let saved = self.class_ctx.replace(ctx);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);

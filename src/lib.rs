@@ -859,6 +859,21 @@ pub fn compile_modules(
                 &main_of,
                 &is_cjs,
             );
+            // J105-MOX (owner ruling Q-MOR-1 (A)): a construct of a sloppy-mode module that strict
+            // mode rejects is refused where it stands (the module is parsed as a strict module next,
+            // which would refuse the whole file).
+            if !info.sloppy_syntax.is_empty() {
+                for (start, end, message) in &info.sloppy_syntax {
+                    let (line, col) = line_col(source, *start);
+                    let span = Span::new(*start, (*end).max(*start));
+                    errors.push(format!(
+                        "{display_path}:{line}:{col}: unsupported sloppy-mode syntax ({message}): {}",
+                        snippet(source, span)
+                    ));
+                }
+                programs.push(parsed.program);
+                continue;
+            }
             cjs_info = Some(info);
             let text: &str = allocator.alloc_str(text.as_deref().unwrap_or(source));
             let again = Parser::new(allocator, text, SourceType::mjs())
