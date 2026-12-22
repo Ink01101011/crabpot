@@ -4,3 +4,6 @@
 {"id": "truthy", "program": "result = Uint8Array ? 'yes' : 'no';"}
 {"id": "in-array", "program": "result = [Uint8Array].length;"}
 {"id": "off-shadowed-name", "program": "const Uint8Array = 5; result = Uint8Array;", "guard": false}
+{"id": "static-data", "program": "const U = Uint8Array; result = [U.BYTES_PER_ELEMENT, Uint8Array.BYTES_PER_ELEMENT, U.name, U.length];", "note": "J105-BYX (BYR B2)"}
+{"id": "alias-call", "program": "const U = Uint8Array; result = [U.from([1, 300]), U.of(4, 5), U.fromBase64('YQ==')];", "note": "J105-BYX (BYR B2): called with this = U"}
+{"id": "unbound-from", "program": "const f = Uint8Array.from; result = [typeof f, f === Uint8Array.from]; f([1]);", "note": "J105-BYX (BYR B2): from read unbound throws V8's TypeError"}

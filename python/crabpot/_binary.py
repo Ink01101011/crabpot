@@ -132,6 +132,11 @@ __all__ = [
     "_js_bin_base64_decode",
     "_js_bin_base64_decode_text",
     "_js_bin_uint8array_from_base64",
+    "_js_bin_unbound",
+    "_JS_BIN_STATIC_READS",
+    "_JS_BIN_STATIC_CALLS",
+    "_js_bin_static_read",
+    "_js_bin_static_method",
     "_JsBinTextEncoder",
     "_js_bin_textencoder_new",
     "_JS_BIN_UTF8_LABELS",
@@ -527,12 +532,12 @@ def _js_bin_typed_from(cls, source, map_fn):
     return out
 
 
-def _js_bin_uint8array_from(source, map_fn=_JS_UNDEFINED):
+def _js_bin_uint8array_from(source=_JS_UNDEFINED, map_fn=_JS_UNDEFINED, *_this):
     """`Uint8Array.from(source, mapFn)` (`_js_bin_typed_from`)."""
     return _js_bin_typed_from(_JsBinUint8Array, source, map_fn)
 
 
-def _js_bin_uint32array_from(source, map_fn=_JS_UNDEFINED):
+def _js_bin_uint32array_from(source=_JS_UNDEFINED, map_fn=_JS_UNDEFINED, *_this):
     """`Uint32Array.from(source, mapFn)` (`_js_bin_typed_from`)."""
     return _js_bin_typed_from(_JsBinUint32Array, source, map_fn)
 
@@ -1124,7 +1129,7 @@ def _js_bin_from_arraybuffer(buffer, offset, length):
     return _js_bin_typed_view(_JsBinBuffer, buffer, start, count)
 
 
-def _js_bin_buffer_from(value=_JS_UNDEFINED, encoding=_JS_UNDEFINED, length=_JS_UNDEFINED):
+def _js_bin_buffer_from(value=_JS_UNDEFINED, encoding=_JS_UNDEFINED, length=_JS_UNDEFINED, *_extra):
     """`Buffer.from(value, encodingOrOffset, length)`: a string (with an encoding), an ArrayBuffer (shared), an
     array, typed array or array-like (copied), `{type: 'Buffer', data}`; anything else is Node's TypeError."""
     if isinstance(value, str):
@@ -1190,7 +1195,7 @@ def _js_bin_buffer_alloc_unsafe(size=_JS_UNDEFINED, *rest):
     return _JsBinBuffer(_js_bin_buffer(count), 0, count)
 
 
-def _js_bin_buffer_alloc_unsafe_slow(size=_JS_UNDEFINED):
+def _js_bin_buffer_alloc_unsafe_slow(size=_JS_UNDEFINED, *_extra):
     """`Buffer.allocUnsafeSlow(size)`: as `allocUnsafe`, never from the pool."""
     count = _js_bin_size(size)
     return _JsBinBuffer(_js_bin_buffer(count), 0, count)
@@ -1234,7 +1239,7 @@ def _js_bin_fill(buffer, value, encoding):
     buffer._js_view[:] = (pattern * (count // len(pattern) + 1))[:count]
 
 
-def _js_bin_buffer_alloc(size=_JS_UNDEFINED, fill=_JS_UNDEFINED, encoding=_JS_UNDEFINED):
+def _js_bin_buffer_alloc(size=_JS_UNDEFINED, fill=_JS_UNDEFINED, encoding=_JS_UNDEFINED, *_extra):
     """`Buffer.alloc(size, fill, encoding)`: zeroed (or filled) bytes in an ArrayBuffer of their own."""
     count = _js_bin_size(size)
     out = _JsBinBuffer(_js_bin_buffer(count), 0, count)
@@ -1243,7 +1248,7 @@ def _js_bin_buffer_alloc(size=_JS_UNDEFINED, fill=_JS_UNDEFINED, encoding=_JS_UN
     return out
 
 
-def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED):
+def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED, *_extra):
     """`Buffer.isBuffer(value)`: a Buffer (one a host handed over included)."""
     return isinstance(value, _JsBinBuffer) or isinstance(value, _JS_BYTES)
 
@@ -1414,7 +1419,7 @@ def _js_bin_base64_decode_text(text, alphabet, handling):
     return out
 
 
-def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED):
+def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED, *_extra):
     """`Uint8Array.fromBase64(string, options)`: a Uint8Array (never a Buffer, even called on Buffer)."""
     if not isinstance(text, str):
         raise _JsTypeError("input argument must be a string")
@@ -1423,6 +1428,89 @@ def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED):
     out = _JsBinUint8Array(_js_bin_buffer(len(data)), 0, len(data))
     out._js_view[:] = data
     return out
+
+
+# --- J105-BYX (BYR B2): the binary classes read as values (`const B = Buffer; B.from(x)`, `Buffer.poolSize`).
+def _js_bin_unbound(name):
+    """A typed array's `from` / `of` read as a value: called without a receiver (`this` undefined, as a module's
+    plain call passes) it throws V8's TypeError, as Node's does."""
+
+    def unbound(*_args):
+        raise _JsTypeError("undefined is not a constructor")
+
+    unbound.__name__ = name
+    return unbound
+
+
+_JS_BIN_STATIC_READS: _Final = {
+    # The values Node answers (v26.13.0): data properties, and the functions that read no `this` (the same
+    # function every read). `name` / `length` are the constructor's.
+    _JsBinUint8Array: {
+        "BYTES_PER_ELEMENT": 1,
+        "name": "Uint8Array",
+        "length": 3,
+        "from": _js_bin_unbound("from"),
+        "of": _js_bin_unbound("of"),
+        "fromBase64": _js_bin_uint8array_from_base64,
+    },
+    _JsBinUint32Array: {
+        "BYTES_PER_ELEMENT": 4,
+        "name": "Uint32Array",
+        "length": 3,
+        "from": _js_bin_unbound("from"),
+        "of": _js_bin_unbound("of"),
+    },
+    _JsBinBuffer: {
+        "BYTES_PER_ELEMENT": 1,
+        "name": "Buffer",
+        "length": 3,
+        "poolSize": _JS_BIN_POOL_SIZE,
+        "from": _js_bin_buffer_from,
+        "alloc": _js_bin_buffer_alloc,
+        "allocUnsafe": _js_bin_buffer_alloc_unsafe,
+        "allocUnsafeSlow": _js_bin_buffer_alloc_unsafe_slow,
+        "isBuffer": _js_bin_buffer_is_buffer,
+        "fromBase64": _js_bin_uint8array_from_base64,
+    },
+}
+_JS_BIN_STATIC_CALLS: _Final = {
+    # `C.m(...)` with `this` = C: a typed array's `from` / `of` build that class; Buffer's statics read no `this`.
+    _JsBinUint8Array: {
+        "from": _js_bin_uint8array_from,
+        "of": _js_bin_uint8array_of,
+        "fromBase64": _js_bin_uint8array_from_base64,
+    },
+    _JsBinUint32Array: {"from": _js_bin_uint32array_from, "of": _js_bin_uint32array_of},
+    _JsBinBuffer: {
+        "from": _js_bin_buffer_from,
+        "alloc": _js_bin_buffer_alloc,
+        "allocUnsafe": _js_bin_buffer_alloc_unsafe,
+        "allocUnsafeSlow": _js_bin_buffer_alloc_unsafe_slow,
+        "isBuffer": _js_bin_buffer_is_buffer,
+        "fromBase64": _js_bin_uint8array_from_base64,
+    },
+}
+
+
+def _js_bin_static_read(cls, key):
+    """`C.key` for a binary class `C` read as a value: a static Node answers (`_JS_BIN_STATIC_READS`); any other key
+    (`prototype`, `concat`, `Buffer.of`, ...) stops loudly, never `undefined`."""
+    table = _JS_BIN_STATIC_READS.get(cls)
+    if table is not None and type(key) is str and key in table:
+        return table[key]
+    raise TypeError(f"crabpot: reading {_js_str(key)!r} of {cls._js_kind} is outside the subset")
+
+
+def _js_bin_static_method(cls, key):
+    """`C.key(...)` for a binary class `C` read as a value: the static, called with `this` = C."""
+    table = _JS_BIN_STATIC_CALLS.get(cls)
+    if table is not None and type(key) is str and key in table:
+        return table[key]
+    raise TypeError(f"crabpot: calling {cls._js_kind}.{_js_str(key)} is outside the subset")
+
+
+_JsBinTyped._js_static_read = classmethod(_js_bin_static_read)  # type: ignore[assignment]
+_JsBinTyped._js_static_method = classmethod(_js_bin_static_method)  # type: ignore[assignment]
 
 
 # --- TextEncoder / TextDecoder (UTF-8 and UTF-16LE).

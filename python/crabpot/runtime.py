@@ -848,6 +848,9 @@ def _js_get(obj, key):
     if isinstance(obj, _JsViewBase):
         # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
         return obj._js_read(key)
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JsViewBase):
+        # J105-BYX (BYR B2): a `_binary` class read as a value (`Buffer.poolSize`, `B.from`).
+        return obj._js_static_read(key)
     if obj is _JS_GLOBAL_THIS and key == "crypto":
         # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here).
         return _js_module_getattr("_JS_BIN_CRYPTO")
@@ -3948,6 +3951,9 @@ def _js_call_member(receiver, key, text):
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
+    if isinstance(receiver, type) and _js_b_issubclass(receiver, _JsViewBase):
+        # J105-BYX (BYR B2): `B.from(...)` with `B` a `_binary` class value: its static, `this` = B.
+        return receiver._js_static_method(key)
     fn = _js_get(receiver, key)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
@@ -4891,6 +4897,21 @@ class _JsViewBase:
     def _js_bytes(self):
         # J105-BY1: the bytes of a Uint8Array or a Buffer (`buf.equals(other)`); None for any other value.
         return None
+
+    @classmethod
+    def _js_static_read(cls, key):
+        # J105-BYX (BYR B2): `C.key` with `C` a `_binary` class read as a value (`const B = Buffer`):
+        # the class answers the statics it models; any other key stops here, never `undefined`.
+        raise TypeError(
+            f"crabpot: reading {_js_str(key)!r} of {getattr(cls, '_js_kind', cls.__name__)} is outside the subset"
+        )
+
+    @classmethod
+    def _js_static_method(cls, key):
+        # J105-BYX (BYR B2): `C.key(...)` with `C` such a class: its static method, called with `this` = C.
+        raise TypeError(
+            f"crabpot: calling {getattr(cls, '_js_kind', cls.__name__)}.{_js_str(key)} is outside the subset"
+        )
 
     def __iter__(self):
         raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]

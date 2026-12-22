@@ -5,3 +5,7 @@
 {"id": "in-array", "program": "result = [Buffer].length;"}
 {"id": "call-as-function", "program": "result = (Buffer as unknown as (n: number) => unknown)(1) !== undefined;", "expect": "refused", "note": "Buffer(1) is deprecated and outside the subset"}
 {"id": "off-shadowed-name", "program": "const Buffer = 5; result = Buffer;", "guard": false, "note": "a binding of the name never reaches the global row"}
+{"id": "static-data", "program": "const B = Buffer; result = [Buffer.poolSize, B.poolSize, B.BYTES_PER_ELEMENT, B.name, B.length];", "note": "J105-BYX (BYR B2): statics read through the value"}
+{"id": "static-method-value", "program": "const B = Buffer; const f = B.from; result = [typeof Buffer.from, typeof B.isBuffer, f === Buffer.from, f('ab').length];", "note": "J105-BYX (BYR B2): Buffer's statics read no this, so an unbound call works"}
+{"id": "alias-call", "program": "const B = Buffer; result = [B.from('a').toString(), B.isBuffer(B.alloc(1)), B.alloc(2, 7).toString('hex')];", "note": "J105-BYX (BYR B2)"}
+{"id": "static-unmodelled", "program": "const B = Buffer; result = typeof B.concat;", "expect": "refused", "note": "J105-BYX: a static the port does not model stops loudly, never undefined"}
