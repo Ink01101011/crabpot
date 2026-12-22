@@ -89,3 +89,13 @@ fn m1_json_to_json() {
         fixture!("tojson_forms"),
     ]);
 }
+
+/// m1: an AggregateError's `errors` (and its `message`) is an own property that is not enumerable:
+/// `Object.keys` leaves it out, `Object.hasOwn` and `in` find it.
+#[test]
+fn m1_aggregate_error_keys() {
+    agree(&[
+        fixture!("aggregate_error_values"),
+        fixture!("aggregate_error_keys"),
+    ]);
+}

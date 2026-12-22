@@ -5777,8 +5777,11 @@ def _js_own_property_names(value):
             # ADLC B3 (#27): an Error's own `message` (and `stack`) is not enumerable, unless
             # a subclass declares a field of that name (a class field defines an enumerable own).
             hidden = {"message", "stack"}
+            if isinstance(value, _JsAggregateError):
+                # J105-FMX (m1): so is an AggregateError's `errors`.
+                hidden.add("errors")
             for cls in type(value).__mro__:
-                if cls is _JsError:
+                if cls is _JsError or cls is _JsAggregateError:
                     break
                 hidden -= cls.__dict__.get("_js_own", frozenset())
             own = _js_class_names(type(value), "_js_own")
@@ -6238,6 +6241,8 @@ def _js_object_has_own(obj, key):
                 return "message" in obj.__dict__
             if key == "cause":
                 return "_js_cause_own" in obj.__dict__
+            if key == "errors" and isinstance(obj, _JsAggregateError):
+                return True
         # J105-TF1: a compiled class instance owns its fields (what `Object.keys` lists: every own
         # property of one is enumerable); its methods and accessors are its prototype's.
         return key in _js_own_property_names(obj)
