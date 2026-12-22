@@ -995,10 +995,83 @@ enum Seal {
 
 /// What an unlabelled `break` would leave: a loop (Python's `break` does the same) or a `switch`
 /// (lowered to an if-chain, so only a trailing `break` is accepted and dropped).
+/// J105-CF1: or a labelled statement that is no loop (`L: { ... break L; }`), which only a
+/// `break L` leaves.
 #[derive(Clone, Copy, PartialEq)]
 enum BreakTarget {
     Loop,
     Switch,
+    Block,
+}
+
+/// J105-CF1 (C10): one statement a `break` or `continue` may leave, innermost last (`Breaks`).
+/// `py_loop`: it is lowered as a Python loop of its own, so a Python `break` (`continue`) leaves
+/// (continues) it; a `switch` lowered as an if-chain is not one. A jump that must leave Python
+/// loops nested inside its target sets a flag (`_js_jump<n>`) and breaks the innermost; after
+/// each such loop the flag is tested (`Lowerer::stmt`, `jump_checks`): a `break` again while
+/// a loop inside the target is still left, then the target's own `break` or `continue`.
+struct JumpFrame {
+    kind: BreakTarget,
+    labels: Vec<String>,
+    py_loop: bool,
+    id: usize,
+    /// The flags of jumps to this frame, one for its `break`s and one for its `continue`s (each
+    /// set to `False` before the statement).
+    owned: Vec<(String, bool)>,
+    /// The jumps that leave this Python loop on their way out: flag, target frame id, continue.
+    crossed: Vec<(String, usize, bool)>,
+}
+
+/// J86: what an unlabelled `break` would leave, innermost last. J105-CF1: with the labels each
+/// loop, `switch` or block carries and the jumps that cross a Python loop (`JumpFrame`).
+#[derive(Default)]
+struct Breaks {
+    frames: Vec<JumpFrame>,
+    /// The labels of the loop statement being lowered (`Lowerer::stmt` sets them), which a
+    /// `Loop` frame pushed for it carries.
+    labels: Vec<String>,
+    /// The labels the next loop (`Lowerer::stmt`) or `switch` statement takes.
+    next_labels: Vec<String>,
+    /// Frames popped since the statement being lowered began (`Lowerer::stmt` drains them).
+    finished: Vec<JumpFrame>,
+    next_id: usize,
+}
+
+impl Breaks {
+    fn push(&mut self, kind: BreakTarget) {
+        let labels = if kind == BreakTarget::Loop {
+            self.labels.clone()
+        } else {
+            Vec::new()
+        };
+        self.push_frame(kind, labels, kind == BreakTarget::Loop);
+    }
+
+    fn push_frame(&mut self, kind: BreakTarget, labels: Vec<String>, py_loop: bool) {
+        self.next_id += 1;
+        self.frames.push(JumpFrame {
+            kind,
+            labels,
+            py_loop,
+            id: self.next_id,
+            owned: Vec::new(),
+            crossed: Vec::new(),
+        });
+    }
+
+    fn pop(&mut self) {
+        if let Some(frame) = self.frames.pop() {
+            self.finished.push(frame);
+        }
+    }
+
+    fn last(&self) -> Option<&BreakTarget> {
+        self.frames.last().map(|f| &f.kind)
+    }
+
+    fn contains(&self, kind: &BreakTarget) -> bool {
+        self.frames.iter().any(|f| f.kind == *kind)
+    }
 }
 
 pub struct Lowerer<'s> {
@@ -1120,8 +1193,8 @@ pub struct Lowerer<'s> {
     defs: Vec<(usize, BTreeSet<String>)>,
     /// J105-MS1: per nested `def` in `defs`, the module `let`s/`var`s it assigns (`global`).
     def_globals: Vec<BTreeSet<String>>,
-    /// J86: what an unlabelled `break` would leave, innermost last.
-    breaks: Vec<BreakTarget>,
+    /// J86: what an unlabelled `break` would leave, innermost last (J105-CF1: `Breaks`).
+    breaks: Breaks,
     /// J87: this round's assumptions (`types::Assume`), and what this round observed.
     assume: Assume,
     observed: Observed,
@@ -1398,6 +1471,11 @@ pub struct Lowerer<'s> {
     def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// J105-CFX2: each declaration-head for-of line written with `_js_for_of`, mapped to the same
+    /// line without it. A guarded entry whose body differs from its typed body only there (the
+    /// typed body proves the operand iterates) is still one body (J90-P2): the wrapped one, right
+    /// for every value.
+    for_of_raw: HashMap<String, String>,
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
     /// it may hold an update expression whose value is used (`update_expr`).
     stmt_spans: Vec<(Span, bool)>,
@@ -1691,7 +1769,7 @@ impl<'s> Lowerer<'s> {
             super_base: None,
             defs: Vec::new(),
             def_globals: Vec::new(),
-            breaks: Vec::new(),
+            breaks: Breaks::default(),
             assume,
             observed: Observed::default(),
             twin_float_calls: BTreeSet::new(),
@@ -1801,6 +1879,7 @@ impl<'s> Lowerer<'s> {
             loops: Vec::new(),
             def_frames: Vec::new(),
             hot_tmp: 0,
+            for_of_raw: HashMap::new(),
             stmt_spans: Vec::new(),
             module_init: false,
             name_facts: HashMap::new(),
@@ -4092,8 +4171,20 @@ impl<'s> Lowerer<'s> {
                 let head = |l: &str, name: &str| {
                     l.strip_prefix(&format!("def {name}(")).map(str::to_string)
                 };
-                let a: Vec<&String> = typed[1..k].iter().chain(&typed[k..]).collect();
-                let b: Vec<&String> = untyped[1..k].iter().chain(&untyped[k + 2..]).collect();
+                // J105-CFX2: a for-of wrapped in `_js_for_of` (its operand not proven to iterate)
+                // compares as the raw line on both sides, so a body the typed one differs from
+                // only there is still one body.
+                let raw = &self.for_of_raw;
+                let a: Vec<&String> = typed[1..k]
+                    .iter()
+                    .chain(&typed[k..])
+                    .map(|l| raw.get(l).unwrap_or(l))
+                    .collect();
+                let b: Vec<&String> = untyped[1..k]
+                    .iter()
+                    .chain(&untyped[k + 2..])
+                    .map(|l| raw.get(l).unwrap_or(l))
+                    .collect();
                 typed.len() + 2 == untyped.len()
                     && head(&typed[0], &sig.typed_py).is_some()
                     && head(&typed[0], &sig.typed_py) == head(&untyped[0], &sig.py)
@@ -4662,6 +4753,43 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// A for-of or for-in statement: its head's declaration in the loop's own block scope (J105-CF1:
+    /// a `var` head is the function's binding, `declare_var`), then its body.
+    fn collect_for_head(
+        &mut self,
+        left: &ForStatementLeft<'_>,
+        span: Span,
+        body: &Statement<'_>,
+        stack: &mut Vec<HashSet<String>>,
+        all: &mut HashSet<String>,
+    ) {
+        self.collect_loops += 1;
+        self.collect_ranges
+            .push((span.start, span.end, false, false));
+        stack.push(HashSet::new());
+        if let ForStatementLeft::VariableDeclaration(v) = left {
+            if v.kind == VariableDeclarationKind::Var {
+                for d in &v.declarations {
+                    self.declare_var(&d.id, stack, all);
+                }
+            } else {
+                self.collect_decl_end = v.span.end;
+                for d in &v.declarations {
+                    self.declare_pattern(
+                        &d.id,
+                        v.kind == VariableDeclarationKind::Const,
+                        stack,
+                        all,
+                    );
+                }
+            }
+        }
+        self.collect_nested(body, stack, all);
+        stack.pop();
+        self.collect_ranges.pop();
+        self.collect_loops -= 1;
+    }
+
     fn collect_stmt(
         &mut self,
         s: &Statement<'_>,
@@ -4759,25 +4887,11 @@ impl<'s> Lowerer<'s> {
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
-                self.collect_loops += 1;
-                self.collect_ranges
-                    .push((f.span.start, f.span.end, false, false));
-                stack.push(HashSet::new());
-                if let ForStatementLeft::VariableDeclaration(v) = &f.left {
-                    self.collect_decl_end = v.span.end;
-                    for d in &v.declarations {
-                        self.declare_pattern(
-                            &d.id,
-                            v.kind == VariableDeclarationKind::Const,
-                            stack,
-                            all,
-                        );
-                    }
-                }
-                self.collect_nested(&f.body, stack, all);
-                stack.pop();
-                self.collect_ranges.pop();
-                self.collect_loops -= 1;
+                self.collect_for_head(&f.left, f.span, &f.body, stack, all)
+            }
+            // J105-CF1: a for-in head binds as a for-of head does.
+            Statement::ForInStatement(f) => {
+                self.collect_for_head(&f.left, f.span, &f.body, stack, all)
             }
             _ => {}
         }
@@ -5460,6 +5574,7 @@ impl<'s> Lowerer<'s> {
                 | Statement::DoWhileStatement(_)
                 | Statement::ForStatement(_)
                 | Statement::ForOfStatement(_)
+                | Statement::ForInStatement(_)
         );
         if is_loop {
             let mut decls = HashMap::new();
@@ -5470,7 +5585,17 @@ impl<'s> Lowerer<'s> {
                 captures: Vec::new(),
             });
         }
+        // J105-CF1: a loop carries the labels of the statement that labels it (none otherwise).
+        let labels = is_loop.then(|| {
+            let next = std::mem::take(&mut self.breaks.next_labels);
+            std::mem::replace(&mut self.breaks.labels, next)
+        });
+        let finished = self.breaks.finished.len();
         self.stmt_inner(s, indent, out);
+        if let Some(labels) = labels {
+            self.breaks.labels = labels;
+        }
+        self.jump_checks(finished, start, indent, out);
         if is_loop {
             let frame = self.loops.pop().expect("pushed above");
             for (name, end, span) in &frame.captures {
@@ -5770,39 +5895,184 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Statement::ForOfStatement(f) => self.for_of(f, indent, out),
+            Statement::ForInStatement(f) => self.for_in(f, indent, out),
             Statement::BlockStatement(b) => self.block(&b.body, indent, out),
             Statement::BreakStatement(b) => {
-                if b.label.is_some() {
-                    self.refuse(b.span, "labelled break");
-                } else if self.breaks.last() == Some(&BreakTarget::Switch) {
-                    self.refuse(b.span, "break that does not end its switch case");
-                } else {
-                    self.unobserved_before(b.span);
-                    out.push(format!("{p}break"));
-                }
+                let label = b.label.as_ref().map(|l| l.name.as_str());
+                self.jump(label, false, b.span, indent, out);
             }
             Statement::ContinueStatement(c) => {
-                if c.label.is_some() {
-                    self.refuse(c.span, "labelled continue");
-                } else {
-                    self.unobserved_before(c.span);
-                    out.push(format!("{p}continue"));
-                }
+                let label = c.label.as_ref().map(|l| l.name.as_str());
+                self.jump(label, true, c.span, indent, out);
             }
             Statement::EmptyStatement(_) => {}
             Statement::TSTypeAliasDeclaration(_) | Statement::TSInterfaceDeclaration(_) => {}
             Statement::FunctionDeclaration(f) => {
                 self.refuse(f.span, "nested function declaration");
             }
-            Statement::LabeledStatement(l) => {
-                // Refused, but its body is still walked so a `break label` inside is named too.
-                self.refuse(l.span, "labelled statement");
-                self.body(&l.body, indent, &mut Vec::new());
-            }
+            Statement::LabeledStatement(l) => self.labelled(l, indent, out),
             other => {
                 self.refuse(other.span(), statement_kind(other));
             }
         }
+    }
+
+    /// J105-CF1 (C10): `L: S`. A loop or a `switch` carries its labels (`Breaks::next_labels`,
+    /// taken by `stmt` / `switch`), so `break L` and `continue L` reach it (`jump`). Any other
+    /// statement that a `break L` leaves sits in a loop of its own, `while True:` / `S` /
+    /// `break`, whose `break` is `break L`; with no `break L`, it is the statement alone.
+    fn labelled(&mut self, l: &LabeledStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let mut labels = vec![l.label.name.to_string()];
+        let mut body = &l.body;
+        while let Statement::LabeledStatement(inner) = body {
+            labels.push(inner.label.name.to_string());
+            body = &inner.body;
+        }
+        if matches!(
+            body,
+            Statement::WhileStatement(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::ForOfStatement(_)
+                | Statement::ForInStatement(_)
+                | Statement::SwitchStatement(_)
+        ) {
+            self.breaks.next_labels = labels;
+            self.stmt(body, indent, out);
+            self.breaks.next_labels.clear();
+            return;
+        }
+        if breaks_of(body, &labels, false) == 0 {
+            self.stmt(body, indent, out);
+            return;
+        }
+        let p = pad(indent);
+        out.push(format!("{p}while True:"));
+        self.breaks.push_frame(BreakTarget::Block, labels, true);
+        self.body(body, indent + 1, out);
+        self.breaks.pop();
+        out.push(format!("{p}    break"));
+    }
+
+    /// J105-CF1 (C10): `break` / `continue` (`label`: `break L` / `continue L`). The target is the
+    /// innermost loop or `switch` (`continue`: loop), or the statement labelled `L`. A target that
+    /// is the innermost Python loop takes Python's own `break` / `continue`; one with Python loops
+    /// nested inside it (loops of the body, a `switch` or labelled block lowered as a loop) sets a
+    /// flag of its own and breaks the innermost, and the flag is tested after each of those loops
+    /// (`jump_checks`). A target that is no Python loop (a `switch` lowered as an if-chain, whose
+    /// only `break`s are the trailing ones it drops) refuses the jump.
+    fn jump(
+        &mut self,
+        label: Option<&str>,
+        cont: bool,
+        span: Span,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let frames = &self.breaks.frames;
+        let target = match label {
+            Some(l) => frames.iter().rposition(|f| f.labels.iter().any(|x| x == l)),
+            None if cont => frames.iter().rposition(|f| f.kind == BreakTarget::Loop),
+            None => frames.iter().rposition(|f| f.kind != BreakTarget::Block),
+        };
+        let unsupported = match (label.is_some(), cont) {
+            (true, true) => "labelled continue",
+            (true, false) => "labelled break",
+            (false, true) => "continue",
+            (false, false) => "break",
+        };
+        let Some(at) = target else {
+            self.refuse(span, unsupported);
+            return;
+        };
+        if cont && frames[at].kind != BreakTarget::Loop {
+            self.refuse(span, unsupported);
+            return;
+        }
+        if !frames[at].py_loop {
+            let why = if frames[at].kind == BreakTarget::Switch {
+                "break that does not end its switch case"
+            } else {
+                unsupported
+            };
+            self.refuse(span, why);
+            return;
+        }
+        let crossed: Vec<usize> = (at + 1..frames.len())
+            .filter(|&i| frames[i].py_loop)
+            .collect();
+        self.unobserved_before(span);
+        let p = pad(indent);
+        if crossed.is_empty() {
+            out.push(format!("{p}{}", if cont { "continue" } else { "break" }));
+            return;
+        }
+        let owned = self.breaks.frames[at]
+            .owned
+            .iter()
+            .find(|(_, c)| *c == cont)
+            .map(|(flag, _)| flag.clone());
+        let flag = match owned {
+            Some(flag) => flag,
+            None => {
+                let flag = format!("_js_jump{}", self.tmp);
+                self.tmp += 1;
+                self.breaks.frames[at].owned.push((flag.clone(), cont));
+                flag
+            }
+        };
+        let id = self.breaks.frames[at].id;
+        for i in crossed {
+            let frame = &mut self.breaks.frames[i];
+            if !frame.crossed.iter().any(|(f, _, _)| *f == flag) {
+                frame.crossed.push((flag.clone(), id, cont));
+            }
+        }
+        out.push(format!("{p}{flag} = True"));
+        out.push(format!("{p}break"));
+    }
+
+    /// J105-CF1: after a statement, for the frames it pushed and popped (`Breaks::finished` past
+    /// `mark`): each flag of a jump to one of them set to `False` before the statement (`start`),
+    /// and after it, for each jump that left one of its Python loops, the flag tested: the target's
+    /// `continue` (the flag cleared) when the target is now the innermost Python loop, else a
+    /// `break` (of the target, or of the next loop the jump still leaves).
+    fn jump_checks(&mut self, mark: usize, start: usize, indent: usize, out: &mut Vec<String>) {
+        if self.breaks.finished.len() <= mark {
+            return;
+        }
+        let mine = self.breaks.finished.split_off(mark);
+        let p = pad(indent);
+        let innermost = self
+            .breaks
+            .frames
+            .iter()
+            .rev()
+            .find(|f| f.py_loop)
+            .map(|f| f.id);
+        let mut inits: Vec<String> = Vec::new();
+        let mut tested: HashSet<String> = HashSet::new();
+        for frame in &mine {
+            for (flag, _) in &frame.owned {
+                if !inits.contains(flag) {
+                    inits.push(flag.clone());
+                }
+            }
+            for (flag, target, cont) in &frame.crossed {
+                if !tested.insert(flag.clone()) {
+                    continue;
+                }
+                out.push(format!("{p}if {flag}:"));
+                if *cont && innermost == Some(*target) {
+                    out.push(format!("{p}    {flag} = False"));
+                    out.push(format!("{p}    continue"));
+                } else {
+                    out.push(format!("{p}    break"));
+                }
+            }
+        }
+        let inits = inits.into_iter().map(|flag| format!("{p}{flag} = False"));
+        out.splice(start..start, inits);
     }
 
     /// J103-U3: `dict_read`, counting a read of a name the current `split_dict` copy proves.
@@ -6501,7 +6771,7 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
-        if !continues_out(&w.body) {
+        if !continues_out(&w.body) && !continues_to(&w.body, &self.breaks.labels) {
             out.push(format!("{p}while True:"));
             out.extend(body);
             out.push(format!("{inner}if not ({test}):"));
@@ -6614,7 +6884,7 @@ impl<'s> Lowerer<'s> {
         if let Some((key, _, _, _)) = &counter {
             self.narrow.push((key.clone(), Fact::idx()));
         }
-        if !continues_out(&f.body) {
+        if !continues_out(&f.body) && !continues_to(&f.body, &self.breaks.labels) {
             out.push(format!("{p}while {test}:"));
             self.breaks.push(BreakTarget::Loop);
             self.body(&f.body, indent + 1, out);
@@ -8074,9 +8344,27 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            self.refuse(f.left.span(), "for-of over an existing binding");
+            // J105-CF1 (C10): a name declared outside the loop; a member or a pattern stays
+            // refused.
+            match &f.left {
+                ForStatementLeft::AssignmentTargetIdentifier(id) => {
+                    self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+                }
+                other => {
+                    self.refuse(other.span(), "for-of over an existing binding");
+                }
+            }
             return;
         };
+        // J105-CF1: a `var` head is the function's (or the module's) one binding.
+        if v.kind == VariableDeclarationKind::Var
+            && let [d] = v.declarations.as_slice()
+            && d.init.is_none()
+            && let BindingPattern::BindingIdentifier(id) = &d.id
+        {
+            self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+            return;
+        }
         if v.kind == VariableDeclarationKind::Var || v.declarations.len() != 1 {
             self.refuse(v.span, "for-of declaration");
             return;
@@ -8143,7 +8431,11 @@ impl<'s> Lowerer<'s> {
                 {
                     self.code_points.insert(key);
                 }
-                out.push(format!("{p}for {name} in {}:", right.code));
+                // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {name} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {name} in {}:", right.code));
+                out.push(line);
             }
             BindingPattern::ArrayPattern(a) => {
                 let mut names = Vec::new();
@@ -8224,15 +8516,20 @@ impl<'s> Lowerer<'s> {
                         .filter(|(_, name)| *name != "_js_hole")
                         .map(|(i, _)| i.to_string())
                         .collect();
-                    out.push(format!(
-                        "{p}for {}{} in _js_rows({}, {}, ({}{})):",
-                        names.join(", "),
-                        if names.len() == 1 { "," } else { "" },
-                        right.code,
-                        names.len(),
-                        wanted.join(", "),
-                        if wanted.len() == 1 { "," } else { "" }
-                    ));
+                    // J105-CFX2 (ruling 2): `_js_rows` walks what `_js_for_of` hands back.
+                    let rows = |iterable: &str| {
+                        format!(
+                            "{p}for {}{} in _js_rows({iterable}, {}, ({}{})):",
+                            names.join(", "),
+                            if names.len() == 1 { "," } else { "" },
+                            names.len(),
+                            wanted.join(", "),
+                            if wanted.len() == 1 { "," } else { "" }
+                        )
+                    };
+                    let line = rows(&for_of_iterable(&f.right, &right, true));
+                    self.note_for_of_raw(&line, rows(&right.code));
+                    out.push(line);
                 }
             }
             // J105-MA2 (C09): `for (const { a, b: c = d, ...r } of xs)`: each item in a
@@ -8241,7 +8538,11 @@ impl<'s> Lowerer<'s> {
             BindingPattern::ObjectPattern(o) => {
                 let item = format!("_js_item{}", self.tmp);
                 self.tmp += 1;
-                out.push(format!("{p}for {item} in {}:", right.code));
+                // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
+                let iterable = for_of_iterable(&f.right, &right, true);
+                let line = format!("{p}for {item} in {iterable}:");
+                self.note_for_of_raw(&line, format!("{p}for {item} in {}:", right.code));
+                out.push(line);
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
                 let start = out.len();
@@ -8255,6 +8556,100 @@ impl<'s> Lowerer<'s> {
                 return;
             }
         }
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&f.body, indent + 1, out);
+        self.breaks.pop();
+    }
+
+    /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.
+    fn note_for_of_raw(&mut self, line: &str, raw: String) {
+        if line != raw {
+            self.for_of_raw.insert(line.to_string(), raw);
+        }
+    }
+
+    /// J105-CF1 (C10): `for (x of xs)`, `x` a name declared outside the loop (a `let`, a `var`, a
+    /// parameter, a module `let` a function writes) or a `var` head: Python's `for x in xs:` writes
+    /// that one binding each turn, so after the loop it holds the last item (the item of a
+    /// `break`), or what it held before when the loop ran no turn, and every closure over it sees
+    /// the one binding. An iterable not proven an array, a string or a Map goes through
+    /// `_js_for_of`, V8's TypeError for what does not iterate (a plain object's keys are not its
+    /// items).
+    fn for_of_into(
+        &mut self,
+        f: &ForOfStatement<'_>,
+        name: &str,
+        span: Span,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.seal_next(&f.right, Seal::Use);
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let element = if right.top {
+            Fact::top()
+        } else if right.is_str {
+            Fact::str_()
+        } else {
+            right.elem.as_deref().cloned().unwrap_or_default()
+        };
+        let iterable = for_of_iterable(&f.right, &right, false);
+        let target = self.local_target(name, span);
+        self.bind(name, element);
+        out.push(format!("{p}for {} in {iterable}:", target.code));
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&f.body, indent + 1, out);
+        self.breaks.pop();
+    }
+
+    /// J105-CF1 (C10): `for (k in o)` -> `for k in _js_for_in(o):`, the keys JS visits, in its
+    /// order (`_js_for_in`), each a string. A `const` or `let` head binds per iteration as a
+    /// for-of head does (`loop_decls`); a `var` head, a name declared outside (a `let`, a `var`, a
+    /// parameter) is the one binding every iteration writes: after the loop it holds the last key
+    /// visited, or what it held before when no key was. Any other head is refused.
+    fn for_in(&mut self, f: &ForInStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        let head = match &f.left {
+            ForStatementLeft::VariableDeclaration(v)
+                if v.declarations.len() == 1 && v.declarations[0].init.is_none() =>
+            {
+                match &v.declarations[0].id {
+                    BindingPattern::BindingIdentifier(id) => Some((
+                        id.name.as_str(),
+                        id.span,
+                        v.kind == VariableDeclarationKind::Var,
+                    )),
+                    _ => None,
+                }
+            }
+            ForStatementLeft::AssignmentTargetIdentifier(id) => {
+                Some((id.name.as_str(), id.span, true))
+            }
+            _ => None,
+        };
+        let Some((name, span, existing)) = head else {
+            self.refuse(f.left.span(), "for-in");
+            return;
+        };
+        let right = self.expr(&f.right);
+        let target = if existing {
+            let target = self.local_target(name, span);
+            self.bind(name, Fact::str_());
+            target.code
+        } else {
+            let py = self.local_py(name);
+            self.bind(name, Fact::str_());
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left
+                && v.kind == VariableDeclarationKind::Const
+                && let Some(key) = self.var_key(name)
+            {
+                self.consts.insert(key);
+            }
+            py
+        };
+        out.push(format!("{p}for {target} in _js_for_in({}):", right.code));
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 1, out);
         self.breaks.pop();
@@ -16124,7 +16519,14 @@ impl<'s> Lowerer<'s> {
         let line = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
-                self.destructured(&names, &sources, value)
+                // J105-CFX (CFR r32): V8 names a bare-name initializer (or a call of one) in its
+                // TypeError when the value does not iterate; any other form by the value's kind.
+                let text = if value.is_list || value.is_str || value.is_map {
+                    None
+                } else {
+                    bare_name_text(init)
+                };
+                self.destructured(&names, &sources, value, text)
             }
             (None, PatternSource::Param(temp, after_object)) => {
                 for source in sources.iter().flatten() {
@@ -16145,7 +16547,13 @@ impl<'s> Lowerer<'s> {
 
     /// J87: `<names> = <value>` through the iterator, binding each name to what the value proves of
     /// its position; a fresh array of exactly that many items unpacks directly.
-    fn destructured(&mut self, names: &[String], sources: &[Option<&str>], value: Py) -> String {
+    fn destructured(
+        &mut self,
+        names: &[String],
+        sources: &[Option<&str>],
+        value: Py,
+        text: Option<(String, bool)>,
+    ) -> String {
         let tuple = value.tuple.clone();
         for (i, source) in sources.iter().enumerate() {
             if let Some(source) = source {
@@ -16164,12 +16572,22 @@ impl<'s> Lowerer<'s> {
             Some(t) if t.len() == names.len() && names.len() > 1 => {
                 format!("{} = {}", names.join(", "), value.code)
             }
-            _ => format!(
-                "{} = _js_destructure({}, {})",
-                unpack_target(names),
-                value.code,
-                names.len()
-            ),
+            _ => match text {
+                None => format!(
+                    "{} = _js_destructure({}, {})",
+                    unpack_target(names),
+                    value.code,
+                    names.len()
+                ),
+                Some((text, call)) => format!(
+                    "{} = _js_destructure({}, {}, {}{})",
+                    unpack_target(names),
+                    value.code,
+                    names.len(),
+                    py_str(&text),
+                    if call { ", True" } else { "" }
+                ),
+            },
         }
     }
 
@@ -16367,7 +16785,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         let value = self.expr(right);
-        let line = self.destructured(&names, &sources, value);
+        let line = self.destructured(&names, &sources, value, None);
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -16379,8 +16797,22 @@ impl<'s> Lowerer<'s> {
     /// last.
     fn switch(&mut self, sw: &SwitchStatement<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        // J105-CF1: the labels of a labelled `switch` (`L: switch ...`, `break L`).
+        let labels = std::mem::take(&mut self.breaks.next_labels);
         let discriminant = self.expr(&sw.discriminant);
-        let subject = if discriminant.pure && discriminant.prec == ATOM {
+        // J105-CFX (CFR B1): JS reads the discriminant once. A pure atom (a binding read) may
+        // stand in for that one read only when nothing can write the binding between the case
+        // tests: it is a literal, a binding nothing assigns, or every case test is inert (a
+        // literal or a binding read). Otherwise a case test that calls a function writing it
+        // would change what later tests compare against (r01, r03, r42).
+        let once = is_literal(strip(&sw.discriminant))
+            || self.narrowable(&sw.discriminant).is_some()
+            || sw
+                .cases
+                .iter()
+                .filter_map(|case| case.test.as_ref())
+                .all(inert_case_test);
+        let subject = if discriminant.pure && discriminant.prec == ATOM && once {
             discriminant
         } else {
             let tmp = format!("_js_switch{}", self.tmp);
@@ -16422,6 +16854,13 @@ impl<'s> Lowerer<'s> {
                     return;
                 }
             }
+        }
+        // J105-CF1 (C10): a switch the if-chain cannot lower (a clause that falls through, a
+        // `default` before another clause, a `break` that does not end its clause, a `break L`
+        // of its label) is lowered by `switch_general`.
+        if !switch_is_chain(sw, &labels) {
+            self.switch_general(sw, subject, labels, indent, out);
+            return;
         }
         let mut pending: Vec<&Expression<'_>> = Vec::new();
         let mut first = true;
@@ -16469,6 +16908,145 @@ impl<'s> Lowerer<'s> {
                 indent + 1,
                 out,
             );
+        }
+    }
+
+    /// J105-CF1 (C10): a `switch` as JS runs it. The case tests are evaluated in source order (the
+    /// `default` skipped) until one is strictly equal to the discriminant, and pick the clause
+    /// that runs first (`_js_caseN`; a run of empty clauses picks the clause they fall into);
+    /// none: the `default`'s, or past the last clause. Every non-empty clause `k` then runs when
+    /// `_js_caseN <= k`, so control falls from one clause into the next, as JS's does:
+    ///
+    /// ```text
+    /// if <s === a>: _js_caseN = 0
+    /// elif <s === b or s === c>: _js_caseN = 2
+    /// else: _js_caseN = <default's clause>
+    /// if _js_caseN <= 0: <clause 0>
+    /// if _js_caseN <= 2: <clause 2>
+    /// ```
+    ///
+    /// A `break` that ends a clause (its last statement, or the last of its only block) sets
+    /// `_js_caseN` past the last clause. Any other `break` of the switch (inside an `if`, a
+    /// `try`, a block, or `break L` of its label) needs a loop to leave: the clauses then sit in
+    /// `while True:` ... `break`, a Python loop whose `break` is the switch's (`jump`, which
+    /// makes a `continue` of an enclosing loop leave it by a flag).
+    fn switch_general(
+        &mut self,
+        sw: &SwitchStatement<'_>,
+        subject: Py,
+        labels: Vec<String>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        let count = sw.cases.len();
+        // The clause each clause's match runs first: itself, or the next non-empty one.
+        let mut runs = vec![count; count];
+        let mut next = count;
+        for (index, case) in sw.cases.iter().enumerate().rev() {
+            if !case.consequent.is_empty() {
+                next = index;
+            }
+            runs[index] = next;
+        }
+        // The `break`s of the switch that end their clause (dropped), and whether any other one
+        // needs the loop.
+        let tails: Vec<bool> = sw
+            .cases
+            .iter()
+            .map(|case| tail_break(&case.consequent).is_some())
+            .collect();
+        let looped = sw.cases.iter().zip(&tails).any(|(case, &tail)| {
+            let all: usize = case
+                .consequent
+                .iter()
+                .map(|s| breaks_of(s, &labels, true))
+                .sum();
+            all > usize::from(tail)
+        });
+        let index = format!("_js_case{}", self.tmp);
+        self.tmp += 1;
+        let fallback = sw
+            .cases
+            .iter()
+            .position(|case| case.test.is_none())
+            .map_or(count, |at| runs[at]);
+        let mut first = true;
+        let mut group: Vec<&Expression<'_>> = Vec::new();
+        let tests: Vec<(usize, &Expression<'_>)> = sw
+            .cases
+            .iter()
+            .enumerate()
+            .filter_map(|(at, case)| case.test.as_ref().map(|t| (runs[at], t)))
+            .collect();
+        for (at, &(run, test)) in tests.iter().enumerate() {
+            group.push(test);
+            if tests.get(at + 1).is_some_and(|&(r, _)| r == run) {
+                continue;
+            }
+            let mut parts = Vec::new();
+            for test in std::mem::take(&mut group) {
+                let value = self.expr(test);
+                parts.push(
+                    self.strict_eq_py(subject.clone(), value, test, false)
+                        .at(OR + 1),
+                );
+            }
+            let keyword = if first { "if" } else { "elif" };
+            first = false;
+            out.push(format!("{p}{keyword} {}:", parts.join(" or ")));
+            out.push(format!("{p}    {index} = {run}"));
+        }
+        if first {
+            out.push(format!("{p}{index} = {fallback}"));
+        } else {
+            out.push(format!("{p}else:"));
+            out.push(format!("{p}    {index} = {fallback}"));
+        }
+        let inner = if looped {
+            out.push(format!("{p}while True:"));
+            indent + 1
+        } else {
+            indent
+        };
+        let last = sw
+            .cases
+            .iter()
+            .rposition(|case| !case.consequent.is_empty());
+        self.breaks.push_frame(BreakTarget::Switch, labels, looped);
+        for (at, case) in sw.cases.iter().enumerate() {
+            if case.consequent.is_empty() {
+                continue;
+            }
+            out.push(format!("{}if {index} <= {at}:", pad(inner)));
+            let start = out.len();
+            match tail_break(&case.consequent).filter(|_| !looped) {
+                Some(body) => {
+                    match body {
+                        TailBreak::Statements(statements) => {
+                            for s in statements {
+                                self.stmt(s, inner + 1, out);
+                            }
+                        }
+                        TailBreak::Block(statements) => self.block(statements, inner + 1, out),
+                    }
+                    if Some(at) != last {
+                        out.push(format!("{}{index} = {count}", pad(inner + 1)));
+                    }
+                }
+                None => {
+                    for s in &case.consequent {
+                        self.stmt(s, inner + 1, out);
+                    }
+                }
+            }
+            if out.len() == start {
+                out.push(format!("{}pass", pad(inner + 1)));
+            }
+        }
+        self.breaks.pop();
+        if looped {
+            out.push(format!("{}break", pad(inner)));
         }
     }
 
@@ -19261,6 +19839,241 @@ fn super_forwards(opening: &[Statement<'_>], params: &FormalParameters<'_>) -> b
     })
 }
 
+/// J105-CF1: a clause's statements without the unlabelled `break` that ends it: the clause's
+/// last statement, or the last statement of the clause's only statement, a block.
+enum TailBreak<'b, 'a> {
+    Statements(&'b [Statement<'a>]),
+    Block(&'b [Statement<'a>]),
+}
+
+fn tail_break<'b, 'a>(body: &'b [Statement<'a>]) -> Option<TailBreak<'b, 'a>> {
+    match body {
+        [rest @ .., Statement::BreakStatement(b)] if b.label.is_none() => {
+            Some(TailBreak::Statements(rest))
+        }
+        [Statement::BlockStatement(block)] => match &block.body[..] {
+            [rest @ .., Statement::BreakStatement(b)] if b.label.is_none() => {
+                // The block's own statements, scoped as the block (`block`); an empty rest has no
+                // first statement to key the block by, and no declaration either.
+                Some(if rest.is_empty() {
+                    TailBreak::Statements(rest)
+                } else {
+                    TailBreak::Block(&block.body[..block.body.len() - 1])
+                })
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// J105-CF1: how many `break`s in `s` leave the statement `s` is (part of) the body of: an
+/// unlabelled one not inside a nested loop or `switch` (when `unlabelled`), a `break L` with `L`
+/// one of `labels` at any depth. A function body is not entered (no jump leaves one).
+fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
+    let all = |stmts: &[Statement<'_>], unlabelled: bool| -> usize {
+        stmts.iter().map(|s| breaks_of(s, labels, unlabelled)).sum()
+    };
+    match s {
+        Statement::BreakStatement(b) => match &b.label {
+            Some(l) => usize::from(labels.iter().any(|x| x == l.name.as_str())),
+            None => usize::from(unlabelled),
+        },
+        Statement::BlockStatement(b) => all(&b.body, unlabelled),
+        Statement::IfStatement(i) => {
+            breaks_of(&i.consequent, labels, unlabelled)
+                + i.alternate
+                    .as_ref()
+                    .map_or(0, |a| breaks_of(a, labels, unlabelled))
+        }
+        Statement::LabeledStatement(l) => breaks_of(&l.body, labels, unlabelled),
+        Statement::TryStatement(t) => {
+            all(&t.block.body, unlabelled)
+                + t.handler
+                    .as_ref()
+                    .map_or(0, |h| all(&h.body.body, unlabelled))
+                + t.finalizer.as_ref().map_or(0, |f| all(&f.body, unlabelled))
+        }
+        Statement::WhileStatement(w) => breaks_of(&w.body, labels, false),
+        Statement::DoWhileStatement(w) => breaks_of(&w.body, labels, false),
+        Statement::ForStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::ForOfStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::ForInStatement(f) => breaks_of(&f.body, labels, false),
+        Statement::SwitchStatement(sw) => sw
+            .cases
+            .iter()
+            .map(|case| all(&case.consequent, false))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// J105-CF1 (C10), J105-CFX2: what a for-of iterates. A value proven an array, a string or a Map
+/// is itself; anything else goes through `_js_for_of`, which hands back the value when it iterates
+/// and throws V8's TypeError when not (`xs is not iterable`; a call `f is not a function or its
+/// return value is not iterable`; a literal operand V8 prints as its value), so a plain object's
+/// keys are never its items and Python's own `'int' object is not iterable` never shows.
+/// `fast` (a declaration head, J105-CFX2): an operand that is a bare Python name tests its exact
+/// type against `_JS_FOR_OF_TYPES` (an array, a string, a Map, a Set, a generator, a live
+/// iterator) inline first, so such a loop pays no call (the hot-loop cost of ruling 2 stays
+/// within 5%); any other value, and any other operand, goes through `_js_for_of`.
+fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
+    if (right.is_list || right.is_str || right.is_map) && !right.top {
+        return right.code.clone();
+    }
+    let (text, call) = match strip(source) {
+        Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+        // J105-CFX (CFR m2): V8 prints a literal operand as its value.
+        other => (literal_text(other).or_else(|| callee_text(other)), "False"),
+    };
+    let text = text
+        .filter(|t| !t.contains("(...)"))
+        .map_or("None".to_string(), |t| py_str(&t));
+    let wrapped = format!("_js_for_of({}, {text}, {call})", right.code);
+    let bare = !right.code.is_empty()
+        && right
+            .code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !right.code.as_bytes()[0].is_ascii_digit();
+    if fast && bare {
+        format!(
+            "({0} if type({0}) in _JS_FOR_OF_TYPES else {wrapped})",
+            right.code
+        )
+    } else {
+        wrapped
+    }
+}
+
+/// J105-CFX (CFR r32): V8's text for a declaration's array-pattern initializer that does not
+/// iterate, when V8 names it: a bare name (`n`), or a call of one (`mk()`: `true`, worded as a
+/// call). A type assertion is no part of the JS V8 runs; parentheses, a member or anything else
+/// V8 words by the value's kind (`None`).
+fn bare_name_text(e: &Expression<'_>) -> Option<(String, bool)> {
+    let bare = |e: &Expression<'_>| match e {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        _ => None,
+    };
+    match strip_ts(e) {
+        Expression::Identifier(id) => Some((id.name.to_string(), false)),
+        Expression::CallExpression(c) if !c.optional => Some((bare(strip_ts(&c.callee))?, true)),
+        _ => None,
+    }
+}
+
+/// J105-CFX: `strip` without the parentheses (`as`, `satisfies`, `!`, `<T>`).
+fn strip_ts<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
+    match e {
+        Expression::TSAsExpression(x) => strip_ts(&x.expression),
+        Expression::TSSatisfiesExpression(x) => strip_ts(&x.expression),
+        Expression::TSNonNullExpression(x) => strip_ts(&x.expression),
+        Expression::TSTypeAssertion(x) => strip_ts(&x.expression),
+        other => other,
+    }
+}
+
+/// J105-CFX (CFR m2): V8's text for a literal operand in `<text> is not iterable`: `true`,
+/// `false`, `null`, or a number (a `-` / `+` of one folded in) as JS prints it, for the numbers
+/// whose JS text Rust's shortest form spells the same (0, and magnitudes from 1e-6 up to 1e21);
+/// `None` for anything else.
+fn literal_text(e: &Expression<'_>) -> Option<String> {
+    let number = |e: &Expression<'_>| match strip(e) {
+        Expression::NumericLiteral(n) => Some(n.value),
+        _ => None,
+    };
+    let value = match strip(e) {
+        Expression::BooleanLiteral(b) => return Some(b.value.to_string()),
+        Expression::NullLiteral(_) => return Some("null".to_string()),
+        Expression::NumericLiteral(n) => n.value,
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::UnaryNegation => {
+            -number(&u.argument)?
+        }
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::UnaryPlus => {
+            number(&u.argument)?
+        }
+        _ => return None,
+    };
+    if value == 0.0 {
+        return Some("0".to_string());
+    }
+    (value.is_finite() && (1e-6..1e21).contains(&value.abs())).then(|| format!("{value}"))
+}
+
+/// J105-CFX (CFR B1): a literal (a string, number, bigint, boolean or `null`, or a template
+/// without substitutions).
+fn is_literal(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::NumericLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_) => true,
+        Expression::TemplateLiteral(t) => t.expressions.is_empty(),
+        _ => false,
+    }
+}
+
+/// J105-CFX (CFR B1): a `switch` case test that runs no code of the program, so it cannot write
+/// the discriminant's binding: a literal, a binding read, or `-` / `+` / `!` / `typeof` / `void`
+/// of one. A member read is not one (a getter runs code).
+fn inert_case_test(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::Identifier(_) => true,
+        Expression::UnaryExpression(u) => {
+            matches!(
+                u.operator,
+                UnaryOperator::UnaryNegation
+                    | UnaryOperator::UnaryPlus
+                    | UnaryOperator::LogicalNot
+                    | UnaryOperator::Typeof
+                    | UnaryOperator::Void
+            ) && inert_case_test(&u.argument)
+        }
+        other => is_literal(other),
+    }
+}
+
+/// J105-CF1: whether `switch` (J86, ADLC B3 R2.15) lowers `sw` as an if-chain: every clause
+/// ends (`return`, `throw`, `continue`, a trailing `break` it drops, or the last clause running
+/// off its end) or is empty and groups with the next; a `default`, if any, is the last clause and
+/// not grouped; no other `break` leaves the switch (`labels`: none names it).
+fn switch_is_chain(sw: &SwitchStatement<'_>, labels: &[String]) -> bool {
+    let count = sw.cases.len();
+    let mut pending = false;
+    for (index, case) in sw.cases.iter().enumerate() {
+        let last = index + 1 == count;
+        if case.test.is_none() && (!last || pending) {
+            return false;
+        }
+        let body = &case.consequent[..];
+        if body.is_empty() {
+            if last {
+                return false;
+            }
+            pending = true;
+            continue;
+        }
+        pending = false;
+        let kept: &[Statement<'_>] = match body.last() {
+            Some(Statement::BreakStatement(b)) if b.label.is_none() => &body[..body.len() - 1],
+            Some(Statement::ContinueStatement(c)) if c.label.is_none() => body,
+            Some(Statement::BlockStatement(b)) if body.len() == 1 && block_leaves_case(&b.body) => {
+                match b.body.last() {
+                    Some(Statement::BreakStatement(_)) => &b.body[..b.body.len() - 1],
+                    _ => &b.body[..],
+                }
+            }
+            _ if last || ends_in_exit(body) => body,
+            _ => return false,
+        };
+        if kept.iter().any(|s| breaks_of(s, labels, true) > 0) {
+            return false;
+        }
+    }
+    true
+}
+
 /// A block that is a whole case body: it ends in an unlabelled `break` or in an exit.
 fn block_leaves_case(stmts: &[Statement<'_>]) -> bool {
     matches!(stmts.last(), Some(Statement::BreakStatement(b)) if b.label.is_none())
@@ -19292,10 +20105,11 @@ fn exits(s: &Statement<'_>) -> bool {
 }
 
 /// J87-3: a `continue` in `s` that continues the loop `s` is the body of (not one inside a nested
-/// loop, whose own `continue` it is).
+/// loop, whose own `continue` it is). J105-CF1: an unlabelled one; a `continue L` continues the
+/// loop `L` names (`continues_to`).
 fn continues_out(s: &Statement<'_>) -> bool {
     match s {
-        Statement::ContinueStatement(_) => true,
+        Statement::ContinueStatement(c) => c.label.is_none(),
         Statement::BlockStatement(b) => b.body.iter().any(continues_out),
         Statement::IfStatement(i) => {
             continues_out(&i.consequent) || i.alternate.as_ref().is_some_and(continues_out)
@@ -19314,6 +20128,41 @@ fn continues_out(s: &Statement<'_>) -> bool {
                     .as_ref()
                     .is_some_and(|f| f.body.iter().any(continues_out))
         }
+        _ => false,
+    }
+}
+
+/// J105-CF1: a `continue L` in `s`, `L` one of `labels` (the labels of the loop `s` is the body
+/// of), at any depth: nested loops included, function bodies not.
+fn continues_to(s: &Statement<'_>, labels: &[String]) -> bool {
+    if labels.is_empty() {
+        return false;
+    }
+    let any = |stmts: &[Statement<'_>]| stmts.iter().any(|s| continues_to(s, labels));
+    match s {
+        Statement::ContinueStatement(c) => c
+            .label
+            .as_ref()
+            .is_some_and(|l| labels.iter().any(|x| x == l.name.as_str())),
+        Statement::BlockStatement(b) => any(&b.body),
+        Statement::IfStatement(i) => {
+            continues_to(&i.consequent, labels)
+                || i.alternate
+                    .as_ref()
+                    .is_some_and(|a| continues_to(a, labels))
+        }
+        Statement::LabeledStatement(l) => continues_to(&l.body, labels),
+        Statement::TryStatement(t) => {
+            any(&t.block.body)
+                || t.handler.as_ref().is_some_and(|h| any(&h.body.body))
+                || t.finalizer.as_ref().is_some_and(|f| any(&f.body))
+        }
+        Statement::WhileStatement(w) => continues_to(&w.body, labels),
+        Statement::DoWhileStatement(w) => continues_to(&w.body, labels),
+        Statement::ForStatement(f) => continues_to(&f.body, labels),
+        Statement::ForOfStatement(f) => continues_to(&f.body, labels),
+        Statement::ForInStatement(f) => continues_to(&f.body, labels),
+        Statement::SwitchStatement(sw) => sw.cases.iter().any(|case| any(&case.consequent)),
         _ => false,
     }
 }
@@ -19775,6 +20624,13 @@ fn loop_decls_in(
             }
             loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
         }
+        // J105-CF1: a for-in head declares as a for-of head does.
+        Statement::ForInStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                declaration(v, false, span_of(f.span), depth + 1, out);
+            }
+            loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
+        }
         Statement::TryStatement(t) => {
             for s in &t.block.body {
                 loop_decls_in(s, span_of(t.block.span), depth + 1, out);
@@ -19842,7 +20698,19 @@ fn statement_vars<'b, 'a>(s: &'b Statement<'a>, out: &mut Vec<&'b BindingIdentif
             }
             statement_vars(&f.body, out);
         }
-        Statement::ForOfStatement(f) => statement_vars(&f.body, out),
+        // J105-CF1: a `var` head of a for-of or a for-in is the function's binding too.
+        Statement::ForOfStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                decl(v, out);
+            }
+            statement_vars(&f.body, out);
+        }
+        Statement::ForInStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                decl(v, out);
+            }
+            statement_vars(&f.body, out);
+        }
         Statement::TryStatement(t) => {
             t.block.body.iter().for_each(|s| statement_vars(s, out));
             if let Some(h) = &t.handler {
@@ -19887,6 +20755,8 @@ fn module_statement(s: &Statement<'_>) -> bool {
         | Statement::DoWhileStatement(_)
         | Statement::ForStatement(_)
         | Statement::ForOfStatement(_)
+        | Statement::ForInStatement(_)
+        | Statement::LabeledStatement(_)
         | Statement::TryStatement(_)
         | Statement::SwitchStatement(_)
         | Statement::BlockStatement(_)

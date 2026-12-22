@@ -4629,10 +4629,18 @@ def _js_own_property_names(value):
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
-        if type(value) is _JS_HOLEY_CLASS and value._js_holes:
-            # ADLC B3 (#27): a hole is no own property.
-            return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
-        return [str(index) for index in range(len(value))]
+        kind = type(value)
+        if kind is list:
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_HOLEY_CLASS:
+            if value._js_holes:
+                # ADLC B3 (#27): a hole is no own property.
+                return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_MATCH_ARRAY_CLASS:
+            return _js_match_array_keys(value)
+        # J105-CFX (CFR M1): any other list subclass may carry keys of its own.
+        raise TypeError(f"crabpot: the keys of {kind.__name__} are outside the subset")
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
     if isinstance(value, _JS_OBJECT_CLASS):
@@ -4658,9 +4666,85 @@ def _js_own_property_names(value):
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
+def _js_match_array_keys(value):
+    """J105-CFX (CFR B2): a RegExp match array's own enumerable keys, in V8's order: its indices,
+    then `index`, `input` and `groups`, then `indices` under the `d` flag. The `indices` array
+    itself (its `index` is `undefined` here) has its indices and `groups` only."""
+    keys = [str(index) for index in range(len(value))]
+    if value.index is _JS_UNDEFINED:
+        keys.append("groups")
+        return keys
+    keys += ("index", "input", "groups")
+    if getattr(value, "indices", _JS_UNDEFINED) is not _JS_UNDEFINED:
+        keys.append("indices")
+    return keys
+
+
 def _js_object_keys(value):
     """`Object.keys(value)`: own enumerable string keys, array indices ascending first."""
     return _js_own_property_names(value)
+
+
+def _js_for_in(value):
+    """J105-CF1 (C10): the keys `for (k in value)` visits, each a string: the own enumerable string
+    keys in `Object.keys` order (no compiled value has an inherited enumerable key: a class's
+    methods are not enumerable), each visited only if it is still there when its turn comes (V8
+    skips a key deleted before then and visits no key added during the loop). `null` and
+    `undefined` visit nothing, nor does a primitive other than a string, a Map, a Set or a RegExp;
+    a string visits its UTF-16 indices. A function visits nothing, unless it carries keys of its
+    own, and a typed array or anything whose keys the subset does not model is refused at run
+    time."""
+    if value is None or value is _JS_UNDEFINED:
+        return ()
+    if isinstance(value, _JsViewBase):
+        raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
+    if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
+        own = getattr(value, "__dict__", {})
+        if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+            if _js_b_issubclass(value, _JsError):
+                # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
+                raise TypeError("crabpot: for-in over an Error class is outside the subset")
+            # J105-CFX (CFR m1): a compiled class's methods, static methods and accessors are not
+            # enumerable; only a static field would be an own key (the subset has none).
+            own = {key: item for key, item in own.items() if not _js_class_member(item)}
+        if any(key[:1] != "_" for key in own):
+            raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
+        return ()
+    keys = _js_own_property_names(value)
+    if not keys or isinstance(value, str):
+        return keys
+    return _js_for_in_walk(value, keys)
+
+
+def _js_class_member(item):
+    """J105-CFX (CFR m1): a method, static method, accessor or slot in a compiled class's `__dict__`
+    (anything callable or a descriptor; mypyc's are builtin descriptors)."""
+    return callable(item) or _js_b_hasattr(type(item), "__get__")
+
+
+def _js_for_in_walk(value, keys):
+    """`_js_for_in`'s walk: each key of `keys` (taken before the loop) that `value` still has."""
+    if isinstance(value, dict):
+        lookup = {key if type(key) is str else _js_str(key): key for key in value}
+        for key in keys:
+            if lookup.get(key, key) in value:
+                yield key
+    elif isinstance(value, list):
+        holey = type(value) is _JS_HOLEY_CLASS
+        for key in keys:
+            if not key[:1].isdigit():
+                # J105-CFX (CFR B2): a match array's `index`, `input`, `groups` or `indices`
+                # (no array key can be deleted in the subset).
+                yield key
+                continue
+            index = int(key)
+            if index < len(value) and not (holey and _js_is_hole(value, index)):
+                yield key
+    else:
+        own = value.__dict__
+        for key in keys:
+            if key in own:
+                yield key
 
 
 def _js_object_entries(value):
@@ -4824,6 +4908,9 @@ class _JsTimeBase(_JsViewBase):
 
 
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+# J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
+# `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
+_JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
 # the answer depends on the stack, so a run-time refusal.
@@ -4925,6 +5012,26 @@ def _js_spread_list(value, text, call):
         and not callable(value)
     ):
         raise TypeError("crabpot: spreading this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+    raise _JsTypeError(f"{text} is not iterable")
+
+
+def _js_for_of(value, text, call):
+    """J105-CF1 (C10): what `for (x of value)` iterates: `value` itself when it iterates (an array,
+    a string, a Map, a Set, an iterator), so the loop walks it live as JS does. What does not
+    iterate is V8's TypeError, worded as `_js_spread_list` words it; `text` None (an operand V8
+    prints in a form the subset does not model) and any value the subset does not model are a
+    run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return value
+    if text is None or (
+        not isinstance(value, (bool, int, float, _JsBigInt, dict))
+        and value is not None
+        and value is not _JS_UNDEFINED
+        and not callable(value)
+    ):
+        raise TypeError("crabpot: for-of over this value is outside the subset")
     if call:
         raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
     raise _JsTypeError(f"{text} is not iterable")
@@ -5099,11 +5206,15 @@ _JS_SET_PROTO_NAMES: _Final = frozenset(
 )
 
 
-def _js_destructure(value, count):
+def _js_destructure(value, count, text=None, call=False):
     """The first `count` items an array pattern reads: through the iterator, so a string gives code
-    points; short input reads `undefined`; `null`, `undefined` or a plain object is a TypeError."""
-    if value is None or value is _JS_UNDEFINED:
-        raise _JsTypeError(f"{_js_str(value)} is not iterable")
+    points; short input reads `undefined`. What does not iterate is V8's TypeError (J105-CFX, CFR
+    r32), worded by the value's kind (`object null is not iterable (cannot read property
+    Symbol(Symbol.iterator))`, `_js_not_iterable`), as V8 words a parameter, a parenthesized or
+    member initializer and an assignment pattern; a value of any other kind is a run-time refusal.
+    V8 names a declaration's bare-name initializer instead (`n is not iterable`; a call of one,
+    `<text> is not a function or its return value is not iterable`): `text` / `call`, which the
+    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b)."""
     if isinstance(value, list):
         items = value[:count]
     elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
@@ -5119,7 +5230,12 @@ def _js_destructure(value, count):
             except _js_b_StopIteration:
                 break
     else:
-        raise _JsTypeError("object is not iterable")
+        if text is not None:
+            if call:
+                raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+            raise _JsTypeError(f"{text} is not iterable")
+        _js_not_iterable(value)
+        raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
 
 
@@ -7611,10 +7727,8 @@ def _js_rows(items, n, wanted):
     for item in items:
         if type(item) is list and len(item) >= n:
             yield item if len(item) == n else item[:n]
-        elif isinstance(item, _JS_ITER_TYPES):
-            yield _js_destructure(item, n)
         else:
-            yield [_js_get(item, k) if k in wanted else None for k in range(n)]
+            yield _js_row(item, n, wanted)
 
 
 def _js_row(item, n, wanted):
@@ -7625,10 +7739,23 @@ def _js_row(item, n, wanted):
     this for every other item."""
     if type(item) is list and len(item) >= n:
         return item[:n]
-    if isinstance(item, _JS_ITER_TYPES):
+    if isinstance(item, list):
+        # A short or holey array: `undefined` past its end and at a hole, as its iterator reads.
+        return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    if isinstance(item, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
+        # J105-CF1: so do a string (by code point), a Map (its entries) and a Set.
         return _js_destructure(item, n)
-    return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    # J105-CF1 (J105-VR3's finding): what does not iterate is V8's TypeError, which V8 words
+    # `.for is not iterable` in a for-of head whatever the item.
+    if (
+        item is None
+        or item is _JS_UNDEFINED
+        or isinstance(item, (bool, int, float, _JsBigInt, dict, _JS_OBJECT_CLASS))
+        or callable(item)
+    ):
+        raise _JsTypeError(".for is not iterable")
+    raise TypeError("crabpot: destructuring this for-of item is outside the subset")
 
 
 def _js_sort_keyed(items, key, descending, compare):
