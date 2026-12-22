@@ -134,3 +134,72 @@ fn a_canonical_number_leaves_without_a_wrap_and_every_near_miss_keeps_it() {
         include_str!("fixtures/tf2/canon.node.txt"),
     );
 }
+
+/// Row 2: a class declares `shift`, `concat`, `indexOf` and `join`, so a call of those names
+/// dispatches at run time (`_js_dispatch`) unless the receiver is proven an array: a fresh array,
+/// a local or an imported callee's proven answer (`export_rets`), an `Array.isArray` narrowing, a
+/// match array. Those call the builtin's helper directly; every receiver that may be an instance
+/// keeps the dispatch: a callee answering either, a module-level function reassigned after the
+/// proof, a binding a closure replaces between the proof and the call. Neighbours: a holey array,
+/// a frozen one, extra arguments (the dispatch drops them), a `null` receiver, an empty array.
+#[test]
+fn a_receiver_proven_an_array_calls_the_builtin_directly() {
+    let modules = [
+        ("src/direct.ts", include_str!("fixtures/tf2/direct.ts")),
+        (
+            "src/direct_lib.ts",
+            include_str!("fixtures/tf2/direct_lib.ts"),
+        ),
+    ];
+    answers_as_node(
+        "direct",
+        &modules,
+        include_str!("fixtures/tf2/direct.node.txt"),
+    );
+    let options = crabpot::Options::default();
+    let compiled = crabpot::compile_modules(&modules, &options).unwrap();
+    let code = &compiled[0].code;
+    let body = |name: &str| -> String {
+        let head = format!("\ndef {name}(");
+        let at = code.find(&head).unwrap_or_else(|| panic!("no {name}"));
+        let rest = &code[at + 1..];
+        let end = rest[1..].find("\ndef ").map_or(rest.len(), |e| e + 1);
+        rest[..end].to_string()
+    };
+    for direct in [
+        "fresh",
+        "via_local",
+        "via_import",
+        "match_arr",
+        "empty_shift",
+    ] {
+        let b = body(direct);
+        assert!(
+            !b.contains("_js_dispatch("),
+            "{direct} is proven an array:\n{b}"
+        );
+        assert!(
+            b.contains("_js_m_"),
+            "{direct} calls a builtin helper:\n{b}"
+        );
+    }
+    let narrowed = body("narrowed");
+    assert!(
+        narrowed.contains("return [_js_m_shift(v), len(v)]"),
+        "{narrowed}"
+    );
+    assert!(narrowed.contains("_js_dispatch(v, \"shift\""), "{narrowed}");
+    for kept in [
+        "bag",
+        "either_list",
+        "via_maker",
+        "closure_swap",
+        "extra_args",
+    ] {
+        let b = body(kept);
+        assert!(
+            b.contains("_js_dispatch("),
+            "{kept} may be an instance:\n{b}"
+        );
+    }
+}

@@ -16236,6 +16236,16 @@ impl<'s> Lowerer<'s> {
                 {
                     return fast;
                 }
+                // J105-TF2 row 2: a receiver proven an array (`rows::never_instance`: a fresh
+                // array, a callee's proven answer, a narrowing), which no class instance is, takes
+                // the builtin `_js_dispatch` would hand it to, directly; only where the arguments
+                // fit the builtin's arity (the dispatch cuts extra ones, the helper would raise).
+                let direct = class_method
+                    && !optimistic
+                    && !spread
+                    && (min..=max).contains(&args.len())
+                    && rows::never_instance(&receiver.fact());
+                let class_method = class_method && !direct;
                 let arg_facts: Vec<Fact> = args.iter().map(Py::fact).collect();
                 // J103-U3: `xs.map(cb)`, `cb` a hoisted callback whose every return is proven
                 // (`Py::returns`): `_js_m_map` answers a fresh list of what `cb` returned.
