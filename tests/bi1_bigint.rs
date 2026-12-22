@@ -62,6 +62,8 @@ node_case!(
 );
 // J105-BIX (M1): a BigInt as an array or string index.
 node_case!(bigint_index_answers_as_node, "bix-t08", "t08_index");
+// J105-BIX (M2): a sort comparator's answer through ToNumber (a BigInt is the TypeError).
+node_case!(sort_comparator_answer_is_to_number, "bix-t09", "t09_sort");
 /// `**` of a proven BigInt is `_js_pow`, and its answer is proven a BigInt (the next `+` is inline).
 #[test]
 fn bigint_exponent_writes_js_pow() {

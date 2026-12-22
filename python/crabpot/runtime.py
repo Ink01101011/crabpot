@@ -2391,9 +2391,11 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
 
         def order(left, right):
             result = compare(left, right)
-            if isinstance(result, bool):
-                result = int(result)
-            if not _js_is_number(result) or result != result:
+            if type(result) is not int and type(result) is not float:
+                # J105-BIX (M2): SortCompare is ToNumber of the answer: a boolean is 1 / 0, a
+                # string its number, an object its primitive's, a BigInt V8's TypeError.
+                result = _js_to_number(_js_to_primitive(result))
+            if result != result:
                 return 0
             return result
 
