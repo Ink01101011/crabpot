@@ -50,13 +50,14 @@ fn submodule_sizes() {
 
 #[test]
 fn total_size() {
-    // J105-HP3: the core and every submodule together are at most 650,000 bytes.
+    // J105-HP3: the core and every submodule together are at most 650,000 bytes; owner ruling
+    // 2026-12-22 Q-P6-3 raised it to 800,000 (core, shipped and per-submodule limits stay).
     let total = crabpot::RUNTIME.len()
         + crabpot::RUNTIME_SUBMODULES
             .iter()
             .map(|(_, text)| text.len())
             .sum::<usize>();
-    assert!(total <= 650_000, "the runtime is {total} bytes in all");
+    assert!(total <= 800_000, "the runtime is {total} bytes in all");
 }
 
 #[test]
