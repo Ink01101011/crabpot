@@ -182,6 +182,11 @@ fn strip_as_node() {
 /// J105-FM2 row 1 moved two: an unannotated parameter is spelled `=_JS_UNDEFINED` (a call may
 /// leave it out, as JS reads a missing argument): `s01_strip` (`def _f18(a=_JS_UNDEFINED)` twice)
 /// and `t06_optional_call` (`def g(n=_JS_UNDEFINED, *_js_extra)`).
+/// J105-FX3 (the wide wrap) moved 22: every changed line is a value that may be an integral float
+/// handed back int-when-exact at a `return`, an arrow's body or a literal (`s if type(s) is not
+/// float else _js_double_out(s)`, `_js_double_out(_js_add(...))`), 44 lines in all. J105-FX3 row
+/// 4 moved 4 more: each changed line is a `-` on operands not proven numbers, now `_js_sub(a, b)`
+/// where it was `_js_num(_js_num(a) - _js_num(b))` (8 lines).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
