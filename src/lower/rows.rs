@@ -427,6 +427,9 @@ impl Lowerer<'_> {
         let known = self.catch_params.iter().any(|(n, _)| n == name)
             || self.scopes.iter().any(|s| s.contains(name))
             || self.globals.contains_key(name)
+            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
+            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
+            || self.node_imports.contains_key(name)
             || matches!(name, "undefined" | "Infinity" | "NaN");
         if known || !self.is_host_global(name) {
             return None;
@@ -466,7 +469,29 @@ impl Lowerer<'_> {
         dictionary::active().select(name, &site).is_some_and(|row| {
             row.status == Status::Verified
                 && row.emit == Emit::Value
-                && row.helper().starts_with("_JS_V_")
+                && (row.helper().starts_with("_JS_V_") || Self::class_value_row(row))
+        })
+    }
+
+    /// J105-FMX (merge of BY #89): a value row whose value is the runtime's own class
+    /// (`_JS_BIN_UINT8ARRAY`, `returns = "function"`), not a `_JsBuiltin` stand-in: a builtin by
+    /// name as FM4's are (`const U = Uint8Array`, `new U(...)`, `U.from(...)`), whose other
+    /// members are read from the class at run time (`U.BYTES_PER_ELEMENT`).
+    fn class_value_row(row: &Meaning) -> bool {
+        row.helper().starts_with("_JS_BIN_") && row.returns == Some(Returns::Function)
+    }
+
+    /// J105-FMX: whether the global `name`'s value row is the runtime's class itself
+    /// (`class_value_row`).
+    pub(super) fn builtin_class_value(&self, name: &str) -> bool {
+        let site = Site {
+            position: Position::Value,
+            receiver: V_ALL,
+            args: Vec::new(),
+            spread: false,
+        };
+        dictionary::active().select(name, &site).is_some_and(|row| {
+            row.status == Status::Verified && row.emit == Emit::Value && Self::class_value_row(row)
         })
     }
 

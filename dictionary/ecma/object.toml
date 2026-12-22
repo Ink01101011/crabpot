@@ -6,12 +6,12 @@
 id      = "method.toString"
 js      = ".toString"
 py      = "_js_m_toString"
-arity   = [0, 1]
+arity   = [0, 3]
 returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toString.jsonl"
 status  = "verified"
-why     = "toString on a number in a radix (2..36, fractions and negatives, a RangeError beyond), a string, a boolean, a BigInt, an array (joined with ','), a plain object ('[object Object]'); a literal NaN receiver is refused at compile time."
+why     = "toString on a number in a radix (2..36, fractions and negatives, a RangeError beyond), a string, a boolean, a BigInt, an array (joined with ','), a plain object ('[object Object]'); a literal NaN receiver is refused at compile time. J105-BY1: a Buffer's `toString(encoding, start, end)` (lib/buffer.js's range rules); only a number or a BigInt reads its radix, any other receiver ignores the arguments, as JS does."
 
 [[meaning]]
 id      = "object.keys"

@@ -112,7 +112,8 @@ fn appendix_a_counts() {
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
-        ("ecma/buffer.toml", 17),
+        // J105-BY1: + 13 rows; J105-FMX: FM4's and BY's Uint8Array value rows are one row.
+        ("ecma/buffer.toml", 29),
         ("ecma/operator.toml", OP_ROWS),
         // J105-NG2: URL and URLSearchParams.
         ("ecma/url.toml", 10),
@@ -126,9 +127,11 @@ fn appendix_a_counts() {
     // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
     // J105-FM4: + the builtin value rows (statics and globals). Merged in J105-FMX: both sides' additions.
     // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
+    // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
+    // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 84);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 78);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 91);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 83);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -484,5 +487,8 @@ fn every_verified_row_is_proven() {
     // J105-NG2: + the ten rows of `ecma/url.toml`.
     // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
     // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    assert_eq!(seen, 232 + OP_ROWS + DATE_METHODS.len());
+    // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
+    // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
+    // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
+    assert_eq!(seen, 232 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
 }

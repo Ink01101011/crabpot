@@ -980,6 +980,10 @@ def _js_get(obj, key):
         found = _js_class_get(obj, key)
         if found is not _JS_ABSENT:
             return found
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JsViewBase):
+        # J105-BYX (BYR B2): a `_binary` class read as a value (`Buffer.poolSize`, `B.from`), here
+        # past every branch an instance takes, so no instance read pays for it.
+        return obj._js_static_read(key)
     if isinstance(key, str) and key in _js_methods_of(obj):
         raise _js_method_value(key)
     if isinstance(key, str):
@@ -4093,18 +4097,26 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
+        if rest:
+            # J105-BYX (BYR B4): a host's Buffer with `start` / `end`: lib/buffer.js's range rules,
+            # the helper a `_binary` Buffer uses.
+            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, rest)
         return _js_buffer_to_string(receiver, radix)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).
-        return receiver._js_text()
+        # J105-BY1: a Buffer's takes an encoding and a range.
+        return receiver._js_to_string(radix, rest)
     if callable(receiver):
         return _js_function_source(receiver)
-    base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
-    if not 2 <= base <= 36:
-        raise _JsRangeError("toString() radix argument must be between 2 and 36")
     if isinstance(receiver, _JsBigInt):
+        base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
+        if not 2 <= base <= 36:
+            raise _JsRangeError("toString() radix argument must be between 2 and 36")
         return _js_int_to_radix(receiver.value, int(base))
     if _js_is_number(receiver):
+        base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
+        if not 2 <= base <= 36:
+            raise _JsRangeError("toString() radix argument must be between 2 and 36")
         if base == 10:
             return _js_num_str(receiver)
         value = _js_num(receiver)
@@ -4115,6 +4127,7 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         if type(value) is int and -(2**53) <= value <= 2**53:
             return _js_int_to_radix(value, int(base))
         return _js_double_to_radix(float(value), int(base))
+    # J105-BY1: only a number or a BigInt reads its radix; any other receiver ignores the arguments, as JS does.
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
@@ -4959,6 +4972,11 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
             return fn
         return _js_functools.partial(_js_loose_call_star, fn)
     if isinstance(fn, type):
+        # J105-BYX (BYR B2): `U.from(...)` with `U` a typed-array class value: its static, called
+        # with this = U (read as a value it is a class whose call throws, as Node's unbound one).
+        bound = getattr(fn, "_js_static_bound", None)
+        if bound is not None and getattr(fn, "_js_static_owner", None) is receiver:
+            return bound
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
 
@@ -5018,7 +5036,8 @@ _JS_COLLECTION_METHODS = {
 def _js_call_value(fn, text, *args):
     """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
-    the subset."""
+    the subset. J105-BYX: a typed array's `from` / `of` read as a value is such a class (`_js_bin_unbound`); its call
+    throws V8's TypeError."""
     if type(fn) is _js_types.FunctionType:
         # J105-FMX (B1): JS's arity, one length test when it matches.
         code = fn.__code__
@@ -5026,6 +5045,8 @@ def _js_call_value(fn, text, *args):
             return fn(*args)
         return _js_call_loose(fn, args)
     if isinstance(fn, type):
+        if getattr(fn, "_js_static_bound", None) is not None:
+            return fn(*args)
         raise TypeError("crabpot: calling a class without new is outside the subset")
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
@@ -5489,7 +5510,6 @@ _JS_V_MAP: _Final = _JS_BUILTIN_VALUES["Map"]
 _JS_V_SET: _Final = _JS_BUILTIN_VALUES["Set"]
 _JS_V_ARRAYBUFFER: _Final = _JS_BUILTIN_VALUES["ArrayBuffer"]
 _JS_V_DATAVIEW: _Final = _JS_BUILTIN_VALUES["DataView"]
-_JS_V_UINT8ARRAY: _Final = _JS_BUILTIN_VALUES["Uint8Array"]
 _JS_V_PARSEINT: _Final = _JS_BUILTIN_VALUES["parseInt"]
 _JS_V_PARSEFLOAT: _Final = _JS_BUILTIN_VALUES["parseFloat"]
 _JS_V_ENCODEURI: _Final = _JS_BUILTIN_VALUES["encodeURI"]
@@ -5587,6 +5607,10 @@ def _js_instanceof_builtin(value, name) -> bool:
         return _js_typeof(value) == "function"
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return False
+    if isinstance(value, _JsViewBase):
+        # J105-FMX (merge of BY #89): a subclass's instance is its base's too (a Buffer is a
+        # Uint8Array, as Node's `Buffer extends Uint8Array`).
+        return any(_JS_VIEW_KINDS.get(c.__name__) == name for c in type(value).__mro__)
     return _js_builtin_kind(value) == name
 
 
@@ -6922,6 +6946,25 @@ class _JsViewBase:
     def _js_fill(self, value, start, end):
         raise _js_outside("fill", self)
 
+    def _js_to_string(self, radix, rest):
+        # J105-BY1: `x.toString(...)`: a typed array's is Array's join; a Buffer's takes an encoding.
+        return self._js_text()
+
+    def _js_equals(self, other):
+        raise _js_outside("equals", self)
+
+    def _js_bytes(self):
+        # J105-BY1: the bytes of a Uint8Array or a Buffer (`buf.equals(other)`); None for any other value.
+        return None
+
+    @classmethod
+    def _js_static_read(cls, key):
+        # J105-BYX (BYR B2): `C.key` with `C` a `_binary` class read as a value (`const B = Buffer`):
+        # the class answers the statics it models; any other key stops here, never `undefined`.
+        raise TypeError(
+            f"crabpot: reading {_js_str(key)!r} of {getattr(cls, '_js_kind', cls.__name__)} is outside the subset"
+        )
+
     def __iter__(self):
         raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]
 
@@ -8102,9 +8145,14 @@ def _js_m_equals(receiver, other):
     """`buf.equals(other)` (J90-3): whether two Buffers hold the same bytes; anything but two
     Buffers is outside the subset (Node throws ERR_INVALID_ARG_TYPE for a second not a Buffer)."""
     if not isinstance(receiver, _JS_BYTES):
+        if isinstance(receiver, _JsViewBase):
+            # J105-BY1: a Buffer made by `Buffer.from` (`_binary`).
+            return receiver._js_equals(other)
         raise _js_outside("equals", receiver)
     if not isinstance(other, _JS_BYTES):
-        raise TypeError("crabpot: Buffer.equals of anything but a Buffer is outside the subset")
+        other = other._js_bytes() if isinstance(other, _JsViewBase) else None
+        if other is None:
+            raise TypeError("crabpot: Buffer.equals of anything but a Buffer is outside the subset")
     return _js_b_bytes(receiver) == _js_b_bytes(other)
 
 

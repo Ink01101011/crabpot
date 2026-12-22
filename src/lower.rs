@@ -11391,6 +11391,7 @@ impl<'s> Lowerer<'s> {
         if let Expression::Identifier(id) = strip(&m.object)
             && !matches!(m.property.name.as_str(), "name" | "length")
             && let Some(builtin) = self.builtin_named(id.name.as_str())
+            && !self.builtin_class_value(&builtin)
         {
             if m.property.name == "prototype"
                 && let Some(py) = self.builtin_prototype(&builtin)
