@@ -101,3 +101,14 @@ fn instanceof_class_through_chain() {
 fn frozen_plain_proto_inherited_readonly() {
     agree(&[fixture!("frozen_proto_write"), fixture!("frozen_proto_fn_ctor")]);
 }
+
+/// PMR B6: V8 names a promoted object in a TypeError by the first `constructor` along its chain
+/// (`#<F>` for `new F`, `#<Object>` when that is `Object`): the read-only, getter-only,
+/// non-configurable and not-extensible texts.
+#[test]
+fn readonly_text_names_constructor() {
+    agree(&[
+        fixture!("readonly_text_new_f"),
+        fixture!("readonly_text_chain_names"),
+    ]);
+}

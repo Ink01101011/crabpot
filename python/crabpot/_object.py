@@ -152,6 +152,7 @@ __all__ = [
     "_js_ob_text",
     "_js_ob_builtin_text",
     "_js_ob_obj_text",
+    "_js_ob_ctor_text",
     "_js_ob_key",
     "_js_ob_key_text",
     "_js_ob_is_object",
@@ -482,6 +483,29 @@ def _js_ob_obj_text(obj):
     if isinstance(obj, dict):
         return "#<Object>"
     return _js_ob_builtin_text(obj)
+
+
+def _js_ob_ctor_text(obj):
+    """J105-PMX (PMR B6): how V8 names a promoted object in a TypeError (JSReceiver::
+    GetConstructorName): `#<Name>` of the first own `constructor` data property along its chain (not
+    its own) that is a function named other than `Object`; else `#<Object>`. `new F` is `#<F>`
+    through `F.prototype.constructor`."""
+    proto = obj._js_proto if type(obj) is _JsObj else _js_ob_proto_of(obj)
+    while proto is not None and proto is not _JS_OBJECT_PROTOTYPE:
+        kind = type(proto)
+        if kind is _JsObj:
+            prop = _js_ob_own(proto, "constructor")
+            value = None if prop is None or prop.accessor else prop.value
+        elif isinstance(proto, dict):
+            value = proto.get("constructor")
+        else:
+            value = None
+        if value is not None and _js_typeof(value) == "function":
+            name = _js_get(value, "name")
+            if type(name) is str and name and name != "Object":
+                return f"#<{name}>"
+        proto = _js_ob_proto_of(proto)
+    return "#<Object>"
 
 
 def _js_ob_key(key):
@@ -892,13 +916,13 @@ def _js_ob_put(obj, key, value, receiver=None):
                 if inherited.accessor:
                     if inherited.set is _JS_UNDEFINED:
                         raise _JsTypeError(
-                            f"Cannot set property {_js_ob_key_text(key)} of #<Object> which has only a getter"
+                            f"Cannot set property {_js_ob_key_text(key)} of {_js_ob_ctor_text(obj)} which has only a getter"
                         )
                     _js_ob_call(inherited.set, obj if receiver is None else receiver, (value,))
                     return
                 if not inherited.writable:
                     raise _JsTypeError(
-                        f"Cannot assign to read only property '{_js_ob_key_text(key)}' of object '#<Object>'"
+                        f"Cannot assign to read only property '{_js_ob_key_text(key)}' of object '{_js_ob_ctor_text(obj)}'"
                     )
             if side is None and type(key) is str:
                 dict.__setitem__(obj, key, value)
@@ -910,13 +934,13 @@ def _js_ob_put(obj, key, value, receiver=None):
             if prop.accessor:
                 if prop.set is _JS_UNDEFINED:
                     raise _JsTypeError(
-                        f"Cannot set property {_js_ob_key_text(key)} of #<Object> which has only a getter"
+                        f"Cannot set property {_js_ob_key_text(key)} of {_js_ob_ctor_text(obj)} which has only a getter"
                     )
                 _js_ob_call(prop.set, obj if receiver is None else receiver, (value,))
                 return
             if not prop.writable:
                 raise _JsTypeError(
-                    f"Cannot assign to read only property '{_js_ob_key_text(key)}' of object '#<Object>'"
+                    f"Cannot assign to read only property '{_js_ob_key_text(key)}' of object '{_js_ob_ctor_text(obj)}'"
                 )
             prop.value = value
             return
@@ -1019,7 +1043,7 @@ def _js_ob_delete(obj, key):
         prop = side.props.get(key)
         if prop is not None:
             if not prop.configurable:
-                raise _JsTypeError(f"Cannot delete property '{_js_ob_key_text(key)}' of #<Object>")
+                raise _JsTypeError(f"Cannot delete property '{_js_ob_key_text(key)}' of {_js_ob_ctor_text(obj)}")
             del side.props[key]
             side.order.remove(key)
             return True
@@ -2644,7 +2668,7 @@ def _js_ob_set_proto(obj, proto):
         if type(obj._js_side) is _JsObClassSide:
             _js_ob_locked(obj)
         if obj._js_side is not None and not obj._js_side.extensible:
-            raise _JsTypeError("#<Object> is not extensible")
+            raise _JsTypeError(f"{_js_ob_ctor_text(obj)} is not extensible")
         walk = proto
         while walk is not None and walk is not _JS_OBJECT_PROTOTYPE:
             if walk is obj:
