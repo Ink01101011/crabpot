@@ -9,3 +9,10 @@
 {"id": "leap-day", "args": ["2024-02-29T00:00:00Z"]}
 {"id": "not-leap", "args": ["2023-02-29T00:00:00Z"], "note": "runs into March"}
 {"id": "negative-year", "args": ["-000001-01-01T00:00:00Z"], "note": "expanded year"}
+{"id": "local-utc", "args": ["2026-07-01T12:00"], "note": "J105-DT1: a date-time with no Z or offset is local time"}
+{"id": "local-ny", "args": ["2026-07-01T12:00"], "tz": "America/New_York", "note": "local noon in New York, EDT"}
+{"id": "local-gap-ny", "args": ["2026-03-08T02:30"], "tz": "America/New_York", "note": "in the spring gap: forward"}
+{"id": "local-overlap-ny", "args": ["2026-11-01T01:30:00.5"], "tz": "America/New_York", "note": "in the fall overlap: the earlier instant"}
+{"id": "local-t24-ny", "args": ["2026-07-01T24:00"], "tz": "America/New_York", "note": "24:00 is the next local midnight"}
+{"id": "local-before-1970-ny", "args": ["1969-07-20T20:17"], "tz": "America/New_York", "expect": "refused", "note": "local time before 1970 in New York is not proven"}
+{"id": "zoned-ny", "args": ["2026-07-01T12:00Z"], "tz": "America/New_York", "note": "Z is that instant in every zone"}
