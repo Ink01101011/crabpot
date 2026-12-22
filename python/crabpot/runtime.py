@@ -1006,7 +1006,8 @@ def _js_get(obj, key):
             return _js_ob_get(obj, key, obj)
         if not isinstance(key, str):
             if type(key) is _JsSymbol:
-                return _JS_UNDEFINED
+                # A namespace's @@toStringTag (J105-RFX, mo1 r2_tag).
+                return "Module" if key is _JS_SYM_TO_STRING_TAG and type(obj) is _JsModuleNs else _JS_UNDEFINED
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
@@ -5467,6 +5468,8 @@ def _js_object_tag(value):
         tag = "Array"
     elif type(value) is dict or type(value) is _JsNullProto:
         tag = "Object"
+    elif type(value) is _JsModuleNs:
+        tag = "Module"
     elif (
         type(value) is _JsObj
         or isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef, _JsProxyBase))
