@@ -186,3 +186,16 @@ fn iife_and_comma_callee() {
         fixture!("iife.node.txt"),
     );
 }
+
+/// FM1 spec 5.6: `new.target` in a function that is not a class constructor is `undefined` (no
+/// such function is called with `new` in the subset); a function expression or nested declaration
+/// naming it now compiles. At the start SHA: `expression: new.target`.
+#[test]
+fn new_target_in_a_function_is_undefined() {
+    agrees(
+        "new_target",
+        "mjs",
+        fixture!("new_target.mjs"),
+        fixture!("new_target.node.txt"),
+    );
+}

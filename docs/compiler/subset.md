@@ -2172,6 +2172,11 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. A call of
   any other computed callee (`o['delete'](k)`, `this.#m`, `f()()`) stays refused (`call of a
   computed callee`).
+- **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
+  class constructor is never called with `new` in the subset. In a class (an arrow in a
+  constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.
+- **`arguments`** (FM1 spec 5.5) is not compiled yet: every read stays refused (`global
+  arguments`, C06; J105-FM2 left the five strict forms open, see its report).
 - **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
   makes it (an index key: reflective reads answer it first, J105-MA3).
 

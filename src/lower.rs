@@ -4767,7 +4767,7 @@ impl<'s> Lowerer<'s> {
                     && self.collect_loops == 0
                     && self.collect_ranges.len() == 1
                     && nested_fn_ok(f)
-                    && !names_receiver(&self.code_text(f.span)) =>
+                    && !names_receiver_fm2(&self.code_text(f.span)) =>
             {
                 if let Some(id) = &f.id {
                     let name = id.name.to_string();
@@ -9439,6 +9439,12 @@ impl<'s> Lowerer<'s> {
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
             Expression::FunctionExpression(f) => self.function_value(f),
+            // J105-FM2 (FM1 spec 5.6): a function that is not a class constructor is never called
+            // with `new` in the subset (1.2), so its `new.target` is `undefined`. In a class
+            // (where an arrow reads its constructor's) the refusal stays.
+            Expression::NewTarget(_) if self.ctor.is_none() && !self.rets.is_empty() => {
+                Py::atom("_JS_UNDEFINED")
+            }
             Expression::AssignmentExpression(a) => self.assign_expr(a),
             Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
@@ -16007,7 +16013,7 @@ impl<'s> Lowerer<'s> {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
-        if names_receiver(&text) {
+        if names_receiver_fm2(&text) {
             return self.refuse(f.span, "function expression");
         }
         if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
@@ -21194,6 +21200,26 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
 
 /// ADLC B3 (#27), R2.7: whether the text of an object method names `this`, `super`, `arguments`
 /// or `new.target` (a word in a string or comment counts: the method is refused, never mis-bound).
+/// J105-FM2: `names_receiver` without `new.target` (a function's is `undefined`, FM1 spec 5.6):
+/// whether a function expression or a nested declaration names `this`, `super` or `arguments`.
+fn names_receiver_fm2(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    ["this", "super", "arguments"].iter().any(|name| {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name) {
+            let start = from + at;
+            let end = start + name.len();
+            if (start == 0 || !word(bytes[start - 1])) && (end == bytes.len() || !word(bytes[end]))
+            {
+                return true;
+            }
+            from = end;
+        }
+        false
+    })
+}
+
 fn names_receiver(text: &str) -> bool {
     let bytes = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
