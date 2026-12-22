@@ -13680,6 +13680,16 @@ impl<'s> Lowerer<'s> {
                     let bag = self.class_ctx.as_ref().is_some_and(|class| {
                         class.bag.contains(method) || class.shadow.contains(method)
                     });
+                    // A held field (J103-UM4: a Promise-callable binding a kept method awaits) is
+                    // the attribute called, as before: reading it as a value is refused at run
+                    // time, and the host's callable reads no `this`.
+                    if !bag && !declared && field && self.is_promise_binding(&c.callee) {
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        return Py::atom(format!("self.{method}({})", args.join(", ")));
+                    }
                     if bag || (!declared && field) {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
