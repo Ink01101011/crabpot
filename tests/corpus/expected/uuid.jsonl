@@ -1,0 +1,96 @@
+{"_meta": {"node": "v26.13.0", "flags": []}}
+{"id": "nil-constant", "tz": "UTC", "node": "\"00000000-0000-0000-0000-000000000000\""}
+{"id": "max-constant", "tz": "UTC", "node": "\"ffffffff-ffff-ffff-ffff-ffffffffffff\""}
+{"id": "validate-v4", "tz": "UTC", "node": "true"}
+{"id": "validate-uppercase", "tz": "UTC", "node": "true"}
+{"id": "validate-nil", "tz": "UTC", "node": "true"}
+{"id": "validate-max", "tz": "UTC", "node": "true"}
+{"id": "validate-version-9", "tz": "UTC", "node": "false"}
+{"id": "validate-version-0", "tz": "UTC", "node": "false"}
+{"id": "validate-version-8", "tz": "UTC", "node": "true"}
+{"id": "validate-variant-c", "tz": "UTC", "node": "false"}
+{"id": "validate-too-short", "tz": "UTC", "node": "false"}
+{"id": "validate-extra-char", "tz": "UTC", "node": "false"}
+{"id": "validate-braces", "tz": "UTC", "node": "false"}
+{"id": "validate-no-dashes", "tz": "UTC", "node": "false"}
+{"id": "validate-empty", "tz": "UTC", "node": "false"}
+{"id": "validate-non-hex", "tz": "UTC", "node": "false"}
+{"id": "validate-number", "tz": "UTC", "node": "false"}
+{"id": "validate-null", "tz": "UTC", "node": "false"}
+{"id": "validate-undefined", "tz": "UTC", "node": "false"}
+{"id": "version-4", "tz": "UTC", "node": "4"}
+{"id": "version-nil", "tz": "UTC", "node": "0"}
+{"id": "version-max", "tz": "UTC", "node": "15"}
+{"id": "version-1", "tz": "UTC", "node": "1"}
+{"id": "version-5", "tz": "UTC", "node": "5"}
+{"id": "version-invalid-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"Invalid UUID\")"}
+{"id": "parse-v4", "tz": "UTC", "node": "Uint8Array[16,145,86,190,196,251,65,234,177,180,239,225,103,28,88,54]"}
+{"id": "parse-nil", "tz": "UTC", "node": "Uint8Array[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"}
+{"id": "parse-max", "tz": "UTC", "node": "Uint8Array[255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255]"}
+{"id": "parse-uppercase", "tz": "UTC", "node": "Uint8Array[16,145,86,190,196,251,65,234,177,180,239,225,103,28,88,54]"}
+{"id": "parse-invalid-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"Invalid UUID\")"}
+{"id": "stringify-v4-bytes", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "stringify-nil", "tz": "UTC", "node": "\"00000000-0000-0000-0000-000000000000\""}
+{"id": "stringify-max", "tz": "UTC", "node": "\"ffffffff-ffff-ffff-ffff-ffffffffffff\""}
+{"id": "stringify-offset", "tz": "UTC", "node": "\"ffffffff-ffff-ffff-ffff-ffffffffffff\""}
+{"id": "stringify-invalid-version-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"Stringified UUID is invalid\")"}
+{"id": "v4-random-option", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "v4-random-all-zero", "tz": "UTC", "node": "\"00000000-0000-4000-8000-000000000000\""}
+{"id": "v4-random-all-ff", "tz": "UTC", "node": "\"ffffffff-ffff-4fff-bfff-ffffffffffff\""}
+{"id": "v4-random-too-short-throws", "tz": "UTC", "node": "throw(\"Error\",\"Random bytes length must be >= 16\")"}
+{"id": "v4-random-longer-than-16", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "v4-rng-option", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "v4-into-buffer", "tz": "UTC", "node": "[true,[16,145,86,190,196,251,65,234,177,180,239,225,103,28,88,54]]"}
+{"id": "v4-into-buffer-offset", "tz": "UTC", "node": "[0,0,0,0,16,145,86,190,196,251,65,234,177,180,239,225,103,28,88,54]"}
+{"id": "v4-buffer-out-of-bounds", "tz": "UTC", "node": "throw(\"RangeError\",\"UUID byte range 1:16 is out of buffer bounds\")"}
+{"id": "v4-random-property", "tz": "UTC", "node": "[\"string\",36,true,4,true,true]"}
+{"id": "v1-readme-options", "tz": "UTC", "node": "\"710b962e-041c-11e1-9234-0123456789ab\""}
+{"id": "v1-random-option", "tz": "UTC", "node": "\"8bee9ac0-121c-11e1-b1b4-efe1671c5836\""}
+{"id": "v1-epoch-zero", "tz": "UTC", "node": "\"13814000-1dd2-11b2-8000-010000000000\""}
+{"id": "v1-nsecs-carry", "tz": "UTC", "node": "\"8beec1cf-121c-11e1-8000-0123456789ab\""}
+{"id": "v1-clockseq-max", "tz": "UTC", "node": "\"8bee9ac0-121c-11e1-bfff-0123456789ab\""}
+{"id": "v1-random-too-short-throws", "tz": "UTC", "node": "throw(\"Error\",\"Random bytes length must be >= 16\")"}
+{"id": "v1-state-same-msec-bumps-nsecs", "tz": "UTC", "node": "[1000,1,12724,[239,225,103,28,88,54]]"}
+{"id": "v1-state-clock-regression-resets-node", "tz": "UTC", "node": "[1999,0,2055,[7,5,4,3,2,1]]"}
+{"id": "v1-state-nsecs-overflow", "tz": "UTC", "node": "[5000,0,2313,[7,7,7,7,7,7]]"}
+{"id": "v1-into-buffer", "tz": "UTC", "node": "[true,[139,238,154,192,18,28,17,225,177,180,239,225,103,28,88,54]]"}
+{"id": "v1-buffer-out-of-bounds", "tz": "UTC", "node": "throw(\"RangeError\",\"UUID byte range 0:15 is out of buffer bounds\")"}
+{"id": "v1-no-options-property", "tz": "UTC", "node": "[true,1,true,36]"}
+{"id": "v3-readme-dns", "tz": "UTC", "node": "\"9125a8dc-52ee-365b-a5aa-81b0b3681cf6\""}
+{"id": "v5-readme-dns", "tz": "UTC", "node": "\"fdda765f-fc57-5604-a269-52a7df8164ec\""}
+{"id": "v3-dns-constant", "tz": "UTC", "node": "\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\""}
+{"id": "v5-url-constant", "tz": "UTC", "node": "\"6ba7b811-9dad-11d1-80b4-00c04fd430c8\""}
+{"id": "v3-empty-name", "tz": "UTC", "node": "\"c87ee674-4ddc-3efe-a74e-dfe25da5d7b3\""}
+{"id": "v5-url-namespace", "tz": "UTC", "node": "\"3bbcee75-cecc-5b56-8031-b6641c1ed1f1\""}
+{"id": "v5-non-ascii-name", "tz": "UTC", "node": "\"2f61da51-3dde-5e00-b999-51a7cb5f532e\""}
+{"id": "v5-namespace-as-byte-array", "tz": "UTC", "node": "\"fdda765f-fc57-5604-a269-52a7df8164ec\""}
+{"id": "v5-bad-namespace-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"Namespace must be array-like (16 iterable integer values, 0-255)\")"}
+{"id": "v3-invalid-namespace-string-throws", "tz": "UTC", "node": "throw(\"TypeError\",\"Invalid UUID\")"}
+{"id": "v5-bytes-value", "tz": "UTC", "node": "\"fdda765f-fc57-5604-a269-52a7df8164ec\""}
+{"id": "v3-into-buffer", "tz": "UTC", "node": "[true,[0,0,145,37,168,220,82,238,54,91,165,170,129,176,179,104,28,246]]"}
+{"id": "v6-with-options", "tz": "UTC", "node": "\"1e1121c8-beeb-60ee-9234-0123456789ab\""}
+{"id": "v6-epoch-zero", "tz": "UTC", "node": "\"1b21dd21-3814-6000-8000-010000000000\""}
+{"id": "v1-to-v6-string", "tz": "UTC", "node": "\"1e1041c7-10b9-662e-9234-0123456789ab\""}
+{"id": "v6-to-v1-string", "tz": "UTC", "node": "\"710b962e-041c-11e1-9234-0123456789ab\""}
+{"id": "v1-v6-round-trip", "tz": "UTC", "node": "true"}
+{"id": "v1-to-v6-bytes", "tz": "UTC", "node": "Uint8Array[30,16,65,199,16,185,102,46,146,52,1,35,69,103,137,171]"}
+{"id": "v7-with-options", "tz": "UTC", "node": "\"0133b82d-ae6c-7123-9159-e3e1671c5836\""}
+{"id": "v7-seq-from-random", "tz": "UTC", "node": "\"0133b82d-ae6c-741e-a9c6-d3e1671c5836\""}
+{"id": "v7-msecs-zero", "tz": "UTC", "node": "\"00000000-0000-7000-8000-000000000000\""}
+{"id": "v7-msecs-max-48-bit", "tz": "UTC", "node": "\"ffffffff-ffff-77ff-bfff-ffffffffffff\""}
+{"id": "v7-state-time-advances", "tz": "UTC", "node": "[5000,1105883572]"}
+{"id": "v7-state-same-msec-bumps-seq", "tz": "UTC", "node": "[5000,1105883574,5000,1105883574]"}
+{"id": "v7-state-seq-rollover-bumps-msecs", "tz": "UTC", "node": "[5001,0]"}
+{"id": "v7-no-options-property", "tz": "UTC", "node": "[true,7,36]"}
+{"id": "v4-random-real-uint8array", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "v4-random-uint8array-is-mutated-in-place", "tz": "UTC", "node": "[\"109156be-c4fb-41ea-b1b4-efe1671c5836\",[65,234,177]]"}
+{"id": "v4-random-uint8array-view-with-offset", "tz": "UTC", "node": "[\"2c37424d-5863-4e79-848f-9aa5b0bbc6d1\",78,132,0]"}
+{"id": "v4-random-uint8array-longer-than-16", "tz": "UTC", "node": "[\"07070707-0707-4707-8707-070707070707\",20]"}
+{"id": "v4-into-uint8array-subarray", "tz": "UTC", "node": "[true,[0,0,16,145],[16,145,86,190],0,0]"}
+{"id": "v1-random-and-node-uint8array", "tz": "UTC", "node": "\"710b962e-041c-11e1-9234-010203040506\""}
+{"id": "v1-random-uint8array-node-from-random-is-a-copy", "tz": "UTC", "node": "[\"8bee9ac0-121c-11e1-b1b4-efe1671c5836\",[238,225,103,28,88,54]]"}
+{"id": "v6-random-uint8array", "tz": "UTC", "node": "\"1e1121c8-beeb-60ee-9234-0123456789ab\""}
+{"id": "v7-random-uint8array", "tz": "UTC", "node": "\"0133b82d-ae6c-7123-9159-e3e1671c5836\""}
+{"id": "v7-into-uint8array-with-offset", "tz": "UTC", "node": "[true,[0,0,0,0,1,51,184,45,174,108,112,0,128,0,7,225,103,28,88,54]]"}
+{"id": "stringify-uint8array-subarray-offset", "tz": "UTC", "node": "[\"109156be-c4fb-41ea-b1b4-efe1671c5836\",\"109156be-c4fb-41ea-b1b4-efe1671c5836\"]"}
+{"id": "parse-result-is-a-fresh-uint8array", "tz": "UTC", "node": "[false,\"Uint8Array\",16,16,true]"}
