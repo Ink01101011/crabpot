@@ -49,3 +49,11 @@ fn b1_member_call_arity() {
 fn m2_inline_callback_extra_params() {
     agree(&[fixture!("callback_arity"), fixture!("lambda_extra_params")]);
 }
+
+/// FM4 leftover 1 (the part that moves no bantamkit line): a compiled class's static method
+/// called through a cast (`(C.s as any)()`), which the type checker did not hold to its
+/// parameters, is called as JS calls it.
+#[test]
+fn leftover1_cast_static_call() {
+    agree(&[fixture!("cast_static_arity")]);
+}

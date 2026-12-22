@@ -13805,6 +13805,13 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
+                    // J105-FMX (FM4 leftover 1): a cast callee (`(C.s as any)()`) escaped the type
+                    // checker's arity check: called as JS calls it (`_js_call_value`).
+                    if is_cast(&c.callee) {
+                        let mut all = vec![format!("{py}.{method}"), py_str(&format!("{}.{method}", object.name))];
+                        all.extend(args);
+                        return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                    }
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
                 let class_method = self.ctx.class_methods.contains(method)
@@ -22212,6 +22219,19 @@ fn strip<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
         Expression::TSNonNullExpression(x) => strip(&x.expression),
         Expression::TSTypeAssertion(x) => strip(&x.expression),
         other => other,
+    }
+}
+
+/// J105-FMX (FM4 leftover 1): `e` holds a type assertion (`as`, `<T>`, `satisfies`, `!`) around
+/// its value, through parentheses: what it calls escaped the type checker's arity check.
+fn is_cast(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::ParenthesizedExpression(p) => is_cast(&p.expression),
+        Expression::TSAsExpression(_)
+        | Expression::TSSatisfiesExpression(_)
+        | Expression::TSNonNullExpression(_)
+        | Expression::TSTypeAssertion(_) => true,
+        _ => false,
     }
 }
 
