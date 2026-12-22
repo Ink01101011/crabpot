@@ -822,6 +822,10 @@ def _js_index_key(key):
         return int(key)
     if isinstance(key, str) and key.isascii() and key.isdigit() and (key == "0" or key[0] != "0"):
         return int(key)
+    if type(key) is _JsBigInt and key.value >= 0:
+        # J105-BIX (M1): ToPropertyKey of a BigInt is its decimal text, canonical, so a
+        # non-negative one is an index (`-0n` is `0n`); a negative one names no element.
+        return key.value
     return None
 
 

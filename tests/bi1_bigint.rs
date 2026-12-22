@@ -60,6 +60,8 @@ node_case!(
     "bix-t07",
     "t07_object_compare"
 );
+// J105-BIX (M1): a BigInt as an array or string index.
+node_case!(bigint_index_answers_as_node, "bix-t08", "t08_index");
 /// `**` of a proven BigInt is `_js_pow`, and its answer is proven a BigInt (the next `+` is inline).
 #[test]
 fn bigint_exponent_writes_js_pow() {
