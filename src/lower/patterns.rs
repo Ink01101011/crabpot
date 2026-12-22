@@ -17,8 +17,10 @@
 //!
 //! `[a, ...r] = e` collects every item left (`_js_pattern_rest`).
 //!
-//! Refused, loudly: an array pattern nested in an object
-//! pattern and a nested object pattern with nothing before its rest or a computed first key (V8
+//! An array pattern that is a property of the assignment's own object pattern is checked first
+//! (`_js_iterable_guard`): V8 words its TypeError with that pattern's source text.
+//!
+//! Refused, loudly: a nested object pattern with nothing before its rest or a computed first key (V8
 //! words their TypeErrors with text the subset does not model), a private member target, and as a
 //! value wherever a walrus cannot stand.
 
@@ -209,6 +211,11 @@ impl Lowerer<'_> {
                 )));
             }
         }
+        // V8 words an array pattern that is a property of the assignment's own object pattern
+        // (no default) by this pattern's source text (`_js_iterable_guard`).
+        let named = top.map(|right| {
+            printable_source(right).map_or_else(|| "None".to_string(), |t| py_str(&t))
+        });
         let mut taken = Vec::new();
         for property in &o.properties {
             match property {
@@ -246,7 +253,7 @@ impl Lowerer<'_> {
                     taken.push(key.clone());
                     let get = format!("_js_get({source}, {key})");
                     let (target, default) = maybe_default(&p.binding);
-                    if !self.pat_target(target, default, get, pat, true) {
+                    if !self.pat_target(target, default, get, pat, named.as_deref()) {
                         return false;
                     }
                 }
@@ -259,7 +266,7 @@ impl Lowerer<'_> {
                 many => format!("({})", many.join(", ")),
             };
             let get = format!("_js_object_rest({source}, {tuple})");
-            if !self.pat_target(&rest.target, None, get, pat, true) {
+            if !self.pat_target(&rest.target, None, get, pat, None) {
                 return false;
             }
         }
@@ -302,7 +309,7 @@ impl Lowerer<'_> {
                 None => pat.steps.push(Step::Eval(next.clone())),
                 Some(element) => {
                     let (target, default) = maybe_default(element);
-                    if !self.pat_target(target, default, next.clone(), pat, false) {
+                    if !self.pat_target(target, default, next.clone(), pat, None) {
                         return false;
                     }
                 }
@@ -311,7 +318,7 @@ impl Lowerer<'_> {
         // `...rest`: a new array of every item left (its target's reference first, as JS).
         if let Some(rest) = &t.rest {
             let get = format!("_js_pattern_rest({walk})");
-            if !self.pat_target(&rest.target, None, get, pat, false) {
+            if !self.pat_target(&rest.target, None, get, pat, None) {
                 return false;
             }
         }
@@ -319,14 +326,15 @@ impl Lowerer<'_> {
     }
 
     /// One target written with `get` (its read) or, when that reads `undefined`, its default.
-    /// `in_object`: the target is an object pattern's property.
+    /// `named`: the target is a property of the assignment's own object pattern, whose source
+    /// text (Python code: a string or `None`) words an array pattern's TypeError.
     fn pat_target(
         &mut self,
         target: &AssignmentTarget<'_>,
         default: Option<&Expression<'_>>,
         get: String,
         pat: &mut Pat,
-        in_object: bool,
+        named: Option<&str>,
     ) -> bool {
         match target {
             AssignmentTarget::AssignmentTargetIdentifier(id) => {
@@ -341,14 +349,16 @@ impl Lowerer<'_> {
                 self.object_pattern(o, &held, None, pat)
             }
             AssignmentTarget::ArrayAssignmentTarget(a) => {
-                if in_object {
-                    self.refuse(a.span, "array destructuring nested in an object pattern");
-                    return false;
-                }
                 let held = self.pat_hold(pat, get);
-                if let Some(d) = default {
-                    let d = self.expr(d);
-                    pat.steps.push(Step::Default(held.clone(), d.code));
+                match (default, named) {
+                    (Some(d), _) => {
+                        let d = self.expr(d);
+                        pat.steps.push(Step::Default(held.clone(), d.code));
+                    }
+                    (None, Some(text)) => pat
+                        .steps
+                        .push(Step::Eval(format!("_js_iterable_guard({held}, {text})"))),
+                    (None, None) => {}
                 }
                 self.array_pattern(a, &held, pat)
             }

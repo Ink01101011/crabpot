@@ -4808,6 +4808,31 @@ class _JsPatternWalk:
         self.walk = walk
 
 
+def _js_iterable_guard(value, text):
+    """J105-EX1: an array pattern that is a property of an assignment's own object pattern
+    (`({ a: [b] } = s)`), given what does not iterate: V8's TypeError worded with the object
+    pattern's source text (`text`; None when the subset does not model how V8 prints it, which
+    raises the subset's refusal), not by the value's kind."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return
+    try:
+        _js_not_iterable(value)
+    except _JsTypeError:
+        # A kind V8 does not iterate: its sentence names the source instead.
+        if text is None:
+            raise TypeError(
+                "crabpot: destructuring a value that does not iterate, from this expression, is outside the subset"
+            ) from None
+        if value is None or value is _JS_UNDEFINED:
+            raise _JsTypeError(
+                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is {_js_str(value)}."
+            ) from None
+        raise _JsTypeError(
+            f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))"
+        ) from None
+    # Any other kind: the walk that follows refuses it, as `_js_destructure` does.
+
+
 def _js_pattern_walk(value):
     """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
     `_js_destructure` does."""
