@@ -28,6 +28,7 @@ from .runtime import (  # noqa: F401
 
 __all__ = [
     "_JS_DT_DAY",
+    "_JS_DT_EXACT",
     "_JS_DT_ENV",
     "_JS_DT_FIRST",
     "_JS_DT_LAST",
@@ -39,6 +40,7 @@ __all__ = [
     "_js_dt_en_us",
     "_js_dt_clip",
     "_js_dt_day",
+    "_js_dt_fma",
     "_js_dt_make",
     "_js_dt_fields",
     "_js_dt_outside",
@@ -102,6 +104,7 @@ __all__ = [
 ]
 
 _JS_DT_DAY: _Final = 86_400_000
+_JS_DT_EXACT: _Final = 2**53
 _JS_DT_ENV: _Final = _js_importlib.import_module("os").environ
 # The range of time values in which a local-time answer in a zone other than UTC is proven: a day either side of
 # 1970-01-01T00:00Z .. 2038-01-01T00:00Z, so that every local time of the years 1970..2037 is in it in any zone.
@@ -159,10 +162,28 @@ def _js_dt_day(year, month, day):
     return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
 
 
+def _js_dt_fma(a, b, c):
+    """`a * b + c` rounded once, as a fused multiply-add, for integral doubles `a`, `b`, `c`: the exact integer, then
+    the nearest double (an infinity past the double range). A NaN or an infinity takes Python's own arithmetic."""
+    if a != a or b != b or c != c or _js_math.inf in (abs(a), abs(b), abs(c)):
+        return a * b + c
+    exact = int(a) * int(b) + int(c)
+    try:
+        return float(exact)
+    except OverflowError:
+        return _js_math.inf if exact > 0 else -_js_math.inf
+
+
 def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
     """MakeDate(MakeDay(year, month, day), MakeTime(hours, minutes, seconds, ms)) on numbers: NaN when any is not
     finite or (V8) the year is past 1e6 or the month past 1e7 in magnitude, else each truncated toward zero
-    (ToIntegerOrInfinity) and a month outside 0..11 carried into the year. Exact integers before TimeClip."""
+    (ToIntegerOrInfinity) and a month outside 0..11 carried into the year.
+    J105-DTX (DTR B2): V8 computes in doubles, not exact integers: MakeDay is `double(first day - 1) + date`, MakeTime
+    `h * 3.6e6 + m * 6e4 + s * 1e3 + ms` and MakeDate `day * 8.64e7 + time`, and Node v26.13.0 here (arm64) fuses each
+    multiply with the add after it (`fma(s, 1e3, fma(h, 3.6e6, m * 6e4)) + ms`, `fma(day, 8.64e7, time)`: measured on
+    4,000 cancelling cases, J105-DTX-scripts/b2). When every step is an integer within 2**53 both are the exact sum;
+    when the fused and the unfused rounding differ (fields that cancel past 2**53), the answer depends on how V8 was
+    built, so it is refused, never guessed."""
     fields = (year, month, day, hours, minutes, seconds, ms)
     for f in fields:
         if f != f or f in (_js_math.inf, -_js_math.inf):
@@ -170,8 +191,29 @@ def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
     if not (-1e6 <= year <= 1e6 and -1e7 <= month <= 1e7):
         return _js_math.nan  # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
     y, m, d, h, mi, s, milli = (int(f) for f in fields)
-    days = _js_dt_day(y + m // 12, m % 12 + 1, 1) + d - 1
-    return days * _JS_DT_DAY + ((h * 60 + mi) * 60 + s) * 1000 + milli
+    first = _js_dt_day(y + m // 12, m % 12 + 1, 1) - 1
+    hh, mm, ss = h * 3_600_000, mi * 60_000, s * 1000
+    t1 = hh + mm
+    t2 = t1 + ss
+    time = t2 + milli
+    days = first + d
+    whole = days * _JS_DT_DAY
+    made = whole + time
+    if max(abs(v) for v in (d, hh, mm, ss, milli, t1, t2, time, days, whole, made)) <= _JS_DT_EXACT:
+        return made
+    fd, fh, fmi, fs, fms = (float(v) for v in (d, h, mi, s, milli))
+    fday = float(first) + fd
+    plain = fday * 86400000.0 + (((fh * 3600000.0 + fmi * 60000.0) + fs * 1000.0) + fms)
+    fused = _js_dt_fma(fday, 86400000.0, _js_dt_fma(fs, 1000.0, _js_dt_fma(fh, 3600000.0, fmi * 60000.0)) + fms)
+    limit = 8.64e15 + 2 * _JS_DT_DAY
+    if not (fused == plain or (not abs(fused) <= limit and not abs(plain) <= limit)):
+        raise _js_dt_outside(
+            "a Date whose fields cancel past 2**53 (V8 rounds that time value differently when its build fuses"
+            " multiply-adds)"
+        )
+    if fused != fused or fused in (_js_math.inf, -_js_math.inf):
+        return _js_math.nan
+    return int(fused)
 
 
 def _js_dt_fields(args):

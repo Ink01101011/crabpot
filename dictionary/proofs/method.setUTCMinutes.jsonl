@@ -29,3 +29,4 @@
 {"id": "chain", "program": "const d = new Date(1000000000000); d.setUTCMinutes(3); const r = d.setUTCMinutes(4); result = [r, d.getTime(), d.valueOf() === r];", "note": "the answer is the new time value"}
 {"id": "not-a-date", "program": "const o: any = {}; result = o.setUTCMinutes(1);", "expect": "refused", "note": "Node: TypeError o.setUTCMinutes is not a function; the subset refuses"}
 {"id": "plain-object", "program": "const o: any = { setUTCMinutes: (x: number) => x + 1 }; result = o.setUTCMinutes(1);", "note": "a function held by a plain object is called"}
+{"id": "b2-cancel", "program": "const d = new Date(0); const r = d.setUTCMinutes(1e14, 0, -6e18 + 1000); result = [r, d.getTime()];", "note": "J105-DTX (DTR B2): V8's doubles give 1024, exact integers -3598976"}

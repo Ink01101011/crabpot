@@ -30,6 +30,7 @@
 {"id": "chain", "canon": "[999997480000,999997480000,true]"}
 {"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setUTCMinutes is not a function\")"}
 {"id": "plain-object", "canon": "2"}
+{"id": "b2-cancel", "canon": "[1024,1024]"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCMinutes')\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCMinutes')\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCMinutes')\")"}

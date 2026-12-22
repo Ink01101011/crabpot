@@ -12,3 +12,8 @@
 {"id": "year-carry", "args": [999999, 24, -365242500], "note": "the limit is on the year given, not after the month carries"}
 {"id": "huge-days", "args": [2026, 0, 1000000000], "note": "past TimeClip: NaN"}
 {"id": "negative-year", "args": [-5, 0, 1]}
+{"id": "b2-cancel-hours-ms", "args": [1970, 0, 1, 2000000000001, 0, 0, -7200000000003600000], "note": "J105-DTX (DTR B2): fields cancel past 2**53: V8's doubles give 0, exact integers -384"}
+{"id": "b2-cancel-1e15-hours", "args": [1970, 0, 1, 1000000000000000.0, 0, 0, -3.6e+21], "note": "J105-DTX (DTR B2): 1e15 hours less 3.6e21 ms"}
+{"id": "b2-cancel-days", "args": [1970, 0, 1000000000.0, 0, 0, 0, -86399999999999999], "note": "J105-DTX (DTR B2): 1e9 days less the ms of 1e9 days, rounded"}
+{"id": "b2-cancel-seconds", "args": [1970, 0, 1, 0, 0, 1e+17, -99999999999999700000], "note": "J105-DTX (DTR B2): 1e17 seconds less 1e20 ms, rounded"}
+{"id": "b2-fused-rounding", "args": [1970, 0, 1, 5070, -218695, -8.433751944265152e+16, 8.433751943839254e+19], "expect": "refused", "note": "J105-DTX (DTR B2): the fused and the unfused rounding differ: depends on V8's build, refused"}

@@ -31,6 +31,8 @@
 {"id": "chain", "canon": "[1000010800000,1000010800000,true]"}
 {"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.setUTCHours is not a function\")"}
 {"id": "plain-object", "canon": "2"}
+{"id": "b2-cancel", "canon": "[0,0]"}
+{"id": "b2-fused-rounding", "canon": "[871317504,871317504]"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCHours')\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCHours')\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'setUTCHours')\")"}
