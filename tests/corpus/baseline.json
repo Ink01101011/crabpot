@@ -18,10 +18,10 @@
   "total": 1500000
  },
  "sizes": {
-  "runtime": 559646,
-  "shipped": 356557,
+  "runtime": 559518,
+  "shipped": 356908,
   "submodule_max": 131985,
-  "total": 1252076
+  "total": 1251954
  },
  "corpus": {
   "as_is": {
@@ -756,7 +756,7 @@
    "hole-name": 1,
    "host-class-method-dispatch": 1,
    "import-order": 18,
-   "int-when-exact": 15,
+   "int-when-exact": 11,
    "js-sub": 44,
    "maybe-float": 33,
    "regex-engine": 58,
@@ -765,7 +765,7 @@
    "sort-claim": 1,
    "swap-tuple": 2,
    "this-field-call": 2,
-   "typed-twin": 50
+   "typed-twin": 49
   },
   "ok": true
  },
