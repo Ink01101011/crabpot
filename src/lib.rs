@@ -13,6 +13,7 @@ pub mod fnsrc;
 pub mod host;
 pub mod lower;
 pub mod pyfmt;
+pub mod reflect;
 pub mod types;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -46,6 +47,7 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_object", include_str!("../python/crabpot/_object.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -1312,7 +1314,11 @@ pub fn compile_modules(
     // first finds which ones are assigned (`Lowerer::let_writes`), the second reads each through
     // its module object (`ModuleExports::live`). Writes are the declaring module's own, so they
     // do not depend on how an importer reads: two passes settle.
-    for _pass in 0..2 {
+    // J105-RF1 (object model 2.3, rule P): a pass also notes every reflective write and its receiver;
+    // when the unit's promotion plan they give differs from the one the pass was lowered with, the
+    // unit is lowered again with it. A plan only grows from the empty one (the notes do not depend
+    // on which literals are promoted), so one more pass settles it.
+    for _pass in 0..3 {
         for _ in 0..MAX_COMPILE_ROUNDS {
             settled.clear();
             let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
@@ -1415,7 +1421,17 @@ pub fn compile_modules(
                         .is_some_and(|m| m.live.contains(name))
             })
         });
-        if !stale {
+        let plan = reflect::plan(
+            sources
+                .iter()
+                .zip(&settled)
+                .map(|((path, _), (l, _, _))| (*path, &l.reflect_sites[..], &l.reflect_binds)),
+        );
+        let replan = plan != *ctx.reflect;
+        if replan {
+            ctx.reflect = Arc::new(plan);
+        }
+        if !stale && !replan {
             break;
         }
         for (path, m) in ctx.modules.iter_mut() {
@@ -1427,6 +1443,14 @@ pub fn compile_modules(
                     .cloned()
                     .collect();
             }
+        }
+    }
+    // J105-RF1 (object model 2.3): the sites that put the unit on rule P.3, for TF2 to follow.
+    if std::env::var_os("CRABPOT_EXPLAIN_REFLECT").is_some() {
+        for cause in &ctx.reflect.causes {
+            eprintln!(
+                "crabpot: note: every object literal of this compile is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
+            );
         }
     }
     let let_writes: HashMap<String, BTreeSet<String>> = sources

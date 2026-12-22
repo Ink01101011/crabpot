@@ -1,0 +1,165 @@
+//! J105-RF1 (docs/compiler/object-model.md 2.3): which object-literal allocation sites of a compile
+//! unit are emitted as the runtime's `_JsObj` (rule P).
+//!
+//! The lowering notes, while it lowers a module, every reflective write with a non-default effect
+//! (`Object.defineProperty` with a descriptor that is not compile-time default,
+//! `Object.defineProperties`, `Object.seal` / `preventExtensions`, `Object.setPrototypeOf`, their
+//! `Reflect` forms and a write with a symbol key) and what its receiver is (`Site`); and, for every
+//! local name, whether each binding of it is an object literal (`Binds`). `plan` turns the notes of
+//! every module into the unit's `Plan`, which the next lowering pass reads in `Lowerer::object`:
+//!
+//! - P.1, the literal's own syntax: a computed key written as a symbol (`[Symbol.iterator]`,
+//!   `[Symbol('s')]`, a local bound to `Symbol(...)`) promotes it. A computed key the lowering cannot
+//!   see is a symbol stays a `dict` key through `_js_property_key`, which stops loudly on a symbol
+//!   (rule R), so no answer differs; RF1 keeps the other literals as they are so that the output of a
+//!   unit without reflection does not change by one byte.
+//! - P.2, followed: the receiver is a literal, or a local name whose every binding in its module is
+//!   an object literal (a `const` / `let` / `var` initializer or a plain assignment): those literals.
+//! - P.3, the unit fallback until TF2: any other receiver (a parameter, a property read, a call
+//!   result, a name bound otherwise) promotes every object literal of the unit; `Plan::causes` lists
+//!   the sites, printed as a note by `lib.rs` when `CRABPOT_EXPLAIN_REFLECT` is set.
+//!
+//! A receiver that is `this` in a class body, a compiled class instance or a function needs no
+//! promotion (an instance gets its side record at run time; a function's own properties are
+//! J105-PM1's).
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+/// What a reflective write's receiver is, as the lowering sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recv {
+    /// Nothing to promote: `this` in a class, `new C(...)`, a function or class name.
+    Instance,
+    /// An object literal, at this span start.
+    Literal(u32),
+    /// A local name: followed through `Binds`.
+    Name(String),
+    /// Not followed (rule P.3): the source text, for the note.
+    Unfollowed(String),
+}
+
+/// One reflective write with a non-default effect.
+#[derive(Clone, Debug)]
+pub struct Site {
+    pub recv: Recv,
+    /// `line:col` of the call, for the note.
+    pub at: String,
+}
+
+/// Per local name, how the module binds it.
+#[derive(Clone, Debug, Default)]
+pub struct Binds {
+    /// The object literals bound to the name, by span start.
+    pub literals: HashMap<String, BTreeSet<u32>>,
+    /// The names bound to anything else somewhere (a parameter, a call result, ...).
+    pub other: HashSet<String>,
+    /// The names bound to a symbol (`Symbol(...)`, `Symbol.for(...)`, `Symbol.<name>`).
+    pub symbols: HashSet<String>,
+}
+
+impl Binds {
+    pub fn literal(&mut self, name: &str, at: u32) {
+        self.literals
+            .entry(name.to_string())
+            .or_default()
+            .insert(at);
+    }
+    pub fn other(&mut self, name: &str) {
+        self.other.insert(name.to_string());
+    }
+}
+
+/// The unit's promotion plan, read by `Lowerer::object`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// Rule P.3: every object literal of the unit is a `_JsObj`.
+    pub promote_all: bool,
+    /// Rule P.2: the literals followed to a reflective write, as (module path, span start).
+    pub literals: BTreeSet<(String, u32)>,
+    /// The sites that set `promote_all`, as `path:line:col: text`.
+    pub causes: Vec<String>,
+}
+
+impl Plan {
+    /// Whether the literal at `at` of module `path` is promoted.
+    pub fn promotes(&self, path: &str, at: u32) -> bool {
+        self.promote_all || self.literals.contains(&(path.to_string(), at))
+    }
+}
+
+/// The unit's plan from each module's notes (path, sites, binds).
+pub fn plan<'a>(modules: impl IntoIterator<Item = (&'a str, &'a [Site], &'a Binds)>) -> Plan {
+    let mut out = Plan::default();
+    for (path, sites, binds) in modules {
+        for site in sites {
+            match &site.recv {
+                Recv::Instance => {}
+                Recv::Literal(at) => {
+                    out.literals.insert((path.to_string(), *at));
+                }
+                Recv::Name(name) => match binds.literals.get(name) {
+                    Some(spans) if !binds.other.contains(name) => {
+                        for at in spans {
+                            out.literals.insert((path.to_string(), *at));
+                        }
+                    }
+                    _ => {
+                        out.promote_all = true;
+                        out.causes.push(format!("{path}:{}: {name}", site.at));
+                    }
+                },
+                Recv::Unfollowed(text) => {
+                    out.promote_all = true;
+                    out.causes.push(format!("{path}:{}: {text}", site.at));
+                }
+            }
+        }
+    }
+    if out.promote_all {
+        out.literals.clear();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_bound_only_to_literals_promotes_those() {
+        let mut binds = Binds::default();
+        binds.literal("o", 10);
+        binds.literal("o", 40);
+        let sites = [Site {
+            recv: Recv::Name("o".into()),
+            at: "1:1".into(),
+        }];
+        let p = plan([("m.ts", &sites[..], &binds)]);
+        assert!(!p.promote_all);
+        assert!(p.promotes("m.ts", 10) && p.promotes("m.ts", 40) && !p.promotes("m.ts", 11));
+    }
+
+    #[test]
+    fn a_name_bound_otherwise_is_the_unit_fallback() {
+        let mut binds = Binds::default();
+        binds.literal("o", 10);
+        binds.other("o");
+        let sites = [Site {
+            recv: Recv::Name("o".into()),
+            at: "2:3".into(),
+        }];
+        let p = plan([("m.ts", &sites[..], &binds)]);
+        assert!(p.promote_all && p.promotes("other.ts", 99));
+        assert_eq!(p.causes, vec!["m.ts:2:3: o".to_string()]);
+    }
+
+    #[test]
+    fn an_instance_promotes_nothing() {
+        let binds = Binds::default();
+        let sites = [Site {
+            recv: Recv::Instance,
+            at: "1:1".into(),
+        }];
+        assert_eq!(plan([("m.ts", &sites[..], &binds)]), Plan::default());
+    }
+}

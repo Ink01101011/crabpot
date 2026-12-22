@@ -212,13 +212,11 @@ fn p01_two_paths_order() {
     );
 }
 
-/// Row 2: JSON.stringify of an instance stays refused at run time.
+/// Row 2: JSON.stringify of an instance is its own enumerable keys (J105-RF1).
 #[test]
 fn p03_json_members() {
-    loud(
-        "p03_json_members",
-        "JSON.stringify of _Rec is outside the subset",
-    );
+    // J105-RF1: answered as Node answers it (was refused at run time).
+    answers_as_node("p03_json_members");
 }
 
 /// Row 2: Object.freeze(this) then a member write is the strict TypeError.
@@ -396,13 +394,11 @@ fn pb2_symbol_template() {
     );
 }
 
-/// Row 6: sym + string is refused at run time.
+/// Row 6: sym + string is V8's TypeError (J105-RF1).
 #[test]
 fn pb3_symbol_plus() {
-    loud(
-        "pb3_symbol_plus",
-        "converting a Symbol to a string is outside the subset",
-    );
+    // J105-RF1: answered as Node answers it (was refused at run time).
+    answers_as_node("pb3_symbol_plus");
 }
 
 /// Row 6: String(sym) is refused at run time.
@@ -414,26 +410,23 @@ fn pb4_symbol_string() {
     );
 }
 
-/// Row 6: a symbol property key is refused at run time.
+/// Row 6: a symbol property key reads back its value (J105-RF1).
 #[test]
 fn pb5_symbol_key() {
-    loud(
-        "pb5_symbol_key",
-        "converting a Symbol to a string is outside the subset",
-    );
+    // J105-RF1: answered as Node answers it (was refused at run time).
+    answers_as_node("pb5_symbol_key");
 }
 
-/// Row 6: sym.toString() is refused at run time.
+/// Row 6: sym.toString() is `Symbol(desc)` (J105-RF1).
 #[test]
 fn pb7_symbol_tostring() {
-    loud("pb7_symbol_tostring", "outside the subset");
+    // J105-RF1: answered as Node answers it (was refused at run time).
+    answers_as_node("pb7_symbol_tostring");
 }
 
-/// Row 6: JSON.stringify of a symbol is refused at run time.
+/// Row 6: JSON.stringify skips a symbol value, `null` in an array (J105-RF1).
 #[test]
 fn pb8_symbol_json() {
-    loud(
-        "pb8_symbol_json",
-        "JSON.stringify of _JsSymbol is outside the subset",
-    );
+    // J105-RF1: answered as Node answers it (was refused at run time).
+    answers_as_node("pb8_symbol_json");
 }

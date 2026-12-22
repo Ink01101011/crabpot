@@ -407,6 +407,22 @@ class _JsNullProto(dict):
     __slots__ = ()
 
 
+@_mypyc_attr(native_class=False)
+class _JsObj(dict):
+    """J105-RF1 (docs/compiler/object-model.md 2.2-2.4): a plain object whose allocation site the
+    compiler promoted, because it can meet a descriptor, a symbol key or a prototype. The dict
+    storage holds exactly its PLAIN own properties (a string key; data; writable, enumerable and
+    configurable), in their order relative to each other. `_js_side` is `None` or the `_object`
+    submodule's `_JsObSide` record of every other own property, the full own-key order and the
+    extensible flag; `_js_proto` is its prototype. With no side record and the default prototype it
+    is, for every own-property operation, exactly a dict, and each helper takes its dict path; any
+    other case goes to `_object.py`. It overrides no dict method: C-level iteration (`json.dumps`,
+    `{**o}`, `list(o)`) sees only the plain part, so no helper hands one with a side record to it."""
+
+    _js_side = None
+    _js_proto = None  # `_JS_OBJECT_PROTOTYPE`, set where that is defined
+
+
 class _JsModuleNs(_JsNullProto):
     """J105-MA1: a module namespace object (`import * as ns`), keys in code-unit order. Node
     refuses every write and delete with a TypeError."""
@@ -443,10 +459,14 @@ def _js_is_primitive(value):
 def _js_own_callable(obj, name):
     """The function `obj.name` is when `obj` (a plain object or a compiled class instance) has it
     as an own member or a class method, else `None` (JS then reads `Object.prototype`'s)."""
-    if type(obj) is dict:
+    if type(obj) is dict or type(obj) is _JsObj and obj._js_side is None:
         value = obj.get(name)
+    elif type(obj) is _JsObj:
+        value = _js_ob_get_own_value(obj, name)
     elif name in _js_class_names(type(obj), "_js_own_methods"):
         value = getattr(obj, name)
+    elif obj._js_side is not None:
+        value = _js_ob_get_own_value(obj, name)
     else:
         value = obj.__dict__.get(name)
     return value if callable(value) and not isinstance(value, type) else None
@@ -586,6 +606,9 @@ def _js_add(left, right):
     left = _js_to_primitive(left, "default")
     right = _js_to_primitive(right, "default")
     if isinstance(left, str) or isinstance(right, str):
+        if type(left) is _JsSymbol or type(right) is _JsSymbol:
+            # J105-RF1 (object model 4.1): `s + ''` is ToString of a symbol, which throws.
+            raise _JsTypeError("Cannot convert a Symbol value to a string")
         return _js_cat(_js_str(left), _js_str(right))
     if _js_is_number(left) and _js_is_number(right):
         return _js_num(_js_num(left) + _js_num(right))
@@ -617,6 +640,9 @@ def _js_to_number(value):
         raise _JsTypeError("Cannot convert a BigInt value to a number")
     if value is _JS_UNDEFINED:
         return _js_math.nan
+    if type(value) is _JsSymbol:
+        # J105-RF1 (object model 4.1): ToNumber of a symbol throws.
+        raise _JsTypeError("Cannot convert a Symbol value to a number")
     if value is None:
         return 0
     if isinstance(value, bool):
@@ -641,13 +667,21 @@ def _js_to_primitive(value, hint="number"):
     as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
     with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
     `String()`; the `groups` of a match has neither method, a TypeError."""
-    if _js_is_primitive(value):
+    if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
-    if type(value) is dict or isinstance(value, _JS_OBJECT_CLASS):
+    if type(value) is dict or type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS):
+        if type(value) is not dict and value._js_side is not None and _JS_SYM_TO_PRIMITIVE in value._js_side.props:
+            # J105-RF1 (object model 4.3, o26): an own @@toPrimitive runs first.
+            return _js_ob_to_primitive(value, hint)
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = _js_own_callable(value, name)
             if method is None:
                 if name == "toString" and not _js_has_own_member(value, name):
+                    if type(value) is not dict and value._js_side is not None:
+                        # J105-RF1 (object model 4.3): an own string @@toStringTag names the tag.
+                        tag = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
+                        if type(tag) is str:
+                            return f"[object {tag}]"
                     return "[object Object]"
                 continue
             result = _js_call_loose(method, [])
@@ -665,7 +699,11 @@ def _js_has_own_member(obj, name):
     method (a non-function one shadows `Object.prototype`'s)."""
     if type(obj) is dict:
         return name in obj
-    return name in _js_class_names(type(obj), "_js_own_methods") or name in obj.__dict__
+    if type(obj) is not _JsObj and name in _js_class_names(type(obj), "_js_own_methods"):
+        return True
+    if obj._js_side is not None:
+        return _js_ob_has_own(obj, name)
+    return name in (obj if type(obj) is _JsObj else obj.__dict__)
 
 
 def _js_less(left, right):
@@ -796,12 +834,20 @@ def _js_get(obj, key):
         if isinstance(obj, list):
             return obj[key] if 0 <= key < len(obj) else _JS_UNDEFINED
     if isinstance(obj, dict):
+        # J105-RF1 (object model 2.4): a promoted object with a side record, or any key that is a
+        # symbol (no `dict` holds one, and `Object.prototype` has none), is not the dict's read.
+        if type(obj) is _JsObj and obj._js_side is not None:
+            return _js_ob_get(obj, key, obj)
         if not isinstance(key, str):
+            if type(key) is _JsSymbol:
+                return _JS_UNDEFINED
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
             raise _js_inherited(key)
         return value
+    if type(key) is _JsSymbol:
+        return _js_get_symbol(obj, key)
     if isinstance(obj, str):
         if key == "length" and isinstance(key, str):
             return _js_len(obj)
@@ -867,7 +913,13 @@ def _js_get(obj, key):
     if isinstance(obj, (_JsMap, _JsSet)) and key == "size":
         return len(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
+        if obj._js_side is not None:
+            return _js_ob_get(obj, key, obj)
         return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+    reader = getattr(type(obj), "_js_read", None)
+    if reader is not None:
+        # J105-RF1: a runtime value that answers its own members (`Symbol` read as a value).
+        return reader(obj, key)
     if isinstance(key, str) and key in _js_methods_of(obj):
         raise _js_method_value(key)
     if isinstance(key, str):
@@ -1002,6 +1054,13 @@ def _js_put(obj, key, value):
         # `_binary` value is refused by the value itself.
         obj._js_write(key, value)
         return
+    if type(key) is _JsSymbol or (
+        (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None
+    ):
+        # J105-RF1 (object model 2.4, 4.2): a side record's [[Set]], or a symbol key anywhere.
+        _js_submodule("_object")
+        _js_ob_put(obj, key, value)
+        return
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
@@ -1033,6 +1092,31 @@ def _js_put(obj, key, value):
 # ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
 # that many slots would exhaust memory, so past this the write is outside the subset).
 _JS_HOLE_GROWTH_MAX: _Final = 2**24
+
+
+def _js_define_data(obj, key, value):
+    """J105-RF1 (object model 2.3): `Object.defineProperty(obj, key, { value, writable: true,
+    enumerable: true, configurable: true })`, the compile-time default descriptor: on a plain
+    object an own data property (`__proto__` too) unless it is frozen (V8's texts); anything else
+    through the full algorithm (`_object.py`). Answers `obj`."""
+    if type(obj) is dict or (type(obj) is _JsObj and obj._js_side is None):
+        if type(key) is not str:
+            if type(key) is _JsSymbol:
+                _js_submodule("_object")
+                return _js_ob_define_property(
+                    obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
+                )
+            key = _js_str(key)
+        if _JS_FROZEN and id(obj) in _JS_FROZEN:
+            if key in obj:
+                raise _JsTypeError(f"Cannot redefine property: {key}")
+            raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+        dict.__setitem__(obj, key, value)
+        return obj
+    _js_submodule("_object")
+    return _js_ob_define_property(
+        obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
+    )
 
 
 def _js_set_length(obj, value):
@@ -1080,7 +1164,12 @@ def _js_delete(obj, key):
     `true` either way, as JS answers for a configurable or missing own property. A nullish
     receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
     the subset."""
+    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
+        # J105-RF1: a side record's [[Delete]] (a non-configurable property throws).
+        return _js_ob_delete(obj, key)
     if isinstance(obj, dict):
+        if type(key) is _JsSymbol:
+            return True
         key = key if isinstance(key, str) else _js_str(key)
         if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
             raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
@@ -2200,7 +2289,8 @@ def _js_own_keys(obj):
 def _js_json(value):
     if value is None:
         return "null"
-    if value is _JS_UNDEFINED or callable(value):
+    if value is _JS_UNDEFINED or callable(value) or type(value) is _JsSymbol:
+        # J105-RF1: a symbol value is skipped as a function is (`null` in an array).
         return None
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -2218,6 +2308,19 @@ def _js_json(value):
         return "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
+    if (type(value) is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS):
+        # J105-RF1 (object model 3.3, o18, o75): the own enumerable string keys, each read with
+        # [[Get]] (a getter runs); symbol keys are skipped. A class instance answers the same way.
+        if isinstance(value, _JS_OBJECT_CLASS) and (
+            "toJSON" in value.__dict__ or "toJSON" in _js_class_names(type(value), "_js_own_methods")
+        ):
+            raise TypeError("crabpot: JSON.stringify of a class instance with a toJSON is outside the subset")
+        parts = []
+        for key in _js_own_property_names(value):
+            part = _js_json(_js_get(value, key))
+            if part is not None:
+                parts.append(_js_json_quote(key) + ":" + part)
+        return "{" + ",".join(parts) + "}"
     if isinstance(value, dict):
         lookup = {key if isinstance(key, str) else _js_str(key): key for key in value}
         parts = []
@@ -3449,6 +3552,9 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
         return receiver._js_text()
     if callable(receiver):
         return _js_function_source(receiver)
+    if type(receiver) is _JsSymbol:
+        # J105-RF1 (object model 4.1): `Symbol.prototype.toString`, `Symbol(desc)`.
+        return _js_symbol_text(receiver)
     base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
     if not 2 <= base <= 36:
         raise _JsRangeError("toString() radix argument must be between 2 and 36")
@@ -3678,9 +3784,18 @@ class _JsObject:
     # J103-UX (F1): the fields that hold a Promise-callable binding for the class's kept methods
     # (J103-UM4's held fields); crabpot writes the list only on a class that has one.
     _js_held: _ClassVar[frozenset[str]] = frozenset()
+    # `True` once frozen; J105-RF1: the instance's side record (`_object`) once it has one, so the
+    # one test in `__setattr__` serves both and an instance with neither pays nothing more.
     _js_frozen = False
+    _js_side = None
 
     def __getattr__(self, name):
+        # J105-RF1 (object model 2.5): an own accessor is no attribute: its getter runs here.
+        side = self._js_side
+        if side is not None:
+            prop = side.props.get(name)
+            if prop is not None and prop.accessor:
+                return _js_ob_getattr(self, prop)
         # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
         # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
         if name in _js_class_names(type(self), "_js_own"):
@@ -3689,6 +3804,9 @@ class _JsObject:
 
     def __setattr__(self, name, value):
         if self._js_frozen:
+            if self._js_frozen is not True:
+                _js_ob_setattr(self, name, value)
+                return
             if name in self.__dict__:
                 text = (
                     _js_error_text_quiet(self)
@@ -3763,6 +3881,26 @@ def _js_symbol(description=_JS_UNDEFINED):
 
 
 _JS_SYMBOL_REGISTRY: dict = {}
+
+# J105-RF1 (object model 4.1): the 15 well-known symbols of Node v26.13.0 (o29), one runtime
+# singleton each, `Symbol(Symbol.<name>)` as a string, `Symbol.<name>` as its description. They are
+# not in the registry (`Symbol.keyFor` answers `undefined`). The core knows them so that a read or
+# an `in` of one on a builtin value answers as Node does without loading `_object`.
+_JS_SYM_ASYNC_DISPOSE: _Final = _JsSymbol("Symbol.asyncDispose")
+_JS_SYM_ASYNC_ITERATOR: _Final = _JsSymbol("Symbol.asyncIterator")
+_JS_SYM_DISPOSE: _Final = _JsSymbol("Symbol.dispose")
+_JS_SYM_HAS_INSTANCE: _Final = _JsSymbol("Symbol.hasInstance")
+_JS_SYM_IS_CONCAT_SPREADABLE: _Final = _JsSymbol("Symbol.isConcatSpreadable")
+_JS_SYM_ITERATOR: _Final = _JsSymbol("Symbol.iterator")
+_JS_SYM_MATCH: _Final = _JsSymbol("Symbol.match")
+_JS_SYM_MATCH_ALL: _Final = _JsSymbol("Symbol.matchAll")
+_JS_SYM_REPLACE: _Final = _JsSymbol("Symbol.replace")
+_JS_SYM_SEARCH: _Final = _JsSymbol("Symbol.search")
+_JS_SYM_SPECIES: _Final = _JsSymbol("Symbol.species")
+_JS_SYM_SPLIT: _Final = _JsSymbol("Symbol.split")
+_JS_SYM_TO_PRIMITIVE: _Final = _JsSymbol("Symbol.toPrimitive")
+_JS_SYM_TO_STRING_TAG: _Final = _JsSymbol("Symbol.toStringTag")
+_JS_SYM_UNSCOPABLES: _Final = _JsSymbol("Symbol.unscopables")
 
 
 def _js_symbol_for(key=_JS_UNDEFINED):
@@ -3975,6 +4113,11 @@ def _js_freeze(value):
     """`Object.freeze(value)`: a class instance is flagged; a plain object or an array is recorded
     by identity; a primitive is answered unchanged, as JS does. Anything else is outside the
     subset."""
+    if type(value) is _JsObj or (isinstance(value, _JS_OBJECT_CLASS) and value._js_side is not None):
+        # J105-RF1 (object model 3.5): a promoted object, or an instance with a side record: every
+        # own property made read-only and non-configurable in the record.
+        _js_submodule("_object")
+        return _js_ob_freeze(value)
     if isinstance(value, _JS_OBJECT_CLASS):
         object.__setattr__(value, "_js_frozen", True)
         return value
@@ -3992,8 +4135,12 @@ def _js_freeze(value):
 def _js_is_frozen(value):
     """`Object.isFrozen(value)`: a primitive is frozen; an object or an array is when
     `Object.freeze` recorded it."""
+    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
+        return _js_ob_is_frozen(value)
     if isinstance(value, _JS_OBJECT_CLASS):
         return value._js_frozen
+    if type(value) is _JsObj:
+        return False
     if isinstance(value, (dict, list)):
         return id(value) in _JS_FROZEN
     if _js_is_primitive(value):
@@ -4018,6 +4165,9 @@ def _js_frozen_write(obj, key):
     Compiled fast paths call it as `_JS_FROZEN and _js_frozen_write(obj, key)`."""
     if id(obj) not in _JS_FROZEN:
         return False
+    if type(key) is _JsSymbol:
+        # J105-RF1: no frozen value holds a symbol key: an addition, refused.
+        raise _JsTypeError(f"Cannot add property {_js_symbol_text(key)}, object is not extensible")
     key = key if isinstance(key, str) else _js_str(key)
     if isinstance(obj, list):
         exists = key == "length" or (
@@ -4575,6 +4725,7 @@ class _JsPrototype:
 
 
 _JS_OBJECT_PROTOTYPE: _Final = _JsPrototype("Object.prototype")
+_JsObj._js_proto = _JS_OBJECT_PROTOTYPE
 
 # J103-U1: what `_js_get`'s last branch may answer `undefined` for (measured: every type that reached
 # it over the suites and pytest was one of these): a boolean or number, a BigInt, a regex (plain or
@@ -4626,6 +4777,9 @@ def _js_get_prototype_of(value):
 
 
 def _js_own_property_names(value):
+    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
+        # J105-RF1 (object model 3.3): the enumerable own string keys of a side record.
+        return _js_ob_keys(value)
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
@@ -4724,7 +4878,13 @@ def _js_class_member(item):
 
 def _js_for_in_walk(value, keys):
     """`_js_for_in`'s walk: each key of `keys` (taken before the loop) that `value` still has."""
-    if isinstance(value, dict):
+    if type(value) is _JsObj and value._js_side is not None:
+        # J105-RF1: a key of the side record is still there while the record holds it.
+        props = value._js_side.props
+        for key in keys:
+            if key in value or key in props:
+                yield key
+    elif isinstance(value, dict):
         lookup = {key if type(key) is str else _js_str(key): key for key in value}
         for key in keys:
             if lookup.get(key, key) in value:
@@ -4742,8 +4902,9 @@ def _js_for_in_walk(value, keys):
                 yield key
     else:
         own = value.__dict__
+        side = value._js_side if isinstance(value, _JS_OBJECT_CLASS) else None
         for key in keys:
-            if key in own:
+            if key in own or (side is not None and key in side.props):
                 yield key
 
 
@@ -4923,6 +5084,11 @@ def _js_spread_args(value, text, last):
     items, a generator's yields. Anything else is V8's TypeError, worded with the source text `text`
     of the spread when it is the `last` argument (None when the subset does not model how V8
     prints it: a run-time refusal), and by the value's kind otherwise."""
+    if type(value) is _JsObj and value._js_side is not None and _JS_SYM_ITERATOR in value._js_side.props:
+        # J105-RF1 (object model 4.3): an own @@iterator method drives the iteration.
+        stepped = _js_ob_iterate(value)
+        if stepped is not None:
+            value = list(stepped)
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         items = list(value)
         if len(items) > _JS_SPREAD_ARGS_MAX:
@@ -5005,6 +5171,11 @@ def _js_spread_list(value, text, call):
     operand V8 prints in a form the subset does not model) is a run-time refusal."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return list(value)
+    if type(value) is _JsObj and value._js_side is not None and _JS_SYM_ITERATOR in value._js_side.props:
+        # J105-RF1 (object model 4.3): an own @@iterator method drives the iteration.
+        items = _js_ob_iterate(value)
+        if items is not None:
+            return list(items)
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -5025,6 +5196,11 @@ def _js_for_of(value, text, call):
     run-time refusal."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return value
+    if type(value) is _JsObj and value._js_side is not None and _JS_SYM_ITERATOR in value._js_side.props:
+        # J105-RF1 (object model 4.3): an own @@iterator method drives the loop, step by step.
+        items = _js_ob_iterate(value)
+        if items is not None:
+            return items
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -5041,6 +5217,10 @@ def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
     order. The subset has no symbol keys and no own accessors, so there is nothing else to copy."""
+    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
+        # J105-RF1: the rest would copy an enumerable symbol key too, which a `dict` cannot hold.
+        if any(type(key) is _JsSymbol for key, _ in _js_ob_enumerable_entries(value)):
+            raise _js_ob_rule_r()
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
 
 
@@ -5081,6 +5261,12 @@ def _js_object_has_own(obj, key):
     in range and `length`, and a number, boolean or BigInt has none (J87-3F)."""
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
+    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
+        # J105-RF1: an own property of a side record (non-enumerable and symbol keys too).
+        return _js_ob_has_own(obj, key if type(key) is _JsSymbol else _js_ob_key(key))
+    if type(key) is _JsSymbol:
+        # J105-RF1: no other value of the subset has an own symbol-keyed property.
+        return False
     if not isinstance(key, str):
         if not _js_is_primitive_key(key):
             raise TypeError("crabpot: Object.hasOwn of a non-primitive key is outside the subset")
@@ -5134,6 +5320,13 @@ def _js_spread(value):
     """`{...value}`: the own enumerable properties; `null`, `undefined` and primitives give none."""
     if value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, _JsBigInt)):
         return {}
+    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
+        # J105-RF1 (object model 3.3, o24, o68): getters run, values copied; an enumerable symbol
+        # key would be copied too, which a plain `dict` cannot hold (rule R).
+        pairs = _js_ob_enumerable_entries(value)
+        if any(type(key) is _JsSymbol for key, _ in pairs):
+            raise _js_ob_rule_r()
+        return dict(pairs)
     return {key: _js_get(value, key) for key in _js_own_property_names(value)}
 
 
@@ -5145,8 +5338,12 @@ def _js_in(key, obj):
     if not isinstance(key, str):
         key = _js_str(key)
     if isinstance(obj, dict):
+        if type(obj) is _JsObj and obj._js_side is not None:
+            return _js_ob_in(key, obj)
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
     if isinstance(obj, _JS_OBJECT_CLASS):
+        if obj._js_side is not None and key in obj._js_side.props:
+            return True
         # J105-CM1 (C05): a member the class lists that is an instance attribute (a field, a
         # member of the attribute bag) is in only once assigned; a method or getter always is.
         # J105-CMX (B2): the class's own dicts, not attribute lookup, which also finds what the
@@ -5179,9 +5376,10 @@ def _js_in(key, obj):
 
 
 def _js_in_symbol(key, obj):
-    """J105-CM1 (row B): `symbol in obj`. No value of the subset holds a symbol key and no symbol
-    made by `Symbol()` / `Symbol.for()` is a well-known one, so an object answers false; a
-    primitive is Node's TypeError, as for any key."""
+    """J105-CM1 (row B): `symbol in obj`; a primitive is Node's TypeError, as for any key. J105-RF1
+    (object model 4.2): an object with a side record answers its own symbol keys; a builtin value
+    answers the well-known symbols its prototype chain carries (Node v26.13.0); a plain object
+    holds none and inherits none."""
     if obj is None or obj is _JS_UNDEFINED or isinstance(
         obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
     ):
@@ -5189,9 +5387,90 @@ def _js_in_symbol(key, obj):
         raise _JsTypeError(
             f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
         )
-    if isinstance(obj, (dict, list, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp)):
+    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
+        if key in obj._js_side.props:
+            return True
+    if isinstance(obj, (dict, _JS_OBJECT_CLASS)):
+        if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
+            return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
         return False
+    found = _js_builtin_symbol(obj, key)
+    if found is not None:
+        return found is not False
     raise _js_python_object(obj, "a symbol in")
+
+
+def _js_builtin_symbol(obj, key):
+    """J105-RF1 (object model 4.3): what a builtin value's prototype chain answers for the symbol
+    `key` (`wk.node.txt`, Node v26.13.0): `False` when it has no such property, the value when it is
+    a string tag, `True` when it is a method (which the subset does not hand out); `None` for a
+    value whose symbols are not modelled."""
+    if isinstance(obj, list):
+        return True if key is _JS_SYM_ITERATOR or key is _JS_SYM_UNSCOPABLES else False
+    if isinstance(obj, str):
+        return True if key is _JS_SYM_ITERATOR else False
+    if isinstance(obj, (_JsMap, _JsSet)):
+        if key is _JS_SYM_ITERATOR:
+            return True
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "Map" if isinstance(obj, _JsMap) else "Set"
+        return False
+    if isinstance(obj, (_JsWeakMap, _JsWeakSet)):
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "WeakMap" if isinstance(obj, _JsWeakMap) else "WeakSet"
+        return False
+    if isinstance(obj, _JsRegExp):
+        return key in (_JS_SYM_MATCH, _JS_SYM_MATCH_ALL, _JS_SYM_REPLACE, _JS_SYM_SEARCH, _JS_SYM_SPLIT)
+    if isinstance(obj, _JsTimeBase):
+        return True if key is _JS_SYM_TO_PRIMITIVE else False
+    if type(obj) is _JsSymbol:
+        if key is _JS_SYM_TO_STRING_TAG:
+            return "Symbol"
+        return True if key is _JS_SYM_TO_PRIMITIVE else False
+    if isinstance(obj, _JsBigInt):
+        return "BigInt" if key is _JS_SYM_TO_STRING_TAG else False
+    if isinstance(obj, (bool, int, float)):
+        return False
+    if isinstance(obj, (_JsViewBase, _JsPrototype, _JsLiveIter)) or obj is _JS_GLOBAL_THIS:
+        return None
+    if callable(obj):
+        # Every function inherits `Function.prototype[@@hasInstance]`; its own symbol-keyed
+        # properties are J105-PM1's property table.
+        return True if key is _JS_SYM_HAS_INSTANCE else False
+    return None
+
+
+def _js_get_symbol(obj, key):
+    """J105-RF1 (object model 4.2): `obj[key]`, `key` a symbol, `obj` anything but a `dict`: an own
+    symbol-keyed property of an object with a side record, else what its prototype chain answers
+    (a string tag as itself; a method JS answers is outside the subset, as every builtin method
+    read as a value is); `null` and `undefined` throw V8's TypeError."""
+    if obj is None or obj is _JS_UNDEFINED:
+        raise _JsTypeError(
+            f"Cannot read properties of {_js_str(obj)} (reading '{_js_symbol_text(key)}')"
+        )
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        if obj._js_side is not None:
+            return _js_ob_get(obj, key, obj)
+        if key is _JS_SYM_ITERATOR and any("__iter__" in k.__dict__ for k in type(obj).__mro__):
+            raise _js_method_value("[Symbol.iterator]")
+        return _JS_UNDEFINED
+    reader = getattr(type(obj), "_js_read", None)
+    if reader is not None and not isinstance(obj, _JsViewBase):
+        return reader(obj, key)
+    found = _js_builtin_symbol(obj, key)
+    if found is False:
+        return _JS_UNDEFINED
+    if type(found) is str:
+        return found
+    if found is True:
+        # The builtin method, as a value that answers `typeof` and comparisons (qs's
+        # `value[Symbol.toPrimitive] != null`); calling it is outside the subset (`_object.py`).
+        _js_submodule("_object")
+        return _js_ob_builtin_method(obj, key)
+    raise TypeError(
+        f"crabpot: reading {_js_symbol_text(key)} of a {type(obj).__name__} is outside the subset"
+    )
 
 
 # J89-2: the string-keyed members of Map.prototype and Set.prototype (Node 26.13).
@@ -5618,6 +5897,9 @@ def _js_py_value(value):
     if isinstance(value, list):
         _js_no_holes("lifting an array", value)
         return [_js_py_value(item) for item in value]
+    if type(value) is _JsObj and value._js_side is not None:
+        # J105-RF1: the enumerable own string-keyed properties, each read with [[Get]].
+        return {key: _js_py_value(_js_get(value, key)) for key in _js_own_property_names(value)}
     if isinstance(value, dict):
         return {key: _js_py_value(item) for key, item in value.items()}
     raise TypeError(
@@ -6183,7 +6465,12 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)):
+    if type(items) is _JsObj and items._js_side is not None and _JS_SYM_ITERATOR in items._js_side.props:
+        # J105-RF1 (object model 4.3): an own @@iterator method is iterated, not the array-like.
+        stepped = _js_ob_iterate(items)
+        if stepped is not None:
+            items = list(stepped)
+    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
         return out
@@ -6485,6 +6772,11 @@ def _js_object_assign(target, *sources):
     for source in sources:
         if source is None or source is _JS_UNDEFINED:
             continue
+        if (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None:
+            # J105-RF1 (object model 3.2, o07): each own enumerable key (symbols too) read with
+            # [[Get]], then written with [[Set]] (a target's setter runs), one key at a time.
+            _js_ob_assign_from(target, source)
+            continue
         if not isinstance(source, dict):
             raise TypeError(
                 "crabpot: Object.assign from anything but a plain object is outside the subset"
@@ -6502,6 +6794,8 @@ def _js_constructor_of(value):
         raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
     if type(value) is dict and "constructor" in value:
         return value["constructor"]
+    if type(value) is _JsObj and _js_object_has_own(value, "constructor"):
+        return _js_get(value, "constructor")
     if isinstance(value, _JS_OBJECT_CLASS) or (
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
@@ -6518,6 +6812,8 @@ def _js_constructor_name(value):
         raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
     if type(value) is dict and "constructor" in value:
         return _js_get(value["constructor"], "name")
+    if type(value) is _JsObj and _js_object_has_own(value, "constructor"):
+        return _js_get(_js_get(value, "constructor"), "name")
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)._js_name
     if isinstance(value, bool):
@@ -6601,7 +6897,13 @@ def _js_json_full(value, replacer, gap):
             open_, close = "[", "]"
         else:
             parts = []
-            if items is None:
+            if items is None and type(value) is _JsObj and value._js_side is not None:
+                # J105-RF1: the enumerable own string keys, each read with [[Get]].
+                for k in _js_own_property_names(value):
+                    part = prop(_js_get(value, k), k, inner)
+                    if part is not None:
+                        parts.append(_js_json_quote(k) + (": " if gap else ":") + part)
+            elif items is None:
                 lookup = {k if isinstance(k, str) else _js_str(k): k for k in value}
                 for k in _js_own_keys(value):
                     part = prop(value[lookup[k]], k, inner)
@@ -6873,6 +7175,12 @@ def _js_structured_clone_fill(source, out):
     kind = type(source)
     if kind is _JsNullProto:
         kind = dict
+    if kind is _JsObj:
+        # J105-RF1: a promoted object clones as a plain object of its enumerable own string keys
+        # (a getter runs; a symbol key and a non-enumerable one are not copied).
+        kind = dict
+        if source._js_side is not None:
+            source = {key: _js_get(source, key) for key in _js_own_property_names(source)}
     if kind is dict:
         # V8's own-key order (array indices ascending, then insertion order), as `Object.keys`
         # answers it (`_js_own_keys`); a key kept as it is in the copy.
@@ -6916,7 +7224,7 @@ def _js_structured_clone(value):
         if done is not None:
             return done, None
         kind = type(v)
-        if kind is _JsNullProto:
+        if kind is _JsNullProto or kind is _JsObj:
             kind = dict
         if kind is _JsRegExp:
             # DR-T12F1: V8 clones source and flags; `lastIndex` starts at 0 in the copy.
@@ -7981,6 +8289,9 @@ def _js_lifted(value):
         if keys == list(value) and _js_lift_values_same(list(value.values())):
             return value
         return {key: _js_lifted(value[key]) for key in keys}
+    if kind is _JsObj:
+        # J105-RF1: a promoted object crosses as the plain dict of its enumerable own string keys.
+        return {key: _js_lifted(_js_get(value, key)) for key in _js_own_property_names(value)}
     if value is _JS_UNDEFINED:
         return None
     # J90-P5: a plain Map (not a subclass) whose every key is its own tag (`_keys is None`: a str
@@ -9177,6 +9488,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toTimeString",
         "_js_m_toLocale",
     ),
+    "_object": ("_js_ob_", "_JsOb", "_JS_OB_"),
 }
 _JS_LOADED: dict = {}
 
@@ -9221,3 +9533,4 @@ if _JS_TYPE_CHECKING:
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
+    from ._object import *  # noqa: F403
