@@ -297,7 +297,7 @@ def snapshot(m):
                        "imports": {"modules": g.get("imports", {}).get("modules"), "failed": len(g.get("imports", {}).get("failed", []))} if "imports" in g else None,
                        "identical": c.get("identical"), "changed": c.get("changed"), "unexplained": c.get("unexplained"),
                        "order_unchecked_lines": c.get("order_unchecked_lines"),
-                       "identical_files": c.get("identical_files"), "order_only_files": c.get("order_only_files"), "classes": {k: v["files"] for k, v in c.get("classes", {}).items()} if c else None,
+                       "identical_files": c.get("identical_files"), "order_only_files": c.get("order_only_files"), "undone_only_files": c.get("undone_only_files"), "classes": {k: v["files"] for k, v in c.get("classes", {}).items()} if c else None,
                        "ok": g["ok"]}
     if "g7" in m:
         g = m["g7"]
@@ -407,8 +407,10 @@ def compare(base, now, unmasked):
             if not g6["ok"]:
                 bad.append(f"G6 is red: imports failed {g6['imports']['failed']}, unexplained files {g6['unexplained']}")
             # J105-MSX2: a file identical in the baseline may differ now only in the order of its imports (`import-order`,
-            # identical once that order is undone); any other change to it fails
-            still = set(g6.get("identical_files") or []) | set(g6.get("order_only_files") or [])
+            # identical once that order is undone), or (J105-CFX2) only by a class with `identical_once_undone = true`
+            # (identical once that class alone is undone); any other change to it fails
+            still = (set(g6.get("identical_files") or []) | set(g6.get("order_only_files") or [])
+                     | set(g6.get("undone_only_files") or []))
             if b6.get("identical_files") and not set(b6["identical_files"]) <= still:
                 bad.append(f"G6: files identical in the baseline changed: {sorted(set(b6['identical_files']) - still)[:5]}")
             if b6.get("order_unchecked_lines") is not None and (g6.get("order_unchecked_lines") or 0) > b6["order_unchecked_lines"]:

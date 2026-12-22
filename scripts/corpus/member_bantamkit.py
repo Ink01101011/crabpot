@@ -1,7 +1,7 @@
 """G6: bantamkit's `runtime-ts/src` at the pinned SHA, compiled by the crabpot under test, then checked.
 
 Stages the member (members/bantamkit.toml, manifest verified), runs its five regenerate commands, and requires:
-  1. 0 refusals and all 72 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`);
+  1. 0 refusals and all 73 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`, 72 until J105-DT1 added `_date.py`);
   2. every generated module imports (ONE fresh interpreter, the gate Python, only the generated modules: bantamkit's
      hand-written modules are not staged);
   3. each output file classified against the `_generated/` bantamkit commits at the pin: `identical`, or `changed`
@@ -147,6 +147,7 @@ def load_allow(path):
         item = {"class": rule["class"], "kind": kind}
         if kind == "unwrap":
             item["names"] = list(rule["names"])
+            item["rest"] = re.compile(rule["rest"]) if "rest" in rule else None
         elif kind == "binop":
             item["fn"], item["op"] = rule["fn"], rule["op"]
         elif kind == "regex-method":
@@ -201,14 +202,17 @@ def _call_span(text, start):
     return None
 
 
-def unwrap(text, names):
-    """`name(first, ...)` -> `first`, for each call of one of the named wrappers (innermost first, to a fixed point)."""
+def unwrap(text, names, rest=None):
+    """`name(first, ...)` -> `first`, for each call of one of the named wrappers (innermost first, to a fixed point). With
+    `rest` (J105-CFX2), only a call whose other arguments, joined by `, `, match that regex in full."""
     rx = re.compile(r"(?<![\w.])(?:" + "|".join(re.escape(n) for n in names) + r")\(")
     while True:
         for m in reversed(list(rx.finditer(text))):
             span = _call_span(text, m.end() - 1)
             if span:
                 end, args = span
+                if rest is not None and not rest.fullmatch(", ".join(text[x:y].strip() for x, y in args[1:])):
+                    continue
                 a, b = args[0]
                 text = text[: m.start()] + text[a:b].strip() + text[end:]
                 break
@@ -307,7 +311,7 @@ def normalise(line, rules, bases=None):
         before = line
         for rule in rules:
             if rule["kind"] == "unwrap":
-                after = unwrap(line, rule["names"])
+                after = unwrap(line, rule["names"], rule["rest"])
             elif rule["kind"] == "dispatch-replace":
                 after = dispatch_replace(line)
             elif rule["kind"] == "regex-method":
@@ -618,6 +622,20 @@ def classify_text(ref_text, out_text, rules, order_class=None):
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
+def undo_class_text(out_text, rules, undo_class):
+    """J105-CFX2: the output with ONLY the `rewrite` rules of `undo_class` applied to every line (the class's change undone),
+    or None when no rule of it fires. A file whose result equals the reference differs by that class alone."""
+    own = [r for r in rules if r["class"] == undo_class and r["kind"] == "rewrite"]
+    undone = "".join(_undo_line(line, own) for line in out_text.splitlines(keepends=True))
+    return undone if undone != out_text else None
+
+
+def _undo_line(line, own):
+    for rule in own:
+        line = rule["rx"].sub(rule["repl"], line)
+    return line
+
+
 def classify(out, reference, allow, rules):
     classes = {c["name"]: c for c in allow["class"]}
     whole = {f: c["name"] for c in allow["class"] for f in c.get("whole_files", [])}
@@ -627,6 +645,10 @@ def classify(out, reference, allow, rules):
     block_class = next((c["name"] for c in allow["class"] if c.get("import_block")), None)
     order_class = next((c["name"] for c in allow["class"] if c.get("import_order")), None)
     order_only = []  # files whose only difference is the import order (J105-MSX2): identical once it is undone
+    # J105-CFX2: a class with `identical_once_undone = true` (its `rewrite` rules only) may change a file the baseline holds
+    # identical: the file is listed in `undone_only_files` when undoing that class ALONE gives the reference byte for byte
+    undo_classes = [c["name"] for c in allow["class"] if c.get("identical_once_undone")]
+    undone_only = []
     suffix_class = {c["suffix"]: c["name"] for c in allow["class"] if "suffix" in c}
     files, per_class = {}, collections.defaultdict(lambda: {"files": 0, "hunks": 0})
     problems = []
@@ -668,6 +690,13 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
             continue
+        alone = next((c for c in undo_classes if undo_class_text(out_text, rules, c) == ref_text), None)
+        if alone:
+            undone_only.append(name)
+            files[name] = {"status": "changed", "classes": {alone: 1}}
+            per_class[alone]["files"] += 1
+            per_class[alone]["hunks"] += 1
+            continue
         counts, unexplained, block, file_unchecked, only_order = classify_text(ref_text, out_text, rules, order_class)
         unchecked += file_unchecked
         if only_order:
@@ -705,6 +734,7 @@ def classify(out, reference, allow, rules):
         "order_unchecked_lines": unchecked,
         "identical_files": sorted(n for n, f in files.items() if f["status"] == "identical"),
         "order_only_files": sorted(order_only),
+        "undone_only_files": sorted(undone_only),
         "classes": {k: dict(v) for k, v in sorted(per_class.items())},
         "files": files, "problems": problems,
     }
@@ -875,6 +905,74 @@ def selftest_import_order(allow, rules):
     return problems
 
 
+TEXT_REF = """def f(n, mk, o):
+    a, b = _js_destructure(n, 2)
+    c, d = _js_destructure(mk(n, (1, 2)), 2)
+    e, g = _js_destructure(_js_get(o, "a"), 2)
+    return a + c + e
+"""
+TEXT_OUT = TEXT_REF.replace("(n, 2)", '(n, 2, "n")').replace("(1, 2)), 2)", '(1, 2)), 2, "mk", True)')
+
+
+def selftest_destructure_text(allow, rules):
+    """J105-CFX2: `destructure-text` explains only the source text added to `_js_destructure` (a bare name's, or a call's
+    with `, True`), and a file that differs by it alone is identical once it is undone; anything else on the line is red."""
+    name = "destructure-text"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(TEXT_REF, TEXT_OUT, rules)
+    if unexplained or name not in counts:
+        problems.append(f"the added text is not explained: {counts} {unexplained}")
+    if undo_class_text(TEXT_OUT, rules, name) != TEXT_REF:
+        problems.append("a file that differs only by the added text is not identical once it is undone")
+    for out, label in (
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 3, "n")'), "a changed count next to the text"),
+        (TEXT_OUT.replace('2, "mk", True)', '2, "mk", False)'), "a call flag other than True"),
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 2, "n m")'), "a text that is no identifier"),
+        (TEXT_OUT.replace('"a"), 2)', '"a"), 2, "a")'), "a text on a member's value"),
+        (TEXT_OUT.replace('(n, 2, "n")', '(n, 2, n)'), "a value where the text goes"),
+        (TEXT_OUT.replace("return a + c + e", "return a + c - e"), "another change in the same file"),
+    ):
+        counts, unexplained, _ = classify_file(TEXT_REF, out, rules)
+        if label != "another change in the same file" and not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        if undo_class_text(out, rules, name) == TEXT_REF:
+            problems.append(f"{label}: the file counts as identical once the text is undone")
+    return problems
+
+
+WRAP_REF = """def f(xs, o):
+    for x in xs:
+        for a, b in _js_rows(_js_get(o, "rows"), 2, (0, 1)):
+            print(x, a, b)
+"""
+WRAP_OUT = (WRAP_REF.replace("in xs:", 'in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):')
+            .replace('_js_rows(_js_get(o, "rows"), 2', '_js_rows(_js_for_of(_js_get(o, "rows"), "o.rows", False), 2'))
+
+
+def selftest_for_of_wrap(allow, rules):
+    """J105-CFX2: `for-of-wrap` explains only the `_js_for_of` wrapper (and the inline exact-type test before it) around a
+    for-of operand; any other change on the line is red."""
+    if "for-of-wrap" not in {c["name"] for c in allow["class"]}:
+        return ["no class for-of-wrap in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(WRAP_REF, WRAP_OUT, rules)
+    if unexplained or "for-of-wrap" not in counts:
+        problems.append(f"the for-of wrapper is not explained: {counts} {unexplained}")
+    for out, label in (
+        (WRAP_OUT.replace("type(xs) in", "type(ys) in"), "an inline test of another name"),
+        (WRAP_OUT.replace('"xs", False)', '"xs", False, 1)'), "a wrapper with an extra argument"),
+        (WRAP_OUT.replace('"o.rows", False)', 'o, False)'), "a wrapper whose text is no string"),
+        (WRAP_OUT.replace('_js_for_of(_js_get(o, "rows")', '_js_for_of(_js_get(o, "cols")'), "a changed operand"),
+        (WRAP_OUT.replace("print(x, a, b)", "print(x, b, a)"), "a changed body line"),
+    ):
+        counts, unexplained, _ = classify_file(WRAP_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -903,7 +1001,8 @@ def selftest(allow, rules):
             problems.append(f"{label} in a typed-twin file is hidden")
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
-    return problems + selftest_zones(rules) + selftest_import_order(allow, rules)
+    return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
+            + selftest_for_of_wrap(allow, rules))
 
 
 def f_is_sidecar(entry):

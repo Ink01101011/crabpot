@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::{ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, ret_of, returned, strip};
+use super::{ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, ret_of, returned, row_ret, strip};
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
     V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
@@ -368,7 +368,7 @@ impl Lowerer<'_> {
                 no_undef: true,
                 ..Py::atom(code)
             },
-            other => returned(ret_of(other), code),
+            _ => returned(row_ret(row), code),
         };
         let result = if row.emit == Emit::Value && receiver_free(call) {
             Py {

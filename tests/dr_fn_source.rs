@@ -183,11 +183,20 @@ fn strip_as_node() {
 /// handed back int-when-exact at a `return`, an arrow's body or a literal (`s if type(s) is not
 /// float else _js_double_out(s)`, `_js_double_out(_js_add(...))`), 44 lines in all. J105-FX3 row
 /// 4 moved 4 more: each changed line is a `-` on operands not proven numbers, now `_js_sub(a, b)`
-/// where it was `_js_num(_js_num(a) - _js_num(b))` (8 lines). J105-FX4 (the wide wrap at the
-/// remaining exit sites) moved 13: every changed line is a value that may be an integral float
-/// handed back int-when-exact where a container keeps it or it leaves through a conditional's
-/// branch or a callback's answer (a `push`ed or field-written `_js_add`, `_js_max`, `_js_min` or
-/// inline guarded add, `o.k += x`, a `reduce` call's answer), 50 lines in all.
+/// where it was `_js_num(_js_num(a) - _js_num(b))` (8 lines).
+/// J105-CFX2 row 1 moved `x6_destructure_iter`: its six `const [..] = it` declarations pass the
+/// bare initializer's text to `_js_destructure` (`, "it"`, `, "live"`, `, "gi"`), V8's wording.
+/// J105-CFX2 row 2 moved `t02_freeze`, `t13f_pattern_params_members`, `x6_live_for_of`, `r02_fix1`,
+/// `s01_strip` and `x01_real`: only their declaration-head for-of lines over an operand not proven
+/// to iterate, now through `_js_for_of` (a bare name after an inline exact-type test).
+/// Merge of main a4f632d into CF (J105-CFX2): regenerated with `generate_code_hashes`; against
+/// main the same 7 CFX2 fixtures move, each compiled diff exactly its CFX2 lines (FX3's lines
+/// unchanged beside them).
+/// J105-FX4 (the wide wrap at the remaining exit sites) moved 13: every changed line is a value
+/// that may be an integral float handed back int-when-exact where a container keeps it or it
+/// leaves through a conditional's branch or a callback's answer (a `push`ed or field-written
+/// `_js_add`, `_js_max`, `_js_min` or inline guarded add, `o.k += x`, a `reduce` call's answer),
+/// 50 lines in all.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

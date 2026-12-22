@@ -85,25 +85,15 @@ fn this() {
     );
 }
 
+/// J105-CF1 (C10): labelled statements, `break label` and `continue label` compile (they were
+/// refused here; Node's answers: `tests/cf1_control_flow.rs`, fixtures `cf1/p16`-`p19`). A jump
+/// to a label no enclosing statement carries stays refused (`g1_refusals`).
 #[test]
 fn labelled_break_and_continue() {
     let source = "export function f(xs: number[]): void {\n  outer: for (const x of xs) {\n    if (x) continue outer;\n    break outer;\n  }\n}\n";
-    let lines = refusals(source);
-    assert!(
-        lines.contains(
-            &"t.ts:2:3: unsupported labelled statement: outer: for (const x of xs) { ..."
-                .to_string()
-        ),
-        "{lines:?}"
-    );
-    assert!(
-        lines.contains(&"t.ts:3:12: unsupported labelled continue: continue outer;".to_string()),
-        "{lines:?}"
-    );
-    assert!(
-        lines.contains(&"t.ts:4:5: unsupported labelled break: break outer;".to_string()),
-        "{lines:?}"
-    );
+    if let Err(lines) = crabpot::compile(source, "t.ts", &crabpot::Options::default()) {
+        panic!("refused: {lines:?}");
+    }
 }
 
 #[test]
@@ -295,7 +285,8 @@ fn g1_refusals() {
     // J88-2 lowered `finally` and reading a catch binding (the runtime answers only what JS
     // would read of a Python exception, `code`, and refuses the rest; tests/g2.rs).
     // J89-4a lowered a `continue` in a C-style loop (the update runs at the top of the next
-    // iteration, `tests/g3_store.rs`); a labelled one stays refused.
+    // iteration, `tests/g3_store.rs`); J105-CF1 lowers a labelled one, but a label no enclosing
+    // statement carries stays refused.
     assert_refused(
         "export function f(n: number): number {\n  let s = 0;\n  for (let i = 0; i < n; i += 1) {\n    if (i === 2) continue x;\n    s += i;\n  }\n  return s;\n}\n",
         "t.ts:4:18: unsupported labelled continue: continue x;",

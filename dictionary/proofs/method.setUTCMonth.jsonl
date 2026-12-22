@@ -1,0 +1,34 @@
+{"id": "value-0", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(5); result = [r, d.getTime()];"}
+{"id": "value-1", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(11); result = [r, d.getTime()];"}
+{"id": "value-2", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(12); result = [r, d.getTime()];"}
+{"id": "value-3", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(-1); result = [r, d.getTime()];"}
+{"id": "value-4", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(0); result = [r, d.getTime()];"}
+{"id": "all-args", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(1, 2); result = [r, d.getTime()];", "note": "every optional argument"}
+{"id": "extra-args", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(1, 2, 3); result = [r, d.getTime()];", "note": "arguments past the last one the method reads are ignored"}
+{"id": "no-arg", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(); result = [r, d.getTime()];", "note": "no argument is NaN: the date becomes invalid"}
+{"id": "undefined", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(undefined); result = [r, d.getTime()];"}
+{"id": "nan", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(NaN); result = [r, d.getTime()];", "note": "a NaN argument makes the date invalid"}
+{"id": "infinity", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(Infinity); result = [r, d.getTime()];"}
+{"id": "neg-infinity", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(-Infinity); result = [r, d.getTime()];"}
+{"id": "neg-zero", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(-0); result = [r, d.getTime()];"}
+{"id": "fraction", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(2.9); result = [r, d.getTime()];", "note": "truncated toward zero"}
+{"id": "neg-fraction", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(-2.9); result = [r, d.getTime()];"}
+{"id": "string", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth('12'); result = [r, d.getTime()];", "note": "ToNumber('12')"}
+{"id": "string-bad", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth('abc'); result = [r, d.getTime()];"}
+{"id": "null", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(null); result = [r, d.getTime()];", "note": "ToNumber(null) is 0"}
+{"id": "true", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(true); result = [r, d.getTime()];"}
+{"id": "object-valueof", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth({ valueOf: () => 3 } as any); result = [r, d.getTime()];", "note": "ToNumber runs valueOf"}
+{"id": "huge", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(1e20); result = [r, d.getTime()];", "note": "far past TimeClip"}
+{"id": "on-nan-date", "program": "const d = new Date(NaN); const r = d.setUTCMonth(5); result = [r, d.getTime()];", "note": "an invalid date stays invalid, except setFullYear"}
+{"id": "on-nan-date-all", "program": "const d = new Date(NaN); const r = d.setUTCMonth(1, 2); result = [r, d.getTime()];"}
+{"id": "on-max-time", "program": "const d = new Date(8640000000000000); const r = d.setUTCMonth(5); result = [r, d.getTime()];", "note": "the edge of TimeClip"}
+{"id": "on-min-time", "program": "const d = new Date(-8640000000000000); const r = d.setUTCMonth(5); result = [r, d.getTime()];"}
+{"id": "on-neg-year", "program": "const d = new Date(-62198755200000); const r = d.setUTCMonth(5); result = [r, d.getTime()];", "note": "a negative year"}
+{"id": "ny-independent", "program": "const d = new Date(2224000000000); const r = d.setUTCMonth(5); result = [r, d.getTime()];", "tz": "America/New_York", "note": "a UTC setter needs no zone: it answers in New York past 2037 too"}
+{"id": "ny-utc-fields", "program": "const d = new Date(1000000000000); const r = d.setUTCMonth(5); result = [r, d.getTime()];", "tz": "America/New_York"}
+{"id": "jan31-setmonth-1", "program": "const d = new Date(1769860800000); const r = d.setUTCMonth(1); result = [r, d.getTime()];", "note": "Jan 31 + month 1 overflows into March"}
+{"id": "jan31-setmonth-1-day", "program": "const d = new Date(1769860800000); const r = d.setUTCMonth(1, 28); result = [r, d.getTime()];"}
+{"id": "dec31-setmonth-0", "program": "const d = new Date(1767225599000); const r = d.setUTCMonth(0); result = [r, d.getTime()];"}
+{"id": "chain", "program": "const d = new Date(1000000000000); d.setUTCMonth(3); const r = d.setUTCMonth(4); result = [r, d.getTime(), d.valueOf() === r];", "note": "the answer is the new time value"}
+{"id": "not-a-date", "program": "const o: any = {}; result = o.setUTCMonth(1);", "expect": "refused", "note": "Node: TypeError o.setUTCMonth is not a function; the subset refuses"}
+{"id": "plain-object", "program": "const o: any = { setUTCMonth: (x: number) => x + 1 }; result = o.setUTCMonth(1);", "note": "a function held by a plain object is called"}

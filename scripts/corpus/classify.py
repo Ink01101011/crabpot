@@ -112,6 +112,11 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-CFX (CFR m5): a refusal CF added, named from the start.
+    ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
+     r"^(break|continue)(:|$)",
+     "a `break` or `continue` with no loop or switch to leave (a `break` in an arrow inside a loop): a JS "
+     "SyntaxError the parser lets through; never in valid source"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

@@ -9,7 +9,7 @@
 //! two texts are compared as text: `-0` vs `0`, `NaN`, `undefined` vs `null`, int vs float, lone
 //! surrogates, holes and exceptions (class + message) all count.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -417,7 +417,13 @@ struct Case {
     /// J105-GE1: `"guard": false`, a hand case where the row's guard does not hold (the less
     /// specific row, or the old refusal, answers it). A guarded row needs one.
     guard_off: bool,
+    /// J105-DT1: `"tz"`, the time zone both Node and Python run the case in (`TZ`); `None` is
+    /// `UTC`, as every case ran before.
+    tz: Option<String>,
 }
+
+/// J105-DT1: the zone a case runs in when it names none.
+const DEFAULT_TZ: &str = "UTC";
 
 fn num_of(v: &Json) -> Result<f64, String> {
     match v {
@@ -609,6 +615,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                     | "repeat"
                     | "note"
                     | "guard"
+                    | "tz"
             ) {
                 return Err(at(format!("unknown key `{k}`")));
             }
@@ -642,6 +649,15 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
         let repeat = match obj.get("repeat") {
             Some(n) => num_of(n).map_err(&at)? as usize,
             None => DEFAULT_REPEAT,
+        };
+        let tz = match obj.get("tz") {
+            None => None,
+            Some(Json::Str(z)) if !z.is_empty() && !z.contains(['\0', '\n']) => Some(z.clone()),
+            Some(_) => {
+                return Err(at(
+                    "`tz` is a time zone name (a non-empty string)".to_string()
+                ));
+            }
         };
         let (body, receiver_class) = if let Some(p) = obj.get("program") {
             let Json::Str(body) = p else {
@@ -687,6 +703,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             repeat,
             receiver_class,
             guard_off,
+            tz,
         });
     }
     Ok(cases)
@@ -850,6 +867,7 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
                 repeat: DEFAULT_REPEAT,
                 receiver_class: None,
                 guard_off: false,
+                tz: None,
             });
         }
     };
@@ -995,6 +1013,8 @@ fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option
                         (t.as_str(), i),
                         ("number", Item::Num(_)) | ("string", Item::Str(_))
                     ) || matches!(i, Item::Other(o) if o == t)
+                        // J105-DT1: `{"type": "Date"}` is any Date (`Date(<ISO>)`, `Date(Invalid)`).
+                        || matches!(i, Item::Other(o) if o.strip_prefix(t.as_str()).is_some_and(|r| r.starts_with('(')))
                 });
                 if !ok {
                     return Some(format!("an answer is not of type {t}"));
@@ -1308,6 +1328,7 @@ fn run_node(
     work: &Path,
     source: &str,
     count: usize,
+    tz: &str,
 ) -> Result<BTreeMap<String, String>, String> {
     let file = work.join("cases.ts");
     std::fs::write(&file, source).map_err(|e| e.to_string())?;
@@ -1319,6 +1340,7 @@ fn run_node(
         .arg(work.join("node_driver.mjs"))
         .arg(&plan)
         .env("NODE_NO_WARNINGS", "1")
+        .env("TZ", tz)
         .output()
         .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
     if !out.status.success() {
@@ -1446,6 +1468,7 @@ fn run_python(
     modules: &[crate::Compiled],
     count: usize,
     setup: &Setup,
+    tz: &str,
 ) -> Result<[BTreeMap<String, String>; 2], String> {
     let pkg = work.join("pk");
     std::fs::create_dir_all(&pkg).map_err(|e| e.to_string())?;
@@ -1479,6 +1502,7 @@ fn run_python(
             .arg(&plan)
             .env("PYTHONHASHSEED", seed.to_string())
             .env("PYTHONDONTWRITEBYTECODE", "1")
+            .env("TZ", tz)
             .current_dir(work)
             .output()
             .map_err(|e| format!("cannot run {}: {e}", tools.python))?;
@@ -1494,6 +1518,31 @@ fn run_python(
         both[slot] = parse_lines(&String::from_utf8_lossy(&out.stdout));
     }
     Ok(both)
+}
+
+/// J105-DT1: the zones the cases run in (`"tz"`, else UTC), each once, in a fixed order.
+fn zones_of(cases: &[Case]) -> BTreeSet<&str> {
+    cases
+        .iter()
+        .map(|c| c.tz.as_deref().unwrap_or(DEFAULT_TZ))
+        .collect()
+}
+
+/// J105-DT1: keep from one zone's run the answers of the cases that run in that zone.
+fn take_zone(
+    cases: &[Case],
+    tz: &str,
+    run: BTreeMap<String, String>,
+    into: &mut BTreeMap<String, String>,
+) {
+    for (n, c) in cases.iter().enumerate() {
+        if c.tz.as_deref().unwrap_or(DEFAULT_TZ) == tz {
+            let key = format!("c{n}");
+            if let Some(answer) = run.get(&key) {
+                into.insert(key, answer.clone());
+            }
+        }
+    }
 }
 
 /// Python stopped with crabpot's loud refusal (`... is outside the subset`).
@@ -1650,7 +1699,13 @@ pub fn verify_row_with(
             },
             NodeSource::Live | NodeSource::Record => {
                 let (all, _) = program_text(&cases, &vec![false; cases.len()], &setup.header);
-                let live = run_node(tools, &row.node_flags, &work, &all, cases.len())?;
+                // J105-DT1: one Node run per zone the cases name; each case keeps the answer of
+                // its own zone's run.
+                let mut live = BTreeMap::new();
+                for tz in zones_of(&cases) {
+                    let run = run_node(tools, &row.node_flags, &work, &all, cases.len(), tz)?;
+                    take_zone(&cases, tz, run, &mut live);
+                }
                 if source == NodeSource::Record {
                     write_recording(&recording, &row.node_flags, &cases, &live)?;
                 } else {
@@ -1690,7 +1745,12 @@ pub fn verify_row_with(
 
         // Python's answers.
         let (modules, compile_refused, spans) = compile_cases(&cases, setup)?;
-        let py = run_python(tools, &work, &modules, cases.len(), setup)?;
+        let mut py = [BTreeMap::new(), BTreeMap::new()];
+        for tz in zones_of(&cases) {
+            let [p0, p1] = run_python(tools, &work, &modules, cases.len(), setup, tz)?;
+            take_zone(&cases, tz, p0, &mut py[0]);
+            take_zone(&cases, tz, p1, &mut py[1]);
+        }
         let wall = now_ms();
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");

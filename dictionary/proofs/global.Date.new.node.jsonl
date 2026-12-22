@@ -1,0 +1,113 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "ms-truncates-up", "canon": "Date(1970-01-01T00:00:00.001Z)"}
+{"id": "ms-truncates-down", "canon": "Date(1969-12-31T23:59:59.999Z)"}
+{"id": "neg-zero", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "nan", "canon": "Date(Invalid)"}
+{"id": "timeclip-edge", "canon": "Date(+275760-09-13T00:00:00.000Z)"}
+{"id": "timeclip-past", "canon": "Date(Invalid)"}
+{"id": "timeclip-neg-edge", "canon": "Date(-271821-04-20T00:00:00.000Z)"}
+{"id": "true", "canon": "Date(1970-01-01T00:00:00.001Z)"}
+{"id": "null", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "undefined", "canon": "Date(Invalid)"}
+{"id": "iso-date-only", "canon": "Date(2026-12-21T00:00:00.000Z)"}
+{"id": "iso-date-only-ny", "canon": "Date(2026-12-21T00:00:00.000Z)"}
+{"id": "iso-local", "canon": "Date(2026-12-21T00:00:00.000Z)"}
+{"id": "iso-local-ny", "canon": "Date(2026-12-21T05:00:00.000Z)"}
+{"id": "iso-z", "canon": "Date(2026-12-21T00:00:00.123Z)"}
+{"id": "iso-offset-ny", "canon": "Date(2026-12-20T18:30:00.000Z)"}
+{"id": "iso-bad-month", "canon": "Date(Invalid)"}
+{"id": "legacy-string", "canon": "Date(2001-05-01T00:00:00.000Z)"}
+{"id": "fields", "canon": "Date(2026-01-01T00:00:00.000Z)"}
+{"id": "fields-ny", "canon": "Date(2026-01-01T05:00:00.000Z)"}
+{"id": "all-fields", "canon": "Date(2026-12-21T23:59:59.999Z)"}
+{"id": "all-fields-ny", "canon": "Date(2026-12-22T04:59:59.999Z)"}
+{"id": "two-digit-year", "canon": "Date(1999-01-01T00:00:00.000Z)"}
+{"id": "year-zero", "canon": "Date(1900-01-01T00:00:00.000Z)"}
+{"id": "year-100", "canon": "Date(0100-01-01T00:00:00.000Z)"}
+{"id": "year-negative", "canon": "Date(-000001-01-01T00:00:00.000Z)"}
+{"id": "day-zero", "canon": "Date(2025-12-31T00:00:00.000Z)"}
+{"id": "month-twelve", "canon": "Date(2027-01-01T00:00:00.000Z)"}
+{"id": "month-negative", "canon": "Date(2025-12-01T00:00:00.000Z)"}
+{"id": "nan-field", "canon": "Date(Invalid)"}
+{"id": "undefined-field", "canon": "Date(Invalid)"}
+{"id": "fractions", "canon": "Date(2026-01-01T00:00:00.000Z)"}
+{"id": "ms-fraction", "canon": "Date(2026-01-01T00:00:00.001Z)"}
+{"id": "string-fields", "canon": "Date(2026-02-01T00:00:00.000Z)"}
+{"id": "year-limit", "canon": "Date(+275760-09-13T00:00:00.000Z)"}
+{"id": "v8-year-limit", "canon": "Date(Invalid)"}
+{"id": "v8-month-limit", "canon": "Date(Invalid)"}
+{"id": "v8-month-edge", "canon": "Date(+233333-05-01T00:00:00.000Z)"}
+{"id": "infinity-year", "canon": "Date(Invalid)"}
+{"id": "copy", "canon": "[12,false]"}
+{"id": "before-1970-ny", "canon": "Date(1969-07-20T04:00:00.000Z)"}
+{"id": "after-2037-ny", "canon": "Date(2040-07-01T04:00:00.000Z)"}
+{"id": "bigint", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "no-argument", "canon": "\"object\""}
+{"id": "gap-ny", "canon": "[1772955000000,3,30,240]"}
+{"id": "overlap-ny", "canon": "[1793511000000,1,30,240]"}
+{"id": "gap-iso-ny", "canon": "Date(2026-03-08T07:30:00.000Z)"}
+{"id": "overlap-iso-ny", "canon": "Date(2026-11-01T05:30:00.000Z)"}
+{"id": "gap-utc", "canon": "[1772937000000,2,0]"}
+{"id": "offset-spring-ny", "canon": "[300,240,1,3]"}
+{"id": "offset-fall-ny", "canon": "[240,300,1,1]"}
+{"id": "local-fields-utc", "canon": "[2026,11,21,1,23,59,59,999,0]"}
+{"id": "local-fields-ny", "canon": "[2026,11,21,1,23,59,59,999,300]"}
+{"id": "utc-fields-ny", "canon": "[2026,11,22,2,4,59,59,999]"}
+{"id": "epoch-local-ny", "canon": "[1969,11,31,19,3,300]"}
+{"id": "year-1970-ny", "canon": "[18000000,0,300]"}
+{"id": "year-2037-ny", "canon": "[2145934799999,31,300]"}
+{"id": "invalid-fields", "canon": "[NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN]"}
+{"id": "old-utc", "canon": "[-1,5,0]"}
+{"id": "value-model-utc", "canon": "[\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\",\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\",\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)1\",\"{\\\"d\\\":\\\"1970-01-01T00:00:00.000Z\\\"}\",true,\"object\",0,0,false,false,true,\"Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)\"]"}
+{"id": "value-model-ny", "canon": "[\"Wed Jul 15 2026 00:00:00 GMT-0400 (Eastern Daylight Time)\",\"Wed Jul 15 2026 00:00:00 GMT-0400 (Eastern Daylight Time)\",\"[\\\"2026-07-15T04:00:00.000Z\\\"]\",true]"}
+{"id": "invalid-text", "canon": "[\"Invalid Date\",\"null\",null,true]"}
+{"id": "to-iso-invalid", "canon": "throw(\"RangeError\",\"Invalid time value\")"}
+{"id": "gen.arg0.0", "canon": "Date(1970-01-01T00:00:00.001Z)"}
+{"id": "gen.arg0.1", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "gen.arg0.2", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.3", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.4", "canon": "Date(1970-01-01T00:00:00.001Z)"}
+{"id": "gen.arg0.5", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "gen.arg0.6", "canon": "Date(2003-01-02T00:00:00.000Z)"}
+{"id": "gen.arg0.7", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.8", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.9", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.13", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.14", "canon": "Date(Invalid)"}
+{"id": "gen.arg0.15", "canon": "Date(1970-01-01T00:00:00.000Z)"}
+{"id": "gen.arg1.0", "canon": "Date(1901-02-01T00:00:00.000Z)"}
+{"id": "gen.arg1.1", "canon": "Date(1901-01-01T00:00:00.000Z)"}
+{"id": "gen.arg1.2", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.3", "canon": "Date(1901-01-01T00:00:00.000Z)"}
+{"id": "gen.arg1.4", "canon": "Date(1901-02-01T00:00:00.000Z)"}
+{"id": "gen.arg1.5", "canon": "Date(1901-01-01T00:00:00.000Z)"}
+{"id": "gen.arg1.6", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.7", "canon": "Date(1901-01-01T00:00:00.000Z)"}
+{"id": "gen.arg1.8", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.9", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.13", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.14", "canon": "Date(Invalid)"}
+{"id": "gen.arg1.15", "canon": "Date(1901-01-01T00:00:00.000Z)"}
+{"id": "gen.arg2.0", "canon": "Date(1901-02-01T00:00:00.000Z)"}
+{"id": "gen.arg2.1", "canon": "Date(1901-01-31T00:00:00.000Z)"}
+{"id": "gen.arg2.2", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.3", "canon": "Date(1901-01-31T00:00:00.000Z)"}
+{"id": "gen.arg2.4", "canon": "Date(1901-02-01T00:00:00.000Z)"}
+{"id": "gen.arg2.5", "canon": "Date(1901-01-31T00:00:00.000Z)"}
+{"id": "gen.arg2.6", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.7", "canon": "Date(1901-01-31T00:00:00.000Z)"}
+{"id": "gen.arg2.8", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.9", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg2.12", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.13", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.14", "canon": "Date(Invalid)"}
+{"id": "gen.arg2.15", "canon": "Date(1901-01-31T00:00:00.000Z)"}

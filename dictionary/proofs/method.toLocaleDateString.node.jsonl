@@ -1,0 +1,65 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "\"1/1/1970\""}
+{"id": "before-epoch", "canon": "\"12/31/1969\""}
+{"id": "millennium", "canon": "\"9/9/2001\""}
+{"id": "leap-day", "canon": "\"2/29/2024\""}
+{"id": "noon", "canon": "\"2/29/2024\""}
+{"id": "half-past-noon", "canon": "\"2/29/2024\""}
+{"id": "nan", "canon": "\"Invalid Date\""}
+{"id": "neg-zero", "canon": "\"1/1/1970\""}
+{"id": "y10000", "canon": "\"1/1/10000\""}
+{"id": "neg-year", "canon": "\"1/1/2\""}
+{"id": "year-zero", "canon": "\"1/1/1\""}
+{"id": "max-time", "canon": "\"9/13/275760\""}
+{"id": "min-time", "canon": "\"4/20/271822\""}
+{"id": "epoch-ny", "canon": "\"12/31/1969\""}
+{"id": "millennium-ny", "canon": "\"9/8/2001\""}
+{"id": "winter-ny", "canon": "\"2/28/2024\""}
+{"id": "noon-ny", "canon": "\"2/29/2024\""}
+{"id": "before-spring-ny", "canon": "\"3/8/2026\""}
+{"id": "after-spring-ny", "canon": "\"3/8/2026\""}
+{"id": "gap-local-ny", "canon": "\"3/8/2026\""}
+{"id": "overlap-ny", "canon": "\"11/1/2026\""}
+{"id": "after-overlap-ny", "canon": "\"11/1/2026\""}
+{"id": "nan-ny", "canon": "\"Invalid Date\""}
+{"id": "y2040-ny", "canon": "\"6/22/2040\""}
+{"id": "neg-year-ny", "canon": "\"12/31/3\""}
+{"id": "tokyo", "canon": "\"9/9/2001\""}
+{"id": "arg-locale", "canon": "\"9/9/2001\""}
+{"id": "arg-undefined", "canon": "\"9/9/2001\""}
+{"id": "arg-options", "canon": "\"9/9/2001\""}
+{"id": "plain-object", "canon": "\"x\""}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.toLocaleDateString is not a function\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toLocaleDateString')\")"}

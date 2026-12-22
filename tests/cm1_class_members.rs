@@ -257,10 +257,11 @@ fn p02_in_and_own() {
     refused("p02_in_and_own", "builtin method .hasOwnProperty");
 }
 
-/// Row 2: for-in stays refused (job CF).
+/// Row 2: for-in over an instance with inferred members visits them in assignment order (job CF
+/// lowers for-in; J105-CFX2 cross check: it answers as Node).
 #[test]
 fn p26_for_in() {
-    refused("p26_for_in", "for-in");
+    answers_as_node("p26_for_in");
 }
 
 /// Row 3: a member shadows a method of the same name once assigned.

@@ -18,51 +18,49 @@
   "total": 650000
  },
  "sizes": {
-  "runtime": 369231,
-  "shipped": 235130,
-  "submodule_max": 131833,
-  "total": 550329
+  "runtime": 387481,
+  "shipped": 245763,
+  "submodule_max": 131985,
+  "total": 603058
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 1256,
+   "refusal_lines": 1213,
    "classes": {
     "C01": 28,
     "C02": 13,
     "C04": 110,
     "C05": 33,
-    "C06": 261,
+    "C06": 262,
     "C06b": 6,
-    "C07": 26,
-    "C08": 185,
+    "C07": 28,
+    "C08": 194,
     "C09": 24,
-    "C10": 49,
-    "C11": 92,
+    "C11": 93,
     "C12a": 23,
-    "C12b": 120,
-    "C12c": 123,
+    "C12b": 126,
+    "C12c": 110,
     "C13": 163
    },
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 1507,
+   "refusal_lines": 1464,
    "classes": {
     "C01": 240,
     "C02": 13,
     "C03": 1,
     "C04": 110,
     "C05": 33,
-    "C06": 259,
+    "C06": 260,
     "C06b": 6,
-    "C07": 26,
-    "C08": 187,
+    "C07": 28,
+    "C08": 196,
     "C09": 35,
-    "C10": 49,
-    "C11": 92,
+    "C11": 93,
     "C12a": 23,
-    "C12b": 120,
-    "C12c": 117,
+    "C12b": 126,
+    "C12c": 104,
     "C13": 196
    },
    "c14": 0
@@ -86,8 +84,8 @@
    "files": 48,
    "loc": 2917,
    "compiles": false,
-   "as_is_refusal_lines": 11,
-   "rename_refusal_lines": 231,
+   "as_is_refusal_lines": 8,
+   "rename_refusal_lines": 228,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 54,
@@ -122,8 +120,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 418,
-   "rename_refusal_lines": 418,
+   "as_is_refusal_lines": 411,
+   "rename_refusal_lines": 411,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -134,8 +132,8 @@
    "files": 22,
    "loc": 2301,
    "compiles": false,
-   "as_is_refusal_lines": 15,
-   "rename_refusal_lines": 15,
+   "as_is_refusal_lines": 6,
+   "rename_refusal_lines": 6,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 32,
@@ -146,8 +144,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 257,
-   "rename_refusal_lines": 257,
+   "as_is_refusal_lines": 253,
+   "rename_refusal_lines": 253,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -158,8 +156,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 321,
-   "rename_refusal_lines": 321,
+   "as_is_refusal_lines": 300,
+   "rename_refusal_lines": 300,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 0,
@@ -194,8 +192,8 @@
    "files": 2,
    "loc": 113,
    "compiles": false,
-   "as_is_refusal_lines": 15,
-   "rename_refusal_lines": 15,
+   "as_is_refusal_lines": 16,
+   "rename_refusal_lines": 16,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 33,
@@ -439,13 +437,13 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 72,
+  "outputs": 73,
   "imports": {
-   "modules": 72,
+   "modules": 73,
    "failed": 0
   },
-  "identical": 6,
-  "changed": 63,
+  "identical": 5,
+  "changed": 64,
   "unexplained": 0,
   "order_unchecked_lines": 5,
   "identical_files": [
@@ -453,20 +451,29 @@
    "charsets.py",
    "docerror.py",
    "errors.py",
-   "htmlentities.py",
-   "selfupdatecore.py"
+   "htmlentities.py"
   ],
   "order_only_files": [
    "index.py"
   ],
+  "undone_only_files": [
+   "selfupdatecore.py"
+  ],
   "classes": {
    "b3-lowering": 58,
+   "builtin-alias": 1,
    "class-tostring": 2,
+   "destructure-text": 12,
+   "for-of-wrap": 47,
+   "host-class-method-dispatch": 1,
    "import-order": 18,
-   "regex-engine": 53,
-   "runtime-emission": 65,
+   "int-when-exact": 15,
+   "js-sub": 44,
+   "maybe-float": 19,
+   "regex-engine": 57,
+   "runtime-emission": 66,
    "sidecar": 65,
-   "typed-twin": 41
+   "typed-twin": 46
   },
   "ok": true
  },
@@ -474,11 +481,10 @@
   "state": "refused",
   "files": 169,
   "loc": 19539,
-  "refusal_lines": 13,
+  "refusal_lines": 11,
   "classes": {
    "C06": 3,
-   "C08": 8,
-   "C10": 2
+   "C08": 8
   },
   "c14": 0,
   "imports": null
@@ -518,7 +524,7 @@
   }
  },
  "dictionary": {
-  "rows": 152,
+  "rows": 195,
   "failed": 0
  },
  "known": {
@@ -669,6 +675,18 @@
    "from": 15,
    "to": 17,
    "reason": "J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random)"
+  },
+  {
+   "row": "package dequal as_is",
+   "from": 15,
+   "to": 16,
+   "reason": "J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2)"
+  },
+  {
+   "row": "package dequal rename",
+   "from": 15,
+   "to": 16,
+   "reason": "J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2)"
   }
  ]
 }

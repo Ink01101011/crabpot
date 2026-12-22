@@ -1,0 +1,15 @@
+year zero is 1900 => 1900,0,1,0,1,0,-2208988800000
+year 100 => 100,0,1,0,5,0,-59011459200000
+year -1 => -1,0,1,0,5,0,-62198755200000
+year 1850 => 1850,0,1,0,2,0,-3786825600000
+year 2100 => 2100,6,1,0,4,0,4118083200000
+String -5 => Sun Jan 01 -0005 00:00:00 GMT+0000 (Coordinated Universal Time)
+String 5 => Sat Jan 01 0005 00:00:00 GMT+0000 (Coordinated Universal Time)
+String 12345 => Mon Jan 01 12345 00:00:00 GMT+0000 (Coordinated Universal Time)
+String -12345 => Fri Jan 01 -12345 00:00:00 GMT+0000 (Coordinated Universal Time)
+edge => +275760-09-13T00:00:00.000Z
+negative edge => Tue Apr 20 -271821 00:00:00 GMT+0000 (Coordinated Universal Time)
+past edge => NaN
+Date.UTC year 0 => 1900-01-01T00:00:00.000Z
+before 1970 => Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)
+Date.parse local => -615470400000

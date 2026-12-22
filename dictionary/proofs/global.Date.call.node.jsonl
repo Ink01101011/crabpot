@@ -1,0 +1,10 @@
+{"node": "26.13.0", "flags": []}
+{"id": "type", "property": true}
+{"id": "length-utc", "property": true}
+{"id": "shape-utc", "canon": "\"99:99:99 GMT+9999 (Coordinated Universal Time)\""}
+{"id": "shape-ny", "canon": "\"99:99:99 GMToffset (Eastern Standard Time)\""}
+{"id": "head", "canon": "true"}
+{"id": "arguments-ignored", "canon": "\"99:99:99 GMT+9999 (Coordinated Universal Time)\""}
+{"id": "same-as-string", "canon": "true"}
+{"id": "typeof", "canon": "\"string\""}
+{"id": "new-form", "canon": "0"}

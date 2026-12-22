@@ -654,6 +654,9 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result):
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
+    if hint == "number" and isinstance(value, _JsTimeBase):
+        # J105-DT1: a Date's @@toPrimitive: the number hint is `valueOf`, the default and string hints `toString`.
+        return value._js_time()
     return _js_str(value)
 
 
@@ -3831,13 +3834,16 @@ def _js_shadowing(receiver, name):
 
 
 def _js_invoke(receiver, name, *args):
-    """`receiver.name(...args)` for a method a compiled class declares."""
+    """`receiver.name(...args)` for a method a compiled class declares. J105-DTX (DTR m1): a Date
+    runs its own method of that name (`d.getTime()` where a class also declares `getTime`)."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
         if name in receiver.__dict__:
             return _js_shadowing(receiver, name)(*args)
         return getattr(receiver, name)(*args)
+    if isinstance(receiver, _JsTimeBase):
+        return receiver._js_method(name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     raise _js_outside(name, receiver)
@@ -4623,10 +4629,18 @@ def _js_own_property_names(value):
     if isinstance(value, dict):
         return _js_own_keys(value)
     if isinstance(value, list):
-        if type(value) is _JS_HOLEY_CLASS and value._js_holes:
-            # ADLC B3 (#27): a hole is no own property.
-            return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
-        return [str(index) for index in range(len(value))]
+        kind = type(value)
+        if kind is list:
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_HOLEY_CLASS:
+            if value._js_holes:
+                # ADLC B3 (#27): a hole is no own property.
+                return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
+            return [str(index) for index in range(len(value))]
+        if kind is _JS_MATCH_ARRAY_CLASS:
+            return _js_match_array_keys(value)
+        # J105-CFX (CFR M1): any other list subclass may carry keys of its own.
+        raise TypeError(f"crabpot: the keys of {kind.__name__} are outside the subset")
     if isinstance(value, str):
         return [str(index) for index in range(_js_len(value))]
     if isinstance(value, _JS_OBJECT_CLASS):
@@ -4652,9 +4666,85 @@ def _js_own_property_names(value):
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
+def _js_match_array_keys(value):
+    """J105-CFX (CFR B2): a RegExp match array's own enumerable keys, in V8's order: its indices,
+    then `index`, `input` and `groups`, then `indices` under the `d` flag. The `indices` array
+    itself (its `index` is `undefined` here) has its indices and `groups` only."""
+    keys = [str(index) for index in range(len(value))]
+    if value.index is _JS_UNDEFINED:
+        keys.append("groups")
+        return keys
+    keys += ("index", "input", "groups")
+    if getattr(value, "indices", _JS_UNDEFINED) is not _JS_UNDEFINED:
+        keys.append("indices")
+    return keys
+
+
 def _js_object_keys(value):
     """`Object.keys(value)`: own enumerable string keys, array indices ascending first."""
     return _js_own_property_names(value)
+
+
+def _js_for_in(value):
+    """J105-CF1 (C10): the keys `for (k in value)` visits, each a string: the own enumerable string
+    keys in `Object.keys` order (no compiled value has an inherited enumerable key: a class's
+    methods are not enumerable), each visited only if it is still there when its turn comes (V8
+    skips a key deleted before then and visits no key added during the loop). `null` and
+    `undefined` visit nothing, nor does a primitive other than a string, a Map, a Set or a RegExp;
+    a string visits its UTF-16 indices. A function visits nothing, unless it carries keys of its
+    own, and a typed array or anything whose keys the subset does not model is refused at run
+    time."""
+    if value is None or value is _JS_UNDEFINED:
+        return ()
+    if isinstance(value, _JsViewBase):
+        raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
+    if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
+        own = getattr(value, "__dict__", {})
+        if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+            if _js_b_issubclass(value, _JsError):
+                # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
+                raise TypeError("crabpot: for-in over an Error class is outside the subset")
+            # J105-CFX (CFR m1): a compiled class's methods, static methods and accessors are not
+            # enumerable; only a static field would be an own key (the subset has none).
+            own = {key: item for key, item in own.items() if not _js_class_member(item)}
+        if any(key[:1] != "_" for key in own):
+            raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
+        return ()
+    keys = _js_own_property_names(value)
+    if not keys or isinstance(value, str):
+        return keys
+    return _js_for_in_walk(value, keys)
+
+
+def _js_class_member(item):
+    """J105-CFX (CFR m1): a method, static method, accessor or slot in a compiled class's `__dict__`
+    (anything callable or a descriptor; mypyc's are builtin descriptors)."""
+    return callable(item) or _js_b_hasattr(type(item), "__get__")
+
+
+def _js_for_in_walk(value, keys):
+    """`_js_for_in`'s walk: each key of `keys` (taken before the loop) that `value` still has."""
+    if isinstance(value, dict):
+        lookup = {key if type(key) is str else _js_str(key): key for key in value}
+        for key in keys:
+            if lookup.get(key, key) in value:
+                yield key
+    elif isinstance(value, list):
+        holey = type(value) is _JS_HOLEY_CLASS
+        for key in keys:
+            if not key[:1].isdigit():
+                # J105-CFX (CFR B2): a match array's `index`, `input`, `groups` or `indices`
+                # (no array key can be deleted in the subset).
+                yield key
+                continue
+            index = int(key)
+            if index < len(value) and not (holey and _js_is_hole(value, index)):
+                yield key
+    else:
+        own = value.__dict__
+        for key in keys:
+            if key in own:
+                yield key
 
 
 def _js_object_entries(value):
@@ -4805,7 +4895,22 @@ class _JsTypedBase(_JsViewBase):
         raise TypeError("crabpot: [i] of a typed array outside _js_get is outside the subset")
 
 
+@_mypyc_attr(native_class=False)
+class _JsTimeBase(_JsViewBase):
+    """J105-DT1: the base of `_date`'s Date value. Every core helper that asks a `_JsViewBase` asks a Date too
+    (`_js_method`, `_js_text`, `_js_json_text`, `_js_keys`, `_js_read`); `_js_time` is its time value, which
+    ToPrimitive with the number hint answers (docs/compiler/architecture.md, "`_date`")."""
+
+    __slots__ = ()
+
+    def _js_time(self):
+        raise TypeError("crabpot: a Date without a time value is outside the subset")
+
+
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+# J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
+# `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
+_JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
 # ADLC B3 (#27), R2.14: V8 refuses a call with more spread arguments than its stack holds (a
 # RangeError past about 124000 at the default stack size, fewer with a deep stack); past this many
 # the answer depends on the stack, so a run-time refusal.
@@ -4907,6 +5012,26 @@ def _js_spread_list(value, text, call):
         and not callable(value)
     ):
         raise TypeError("crabpot: spreading this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+    raise _JsTypeError(f"{text} is not iterable")
+
+
+def _js_for_of(value, text, call):
+    """J105-CF1 (C10): what `for (x of value)` iterates: `value` itself when it iterates (an array,
+    a string, a Map, a Set, an iterator), so the loop walks it live as JS does. What does not
+    iterate is V8's TypeError, worded as `_js_spread_list` words it; `text` None (an operand V8
+    prints in a form the subset does not model) and any value the subset does not model are a
+    run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return value
+    if text is None or (
+        not isinstance(value, (bool, int, float, _JsBigInt, dict))
+        and value is not None
+        and value is not _JS_UNDEFINED
+        and not callable(value)
+    ):
+        raise TypeError("crabpot: for-of over this value is outside the subset")
     if call:
         raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
     raise _JsTypeError(f"{text} is not iterable")
@@ -5081,11 +5206,15 @@ _JS_SET_PROTO_NAMES: _Final = frozenset(
 )
 
 
-def _js_destructure(value, count):
+def _js_destructure(value, count, text=None, call=False):
     """The first `count` items an array pattern reads: through the iterator, so a string gives code
-    points; short input reads `undefined`; `null`, `undefined` or a plain object is a TypeError."""
-    if value is None or value is _JS_UNDEFINED:
-        raise _JsTypeError(f"{_js_str(value)} is not iterable")
+    points; short input reads `undefined`. What does not iterate is V8's TypeError (J105-CFX, CFR
+    r32), worded by the value's kind (`object null is not iterable (cannot read property
+    Symbol(Symbol.iterator))`, `_js_not_iterable`), as V8 words a parameter, a parenthesized or
+    member initializer and an assignment pattern; a value of any other kind is a run-time refusal.
+    V8 names a declaration's bare-name initializer instead (`n is not iterable`; a call of one,
+    `<text> is not a function or its return value is not iterable`): `text` / `call`, which the
+    lowering does not pass yet (it would change a member's G6 lines: J105-CFX report, row 6b)."""
     if isinstance(value, list):
         items = value[:count]
     elif isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
@@ -5101,7 +5230,12 @@ def _js_destructure(value, count):
             except _js_b_StopIteration:
                 break
     else:
-        raise _JsTypeError("object is not iterable")
+        if text is not None:
+            if call:
+                raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+            raise _JsTypeError(f"{text} is not iterable")
+        _js_not_iterable(value)
+        raise TypeError("crabpot: destructuring this value is outside the subset")
     return list(items) + [_JS_UNDEFINED] * (count - len(items))
 
 
@@ -5135,23 +5269,23 @@ _JS_DATE_ISO: _Final = _js_re.compile(
 
 def _js_date_parse(text):
     """`Date.parse(text)` for ECMA-262's Date Time String Format (21.4.1.32): a date-only form is
-    UTC; a date-time form needs `Z` or an offset, since without one JS reads local time, which the
-    subset does not model. A day up to 31 runs into the next month, as V8 lets it. A date-only
+    UTC; a date-time form with `Z` or an offset is that instant, and (J105-DT1) without one local
+    time, through `_date` under `TZ` (a zone it does not prove is refused). A day up to 31 runs into the next month, as V8 lets it. A date-only
     string with a field out of its ISO range is refused: V8 falls back to a local-time parse there.
     A date-time form out of range, or past the ±8.64e15 time value, is NaN in every zone. Any other
-    string (V8's implementation-defined fallback formats) is refused at run time, never guessed."""
+    string with a digit (V8's implementation-defined fallback formats) is answered only for the
+    shapes `_date` lists (J105-DT3) and refused at run time otherwise, never guessed."""
     if not isinstance(text, str):
         raise TypeError("crabpot: Date.parse of anything but a string is outside the subset")
     m = _JS_DATE_ISO.match(text)
     if m is None:
-        raise TypeError(
-            f"crabpot: Date.parse of {text!r}, not an ISO date-time string, is outside the subset"
-        )
+        # J105-DT3: no ASCII digit is NaN in V8's legacy parser (probed); a listed shape is answered in `_date`,
+        # any other is refused there.
+        if not any("0" <= c <= "9" for c in text):
+            return _js_math.nan
+        return _js_module_getattr("_js_dt_parse_legacy")(text)
     year_s, month, day, hour, minute, second, frac, zone = m.groups()
-    if hour is not None and zone is None:
-        raise TypeError(
-            "crabpot: Date.parse of a local date-time (no Z or offset) is outside the subset"
-        )
+    local = hour is not None and zone is None
     if hour is None and (
         year_s == "-000000" or not 1 <= int(month or 1) <= 12 or not 1 <= int(day or 1) <= 31
     ):
@@ -5186,13 +5320,16 @@ def _js_date_parse(text):
     doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
     days = era * 146097 + doe - 719468
     t = ((days * 24 + hour) * 60 + minute) * 60000 + second * 1000 + ms
-    if zone not in (None, "Z"):
+    if local:
+        # J105-DT1: a date-time with no `Z` or offset is local time (`_date`, under `TZ`).
+        t = _js_module_getattr("_js_dt_local_utc")(t)
+    elif zone not in (None, "Z"):
         sign = 1 if zone[0] == "+" else -1
         oh, om = int(zone[1:3]), int(zone[4:6])
         if oh > 23 or om > 59:
             return _js_math.nan
         t -= sign * (oh * 60 + om) * 60000
-    if abs(t) > 8.64e15:
+    if not abs(t) <= 8.64e15:
         return _js_math.nan
     return t
 
@@ -6245,19 +6382,30 @@ def _js_civil(days):
 
 
 def _js_is_date(value) -> bool:
-    """ADLC B3 (#27): `value instanceof Date`. The subset holds a Date only inside the fused forms
-    (`new Date(ms).toISOString()`, `new Date(ms).getUTC<Field>()`), never as a value, and `fromJs`
-    lifts no host value to one, so no value is a Date. `value` is evaluated by the call."""
-    return False
+    """ADLC B3 (#27): `value instanceof Date`. J105-DT1: a Date is `_date`'s `_JsDate` (a
+    `_JsTimeBase`); `fromJs` lifts no host value to one. `value` is evaluated by the call."""
+    return isinstance(value, _JsTimeBase)
 
 
 def _js_date_method(value, method):
     """ADLC B3 (#27): `value.getTime()` / `value.toISOString()` of a receiver that is not
-    `new Date(...)`: in JS a Date's method (or whatever the receiver holds under that name). No
-    value of the subset is a Date (`_js_is_date`), so it is outside the subset at run time."""
+    `new Date(...)`: J105-DT1: a Date's own method; any other receiver is outside the subset at
+    run time (in JS whatever the receiver holds under that name)."""
+    if isinstance(value, _JsTimeBase):
+        return value._js_method(method)()
     raise TypeError(
         f"crabpot: .{method}() of {type(value).__name__} is outside the subset (a Date value)"
     )
+
+
+def _js_m_valueOf(receiver):
+    """J105-DT1: `x.valueOf()`: a Date's time value; a number, string or boolean is itself (its
+    wrapper's `valueOf`). Any other receiver is outside the subset."""
+    if isinstance(receiver, _JsTimeBase):
+        return receiver._js_time()
+    if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
+        return receiver
+    raise _js_outside("valueOf", receiver)
 
 
 def _js_date_to_iso(value):
@@ -6271,7 +6419,8 @@ def _js_date_to_iso(value):
     elif value is _JS_UNDEFINED:
         raise _JsRangeError("Invalid time value")  # ToNumber(undefined) is NaN
     elif not isinstance(value, (int, float)):
-        raise TypeError("crabpot: new Date() of anything but a number is outside the subset")
+        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
+        value = _js_module_getattr("_js_dt_new")(value)._js_time()
     if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
         raise _JsRangeError("Invalid time value")
     if abs(value) > 8.64e15:
@@ -6303,7 +6452,8 @@ def _js_date_utc(value, part):
     elif value is _JS_UNDEFINED:
         return _JS_NAN  # ToNumber(undefined) is NaN
     elif not isinstance(value, (int, float)):
-        raise TypeError("crabpot: new Date() of anything but a number is outside the subset")
+        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
+        value = _js_module_getattr("_js_dt_new")(value)._js_time()
     if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
         return _JS_NAN
     if abs(value) > 8.64e15:
@@ -6410,6 +6560,10 @@ def _js_json_full(value, replacer, gap):
 
     def prop(holder_value, key, indent):
         value = holder_value
+        if isinstance(value, _JsTimeBase):
+            # J105-DTX (DTR m2): a Date's `toJSON` first (its ISO text, or null when invalid),
+            # before the replacer sees the value, as SerializeJSONProperty orders them.
+            value = value._js_method("toJSON")(key)
         if replacer is not None:
             value = replacer(key, value)
         if value is None:
@@ -7573,10 +7727,8 @@ def _js_rows(items, n, wanted):
     for item in items:
         if type(item) is list and len(item) >= n:
             yield item if len(item) == n else item[:n]
-        elif isinstance(item, _JS_ITER_TYPES):
-            yield _js_destructure(item, n)
         else:
-            yield [_js_get(item, k) if k in wanted else None for k in range(n)]
+            yield _js_row(item, n, wanted)
 
 
 def _js_row(item, n, wanted):
@@ -7587,10 +7739,23 @@ def _js_row(item, n, wanted):
     this for every other item."""
     if type(item) is list and len(item) >= n:
         return item[:n]
-    if isinstance(item, _JS_ITER_TYPES):
+    if isinstance(item, list):
+        # A short or holey array: `undefined` past its end and at a hole, as its iterator reads.
+        return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    if isinstance(item, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
+        # J105-CF1: so do a string (by code point), a Map (its entries) and a Set.
         return _js_destructure(item, n)
-    return [_js_get(item, k) if k in wanted else None for k in range(n)]
+    # J105-CF1 (J105-VR3's finding): what does not iterate is V8's TypeError, which V8 words
+    # `.for is not iterable` in a for-of head whatever the item.
+    if (
+        item is None
+        or item is _JS_UNDEFINED
+        or isinstance(item, (bool, int, float, _JsBigInt, dict, _JS_OBJECT_CLASS))
+        or callable(item)
+    ):
+        raise _JsTypeError(".for is not iterable")
+    raise TypeError("crabpot: destructuring this for-of item is outside the subset")
 
 
 def _js_sort_keyed(items, key, descending, compare):
@@ -8984,6 +9149,34 @@ _JS_SUBMODULES: _Final = {
     "_regex": ("_js_regexp_", "_js_re_", "_JsRe", "_JS_RE_", "_js_regex_", "_JS_REGEXP_"),
     "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
     "_binary": ("_js_bin_", "_JsBin", "_JS_BIN_"),
+    "_date": (
+        "_js_dt_",
+        "_JsDate",
+        "_JS_DT_",
+        "_js_m_getFull",
+        "_js_m_getMonth",
+        "_js_m_getDate",
+        "_js_m_getDay",
+        "_js_m_getHours",
+        "_js_m_getMinutes",
+        "_js_m_getSeconds",
+        "_js_m_getMilliseconds",
+        "_js_m_getUTC",
+        "_js_m_getTimezone",
+        "_js_m_setFull",
+        "_js_m_setMonth",
+        "_js_m_setDate",
+        "_js_m_setHours",
+        "_js_m_setMinutes",
+        "_js_m_setSeconds",
+        "_js_m_setMilliseconds",
+        "_js_m_setUTC",
+        "_js_m_setTime",
+        "_js_m_toUTCString",
+        "_js_m_toDateString",
+        "_js_m_toTimeString",
+        "_js_m_toLocale",
+    ),
 }
 _JS_LOADED: dict = {}
 
@@ -9027,3 +9220,4 @@ if _JS_TYPE_CHECKING:
     from ._regex import *  # noqa: F403
     from ._unidata import *  # noqa: F403
     from ._binary import *  # noqa: F403
+    from ._date import *  # noqa: F403

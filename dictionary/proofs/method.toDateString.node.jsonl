@@ -1,0 +1,63 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "\"Thu Jan 01 1970\""}
+{"id": "before-epoch", "canon": "\"Wed Dec 31 1969\""}
+{"id": "millennium", "canon": "\"Sun Sep 09 2001\""}
+{"id": "leap-day", "canon": "\"Thu Feb 29 2024\""}
+{"id": "noon", "canon": "\"Thu Feb 29 2024\""}
+{"id": "half-past-noon", "canon": "\"Thu Feb 29 2024\""}
+{"id": "nan", "canon": "\"Invalid Date\""}
+{"id": "neg-zero", "canon": "\"Thu Jan 01 1970\""}
+{"id": "y10000", "canon": "\"Sat Jan 01 10000\""}
+{"id": "neg-year", "canon": "\"Fri Jan 01 -0001\""}
+{"id": "year-zero", "canon": "\"Sat Jan 01 0000\""}
+{"id": "max-time", "canon": "\"Sat Sep 13 275760\""}
+{"id": "min-time", "canon": "\"Tue Apr 20 -271821\""}
+{"id": "epoch-ny", "canon": "\"Wed Dec 31 1969\""}
+{"id": "millennium-ny", "canon": "\"Sat Sep 08 2001\""}
+{"id": "winter-ny", "canon": "\"Wed Feb 28 2024\""}
+{"id": "noon-ny", "canon": "\"Thu Feb 29 2024\""}
+{"id": "before-spring-ny", "canon": "\"Sun Mar 08 2026\""}
+{"id": "after-spring-ny", "canon": "\"Sun Mar 08 2026\""}
+{"id": "gap-local-ny", "canon": "\"Sun Mar 08 2026\""}
+{"id": "overlap-ny", "canon": "\"Sun Nov 01 2026\""}
+{"id": "after-overlap-ny", "canon": "\"Sun Nov 01 2026\""}
+{"id": "nan-ny", "canon": "\"Invalid Date\""}
+{"id": "y2040-ny", "canon": "\"Fri Jun 22 2040\""}
+{"id": "neg-year-ny", "canon": "\"Thu Dec 31 -0002\""}
+{"id": "tokyo", "canon": "\"Sun Sep 09 2001\""}
+{"id": "extra-args", "canon": "\"Sun Sep 09 2001\""}
+{"id": "plain-object", "canon": "\"x\""}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.toDateString is not a function\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toDateString')\")"}

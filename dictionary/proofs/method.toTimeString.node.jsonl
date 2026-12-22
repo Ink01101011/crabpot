@@ -1,0 +1,63 @@
+{"node": "26.13.0", "flags": []}
+{"id": "epoch", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "before-epoch", "canon": "\"23:59:59 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "millennium", "canon": "\"01:46:40 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "leap-day", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "noon", "canon": "\"12:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "half-past-noon", "canon": "\"12:30:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "nan", "canon": "\"Invalid Date\""}
+{"id": "neg-zero", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "y10000", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "neg-year", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "year-zero", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "max-time", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "min-time", "canon": "\"00:00:00 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "epoch-ny", "canon": "\"19:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "millennium-ny", "canon": "\"21:46:40 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "winter-ny", "canon": "\"19:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "noon-ny", "canon": "\"07:00:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "before-spring-ny", "canon": "\"01:59:59 GMT-0500 (Eastern Standard Time)\""}
+{"id": "after-spring-ny", "canon": "\"03:00:00 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "gap-local-ny", "canon": "\"00:30:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "overlap-ny", "canon": "\"01:30:00 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "after-overlap-ny", "canon": "\"01:30:00 GMT-0500 (Eastern Standard Time)\""}
+{"id": "nan-ny", "canon": "\"Invalid Date\""}
+{"id": "y2040-ny", "canon": "\"13:46:40 GMT-0400 (Eastern Daylight Time)\""}
+{"id": "neg-year-ny", "canon": "\"19:03:58 GMT-0456 (Eastern Standard Time)\""}
+{"id": "tokyo", "canon": "\"10:46:40 GMT+0900 (Japan Standard Time)\""}
+{"id": "extra-args", "canon": "\"01:46:40 GMT+0000 (Coordinated Universal Time)\""}
+{"id": "plain-object", "canon": "\"x\""}
+{"id": "not-a-date", "canon": "throw(\"TypeError\",\"o.toTimeString is not a function\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'toTimeString')\")"}
