@@ -3321,6 +3321,14 @@ def _js_pow(base, exponent):
     ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
     and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
     wider than V8's limit are its RangeErrors)."""
+    # J105-BIX: two doubles (a float, or an int in the exact range) are their own ToNumeric: the
+    # number answer straight away (`**` of any operands compiles to this helper since the owner
+    # ruling of 2026-12-22).
+    kind_b, kind_e = type(base), type(exponent)
+    if (kind_b is float or kind_b is int and _JS_SAFE_MIN <= base <= _JS_SAFE_MAX) and (
+        kind_e is float or kind_e is int and _JS_SAFE_MIN <= exponent <= _JS_SAFE_MAX
+    ):
+        return _js_pow_double(float(base), float(exponent))
     base, exponent = _js_to_numeric(base), _js_to_numeric(exponent)
     if isinstance(base, _JsBigInt) or isinstance(exponent, _JsBigInt):
         a, b = _js_bigint_operands(base, exponent)
@@ -3338,13 +3346,27 @@ def _js_pow(base, exponent):
         if power.bit_length() > _JS_BIG_MAX_BITS:
             raise _JsRangeError("Maximum BigInt size exceeded")
         return _JsBigInt(power)
-    x, y = _js_float_pair(base, exponent)
+    return _js_pow_double(*_js_float_pair(base, exponent))
+
+
+def _js_pow_double(x, y):
+    """Number::exponentiate of two floats, as V8's `math::pow` answers it (`_js_pow`)."""
     if y != y:
         return _js_math.nan
     if y == 0:
         return 1
     if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
         return _js_math.nan
+    # J105-BIX: V8's `math::pow` (src/numbers/ieee754.cc, Node v26.13.0 = V8 14.6.202.34, default
+    # `--use-std-math-pow`) answers `x ** 2` as `x * x` and `x ** 0.5` as `sqrt(x + 0)` (`Infinity`
+    # for -Infinity) before `std::pow`, which can differ from pow in the last bit (proof:
+    # docs/compiler/bigint.md section 4, 1.8M pairs by bits).
+    if y == 2:
+        return _js_double_out(x * x)
+    if y == 0.5:
+        if x in (_js_math.inf, -_js_math.inf):
+            return _js_math.inf
+        return _js_double_out(_js_math.sqrt(x + 0)) if x >= 0 else _js_math.nan
     odd = y.is_integer() and abs(y) < 2**53 and int(y) % 2 == 1
     if x == 0:
         negative = odd and _js_math.copysign(1.0, x) < 0
@@ -3981,6 +4003,9 @@ def _js_to_bigint(value):
         return _JsBigInt(number)
     if value is None or value is _JS_UNDEFINED or _js_is_number(value):
         raise _JsTypeError(f"Cannot convert {_js_str(value)} to a BigInt")
+    if type(value) is _JsSymbol:
+        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
+        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
     raise TypeError(f"crabpot: ToBigInt of a {type(value).__name__} is outside the subset")
 
 
@@ -4003,9 +4028,6 @@ def _js_bigint_as_int_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
     v = _js_to_bigint(value).value
     if n == 0:
         return _JsBigInt(0)
-    if type(value) is _JsSymbol:
-        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
-        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
     if (v if v >= 0 else ~v).bit_length() < n:
         return _JsBigInt(v)
     v &= (1 << n) - 1

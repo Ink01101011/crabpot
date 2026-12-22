@@ -94,17 +94,24 @@ fn bigint_exponent_writes_js_pow() {
     assert!(c.contains("_JsBigInt(p.value + 1)"), "{c}");
 }
 
-/// A number `**` stays refused (J87-3: V8's pow and CPython's part in the last bit).
+/// J105-BIX (owner ruling 2026-12-22, lifts J87-3): a number `**` is `_js_pow` (V8's `math::pow`
+/// bit for bit), as `**=` is; two integer literals with an exact answer still fold.
 #[test]
-fn number_exponent_stays_refused() {
-    b3_support::refused(
-        &[(
-            "src/app.ts",
-            "export function f(a: number, b: number): number {\n  return a ** b;\n}\n",
-        )],
-        "operator ** other than of two integer literals",
+fn number_exponent_is_js_pow() {
+    let c = code(
+        "export function f(a: number, b: number): number {\n  let c = a;\n  c **= b;\n  return a ** b + c + 2 ** 10;\n}\n",
     );
+    assert!(c.contains("_js_pow(a, b)"), "{c}");
+    assert!(c.contains("1024"), "{c}");
+    assert!(!c.contains("_js_pow(2, 10)"), "{c}");
 }
+
+// J105-BIX: `**` of operands not proven numbers or BigInts, through `_js_pow`, as Node answers.
+node_case!(
+    exponent_of_any_operands_answers_as_node,
+    "bix-t12",
+    "t12_pow_any"
+);
 
 /// `BigInt` read as a value is the runtime's one `_JS_BIGINT_FN`; a call stays `_js_bigint`.
 #[test]
