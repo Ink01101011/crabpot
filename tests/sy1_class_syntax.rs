@@ -561,3 +561,10 @@ fn static_super_and_this_updates() {
     answers_as_node("static_super_and_this_updates_2");
     answers_as_node("static_super_and_this_updates_3");
 }
+
+/// J105-SYX m3 (SYR p54; new): this.#a as an array-destructuring target (a statement), in order with locals, V8's TypeError before the field's initializer ran.
+#[test]
+fn private_destructuring_target() {
+    answers_as_node("private_destructuring_target_1");
+    answers_as_node("private_destructuring_target_2");
+}

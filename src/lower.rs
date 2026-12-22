@@ -18050,12 +18050,48 @@ impl<'s> Lowerer<'s> {
         }
         let mut names = Vec::new();
         let mut sources: Vec<Option<&str>> = Vec::new();
+        // J105-SYX (m3): `this.#a` (a private field of the class) as a target: every element is
+        // taken into a temporary, then written in order (a write that throws, the field's
+        // initializer not run yet, leaves the later targets as JS does).
+        let has_private = t.elements.iter().any(|e| {
+            matches!(
+                e,
+                Some(AssignmentTargetMaybeDefault::PrivateFieldExpression(_))
+            )
+        });
+        let mut private_writes = Vec::new();
         for element in &t.elements {
             match element {
+                Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id))
+                    if has_private =>
+                {
+                    let target = self.local_target(id.name.as_str(), id.span);
+                    self.tmp += 1;
+                    let temp = format!("_js_t{}", self.tmp);
+                    private_writes.push(format!("{} = {temp}", target.code));
+                    names.push(temp);
+                    sources.push(Some(id.name.as_str()));
+                }
                 Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) => {
                     let target = self.local_target(id.name.as_str(), id.span);
                     names.push(target.code);
                     sources.push(Some(id.name.as_str()));
+                }
+                Some(AssignmentTargetMaybeDefault::PrivateFieldExpression(p))
+                    if !p.optional && self.instance_this(&p.object) =>
+                {
+                    let Some(private) = self
+                        .private(p.field.name.as_str())
+                        .filter(|private| private.kind == PrivateKind::Field)
+                    else {
+                        self.refuse(p.span, "destructuring assignment target");
+                        return;
+                    };
+                    self.tmp += 1;
+                    let temp = format!("_js_t{}", self.tmp);
+                    private_writes.push(self.private_write(&private, None, &temp, true));
+                    names.push(temp);
+                    sources.push(None);
                 }
                 None => {
                     names.push("_".to_string());
@@ -18070,6 +18106,9 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(right);
         let line = self.destructured(&names, &sources, value, None);
         out.push(format!("{}{line}", pad(indent)));
+        for write in private_writes {
+            out.push(format!("{}{write}", pad(indent)));
+        }
     }
 
     // ---------------------------------------------------------------- J86: switch
