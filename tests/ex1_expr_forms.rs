@@ -212,7 +212,7 @@ fn unmodelled_destructuring_forms_stay_refused() {
         ),
         (
             "export function f(o: any): any {\n  let a: any;\n  ({ k: { ...a } } = o);\n  return a;\n}\n",
-            "nested object destructuring whose first key is computed or missing",
+            "destructuring of a nested object pattern whose first key is computed or missing",
         ),
     ] {
         b3_support::refused(&[("src/app.ts", src)], why);

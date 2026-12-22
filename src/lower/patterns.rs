@@ -201,7 +201,7 @@ impl Lowerer<'_> {
                 let Some(key) = &first_key else {
                     self.refuse(
                         o.span,
-                        "nested object destructuring whose first key is computed or missing",
+                        "destructuring of a nested object pattern whose first key is computed or missing",
                     );
                     return false;
                 };
