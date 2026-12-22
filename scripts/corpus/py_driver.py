@@ -202,7 +202,9 @@ for c in plan["cases"]:
             path = c.get("py_call") or ".".join(snake(p) for p in c["call"].split("."))
             target = module
             for part in path.split("."):
-                target = getattr(target, part)
+                # J105-NGX: a step into a plain JS object (a dict) reads its key: a CommonJS module's
+                # `module.exports = {...}` is such an object (`py_call` "_jsd_init.valid").
+                target = target[part] if type(target) is dict else getattr(target, part)
             args = [decode(a) for a in c.get("args", [])]
             value = target(*args) if callable(target) else target
         text = canon(value)
