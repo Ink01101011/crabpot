@@ -1,0 +1,1 @@
+TypeError: First argument to String.prototype.startsWith must not be a regular expression|TypeError: First argument to String.prototype.endsWith must not be a regular expression
