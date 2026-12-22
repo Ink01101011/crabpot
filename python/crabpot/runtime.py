@@ -6074,6 +6074,8 @@ def _js_object_has_own(obj, key):
     """`Object.hasOwn(obj, key)`: an OWN property only, never what `Object.prototype` gives; so a
     plain object answers for its own keys, `__proto__` included, an array or a string for an index
     in range and `length`, and a number, boolean or BigInt has none (J87-3F)."""
+    if type(obj) is dict and type(key) is str:
+        return key in obj  # J105-RFX (RFR M1): a plain object and a string key first.
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
