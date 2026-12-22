@@ -52,7 +52,10 @@ fn loud(fixtures: &[(&str, &str)], text: &str) {
         let path = format!("src/{name}.mjs");
         match b3_support::try_run_entry(&format!("pmx-{name}"), &[(&path, src)], name, "probe") {
             Ok(got) => panic!("{name}: answered {got:?} where crabpot must stop loudly"),
-            Err(stderr) => assert!(stderr.contains(text), "{name}: not the loud stop {text:?}:\n{stderr}"),
+            Err(stderr) => assert!(
+                stderr.contains(text),
+                "{name}: not the loud stop {text:?}:\n{stderr}"
+            ),
         }
     }
 }
@@ -99,7 +102,10 @@ fn instanceof_class_through_chain() {
 /// object whose chain reaches it throws V8's TypeError (strict code) and adds no own property.
 #[test]
 fn frozen_plain_proto_inherited_readonly() {
-    agree(&[fixture!("frozen_proto_write"), fixture!("frozen_proto_fn_ctor")]);
+    agree(&[
+        fixture!("frozen_proto_write"),
+        fixture!("frozen_proto_fn_ctor"),
+    ]);
 }
 
 /// PMR B6: V8 names a promoted object in a TypeError by the first `constructor` along its chain
@@ -142,7 +148,10 @@ fn get_prototype_of_root_class() {
 /// key links too; a computed key and a shorthand are own keys; a primitive value is ignored.
 #[test]
 fn proto_literal_key() {
-    agree(&[fixture!("proto_key_null_table"), fixture!("proto_key_forms")]);
+    agree(&[
+        fixture!("proto_key_null_table"),
+        fixture!("proto_key_forms"),
+    ]);
 }
 
 /// The merge: picomatch's `Object.assign(picomatch, pico)` (two functions) compiles since PM1 and

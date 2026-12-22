@@ -204,7 +204,10 @@ pub fn classify(lines: &[String]) -> Vec<String> {
 /// proves the forms against Node); a computed `['__proto__']` stays an own key.
 #[test]
 fn b5_a_proto_key_in_an_object_literal_links_the_prototype() {
-    for source in ["{ __proto__: null, a: 1 }", "{ a: 1, '__proto__': { inherited: 1 } }"] {
+    for source in [
+        "{ __proto__: null, a: 1 }",
+        "{ a: 1, '__proto__': { inherited: 1 } }",
+    ] {
         let src = format!("export function f(): unknown {{\n  return {source};\n}}\n");
         match crabpot::compile(&src, "t.ts", &options()) {
             Ok(code) => assert!(code.contains("_JS_OB_PROTO_KEY"), "{source}:\n{code}"),
