@@ -183,7 +183,11 @@ fn strip_as_node() {
 /// handed back int-when-exact at a `return`, an arrow's body or a literal (`s if type(s) is not
 /// float else _js_double_out(s)`, `_js_double_out(_js_add(...))`), 44 lines in all. J105-FX3 row
 /// 4 moved 4 more: each changed line is a `-` on operands not proven numbers, now `_js_sub(a, b)`
-/// where it was `_js_num(_js_num(a) - _js_num(b))` (8 lines).
+/// where it was `_js_num(_js_num(a) - _js_num(b))` (8 lines). J105-FX4 (the wide wrap at the
+/// remaining exit sites) moved 13: every changed line is a value that may be an integral float
+/// handed back int-when-exact where a container keeps it or it leaves through a conditional's
+/// branch or a callback's answer (a `push`ed or field-written `_js_add`, `_js_max`, `_js_min` or
+/// inline guarded add, `o.k += x`, a `reduce` call's answer), 50 lines in all.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
