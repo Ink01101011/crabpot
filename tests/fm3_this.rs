@@ -1,8 +1,9 @@
 //! J105-FM3: `this` and the function methods (FM1's spec, `docs/compiler/function-model.md`,
-//! sections 3, 5.4, 6.3 and 7.3). Each probe under
+//! sections 3, 5.4, 6.3 and 7.3) and CMR M2 (an `await` adopts a thenable). Each probe under
 //! `tests/fixtures/fm3/` answers as Node v26.13.0 does: the `.node.txt` beside it was recorded once
 //! by running Node on the fixture as written, and is never edited. At the start SHA every fixture
-//! was refused.
+//! but `await_values` and the thenable ones was refused; `thenable_plain`'s and `thenable_class`'s
+//! awaits answered the thenable itself (a silent difference).
 mod b3_support;
 
 macro_rules! fixture {
@@ -10,6 +11,13 @@ macro_rules! fixture {
         (
             $name,
             include_str!(concat!("fixtures/fm3/", $name, ".mjs")),
+            include_str!(concat!("fixtures/fm3/", $name, ".node.txt")),
+        )
+    };
+    ($name:literal, ts) => {
+        (
+            $name,
+            include_str!(concat!("fixtures/fm3/", $name, ".ts")),
             include_str!(concat!("fixtures/fm3/", $name, ".node.txt")),
         )
     };
@@ -116,6 +124,25 @@ fn a_detached_method() {
         "class K { constructor() { this.x = 1; } m() { const y = 2; return this.x + y; } } \
          export function probe() { const m = new K().m; return m.call({ x: 5 }); }",
         "with a this that is not an instance of its class is outside the subset",
+    );
+}
+
+/// Row 7 (CMR M2): `await` of a thenable (a plain object, a class's method or field `then`, an
+/// erased async function's returned one) calls `then` and adopts what it settles with; one that
+/// rejects or throws is thrown; a value that is no thenable is itself. A `then` that settles later
+/// stops loudly (`_js_adopt`).
+#[test]
+fn await_adopts_a_thenable() {
+    agree(&[
+        fixture!("thenable_plain"),
+        fixture!("thenable_class", ts),
+        fixture!("await_values"),
+        fixture!("rejecting_then"),
+    ]);
+    stops(
+        "thenable_never",
+        "export async function probe() { const v = await { then() {} }; return v; }",
+        "awaiting a thenable that does not settle at once is outside the subset",
     );
 }
 

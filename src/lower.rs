@@ -640,7 +640,9 @@ fn is_object_proto_name(name: &str) -> bool {
 /// is `undefined` until assigned and enumerable after.
 ///
 /// J105-CMX (B4): `then` is refused on every class: a callable `then` makes the instance a
-/// thenable, which JS's `await` and an async return call, and crabpot's `await` does not.
+/// thenable, which JS's `await` and an async return call. (J105-FM3, CMR M2: an erased `await`
+/// adopts one now, `_js_adopt`; a kept one, a `Promise.resolve` and a `.then` callback's answer
+/// do not, so the bag name stays refused.)
 fn bag_name_ok(name: &str, is_error: bool) -> bool {
     let mut chars = name.chars();
     chars
@@ -1457,6 +1459,10 @@ pub struct Lowerer<'s> {
     /// J105-FM3: the lowered `thisArg` of the callback method call whose arguments are being
     /// lowered: the callback function gets it as `this`.
     callback_this: Option<String>,
+    /// J105-FM3 (CMR M2): the `rets` depth of the async function being lowered whose `return`
+    /// resolves its promise, and whether it is kept: a thenable returned is adopted
+    /// (`_js_adopt`, erased) or stops loudly (`_js_kept_return`, kept).
+    async_ret_depth: Option<(usize, bool)>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
@@ -1919,6 +1925,7 @@ impl<'s> Lowerer<'s> {
             next_arguments: None,
             this_frames: Vec::new(),
             callback_this: None,
+            async_ret_depth: None,
             next_this_fn: false,
             length_ok: false,
             typed_arrays: HashSet::new(),
@@ -4402,6 +4409,12 @@ impl<'s> Lowerer<'s> {
         let saved_arguments = std::mem::replace(&mut self.arguments_fn, takes_args);
         // J105-FM3 (FM1 spec 3): a declaration's own `this`.
         let saved_this = matches!(source, FnSource::Decl(_)).then(|| self.enter_this_fn());
+        // J105-FM3 (CMR M2): an async function's `return` adopts a thenable.
+        let saved_async_ret = std::mem::replace(
+            &mut self.async_ret_depth,
+            matches!(source, FnSource::Decl(f) if f.r#async)
+                .then_some((self.rets.len(), mode == AsyncMode::Kept)),
+        );
         let head_at = out.len();
         if takes_args {
             out.push(format!("{def} {name}(*_js_args):"));
@@ -4543,6 +4556,7 @@ impl<'s> Lowerer<'s> {
         self.yields = saved_yields;
         self.try_depth = saved_try;
         self.arguments_fn = saved_arguments;
+        self.async_ret_depth = saved_async_ret;
         // J105-FM3 (FM1 spec 2.1): a declaration that reads its own `this` takes it keyword-only
         // (it has one body, untyped: `Sig::this`).
         if saved_this.is_some_and(|saved| self.leave_this_fn(saved)) {
@@ -5967,7 +5981,20 @@ impl<'s> Lowerer<'s> {
                     let value = self.ret_out(arg, value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
-                    out.push(format!("{p}return {}", value.code));
+                    // J105-FM3 (CMR M2): an async function's promise adopts a thenable returned.
+                    let code = match self.async_ret_depth {
+                        Some((depth, kept))
+                            if depth == self.rets.len()
+                                && may_be_thenable(arg, &value)
+                                && !matches!(strip(arg), Expression::CallExpression(c)
+                                    if self.is_async_callee(&c.callee)) =>
+                        {
+                            let helper = if kept { "_js_kept_return" } else { "_js_adopt" };
+                            format!("{helper}({})", value.code)
+                        }
+                        _ => value.code,
+                    };
+                    out.push(format!("{p}return {code}"));
                 }
                 None => {
                     self.observe_return(Fact::default());
@@ -10106,6 +10133,14 @@ impl<'s> Lowerer<'s> {
                         );
                         let helper = if crossing { "_js_cross" } else { "_js_erased" };
                         return Py::atom(format!("{helper}({})", value.code));
+                    }
+                    // J105-FM3 (CMR M2): `await` of a value that may be a thenable (an object
+                    // whose `then` is a function) calls its `then` (`_js_adopt`); a compiled
+                    // async function's answer was adopted by its own `return`.
+                    let async_call = matches!(strip(&a.argument), Expression::CallExpression(c)
+                        if self.is_async_callee(&c.callee));
+                    if !async_call && may_be_thenable(&a.argument, &value) {
+                        return Py::atom(format!("_js_adopt({})", value.code));
                     }
                     return value;
                 }
@@ -16639,6 +16674,12 @@ impl<'s> Lowerer<'s> {
             }
             self.async_concurrent = mode == AsyncMode::Kept;
             self.in_kept_method = mode == AsyncMode::Kept;
+            // J105-FM3 (CMR M2): an async method's `return` adopts a thenable.
+            let saved_async_ret = std::mem::replace(
+                &mut self.async_ret_depth,
+                f.r#async
+                    .then_some((self.rets.len(), mode == AsyncMode::Kept)),
+            );
             out.push(String::new());
             if m.kind == MethodDefinitionKind::Get {
                 if !names.is_empty() {
@@ -16699,6 +16740,7 @@ impl<'s> Lowerer<'s> {
                 out.extend(wrapper.into_iter().skip(1));
             }
             (self.async_fn, self.async_concurrent, self.in_kept_method) = saved_async;
+            self.async_ret_depth = saved_async_ret;
             self.cur_fn = saved_fn;
             self.rets.pop();
             self.pop_scope();
@@ -23153,6 +23195,55 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
         Expression::CallExpression(call) if call.optional => Some(&call.callee),
         Expression::CallExpression(call) => last_optional(&call.callee),
         _ => None,
+    }
+}
+
+/// J105-FM3 (CMR M2): whether `e`, lowered to `value`, may be an object with a `then`: not proven
+/// a string, a number, a boolean, an array, `undefined` or `null`, and not an expression whose
+/// value is never such an object (an operator's answer, a literal, a function, an object literal
+/// without a `then` key, an awaited value).
+fn may_be_thenable(e: &Expression<'_>, value: &Py) -> bool {
+    let f = value.fact();
+    if value.code == "_JS_UNDEFINED"
+        || value.code == "None"
+        || !f.top && (f.str_ || f.num || f.int_ || f.bool_ || f.list || f.is_undef)
+    {
+        return false;
+    }
+    syntax_may_be_thenable(e)
+}
+
+fn syntax_may_be_thenable(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::BinaryExpression(_)
+        | Expression::UnaryExpression(_)
+        | Expression::UpdateExpression(_)
+        | Expression::TemplateLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::ArrayExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ClassExpression(_)
+        // An awaited value is settled: what a thenable settles with was adopted.
+        | Expression::AwaitExpression(_) => false,
+        Expression::ObjectExpression(o) => o.properties.iter().any(|p| match p {
+            ObjectPropertyKind::SpreadProperty(_) => true,
+            ObjectPropertyKind::ObjectProperty(p) => {
+                p.computed || p.key.static_name().is_none_or(|k| k == "then")
+            }
+        }),
+        Expression::LogicalExpression(l) => {
+            syntax_may_be_thenable(&l.left) || syntax_may_be_thenable(&l.right)
+        }
+        Expression::ConditionalExpression(c) => {
+            syntax_may_be_thenable(&c.consequent) || syntax_may_be_thenable(&c.alternate)
+        }
+        _ => true,
     }
 }
 

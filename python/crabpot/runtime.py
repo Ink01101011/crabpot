@@ -9207,6 +9207,80 @@ def _js_promise(value):
     return future
 
 
+def _js_then_of(value):
+    """J105-FM3 (CMR M2): the `then` of a thenable (a plain object or a compiled class instance
+    whose `then` is a function: an own property, a field, or a method), else `None`."""
+    kind = type(value)
+    if kind is dict or kind is _JsNullProto:
+        then = value.get("then")
+    elif isinstance(value, _JS_OBJECT_CLASS):
+        if "then" in value.__dict__:
+            then = value.__dict__["then"]
+        elif "then" in _js_class_names(kind, "_js_own_methods"):
+            then = getattr(value, "then")
+        else:
+            return None
+    else:
+        return None
+    if then is None or then is _JS_UNDEFINED or isinstance(then, type) or not callable(then):
+        return None
+    return then
+
+
+def _js_adopt(value):
+    """J105-FM3 (CMR M2): `await value` (and an async function's `return value`) in erased code: a
+    thenable's `then` is called with `resolve` and `reject` (its `this` the thenable), and the
+    first of them called settles it: a value resolved is adopted again, one rejected is thrown. A
+    `then` that settles neither before it returns (it would later, or never) stops loudly."""
+    kind = type(value)
+    if kind is dict:
+        # The common case first: a plain object with no `then` is itself.
+        if "then" not in value:
+            return value
+    elif kind is str or kind is int or kind is float or kind is bool or kind is list:
+        return value
+    elif value is None or value is _JS_UNDEFINED:
+        return value
+    then = _js_then_of(value)
+    if then is None:
+        return value
+    state = []
+
+    def resolve(*args):
+        if not state:
+            state.append((True, args[0] if args else _JS_UNDEFINED))
+        return _JS_UNDEFINED
+
+    def reject(*args):
+        if not state:
+            state.append((False, args[0] if args else _JS_UNDEFINED))
+        return _JS_UNDEFINED
+
+    try:
+        _js_loosen(_js_with_this(then, value), 2)(resolve, reject)
+    except Exception as error:
+        caught = _js_catch(error)
+        if not state:
+            state.append((False, caught))
+    if not state:
+        raise TypeError("crabpot: awaiting a thenable that does not settle at once is outside the subset")
+    ok, settled = state[0]
+    if not ok:
+        raise _js_throw(settled)
+    return _js_adopt(settled)
+
+
+def _js_kept_return(value):
+    """J105-FM3 (CMR M2): `return value` in a kept async function: JS's promise adopts a thenable
+    in jobs of its own, whose turns beside concurrent work are not modelled, so one stops loudly;
+    any other value is itself."""
+    if _js_then_of(value) is not None:
+        raise TypeError(
+            "crabpot: returning a thenable from a function that runs work at once is outside the subset"
+        )
+    return value
+
+
 async def _js_await(value):
     """`await value` in a kept function that runs work at once: one loop turn after `value` settles
     (at once when it is not a promise), then its value, or its rejection raised as itself. A
@@ -9214,6 +9288,12 @@ async def _js_await(value):
     J103-UX F1) is started first: it is the promise JS's call would have answered."""
     import asyncio
 
+    if _js_then_of(value) is not None:
+        # J105-FM3 (CMR M2): Node runs the thenable's `then` in a job of its own; the turns that
+        # takes beside concurrent work are not modelled.
+        raise TypeError(
+            "crabpot: awaiting a thenable in a function that runs work at once is outside the subset"
+        )
     host = _js_host(asyncio.get_running_loop())
     value = _js_started(value)
     if host is None:
