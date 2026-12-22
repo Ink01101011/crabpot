@@ -131,9 +131,10 @@ def _js_node_host_text(text):
 
 @_mypyc_attr(native_class=False)
 class _JsNodeEnv(_JsHostObject):
-    """`process.env`: a live view of `os.environ`. A missing name reads `undefined`; a write stores ToString of a
-    string, number or boolean (Node also warns, DEP0104, for any other value: outside the subset); `in`, `delete`,
-    `Object.keys` (the environment's order) and `JSON.stringify` see the environment as it is now."""
+    """`process.env`: a live view of `os.environ`. A missing name reads `undefined`; a write stores ToString of any
+    value (`undefined` is 'undefined', an object its `toString`; a Symbol throws V8's TypeError, as ToString does; no
+    warning: DEP0104 is documentation-only without `--pending-deprecation`); `in`, `delete`, `Object.keys` (the
+    environment's order) and `JSON.stringify` see the environment as it is now."""
 
     __slots__ = ()
     _js_kind = "process.env"
@@ -158,9 +159,12 @@ class _JsNodeEnv(_JsHostObject):
 
     def _js_write(self, key, value):
         name = self._js_name(key)
-        if name is None or not isinstance(value, (str, bool, int, float)):
-            raise self._js_outside("assigning a value other than a string, number or boolean to a name")
-        text = _js_str(value)
+        if name is None:
+            raise self._js_outside("assigning to a Symbol key")
+        if type(value) is _JsSymbol:
+            # J105-NGX (NGR m1): ToString of a Symbol throws (String(symbol) does not, but Node's setter is ToString).
+            raise _JsTypeError("Cannot convert a Symbol value to a string")
+        text = value if type(value) is str else _js_str(value)
         try:
             _js_os.environ[name] = text
         except ValueError as error:
@@ -169,6 +173,11 @@ class _JsNodeEnv(_JsHostObject):
     def _js_has(self, key):
         name = self._js_name(key)
         return name is not None and (name in _js_os.environ or name in _JS_OBJECT_PROTO_NAMES)
+
+    def _js_has_own(self, key):
+        # J105-NGX (NGR m3): an own key is a name the environment holds; Object.prototype's names are inherited.
+        name = self._js_name(key)
+        return name is not None and name in _js_os.environ
 
     def _js_remove(self, key):
         name = self._js_name(key)

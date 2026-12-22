@@ -245,3 +245,8 @@ fn m1_block_bindings_named_like_ng1_globals_are_ordinary_scoping() {
         }
     }
 }
+
+#[test]
+fn m1_m3_env_stores_to_string_and_answers_own_names() {
+    assert_node("m1_m3_env_write_has_own");
+}

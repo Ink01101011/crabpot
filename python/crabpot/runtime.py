@@ -5066,6 +5066,9 @@ class _JsHostObject(_JsViewBase):
     def _js_remove(self, key):
         raise self._js_outside(f"delete {key!r}")
 
+    def _js_has_own(self, key):
+        raise self._js_outside(f"Object.hasOwn {key!r}")
+
 
 def _js_weak_set_new(items=_JS_UNDEFINED):
     """`new WeakSet(iterable)`: each item added (`Invalid value used in weak set` for a value that cannot be held
@@ -5267,6 +5270,9 @@ def _js_object_has_own(obj, key):
         return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
+    if isinstance(obj, _JsHostObject):
+        # J105-NGX (NGR m3): a Node host object answers its own keys (process.env: the environment's names).
+        return obj._js_has_own(key)
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
 
 
