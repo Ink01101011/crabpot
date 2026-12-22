@@ -136,3 +136,19 @@ fn arguments_read_otherwise_is_refused() {
         b3_support::refused(&[(&path, &full)], "arguments read as a value");
     }
 }
+
+/// Row 4 (FM1 spec 6.1, 9.3): `o['delete'](k)` is `o.delete(k)` (a Map's, a Set's, a compiled
+/// class's method, a plain object's property holding a function; read before the arguments run,
+/// V8's `stack.delete is not a function` otherwise), and an optional chain's callee is worded as
+/// V8 prints it (`memo?.attach`, `core.globalConfig.memoizer?.guard`, `contributors[def.check]`).
+/// At the start SHA each was refused (`call of a computed callee`, `a call whose callee V8 words
+/// differently`).
+#[test]
+fn a_call_through_a_string_key_and_chain_callee_texts() {
+    agrees(
+        "keyed_calls",
+        "ts",
+        fixture!("keyed_calls.ts"),
+        fixture!("keyed_calls.node.txt"),
+    );
+}

@@ -2200,6 +2200,14 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `String(f)` stays refused). `f.name` / `f.length` of a function value the compiler does not
   prove reads it (`_js_function_face`); a callable without a face (a class, a helper, a bound
   method, a builtin) keeps the loud stop `reading 'name' of a function`. No `.py` line changes.
+- **A call through a string-literal key** (J105-FM2b, FM1 spec 6.1): `o['delete'](k)` is
+  `o.delete(k)`, `_js_call_key(o, "delete", "o.delete")(k)`: a compiled class instance's method,
+  a Map's / Set's / WeakMap's / WeakSet's builtin, else the property holding a function
+  (`_js_call_member`), read before the arguments run; V8's `o.delete is not a function`
+  otherwise. Not on `this` (FM3) nor `arguments`. **V8's callee text** (spec 9.3): a callee in an
+  optional chain prints its `?.` as written (`memo?.attach is not a function`), and a member key
+  prints as a callee (`contributors[def.check]`, `a[b['c']]` as `a[b.c]`); a key holding a call
+  stays refused.
 - **`arguments`** (J105-FM2b, FM1 spec 5.5, strict: a module is). A function (a declaration, a
   nested declaration or a function expression) whose every `arguments` is its own (its text
   holds no other `function`, no `class`, no `this` or `super`) takes its arguments as

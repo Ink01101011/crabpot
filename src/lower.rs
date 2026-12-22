@@ -12865,7 +12865,11 @@ impl<'s> Lowerer<'s> {
                     // ADLC B3 (#27), R2.5: a name no builtin, class or method list knows is a
                     // property holding a function, checked when the call runs.
                     if !is_js_method_name(method) {
-                        let Some(text) = callee_text(&c.callee) else {
+                        // J105-FM2b (FM1 spec 9.3): in a chain, V8 prints the callee's `?.` as
+                        // written (`memo?.attach is not a function`).
+                        let Some(text) =
+                            callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee))
+                        else {
                             return self.refuse(
                                 c.span,
                                 "a call whose callee V8 words differently in `is not a function`",
@@ -13351,6 +13355,43 @@ impl<'s> Lowerer<'s> {
                 let mut all = vec![callee.code, py_str(&text)];
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
+            // J105-FM2b (FM1 spec 6.1, row 6): `o['k'](args)` with a string-literal key is
+            // `o.k(args)`: the receiver's method (a compiled class's, a Map's or Set's builtin) or
+            // the property holding a function, read before the arguments run; V8 words the callee
+            // `o.k` in `is not a function`.
+            Expression::ComputedMemberExpression(m)
+                if !m.optional
+                    && matches!(strip(&m.expression), Expression::StringLiteral(k)
+                        if k.value.as_str().is_some_and(|k| !k.is_empty()))
+                    && !matches!(
+                        strip(&m.object),
+                        Expression::ThisExpression(_) | Expression::Super(_)
+                    )
+                    && !self.is_arguments(&m.object) =>
+            {
+                let Expression::StringLiteral(key) = strip(&m.expression) else {
+                    unreachable!("matched above")
+                };
+                let key = key.value.as_str().expect("checked above").to_string();
+                let Some(text) = callee_text(&c.callee) else {
+                    return self.refuse(
+                        c.span,
+                        "a call whose callee V8 words differently in `is not a function`",
+                    );
+                };
+                let receiver = self.expr(&m.object);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                Py::atom(format!(
+                    "_js_call_key({}, {}, {})({})",
+                    receiver.code,
+                    py_str(&key),
+                    py_str(&text),
+                    args.join(", ")
+                ))
             }
             other => self.refuse(other.span(), "call of a computed callee"),
         }
@@ -20335,6 +20376,12 @@ fn callee_text(e: &Expression<'_>) -> Option<String> {
                     Some(format!("{object}[{}]", n.value as u64))
                 }
                 Expression::Identifier(id) => Some(format!("{object}[{}]", id.name)),
+                // J105-FM2b (spec 9.3): a member key prints as a callee does (`a[b.c]`, and
+                // `a[b['c']]` as `a[b.c]`); one holding a call is not proven.
+                key @ (Expression::StaticMemberExpression(_)
+                | Expression::ComputedMemberExpression(_)) => callee_text(key)
+                    .filter(|t| !t.contains("(...)"))
+                    .map(|t| format!("{object}[{t}]")),
                 _ => None,
             }
         }
@@ -20384,6 +20431,11 @@ fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
                 Expression::Identifier(id) => {
                     Some(format!("{object}{}[{}]", bracket(m.optional), id.name))
                 }
+                // J105-FM2b (spec 9.3): `contributors[ch.def.check]?.(...)`.
+                key @ (Expression::StaticMemberExpression(_)
+                | Expression::ComputedMemberExpression(_)) => callee_text(key)
+                    .filter(|t| !t.contains("(...)"))
+                    .map(|t| format!("{object}{}[{t}]", bracket(m.optional))),
                 _ => None,
             }
         }

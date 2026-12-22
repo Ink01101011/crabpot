@@ -4001,6 +4001,29 @@ def _js_call_member(receiver, key, text):
     return fn
 
 
+def _js_call_key(receiver, key, text):
+    """J105-FM2b (FM1 spec 6.1): the function of `receiver['key'](...)`, a string-literal key: a
+    compiled class instance's method, a Map's / Set's / WeakMap's / WeakSet's builtin method
+    (`m['delete'](k)`), else the property holding a function (`_js_call_member`)."""
+    if isinstance(receiver, _JS_OBJECT_CLASS) and key in _js_class_names(
+        type(receiver), "_js_own_methods"
+    ):
+        method = (
+            _js_shadowing(receiver, key) if key in receiver.__dict__ else getattr(receiver, key)
+        )
+        return lambda *args: _js_call_loose(method, args)
+    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
+        builtin = globals().get("_js_m_" + key)
+        if builtin is not None and key in _JS_COLLECTION_METHODS:
+            return lambda *args: _js_dispatch(receiver, key, builtin, *args)
+    return _js_call_member(receiver, key, text)
+
+
+_JS_COLLECTION_METHODS = frozenset(
+    ("get", "set", "has", "delete", "add", "clear", "forEach", "keys", "values", "entries")
+)
+
+
 def _js_call_value(fn, text, *args):
     """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
