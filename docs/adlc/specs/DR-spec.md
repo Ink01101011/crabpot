@@ -700,7 +700,7 @@ Each ruling is written as: what — why — cost if wrong.
 - Ruling: Unicode data comes from Python's `unicodedata` with a version guard of 17.0.0 — that is stdlib only, and
   both runtimes are on Unicode 17.0 today — a Python upgrade to a newer Unicode makes non-ASCII `i` matching
   refuse until the pin moves. (Superseded by J105-PY1, owner ruling 3 of 2026-12-20: the gate Python is 3.12.13 and
-  the runtime supports 3.10+, so the data is Unicode 17.0 tables generated under Python 3.15.2 and carried in
+  the runtime then supported 3.10+ (the floor is 3.11 since J105-PY3), so the data is Unicode 17.0 tables generated under Python 3.15.2 and carried in
   `_regex.py` (J105-PYX moved them to the lazily loaded `_unidata.py`); the guard and its refusal are gone, and the tables move only with Node's Unicode version.)
 - Ruling (superseded by DR-T12F1): the B3 `g`-literal `.test`/`.exec` refusal (J91-3) was kept; it is retired now,
   `/x/g.test(s)` answers as Node.

@@ -6,7 +6,7 @@
 //!
 //! 8 threads per run, `sys.setswitchinterval(1e-6)` so that the GIL changes hands inside the table build,
 //! and a fresh import of the runtime per run and mode. The three modes are the three tables.
-//! Pythons: `CRABPOT_PYTHON` (else `python3`) and the floor `CRABPOT_FLOOR_PYTHON` (else `python3.10` on
+//! Pythons: `CRABPOT_PYTHON` (else `python3`) and the floor `CRABPOT_FLOOR_PYTHON` (else `python3.11` on
 //! `PATH`; `CRABPOT_FLOOR_SKIP=1` opts out, as in dr_core_unicode.rs). `RUNS` runs of each mode: ~1-2 s.
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
@@ -64,14 +64,14 @@ print("wrong", wrong)
 print("errors", sorted(errors.items()))
 "#;
 
-/// The floor Python: `CRABPOT_FLOOR_PYTHON`, else `python3.10` on `PATH`.
+/// The floor Python: `CRABPOT_FLOOR_PYTHON`, else `python3.11` on `PATH`.
 fn floor_python() -> Option<OsString> {
     if let Some(python) = std::env::var_os("CRABPOT_FLOOR_PYTHON").filter(|p| !p.is_empty()) {
         return Some(python);
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
-        .map(|dir| dir.join("python3.10"))
+        .map(|dir| dir.join("python3.11"))
         .find(|candidate| candidate.is_file())
         .map(Into::into)
 }
@@ -85,10 +85,10 @@ fn threads_racing_the_first_table_load_never_see_a_half_built_table() {
     match floor_python() {
         Some(floor) => pythons.push(("the floor", floor)),
         None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
-            "*** SKIPPED the floor leg of the table race test: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+            "*** SKIPPED the floor leg of the table race test: CRABPOT_FLOOR_SKIP=1, so Python 3.11 was NOT checked ***"
         ),
         None => panic!(
-            "the table race test needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+            "the table race test needs the floor of Requires-Python, a Python 3.11: set CRABPOT_FLOOR_PYTHON to one, or put python3.11 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
         ),
     }
     let dir = std::env::temp_dir().join(format!("crabpot-core-race-{}", std::process::id()));
@@ -126,8 +126,8 @@ fn threads_racing_the_first_table_load_never_see_a_half_built_table() {
         let version = lines.next().unwrap_or_default();
         if *role == "the floor" {
             assert!(
-                version.starts_with("python 3.10."),
-                "the floor {python:?} is {version}, not a Python 3.10"
+                version.starts_with("python 3.11."),
+                "the floor {python:?} is {version}, not a Python 3.11"
             );
         }
         let rest: Vec<&str> = lines.collect();
@@ -199,10 +199,10 @@ fn threads_racing_the_regex_engine_never_read_another_subject() {
     match floor_python() {
         Some(floor) => pythons.push(("the floor", floor)),
         None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
-            "*** SKIPPED the floor leg of the regex race test: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+            "*** SKIPPED the floor leg of the regex race test: CRABPOT_FLOOR_SKIP=1, so Python 3.11 was NOT checked ***"
         ),
         None => panic!(
-            "the regex race test needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+            "the regex race test needs the floor of Requires-Python, a Python 3.11: set CRABPOT_FLOOR_PYTHON to one, or put python3.11 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
         ),
     }
     let dir = std::env::temp_dir().join(format!("crabpot-regex-race-{}", std::process::id()));
@@ -241,8 +241,8 @@ fn threads_racing_the_regex_engine_never_read_another_subject() {
         let version = lines.next().unwrap_or_default();
         if *role == "the floor" {
             assert!(
-                version.starts_with("python 3.10."),
-                "the floor {python:?} is {version}, not a Python 3.10"
+                version.starts_with("python 3.11."),
+                "the floor {python:?} is {version}, not a Python 3.11"
             );
         }
         let rest: Vec<&str> = lines.collect();
@@ -302,10 +302,10 @@ fn threads_racing_past_the_regex_program_cache_bound_never_raise() {
     match floor_python() {
         Some(floor) => pythons.push(("the floor", floor)),
         None if std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1") => eprintln!(
-            "*** SKIPPED the floor leg of the program cache race test: CRABPOT_FLOOR_SKIP=1, so Python 3.10 was NOT checked ***"
+            "*** SKIPPED the floor leg of the program cache race test: CRABPOT_FLOOR_SKIP=1, so Python 3.11 was NOT checked ***"
         ),
         None => panic!(
-            "the program cache race test needs the floor of Requires-Python, a Python 3.10: set CRABPOT_FLOOR_PYTHON to one, or put python3.10 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
+            "the program cache race test needs the floor of Requires-Python, a Python 3.11: set CRABPOT_FLOOR_PYTHON to one, or put python3.11 on PATH; CRABPOT_FLOOR_SKIP=1 opts out of the check"
         ),
     }
     let dir = std::env::temp_dir().join(format!("crabpot-program-race-{}", std::process::id()));
@@ -343,8 +343,8 @@ fn threads_racing_past_the_regex_program_cache_bound_never_raise() {
         let version = lines.next().unwrap_or_default();
         if *role == "the floor" {
             assert!(
-                version.starts_with("python 3.10."),
-                "the floor {python:?} is {version}, not a Python 3.10"
+                version.starts_with("python 3.11."),
+                "the floor {python:?} is {version}, not a Python 3.11"
             );
         }
         let rest: Vec<&str> = lines.collect();

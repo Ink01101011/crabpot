@@ -9,7 +9,7 @@ J105-HP1 (crabpot #4). The runtime support module that compiled code imports is 
 | version | crabpot's own, read from `Cargo.toml` (`tests/runtime_package.rs` asserts it) |
 | contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each runtime submodule (J105-HP3), `crabpot_runtime/_regex.py`, `crabpot_runtime/_unidata.py` (J105-PYX) and `crabpot_runtime/_binary.py` (J105-VR3): `python/crabpot/_regex.py`, `_unidata.py` and `_binary.py` with their import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561, J105-HP3) |
 | `RUNTIME_SHA256` | the sha256 of the core's source followed by each submodule's source in index order (`crabpot::runtime_sha256`; with no submodule it was the core's alone, J105-HP1) |
-| kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.10` (the module imports on 3.10.20, 3.12.13 and 3.15.2) |
+| kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.11` (J105-PY3, owner ruling 2026-12-21: raised from 3.10, on which the full suite had 38 loud failures; the module is checked on 3.11.15, 3.12.13 and 3.15.2) |
 
 ## Build (offline, standard library only)
 
@@ -36,8 +36,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 145491 | `a87388e81d286ed73faa03bfde8199e8ca513df3535c3d3d6dee018dba1c1a4c` |
-| `crabpot_runtime-0.1.0.tar.gz` | 146207 | `41bd8945b725f123f4c77fea40e3fed78eb1f9b4658dc71e5ed83a4425e3d159` |
+| `crabpot_runtime-0.1.0-py3-none-any.whl` | 147459 | `4e41e8ffd3fc77aa1a950f7d1ee4608e8223256189e6fa32c089ebabb161d9d2` |
+| `crabpot_runtime-0.1.0.tar.gz` | 148216 | `6dcf743c52ec1879118185eedff83ae623d8a3437c818d7c1fd79cd9e611a2bf` |
 
 ## Package mode
 
