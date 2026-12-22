@@ -71,10 +71,11 @@ fn the_rest_stays_refused() {
     // `.fill` with a range was refused here until J105-VR3's `method.fill` row, whose proof holds it
     // (`dictionary/proofs/method.fill.jsonl`, `array-holes-range`).
     // J105-OP2: `g().n++` and `c[0]++ + c[1]` are accepted (`tests/fixtures/op2/t06_lifted.ts`);
-    // an update of an element of `this` stays refused.
+    // J105-EX1: so is an update of an element of `this` (fixture `ex1/m07`). An update of a
+    // private member (`this.#n++`) stays refused here.
     refused(
-        "class C {\n  v = 0;\n  f(k: string): void {\n    (this as any)[k]++;\n  }\n}\n",
-        "unsupported update of anything but a local name or an element of a local",
+        "class C {\n  #n = 0;\n  f(): void {\n    this.#n++;\n  }\n}\n",
+        "unsupported",
     );
     // A Math function taking more than one argument, and a shadowed Math.
     refused(

@@ -1,0 +1,3 @@
+TypeError: Cannot destructure property 'a' of 'get(...)' as it is null.
+TypeError: Cannot destructure property 'a' of '(o.p ?? box)' as it is null.
+TypeError: Cannot destructure '[null]' as it is null.

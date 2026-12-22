@@ -1,0 +1,56 @@
+TypeError: Cannot destructure property 'a' of 'box' as it is null.
+TypeError: Cannot destructure property 'a' of '{(intermediate value)}' as it is undefined.
+TypeError: Cannot destructure property 'a' of 'box' as it is null.
+TypeError: Cannot read properties of null
+TypeError: Cannot read properties of undefined
+TypeError: Cannot destructure property 'a' of 'box' as it is null.
+TypeError: Cannot read properties of null (reading '0')
+TypeError: Cannot read properties of null (reading '1.5')
+TypeError: Cannot read properties of null
+TypeError: Cannot read properties of null
+TypeError: Cannot destructure 'n' as it is null.
+TypeError: Cannot destructure 'n' as it is null.
+TypeError: Cannot destructure 'n' as it is null.
+TypeError: Cannot destructure 'box.a' as it is null.
+TypeError: Cannot read properties of null
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot destructure property 'a' of 'box' as it is null.
+TypeError: Cannot destructure '{(intermediate value)}' as it is null.
+TypeError: Cannot destructure property 'a b' of '{(intermediate value)}' as it is null.
+TypeError: Cannot read properties of undefined
+TypeError: Cannot destructure property 'c' of 'deep.a' as it is null.
+TypeError: Cannot destructure 'box' as it is undefined.
+TypeError: Cannot destructure property '1.5' of '{(intermediate value)}' as it is null.
+TypeError: Cannot destructure 'n' as it is null.
+TypeError: Cannot destructure 'u' as it is undefined.
+TypeError: Cannot destructure 'box.a' as it is null.
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot destructure 'null' as it is null.
+TypeError: Cannot read properties of null (reading 'x')
+TypeError: Cannot destructure 'obj' as it is null.
+TypeError: Cannot destructure property 'x' of 'null' as it is null.
+TypeError: Cannot destructure property 'x' of 'obj' as it is null.
+TypeError: Cannot destructure 'obj' as it is null.
+TypeError: Cannot read properties of null (reading 'x')
+TypeError: Cannot read properties of null (reading 'x')
+TypeError: Cannot destructure property 'x' of 'n' as it is null.
+TypeError: Cannot destructure property 'x' of 'n' as it is null.
+TypeError: n is not iterable
+TypeError: number 3 is not iterable (cannot read property Symbol(Symbol.iterator))
+TypeError: obj is not iterable
+TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
+TypeError: obj is not iterable
+TypeError: Cannot destructure property '0' of 'n' as it is null.
+TypeError: Cannot destructure property '0' of 'n' as it is null.
+TypeError: Cannot destructure property '1.5' of 'n' as it is null.
+TypeError: Cannot read properties of null (reading '0')
+TypeError: Cannot read properties of null
+TypeError: Cannot read properties of null (reading 'x y')
+TypeError: Cannot destructure property 'a' of '{(intermediate value)}' as it is undefined.
+TypeError: Cannot destructure property 'Symbol(Symbol.iterator)' of '{(intermediate value)}' as it is null.
+TypeError: {(intermediate value)} is not iterable (cannot read property Symbol(Symbol.iterator))
+TypeError: Cannot destructure 'n' as it is null.
+TypeError: Cannot read properties of null

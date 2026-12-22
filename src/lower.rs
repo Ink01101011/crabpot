@@ -19,6 +19,7 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+mod patterns;
 mod rows;
 mod temps;
 
@@ -6780,6 +6781,14 @@ impl<'s> Lowerer<'s> {
             }
             return;
         }
+        // J105-EX1: `({ a } = o);` (parenthesized, as an object pattern must be) and `(i++);` are
+        // statements as their unparenthesized forms are.
+        let e = match strip_parens(e) {
+            inner @ (Expression::AssignmentExpression(_) | Expression::UpdateExpression(_)) => {
+                inner
+            }
+            _ => e,
+        };
         match e {
             Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
             // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
@@ -7560,6 +7569,16 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        // J105-EX1: a destructuring pattern used as a value: the right side's value.
+        if a.operator == AssignmentOperator::Assign
+            && matches!(
+                &a.left,
+                AssignmentTarget::ArrayAssignmentTarget(_)
+                    | AssignmentTarget::ObjectAssignmentTarget(_)
+            )
+        {
+            return self.destructure_expr(a);
+        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
             // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
@@ -7780,20 +7799,28 @@ impl<'s> Lowerer<'s> {
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional
-            || matches!(strip(&m.object), Expression::ThisExpression(_))
-            || self.typed_array(&m.object).is_some()
-        {
+        // J105-EX1: `this[k]` too (`_js_update_at(self, k, ...)`, as `this[k] = v` is `_js_put`).
+        if m.optional {
             return None;
         }
-        let object = self.expr(&m.object);
-        let key = self.expr(&m.expression);
         let delta = if u.operator == UpdateOperator::Increment {
             "1"
         } else {
             "-1"
         };
         let prefix = if u.prefix { "True" } else { "False" };
+        // J105-EX1: a Float64Array element: read (`undefined` past the end is NaN), ToNumeric,
+        // store the converted number at a valid index (`_js_ta_update`).
+        if let Some(name) = self.typed_array(&m.object) {
+            let py = self.local_py(&name);
+            let key = self.expr(&m.expression);
+            return Some(format!(
+                "_js_ta_update({py}, {}, {delta}, {prefix})",
+                key.code
+            ));
+        }
+        let object = self.expr(&m.object);
+        let key = self.expr(&m.expression);
         let helper = self.write_helper("_js_update_at", u.span.start);
         Some(format!(
             "{helper}({}, {}, {delta}, {prefix})",
@@ -9583,8 +9610,9 @@ impl<'s> Lowerer<'s> {
                 // variable, the store itself.
                 let name = self.typed_array(&m.object).unwrap();
                 let py = self.local_py(&name);
-                if op.is_some() {
-                    self.refuse(a.span, "compound assignment to a Float64Array element");
+                if let Some(op) = op {
+                    // J105-EX1: read, combine, store (converted) at the key held once.
+                    self.typed_compound_stmt(a, &m.expression, &py, op, indent, out);
                     return;
                 }
                 if self.is_fast_index(&m.expression)
@@ -9655,8 +9683,27 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Place::Other => match &a.left {
-                AssignmentTarget::ArrayAssignmentTarget(t) if op.is_none() => {
+                // J105-EX1: names and holes keep `array_assignment`'s one unpacking; any other
+                // pattern (defaults, members, nesting) and every object pattern step by step.
+                AssignmentTarget::ArrayAssignmentTarget(t)
+                    if op.is_none()
+                        && t.rest.is_none()
+                        && t.elements.iter().all(|e| {
+                            matches!(
+                                e,
+                                None | Some(
+                                    AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(_)
+                                )
+                            )
+                        }) =>
+                {
                     self.array_assignment(t, &a.right, indent, out);
+                }
+                AssignmentTarget::ArrayAssignmentTarget(_)
+                | AssignmentTarget::ObjectAssignmentTarget(_)
+                    if op.is_none() =>
+                {
+                    self.destructure_stmt(a, indent, out);
                 }
                 other => {
                     self.refuse(other.span(), "assignment target");
@@ -12063,7 +12110,9 @@ impl<'s> Lowerer<'s> {
         // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
         // lambda binds the lambda's own scope. It stays inline, in a conditional expression
         // (Python evaluates the test first, then only the branch taken).
-        let inline = has_assign(&l.right);
+        // J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
+        // the thunk it always was (a member write there needs no walrus, a name's refuses).
+        let inline = has_assign(&l.right) && self.walrus_ok();
         if !inline {
             self.open_thunk();
         }
@@ -12075,7 +12124,10 @@ impl<'s> Lowerer<'s> {
         };
         self.length_ok = length_ok;
         self.narrow.truncate(depth);
-        if inline && self.walrus_ok() {
+        // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
+        // only where JS does, so a write there stays inline too).
+        let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
+        if inline && self.walrus_ok() && !both_bool {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
             let code = match l.operator {
@@ -19084,8 +19136,11 @@ impl<'s> Lowerer<'s> {
                     names.push(target.code);
                     sources.push(Some(id.name.as_str()));
                 }
+                // J105-EXX (EXR B2): a hole is the reserved `_js_hole`, never Python's `_`, which
+                // is a name a source may bind (`let _ = ...`); SC's declaration and for-of
+                // paths take the same name.
                 None => {
-                    names.push("_".to_string());
+                    names.push("_js_hole".to_string());
                     sources.push(None);
                 }
                 Some(other) => {
@@ -19094,8 +19149,28 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+        // J105-EXX (EXR m3, driver ruling 2026-12-22 "swap tuple"): names only, no hole, from an
+        // array literal of as many elements, none a spread or a hole: Python's tuple assignment
+        // (`a, b = b, a`). JS evaluates the literal in full, then assigns left to right; so does
+        // Python, and iterating a fresh array literal has no effect to observe.
+        let swap = names.len() > 1
+            && sources.iter().all(Option::is_some)
+            && matches!(strip(right), Expression::ArrayExpression(arr)
+            if arr.elements.len() == names.len()
+                && arr.elements.iter().all(|e| {
+                    !matches!(e, ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_))
+                }));
         let value = self.expr(right);
-        let line = self.destructured(&names, &sources, value, None);
+        let code = value.code.clone();
+        let mut line = self.destructured(&names, &sources, value, None);
+        let list = format!("{} = {code}", names.join(", "));
+        if swap
+            && line == list
+            && let Some(inner) = code.strip_prefix('[').and_then(|c| c.strip_suffix(']'))
+            && bracket_closes_at_end(&code)
+        {
+            line = format!("{} = {inner}", names.join(", "));
+        }
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -21945,9 +22020,9 @@ fn name_out(value: Py) -> Py {
 /// proven float (`f64_out` handles those), int-when-exact where a Python caller reads it as it
 /// stands, through `_js_double_out(...)`: a `_js_add(l, r)` both of whose operands may be floats
 /// (`raw_add`: `(a: number, b: number) => a + b` in a nested arrow, whose float+float fast path
-/// answers the native sum `1.0`), and `Math.max` / `Math.min` (`_js_max(...)`, which answer the
-/// argument itself). A string, or anything else `_js_double_out` does not change, passes through
-/// it as it is.
+/// answers the native sum `1.0`), `Math.max` / `Math.min` (`_js_max(...)`, which answer the
+/// argument itself) and a Float64Array element read (`_js_ta_get(...)`, J105-EXX). A string, or
+/// anything else `_js_double_out` does not change, passes through it as it is.
 fn maybe_float_out(value: Py) -> Py {
     if value.top
         || value.is_f64
@@ -21963,7 +22038,10 @@ fn maybe_float_out(value: Py) -> Py {
     }
     let c = value.code.as_str();
     let extreme = (c.starts_with("_js_max(") || c.starts_with("_js_min(")) && balanced_call(c);
-    if !(value.raw_add || extreme) {
+    // J105-EXX (EXR M1): an element of a Float64Array (`_js_ta_get`, a float or `undefined`,
+    // which `_js_double_out` passes through): a Python caller reads `1` where Node answers 1.
+    let typed_read = c.starts_with("_js_ta_get(") && balanced_call(c);
+    if !(value.raw_add || extreme || typed_read) {
         return value;
     }
     // J105-FX4: the inline guarded add (J90-P6, `hot`: `(a + b if type(a) is int and ... else
@@ -22783,9 +22861,11 @@ fn rounded(code: String) -> Py {
 
 /// ADLC B3 (#27): the expression holds an assignment expression (looking through the forms that
 /// evaluate their operands in place; a nested function is its own scope and is not entered).
+/// J105-EX1: an update expression (`--n`, `i++`) is one too: it writes its target, and as a value
+/// it is a walrus, which a thunk would bind in its own scope.
 fn has_assign(e: &Expression<'_>) -> bool {
     match e {
-        Expression::AssignmentExpression(_) => true,
+        Expression::AssignmentExpression(_) | Expression::UpdateExpression(_) => true,
         Expression::ParenthesizedExpression(p) => has_assign(&p.expression),
         Expression::TSAsExpression(x) => has_assign(&x.expression),
         Expression::TSSatisfiesExpression(x) => has_assign(&x.expression),
@@ -24484,6 +24564,38 @@ fn names_receiver(text: &str) -> bool {
             return true;
         }
         from = end;
+    }
+    false
+}
+
+/// J105-EXX: `code`'s first character is a `[` whose matching `]` is its last character (one list
+/// display, not `[a][0]` or `[a] + [b]`); brackets inside string literals are skipped.
+fn bracket_closes_at_end(code: &str) -> bool {
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in code.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + c.len_utf8() == code.len() && code.starts_with('[');
+                }
+            }
+            _ => {}
+        }
     }
     false
 }

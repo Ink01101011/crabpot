@@ -43,6 +43,8 @@
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
+#   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
+#                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
 #   destructure-guard  (no fields)   J105-SCX: a pure ADDITION of one line of the fixed shape
 #                                   `_js_destructure_guard(<name>, "<text>", "<key>")` (member_bantamkit.py `GUARD_RX`),
 #                                   explained only where the next non-blank line has its indent and is `<x> = ...` reading
@@ -144,6 +146,16 @@ files = 33
 name = "js-sub"
 reason = "J105-FX3 row 4 (OPR M1, the general part): a binary `-` or `-=` an operand of which is not proven a number or a BigInt (an `unknown` or `any` local, a Map value, a property) is `_js_sub(a, b)` (ToNumeric of each side, two BigInts exactly, a mix JS's catchable TypeError) where it was Python's `-` between `_js_num` operands, `_js_num(_js_num(a) - _js_num(b))` (b3-lowering's `_js_num` unwrap reads it as `a - b`, and so does this class's `_js_sub` binop), which raised a Python TypeError no JS `catch` meant for a string, `null`, `undefined` or an array. For a number the same value. 44 files, 237 lines at the pin (the import block's `_js_sub` is runtime-emission's)."
 files = 44
+
+[[class]]
+name = "swap-tuple"
+reason = "J105-EXX (EXR m3, driver ruling 2026-12-22 RULINGS-P1 'swap tuple'): an array-pattern assignment of names from an array literal of as many elements, none a spread or a hole (`[a, b] = [b, a % b]`), is Python's tuple assignment `a, b = b, _js_mod(a, b)` where it built a list to unpack (`a, b = [b, _js_mod(a, b)]`): 3-4x faster, the same order of evaluation and assignment. The rule (kind `swap-tuple`) puts the list display back only where the right side has exactly as many top-level items as the target has names; a parenthesized tuple, a starred item or another count stays unexplained. Measured at the pin: 6 lines in 2 files (skillminecore 863, 871; factfile 549, 555, 585, 591: the ruling named 863, 871 and 549 from G6's message, which lists the first five changed lines of a file only)."
+files = 2
+
+[[class]]
+name = "hole-name"
+reason = "J105-EXX (EXR B2): a hole in an array-pattern assignment's target is the reserved `_js_hole`, as the for-of head already writes it (SCX gives the declaration path the same name), where it was Python's `_`, a name a source may bind (`let _ = ...`; the hole overwrote it). The rule reads `_js_hole` as `_` only as an assignment target name before ` = ` (at the start of the line or after another target name); a `_js_hole` read anywhere else stays unexplained. Measured at the pin: 1 line in 1 file (skillproposecore)."
+files = 1
 
 [[class]]
 name = "destructure-guard"
@@ -485,6 +497,16 @@ repl = '\1'
 class = "maybe-float"
 kind = "unwrap"
 names = ["_js_fx3_out"]
+
+[[rule]]
+class = "swap-tuple"
+kind = "swap-tuple"
+
+[[rule]]
+class = "hole-name"
+kind = "rewrite"
+pattern = '^(\s*(?:\w+, )*)_js_hole(?=(?:, \w+)* = )'
+repl = '\1_'
 
 [[rule]]
 class = "js-sub"
