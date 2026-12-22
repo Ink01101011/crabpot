@@ -126,6 +126,11 @@ def _js_typeof(value):
     return "object"
 
 
+def _js_boolean(value=_JS_UNDEFINED):
+    """J105-FM2b: `Boolean(value)`, ToBoolean (`_js_truthy`); no argument is `false`."""
+    return _js_truthy(value)
+
+
 def _js_truthy(value):
     """ToBoolean: `0`, `NaN`, `""`, `null`, `undefined`, `false` are falsy; `[]` and `{}` truthy."""
     # J90-P: the exact types first, each the answer of its branch below.
@@ -2802,6 +2807,14 @@ def _js_callback(function):
     if not callable(function) or isinstance(function, type):
         raise TypeError("crabpot: a callback that is not a function is outside the subset")
     return _js_loosen(function, 3)
+
+
+def _js_callback_member(function, undefined_ok):
+    """J105-FM2b row 5: a member's value handed to a builtin that calls back (`keys.sort(o.sort)`):
+    as `_js_callback`; `undefined` in a comparator slot (`undefined_ok`) is the default order."""
+    if undefined_ok and function is _JS_UNDEFINED:
+        return function
+    return _js_callback(function)
 
 
 def _js_replace_build(text, units, hits, plan):

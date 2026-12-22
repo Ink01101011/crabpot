@@ -152,3 +152,29 @@ fn a_call_through_a_string_key_and_chain_callee_texts() {
         fixture!("keyed_calls.node.txt"),
     );
 }
+
+/// Row 5 (FM1 spec 3.4, 6.1): `Boolean` as a callback and called (its dictionary row,
+/// `global.Boolean`), and a member's value as a callback: `keys.sort(options.sort)`,
+/// `.sort(ctx.sortMapEntries)` (`undefined` there is the default order), `xs.map(tools.pick)`. At
+/// the start SHA each was `callback that is not an inline arrow function` / `global Boolean`.
+#[test]
+fn boolean_and_member_values_as_callbacks() {
+    agrees(
+        "callbacks",
+        "ts",
+        fixture!("callbacks.ts"),
+        fixture!("callbacks.node.txt"),
+    );
+}
+
+/// Row 5: a member that is not a function, in a slot that is not a comparator, stops loudly (V8's
+/// `undefined is not a function` is not modelled).
+#[test]
+fn a_member_callback_that_is_not_a_function_stops() {
+    stops(
+        "member_not_function",
+        "function run(o: { f?: (x: number) => number }): string { return [1].map(o.f as any).join(); } \
+         export function probe(): string { return run({}); }",
+        "crabpot: a callback that is not a function is outside the subset",
+    );
+}

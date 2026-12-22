@@ -1358,6 +1358,9 @@ pub struct Lowerer<'s> {
     /// J105-FM2b (FM1 spec 5.5): the non-arrow function being lowered takes its arguments as
     /// `*_js_args` (it reads `arguments`); an arrow inside it reads the same tuple.
     arguments_fn: bool,
+    /// J105-FM2b row 5: the callback slot being lowered is a `sort` / `toSorted` comparator, where
+    /// `undefined` is the default order.
+    callback_sort: bool,
     /// J105-FM2b: what `nested_def_closure` sets `arguments_fn` to for the next closure it writes:
     /// `Some(..)` for a non-arrow function, `None` for an arrow (it keeps the enclosing one's).
     next_arguments: Option<bool>,
@@ -1809,6 +1812,7 @@ impl<'s> Lowerer<'s> {
             in_callback: 0,
             chain_lambdas: 0,
             arguments_fn: false,
+            callback_sort: false,
             next_arguments: None,
             length_ok: false,
             typed_arrays: HashSet::new(),
@@ -10886,6 +10890,7 @@ impl<'s> Lowerer<'s> {
                                 id.name.as_str(),
                                 "String"
                                     | "Number"
+                                    | "Boolean"
                                     | "parseInt"
                                     | "parseFloat"
                                     | "isNaN"
@@ -10926,6 +10931,25 @@ impl<'s> Lowerer<'s> {
                     {
                         let value = self.expr(e);
                         out.push(Py::atom(format!("_js_callback({})", value.code)));
+                    }
+                    // J105-FM2b row 5 (FM1 spec 3.4, 6.1): a member read as a callback
+                    // (`keys.sort(options.sort)`, `.sort(ctx.sortMapEntries)`): the property's value,
+                    // read where JS reads it (a method of a proven receiver stays refused by the
+                    // read); a function value of the subset reads no `this`. `undefined` is the
+                    // default order in a `sort` slot; anything else not a function is a loud stop.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && !matches!(
+                                strip(&m.object),
+                                Expression::ThisExpression(_) | Expression::Super(_)
+                            ) =>
+                    {
+                        let value = self.expr(e);
+                        let sort = if self.callback_sort { "True" } else { "False" };
+                        out.push(Py::atom(format!(
+                            "_js_callback_member({}, {sort})",
+                            value.code
+                        )));
                     }
                     other => {
                         self.refuse(
@@ -13107,8 +13131,10 @@ impl<'s> Lowerer<'s> {
                     ))
                 .then(|| element_param(&receiver));
                 self.slot_sync = !class_method;
+                self.callback_sort = matches!(method, "sort" | "toSorted");
                 let lowered =
                     self.args_py(&c.arguments, callback, method == "push" || splice_spread);
+                self.callback_sort = false;
                 self.slot_sync = false;
                 self.sort_elem = None;
                 let Some(args) = lowered else {

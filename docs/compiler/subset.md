@@ -2200,6 +2200,15 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `String(f)` stays refused). `f.name` / `f.length` of a function value the compiler does not
   prove reads it (`_js_function_face`); a callable without a face (a class, a helper, a bound
   method, a builtin) keeps the loud stop `reading 'name' of a function`. No `.py` line changes.
+- **`Boolean` and a member's value as a callback** (J105-FM2b row 5, FM1 spec 3.4, 6.1):
+  `xs.filter(Boolean)` / `xs.every(Boolean)` and `Boolean(x)` take the `global.Boolean` dictionary
+  row (`_js_boolean`, ToBoolean; proof `dictionary/proofs/global.Boolean.jsonl`). A member read
+  in a callback slot (`keys.sort(options.sort)`, `.sort(ctx.sortMapEntries)`,
+  `xs.map(tools.pick)`) is the property's value, read where JS reads it, handed over as a function
+  value by name is (`_js_callback_member`, cut to the arguments it declares); a function value of
+  the subset reads no `this`, and a method of a proven receiver stays refused by the read.
+  `undefined` in a `sort` / `toSorted` slot is the default order; any other value that is not a
+  function is a loud stop (V8's text for it is not modelled). Not on `this` (FM3).
 - **A call through a string-literal key** (J105-FM2b, FM1 spec 6.1): `o['delete'](k)` is
   `o.delete(k)`, `_js_call_key(o, "delete", "o.delete")(k)`: a compiled class instance's method,
   a Map's / Set's / WeakMap's / WeakSet's builtin, else the property holding a function
