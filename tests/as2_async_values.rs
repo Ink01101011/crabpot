@@ -340,3 +340,43 @@ fn a_host_file_keeps_the_refusals() {
         code_of(&[("src/m.ts", src)]);
     }
 }
+
+/// J105-RFX (merge of AS #93 into RF): the hook above filled with RF1's symbol keys. Each program
+/// under `tests/fixtures/rfx_async/` exports `async probe()`; `main.node.txt` is Node v26.13.0's
+/// `await probe()`, recorded by running Node on the program as written. An object whose
+/// `[Symbol.asyncIterator]` (a method, an async generator method) or `[Symbol.iterator]` answers
+/// an iterator drives `for await` in Node's step order, with `return()` on a `break`; a result
+/// that is no object is V8's TypeError; an async generator's `[Symbol.asyncIterator]()` is
+/// itself, a native function value.
+#[test]
+fn symbol_keyed_iterators_answer_as_node() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rfx_async");
+    for probe in [
+        "y01_async_iter_obj",
+        "y02_sync_iter_obj",
+        "y03_async_gen_self",
+        "y05_async_iter_bad_result",
+        "y06_async_iter_gen_method",
+        "y08_return_closes",
+        "y09_async_native_text",
+    ] {
+        let source = std::fs::read_to_string(root.join(probe).join("main.ts")).unwrap();
+        let node = std::fs::read_to_string(root.join(probe).join("main.node.txt")).unwrap();
+        let (dir, _) = package(probe, &[("src/main.ts", &source)]);
+        let out = Command::new(python())
+            .current_dir(&dir)
+            .args([
+                "-c",
+                "from pkg.main import probe\nprint(probe().result())\n",
+            ])
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            node,
+            "{probe}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
