@@ -1,0 +1,1 @@
+[1,2,"TypeError: Cannot assign to read only property 'pub' of object '#<F>'"]

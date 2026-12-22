@@ -1,0 +1,1 @@
+B>A.m(x)|B>A.g:own|undefined,undefined,function|TypeError: (intermediate value).nope is not a function

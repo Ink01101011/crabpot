@@ -1,0 +1,9 @@
+18446744073709551615n
+-1n
+-9223372036854775808n
+2001
+258n
+TypeError: Cannot convert 1 to a BigInt
+RangeError: Offset is outside the bounds of the DataView
+12n
+4294967308n

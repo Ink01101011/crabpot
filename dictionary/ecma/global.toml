@@ -13,6 +13,45 @@ proof   = "proofs/global.BigInt.jsonl"
 status  = "verified"
 why     = "BigInt of an integral number, a string (decimal, hex, trimmed; empty is 0n), a boolean or a BigInt; a fraction or NaN is a RangeError, a bad string a SyntaxError, null and undefined a TypeError, with Node's messages."
 
+# J105-BI1 (docs/compiler/bigint.md): `BigInt` read as a value (get-intrinsic's and object-inspect's capability probes),
+# and its two static methods.
+[[meaning]]
+id      = "global.BigInt.value"
+js      = "BigInt"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_BIGINT_FN"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.value.jsonl"
+status  = "verified"
+why     = "the BigInt function as one value: === to itself, typeof 'function', called it is BigInt(x), its name, length, asIntN and asUintN, and BigInt.prototype with valueOf, toString and constructor; any other property is refused"
+
+[[meaning]]
+id      = "bigint.asIntN"
+js      = "BigInt.asIntN"
+when    = { spread = false }
+py      = "_js_bigint_as_int_n"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/bigint.asIntN.jsonl"
+status  = "verified"
+why     = "ToIndex of the width (undefined is 0, a fraction truncates, negative or past 2**53 - 1 a RangeError), then ToBigInt of the value (a number is a TypeError, a bad string a SyntaxError), then the value modulo 2**bits read as signed"
+
+[[meaning]]
+id      = "bigint.asUintN"
+js      = "BigInt.asUintN"
+when    = { spread = false }
+py      = "_js_bigint_as_uint_n"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/bigint.asUintN.jsonl"
+status  = "verified"
+why     = "ToIndex of the width, then ToBigInt of the value, then the value modulo 2**bits (never negative); a negative value wider than V8's 2**30-bit limit is its RangeError"
+
 [[meaning]]
 id      = "global.Number"
 js      = "Number"

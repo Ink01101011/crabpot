@@ -23,16 +23,19 @@ fn assert_refused(source: &str, expected: &str) {
 #[test]
 fn class() {
     assert_refused(
-        "export class A { static x = 1; }\n",
-        "t.ts:1:18: unsupported static, computed or declared class field: static x = 1;",
+        // J105-SY1: a static field is accepted (`tests/sy1_class_syntax.rs`); a computed key the
+        // compiler cannot prove is refused.
+        "export class A { [k] = 1; }\n",
+        "t.ts:1:18: unsupported static, computed or declared class field: [k] = 1;",
     );
     assert_refused(
         "export class A extends Map<string, number> {}\n",
         "t.ts:1:24: unsupported extends anything but an Error class: Map",
     );
     assert_refused(
-        "export class A { set v(x: number) {} }\n",
-        "t.ts:1:18: unsupported setter: set v(x: number) {}",
+        // J105-SY1: an instance setter is accepted; a static one is refused.
+        "export class A { static *g() {} }\n",
+        "t.ts:1:18: unsupported static or computed method: static *g() {}",
     );
     assert_refused(
         "export class A { m(): number { return this.y; } }\n",
@@ -124,19 +127,8 @@ fn other_refusals() {
         "export function f(a: any): unknown {\n  return a.m?.call(a);\n}\n",
         "t.ts:2:10: unsupported builtin method .call: a.m?.call(a)",
     );
-    assert_refused(
-        "export function f(a: number): number {\n  return a ** 2;\n}\n",
-        "t.ts:2:10: unsupported operator ** other than of two integer literals with an exact result: a ** 2",
-    );
-    // J87-3: `2 ** 53` folds to its exact value; one past 2^53 or a fraction does not.
-    assert_refused(
-        "export const X = 2 ** 54;\n",
-        "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 2 ** 54",
-    );
-    assert_refused(
-        "export const X = 4 ** 0.5;\n",
-        "t.ts:1:18: unsupported operator ** other than of two integer literals with an exact result: 4 ** 0.5",
-    );
+    // J105-BIX (owner ruling 2026-12-22): `**` is no longer refused (`_js_pow`, V8's pow bit for
+    // bit; tests/bi1_bigint.rs `number_exponent_is_js_pow`).
     assert_refused(
         "export function f(xs: number[]): unknown {\n  const g = (x: number) => x;\n  return xs.map(g);\n}\n",
         "t.ts:3:17: unsupported callback that is not an inline arrow function: g",
@@ -308,8 +300,10 @@ fn g1_refusals() {
         "export function f(x: any): number {\n  return Math.abs(...x);\n}\n",
         "t.ts:2:19: unsupported spread argument: ...x",
     );
+    // J105-SY2: a compiled class is a base (`tests/sy2_heritage.rs`), unless its chain has an
+    // async method (a kept method's dispatch is decided per class).
     assert_refused(
-        "export class A {}\nexport class B extends A {}\n",
+        "export class A { async f() { return 1; } }\nexport class B extends A {}\n",
         "t.ts:2:24: unsupported extends anything but an Error class: A",
     );
     assert_refused(
@@ -341,11 +335,6 @@ fn g2_refusals() {
     assert_refused(
         "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
         "t.ts:3:25: unsupported assignment inside an expression: n += x",
-    );
-    // J103-U6 lowers `>>>` (and `&`, `|`, `^`, `~`); `**` of anything but two integer literals stays refused.
-    assert_refused(
-        "export function f(a: number): number {\n  return a ** a;\n}\n",
-        "t.ts:2:10: unsupported operator ** other than of two integer literals with an exact result: a ** a",
     );
 }
 

@@ -1,0 +1,29 @@
+"function"
+"function"
+"function"
+true
+12n
+31n
+RangeError: The number 1.5 cannot be converted to a BigInt because it is not an integer
+"BigInt 1"
+"object"
+true
+true
+"function BigInt() { [native code] }"
+"{}"
+TypeError: BigInt.prototype.valueOf requires that 'this' be a BigInt
+15n
+-1n
+255n
+-9223372036854775808n
+5n
+0n
+-1n
+RangeError: Invalid value: not (convertible to) a safe integer
+RangeError: Invalid value: not (convertible to) a safe integer
+-1n
+TypeError: Cannot convert 5 to a BigInt
+SyntaxError: Cannot convert x to a BigInt
+255n
+TypeError: Cannot convert undefined to a BigInt
+RangeError: Maximum BigInt size exceeded

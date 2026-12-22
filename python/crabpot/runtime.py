@@ -30,6 +30,7 @@ from typing import Final as _Final
 # The builtins a source name is kept off (pyfmt.rs `RUNTIME_BUILTINS`) are read directly.
 _js_b_bytearray = bytearray
 _js_b_bytes = bytes
+_js_b_classmethod = classmethod
 _js_b_filter = filter
 _js_b_format = format
 _js_b_GeneratorExit = GeneratorExit
@@ -505,7 +506,8 @@ def _js_str(value):
             ",".join("" if _js_is_nullish(item) else _js_str(item) for item in value)
         )
     if isinstance(value, _JsBigInt):
-        return str(value.value)
+        # J105-BI1: any length (`str()` refuses past 4,300 digits; `_js_int_to_radix` does not).
+        return _js_int_to_radix(value.value, 10)
     if isinstance(value, _JS_OBJECT_CLASS):
         return _js_object_to_string(value)
     if isinstance(value, _JsMap):
@@ -704,8 +706,9 @@ def _js_has_own_member(obj, name):
     return name in _js_class_names(type(obj), "_js_own_methods") or name in obj.__dict__
 
 
-def _js_less(left, right):
+def _js_less(left, right, swapped=False):
     """IsLessThan(left, right): True, False, or None for JS `undefined` (a NaN operand).
+    `swapped`: `left` is the source's RIGHT operand (`a > b` and `a <= b` ask `b < a`).
 
     Two strings compare by UTF-16 code unit, as JS does; Python's `<` compares code points, which
     orders an astral character (one surrogate pair) after U+E000..U+FFFF instead of before it.
@@ -729,12 +732,21 @@ def _js_less(left, right):
         if left != left or right != right:
             return None
         return left < right
+    source_left, source_right = left, right
     left, right = _js_to_primitive(left), _js_to_primitive(right)
     if isinstance(left, str) and isinstance(right, str):
         if left.isascii() and right.isascii():
             return left < right
         return _js_utf16(left) < _js_utf16(right)
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        # J105-BIX (B1): V8 v26.13.0, not the spec: when the source's RIGHT operand is an object
+        # whose primitive is a string and the left one's primitive is a BigInt, the string is read
+        # with ToNumber (`1n < ["1.5"]` is true, `1n < "1.5"` false; docs/compiler/bigint.md).
+        if swapped:
+            if type(left) is str and type(right) is _JsBigInt and not _js_is_primitive(source_left):
+                left = _js_to_number(left)
+        elif type(right) is str and type(left) is _JsBigInt and not _js_is_primitive(source_right):
+            right = _js_to_number(right)
         return _js_bigint_less(left, right)
     left, right = _js_to_number(left), _js_to_number(right)
     if left != left or right != right:
@@ -765,7 +777,7 @@ def _js_gt(left, right):
         and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX
     ):
         return left > right
-    return _js_less(right, left) is True
+    return _js_less(right, left, True) is True
 
 
 def _js_le(left, right):
@@ -778,7 +790,7 @@ def _js_le(left, right):
         and _JS_SAFE_MIN <= right <= _JS_SAFE_MAX
     ):
         return left <= right
-    return _js_less(right, left) is False
+    return _js_less(right, left, True) is False
 
 
 def _js_ge(left, right):
@@ -811,6 +823,10 @@ def _js_index_key(key):
         return int(key)
     if isinstance(key, str) and key.isascii() and key.isdigit() and (key == "0" or key[0] != "0"):
         return int(key)
+    if type(key) is _JsBigInt and key.value >= 0:
+        # J105-BIX (M1): ToPropertyKey of a BigInt is its decimal text, canonical, so a
+        # non-negative one is an index (`-0n` is `0n`); a negative one names no element.
+        return key.value
     return None
 
 
@@ -904,6 +920,11 @@ def _js_get(obj, key):
         return len(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
         return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
+        # J105-CM1 (row A), J105-SYX (B4): `C.X` of a compiled class (`_js_class_get`).
+        found = _js_class_get(obj, key)
+        if found is not _JS_ABSENT:
+            return found
     if isinstance(obj, type) and _js_b_issubclass(obj, _JsViewBase):
         # J105-BYX (BYR B2): a `_binary` class read as a value (`Buffer.poolSize`, `B.from`), here
         # past every branch an instance takes, so no instance read pays for it.
@@ -929,17 +950,6 @@ def _js_get(obj, key):
         if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
             raise _js_method_value(key)
         return _JS_UNDEFINED
-    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) and isinstance(key, str):
-        # J105-CM1 (row A): `C.X` of a compiled class: a static getter runs, a static method read
-        # as a value is refused (JS answers the function); an instance member is no static one.
-        for klass in obj.__mro__:
-            member = klass.__dict__.get(key)
-            if member is not None:
-                if type(member) is _js_static_get:
-                    return member.fget()
-                if type(member) is _js_b_staticmethod:
-                    raise _js_method_value(key)
-                break
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
         # compiled code unconverted. JS would read its property; answering `undefined` here would
@@ -1074,19 +1084,28 @@ def _js_put(obj, key, value):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
         # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
-        # static getter of the same name (`_js_static_get.__get__`), which JS never calls here.
+        # static getter of the same name, which JS never calls here.
         # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).
         accessor = _js_b_next(
             (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
         )
         if type(accessor) is _js_b_property and accessor.fset is None:
             # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
-            raise _JsTypeError(
-                f"Cannot set property {key} of #<{obj._js_name}> which has only a getter"
-            )
+            raise _js_getter_only(obj, key)
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
+        if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
+            # J105-SY1 (row 2) / J105-SYX (B4, M1): a property of a compiled class (past the dict
+            # test, so a plain object's write pays nothing for it). The class's own static field,
+            # the common write, is set here; anything else through `_js_class_put`.
+            slot = "_js_s_" + key
+            member = obj.__dict__.get(slot, _JS_ABSENT)
+            if member is _JS_ABSENT or type(member) is _js_static_accessor:
+                _js_class_put(obj, key, value)
+            else:
+                setattr(obj, slot, value)
+            return
         error = _js_put_error(obj, key)
         if error is not None:
             raise error
@@ -2431,9 +2450,11 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
 
         def order(left, right):
             result = compare(left, right)
-            if isinstance(result, bool):
-                result = int(result)
-            if not _js_is_number(result) or result != result:
+            if type(result) is not int and type(result) is not float:
+                # J105-BIX (M2): SortCompare is ToNumber of the answer: a boolean is 1 / 0, a
+                # string its number, an object its primitive's, a BigInt V8's TypeError.
+                result = _js_to_number(_js_to_primitive(result))
+            if result != result:
                 return 0
             return result
 
@@ -2527,6 +2548,9 @@ def _js_json(value):
             if part is not None:
                 parts.append(_js_json_quote(key) + ":" + part)
         return "{" + ",".join(parts) + "}"
+    if isinstance(value, _JsBigInt):
+        # J105-BI1: SerializeJSONProperty step 10, as the indented form raises it.
+        raise _JsTypeError("Do not know how to serialize a BigInt")
     raise TypeError(f"crabpot: JSON.stringify of {type(value).__name__} is outside the subset")
 
 
@@ -3356,24 +3380,52 @@ def _js_pow(base, exponent):
     ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
     and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
     wider than V8's limit are its RangeErrors)."""
+    # J105-BIX: two doubles (a float, or an int in the exact range) are their own ToNumeric: the
+    # number answer straight away (`**` of any operands compiles to this helper since the owner
+    # ruling of 2026-12-22).
+    kind_b, kind_e = type(base), type(exponent)
+    if (kind_b is float or kind_b is int and _JS_SAFE_MIN <= base <= _JS_SAFE_MAX) and (
+        kind_e is float or kind_e is int and _JS_SAFE_MIN <= exponent <= _JS_SAFE_MAX
+    ):
+        return _js_pow_double(float(base), float(exponent))
     base, exponent = _js_to_numeric(base), _js_to_numeric(exponent)
     if isinstance(base, _JsBigInt) or isinstance(exponent, _JsBigInt):
         a, b = _js_bigint_operands(base, exponent)
         if b < 0:
             raise _JsRangeError("Exponent must be positive")
-        if abs(a) > 1 and b > 0 and (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS:
+        if abs(a) > 1 and b > 0 and (
+            (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS
+            # J105-BIX (M3): b * log2|a| is the answer's width to well within one bit (a double's
+            # log2 of an int is exact to 1e-15), so past the limit plus one it is V8's RangeError
+            # before any work; only a width within a bit or two of the limit is computed.
+            or b * _js_math.log2(abs(a)) > _JS_BIG_MAX_BITS + 2
+        ):
             raise _JsRangeError("Maximum BigInt size exceeded")
         power = a**b
         if power.bit_length() > _JS_BIG_MAX_BITS:
             raise _JsRangeError("Maximum BigInt size exceeded")
         return _JsBigInt(power)
-    x, y = _js_float_pair(base, exponent)
+    return _js_pow_double(*_js_float_pair(base, exponent))
+
+
+def _js_pow_double(x, y):
+    """Number::exponentiate of two floats, as V8's `math::pow` answers it (`_js_pow`)."""
     if y != y:
         return _js_math.nan
     if y == 0:
         return 1
     if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
         return _js_math.nan
+    # J105-BIX: V8's `math::pow` (src/numbers/ieee754.cc, Node v26.13.0 = V8 14.6.202.34, default
+    # `--use-std-math-pow`) answers `x ** 2` as `x * x` and `x ** 0.5` as `sqrt(x + 0)` (`Infinity`
+    # for -Infinity) before `std::pow`, which can differ from pow in the last bit (proof:
+    # docs/compiler/bigint.md section 4, 1.8M pairs by bits).
+    if y == 2:
+        return _js_double_out(x * x)
+    if y == 0.5:
+        if x in (_js_math.inf, -_js_math.inf):
+            return _js_math.inf
+        return _js_double_out(_js_math.sqrt(x + 0)) if x >= 0 else _js_math.nan
     odd = y.is_integer() and abs(y) < 2**53 and int(y) % 2 == 1
     if x == 0:
         negative = odd and _js_math.copysign(1.0, x) < 0
@@ -3671,13 +3723,93 @@ def _js_int_to_radix(value, radix):
     # CPython puts on `str(int)`, which JS does not have).
     if radix == 10 and -_JS_STR_INT_CAP < value < _JS_STR_INT_CAP:
         return str(value)
-    negative = value < 0
+    sign = "-" if value < 0 else ""
     value = abs(value)
-    out = []
-    while value:
-        value, digit = divmod(value, radix)
-        out.append(_JS_DIGITS[digit])
-    return ("-" if negative else "") + "".join(reversed(out))
+    # J105-BIX (M3): no digit-by-digit loop over a huge value (quadratic). A power-of-two radix
+    # regroups the bits `format` writes; any other is divide and conquer (`_js_big_digits`).
+    if radix == 16:
+        return sign + _js_b_format(value, "x")
+    if radix == 2:
+        return sign + _js_b_format(value, "b")
+    if radix == 8:
+        return sign + _js_b_format(value, "o")
+    if radix == 4:
+        return sign + _js_b_format(value, "x").translate(_JS_HEX_TO_QUAD).lstrip("0")
+    if radix == 10:
+        return sign + _js_big_decimal_text(value)
+    if radix == 32:
+        bits = _js_b_format(value, "b")
+        bits = bits.rjust(-(-len(bits) // 5) * 5, "0")
+        return sign + "".join(_JS_DIGITS[int(bits[i : i + 5], 2)] for i in range(0, len(bits), 5))
+    return sign + _js_big_digits(value, radix)
+
+
+# J105-BIX (M3): radix 4 from hex, two base-4 digits per hex digit.
+_JS_HEX_TO_QUAD: _Final = str.maketrans(
+    {c: "0123"[int(c, 16) >> 2] + "0123"[int(c, 16) & 3] for c in "0123456789abcdef"}
+)
+
+
+def _js_big_decimal_text(value):
+    """J105-BIX (M3): the decimal digits of a positive int past `str`'s 4,300-digit limit, as
+    CPython 3.12's `_pylong` writes them: the int split by bits into exact `decimal` sums (whose
+    products libmpdec does in n log n), then one linear `str`. Near Node's time on 3.11 too."""
+    context = _js_decimal.Context(
+        prec=_js_decimal.MAX_PREC, Emax=_js_decimal.MAX_EMAX, Emin=_js_decimal.MIN_EMIN
+    )
+    context.traps[_js_decimal.Inexact] = 1
+    powers = {}
+
+    def exact(rest, width):
+        # `rest` < 2**width, as an exact Decimal.
+        if width <= 4096:
+            return _js_decimal.Decimal(rest)
+        low_width = width >> 1
+        high = rest >> low_width
+        power = powers.get(low_width)
+        if power is None:
+            power = powers[low_width] = context.power(_js_decimal.Decimal(2), low_width)
+        return context.add(
+            exact(rest - (high << low_width), low_width),
+            context.multiply(exact(high, width - low_width), power),
+        )
+
+    return str(exact(value, value.bit_length()))
+
+
+def _js_big_digits(value, radix):
+    """J105-BIX (M3): the digits of a positive int in `radix`, divide and conquer: split by
+    radix**(k * 2**i) (each half padded to its width), the leaves `str` (radix 10, below its
+    4,300-digit limit) or a loop over a value of about 1,024 bits; near n log n with CPython's
+    big-int division (3.12+), and never digit by digit over the whole value."""
+    if radix == 10:
+        width, leaf = 4000, str
+    else:
+        width = max(1, int(1024 / _js_math.log2(radix)))
+
+        def leaf(rest):
+            out = []
+            while rest:
+                rest, digit = divmod(rest, radix)
+                out.append(_JS_DIGITS[digit])
+            return "".join(reversed(out)) or "0"
+
+    # powers[i] = radix ** (width * 2**i), until powers[-1] ** 2 is past `value`.
+    powers = [radix**width]
+    while 2 * powers[-1].bit_length() - 2 < value.bit_length():
+        powers.append(powers[-1] * powers[-1])
+
+    def digits(rest, level):
+        # `rest` < powers[level + 1]: its digits with no leading zero.
+        if level < 0 or rest < powers[0]:
+            return leaf(rest)
+        high, low = divmod(rest, powers[level])
+        low_text = digits(low, level - 1)
+        if not high:
+            return low_text
+        return digits(high, level - 1) + low_text.rjust(width << level, "0")
+
+    return digits(value, len(powers) - 1)
 
 
 def _js_double_to_radix(value, radix):
@@ -3800,7 +3932,12 @@ class _JsBigInt:
         return hash((_JsBigInt, self.value))
 
     def __repr__(self):
-        return f"{self.value}n"
+        return _js_int_to_radix(self.value, 10) + "n"
+
+    @staticmethod
+    def _js_of(value):
+        """J105-BI1: ToBigInt (`_js_to_bigint`), for a submodule that imports only this class."""
+        return _js_to_bigint(value)
 
     # The J85 lowering of `a - b` and `-a` applies Python's operators to the operands; these keep
     # that lowering exact for BigInts and make a mixed operation the TypeError JS raises.
@@ -3862,32 +3999,119 @@ def _js_bigint(value):
             )
         return _JsBigInt(int(value))
     if isinstance(value, str):
-        text = value.strip(_JS_WHITESPACE)
-        if text == "":
-            return _JsBigInt(0)
-        if not _JS_BIGINT_TEXT.match(text):
+        number = _js_string_to_bigint(value)
+        if number is None:
             raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
-        if text[:2].lower() in ("0x", "0o", "0b"):
-            return _JsBigInt(int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()]))
-        return _JsBigInt(int(text))
+        return _JsBigInt(number)
     text = _js_symbol_text(value) if type(value) is _JsSymbol else _js_str(value)
     raise _JsTypeError(f"Cannot convert {text} to a BigInt")
 
 
+def _js_string_to_bigint(value):
+    """J105-BI1: StringToBigInt as an int, or None where the text is none (JS whitespace trimmed,
+    empty is 0, a sign only on decimal digits, `0x` / `0o` / `0b`). Any length: past 4,000
+    decimal digits it is read in chunks, since Python's `int()` refuses more than 4,300."""
+    text = value.strip(_JS_WHITESPACE)
+    if text == "":
+        return 0
+    if not _JS_BIGINT_TEXT.match(text):
+        return None
+    if text[:2].lower() in ("0x", "0o", "0b"):
+        return int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
+    if len(text) <= 4000:
+        return int(text)
+    # J105-BIX (M3): past `int()`'s 4,300-digit limit, divide and conquer (halves joined by one
+    # multiplication each), not a chunk loop (quadratic).
+    powers = {}
+
+    def read(digits):
+        if len(digits) <= 4000:
+            return int(digits)
+        half = len(digits) >> 1
+        power = powers.get(half)
+        if power is None:
+            power = powers[half] = 10**half
+        return read(digits[:-half]) * power + read(digits[-half:])
+
+    total = read(text.lstrip("+-"))
+    return -total if text[0] == "-" else total
+
+
 def _js_bigint_less(left, right):
-    """IsLessThan with a BigInt on either side, compared exactly against a number."""
+    """IsLessThan with a BigInt on either side, compared exactly against a number; J105-BI1: a
+    string is read as StringToBigInt, and `undefined` (None: every comparison false) where it is
+    none, as JS does (`1n < '2'` is true, `2n > 'x'` false)."""
 
     def exact(value):
         if isinstance(value, _JsBigInt):
             return value.value
         if isinstance(value, str):
-            raise TypeError("crabpot: comparing a BigInt with a string is outside the subset")
+            return _js_string_to_bigint(value)
         return _js_to_number(value)
 
     left, right = exact(left), exact(right)
-    if left != left or right != right:
+    if left is None or right is None or left != left or right != right:
         return None
     return left < right
+
+
+def _js_to_bigint(value):
+    """J105-BI1: ToBigInt (ECMA-262 7.1.13) after ToPrimitive (hint number): a BigInt is itself, a
+    boolean 0n or 1n, a string StringToBigInt (V8's SyntaxError where it is none); `undefined`,
+    `null` and a number are V8's TypeError `Cannot convert <x> to a BigInt`."""
+    value = _js_to_primitive(value)
+    if isinstance(value, _JsBigInt):
+        return value
+    if isinstance(value, bool):
+        return _JsBigInt(int(value))
+    if isinstance(value, str):
+        number = _js_string_to_bigint(value)
+        if number is None:
+            raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
+        return _JsBigInt(number)
+    if value is None or value is _JS_UNDEFINED or _js_is_number(value):
+        raise _JsTypeError(f"Cannot convert {_js_str(value)} to a BigInt")
+    if type(value) is _JsSymbol:
+        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
+        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
+    raise TypeError(f"crabpot: ToBigInt of a {type(value).__name__} is outside the subset")
+
+
+def _js_bigint_bits(bits):
+    """J105-BI1: ToIndex of `BigInt.asIntN` / `asUintN`'s width (`undefined` is 0; negative or past
+    2**53 - 1 is V8's RangeError)."""
+    if bits is _JS_UNDEFINED:
+        return 0
+    if type(bits) is not int:
+        bits = _js_to_integer(bits)
+    if bits < 0 or bits > _JS_SAFE_MAX - 1:
+        raise _JsRangeError("Invalid value: not (convertible to) a safe integer")
+    return int(bits)
+
+
+def _js_bigint_as_int_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
+    """J105-BI1: `BigInt.asIntN(bits, value)`: ToIndex of `bits`, then ToBigInt of `value`, then the
+    value modulo 2**bits read as a signed two's complement number (a value that fits is itself)."""
+    n = _js_bigint_bits(bits)
+    v = _js_to_bigint(value).value
+    if n == 0:
+        return _JsBigInt(0)
+    if (v if v >= 0 else ~v).bit_length() < n:
+        return _JsBigInt(v)
+    v &= (1 << n) - 1
+    return _JsBigInt(v - (1 << n) if v >> (n - 1) else v)
+
+
+def _js_bigint_as_uint_n(bits=_JS_UNDEFINED, value=_JS_UNDEFINED, *_rest):
+    """J105-BI1: `BigInt.asUintN(bits, value)`: ToIndex of `bits`, then ToBigInt of `value`, then the
+    value modulo 2**bits; a negative value wider than V8's limit is its RangeError."""
+    n = _js_bigint_bits(bits)
+    v = _js_to_bigint(value).value
+    if v >= 0 and v.bit_length() <= n:
+        return _JsBigInt(v)
+    if v < 0 and n > _JS_BIG_MAX_BITS:
+        raise _JsRangeError("Maximum BigInt size exceeded")
+    return _JsBigInt(v & ((1 << n) - 1))
 
 
 # ---------------------------------------------------------------- J86: objects and classes
@@ -3996,10 +4220,15 @@ class _JsObject:
         # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
         if name in _js_class_names(type(self), "_js_own"):
             return _JS_UNDEFINED
+        if name[:6] == "_js_p_":
+            # J105-SY1 (row 3): `this.#x` of an instance its class's fields are not on yet (a
+            # base constructor running a subclass's code): V8's brand TypeError.
+            raise _js_private_brand(self, name, False)
         raise AttributeError(name)
 
     def __setattr__(self, name, value):
-        if self._js_frozen:
+        # J105-SY1 (row 3): a private field is no property: `Object.freeze` does not reach it.
+        if self._js_frozen and name[:6] != "_js_p_":
             if name in self.__dict__:
                 text = (
                     _js_error_text_quiet(self)
@@ -4016,6 +4245,106 @@ class _JsObject:
 _JS_OBJECT_CLASS: type = _JsObject
 
 
+# J105-SY1 (rows 3-4): private names. A class's `#x` is the attribute `_js_p_<8 hex>_x` (the hash
+# keeps two classes' `#x` apart): `_`-prefixed and not in `_js_own`, so no reflective read sees it.
+# A field's brand is its slot in the object's own `__dict__` (a static one's, in the class's own);
+# a method's or accessor's is being an instance of the class.
+
+
+def _js_private_brand(obj, attr, write):
+    """V8's TypeError for `o.#x` (read or written) on an object without the brand."""
+    name = "#" + attr[15:]
+    if obj is None or obj is _JS_UNDEFINED:
+        if write:
+            return _JsTypeError(f"Cannot set properties of {_js_str(obj)} (setting '{name}')")
+        return _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{name}')")
+    if write:
+        return _JsTypeError(
+            f"Cannot write private member {name} to an object whose class did not declare it"
+        )
+    return _JsTypeError(
+        f"Cannot read private member {name} from an object whose class did not declare it"
+    )
+
+
+def _js_private_get(obj, attr):
+    """`o.#x` of a private field (instance or static)."""
+    own = getattr(obj, "__dict__", None)
+    if own is not None and attr in own:
+        return own[attr]
+    raise _js_private_brand(obj, attr, False)
+
+
+def _js_private_set(obj, attr, value):
+    """`o.#x = value` of a private field (instance or static), answering `value`."""
+    own = getattr(obj, "__dict__", None)
+    if own is None or attr not in own:
+        raise _js_private_brand(obj, attr, True)
+    if isinstance(obj, type):
+        setattr(obj, attr, value)
+    else:
+        own[attr] = value
+    return value
+
+
+def _js_private_update(obj, attr, delta, prefix):
+    """`o.#x++` / `--o.#x` ...: ToNumeric of the field, plus or minus one written back; the new
+    value (prefix) or the old one as a number."""
+    old = _js_to_numeric(_js_private_get(obj, attr))
+    new = _js_inc(old) if delta > 0 else _js_dec(old)
+    _js_private_set(obj, attr, new)
+    return new if prefix else old
+
+
+def _js_private_in(obj, attr, cls, brand=None):
+    """`#x in obj`: a field's slot (`cls` None), else an instance of `cls` (a method or accessor);
+    V8's TypeError for a primitive."""
+    if obj is None or obj is _JS_UNDEFINED or isinstance(
+        obj, (bool, int, float, str, _JsBigInt, _JsSymbol)
+    ):
+        # J105-SYX (B5): a symbol is a primitive too, printed as V8 prints it (`Symbol(s)`).
+        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+        raise _JsTypeError(f"Cannot use 'in' operator to search for '#{attr[15:]}' in {text}")
+    if cls is not None:
+        return isinstance(obj, cls) and (brand is None or brand in obj.__dict__)
+    own = getattr(obj, "__dict__", None)
+    return own is not None and attr in own
+
+
+def _js_private_receiver(obj, cls, attr):
+    """V8's TypeError for a private method or accessor of `cls` reached through `obj`."""
+    if obj is None or obj is _JS_UNDEFINED:
+        # V8 names the class's brand here, not the member.
+        return _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{cls._js_name}')")
+    return _JsTypeError(f"Receiver must be an instance of class {cls._js_name}")
+
+
+def _js_private_method(obj, cls, attr, brand=None):
+    """`obj.#m` of an instance method, to be called. `brand`: the slot a class that extends a
+    compiled class writes once its constructor has added the methods (none: an instance is)."""
+    if isinstance(obj, cls) and (brand is None or brand in obj.__dict__):
+        return getattr(obj, attr)
+    raise _js_private_receiver(obj, cls, attr)
+
+
+def _js_private_static_method(obj, cls, attr):
+    """`obj.#m` of a static method of `cls` (only `cls` itself has it), to be called."""
+    if obj is cls:
+        return getattr(cls, attr)
+    raise _JsTypeError(f"Receiver must be class {cls._js_name}")
+
+
+def _js_private_accessor(op, obj, cls, attr, brand, *value):
+    """`obj.#x` of a private accessor, read (`op` is `getattr`) or written (`setattr`, answering
+    the value written); `brand` as for `_js_private_method`."""
+    if not (isinstance(obj, cls) and (brand is None or brand in obj.__dict__)):
+        raise _js_private_receiver(obj, cls, attr)
+    if value:
+        setattr(obj, attr, value[0])
+        return value[0]
+    return getattr(obj, attr)
+
+
 def _js_error_data(obj, key):
     """J105-CMX (B5): `key` of an Error read as a data property, no code run: the own value, else
     the first the class chain holds (a static member is the constructor's, not the chain's). A
@@ -4025,10 +4354,7 @@ def _js_error_data(obj, key):
     else:
         value = ""
         for klass in type(obj).__mro__:
-            if key in klass.__dict__ and type(klass.__dict__[key]) not in (
-                _js_static_get,
-                _js_b_staticmethod,
-            ):
+            if key in klass.__dict__ and type(klass.__dict__[key]) is not _js_b_staticmethod:
                 value = klass.__dict__[key]
                 break
     return value if type(value) is str else ""
@@ -4085,17 +4411,153 @@ def _js_symbol_for(key=_JS_UNDEFINED):
     return symbol
 
 
-class _js_static_get:
-    """J105-CM1 (row A): `static get X() { ... }` of a compiled class: `C.X` runs the getter at
-    each read, as JS's accessor on the constructor does."""
+def _js_define_field(obj, key, value):
+    """J105-SYX (B3): a class field `key = value` where some class has an accessor of that name:
+    JS's [[DefineOwnProperty]], an own data property (no setter of the chain runs), which then
+    shadows the accessor (`_js_shadowable`)."""
+    if obj._js_frozen:
+        raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+    obj.__dict__[key] = value
 
-    __slots__ = ("fget",)
 
-    def __init__(self, fget):
-        self.fget = fget
+class _js_shadowable(_js_b_property):
+    """J105-SYX (B3): an accessor some class's field may shadow: an instance's own property of
+    its name (`_js_define_field`) answers reads and takes writes, as JS's lookup finds the own
+    property first; otherwise the getter / setter (V8's TypeError for a getter alone)."""
+
+    def __init__(self, accessor, key):
+        _js_b_property.__init__(self, accessor.fget, accessor.fset)
+        self._js_key = key
 
     def __get__(self, obj, owner=None):
-        return self.fget()
+        if obj is None:
+            return self
+        own = obj.__dict__
+        key = self._js_key
+        if key in own:
+            return own[key]
+        if self.fget is None:
+            return _JS_UNDEFINED
+        return self.fget(obj)
+
+    def __set__(self, obj, value):
+        own = obj.__dict__
+        key = self._js_key
+        if key in own:
+            own[key] = value
+        elif self.fset is None:
+            raise _js_getter_only(obj, key)
+        else:
+            self.fset(obj, value)
+
+
+class _js_static_accessor:
+    """J105-CM1 (row A), J105-SYX (M1): `static get X() { ... }` / `static set X(v) { ... }` of a
+    compiled class, stored under `_js_s_X` (apart from the instance members): `C.X` runs the
+    getter at each read (`undefined` with none), `C.X = v` the setter (V8's TypeError with
+    none). It has no `__get__`: only `_js_get` / `_js_put` reach it."""
+
+    __slots__ = ("fget", "fset")
+
+    def __init__(self, fget, fset):
+        self.fget = fget
+        self.fset = fset
+
+
+# J105-SYX (B4): a static property of a compiled class lives under `_js_s_<key>` in the class
+# dicts: a field's value (an own one of the class it was defined or written on) or a
+# `_js_static_accessor`. A static METHOD stays under its own name (a `staticmethod`). `name` and
+# `length` are each class's own: a static field of that name answers only on its class.
+_JS_CLASS_OWN_PROPS: _Final = frozenset({"name", "length"})
+
+
+def _js_class_get(cls, key):
+    """`C.key` of a compiled class: `_JS_ABSENT` when the class chain declares nothing of the name
+    (the caller answers what a function answers)."""
+    slot = "_js_s_" + key
+    if key in _JS_CLASS_OWN_PROPS:
+        chain = (cls,)
+    else:
+        chain = cls.__mro__
+    for klass in chain:
+        own = klass.__dict__
+        if slot in own:
+            member = own[slot]
+            if type(member) is _js_static_accessor:
+                return _JS_UNDEFINED if member.fget is None else member.fget()
+            return member
+        if type(own.get(key)) is _js_b_staticmethod:
+            raise _js_method_value(key)
+    if key == "name":
+        return cls._js_name
+    if key == "length":
+        # The constructor's parameters before the first default or rest (the lowered `__init__`
+        # keeps that shape); a default constructor's is 0, whatever the base's.
+        if "_js_length" in cls.__dict__:
+            return cls.__dict__["_js_length"]
+        init = cls.__dict__.get("__init__")
+        if init is None:
+            return 0
+        return init.__code__.co_argcount - 1 - len(init.__defaults__ or ())
+    return _JS_ABSENT
+
+
+def _js_class_put(cls, key, value):
+    """`C.key = value` of a compiled class: a static setter runs (V8's TypeError for a getter
+    alone); anything else defines or sets the class's own `_js_s_<key>` (an expando too, as JS
+    allows on a constructor). A static method, and `name` / `length` / `prototype` the class did
+    not declare as a static field, are outside the subset."""
+    key = key if isinstance(key, str) else _js_str(key)
+    slot = "_js_s_" + key
+    if key in _JS_CLASS_OWN_PROPS or key == "prototype":
+        member = cls.__dict__.get(slot, _JS_ABSENT)
+        if member is _JS_ABSENT or type(member) is _js_static_accessor:
+            raise TypeError(f"crabpot: assigning {key!r} of a class is outside the subset")
+        setattr(cls, slot, value)
+        return
+    for klass in cls.__mro__:
+        own = klass.__dict__
+        if slot in own:
+            member = own[slot]
+            if type(member) is _js_static_accessor:
+                if member.fset is None:
+                    raise _JsTypeError(
+                        f"Cannot set property {key} of {_js_function_source(cls)}"
+                        " which has only a getter"
+                    )
+                member.fset(value)
+                return
+            break
+        if type(own.get(key)) is _js_b_staticmethod:
+            raise TypeError(f"crabpot: assigning the static method {key!r} is outside the subset")
+    setattr(cls, slot, value)
+
+
+def _js_class_in(cls, key):
+    """J105-SYX (B6): `key in C` of a compiled class: its static fields, accessors and methods
+    along the chain, a function's own `name` / `length` / `prototype`, and what
+    `Function.prototype` and `Object.prototype` hold."""
+    slot = "_js_s_" + key
+    for klass in cls.__mro__:
+        own = klass.__dict__
+        if slot in own or type(own.get(key)) is _js_b_staticmethod:
+            return True
+    return key in _JS_FUNCTION_IN_NAMES or key in _JS_OBJECT_PROTO_NAMES
+
+
+_JS_FUNCTION_IN_NAMES: _Final = frozenset(
+    {"name", "length", "prototype", "call", "apply", "bind", "caller", "arguments"}
+)
+
+
+def _js_class_keys(cls):
+    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos, in the
+    order they were defined (an accessor, a method, `name`, `length` are not enumerable)."""
+    return [
+        k[6:]
+        for k, v in cls.__dict__.items()
+        if k[:6] == "_js_s_" and type(v) is not _js_static_accessor
+    ]
 
 
 def _js_object_get(obj, key):
@@ -4254,7 +4716,14 @@ def _js_call_member(receiver, key, text):
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
-    fn = _js_get(receiver, key)
+    try:
+        fn = _js_get(receiver, key)
+    except TypeError:
+        if type(receiver) is _JsBigInt and key in _JS_BIGINT_METHODS:
+            # J105-BI1: a BigInt's own methods, called where they are read (`_js_get` refuses to
+            # read one as a value; the handler costs nothing on the path that does not raise).
+            return _js_bigint_method(receiver, key)
+        raise
     if isinstance(fn, type):
         # J105-BYX (BYR B2): `U.from(...)` with `U` a typed-array class value: its static, called
         # with this = U (read as a value it is a class whose call throws, as Node's unbound one).
@@ -4924,6 +5393,37 @@ def _js_make_uri_error(message=_JS_UNDEFINED):
 
 
 @_mypyc_attr(native_class=False)
+def _js_receiver_text(obj):
+    """J105-SYX (B7): how V8 names an instance receiver in `Cannot set property ... which has only
+    a getter`: an Error (of any subclass, whatever its `name` or message) by its builtin
+    constructor's name, `Error`, `TypeError`, ...; any other object as `#<Class>`."""
+    if isinstance(obj, _JsError):
+        for klass in type(obj).__mro__:
+            if klass in _JS_BUILTIN_ERRORS:
+                return klass._js_name
+    return f"#<{obj._js_name}>"
+
+
+def _js_getter_only(obj, key):
+    """V8's strict-mode TypeError for a write to a getter-only accessor of an instance."""
+    return _JsTypeError(
+        f"Cannot set property {key} of {_js_receiver_text(obj)} which has only a getter"
+    )
+
+
+_JS_BUILTIN_ERRORS: _Final = frozenset(
+    {
+        _JsError,
+        _JsTypeError,
+        _JsRangeError,
+        _JsSyntaxError,
+        _JsEvalError,
+        _JsReferenceError,
+        _JsUriError,
+    }
+)
+
+
 class _JsInvalidCharacterError(_JsError):
     """J105-VR2: the `DOMException` `atob` and `btoa` throw: `name` is `InvalidCharacterError`, its
     constructor `DOMException`, `code` 5. It is no other DOMException: only these two functions
@@ -5007,7 +5507,7 @@ def _js_console_text(args):
         elif isinstance(item, (int, float)):
             parts.append("-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_str(item))
         elif isinstance(item, _JsBigInt):
-            parts.append(str(item.value) + "n")
+            parts.append(_js_int_to_radix(item.value, 10) + "n")
         else:
             raise TypeError(
                 f"crabpot: console.log of a {type(item).__name__} (printing a value that is not a"
@@ -5113,6 +5613,11 @@ def _js_get_prototype_of(value):
         return None if value is _JS_OBJECT_PROTOTYPE else _JS_OBJECT_PROTOTYPE
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
+    # J105-SY2: a class that extends a compiled class: that class.
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+        base = value.__mro__[1]
+        if "_js_own" in base.__dict__ and base is not _JS_OBJECT_CLASS:
+            return base
     kind = (
         "Boolean"
         if isinstance(value, bool)
@@ -5167,6 +5672,8 @@ def _js_own_property_names(value):
         return []
     if isinstance(value, _JsViewBase):
         return value._js_keys()
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
+        return _js_class_keys(value)
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
@@ -5525,6 +6032,141 @@ class _JsViewBase:
         raise TypeError(f"crabpot: iterating a {self._js_kind} is outside the subset")  # type: ignore[attr-defined]
 
 
+def _js_bigint_proto_value_of(*_args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.valueOf` as a value: its `this` if that is a BigInt, else V8's
+    TypeError. (`this` reaches it as the keyword `_js_this`, the function model's.)"""
+    if isinstance(_js_this, _JsBigInt):
+        return _js_this
+    raise _JsTypeError("BigInt.prototype.valueOf requires that 'this' be a BigInt")
+
+
+def _js_bigint_proto_to_string(radix=_JS_UNDEFINED, *_args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.toString` as a value: its BigInt `this` in `radix`, else V8's
+    TypeError."""
+    if isinstance(_js_this, _JsBigInt):
+        return _js_m_toString(_js_this, radix)
+    raise _JsTypeError("BigInt.prototype.toString requires that 'this' be a BigInt")
+
+
+@_mypyc_attr(native_class=False)
+class _JsBigIntPrototype(_JsViewBase):
+    """J105-BI1: `BigInt.prototype` (one object): its `valueOf`, `toString` and `constructor` read as
+    values; a call of one of its methods on itself is V8's TypeError (it is no BigInt). Anything
+    else is outside the subset."""
+
+    __slots__ = ()
+    _js_kind = "BigInt.prototype"
+
+    def _js_read(self, key):
+        if key == "valueOf":
+            return _js_bigint_proto_value_of
+        if key == "toString":
+            return _js_bigint_proto_to_string
+        if key == "toLocaleString":
+            return _js_bigint_proto_to_locale_string
+        if key == "constructor":
+            return _JS_BIGINT_FN
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of BigInt.prototype is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of BigInt.prototype is outside the subset")
+
+    def _js_method(self, key):
+        method = self._js_read(key)
+        if method is _JS_BIGINT_FN:
+            return method
+        return lambda *args: method(*args, _js_this=self)
+
+    def _js_text(self):
+        raise _JsTypeError("BigInt.prototype.toString requires that 'this' be a BigInt")
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return "{}"
+
+
+@_mypyc_attr(native_class=False)
+class _JsBigIntFunction(_JsViewBase):
+    """J105-BI1: the `BigInt` global read as a value (one object): `typeof` 'function', a call is
+    `BigInt(x)`, its `name` and `length`, `prototype`, and `asIntN` / `asUintN` as values or called.
+    Any other property is outside the subset."""
+
+    __slots__ = ()
+    _js_kind = "BigInt"
+
+    def __call__(self, value=_JS_UNDEFINED, *_rest):
+        return _js_bigint(value)
+
+    def _js_read(self, key):
+        if key == "prototype":
+            return _JS_BIGINT_PROTOTYPE
+        if key == "name":
+            return "BigInt"
+        if key == "length":
+            return 1
+        if key == "asIntN":
+            return _js_bigint_as_int_n
+        if key == "asUintN":
+            return _js_bigint_as_uint_n
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of BigInt is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of BigInt is outside the subset")
+
+    def _js_method(self, key):
+        method = self._js_read(key)
+        if not callable(method):
+            raise _JsTypeError(f"BigInt.{_js_str(key)} is not a function")
+        return method
+
+    def _js_text(self):
+        return "function BigInt() { [native code] }"
+
+    def _js_keys(self):
+        return []
+
+    def _js_json_text(self):
+        return None
+
+
+def _js_bigint_proto_to_locale_string(*args, _js_this=_JS_UNDEFINED):
+    """J105-BI1: `BigInt.prototype.toLocaleString` with no locale, `undefined` or `'en-US'`: the
+    en-US grouping of the decimal digits by threes, as the Date rows read Node's default locale
+    (`1,234,567`, `-1,000`). Another locale or an options argument is ICU's (outside the
+    subset)."""
+    if not isinstance(_js_this, _JsBigInt):
+        raise _JsTypeError("BigInt.prototype.toLocaleString requires that 'this' be a BigInt")
+    locale = args[0] if args else _JS_UNDEFINED
+    if locale not in (_JS_UNDEFINED, "en-US") or any(arg is not _JS_UNDEFINED for arg in args[1:]):
+        raise TypeError(
+            "crabpot: BigInt.prototype.toLocaleString with a locale or options (ICU formatting)"
+            " is outside the subset"
+        )
+    text = _js_int_to_radix(abs(_js_this.value), 10)
+    head = len(text) % 3 or 3
+    groups = [text[:head]] + [text[i : i + 3] for i in range(head, len(text), 3)]
+    return ("-" if _js_this.value < 0 else "") + ",".join(groups)
+
+
+def _js_bigint_method(receiver, key):
+    """J105-BI1: the BigInt method `key` with `receiver` as its `this`, for `_js_call_member`."""
+    method = _JS_BIGINT_METHODS[key]
+    return lambda *args: method(*args, _js_this=receiver)
+
+
+# J105-BI1: a BigInt's methods by name (`_js_call_member`), each taking its receiver as `_js_this`.
+_JS_BIGINT_METHODS: _Final = {
+    "toString": _js_bigint_proto_to_string,
+    "valueOf": _js_bigint_proto_value_of,
+    "toLocaleString": _js_bigint_proto_to_locale_string,
+}
+
+_JS_BIGINT_PROTOTYPE: _Final = _JsBigIntPrototype()
+_JS_BIGINT_FN: _Final = _JsBigIntFunction()
+
+
 @_mypyc_attr(native_class=False)
 class _JsTypedBase(_JsViewBase):
     """J105-VR3: a typed array of `_binary`: it iterates as `for ... of` does (its `__iter__`), so
@@ -5552,7 +6194,28 @@ class _JsTimeBase(_JsViewBase):
         raise TypeError("crabpot: a Date without a time value is outside the subset")
 
 
-_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase)
+def _js_no_generator(value, text):
+    """J105-SYX (M3): the value of a call `x.m(...)`, `m` a name some compiled class declares a
+    generator method for, used anywhere but as a for-of's iterable or an array spread. A JS
+    `break` out of a for-of closes a generator; a Python one leaves it open, so a held generator
+    object is outside the subset. Any other value (a Map's `entries()`) is answered as it is."""
+    if type(value) is _JS_GENERATOR_TYPE:
+        raise TypeError(
+            f"crabpot: the generator {text}() answers, used anywhere but as a for-of's iterable"
+            " or an array spread, is outside the subset"
+        )
+    return value
+
+
+class _JsIterable:
+    """J105-SY1 (row 5): the mixin of a compiled class with `*[Symbol.iterator]()` (its
+    `__iter__`): for-of, spread, `Array.from` and destructuring of an instance iterate what a
+    fresh call of it yields, as JS calls `[Symbol.iterator]()` each time."""
+
+    __slots__ = ()
+
+
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase, _JsIterable)
 # J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
 # `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
 _JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
@@ -5861,6 +6524,8 @@ def _js_in(key, obj):
         if key == "length":
             return True
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
+        return _js_class_in(obj, key)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
         names = _JS_MAP_PROTO_NAMES if isinstance(obj, _JsMap) else _JS_SET_PROTO_NAMES
@@ -5869,7 +6534,8 @@ def _js_in(key, obj):
         # J103-U1: JS answers `in` over any object; a Python object outside the subset is refused
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")
-    raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {_js_str(obj)}")
+    text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
+    raise _JsTypeError(f"Cannot use 'in' operator to search for '{key}' in {text}")
 
 
 def _js_in_symbol(key, obj):
@@ -6859,8 +7525,11 @@ def _js_to_int32(value):
 
 def _js_shl(left, right):
     """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
-    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        return _js_big_shl(left, right)
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
+    ):
+        return _js_bitwise_slow(left, right, _js_shl, _js_big_shl)
     n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
     return n - 0x100000000 if n >= 0x80000000 else n
 
@@ -6869,8 +7538,11 @@ def _js_sar(left, right):
     """`left >> right` (J89-4a): ToInt32 of the left, ToUint32 of the count mod 32 (the low five
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
     Int32 range is that arithmetic shift."""
-    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
-        return _js_big_sar(left, right)
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
+    ):
+        return _js_bitwise_slow(left, right, _js_sar, _js_big_sar)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
 
 
@@ -6879,10 +7551,29 @@ def _js_sar(left, right):
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
-def _js_bitwise_int32(left, right):
-    """The two operands as Int32, or `None` where one is a BigInt (J105-OPX: the caller answers
-    through the `_js_big_*` operator, exact for two BigInts, JS's TypeError for a mix)."""
+# J105-BI1: the types of a primitive that is not a BigInt, whose ToNumeric is its ToNumber: the
+# operands of the number path of the bitwise operators (a set: one lookup per operand).
+_JS_BIT_PLAIN: _Final = frozenset({int, float, str, bool, type(None), type(_JS_UNDEFINED)})
+
+
+def _js_bitwise_slow(left, right, number_op, big_op):
+    """J105-BI1: a bitwise operator with an operand that is a BigInt or an object: ToNumeric of
+    each once, left first (an object's `valueOf` may answer a BigInt), then the BigInt operator
+    (exact for two BigInts, JS's mixing TypeError otherwise) or the number one on the primitives."""
+    left, right = _js_to_numeric(left), _js_to_numeric(right)
     if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        return big_op(left, right)
+    return number_op(left, right)
+
+
+def _js_bitwise_int32(left, right):
+    """The two operands as Int32, or `None` where one is a BigInt or an object (J105-OPX, J105-BI1:
+    the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
+    for a BigInt, exact for two, JS's TypeError for a mix)."""
+    kind_l, kind_r = type(left), type(right)
+    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
+        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
+    ):
         return None
     return _js_to_int32(left), _js_to_int32(right)
 
@@ -6891,7 +7582,7 @@ def _js_band(left, right):
     """`left & right`: ToInt32 of each, their AND (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_and(left, right)
+        return _js_bitwise_slow(left, right, _js_band, _js_big_and)
     return pair[0] & pair[1]
 
 
@@ -6899,7 +7590,7 @@ def _js_bor(left, right):
     """`left | right`: ToInt32 of each, their OR (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_or(left, right)
+        return _js_bitwise_slow(left, right, _js_bor, _js_big_or)
     return pair[0] | pair[1]
 
 
@@ -6907,7 +7598,7 @@ def _js_bxor(left, right):
     """`left ^ right`: ToInt32 of each, their XOR (an int in Int32 range)."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_xor(left, right)
+        return _js_bitwise_slow(left, right, _js_bxor, _js_big_xor)
     return pair[0] ^ pair[1]
 
 
@@ -6916,14 +7607,18 @@ def _js_ushr(left, right):
     [0, 2**32))."""
     pair = _js_bitwise_int32(left, right)
     if pair is None:
-        return _js_big_ushr(left, right)
+        return _js_bitwise_slow(left, right, _js_ushr, _js_big_ushr)
     return (pair[0] & 0xFFFFFFFF) >> (pair[1] & 31)
 
 
 def _js_bnot(value):
-    """`~value`: ToInt32, its complement (an int in Int32 range)."""
-    if isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: ~ on a BigInt is outside the subset")
+    """`~value`: ToInt32, its complement (an int in Int32 range); J105-BI1: ToNumeric first, so a
+    BigInt (or an object whose `valueOf` answers one) is complemented exactly."""
+    kind = type(value)
+    if kind is not int and kind is not float and kind not in _JS_BIT_PLAIN:
+        value = _js_to_numeric(value)
+        if isinstance(value, _JsBigInt):
+            return _JsBigInt(~value.value)
     return ~_js_to_int32(value)
 
 
@@ -7356,6 +8051,9 @@ def _js_m_valueOf(receiver):
         return receiver._js_time()
     if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
         return receiver
+    if isinstance(receiver, _JsBigInt):
+        # J105-BI1: a BigInt is itself too (`BigInt.prototype.valueOf`).
+        return receiver
     raise _js_outside("valueOf", receiver)
 
 
@@ -7457,6 +8155,9 @@ def _js_constructor_of(value):
         isinstance(value, BaseException) and "_js_name" in type(value).__dict__
     ):
         return type(value)
+    if isinstance(value, (_JsBigInt, _JsBigIntPrototype)):
+        # J105-BI1: a BigInt's and `BigInt.prototype`'s constructor is the `BigInt` value.
+        return _JS_BIGINT_FN
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 
 
@@ -7998,7 +8699,10 @@ def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
     Python's `format(x, '.9f')` rounds it to even), written with `f` fraction digits; `-0` is
     `"0"`, NaN and the infinities are their `String()`, and from 1e21 the number's `String()`."""
     if isinstance(receiver, bool) or not isinstance(receiver, (int, float)):
-        raise _JsTypeError("Number.prototype.toFixed requires that 'this' be a Number")
+        # J105-BIX (m1): a receiver that is not a number calls its own `toFixed`, as Node does;
+        # none (a BigInt, a string) is Node's `<source text> is not a function`, which the
+        # runtime cannot word, so it is outside the subset.
+        return _js_own_method_call(receiver, "toFixed", [] if digits is _JS_UNDEFINED else [digits])
     f = _js_to_integer(digits)
     if f in (_js_math.inf, -_js_math.inf) or not 0 <= f <= 100:
         raise _JsRangeError("toFixed() digits argument must be between 0 and 100")
@@ -10149,6 +10853,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toLocale",
     ),
     "_url": ("_js_url_", "_JsURL", "_JS_URL"),
+    "_class": ("_js_cls_", "_JsCls", "_JS_CLS_"),
 }
 _JS_LOADED: dict = {}
 
@@ -10194,3 +10899,4 @@ if _JS_TYPE_CHECKING:
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
     from ._url import *  # noqa: F403
+    from ._class import *  # noqa: F403

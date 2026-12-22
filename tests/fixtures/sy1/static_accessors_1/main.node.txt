@@ -1,0 +1,1 @@
+TypeError: Cannot set property x of class C { static get x()         { return 1 } } which has only a getter
