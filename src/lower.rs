@@ -13475,7 +13475,13 @@ impl<'s> Lowerer<'s> {
                 let method = m.property.name.as_str();
                 // J105-FM3 (FM1 spec 3.2): `f.call(t, ...)`, `f.apply(t, a)`, `f.bind(t, ...)` of
                 // a function value (no compiled class declares a method of that name).
+                // J105-RF2: `Reflect.apply(f, t, args)` is the dictionary's static row, not
+                // `Function.prototype.apply` of a value named `Reflect`.
+                let reflect_apply = method == "apply"
+                    && matches!(strip(&m.object), Expression::Identifier(id)
+                        if id.name == "Reflect" && self.is_host_global("Reflect"));
                 if matches!(method, "call" | "apply" | "bind")
+                    && !reflect_apply
                     && !self.class_this(&m.object)
                     && !matches!(strip(&m.object), Expression::Super(_))
                     && !self.is_class_method_name(method)

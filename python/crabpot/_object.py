@@ -36,6 +36,7 @@ from .runtime import (  # noqa: F401
     _JS_SYMBOL_REGISTRY,
     _JS_UNDEFINED,
     _Final,
+    _js_b_issubclass,
     _js_b_tuple,
     _js_call_loose,
     _js_class_names,
@@ -251,7 +252,7 @@ def _js_ob_rule_r():
         while frame is not None and frame.f_globals.get("__name__") in runtime:
             frame = frame.f_back
         site = "?" if frame is None else f"{frame.f_code.co_filename}:{frame.f_lineno}"
-        print(f"crabpot: rule R stop at {site}", file=_js_sys.stderr)
+        _js_sys.stderr.write(f"crabpot: rule R stop at {site}\n")
     return TypeError(_JS_OB_RULE_R)
 
 
@@ -1539,7 +1540,7 @@ def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, new_targe
 
 def _js_ob_issubclass(cls):
     try:
-        return issubclass(cls, _JS_OBJECT_CLASS)
+        return _js_b_issubclass(cls, _JS_OBJECT_CLASS)
     except TypeError:
         return False
 

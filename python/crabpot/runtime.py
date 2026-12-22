@@ -4502,7 +4502,7 @@ class _JsBound:
     def __init__(self, target, this, partials):
         self._js_target = target
         self._js_this = this
-        self._js_partials = tuple(partials)
+        self._js_partials = _js_b_tuple(partials)
 
     def __call__(self, *args):
         return _js_call_this(self._js_target, self._js_this, (*self._js_partials, *args))
