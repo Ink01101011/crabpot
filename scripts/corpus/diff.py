@@ -139,6 +139,9 @@ def stage_node(spec, dest, programs):
     if deps.is_dir():
         for dep in sorted(deps.iterdir()):
             shutil.copytree(dep, dest / "node_modules" / dep.name)
+    for source in spec.get("source", []):  # a sibling source dir is also reachable as a bare package name
+        if source["dir"] != ".":
+            shutil.copytree(dest / source["dir"], dest / "node_modules" / source["package"], dirs_exist_ok=True)
     for name, text in programs.items():
         (dest / spec["package_root"] / name).write_text(text, encoding="utf-8")
 

@@ -225,3 +225,40 @@ fn canonical_text_tells_int_from_float_and_keeps_undefined_keys() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// J105-CS1: a package with several source dirs (`p-limit/` importing the bare name `yocto-queue`) must find each sibling
+/// dir as `node_modules/<package>` on the Node side, or its cases read `golden-stale` with a path-dependent error.
+#[test]
+fn sibling_source_dirs_are_staged_as_node_modules() {
+    let dir = scratch("siblings");
+    let src = dir.join("src");
+    std::fs::create_dir_all(src.join("a")).unwrap();
+    std::fs::create_dir_all(src.join("b")).unwrap();
+    std::fs::write(src.join("a/index.js"), "export default 1;\n").unwrap();
+    std::fs::write(src.join("b/index.js"), "export default 2;\n").unwrap();
+    let script = r#"
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("diff", sys.argv[1])
+d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+src, dest = Path(sys.argv[2]), Path(sys.argv[3])
+d.stage_node({"_dir": src, "package_root": ".", "source": [{"dir": "a", "package": "pkg-a"}, {"dir": "b", "package": "b"}]}, dest, {})
+assert (dest / "node_modules/pkg-a/index.js").is_file(), "a renamed sibling dir is not reachable by its package name"
+assert not (dest / "node_modules/x").exists()
+print("staged")
+"#;
+    let out = Command::new(python())
+        .args(["-I", "-c", script])
+        .arg(root().join("scripts/corpus/diff.py"))
+        .arg(&src)
+        .arg(dir.join("dest"))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("staged"),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
