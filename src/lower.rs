@@ -16408,7 +16408,19 @@ impl<'s> Lowerer<'s> {
         // J105-CF1: the labels of a labelled `switch` (`L: switch ...`, `break L`).
         let labels = std::mem::take(&mut self.breaks.next_labels);
         let discriminant = self.expr(&sw.discriminant);
-        let subject = if discriminant.pure && discriminant.prec == ATOM {
+        // J105-CFX (CFR B1): JS reads the discriminant once. A pure atom (a binding read) may
+        // stand in for that one read only when nothing can write the binding between the case
+        // tests: it is a literal, a binding nothing assigns, or every case test is inert (a
+        // literal or a binding read). Otherwise a case test that calls a function writing it
+        // would change what later tests compare against (r01, r03, r42).
+        let once = is_literal(strip(&sw.discriminant))
+            || self.narrowable(&sw.discriminant).is_some()
+            || sw
+                .cases
+                .iter()
+                .filter_map(|case| case.test.as_ref())
+                .all(inert_case_test);
+        let subject = if discriminant.pure && discriminant.prec == ATOM && once {
             discriminant
         } else {
             let tmp = format!("_js_switch{}", self.tmp);
@@ -19361,6 +19373,40 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
             .map(|case| all(&case.consequent, false))
             .sum(),
         _ => 0,
+    }
+}
+
+/// J105-CFX (CFR B1): a literal (a string, number, bigint, boolean or `null`, or a template
+/// without substitutions).
+fn is_literal(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::NumericLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_) => true,
+        Expression::TemplateLiteral(t) => t.expressions.is_empty(),
+        _ => false,
+    }
+}
+
+/// J105-CFX (CFR B1): a `switch` case test that runs no code of the program, so it cannot write
+/// the discriminant's binding: a literal, a binding read, or `-` / `+` / `!` / `typeof` / `void`
+/// of one. A member read is not one (a getter runs code).
+fn inert_case_test(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::Identifier(_) => true,
+        Expression::UnaryExpression(u) => {
+            matches!(
+                u.operator,
+                UnaryOperator::UnaryNegation
+                    | UnaryOperator::UnaryPlus
+                    | UnaryOperator::LogicalNot
+                    | UnaryOperator::Typeof
+                    | UnaryOperator::Void
+            ) && inert_case_test(&u.argument)
+        }
+        other => is_literal(other),
     }
 }
 
