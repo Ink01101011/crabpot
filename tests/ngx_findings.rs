@@ -150,3 +150,63 @@ fn b4_hardware_concurrency_ignores_pythons_cpu_override() {
         format!("{cpus}\n--stderr--\n--exit 0\n")
     );
 }
+
+/// Runs `scripts/corpus/classify.py` on refusal lines and returns each line's class.
+pub fn classify(lines: &[String]) -> Vec<String> {
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let script = format!(
+        "import importlib.util, sys\nsys.dont_write_bytecode = True\n\
+         spec = importlib.util.spec_from_file_location('c', {:?})\n\
+         c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)\n\
+         for line in sys.stdin.read().splitlines():\n    print(c.classify_line(line)[0])\n",
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("scripts/corpus/classify.py")
+            .to_str()
+            .unwrap()
+    );
+    let mut child = Command::new(python)
+        .args(["-I", "-c", &script])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(lines.join("\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn b5_a_proto_key_in_an_object_literal_is_refused_by_name() {
+    for (source, column) in [
+        ("{ __proto__: null, a: 1 }", 12),
+        ("{ a: 1, '__proto__': { inherited: 1 } }", 18),
+    ] {
+        let src = format!("export function f(): unknown {{\n  return {source};\n}}\n");
+        match crabpot::compile(&src, "t.ts", &options()) {
+            Ok(code) => panic!("{source} compiled:\n{code}"),
+            Err(lines) => {
+                assert_eq!(lines.len(), 1, "{lines:?}");
+                assert!(
+                    lines[0].starts_with(&format!(
+                        "t.ts:2:{column}: unsupported object literal __proto__ (a prototype link): "
+                    )),
+                    "{lines:?}"
+                );
+                let class = classify(&lines);
+                assert!(class[0].starts_with("C06b "), "{class:?}");
+            }
+        }
+    }
+    assert_node("b5_computed_proto_key");
+}

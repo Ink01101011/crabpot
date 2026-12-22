@@ -112,6 +112,10 @@ NAMED = [
      "a class whose Python name is a Python keyword (`lambda`, `None`, `ｌａｍｂｄａ`): a class keeps its spelling "
      "(the reflective read looks it up by that spelling), so it cannot take the trailing `_` a function or "
      "binding gets"),
+    # J105-NGX (NGR B5): a refusal NGX adds (it was a silent own key before), named from the start.
+    (C06B, r"^object literal __proto__ ",
+     "an object literal's `__proto__: v` sets the prototype (`{ __proto__: null }` is a null-prototype object): the "
+     "prototype model (job PM)"),
     # J105-CFX (CFR m5): a refusal CF added, named from the start.
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
      r"^(break|continue)(:|$)",

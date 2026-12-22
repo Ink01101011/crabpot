@@ -10328,6 +10328,14 @@ impl<'s> Lowerer<'s> {
                             continue;
                         }
                     };
+                    // J105-NGX (J105-NGR B5): `__proto__: v` (an identifier or string key, not computed and not
+                    // shorthand) sets the new object's prototype in JS (`{ __proto__: null }` is a null-prototype
+                    // object, `{ __proto__: p }` inherits p's properties); it is not an own key. The meaning is
+                    // the prototype model's (job PM); until then it is refused, never an own `__proto__` key.
+                    if key == "__proto__" && !p.shorthand && !p.method {
+                        self.refuse(p.span, "object literal __proto__ (a prototype link)");
+                        continue;
+                    }
                     // J105-MA3: an integer-like string key (`'0': v`) is a dict key as written:
                     // every reflective read (`_js_own_keys`) answers array indices first, ascending,
                     // as Node does, and reads by key need no order. As for a computed key, no fact
