@@ -7878,7 +7878,10 @@ def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
     Python's `format(x, '.9f')` rounds it to even), written with `f` fraction digits; `-0` is
     `"0"`, NaN and the infinities are their `String()`, and from 1e21 the number's `String()`."""
     if isinstance(receiver, bool) or not isinstance(receiver, (int, float)):
-        raise _JsTypeError("Number.prototype.toFixed requires that 'this' be a Number")
+        # J105-BIX (m1): a receiver that is not a number calls its own `toFixed`, as Node does;
+        # none (a BigInt, a string) is Node's `<source text> is not a function`, which the
+        # runtime cannot word, so it is outside the subset.
+        return _js_own_method_call(receiver, "toFixed", [] if digits is _JS_UNDEFINED else [digits])
     f = _js_to_integer(digits)
     if f in (_js_math.inf, -_js_math.inf) or not 0 <= f <= 100:
         raise _JsRangeError("toFixed() digits argument must be between 0 and 100")

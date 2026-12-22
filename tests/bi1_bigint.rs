@@ -64,6 +64,19 @@ node_case!(
 node_case!(bigint_index_answers_as_node, "bix-t08", "t08_index");
 // J105-BIX (M2): a sort comparator's answer through ToNumber (a BigInt is the TypeError).
 node_case!(sort_comparator_answer_is_to_number, "bix-t09", "t09_sort");
+/// J105-BIX (m1): `toFixed` on a BigInt is Node's `<source text> is not a function`, which the
+/// runtime cannot word: a named refusal, not another TypeError's text.
+#[test]
+fn number_method_on_a_bigint_is_loud() {
+    let src = "export function probe(): string {\n  try {\n    return (1n as any).toFixed(2);\n  } catch (e) {\n    return String(e);\n  }\n}\n";
+    let err = b3_support::try_run("bix-tofixed", &[("src/app.ts", src)], "app")
+        .expect_err("a BigInt's toFixed must not answer");
+    assert!(
+        err.contains(".toFixed() on _JsBigInt is outside the subset"),
+        "{err}"
+    );
+}
+
 /// `**` of a proven BigInt is `_js_pow`, and its answer is proven a BigInt (the next `+` is inline).
 #[test]
 fn bigint_exponent_writes_js_pow() {
