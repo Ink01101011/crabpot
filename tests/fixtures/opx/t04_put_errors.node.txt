@@ -1,0 +1,21 @@
+s0 TypeError: Cannot assign to read only property '0' of string 'abc'
+s0stmt TypeError: Cannot assign to read only property '0' of string 'abc'
+s7 TypeError: Cannot create property '7' on string 'abc'
+slen TypeError: Cannot assign to read only property 'length' of string 'abc'
+sfoo TypeError: Cannot create property 'foo' on string 'abc'
+sone TypeError: Cannot assign to read only property '1' of string 'abc'
+sadd TypeError: Cannot assign to read only property '0' of string 'abc'
+msize TypeError: Cannot set property size of #<Map> which has only a getter
+msizestmt TypeError: Cannot set property size of #<Map> which has only a getter
+ssize TypeError: Cannot set property size of #<Set> which has only a getter
+mkey 0
+null TypeError: Cannot set properties of null (setting 'x')
+nullval TypeError: Cannot set properties of null (setting 'x')
+undef TypeError: Cannot set properties of undefined (setting 'x')
+nullidx TypeError: Cannot set properties of null (setting '0')
+undefkey TypeError: Cannot set properties of undefined (setting 'k')
+num TypeError: Cannot create property 'x' on number '5'
+bool TypeError: Cannot create property 'x' on boolean 'true'
+big TypeError: Cannot create property 'x' on bigint '12'
+ok no throw 2 2
+okel no throw 9 1,9

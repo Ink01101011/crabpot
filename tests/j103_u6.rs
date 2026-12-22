@@ -515,7 +515,7 @@ export function main(): string {
   return out.join(',');
 }
 const BOXED: unknown[] = [1n];
-/// A BigInt the compiler cannot prove one: the number helper refuses it (JS throws its TypeError).
+/// A BigInt the compiler cannot prove one: the number helper throws JS's TypeError (J105-OPX).
 export function mixed(): unknown {
   const x = BOXED[0] as number;
   try {
@@ -531,10 +531,10 @@ fn j103_u6_b4_bitwise_operators_answer_as_node() {
     let module = format!("{SHOW}{VALUES}{B4}");
     let (js, py) = run(&[("grid", &module)], "grid", &["mixed"]);
     same_main(&js, &py);
-    assert!(
-        py.contains("mixed refused crabpot: & on a BigInt is outside the subset"),
-        "{py}"
-    );
+    // J105-OPX: a BigInt the compiler cannot prove one answers through the helper as Node does:
+    // the catchable TypeError JS throws for a mix (no longer crabpot's "outside the subset").
+    let mixed = "mixed answered throw TypeError: Cannot mix BigInt and other types, use explicit conversions";
+    assert!(py.contains(mixed), "{py}");
     // A proven BigInt beside a number throws JS's own TypeError on both.
     assert!(
         js.contains("TypeError: Cannot mix BigInt and other types, use explicit conversions"),

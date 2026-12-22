@@ -160,6 +160,22 @@ pub(super) fn combine(op: BinaryOperator, left: Py, right: Py) -> Py {
     }
 }
 
+/// `target <op>= right` on a member (`o.k -= v`, `o[k] -= v`), whose current value `_js_get(..)` is
+/// never a proven number. J105-OPX: a `-` takes `_js_sub` (ToNumeric of both sides, two BigInts
+/// exactly, a mix JS's TypeError) where `combine` would write Python's own `-`, which raises
+/// for a string, `null`, `undefined` or an array. Every other operator is `combine`'s.
+fn combine_member(op: BinaryOperator, current: Py, right: Py) -> Py {
+    if op != BinaryOperator::Subtraction || (current.is_num && right.is_num) {
+        return combine(op, current, right);
+    }
+    let value = Py::atom(format!("_js_sub({}, {})", current.code, right.code));
+    if current.top || right.top {
+        value.with_fact(None)
+    } else {
+        value
+    }
+}
+
 /// The receiver and the key of a member target, lowered, each with the code that reads it again
 /// (itself for a name or a literal, else its temporary).
 struct Held {
@@ -277,7 +293,7 @@ impl Lowerer<'_> {
             held.object_again, held.key_again
         ));
         let right = self.expr(&a.right);
-        let value = combine(op, current, right);
+        let value = combine_member(op, current, right);
         out.push(format!(
             "{p}_js_put({}, {}, {})",
             held.object, held.key, value.code
@@ -367,7 +383,7 @@ impl Lowerer<'_> {
                 held.object_again, held.key_again
             ));
             let right = self.expr(&a.right);
-            let value = combine(op, current, right);
+            let value = combine_member(op, current, right);
             let code = format!("_js_set({}, {}, {})", held.object, held.key, value.code);
             return Some(value_of(code, value));
         }

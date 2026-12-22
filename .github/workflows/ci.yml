@@ -47,12 +47,12 @@ jobs:
       # The matrix Python, then 3.15 (setup-python makes the LAST listed version `python3`, so `python3` is 3.15 here: the
       # Test step sets CRABPOT_PYTHON to the matrix Python explicitly). tests/dr_unidata.rs checks the Unicode 17.0 tables against
       # Python 3.15's unicodedata and FAILS without one (J105-PYX; the opt-out CRABPOT_UNIDATA_SKIP=1 is never set here).
-      # And 3.10, the floor of Requires-Python: tests/dr_core_unicode.rs holds the core to Node on it too and FAILS
+      # And 3.11, the floor of Requires-Python (J105-PY3: raised from 3.10): tests/dr_core_unicode.rs holds the core to Node on it too and FAILS
       # without one (J105-PY2; the opt-out CRABPOT_FLOOR_SKIP=1 is never set here).
       - uses: actions/setup-python@v5
         with:
           python-version: |
-            3.10
+            3.11
             ${{ matrix.python }}
             3.15
       - name: Install Rust components
@@ -66,7 +66,7 @@ jobs:
         run: |
           export CRABPOT_PYTHON="$(command -v python${{ matrix.python }})"
           export CRABPOT_B3_PYTHON="$(command -v python3.15)"
-          export CRABPOT_FLOOR_PYTHON="$(command -v python3.10)"
+          export CRABPOT_FLOOR_PYTHON="$(command -v python3.11)"
           "$CRABPOT_PYTHON" --version && "$CRABPOT_B3_PYTHON" --version && "$CRABPOT_FLOOR_PYTHON" --version
           cargo +1.100.1 test --locked --all-features --no-fail-fast
       - name: Build and CLI smoke
