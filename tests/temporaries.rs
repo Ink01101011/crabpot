@@ -26,7 +26,7 @@ fn non_null_member_targets() {
     has_line(&c, "    _js_update_at(xs, i, 1, False)");
     has_line(
         &c,
-        "    _js_put(o, phase, _js_num(_js_num(_js_get(o, phase)) - 1))",
+        "    _js_put(o, phase, _js_sub(_js_get(o, phase), 1))",
     );
     b3_support::refused(
         &[(

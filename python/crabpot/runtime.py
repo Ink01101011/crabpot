@@ -2817,6 +2817,17 @@ def _js_mul(left, right):
     return _js_double_out(a * b)
 
 
+def _js_sub(left, right):
+    """`left - right` where an operand may be any value (J105-OPX, `o.k -= v`): ToNumeric of each
+    side, left first; two BigInts exactly, a BigInt and a number JS's TypeError; else the
+    subtraction of the two doubles (a zero's sign kept, -0 - 0 is -0)."""
+    left, right = _js_to_numeric(left), _js_to_numeric(right)
+    if isinstance(left, _JsBigInt) or isinstance(right, _JsBigInt):
+        a, b = _js_bigint_operands(left, right)
+        return _JsBigInt(a - b)
+    return _js_num(_js_num(left) - _js_num(right))
+
+
 def _js_div(left, right):
     """`left / right`: IEEE division of the two doubles, so `1 / 0` is Infinity and `0 / 0` NaN;
     two BigInts divide truncating toward zero and a BigInt zero divisor is a RangeError."""
