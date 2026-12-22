@@ -553,3 +553,11 @@ fn inherited_accessor_is_declared() {
     answers_as_node("inherited_accessor_is_declared_1");
     answers_as_node("inherited_accessor_is_declared_2");
 }
+
+/// J105-SYX m2 (SYR p14, p16; new): super.x in a static initializer reads the base class's static; this.x op= v in a static block updates the class's own.
+#[test]
+fn static_super_and_this_updates() {
+    answers_as_node("static_super_and_this_updates_1");
+    answers_as_node("static_super_and_this_updates_2");
+    answers_as_node("static_super_and_this_updates_3");
+}

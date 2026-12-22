@@ -1331,6 +1331,9 @@ pub struct Lowerer<'s> {
     /// J105-SY1 (row 2): lowering a class's static field initializer or static block: the
     /// class's Python name (`this`) and its static fields.
     static_this: Option<(String, BTreeSet<String>)>,
+    /// J105-SYX (m2): there, the base class's Python name when it is a class this module knows
+    /// (`super.x` reads it as `C.x` would).
+    static_super: Option<String>,
     /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
@@ -1859,6 +1862,7 @@ impl<'s> Lowerer<'s> {
             generator_fns: HashSet::new(),
             ambient: HashSet::new(),
             static_this: None,
+            static_super: None,
             static_lines: Vec::new(),
             class_statics: HashMap::new(),
             class_static_methods: HashMap::new(),
@@ -9228,6 +9232,16 @@ impl<'s> Lowerer<'s> {
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
+        // J105-SYX (m2): `super.x` in a static initializer: the base class's `x`, through
+        // `_js_get` (a static getter runs with no `this`, as static code has none in the subset).
+        if let Expression::Super(_) = &m.object
+            && let Some(base) = self.static_super.clone()
+        {
+            return Py::atom(format!(
+                "_js_get({base}, {})",
+                py_str(m.property.name.as_str())
+            ));
+        }
         // J105-SY1 (row 2): `C.x` of a static field of a class this module declares (or `this.x`
         // in its static initializers): the class attribute, `undefined` before its initializer
         // runs. Any other key of a class reads through `_js_get`.
@@ -16055,6 +16069,8 @@ impl<'s> Lowerer<'s> {
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
         let class_key = format!("{}#{}", self.ctx.path, id.name);
         let saved_class = self.cur_class.replace(class_key.clone());
+        // J105-SYX (m2): an enclosing class's `super` is not this class's.
+        let outer_super = self.static_super.take();
 
         let set = |names: &BTreeSet<String>| -> String {
             if names.is_empty() {
@@ -16591,6 +16607,16 @@ impl<'s> Lowerer<'s> {
         let saved_static = self
             .static_this
             .replace((name.clone(), known_statics.clone()));
+        let base_py = match &c.heritage {
+            Some(h) => match strip(&h.expression) {
+                Expression::Identifier(b) if !self.is_scoped(b.name.as_str()) => {
+                    self.classes.get(b.name.as_str()).cloned()
+                }
+                _ => None,
+            },
+            None => None,
+        };
+        self.static_super = base_py;
         let mut lines = Vec::new();
         for key in &static_accessors {
             let half = |kind: MethodDefinitionKind, prefix: &str| {
@@ -16630,6 +16656,7 @@ impl<'s> Lowerer<'s> {
         }
         self.static_this = saved_static;
         self.static_lines = lines;
+        self.static_super = outer_super;
         self.privates.pop();
         drop(instance_ctx);
         self.class_ctx = saved;
