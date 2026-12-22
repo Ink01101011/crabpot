@@ -336,7 +336,7 @@ fn j103_ux2_e6_bigint_negation_and_shift_limit_answer_as_node() {
 }
 
 /// The twins: an operand that is NOT proven a BigInt (a parameter typed `bigint`) keeps the number
-/// helper, which refuses a BigInt at run time; `++` of a BigInt stays refused.
+/// helper, which answers a BigInt exactly at run time (J105-OPX; it used to refuse it).
 const E6_TWIN: &str = r#"
 export function main(): string {
   return 'twins';
@@ -356,17 +356,15 @@ function shl(a: bigint, n: bigint): bigint {
 "#;
 
 #[test]
-fn j103_ux2_e6_twins_stay_refused() {
+fn j103_ux2_e6_twins_answer_as_node() {
     let (js, py) = run(&[("grid", E6_TWIN)], "grid", &["param_xor", "param_shl"]);
     same_main(&js, &py);
-    assert!(
-        py.contains("param_xor refused crabpot: ^ on a BigInt is outside the subset"),
-        "{py}"
-    );
-    assert!(
-        py.contains("param_shl refused crabpot: << on a BigInt is outside the subset"),
-        "{py}"
-    );
+    // J105-OPX: the number helpers answer two BigInts exactly, as Node does.
+    for line in ["param_xor answered 6n", "param_shl answered 40n"] {
+        assert!(py.contains(line), "{py}");
+    }
+    assert!(js.contains("param_xor answered bigint"), "{js}");
+    assert!(js.contains("param_shl answered bigint"), "{js}");
 }
 
 // ------------------------------------------------------------------- e4: Array.from (audit B2e)
