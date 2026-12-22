@@ -4003,6 +4003,9 @@ def _js_inherited(key):
     answers with an inherited function, which the subset does not model, so it raises instead."""
     return TypeError(f"crabpot: reading the inherited {key!r} is outside the subset")
 
+    if type(value) is _JsSymbol:
+        # J105-BIX (m2): V8's text for a Symbol, as `_js_bigint` words it.
+        raise _JsTypeError(f"Cannot convert {_js_symbol_text(value)} to a BigInt")
 
 def _js_class_names(cls, attribute):
     # J90-P: the union over the MRO, made once per class and attribute. Both members are class
