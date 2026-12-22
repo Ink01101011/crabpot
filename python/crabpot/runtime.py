@@ -2130,8 +2130,9 @@ def _js_sorted_keys(value, compare):
 
 def _js_m_sort(receiver, compare=_JS_UNDEFINED):
     """`.sort`: stable, in place, returns the array; `undefined` last; NaN from `compare` is 0."""
-    if type(receiver) is not list and isinstance(receiver, _JsViewBase) and receiver._js_params and compare is _JS_UNDEFINED:
-        # J105-NG2: a URLSearchParams (`_url`) sorts its pairs by name and answers `undefined`.
+    if type(receiver) is not list and isinstance(receiver, _JsViewBase) and receiver._js_params:
+        # J105-NG2: a URLSearchParams (`_url`) sorts its pairs by name and answers `undefined`;
+        # J105-NG2X (NG2R m2): a comparator is ignored, as Node ignores it (already evaluated).
         return receiver._js_method("sort")()
     items = _js_array("sort", receiver)
     if _JS_FROZEN and id(items) in _JS_FROZEN:

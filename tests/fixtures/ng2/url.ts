@@ -499,3 +499,10 @@ export function p58(): unknown[] {
   }
   return out;
 }
+
+// p59_sort_compare (m2: the argument is ignored, as Node does)
+export function p59(): unknown[] {
+  const p: any = new URLSearchParams("b=1&a=2");
+  p.sort((x: unknown, y: unknown) => 0);
+  return [p.toString()];
+}
