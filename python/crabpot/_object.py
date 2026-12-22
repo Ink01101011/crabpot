@@ -2556,7 +2556,9 @@ def _js_ob_chain_find(proto, key):
             continue
         if isinstance(proto, dict):
             if type(key) is str and key in proto:
-                return proto, _JsObProp(False, proto[key], None, None, True, True, True)
+                # J105-PMX (PMR B4): a frozen plain object's properties are read-only.
+                open_ = not (_JS_FROZEN and id(proto) in _JS_FROZEN)
+                return proto, _JsObProp(False, proto[key], None, None, open_, True, open_)
             proto = _js_ob_proto_of(proto)
             continue
         if isinstance(proto, _JS_OBJECT_CLASS) or callable(proto):

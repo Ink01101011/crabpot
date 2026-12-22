@@ -94,3 +94,10 @@ fn instanceof_class_through_chain() {
         fixture!("instanceof_class_proto_literal"),
     ]);
 }
+
+/// PMR B4: a property inherited from a frozen plain object is read-only: a write through an
+/// object whose chain reaches it throws V8's TypeError (strict code) and adds no own property.
+#[test]
+fn frozen_plain_proto_inherited_readonly() {
+    agree(&[fixture!("frozen_proto_write"), fixture!("frozen_proto_fn_ctor")]);
+}
