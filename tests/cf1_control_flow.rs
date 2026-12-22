@@ -214,3 +214,48 @@ fn a_jump_to_an_unknown_label_stays_refused() {
         "unsupported labelled continue",
     );
 }
+
+// ------------------------------------------------------------------ row 4: for-of into an existing binding
+
+node_probe!(for_of_into_an_existing_binding, "p20_for_of_existing");
+node_probe!(for_of_into_module_bindings, "p21_for_of_existing_module");
+node_probe!(
+    for_of_into_a_binding_over_what_does_not_iterate,
+    "p22_for_of_not_iterable"
+);
+
+/// The loop's target is the binding itself; an iterable not proven one goes through `_js_for_of`.
+#[test]
+fn for_of_into_a_binding_writes_it() {
+    let c = code(
+        "export function f(xs: number[], o: unknown, x: number): unknown {\n  for (x of xs) {\n  }\n  let y: unknown = 0;\n  for (y of o as unknown[]) {\n  }\n  return [x, y];\n}\n",
+    );
+    has_line(&c, "    for x in xs:");
+    has_line(&c, "    for y in _js_for_of(o, \"o\", False):");
+}
+
+/// A member or a pattern target, and a `const` declared outside, stay refused.
+#[test]
+fn for_of_into_a_member_a_pattern_or_a_const_stays_refused() {
+    b3_support::refused(
+        &[(
+            "src/a.ts",
+            "export function f(xs: number[], o: { p: number }): void {\n  for (o.p of xs) {\n  }\n}\n",
+        )],
+        "unsupported for-of over an existing binding",
+    );
+    b3_support::refused(
+        &[(
+            "src/b.ts",
+            "export function f(xs: number[][]): number {\n  let a = 0;\n  let b = 0;\n  for ([a, b] of xs) {\n  }\n  return a + b;\n}\n",
+        )],
+        "unsupported for-of over an existing binding",
+    );
+    b3_support::refused(
+        &[(
+            "src/c.ts",
+            "export function f(xs: number[]): number {\n  const k = 0;\n  for (k of xs) {\n  }\n  return k;\n}\n",
+        )],
+        "assignment to the const binding `k`",
+    );
+}

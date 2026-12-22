@@ -4680,6 +4680,26 @@ def _js_spread_list(value, text, call):
     raise _JsTypeError(f"{text} is not iterable")
 
 
+def _js_for_of(value, text, call):
+    """J105-CF1 (C10): what `for (x of value)` iterates: `value` itself when it iterates (an array,
+    a string, a Map, a Set, an iterator), so the loop walks it live as JS does. What does not
+    iterate is V8's TypeError, worded as `_js_spread_list` words it; `text` None (an operand V8
+    prints in a form the subset does not model) and any value the subset does not model are a
+    run-time refusal."""
+    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+        return value
+    if text is None or (
+        not isinstance(value, (bool, int, float, _JsBigInt, dict))
+        and value is not None
+        and value is not _JS_UNDEFINED
+        and not callable(value)
+    ):
+        raise TypeError("crabpot: for-of over this value is outside the subset")
+    if call:
+        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
+    raise _JsTypeError(f"{text} is not iterable")
+
+
 def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`

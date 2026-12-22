@@ -8132,9 +8132,27 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            self.refuse(f.left.span(), "for-of over an existing binding");
+            // J105-CF1 (C10): a name declared outside the loop; a member or a pattern stays
+            // refused.
+            match &f.left {
+                ForStatementLeft::AssignmentTargetIdentifier(id) => {
+                    self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+                }
+                other => {
+                    self.refuse(other.span(), "for-of over an existing binding");
+                }
+            }
             return;
         };
+        // J105-CF1: a `var` head is the function's (or the module's) one binding.
+        if v.kind == VariableDeclarationKind::Var
+            && let [d] = v.declarations.as_slice()
+            && d.init.is_none()
+            && let BindingPattern::BindingIdentifier(id) = &d.id
+        {
+            self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+            return;
+        }
         if v.kind == VariableDeclarationKind::Var || v.declarations.len() != 1 {
             self.refuse(v.span, "for-of declaration");
             return;
@@ -8313,6 +8331,53 @@ impl<'s> Lowerer<'s> {
                 return;
             }
         }
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&f.body, indent + 1, out);
+        self.breaks.pop();
+    }
+
+    /// J105-CF1 (C10): `for (x of xs)`, `x` a name declared outside the loop (a `let`, a `var`, a
+    /// parameter, a module `let` a function writes) or a `var` head: Python's `for x in xs:` writes
+    /// that one binding each turn, so after the loop it holds the last item (the item of a
+    /// `break`), or what it held before when the loop ran no turn, and every closure over it sees
+    /// the one binding. An iterable not proven an array, a string or a Map goes through
+    /// `_js_for_of`, V8's TypeError for what does not iterate (a plain object's keys are not its
+    /// items).
+    fn for_of_into(
+        &mut self,
+        f: &ForOfStatement<'_>,
+        name: &str,
+        span: Span,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let p = pad(indent);
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.seal_next(&f.right, Seal::Use);
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let element = if right.top {
+            Fact::top()
+        } else if right.is_str {
+            Fact::str_()
+        } else {
+            right.elem.as_deref().cloned().unwrap_or_default()
+        };
+        let iterable = if (right.is_list || right.is_str || right.is_map) && !right.top {
+            right.code.clone()
+        } else {
+            let (text, call) = match strip(&f.right) {
+                Expression::CallExpression(c) => (callee_text(&c.callee), "True"),
+                other => (callee_text(other), "False"),
+            };
+            let text = text
+                .filter(|t| !t.contains("(...)"))
+                .map_or("None".to_string(), |t| py_str(&t));
+            format!("_js_for_of({}, {text}, {call})", right.code)
+        };
+        let target = self.local_target(name, span);
+        self.bind(name, element);
+        out.push(format!("{p}for {} in {iterable}:", target.code));
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 1, out);
         self.breaks.pop();
