@@ -615,7 +615,7 @@ def _js_function_face(f, key):
     """J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
     sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
     keeps the loud stop."""
-    if type(f) is _JsBound or type(f) is _JsMethodValue or type(f) is _JsBuiltin:
+    if type(f) is _JsBound or type(f) is _JsMethodValue or type(f) is _JsBuiltin or type(f) is _JsAdoptFn:
         return f._js_face(key)
     if f is _js_object_proto_tostring:
         return "toString" if key == "name" else 0
@@ -10152,37 +10152,51 @@ def _js_then_of(value):
     return then
 
 
+# J105-FMX (M2): the types no `await` adopts (a dict is one without a `then` key): the inline test
+# before `_js_adopt` (`lower.rs`, `adopt`).
+_JS_NO_THEN: _Final = frozenset({str, int, float, bool, list, type(None), _JsUndefined})
+
+
+@_mypyc_attr(native_class=False)
+class _JsAdoptFn:
+    """J105-FMX (M2): a resolving function `_js_adopt` hands a thenable's `then`
+    (CreateResolvingFunctions: `length` 1, `name` "", one already-resolved flag the pair shares)."""
+
+    __slots__ = ("_js_state", "_js_ok")
+
+    def __init__(self, state, ok):
+        self._js_state = state
+        self._js_ok = ok
+
+    def __call__(self, value=_JS_UNDEFINED, *_rest):
+        if not self._js_state:
+            self._js_state.append((self._js_ok, value))
+        return _JS_UNDEFINED
+
+    def _js_face(self, key):
+        return "" if key == "name" else 1
+
+
 def _js_adopt(value):
-    """J105-FM3 (CMR M2): `await value` (and an async function's `return value`) in erased code: a
-    thenable's `then` is called with `resolve` and `reject` (its `this` the thenable), and the
-    first of them called settles it: a value resolved is adopted again, one rejected is thrown. A
-    `then` that settles neither before it returns (it would later, or never) stops loudly."""
+    """J105-FM3 (CMR M2): `await value` (and an async function's `return value`) in erased code:
+    NewPromiseResolveThenableJob run where the `await` is. Erased code has no other job that could
+    run first (an async call is awaited where it is made), so the job's place in Node's queue is
+    not observable here; package mode queues it (J105-AS1). A thenable's `then` is called once with
+    two `_JsAdoptFn` (its `this` the thenable); the first settles it: a value resolved is adopted
+    again, one rejected is thrown. A `then` that settles neither before it returns stops loudly."""
     kind = type(value)
     if kind is dict:
         # The common case first: a plain object with no `then` is itself.
         if "then" not in value:
             return value
-    elif kind is str or kind is int or kind is float or kind is bool or kind is list:
-        return value
-    elif value is None or value is _JS_UNDEFINED:
+    elif kind in _JS_NO_THEN:
         return value
     then = _js_then_of(value)
     if then is None:
         return value
-    state = []
-
-    def resolve(*args):
-        if not state:
-            state.append((True, args[0] if args else _JS_UNDEFINED))
-        return _JS_UNDEFINED
-
-    def reject(*args):
-        if not state:
-            state.append((False, args[0] if args else _JS_UNDEFINED))
-        return _JS_UNDEFINED
-
+    state: list = []
     try:
-        _js_loosen(_js_with_this(then, value), 2)(resolve, reject)
+        _js_loosen(_js_with_this(then, value), 2)(_JsAdoptFn(state, True), _JsAdoptFn(state, False))
     except Exception as error:
         caught = _js_catch(error)
         if not state:

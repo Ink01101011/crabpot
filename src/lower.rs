@@ -6777,6 +6777,28 @@ impl<'s> Lowerer<'s> {
     /// `lower/temps.rs`); destructuring is the statement form. The value is impure, so no expansion
     /// reads it twice, and `local_target` records the write (nonlocal, loop closures, hoisted
     /// views, facts).
+    /// J105-FMX (M2): `await value` of a value that may be a thenable, erased: `_js_adopt`, after
+    /// an inline test that answers a value no `await` adopts (a dict without a `then` key, a
+    /// primitive, a list) as it is, at the cost of a type test. The value is bound by `:=` where
+    /// one may stand, else the call alone.
+    fn adopt(&mut self, value: Py) -> Py {
+        let (bind, name) = if is_name(&value.code) {
+            (value.code.clone(), value.code.clone())
+        } else if !self.scopes.is_empty() && self.walrus_ok() {
+            self.hot_tmp += 1;
+            let t = format!("_js_h{}", self.hot_tmp);
+            (format!("({t} := {})", value.code), t)
+        } else {
+            return Py::atom(format!("_js_adopt({})", value.code));
+        };
+        Py::new(
+            format!(
+                "({name} if type({bind}) is dict and \"then\" not in {name} or type({name}) in _JS_NO_THEN else _js_adopt({name}))"
+            ),
+            ATOM,
+        )
+    }
+
     fn walrus_ok(&self) -> bool {
         self.no_walrus == 0
             && self.hot_comp == 0
@@ -10344,7 +10366,7 @@ impl<'s> Lowerer<'s> {
                     let async_call = matches!(strip(&a.argument), Expression::CallExpression(c)
                         if self.is_async_callee(&c.callee));
                     if !async_call && may_be_thenable(&a.argument, &value) {
-                        return Py::atom(format!("_js_adopt({})", value.code));
+                        return self.adopt(value);
                     }
                     return value;
                 }

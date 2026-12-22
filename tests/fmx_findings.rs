@@ -106,3 +106,11 @@ fn m1_aggregate_error_keys() {
 fn m3_string_value_of_symbol() {
     agree(&[fixture!("string_value_of_symbol")]);
 }
+
+/// M2: `await` of a thenable in erased code calls its `then` once with two resolving functions
+/// (`length` 1, `name` ""), `this` the thenable; the first call wins; a value with no `then` (a
+/// plain object, a number) is itself, through the inline test before `_js_adopt`.
+#[test]
+fn m2_adopt_faces() {
+    agree(&[fixture!("adopt_faces")]);
+}
