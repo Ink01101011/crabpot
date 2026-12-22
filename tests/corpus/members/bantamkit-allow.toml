@@ -74,8 +74,8 @@ files = 53
 
 [[class]]
 name = "typed-twin"
-reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`)."
-files = 41
+reason = "`__typed` specialised twins: some collapse when their base body called a regex, and B3 adds new ones (for example bashturn `_code_point_cmp`, dream `_sorted_names`). J105-FX2 row 2: 41 -> 45, the files whose only twin change is the guarded entry's `return _js_double_out(_f__typed(...))` (mcpreport, repomap, skillpromote, statusline): that changed line names a twin, so the twin rules fire there too."
+files = 45
 
 [[class]]
 name = "import-order"
@@ -92,6 +92,11 @@ files = 2
 name = "builtin-alias"
 reason = "J105-FX2 row 1: `n.toString(16)` on an index is `_js_b_format(n, \"x\")`, the runtime's alias of Python's `format`, where it was `format(n, \"x\")`, so a source `format` (an export, a parameter) keeps its name and shadows nothing (skillfile 1 line). The same value; only the name read differs."
 files = 1
+
+[[class]]
+name = "int-when-exact"
+reason = "J105-FX2 row 2: a typed twin's guarded entry hands back a number the twin may answer as a float (a proven number not proven an int, or an answer proven nothing in a function declared `: number`) int-when-exact, as the number model spells it: `return _js_ret if type(_js_ret := _f__typed(...)) is not float else _js_double_out(_js_ret)` where it was `return _f__typed(...)`. An int and any other value pass through unchanged after one `type` test; once per call of the entry, the twin's loops unchanged. 15 files, 24 entries at the pin."
+files = 15
 
 [[class]]
 name = "b3-lowering"
@@ -359,3 +364,9 @@ class = "builtin-alias"
 kind = "rewrite"
 pattern = '\b_js_b_format\('
 repl = 'format('
+
+[[rule]]
+class = "int-when-exact"
+kind = "line"
+side = "added"
+pattern = '^\s*return (?:_js_double_out\(\w+__typed\(.*\)\)|_js_ret if type\(_js_ret := \w+__typed\(.*\)\) is not float else _js_double_out\(_js_ret\))$'

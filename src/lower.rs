@@ -3929,8 +3929,17 @@ impl<'s> Lowerer<'s> {
                 .iter()
                 .position(|l| l.starts_with("    if ") && l.ends_with(':'))
                 .filter(|&k| {
+                    // J105-FX2 row 2: the guard's call may be wrapped (`_js_double_out`).
                     untyped.get(k + 1).is_some_and(|l| {
                         l.starts_with(&format!("        return {}(", sig.typed_py))
+                            || l.starts_with(&format!(
+                                "        return _js_double_out({}(",
+                                sig.typed_py
+                            ))
+                            || l.starts_with(&format!(
+                                "        return _js_ret if type(_js_ret := {}(",
+                                sig.typed_py
+                            ))
                     })
                 });
             // J90-P3: line for line up to the compiler's own temporaries (`_js_caught3` in one
@@ -4060,18 +4069,38 @@ impl<'s> Lowerer<'s> {
             out.push(format!("    if {}:", tests.join(" and ")));
             // J105-FX1 row 5: the typed body answers its proven float as it is; the guarded
             // entry, which a Python caller runs, hands it back int-when-exact (`f64_out`).
-            let twin_f64 = match &ret {
-                Key::Ret { name, .. } => self
-                    .lookup(&Key::Ret {
-                        name: name.clone(),
-                        typed: true,
-                    })
-                    .is_some_and(|f| f.f64),
-                _ => false,
+            // J105-FX2 row 2: so for any number the typed body may answer as a float: an
+            // accumulator (`let s = 0; ... s += a[i] * b[i]; return s`) is an int or a float,
+            // proven neither, and its native sum leaked as `6666166675000.0`. A proven number not
+            // proven an int, or an answer proven nothing in a function declared `: number` (the
+            // accumulator `_js_add` sums), is handed back int-when-exact; an int, and an answer
+            // of any other declared type, as it is. Once per call of the entry; the typed body's
+            // loops are unchanged.
+            let declared_number = match &source {
+                FnSource::Decl(f) => f.return_type.as_deref(),
+                FnSource::Arrow(a) => a.return_type.as_deref(),
+            }
+            .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_)));
+            let twin = match &ret {
+                Key::Ret { name, .. } => self.lookup(&Key::Ret {
+                    name: name.clone(),
+                    typed: true,
+                }),
+                _ => None,
             };
+            let twin_f64 = twin.as_ref().is_some_and(|f| f.f64);
+            let twin_maybe_f64 = twin.as_ref().is_some_and(|f| {
+                !f.top && !f.int_ && (f.num || declared_number && !f.str_ && !f.bool_ && !f.list)
+            });
             if twin_f64 {
                 out.push(format!(
                     "        return _js_double_out({typed}({}))",
+                    bare.join(", ")
+                ));
+            } else if twin_maybe_f64 {
+                // An int (the common answer) costs one `type` test, not a call.
+                out.push(format!(
+                    "        return _js_ret if type(_js_ret := {typed}({})) is not float else _js_double_out(_js_ret)",
                     bare.join(", ")
                 ));
             } else {
