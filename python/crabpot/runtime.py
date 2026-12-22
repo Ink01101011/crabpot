@@ -4277,10 +4277,14 @@ class _JsError(_JsObject, Exception):
     name = "Error"
     message = ""
 
-    def __init__(self, message=_JS_UNDEFINED, *_):
+    def __init__(self, message=_JS_UNDEFINED, *rest):
         Exception.__init__(self, "" if message is _JS_UNDEFINED else _js_str(message))
         if message is not _JS_UNDEFINED:
             self.message = _js_str(message)
+        if rest and _js_error_options_cause(rest[0]):
+            # J105-TF1X (M3): InstallErrorCause made an own `cause` (reading it stays refused);
+            # only `Object.hasOwn` / `hasOwnProperty` ask whether it is there.
+            self.__dict__["_js_cause_own"] = True
 
     def toString(self):
         name = _js_get(self, "name")
@@ -4298,6 +4302,15 @@ class _JsError(_JsObject, Exception):
 
 
 _JS_ERROR_CLASS: type = _JsError
+
+
+def _js_error_options_cause(options):
+    """J105-TF1X (M3): InstallErrorCause's test: `options` is an object with a `cause` property."""
+    if isinstance(options, dict):
+        return "cause" in options
+    if isinstance(options, _JS_OBJECT_CLASS):
+        return _js_in("cause", options)
+    return False
 
 
 # J103-UX2 (row d): the compiled classes of every `[[python_args]]` family, each with its JS name
@@ -5264,10 +5277,28 @@ def _js_object_has_own(obj, key):
         return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
-    if isinstance(obj, _JS_OBJECT_CLASS) and not isinstance(obj, _JS_ERROR_CLASS):
+    if isinstance(obj, _JS_OBJECT_CLASS):
+        if isinstance(obj, _JS_ERROR_CLASS):
+            # J105-TF1X (M3): V8 gives every Error an own `stack`; `message` is own once passed
+            # (or assigned), `cause` once the options passed one; neither is enumerable.
+            if key == "stack":
+                return True
+            if key == "message":
+                return "message" in obj.__dict__
+            if key == "cause":
+                return "_js_cause_own" in obj.__dict__
         # J105-TF1: a compiled class instance owns its fields (what `Object.keys` lists: every own
         # property of one is enumerable); its methods and accessors are its prototype's.
         return key in _js_own_property_names(obj)
+    if isinstance(obj, _JsRegExp):
+        # J105-TF1X (M3): a RegExp's only own property is `lastIndex` (`source`, `flags`, ... are
+        # its prototype's accessors); the subset writes no other property on one.
+        return key == "lastIndex"
+    if isinstance(obj, (_JsMap, _JsSet, _JsTimeBase)):
+        # J105-TF1X (M3): a Map, Set or Date has no own property (`size` and the methods are its
+        # prototype's), and the subset writes none on one.
+        return False
+    # A function's own `name` / `length` / `prototype` need the function model (job RF).
     raise TypeError(f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset")
 
 
@@ -5354,6 +5385,9 @@ def _js_in(key, obj):
         if key == "stack" and isinstance(obj, _JS_ERROR_CLASS):
             # J105-CMX (M1): V8 gives every Error an own `stack` from construction on.
             return True
+        if key == "cause" and isinstance(obj, _JS_ERROR_CLASS):
+            # J105-TF1X (M3): an own `cause` from the constructor's options (`_JsError`).
+            return "_js_cause_own" in obj.__dict__
         return (
             key in own and any(key in klass.__dict__ for klass in type(obj).__mro__)
         ) or key in _JS_OBJECT_PROTO_NAMES

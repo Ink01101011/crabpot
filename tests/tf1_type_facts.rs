@@ -114,6 +114,12 @@ node_probe!(m1_nonascii, "m1_nonascii");
 node_probe!(r08_isarray_concat_holey, "r08_isarray_concat_holey");
 node_probe!(r66_concat_unproven_holey_recv, "r66_concat_unproven_holey_recv");
 node_probe!(m2_concat_holes, "m2_concat_holes");
+// J105-TF1X (M3): own properties of an Error, a RegExp, a Map, a Set and a Date.
+node_probe!(r47_has_regex_lastindex, "r47_has_regex_lastindex");
+node_probe!(r50_has_map_date, "r50_has_map_date");
+node_probe!(r51_has_error, "r51_has_error");
+node_probe!(m3_own, "m3_own");
+node_probe!(m3_error_cause, "m3_error_cause");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");
