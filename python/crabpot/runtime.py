@@ -1477,6 +1477,12 @@ def _js_delete(obj, key):
     `true` either way, as JS answers for a configurable or missing own property. A nullish
     receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
     the subset."""
+    if type(obj) is dict and type(key) is str:
+        # J105-RFX: a plain object and a string key first (the dict branch below).
+        if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
+            raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
+        obj.pop(key, None)
+        return True
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
         # J105-RF1: a side record's [[Delete]] (a non-configurable property throws).
         return _js_ob_delete(obj, key)
@@ -6961,6 +6967,8 @@ def _js_get_prototype_of(value):
 def _js_own_property_names(value):
     if type(value) is dict:
         return _js_own_keys(value)
+    if type(value) is list:
+        return [str(index) for index in range(len(value))]
     if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
         # J105-RF1 (object model 3.3): the enumerable own string keys of a side record.
         return _js_ob_keys(value)
