@@ -65,6 +65,7 @@ __all__ = [
     "_js_url_group",
     "_js_url_class",
     "_js_url_decomposed",
+    "_JS_URL_PAIR_SEEN",
     "_js_url_pair",
     "_js_url_is_nfc",
     "_js_url_nfc",
@@ -841,8 +842,9 @@ def _js_url_group(cp, t):
 
 
 def _js_url_class(cp, t):
-    """The canonical combining class Ada's normalization reads (older than the core's for a few marks)."""
-    return 0 if cp in t[10] else _js_nfc_class(chr(cp))
+    """The canonical combining class Ada's normalization reads (older than the core's for a few marks). Below U+0300
+    every class is 0 (Unicode 14 to 17)."""
+    return 0 if cp < 0x300 or cp in t[10] else _js_nfc_class(chr(cp))
 
 
 def _js_url_decomposed(cp, t):
@@ -852,14 +854,26 @@ def _js_url_decomposed(cp, t):
     return tuple(map(ord, _js_unicodedata.normalize("NFD", chr(cp))))
 
 
+_JS_URL_PAIR_SEEN: _Final[dict] = {}  # (first, second) -> composite or None, answers `_js_url_pair` already gave
+
+
 def _js_url_pair(first, second, t):
-    """The primary composite of `first` then `second` in Ada's tables, or None (Hangul is composed elsewhere)."""
-    if (first, second) in t[11]:
+    """The primary composite of `first` then `second` in Ada's tables, or None (Hangul is composed elsewhere). No
+    composite's second code point is below U+0300 (Unicode 14 to 17). Answers are kept (at most 65536 pairs)."""
+    if second < 0x300:
         return None
-    both = _js_unicodedata.normalize("NFC", chr(first) + chr(second))
-    if len(both) == 1 and _js_unicodedata.decomposition(both) == f"{first:04X} {second:04X}":
-        return ord(both)
-    return None
+    key = (first, second)
+    if key in _JS_URL_PAIR_SEEN:
+        return _JS_URL_PAIR_SEEN[key]
+    found = None
+    if key not in t[11]:
+        both = _js_unicodedata.normalize("NFC", chr(first) + chr(second))
+        if len(both) == 1 and _js_unicodedata.decomposition(both) == f"{first:04X} {second:04X}":
+            found = ord(both)
+    if len(_JS_URL_PAIR_SEEN) >= 65536:
+        _JS_URL_PAIR_SEEN.clear()
+    _JS_URL_PAIR_SEEN[key] = found
+    return found
 
 
 def _js_url_is_nfc(cps, t):
