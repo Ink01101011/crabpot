@@ -57,7 +57,7 @@ js      = "parseFloat"
 when    = { spread = false }
 py      = "_js_parse_float"
 arity   = [1, 1]
-returns = "any"
+returns = "number"
 node    = "26.13.0"
 proof   = "proofs/global.parseFloat.jsonl"
 status  = "verified"

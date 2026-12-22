@@ -114,6 +114,7 @@ fn a_returned_float_product_is_an_int_when_exact() {
 /// off. A parameter `format` (x09) raised `'str' object is not callable`; an exported one-parameter
 /// `function format` (x10) raised on its arity; an exported two-parameter `format` answered its own
 /// `X` for `hexLen`, silently. Node's answers for x09 and x10 are J105-NKX's recordings, copied.
+/// J105-FX2: the emitted call is `_js_b_format(n, "x")` now, and a source `format` keeps its name.
 #[test]
 fn a_source_format_does_not_shadow_the_emitted_format() {
     let mut wrong = Vec::new();

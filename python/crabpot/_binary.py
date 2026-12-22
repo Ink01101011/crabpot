@@ -9,8 +9,11 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED,
     _Final,
     _js_array_from,
-    _js_importlib,
+    _js_b_bytearray,
+    _js_b_map,
+    _js_b_memoryview,
     _js_get,
+    _js_importlib,
     _js_len,
     _js_loosen,
     _js_num_str,
@@ -26,8 +29,8 @@ from .runtime import (  # noqa: F401
     _JsRangeError,
     _JsSet,
     _JsTypedBase,
-    _JsViewBase,
     _JsTypeError,
+    _JsViewBase,
     _mypyc_attr,
 )
 
@@ -130,7 +133,7 @@ class _JsBinArrayBuffer(_JsViewBase):
     _js_kind = "ArrayBuffer"
 
     def __init__(self, size):
-        self._js_data = bytearray(size)
+        self._js_data = _js_b_bytearray(size)
 
     def _js_read(self, key):
         if key == "byteLength":
@@ -186,7 +189,7 @@ class _JsBinTyped(_JsTypedBase):
         self._js_buffer = buffer
         self._js_offset = offset
         self._js_length = length
-        view = memoryview(buffer._js_data)[offset : offset + length * self._js_size]
+        view = _js_b_memoryview(buffer._js_data)[offset : offset + length * self._js_size]
         self._js_view = view if self._js_format == "B" else view.cast(self._js_format)
 
     def _js_convert(self, value):
@@ -234,7 +237,7 @@ class _JsBinTyped(_JsTypedBase):
         raise TypeError(f"crabpot: calling {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
     def _js_text(self):
-        return ",".join(map(str, self._js_view))
+        return ",".join(_js_b_map(str, self._js_view))
 
     def _js_keys(self):
         return [str(index) for index in range(self._js_length)]
@@ -622,7 +625,7 @@ def _js_bin_get_random_values(view):
         start = view._js_offset
         view._js_buffer._js_data[start : start + count] = _js_importlib.import_module("os").urandom(count)
         return view
-    if isinstance(view, bytearray) or isinstance(view, memoryview) and not view.readonly and view.format == "B":
+    if isinstance(view, _js_b_bytearray) or isinstance(view, _js_b_memoryview) and not view.readonly and view.format == "B":
         count = len(view)
         if count > _JS_BIN_RANDOM_LIMIT:
             raise _JsBinQuotaExceededError("The requested length exceeds 65,536 bytes")

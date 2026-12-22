@@ -557,7 +557,7 @@ pairs = [
     ("_js_str_index_of", R._js_str_index_of, R._js_m_indexOf, lambda: (r.choice(STRS), r.choice(STRS), *([r.choice(NUMS)] if r.random() < 0.7 else []))),
     ("_js_str_slice", R._js_str_slice, R._js_m_slice, lambda: (r.choice(STRS), *[r.choice(NUMS) for _ in range(r.randint(0, 2))])),
     ("str truthy", lambda s: s != "", R._js_truthy, lambda: (r.choice(STRS),)),
-    ("_js_is_double", R._js_is_double, lambda v: R._js_is_number(v) and R._js_num(v) is v, lambda: (r.choice(ANY),)),
+    ("_js_is_double", R._js_is_double, lambda v: R._js_is_number(v) and (type(v) is float or R._js_num(v) is v), lambda: (r.choice(ANY),)),
     ("_js_units_index_of", lambda s, t, *p: R._js_units_index_of(R._js_code_units(s), t, *p), R._js_m_indexOf, lambda: (r.choice(STRS), r.choice(["\n", " #", "a", "", "b", " "]), *([r.choice(NUMS)] if r.random() < 0.7 else []))),
     ("_js_units_slice", lambda s, *a: R._js_units_slice(R._js_code_units(s), *a), R._js_m_slice, lambda: (r.choice(STRS), *[r.choice(NUMS + [R._JS_UNDEFINED]) for _ in range(r.randint(0, 2))])),
     ("_js_list_join", R._js_list_join, R._js_m_join, lambda: (list(r.choice(LISTS + [["a", "\ud83d"], ["\ude00", "x"], ["a", None, "b"], [R._JS_UNDEFINED]])), r.choice(["", ",", " ", "\ud83d", "é"]))),

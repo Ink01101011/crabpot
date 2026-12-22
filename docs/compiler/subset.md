@@ -504,6 +504,10 @@ it red).
 | `BigInt(Math.trunc(x))` (J103-U3) | `x` a name, `f64` and `finite` | `_JsBigInt(int(x))`, `big` | `_js_bigint(_js_trunc(x))` |
 | `a / b` (J89-3) | both `num`, one `f64` | `a / b if b else _js_div(a, b)` (a name or literal `b`), else `_js_fdiv(a, b)`: Python's `/` but a zero divisor's JS answer | `_js_div` |
 | `return v`, an arrow's body `v` (J105-FX1) | `v` `f64` (not a literal), in a body a Python caller may run (not a typed twin, nor the one typed body of a function only proven compiled calls reach) | `_js_double_out(v)`: the int-when-exact spelling every general helper answers (`86400000 * y` is `31557600000`, not `31557600000.0`), a `num` that is no longer `f64`; a guarded entry hands back its typed body's `f64` answer the same way. Inside the function, and in a typed twin, the float stands, so the arithmetic and its loops are unchanged | the float as it is |
+| a guarded entry's `return f__typed(...)` (J105-FX2 row 2) | the typed body's answer is a `num` not proven `int` (an accumulator `let s = 0; ... s += a[i] * b[i]`), or is proven nothing in a function declared `: number` | `return _js_ret if type(_js_ret := f__typed(...)) is not float else _js_double_out(_js_ret)` (an answer proven `f64` keeps FX1's `return _js_double_out(f__typed(...))`): once per call of the entry, an int costing one `type` test, so a Python caller reads `6616750`, not `6616750.0`; the typed body and its loops are unchanged, and a typed body that calls another typed body reads its float as it is. An entry whose body is the typed body line for line still collapses into one body (J90-P2) | the twin's answer as it is |
+| `return f__typed(...)` in a body a Python caller runs (J105-FX2 row 3) | a direct call of a typed body proven by its arguments, whose answer is as in the row above (`return parse(value)` in `ms`) | the same inline hand-back as the guarded entry: `ms('1y')` is `31557600000`, not `31557600000.0` | the call as it is |
+| an array literal's element, an object literal's value, a `map` callback's element written inline (J105-FX2 row 3) | proven `f64`, in a body a Python caller may run | `_js_double_out(v)`, as FX1's `return v`: `[z + 0.5]` is `[1]`, `{ a: z * 4 }` is `{'a': 1}`, and a split form's `[1, 2].map((k) => k + v)` answers its general twin's `[1, 2]` | the float as it is |
+| `_js_num(v)` (J105-FX2 row 3) | `v` an integral float within +-2^53, not -0 | that int, as every other general helper answers: `parseFloat('0.5') + parseFloat('0.5')` (`_js_num(a + b)`) is `1`, and `parseFloat` answers `returns = "number"` | the float (a non-integral one, -0, NaN, +-Infinity) or the int as before |
 | a `str` binding indexed or `.length`-ed | a parameter or declared local never assigned again | its UTF-16 view `_jsu_<name> = _js_code_units(<name>)` beside the binding; `len(_jsu_s)`, `_jsu_s[i] if type(i) is int and 0 <= i < len(_jsu_s) else _js_str_at(s, i)`, `_js_units_at` / `_js_units_index_of` / `_js_units_slice` | the `_js_str_*` helpers |
 
 Known limits: a binding's facts are met over the whole function, so one unproven assignment
@@ -895,7 +899,14 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
   J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
   (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
-  (fixtures `fx1/r6_*`).
+  (fixtures `fx1/r6_*`). J105-FX2: `format` leaves it again, and no name is added for a builtin
+  only the runtime calls (`map`, `filter`, `next`, `sum`, `round`, `zip`, `tuple`, `hasattr`,
+  `open`, `bytes`, the exceptions it catches, ...): the runtime reads each through its own alias
+  `_js_b_<name>`, bound at its top before any generated code runs, and a body spells
+  `n.toString(16)` as `_js_b_format(n, "x")`. So an exported `sum`, `map` or `format` keeps its
+  public name and shadows nothing, in an inlined runtime too (`tests/fx2_builtin_aliases.rs`,
+  which also holds every runtime function to the rule; fixtures `fx2/r6d`, `fx2/a1`). A
+  dead-zone read of such a module-level name is still refused (above; `ms2/x14` is again).
 - Two different source names that fold to one Python name: J105-MA3, a local or parameter whose
   spelling another source name claimed first (a module name `_boolean` and a local `_Boolean`, two
   locals `coll` and `Coll`, an import `Symbol` and a parameter `symbol`), and a private module name

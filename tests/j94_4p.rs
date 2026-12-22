@@ -158,8 +158,8 @@ fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
         "        if _JS_TRAIL_MIN <= ch <= _JS_TRAIL_MAX and _JS_LEAD_MIN <= out[-1:] <= _JS_LEAD_MAX:\n            out = _js_cat(out, ch)\n        else:\n            out += ch\n",
         "    if _JS_TRAIL_MIN <= tail[:1] <= _JS_TRAIL_MAX and _JS_LEAD_MIN <= joined[-1:] <= _JS_LEAD_MAX:\n        joined = _js_cat(joined, tail)\n    else:\n        joined += tail\n",
         "    safe += \"x\"\n    safe += \"<\" + tail + \">\"\n",
-        // 6: four bases; base 36 is the helper.
-        "format(i, \"b\"), format(i, \"o\"), format(i, \"d\"), format(i, \"x\"), _js_m_toString(i, 36)",
+        // 6: four bases; base 36 is the helper. J105-FX2: `format` through the runtime's alias.
+        "_js_b_format(i, \"b\"), _js_b_format(i, \"o\"), _js_b_format(i, \"d\"), _js_b_format(i, \"x\"), _js_m_toString(i, 36)",
         // 8.
         "def _cp_len__typed(s):\n    return len(s)\n",
     ] {
