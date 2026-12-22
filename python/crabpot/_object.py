@@ -1665,7 +1665,7 @@ def _js_ob_hashable(value):
     return True
 
 
-def _js_ob_m_member(receiver, key, builtin, args):
+def _js_ob_m_member(receiver, key, builtin, args, text=None):
     """`receiver.<key>(...args)` for `hasOwnProperty` / `propertyIsEnumerable` (J105-RF2 rows
     `method.hasOwnProperty`, `method.propertyIsEnumerable`): [[Get]] of `key`, then a call with
     `receiver` as `this`. A primitive, array or plain object answers `Object.prototype`'s method at
@@ -1682,18 +1682,21 @@ def _js_ob_m_member(receiver, key, builtin, args):
     if fn is builtin:
         return builtin(*args[:1], _js_this=receiver)
     if _js_typeof(fn) != "function":
+        if text is not None:
+            # J105-RFX (RFR B6): V8 words it by the call's source text.
+            raise _JsTypeError(f"{text} is not a function")
         raise TypeError(f"crabpot: .{key}() of a receiver without the method is outside the subset")
     return _js_call_this(fn, receiver, list(args))
 
 
-def _js_m_hasOwnProperty(receiver, *args):
+def _js_m_hasOwnProperty(receiver, *args, _js_text=None):
     """`receiver.hasOwnProperty(key)` (`_js_ob_m_member`)."""
-    return _js_ob_m_member(receiver, "hasOwnProperty", _js_ob_proto_has_own_property, args)
+    return _js_ob_m_member(receiver, "hasOwnProperty", _js_ob_proto_has_own_property, args, _js_text)
 
 
-def _js_m_propertyIsEnumerable(receiver, *args):
+def _js_m_propertyIsEnumerable(receiver, *args, _js_text=None):
     """`receiver.propertyIsEnumerable(key)` (`_js_ob_m_member`)."""
-    return _js_ob_m_member(receiver, "propertyIsEnumerable", _js_ob_proto_property_is_enumerable, args)
+    return _js_ob_m_member(receiver, "propertyIsEnumerable", _js_ob_proto_property_is_enumerable, args, _js_text)
 
 
 # The members `Object.prototype` answers as values (5.5); `constructor` (the `Object` value) is

@@ -1080,6 +1080,11 @@ impl Breaks {
 
 pub struct Lowerer<'s> {
     src: &'s str,
+    /// J105-RFX (RFR B6): the module's text can make an object with no prototype
+    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key), so a call of an `Object.prototype` method name on a receiver
+    /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
+    /// has no such method (`n.toString is not a function`). Other modules' output does not move.
+    null_proto_text: bool,
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,
@@ -1796,6 +1801,14 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
+            null_proto_text: [
+                "Object.create(",
+                "setPrototypeOf(",
+                "__proto__: null",
+                "__proto__:null",
+            ]
+            .iter()
+            .any(|word| src.contains(word)),
             comments: Vec::new(),
             refusals: Vec::new(),
             regex_programs: Vec::new(),
@@ -13358,6 +13371,7 @@ impl<'s> Lowerer<'s> {
                     receiver: None,
                     args: &c.arguments,
                     span: c.span,
+                    callee: None,
                 };
                 if !self.is_local(name)
                     && let Some(row) = match self.pick(&call) {
@@ -13704,6 +13718,7 @@ impl<'s> Lowerer<'s> {
                     receiver: Some(&m.object),
                     args: &c.arguments,
                     span: c.span,
+                    callee: Some(&c.callee),
                 };
                 let builtin = match self.pick(&call) {
                     rows::Pick::Done(py) => return py,
@@ -14225,8 +14240,10 @@ impl<'s> Lowerer<'s> {
                 } else {
                     contents_fact(method, &receiver, &arg_facts)
                 };
+                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 let mut all = vec![receiver.code];
                 all.extend(args);
+                all.extend(text);
                 let result = returned(ret, format!("_js_m_{method}({})", all.join(", ")));
                 if optimistic {
                     return result.with_fact(None);
@@ -15172,6 +15189,7 @@ impl<'s> Lowerer<'s> {
             receiver: None,
             args: &c.arguments,
             span: c.span,
+            callee: None,
         };
         let picked = match self.pick(&call) {
             rows::Pick::Done(py) => return py,
@@ -22292,6 +22310,36 @@ fn strip<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
 /// prints `.key`), an integer literal or identifier key (`[0]`, `[k]`) and a call (`callee(...)`).
 /// `None` for every other form (literals, `||`, `?.`, ...): V8's text for those is not reproduced,
 /// so the call is refused.
+impl Lowerer<'_> {
+    /// J105-RFX (RFR B6): `_js_text="<callee>"` for a call of an `Object.prototype` method name in
+    /// a module that can make a null-prototype object, when the receiver is not proven a value
+    /// whose prototype chain has the method (a primitive, an array, a Map, a plain dict).
+    fn null_proto_text_arg(
+        &self,
+        method: &str,
+        receiver: &Py,
+        callee: &Expression<'_>,
+    ) -> Option<String> {
+        if !self.null_proto_text
+            || !matches!(
+                method,
+                "toString"
+                    | "valueOf"
+                    | "toLocaleString"
+                    | "hasOwnProperty"
+                    | "propertyIsEnumerable"
+            )
+        {
+            return None;
+        }
+        let fact = receiver.fact();
+        if fact.str_ || fact.num || fact.bool_ || fact.list || fact.map || fact.dict_ {
+            return None;
+        }
+        callee_text(callee).map(|text| format!("_js_text={}", py_str(&text)))
+    }
+}
+
 fn callee_text(e: &Expression<'_>) -> Option<String> {
     match strip(e) {
         Expression::Identifier(id) => Some(id.name.to_string()),

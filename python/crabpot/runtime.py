@@ -475,7 +475,7 @@ def _js_is_primitive(value):
 def _js_own_callable(obj, name):
     """The function `obj.name` is when `obj` (a plain object or a compiled class instance) has it
     as an own member or a class method, else `None` (JS then reads `Object.prototype`'s)."""
-    if type(obj) is dict or type(obj) is _JsObj and obj._js_side is None:
+    if type(obj) is dict or type(obj) is _JsNullProto or type(obj) is _JsObj and obj._js_side is None:
         value = obj.get(name)
     elif type(obj) is _JsObj:
         value = _js_ob_get_own_value(obj, name)
@@ -537,8 +537,6 @@ def _js_str(value):
     if isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
         # J105-RF2: `Object.prototype.toString`'s tag (object model 7.3).
         return f"[object {type(value).__name__[3:]}]"
-    if isinstance(value, _JsNullProto):
-        raise _JsTypeError("Cannot convert object to primitive value")
     if isinstance(value, dict):
         return _js_dict_to_string(value)
     if isinstance(value, _JsProxyBase):
@@ -763,15 +761,15 @@ def _js_to_primitive(value, hint="number"):
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
     kind = type(value)
-    if kind is dict or kind is _JsObj or isinstance(value, _JS_OBJECT_CLASS):
-        if kind is not dict and value._js_side is not None:
+    if kind is dict or kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
+        if kind is not dict and kind is not _JsNullProto and value._js_side is not None:
             # J105-RF1 (object model 4.3, o26): an own @@toPrimitive runs first, and
             # `Object.prototype.toString` reads an own @@toStringTag.
             return _js_ob_to_primitive(value, hint)
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = _js_own_callable(value, name)
             if method is None:
-                if name == "toString" and not _js_has_own_member(value, name):
+                if name == "toString" and kind is not _JsNullProto and not _js_has_own_member(value, name):
                     if kind is _JsObj and value._js_proto is None:
                         # J105-RF2 (object model 5.4): no inherited `toString` either.
                         continue
@@ -3910,11 +3908,14 @@ def _js_double_to_radix(value, radix):
     return text
 
 
-def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest):
+def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
-    argument past `radix` is ignored, as JS ignores it."""
+    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text` (the callee's
+    text, in a module that can make a null-prototype object) sends an object to its [[Get]]."""
+    if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
+        return _js_call_member(receiver, "toString", _js_text)(*([] if radix is _JS_UNDEFINED else [radix]), *rest)
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
         if method is None:
@@ -7659,9 +7660,12 @@ def _js_date_method(value, method):
     )
 
 
-def _js_m_valueOf(receiver):
+def _js_m_valueOf(receiver, _js_text=None):
     """J105-DT1: `x.valueOf()`: a Date's time value; a number, string or boolean is itself (its
-    wrapper's `valueOf`). Any other receiver is outside the subset."""
+    wrapper's `valueOf`). Any other receiver is outside the subset; J105-RFX (RFR B6): with
+    `_js_text`, an object's [[Get]] of `valueOf` (`_js_m_toString`)."""
+    if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
+        return _js_call_member(receiver, "valueOf", _js_text)()
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_time()
     if isinstance(receiver, (bool, str)) or _js_is_number(receiver):

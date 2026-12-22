@@ -69,6 +69,8 @@ pub(super) struct RowCall<'b, 'a> {
     pub(super) receiver: Option<&'b Expression<'a>>,
     pub(super) args: &'b [Argument<'a>],
     pub(super) span: Span,
+    /// A method call's callee (J105-RFX, RFR B6: its text for `_js_text=`); `None` elsewhere.
+    pub(super) callee: Option<&'b Expression<'a>>,
 }
 
 impl Phrase<'_> {
@@ -338,6 +340,12 @@ impl Lowerer<'_> {
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
                 let dispatch = dispatches(call, row);
+                let text = match (call.phrase, &receiver, call.callee) {
+                    (Phrase::Method(m, _), Some(r), Some(callee)) if !dispatch => {
+                        self.null_proto_text_arg(m, r, callee)
+                    }
+                    _ => None,
+                };
                 if let Some(r) = receiver {
                     all.push(r.code);
                 }
@@ -351,6 +359,7 @@ impl Lowerer<'_> {
                     all.insert(2, py.to_string());
                 }
                 all.extend(args.into_iter().map(|a| a.code));
+                all.extend(text);
                 if dispatch {
                     format!("_js_dispatch({})", all.join(", "))
                 } else {
@@ -394,6 +403,7 @@ impl Lowerer<'_> {
             receiver: None,
             args: &n.arguments,
             span: n.span,
+            callee: None,
         };
         match self.pick(&call) {
             Pick::Done(py) => Some(py),
@@ -434,6 +444,7 @@ impl Lowerer<'_> {
             receiver: None,
             args: &[],
             span,
+            callee: None,
         };
         match self.pick(&call) {
             Pick::Done(py) => Some(py),

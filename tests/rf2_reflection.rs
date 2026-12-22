@@ -290,3 +290,17 @@ fn proxy_set_failure_names_the_failing_step() {
         answers_as_node(probe);
     }
 }
+
+/// J105-RFX (RFR B6): in a module that can make a null-prototype object, `n.toString()` and the
+/// other `Object.prototype` method names are the receiver's [[Get]] and call, so a receiver without
+/// the method is V8's `n.toString is not a function` and an own one runs; ToPrimitive of an
+/// unpromoted null-prototype object calls its own `toString` / `valueOf`.
+#[test]
+fn null_prototype_method_calls_word_the_callee() {
+    for probe in [
+        "rfx_q06_null_proto_helpers",
+        "rfx_x10_nullproto_method_calls",
+    ] {
+        answers_as_node(probe);
+    }
+}
