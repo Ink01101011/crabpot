@@ -18,7 +18,7 @@ the package by relative path and exports `main()`). Optional keys: `package` (pe
 of call), `py_call` (the Python attribute path when it is not the snake-case of `call`), `py_module`, `src` (where
 in the package's README or tests the case comes from: file:line), `doc` (the answer that source documents, in the
 canonical text; Node must print exactly it), `doc_by_tz` (`doc` for a documented answer that depends on the zone), `doc_json` (the same as JSON, when the source does not say in which
-order an object's keys come), `doc_throws` (the source only says that it throws), `note`. Arguments are JSON; `{"$":"undefined"}` and
+order an object's keys come), `doc_throws` (the source only says that it throws), `note`. `async` (true on a program whose `main()` is async: a MARKER ONLY today, nothing reads it; Node awaits `main()`, but py_driver.py does not await yet (job AS), so such a case is `refused` until the package compiles and the Python side can await). Arguments are JSON; `{"$":"undefined"}` and
 `{"$":"num","v":"-0"|"NaN"|"Infinity"|"-Infinity"}` stand for the values JSON cannot write.
 
 Canonical text (the same grammar on both sides): `undefined null true false NaN Infinity -Infinity -0 1.5 12n`,
