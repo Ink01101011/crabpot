@@ -865,6 +865,38 @@ def _js_set(obj, key, value):
     return value
 
 
+def _js_put_error(obj, key):
+    """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
+    `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`
+    for any other receiver (the write is then outside the subset)."""
+    if obj is None or obj is _JS_UNDEFINED:
+        return _JsTypeError(f"Cannot set properties of {_js_str(obj)} (setting '{_js_str(key)}')")
+    if isinstance(obj, (_JsMap, _JsSet)):
+        if key == "size" and type(key) is str:
+            return _JsTypeError(
+                f"Cannot set property size of #<{'Map' if isinstance(obj, _JsMap) else 'Set'}> which has only a getter"
+            )
+        return None
+    if isinstance(obj, str):
+        name = _js_str(key)
+        index = _js_index_key(key)
+        own = name == "length" or (
+            index is not None and _js_str(index) == name and 0 <= index < _js_len(obj)
+        )
+        if own:
+            return _JsTypeError(f"Cannot assign to read only property '{name}' of string '{obj}'")
+        return _JsTypeError(f"Cannot create property '{name}' on string '{obj}'")
+    if isinstance(obj, bool):
+        kind = "boolean"
+    elif isinstance(obj, (int, float)):
+        kind = "number"
+    elif isinstance(obj, _JsBigInt):
+        kind = "bigint"
+    else:
+        return None
+    return _JsTypeError(f"Cannot create property '{_js_str(key)}' on {kind} '{_js_str(obj)}'")
+
+
 def _js_put(obj, key, value):
     """`obj.key = value` on a plain object. J89-2: `xs[i] = value` on an array, `i` an index
     within it or exactly its length (an append); one past the end would leave a hole, and any
@@ -913,6 +945,9 @@ def _js_put(obj, key, value):
         setattr(obj, key, value)
         return
     if not isinstance(obj, dict):
+        error = _js_put_error(obj, key)
+        if error is not None:
+            raise error
         raise TypeError("crabpot: property assignment on a non-object is outside the subset")
     if key == "__proto__":
         # `o.__proto__ = v` / `o["__proto__"] = v` sets the prototype in JS, not a key.

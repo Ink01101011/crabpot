@@ -58,3 +58,14 @@ fn bigint_bitwise_and_update_answer_as_node() {
     let got = b3_support::run("opx-t03", &[("src/t03.ts", BIG_BITWISE)], "t03");
     assert_eq!(got, BIG_BITWISE_NODE);
 }
+
+const PUT_ERRORS: &str = include_str!("fixtures/opx/t04_put_errors.ts");
+const PUT_ERRORS_NODE: &str = include_str!("fixtures/opx/t04_put_errors.node.txt");
+
+/// M4: a write through a string, a primitive, null / undefined or a Map's / Set's `size`, as a
+/// statement and as a value, throws Node's catchable TypeError with Node's sentence.
+#[test]
+fn writes_that_js_rejects_throw_a_catchable_type_error() {
+    let got = b3_support::run("opx-t04", &[("src/t04.ts", PUT_ERRORS)], "t04");
+    assert_eq!(got, PUT_ERRORS_NODE);
+}
