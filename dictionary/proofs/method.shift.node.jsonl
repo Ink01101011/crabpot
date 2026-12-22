@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "first", "canon": "1"}
+{"id": "empty", "canon": "undefined"}
+{"id": "undefined-first", "canon": "undefined"}
+{"id": "array-first", "canon": "[1]"}
+{"id": "rest", "canon": "[1,[2,3]]"}
+{"id": "until-empty", "canon": "[\"a\",undefined,0]"}
+{"id": "null-receiver", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'shift')\")"}
+{"id": "frozen", "canon": "throw(\"TypeError\",\"Cannot assign to read only property '0' of object '[object Array]'\")"}
+{"id": "frozen-one", "canon": "throw(\"TypeError\",\"Cannot delete property '0' of [object Array]\")"}
+{"id": "frozen-empty", "canon": "throw(\"TypeError\",\"Cannot assign to read only property 'length' of object '[object Array]'\")"}
+{"id": "gen.recv.0", "canon": "1"}
+{"id": "gen.recv.1", "canon": "undefined"}
+{"id": "gen.recv.2", "canon": "undefined"}
+{"id": "gen.recv.3", "canon": "1"}
