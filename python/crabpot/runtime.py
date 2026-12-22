@@ -1584,11 +1584,15 @@ def _js_same_value_zero(left, right):
 
 
 def _js_m_includes(receiver, item):
-    # J105-TF1: two exact ASCII `str`s, the str branch's answer for exactly them, ahead of its
-    # RegExp test (no `str` is a RegExp); a plain list goes straight to its branch.
+    # J105-TF1: two exact `str`s, the str branch's answer for exactly them, ahead of its RegExp
+    # test (no `str` is a RegExp); a plain list goes straight to its branch. J105-TF1X (M1): an
+    # ASCII needle is found in the code points exactly where it is in the UTF-16 units (an astral
+    # character's surrogates are never ASCII), so only a non-ASCII needle takes the units.
     kind = type(receiver)
-    if kind is str and type(item) is str and receiver.isascii() and item.isascii():
-        return True if item in receiver else False
+    if kind is str and type(item) is str:
+        if item.isascii():
+            return True if item in receiver else False
+        return True if _js_code_units(item) in _js_code_units(receiver) else False
     if kind is not list:
         if isinstance(receiver, _JS_BYTES):
             # J94-5: `buf.includes(value)` is `buf.indexOf(value) !== -1` (lib/buffer.js).
@@ -1599,8 +1603,8 @@ def _js_m_includes(receiver, item):
                 raise _JsTypeError(
                     "First argument to String.prototype.includes must not be a regular expression"
                 )
-            needle = _js_str(item)
-            if receiver.isascii() and needle.isascii():
+            needle = _js_to_string(item)
+            if needle.isascii():
                 return needle in receiver
             return _js_code_units(needle) in _js_code_units(receiver)
         if not isinstance(receiver, list):
@@ -1630,7 +1634,7 @@ def _js_includes_from(receiver, item, position):
             raise _JsTypeError(
                 "First argument to String.prototype.includes must not be a regular expression"
             )
-        needle = _js_str(item)
+        needle = _js_to_string(item)
         units = _js_code_units(receiver)
         start = _js_clamp_position(position, len(units))
         if units is receiver and needle.isascii():
@@ -1654,25 +1658,23 @@ def _js_includes_from(receiver, item, position):
 
 
 def _js_m_startsWith(receiver, prefix, position=_JS_UNDEFINED):
-    # J105-TF1: two exact ASCII `str`s and no position, the branch below's answer for exactly them,
-    # ahead of its RegExp test (as `_js_m_endsWith`'s J90-P4 branch).
-    if (
-        type(receiver) is str
-        and type(prefix) is str
-        and position is _JS_UNDEFINED
-        and receiver.isascii()
-        and prefix.isascii()
-    ):
-        return True if receiver.startswith(prefix) else False
+    # J105-TF1: two exact `str`s and no position, the branch below's answer for exactly them,
+    # ahead of its RegExp test (as `_js_m_endsWith`'s J90-P4 branch). J105-TF1X (M1): an ASCII
+    # prefix matches the code points exactly where it matches the UTF-16 units (an astral
+    # character's surrogates are never ASCII), so the receiver needs no scan.
+    if type(receiver) is str and type(prefix) is str and position is _JS_UNDEFINED:
+        if prefix.isascii():
+            return True if receiver.startswith(prefix) else False
+        return True if _js_code_units(receiver).startswith(_js_code_units(prefix)) else False
     if isinstance(receiver, str):
         if isinstance(prefix, _JsRegExp):
             # J105-TF1: IsRegExp of the argument is Node's TypeError.
             raise _JsTypeError(
                 "First argument to String.prototype.startsWith must not be a regular expression"
             )
-        prefix = _js_str(prefix)
+        prefix = _js_to_string(prefix)
         if position is _JS_UNDEFINED:
-            if receiver.isascii() and prefix.isascii():
+            if prefix.isascii():
                 return receiver.startswith(prefix)
             return _js_code_units(receiver).startswith(_js_code_units(prefix))
         # J103-U6 (B1a): `s.startsWith(prefix, position)`: the position is ToIntegerOrInfinity,
@@ -5892,29 +5894,26 @@ def _js_m_fill(receiver, value=_JS_UNDEFINED, start=_JS_UNDEFINED, end=_JS_UNDEF
 
 def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
     """`s.endsWith(suffix)`, by UTF-16 code unit (as `_js_m_startsWith`)."""
-    # J90-P4: two ASCII `str`s, the branch below's answer for exactly them, ahead of its calls.
-    if (
-        type(receiver) is str
-        and type(suffix) is str
-        and end is _JS_UNDEFINED
-        and receiver.isascii()
-        and suffix.isascii()
-    ):
+    # J90-P4: two `str`s, the branch below's answer for exactly them, ahead of its calls.
+    # J105-TF1X (M1): an ASCII suffix needs no scan of the receiver (as `_js_m_startsWith`).
+    if type(receiver) is str and type(suffix) is str and end is _JS_UNDEFINED:
         # J103-U6: a branch, not the call's value: with both narrowed to `str`, mypyc 2.4.1 calls
         # `CPyStr_Endswith` (a C int) and boxed that as an int, so the compiled answer was 1 / 0.
-        return True if receiver.endswith(suffix) else False
+        if suffix.isascii():
+            return True if receiver.endswith(suffix) else False
+        return True if _js_code_units(receiver).endswith(_js_code_units(suffix)) else False
     if isinstance(receiver, str):
         if isinstance(suffix, _JsRegExp):
             # J105-TF1: IsRegExp of the argument is Node's TypeError.
             raise _JsTypeError(
                 "First argument to String.prototype.endsWith must not be a regular expression"
             )
-        suffix = _js_str(suffix)
+        suffix = _js_to_string(suffix)
         if end is not _JS_UNDEFINED:
             # J103-U6 (B1a): `s.endsWith(suffix, end)`: the end clamped as `startsWith`'s start.
             units = _js_code_units(receiver)
             return units.endswith(_js_code_units(suffix), 0, _js_clamp_position(end, len(units)))
-        if receiver.isascii() and suffix.isascii():
+        if suffix.isascii():
             return receiver.endswith(suffix)
         return _js_code_units(receiver).endswith(_js_code_units(suffix))
     raise _js_outside("endsWith", receiver)

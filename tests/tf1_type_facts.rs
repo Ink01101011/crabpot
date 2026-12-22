@@ -108,6 +108,8 @@ node_probe!(r71_tmpl_tostring_symbol, "r71_tmpl_tostring_symbol");
 node_probe!(tp_symbol_conversions, "tp_symbol_conversions");
 node_probe!(tp_rows, "tp_rows");
 node_probe!(tp_symbol_plus, "tp_symbol_plus");
+// J105-TF1X (M1): the ASCII-needle fast paths answer by UTF-16 unit on astral text too.
+node_probe!(m1_nonascii, "m1_nonascii");
 node_probe!(s08_shift_holey, "s08_shift_holey");
 node_probe!(s09_shift_loop, "s09_shift_loop");
 node_probe!(s10_shift_null, "s10_shift_null");
