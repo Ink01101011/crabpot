@@ -99,3 +99,10 @@ fn m1_aggregate_error_keys() {
         fixture!("aggregate_error_keys"),
     ]);
 }
+
+/// m3 (the `String` part): `String` read as a value or handed to a callback slot (`S(sym)`,
+/// `[sym].map(String)`) answers a Symbol's descriptive string, as JS's `String` does.
+#[test]
+fn m3_string_value_of_symbol() {
+    agree(&[fixture!("string_value_of_symbol")]);
+}

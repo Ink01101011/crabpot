@@ -11783,7 +11783,13 @@ impl<'s> Lowerer<'s> {
                             && row.min_max().1 >= 1 =>
                     {
                         let n = row.min_max().1;
-                        let helper = row.helper().to_string();
+                        // J105-FMX (m3): `String` called on a Symbol answers its descriptive
+                        // string, which ToString (`_js_str`, also `+`'s) refuses.
+                        let helper = if id.name == "String" {
+                            "_js_fx_string".to_string()
+                        } else {
+                            row.helper().to_string()
+                        };
                         let params: Vec<String> =
                             (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
                         let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();

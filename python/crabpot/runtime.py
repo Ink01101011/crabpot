@@ -4780,7 +4780,10 @@ def _js_helper(name):
 
 
 def _js_fx_string(*args):
-    """`String(...)` called through its value: no argument is `''`, else ToString of the first."""
+    """`String(...)` called through its value: no argument is `''`, else ToString of the first;
+    J105-FMX (m3): a Symbol is its descriptive string, as `String` alone answers it."""
+    if args and type(args[0]) is _JsSymbol:
+        return _js_symbol_text(args[0])
     return "" if not args else _js_str(args[0])
 
 
