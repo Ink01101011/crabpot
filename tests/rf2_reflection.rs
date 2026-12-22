@@ -304,3 +304,18 @@ fn null_prototype_method_calls_word_the_callee() {
         answers_as_node(probe);
     }
 }
+
+/// J105-RFX (RFR B3, B4): a proxy of an array is not a `list` to the runtime. Its iteration and
+/// `push` / `pop` run through its traps in Node's order, and `Array.isArray` of a revoked proxy
+/// (an array's or an object's) is V8's TypeError.
+#[test]
+fn array_proxy_mutation_and_revoked_isarray() {
+    for probe in [
+        "rfx_x11_proxy_array_traps",
+        "rfx_x12_proxy_array_get_log",
+        "rfx_q11_proxy_revoked_ops",
+        "rfx_q50_revoked_isarray_and_kinds",
+    ] {
+        answers_as_node(probe);
+    }
+}

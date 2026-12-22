@@ -1867,9 +1867,12 @@ Where an earlier table above says "refused" for a form listed here, this section
   every later operation but `typeof` V8's `Cannot perform '<op>' on a proxy that has been revoked`. The target's allocation
   site is a reflective receiver (rule P). Refused: a third constructor argument (`argument count for new Proxy`); `Proxy` read
   as a value (`typeof Proxy`, `Proxy(...)` without `new`: `global Proxy`, FM4's value rows); `new p(...)` of a local holding a
-  proxy (`new p`, J105-PM1's `new` of a value; `Reflect.construct(p, args)` runs the trap). Known limit: a proxy of an array
-  answers `isinstance(p, list)` (the emitted `Array.isArray`) through `__class__`, so a list method the runtime calls on it
-  directly (`push`) stops loudly, and an index read also reads `length` first.
+  proxy (`new p`, J105-PM1's `new` of a value; `Reflect.construct(p, args)` runs the trap). A proxy of an array (J105-RFX,
+  RFR B3/B4) is not a `list` to the runtime: `Array.isArray(p)` is `_js_is_array` in a module whose text names `Proxy` (IsArray
+  through the proxy, V8's TypeError once revoked); `for-of`, spread, an array pattern, `Array.from` and `new Set(p)` take
+  Node's trap sequence (`@@iterator`, then `length` and the index per step); `p.push(...)` / `p.pop()` without a `get` trap run
+  Array.prototype's generic algorithm through the `set` / `deleteProperty` traps. Known limit (loud): any other array method on
+  a proxy, `push` / `pop` behind a `get` trap, a write past the end (a hole) and a delete of an element of the target.
 - **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
   zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
   `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an

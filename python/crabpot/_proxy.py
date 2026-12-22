@@ -9,6 +9,8 @@
 # (`__all__`).
 from .runtime import (  # noqa: F401
     _JS_OB_ABSENT,
+    _JS_OB_BUILTIN_METHODS,
+    _JS_SYM_ITERATOR,
     _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
     _JsNullProto,
@@ -18,7 +20,6 @@ from .runtime import (  # noqa: F401
     _JsProxyBase,
     _JsSymbol,
     _JsTypeError,
-    _js_b_hasattr,
     _js_call_loose,
     _js_call_this,
     _js_get,
@@ -42,6 +43,7 @@ from .runtime import (  # noqa: F401
     _js_ob_to_descriptor,
     _js_ob_validate_and_apply,
     _js_str,
+    _js_to_length,
     _js_to_primitive,
     _js_truthy,
     _js_with_this,
@@ -58,6 +60,9 @@ __all__ = [
     "_js_px_holder",
     "_JsPxObject",
     "_JsPxArray",
+    "_js_px_iterate",
+    "_js_px_array_steps",
+    "_js_px_array_method",
     "_JsPxFunction",
     "_js_px_new",
     "_js_px_revocable",
@@ -530,33 +535,57 @@ class _JsPxObject(_JsProxyBase):
 
 
 class _JsPxArray(_JsPxObject):
-    """A proxy whose target is an array. The emitted `Array.isArray(x)` is `isinstance(x, list)`
-    inline (J90-P3), so this proxy answers `list` for `__class__` (IsArray sees through a proxy):
-    the runtime's list branches then read and write it through its traps, as `len`, an index and
-    iteration; a list method it lacks (`append`) stops loudly. A runtime that tests the type itself
-    (a compiled one) reaches the proxy hooks instead."""
+    """A proxy whose target is an array (IsArray answers `true` through it). J105-RFX (RFR B3): it
+    is not a `list` to the runtime (no `__class__` stand-in), so no list fast path reads or writes
+    it behind its traps: `Array.isArray` is `_js_is_array` in a module that names `Proxy`, iteration
+    and the array methods that have one take Node's own trap sequence (`_js_px_iterate`,
+    `_js_px_array_method`), and any other list operation stops loudly."""
 
     __slots__ = ()
 
-    @property  # type: ignore[misc]
-    def __class__(self):
-        return list
 
-    def __len__(self):
-        n = self._px_get("length", self)
-        return int(n) if type(n) in (int, float) and n == n and n > 0 else 0
+def _js_px_iterate(proxy):
+    """GetIterator of a proxy (7.4.3): its @@iterator through [[Get]]. An array target's own
+    (`Array.prototype[Symbol.iterator]`) walks it as %ArrayIteratorPrototype%.next does, each step
+    a [[Get]] of `length` and then of the index (J105-RFX, RFR B3); any other is outside the subset."""
+    method = proxy._px_get(_JS_SYM_ITERATOR, proxy)
+    if method is not _JS_OB_BUILTIN_METHODS.get("Array.prototype[Symbol.iterator]"):
+        raise TypeError("crabpot: iterating a proxy that is not an array's is outside the subset")
+    return _js_px_array_steps(proxy)
 
-    def __getitem__(self, index):
-        if _js_b_hasattr(index, "indices"):  # a slice
-            return [self[i] for i in range(*index.indices(len(self)))]
-        return self._px_get(_js_str(index), self)
 
-    def __setitem__(self, index, value):
-        self._px_set(_js_str(index), value, self, True)
+def _js_px_array_steps(proxy):
+    index = 0
+    while index < _js_to_length(proxy._px_get("length", proxy)):
+        yield proxy._px_get(str(index), proxy)
+        index += 1
 
-    def __iter__(self):
-        for i in range(len(self)):
-            yield self._px_get(str(i), self)
+
+def _js_px_array_method(proxy, name, args):
+    """`p.push(...)` / `p.pop()` on a proxy of an array: Array.prototype's generic algorithm
+    (23.1.3.23 / 23.1.3.22) on the proxy, each [[Get]], [[Set]] and [[Delete]] through its traps in
+    Node's order (J105-RFX, RFR B3). The method itself is read with [[Get]] first, which the subset
+    can answer only when no `get` trap sees it (the target's own method is not a value it hands
+    out); any other array method on a proxy stops loudly where it is called."""
+    handler, target = proxy._px_parts("get")
+    if _js_px_trap(handler, "get") is not None or isinstance(target, _JsProxyBase):
+        raise TypeError(f"crabpot: .{name}() of a proxy with a 'get' trap is outside the subset")
+    length = _js_to_length(proxy._px_get("length", proxy))
+    if name == "push":
+        for item in args:
+            proxy._px_set(str(length), item, proxy, True)
+            length += 1
+        proxy._px_set("length", length, proxy, True)
+        return length
+    if length == 0:
+        proxy._px_set("length", 0, proxy, True)
+        return _JS_UNDEFINED
+    index = str(length - 1)
+    element = proxy._px_get(index, proxy)
+    if not proxy._px_delete(index):
+        raise TypeError("crabpot: .pop() of a proxy whose delete fails is outside the subset")
+    proxy._px_set("length", length - 1, proxy, True)
+    return element
 
 
 class _JsPxFunction(_JsPxObject):

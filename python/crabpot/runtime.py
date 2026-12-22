@@ -2395,6 +2395,8 @@ def _js_m_push(receiver, *items):
         # J86-5: `_js_array` passes a list unchanged.
         receiver.extend(items)
         return len(receiver)
+    if isinstance(receiver, _JsProxyBase):
+        return _js_px_array_method(receiver, "push", items)  # J105-RFX (RFR B3)
     _js_array("push", receiver).extend(items)
     return len(receiver)
 
@@ -3317,6 +3319,8 @@ def _js_m_reverse(receiver):
 
 
 def _js_m_pop(receiver):
+    if isinstance(receiver, _JsProxyBase):
+        return _js_px_array_method(receiver, "pop", ())  # J105-RFX (RFR B3)
     items = _js_array("pop", receiver)
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         _js_frozen_array("pop", items, ())
@@ -5890,6 +5894,8 @@ def _js_spread_args(value, text, last):
         stepped = _js_ob_iterate(value)
         if stepped is not None:
             value = list(stepped)
+    elif isinstance(value, _JsProxyBase):
+        value = list(_js_px_iterate(value))  # J105-RFX (RFR B3): Node's trap sequence.
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         items = list(value)
         if len(items) > _JS_SPREAD_ARGS_MAX:
@@ -5949,6 +5955,8 @@ def _js_iterable(value):
         return value
     if type(value) is _JsObj and value._js_side is not None:
         return _js_ob_iterable(value)  # J105-RFX (RFR B1): an own @@iterator.
+    if isinstance(value, _JsProxyBase):
+        return _js_px_iterate(value)  # J105-RFX (RFR B3): Node's trap sequence.
     _js_not_iterable(value)
     if _js_b_hasattr(value, "__iter__"):
         return value
@@ -5979,6 +5987,8 @@ def _js_spread_list(value, text, call):
         items = _js_ob_iterate(value)
         if items is not None:
             return list(items)
+    if isinstance(value, _JsProxyBase):
+        return list(_js_px_iterate(value))  # J105-RFX (RFR B3): Node's trap sequence.
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -6004,6 +6014,8 @@ def _js_for_of(value, text, call):
         items = _js_ob_iterate(value)
         if items is not None:
             return items
+    if isinstance(value, _JsProxyBase):
+        return _js_px_iterate(value)  # J105-RFX (RFR B3): Node's trap sequence.
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -6316,6 +6328,10 @@ def _js_destructure(value, count, text=None, call=False):
             items = _js_ob_destructure(value, count)  # J105-RFX (RFR B1): an own @@iterator.
             if items is not None:
                 return items
+        if isinstance(value, _JsProxyBase):
+            # J105-RFX (RFR B3): Node's trap sequence, one step per name.
+            items = list(_js_itertools.islice(_js_px_iterate(value), count))
+            return items + [_JS_UNDEFINED] * (count - len(items))
         if text is not None:
             if call:
                 raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
@@ -7332,6 +7348,11 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
         stepped = _js_ob_iterate(items)
         if stepped is not None:
             items = list(stepped)
+    elif isinstance(items, _JsProxyBase):
+        items = _js_px_iterate(items)  # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
+        for index, value in enumerate(items):
+            out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
+        return out
     if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))

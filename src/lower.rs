@@ -1085,6 +1085,10 @@ pub struct Lowerer<'s> {
     /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
     /// has no such method (`n.toString is not a function`). Other modules' output does not move.
     null_proto_text: bool,
+    /// J105-RFX (RFR B4): the module's text names `Proxy`, so `Array.isArray(x)` is a call of
+    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one), not the inline
+    /// `isinstance(x, list)`. Other modules' output does not move.
+    proxy_text: bool,
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,
@@ -1801,6 +1805,7 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
+            proxy_text: src.contains("Proxy"),
             null_proto_text: [
                 "Object.create(",
                 "setPrototypeOf(",
@@ -15273,7 +15278,9 @@ impl<'s> Lowerer<'s> {
         }
         let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
         // J90-P3: `Array.isArray(x)` is `_js_is_array`'s own test, inline (no call).
-        if helper == "_js_is_array" && args.len() == 1 {
+        // J105-RFX (RFR B4): not in a module that names `Proxy`: a proxy is not a `list`, and a
+        // revoked one throws (`_js_is_array`).
+        if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
             return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
         }
         // J90-P3: `Number.isInteger(x)`, `x` a name or an element read (evaluated twice, no
