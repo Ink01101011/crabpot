@@ -1,0 +1,44 @@
+//! J105-FMX: the fixes of job FM's review (J105-FMR). Each fixture under `tests/fixtures/fmx/`
+//! answers as Node v26.13.0 does: the `.node.txt` beside it was recorded once by running Node on
+//! the fixture as written, and is never edited. At the start SHA (28e1ce3, FM4 with main 76ea6ea
+//! merged) each test here failed: a fixture raised Python's TypeError or answered a value Node
+//! does not.
+mod b3_support;
+
+macro_rules! fixture {
+    ($name:literal) => {
+        (
+            $name,
+            include_str!(concat!("fixtures/fmx/", $name, ".ts")),
+            include_str!(concat!("fixtures/fmx/", $name, ".node.txt")),
+        )
+    };
+}
+
+/// Runs `probe` of each one-module fixture and compares it with Node's answer.
+fn agree(fixtures: &[(&str, &str, &str)]) {
+    for (name, src, node) in fixtures {
+        let path = format!("src/{name}.ts");
+        match b3_support::try_run_entry(&format!("fmx-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => assert_eq!(&got, node, "{name}: crabpot is not Node"),
+            Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
+        }
+    }
+}
+
+/// B1: a function called through a member (`o.f(x)`, `o['f'](x)`, `o[k](x)`, a class method of
+/// an `any` receiver, a bound this-taking function) with more or fewer arguments than it declares
+/// is called as JS calls it: `undefined` for a parameter not passed, an argument not declared
+/// dropped; a spread passes what it holds, and a nullish receiver still throws before any
+/// argument runs.
+#[test]
+fn b1_member_call_arity() {
+    agree(&[
+        fixture!("member_extra_args"),
+        fixture!("class_method_any_receiver_arity"),
+        fixture!("ctx_fn_extra_arg"),
+        fixture!("bound_this_fn_extra_args"),
+        fixture!("object_literal_method_arity"),
+        fixture!("member_spread_and_order"),
+    ]);
+}

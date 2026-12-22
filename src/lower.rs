@@ -13878,12 +13878,14 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
-                        // The receiver is read before the arguments run, as in JS.
+                        // The receiver is read before the arguments run, as in JS. J105-FMX
+                        // (B1): with the number of arguments passed, for JS's arity rule.
                         return Py::atom(format!(
-                            "_js_call_member({}, {}, {})({})",
+                            "_js_call_member({}, {}, {}, {})({})",
                             receiver.code,
                             py_str(method),
                             py_str(&text),
+                            arg_count(&c.arguments),
                             args.join(", ")
                         ));
                     }
@@ -14433,10 +14435,11 @@ impl<'s> Lowerer<'s> {
                     return Py::atom("None");
                 };
                 Py::atom(format!(
-                    "_js_call_key({}, {}, {})({})",
+                    "_js_call_key({}, {}, {}, {})({})",
                     receiver.code,
                     py_str(&key),
                     py_str(&text),
+                    arg_count(&c.arguments),
                     args.join(", ")
                 ))
             }
@@ -14457,10 +14460,11 @@ impl<'s> Lowerer<'s> {
                     return Py::atom("None");
                 };
                 Py::atom(format!(
-                    "_js_call_key({}, {}, {})({})",
+                    "_js_call_key({}, {}, {}, {})({})",
                     receiver.code,
                     key.code,
                     py_str(&text),
+                    arg_count(&c.arguments),
                     args.join(", ")
                 ))
             }
@@ -22202,6 +22206,16 @@ fn strip<'b, 'a>(e: &'b Expression<'a>) -> &'b Expression<'a> {
         Expression::TSNonNullExpression(x) => strip(&x.expression),
         Expression::TSTypeAssertion(x) => strip(&x.expression),
         other => other,
+    }
+}
+
+/// J105-FMX (B1): the number of arguments a call passes, for the runtime's arity rule
+/// (`_js_call_member`): `-1` when a spread makes it known only at run time.
+fn arg_count(args: &[Argument]) -> i64 {
+    if args.iter().any(|a| matches!(a, Argument::SpreadElement(_))) {
+        -1
+    } else {
+        args.len() as i64
     }
 }
 

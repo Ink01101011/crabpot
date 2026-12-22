@@ -4216,9 +4216,16 @@ def _js_invoke(receiver, name, *args):
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
-        if name in receiver.__dict__:
-            return _js_shadowing(receiver, name)(*args)
-        return getattr(receiver, name)(*args)
+        method = (
+            _js_shadowing(receiver, name) if name in receiver.__dict__ else getattr(receiver, name)
+        )
+        # J105-FMX (B1): a method that declares another number of parameters than the call
+        # passes (an `any` receiver, an interface's wider signature) is called as JS calls it.
+        if type(method) is _js_types.MethodType:
+            code = method.__func__.__code__
+            if code.co_argcount == len(args) + 1 or code.co_flags & 4:
+                return method(*args)
+        return _js_call_loose(method, args)
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_method(name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
@@ -4306,7 +4313,7 @@ def _js_dispatch(receiver, name, builtin, *args):
     return builtin(receiver, *args)
 
 
-def _js_call_member(receiver, key, text):
+def _js_call_member(receiver, key, text, count=-1):
     """ADLC B3 (#27): the function of `receiver.key(...)` where `key` is neither a builtin method
     nor a method a compiled class declares: the property's value (a plain object's own key, a
     class instance's field), which the caller then calls with the arguments. The receiver is read
@@ -4314,7 +4321,9 @@ def _js_call_member(receiver, key, text):
     that is not a function answers a callable that raises Node's `<text> is not a function` once
     the arguments are evaluated. J105-FM3: the receiver is the call's `this` (`_js_this`) for a
     function that reads it, a bound function keeps its own. A compiled class called without `new`
-    is outside the subset."""
+    is outside the subset. J105-FMX (B1): `count` is the number of arguments the call passes
+    (`-1`: not known, a spread); a function that declares another number of parameters is called
+    as JS calls it, `undefined` for a parameter not passed and an argument not declared dropped."""
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     if isinstance(receiver, _JsViewBase):
@@ -4322,11 +4331,17 @@ def _js_call_member(receiver, key, text):
         return receiver._js_method(key)
     fn = _js_get(receiver, key)
     # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
-    # (a Python function first: the common case, one type test).
+    # (a Python function first: the common case, one type test). J105-FMX (B1): one length test
+    # keeps the function as it is when it declares exactly the arguments passed (or takes a rest).
     if type(fn) is _js_types.FunctionType:
-        if fn.__code__ in _JS_THIS_FNS:
-            return _js_functools.partial(fn, _js_this=receiver)
-        return fn
+        code = fn.__code__
+        if code in _JS_THIS_FNS:
+            if code.co_argcount == count:
+                return _js_functools.partial(fn, _js_this=receiver)
+            return lambda *args: _js_call_this(fn, receiver, args)
+        if code.co_argcount == count or code.co_flags & 4:
+            return fn
+        return lambda *args: _js_call_loose(fn, args)
     if isinstance(fn, type):
         raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
     if _js_typeof(fn) != "function":
@@ -4338,15 +4353,16 @@ def _js_call_member(receiver, key, text):
     code = getattr(fn, "__code__", None)
     if code is not None:
         if code in _JS_THIS_FNS:
-            return _js_functools.partial(fn, _js_this=receiver)
-        return fn
+            return lambda *args: _js_call_this(fn, receiver, args)
+        return lambda *args: _js_call_loose(fn, args)
     return _js_with_this(fn, receiver)
 
 
-def _js_call_key(receiver, key, text):
+def _js_call_key(receiver, key, text, count=-1):
     """J105-FM2b (FM1 spec 6.1): the function of `receiver['key'](...)`, a string-literal key: a
     compiled class instance's method, a Map's / Set's / WeakMap's / WeakSet's builtin method
-    (`m['delete'](k)`), else the property holding a function (`_js_call_member`)."""
+    (`m['delete'](k)`), else the property holding a function (`_js_call_member`, `count` the
+    arguments passed)."""
     if isinstance(receiver, _JS_OBJECT_CLASS) and key in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
@@ -4358,7 +4374,7 @@ def _js_call_key(receiver, key, text):
         builtin = _JS_COLLECTION_METHODS.get(key)
         if builtin is not None:
             return lambda *args: _js_dispatch(receiver, key, builtin(), *args)
-    return _js_call_member(receiver, key, text)
+    return _js_call_member(receiver, key, text, count)
 
 
 # J105-FM2b: each read when called (the helpers are defined further down the module).
@@ -4380,6 +4396,13 @@ def _js_call_value(fn, text, *args):
     """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
     the subset."""
+    if type(fn) is _js_types.FunctionType:
+        # J105-FMX (B1): called as JS calls it (`undefined` for a parameter not passed, an
+        # argument not declared dropped); one length test when the arity matches.
+        code = fn.__code__
+        if code.co_argcount == len(args) or code.co_flags & 4:
+            return fn(*args)
+        return _js_call_loose(fn, args)
     if isinstance(fn, type):
         raise TypeError("crabpot: calling a class without new is outside the subset")
     if _js_typeof(fn) != "function":
@@ -4418,6 +4441,10 @@ def _js_call_this(fn, this, args):
         # (date-fns' `constructFrom.bind(null, d)` mapped over dates).
         code = fn.__code__
         if code in _JS_THIS_FNS:
+            # J105-FMX (B1): the this-taking branch pads and cuts as the plain one does.
+            size = code.co_argcount
+            if size != len(args) and not code.co_flags & 4:
+                args = args[:size] if len(args) > size else (*args, *([_JS_UNDEFINED] * (size - len(args))))
             return fn(*args, _js_this=this)
         if code.co_flags & 4 or code.co_argcount == len(args):
             return fn(*args)

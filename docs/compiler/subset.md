@@ -1771,7 +1771,7 @@ Where an earlier table above says "refused" for a form listed here, this section
   arguments are evaluated. Refused at compile time: a callee chain that holds anything but identifiers, `this`, static members, computed
   members (literal or identifier key) that are not the last link, and calls (V8 words the others differently); a computed last link
   (`o["f"](1)`, `o[k](1)`) was refused (`unsupported call of a computed callee`) while `o[k].f(1)` is accepted (J105-FM3: it is
-  `_js_call_key(o, k, text)(1)`, the receiver its `this`); names of JS builtin methods the runtime lacks (`trimEnd`). Run-time refusal:
+  `_js_call_key(o, k, text, 1)(1)`, the receiver its `this`, the `1` the number of arguments: J105-FMX B1); names of JS builtin methods the runtime lacks (`trimEnd`). Run-time refusal:
   calling a compiled class without `new`. J105-FM3: `f(1)(2)` (a call of a call) is `_js_call_value(f(1), "f(...)", 2)`.
 - **R2.6, optional call `f?.(a)`, `o.f?.(a)`, `o?.f?.(a)`, `o.f?.(a)?.x` (ADLC B3, #27; `b3_optional_call`).** The callee is read once;
   `null` / `undefined` short-circuits the whole chain without evaluating the arguments; a non-function throws
@@ -2240,7 +2240,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `undefined` in a `sort` / `toSorted` slot is the default order; any other value that is not a
   function is a loud stop (V8's text for it is not modelled). Not on `this` (FM3).
 - **A call through a string-literal key** (J105-FM2b, FM1 spec 6.1): `o['delete'](k)` is
-  `o.delete(k)`, `_js_call_key(o, "delete", "o.delete")(k)`: a compiled class instance's method,
+  `o.delete(k)`, `_js_call_key(o, "delete", "o.delete", 1)(k)`: a compiled class instance's method,
   a Map's / Set's / WeakMap's / WeakSet's builtin, else the property holding a function
   (`_js_call_member`), read before the arguments run; V8's `o.delete is not a function`
   otherwise. Not on `this` (FM3) nor `arguments`. **V8's callee text** (spec 9.3): a callee in an
@@ -2277,7 +2277,11 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   and template text) takes it as the keyword-only parameter `_js_this=_JS_UNDEFINED` and is
   registered (`_js_this_fn`, by code object); a module function of that kind has one untyped body.
   The call passes it: `o.m()`, `o[k]()`, `o.m?.()` and `o?.[k]?.()` (`_js_call_member`,
-  `_js_call_key`, `_js_opt_ref`) the object; a plain call, `(0, o.m)()` and a detached method
+  `_js_call_key`, `_js_opt_ref`) the object. J105-FMX (B1): every call of a value (`o.f(x)`,
+  `o[k](x)`, `_js_call_value`, a class method `_js_invoke`, a bound or `.call`ed this-taking
+  function) is made as JS makes it, whatever the function declares: `undefined` for a parameter
+  not passed, an argument not declared dropped (one length test when they agree; a member call
+  passes its argument count, `-1` for a spread); a plain call, `(0, o.m)()` and a detached method
   `undefined` (strict); an arrow reads the enclosing function's. A primitive `this` stays one
   (`typeof this` of `f.call(5)` is `number`); a read or write through a nullish one throws V8's
   TypeError. Module top level: `undefined` in an ES module; in a strict CommonJS module the
