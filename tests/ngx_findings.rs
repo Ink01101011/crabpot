@@ -135,3 +135,18 @@ fn b3_force_color_beside_no_color_is_refused_for_strings_too() {
 fn m5_console_primitives_print_as_node() {
     assert_node("m5_console_primitives");
 }
+
+#[test]
+fn b4_hardware_concurrency_ignores_pythons_cpu_override() {
+    // The recorded Node answer is this machine's count, so the test compares with the count libuv reads on macOS
+    // (`sysconf(_SC_NPROCESSORS_ONLN)`, which Rust's `available_parallelism` also reads there).
+    if !cfg!(target_os = "macos") {
+        assert_loud("b4_hardware_concurrency");
+        return;
+    }
+    let cpus = std::thread::available_parallelism().unwrap().get();
+    assert_eq!(
+        run_fixture("b4_hardware_concurrency"),
+        format!("{cpus}\n--stderr--\n--exit 0\n")
+    );
+}

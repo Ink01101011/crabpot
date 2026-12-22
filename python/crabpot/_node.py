@@ -306,7 +306,9 @@ class _JsNodeNavigator(_JsHostObject):
             raise TypeError(f"crabpot: navigator.platform on {platform} {machine} is outside the subset")
         if key == "hardwareConcurrency":
             if _js_sys.platform == "darwin":
-                return _js_os.cpu_count()
+                # J105-NGX (B4): libuv's `uv_available_parallelism` on macOS, `sysconf(_SC_NPROCESSORS_ONLN)`;
+                # `os.cpu_count()` answers Python's own override since 3.13 (`-X cpu_count`, PYTHON_CPU_COUNT).
+                return _js_os.sysconf("SC_NPROCESSORS_ONLN")
             raise TypeError("crabpot: navigator.hardwareConcurrency outside macOS is outside the subset")
         if key in ("language", "languages", "locks") or key in _JS_OBJECT_PROTO_NAMES:
             raise self._js_outside(f"reading {_js_str(key)!r}")
