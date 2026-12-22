@@ -4491,6 +4491,43 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// A for-of or for-in statement: its head's declaration in the loop's own block scope (J105-CF1:
+    /// a `var` head is the function's binding, `declare_var`), then its body.
+    fn collect_for_head(
+        &mut self,
+        left: &ForStatementLeft<'_>,
+        span: Span,
+        body: &Statement<'_>,
+        stack: &mut Vec<HashSet<String>>,
+        all: &mut HashSet<String>,
+    ) {
+        self.collect_loops += 1;
+        self.collect_ranges
+            .push((span.start, span.end, false, false));
+        stack.push(HashSet::new());
+        if let ForStatementLeft::VariableDeclaration(v) = left {
+            if v.kind == VariableDeclarationKind::Var {
+                for d in &v.declarations {
+                    self.declare_var(&d.id, stack, all);
+                }
+            } else {
+                self.collect_decl_end = v.span.end;
+                for d in &v.declarations {
+                    self.declare_pattern(
+                        &d.id,
+                        v.kind == VariableDeclarationKind::Const,
+                        stack,
+                        all,
+                    );
+                }
+            }
+        }
+        self.collect_nested(body, stack, all);
+        stack.pop();
+        self.collect_ranges.pop();
+        self.collect_loops -= 1;
+    }
+
     fn collect_stmt(
         &mut self,
         s: &Statement<'_>,
@@ -4588,25 +4625,11 @@ impl<'s> Lowerer<'s> {
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
             Statement::ForOfStatement(f) => {
-                self.collect_loops += 1;
-                self.collect_ranges
-                    .push((f.span.start, f.span.end, false, false));
-                stack.push(HashSet::new());
-                if let ForStatementLeft::VariableDeclaration(v) = &f.left {
-                    self.collect_decl_end = v.span.end;
-                    for d in &v.declarations {
-                        self.declare_pattern(
-                            &d.id,
-                            v.kind == VariableDeclarationKind::Const,
-                            stack,
-                            all,
-                        );
-                    }
-                }
-                self.collect_nested(&f.body, stack, all);
-                stack.pop();
-                self.collect_ranges.pop();
-                self.collect_loops -= 1;
+                self.collect_for_head(&f.left, f.span, &f.body, stack, all)
+            }
+            // J105-CF1: a for-in head binds as a for-of head does.
+            Statement::ForInStatement(f) => {
+                self.collect_for_head(&f.left, f.span, &f.body, stack, all)
             }
             _ => {}
         }
@@ -5289,6 +5312,7 @@ impl<'s> Lowerer<'s> {
                 | Statement::DoWhileStatement(_)
                 | Statement::ForStatement(_)
                 | Statement::ForOfStatement(_)
+                | Statement::ForInStatement(_)
         );
         if is_loop {
             let mut decls = HashMap::new();
@@ -5596,6 +5620,7 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Statement::ForOfStatement(f) => self.for_of(f, indent, out),
+            Statement::ForInStatement(f) => self.for_in(f, indent, out),
             Statement::BlockStatement(b) => self.block(&b.body, indent, out),
             Statement::BreakStatement(b) => {
                 if b.label.is_some() {
@@ -8061,6 +8086,57 @@ impl<'s> Lowerer<'s> {
                 return;
             }
         }
+        self.breaks.push(BreakTarget::Loop);
+        self.body(&f.body, indent + 1, out);
+        self.breaks.pop();
+    }
+
+    /// J105-CF1 (C10): `for (k in o)` -> `for k in _js_for_in(o):`, the keys JS visits, in its
+    /// order (`_js_for_in`), each a string. A `const` or `let` head binds per iteration as a
+    /// for-of head does (`loop_decls`); a `var` head, a name declared outside (a `let`, a `var`, a
+    /// parameter) is the one binding every iteration writes: after the loop it holds the last key
+    /// visited, or what it held before when no key was. Any other head is refused.
+    fn for_in(&mut self, f: &ForInStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        let head = match &f.left {
+            ForStatementLeft::VariableDeclaration(v)
+                if v.declarations.len() == 1 && v.declarations[0].init.is_none() =>
+            {
+                match &v.declarations[0].id {
+                    BindingPattern::BindingIdentifier(id) => Some((
+                        id.name.as_str(),
+                        id.span,
+                        v.kind == VariableDeclarationKind::Var,
+                    )),
+                    _ => None,
+                }
+            }
+            ForStatementLeft::AssignmentTargetIdentifier(id) => {
+                Some((id.name.as_str(), id.span, true))
+            }
+            _ => None,
+        };
+        let Some((name, span, existing)) = head else {
+            self.refuse(f.left.span(), "for-in");
+            return;
+        };
+        let right = self.expr(&f.right);
+        let target = if existing {
+            let target = self.local_target(name, span);
+            self.bind(name, Fact::str_());
+            target.code
+        } else {
+            let py = self.local_py(name);
+            self.bind(name, Fact::str_());
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left
+                && v.kind == VariableDeclarationKind::Const
+                && let Some(key) = self.var_key(name)
+            {
+                self.consts.insert(key);
+            }
+            py
+        };
+        out.push(format!("{p}for {target} in _js_for_in({}):", right.code));
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 1, out);
         self.breaks.pop();
@@ -19293,6 +19369,13 @@ fn loop_decls_in(
             }
             loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
         }
+        // J105-CF1: a for-in head declares as a for-of head does.
+        Statement::ForInStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                declaration(v, false, span_of(f.span), depth + 1, out);
+            }
+            loop_decls_in(&f.body, span_of(f.span), depth + 1, out);
+        }
         Statement::TryStatement(t) => {
             for s in &t.block.body {
                 loop_decls_in(s, span_of(t.block.span), depth + 1, out);
@@ -19360,7 +19443,19 @@ fn statement_vars<'b, 'a>(s: &'b Statement<'a>, out: &mut Vec<&'b BindingIdentif
             }
             statement_vars(&f.body, out);
         }
-        Statement::ForOfStatement(f) => statement_vars(&f.body, out),
+        // J105-CF1: a `var` head of a for-of or a for-in is the function's binding too.
+        Statement::ForOfStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                decl(v, out);
+            }
+            statement_vars(&f.body, out);
+        }
+        Statement::ForInStatement(f) => {
+            if let ForStatementLeft::VariableDeclaration(v) = &f.left {
+                decl(v, out);
+            }
+            statement_vars(&f.body, out);
+        }
         Statement::TryStatement(t) => {
             t.block.body.iter().for_each(|s| statement_vars(s, out));
             if let Some(h) = &t.handler {
@@ -19405,6 +19500,7 @@ fn module_statement(s: &Statement<'_>) -> bool {
         | Statement::DoWhileStatement(_)
         | Statement::ForStatement(_)
         | Statement::ForOfStatement(_)
+        | Statement::ForInStatement(_)
         | Statement::TryStatement(_)
         | Statement::SwitchStatement(_)
         | Statement::BlockStatement(_)

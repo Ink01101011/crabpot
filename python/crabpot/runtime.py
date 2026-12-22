@@ -4382,6 +4382,49 @@ def _js_object_keys(value):
     return _js_own_property_names(value)
 
 
+def _js_for_in(value):
+    """J105-CF1 (C10): the keys `for (k in value)` visits, each a string: the own enumerable string
+    keys in `Object.keys` order (no compiled value has an inherited enumerable key: a class's
+    methods are not enumerable), each visited only if it is still there when its turn comes (V8
+    skips a key deleted before then and visits no key added during the loop). `null` and
+    `undefined` visit nothing, nor does a primitive other than a string, a Map, a Set or a RegExp;
+    a string visits its UTF-16 indices. A function visits nothing, unless it carries keys of its
+    own, and a typed array or anything whose keys the subset does not model is refused at run
+    time."""
+    if value is None or value is _JS_UNDEFINED:
+        return ()
+    if isinstance(value, _JsViewBase):
+        raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
+    if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
+        if any(key[:1] != "_" for key in getattr(value, "__dict__", ())):
+            raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
+        return ()
+    keys = _js_own_property_names(value)
+    if not keys or isinstance(value, str):
+        return keys
+    return _js_for_in_walk(value, keys)
+
+
+def _js_for_in_walk(value, keys):
+    """`_js_for_in`'s walk: each key of `keys` (taken before the loop) that `value` still has."""
+    if isinstance(value, dict):
+        lookup = {key if type(key) is str else _js_str(key): key for key in value}
+        for key in keys:
+            if lookup.get(key, key) in value:
+                yield key
+    elif isinstance(value, list):
+        holey = type(value) is _JS_HOLEY_CLASS
+        for key in keys:
+            index = int(key)
+            if index < len(value) and not (holey and _js_is_hole(value, index)):
+                yield key
+    else:
+        own = value.__dict__
+        for key in keys:
+            if key in own:
+                yield key
+
+
 def _js_object_entries(value):
     """`Object.entries(value)`: `[key, value]` pairs in `Object.keys` order."""
     if type(value) is dict and set(map(type, value)) <= _JS_STR_ONLY:
