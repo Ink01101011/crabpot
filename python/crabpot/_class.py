@@ -6,6 +6,11 @@ from .runtime import (  # noqa: F401
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
+    _js_b_classmethod,
+    _js_b_hasattr,
+    _js_b_issubclass,
+    _js_b_property,
+    _js_b_staticmethod,
     _js_get,
     _js_num_str,
     _JsTypeError,
@@ -30,16 +35,16 @@ def _js_cls_super_get(cls, obj, key):
         if own is None or key not in own or key not in klass.__dict__:
             continue
         member = klass.__dict__[key]
-        if isinstance(member, property):
+        if isinstance(member, _js_b_property):
             return _JS_UNDEFINED if member.fget is None else member.fget(obj)
-        if isinstance(member, (staticmethod, classmethod)):
+        if isinstance(member, (_js_b_staticmethod, _js_b_classmethod)):
             continue
-        if hasattr(member, "__get__"):
+        if _js_b_hasattr(member, "__get__"):
             return member.__get__(obj, type(obj))
         return member
     if key == "constructor":
         return cls.__mro__[1]
-    if issubclass(cls, _JS_ERROR_CLASS):
+    if _js_b_issubclass(cls, _JS_ERROR_CLASS):
         # Error.prototype's own `name` and `message`; its `toString`, run on `obj`.
         if key == "name":
             return "Error"
@@ -55,7 +60,7 @@ def _js_cls_heritage(value, text):
     is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
     plain object `#<Object>`, an instance `#<Class>`, an array `[object Array]`). A function or a
     builtin that is not a compiled class is outside the subset."""
-    if isinstance(value, type) and issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
         return value
     if value is _JS_UNDEFINED or isinstance(value, (str, bool)):
         shown = "undefined" if value is _JS_UNDEFINED else ("true" if value is True else "false" if value is False else value)
@@ -83,8 +88,8 @@ def _js_cls_super_static(cls, key):
         slot = "_js_s_" + key
         if slot in names:
             member = names[slot]
-            return member.__get__(None, cls) if hasattr(member, "__get__") and not callable(member) else member
+            return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") and not callable(member) else member
         if key in names and key not in names.get("_js_own", ()):
             member = names[key]
-            return member.__get__(None, cls) if hasattr(member, "__get__") else member
+            return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") else member
     return _JS_UNDEFINED

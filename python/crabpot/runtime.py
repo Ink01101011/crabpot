@@ -30,6 +30,7 @@ from typing import Final as _Final
 # The builtins a source name is kept off (pyfmt.rs `RUNTIME_BUILTINS`) are read directly.
 _js_b_bytearray = bytearray
 _js_b_bytes = bytes
+_js_b_classmethod = classmethod
 _js_b_filter = filter
 _js_b_format = format
 _js_b_GeneratorExit = GeneratorExit
@@ -5365,7 +5366,7 @@ def _js_get_prototype_of(value):
     if isinstance(value, _JS_OBJECT_CLASS):
         return type(value)
     # J105-SY2: a class that extends a compiled class: that class.
-    if isinstance(value, type) and issubclass(value, _JS_OBJECT_CLASS):
+    if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
         base = value.__mro__[1]
         if "_js_own" in base.__dict__ and base is not _JS_OBJECT_CLASS:
             return base
