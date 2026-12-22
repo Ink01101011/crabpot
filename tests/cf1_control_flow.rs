@@ -266,3 +266,12 @@ node_probe!(
     for_of_destructuring_an_item_that_does_not_iterate_throws,
     "p23_for_of_destructure_items"
 );
+
+// ------------------------------------------------------------------ neighbours
+
+node_probe!(
+    labels_in_arrows_closures_and_a_last_while,
+    "p24_labels_neighbours"
+);
+node_probe!(switch_inside_a_labelled_for_in, "p25_for_in_switch");
+node_probe!(switch_jumps_through_finally, "p26_switch_finally");
