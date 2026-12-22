@@ -4484,6 +4484,15 @@ class _JsPendingModule:
         )
 
 
+def _js_tdz_put(module_globals, name, js_name, value):
+    """J105-MOX (MOR M1): a write of a module-level `let` from a function a cycle partner may run
+    before the declaration does: Node's ReferenceError (after the value is evaluated, as PutValue
+    throws) while the binding is unbound, else `value`."""
+    if name not in module_globals:
+        raise _JsReferenceError(f"Cannot access '{js_name}' before initialization")
+    return value
+
+
 def _js_cycle_get(module, attr, name):
     """J105-MO1: `module.attr` for an importer whose local name is `name`: Node's ReferenceError
     names the importer's binding."""

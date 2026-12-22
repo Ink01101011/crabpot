@@ -1292,6 +1292,9 @@ pub struct Lowerer<'s> {
     /// line that binds it, its span). A read of one in its dead zone would find the builtin, not
     /// Python's `NameError`: refused when module-time code may reach one (`tdz_names`).
     module_builtin_decls: Vec<(String, String, usize, usize, Span)>,
+    /// J105-MOX (MOR M1): every module-level `const` and class, (source name, Python name): in an
+    /// ordered cycle a partner may run a hoisted function that reads one before it is bound.
+    module_lexical_decls: Vec<(String, String)>,
     /// J105-MS1: the module-level `var` names, in the order they are first declared (each is
     /// bound to `undefined` before any statement of the module runs, as JS hoists it).
     module_vars: Vec<String>,
@@ -1840,6 +1843,7 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
+            module_lexical_decls: Vec::new(),
             cur_item: 0,
             top_statements: 0,
             inplace_at: None,
@@ -3704,6 +3708,8 @@ impl<'s> Lowerer<'s> {
     /// J105-MSX (MSR B3): a module-level `const` or class `name` bound as `py` by line `line` of
     /// the current item, when `py` spells a Python builtin (`module_builtin_decls`).
     fn note_builtin_decl(&mut self, name: &str, py: &str, line: usize, span: Span) {
+        self.module_lexical_decls
+            .push((name.to_string(), py.to_string()));
         if is_py_builtin(py) {
             self.module_builtin_decls.push((
                 name.to_string(),
@@ -3715,6 +3721,94 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-MOX (MOR M1, M2): in an ordered cycle (`ModuleCtx::ordered_cycle`) every function
+    /// declaration is bound in the prelude, above the imports mark, and a cycle partner may run
+    /// any of them (an export, or a value it was given) while the cycle evaluates: before this
+    /// module's `let`, `const` and class bindings run, and before the imports at the mark bind
+    /// their names (an import of a module outside the cycle too). Each such name a function may
+    /// read, through every function it calls, is in the module's `_JS_TDZ_NAMES` table: Python's
+    /// `NameError` there is Node's catchable `ReferenceError`, the JS name the importer's. A
+    /// write is checked where it stands (`tdz_put`).
+    fn ordered_tdz_names(&self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
+        if !self.ctx.ordered_cycle {
+            return Vec::new();
+        }
+        let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
+        let mut bodies: HashMap<&str, &str> = HashMap::new();
+        for part in &parts {
+            for (name, body) in &part.bodies {
+                bodies.entry(name.as_str()).or_insert(body.as_str());
+            }
+        }
+        let mut reach: BTreeSet<String> = BTreeSet::new();
+        let mut todo: Vec<String> = Vec::new();
+        for (k, item) in items.iter().enumerate() {
+            if fn_items[k] {
+                for name in item_binds(item) {
+                    if let Some(body) = bodies.get(name.as_str()) {
+                        todo.extend(identifiers(body));
+                    }
+                    // A default parameter's value runs at each call, in the body (`def f(v=_JS_UNDEFINED)`).
+                }
+            }
+        }
+        while let Some(name) = todo.pop() {
+            if reach.insert(name.clone())
+                && let Some(body) = bodies.get(name.as_str())
+            {
+                todo.extend(identifiers(body));
+            }
+        }
+        let vars: HashSet<&str> = self.module_vars.iter().map(String::as_str).collect();
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut add = |py: &str, src: &str| {
+            if reach.contains(py) && !out.iter().any(|(p, _)| p == py) {
+                out.push((py.to_string(), src.to_string()));
+            }
+        };
+        // The module's own `let` (not `var`: bound to `undefined` in the prelude), `const` and
+        // class bindings.
+        let mut lets: Vec<&String> = self
+            .module_lets
+            .iter()
+            .filter(|n| !vars.contains(n.as_str()) && *n != "module$exports" && *n != "exports")
+            .collect();
+        lets.sort();
+        for src in lets {
+            if let Some(py) = self.globals.get(src.as_str()) {
+                add(py, src);
+            }
+        }
+        for (src, py) in &self.module_lexical_decls {
+            if !is_py_builtin(py) {
+                add(py, src);
+            }
+        }
+        out
+    }
+
+    /// J105-MOX (MOR M1): a write of the module-level `let` `name` from a function in an ordered
+    /// cycle: a partner may run the function before the declaration does, where JS throws its
+    /// ReferenceError after evaluating the value (PutValue) and Python would bind it silently.
+    fn tdz_put(&self, name: &str, value: String) -> String {
+        let guarded = self.ctx.ordered_cycle
+            && (!self.def_globals.is_empty() || !self.global_writes.is_empty())
+            && !self.is_scoped(name)
+            && self.module_lets.contains(name)
+            && !self.module_vars.iter().any(|v| v == name)
+            && name != "module$exports"
+            && name != "exports";
+        if !guarded {
+            return value;
+        }
+        let py = &self.globals[name];
+        format!(
+            "_js_tdz_put(globals(), {}, {}, {value})",
+            py_str(py),
+            py_str(name)
+        )
+    }
+
     /// J105-MS1: the module-level `let` bindings that module-time code may reach before
     /// their declaration runs (in their temporal dead zone): what an item standing before the
     /// declaration (or the declaration's own initializer) may read at module time, through every
@@ -3723,8 +3817,9 @@ impl<'s> Lowerer<'s> {
     /// `ReferenceError` by the module's `_JS_TDZ_NAMES` table. A write there would bind it
     /// silently (JS throws): a binding some reachable function assigns (`global`) is refused.
     fn tdz_names(&mut self, items: &[Vec<String>], fn_items: &[bool]) -> Vec<(String, String)> {
+        let mut out = self.ordered_tdz_names(items, fn_items);
         if self.module_decls.is_empty() && self.module_builtin_decls.is_empty() {
-            return Vec::new();
+            return out;
         }
         let parts: Vec<ItemParts> = items.iter().map(|item| item_parts(item)).collect();
         let mut bodies: HashMap<&str, &str> = HashMap::new();
@@ -3741,7 +3836,6 @@ impl<'s> Lowerer<'s> {
             })
         };
         let mut needs: Vec<Option<BTreeSet<String>>> = vec![None; items.len()];
-        let mut out = Vec::new();
         let decls = std::mem::take(&mut self.module_decls);
         // J105-MSX (MSR B3): a `let` (in the table), then each `const` or class whose Python name
         // is a builtin (`Some`: only checked, not in the table).
@@ -3806,7 +3900,9 @@ impl<'s> Lowerer<'s> {
                 );
                 self.refuse(*span, construct);
             }
-            out.push((py, src.clone()));
+            if !out.iter().any(|(p, _)| *p == py) {
+                out.push((py, src.clone()));
+            }
         }
         self.module_decls = decls;
         self.module_builtin_decls = builtin_decls;
@@ -6772,8 +6868,13 @@ impl<'s> Lowerer<'s> {
         // The binding keeps the flags only (its array may be mutated after this point), and so
         // does the value: it is what `x` holds, reachable through `x` from here on.
         self.bind(name, combined.fact().shallow());
+        let written = if a.operator == AssignmentOperator::Assign {
+            self.tdz_put(name, combined.code.clone())
+        } else {
+            combined.code.clone()
+        };
         Py {
-            code: format!("({x} := {})", combined.code),
+            code: format!("({x} := {written})"),
             prec: ATOM,
             pure: false,
             own: false,
@@ -8412,13 +8513,19 @@ impl<'s> Lowerer<'s> {
         {
             let value = self.expr(&current.right);
             let mut names = Vec::new();
-            for id in targets {
+            let mut code = value.code.clone();
+            for id in &targets {
                 names.push(self.local_target(id.name.as_str(), id.span).code);
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &current.right, &value);
                 self.bind(id.name.as_str(), value.fact());
             }
-            out.push(format!("{p}{} = {}", names.join(" = "), value.code));
+            // J105-MOX (MOR M1): JS writes right to left (the innermost target first); each
+            // write checks its binding.
+            for id in targets.iter().rev() {
+                code = self.tdz_put(id.name.as_str(), code);
+            }
+            out.push(format!("{p}{} = {code}", names.join(" = ")));
             return;
         }
         // J103-CX: a binding or member annotated Promise-callable may be assigned one.
@@ -8461,7 +8568,14 @@ impl<'s> Lowerer<'s> {
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &a.right, &value);
                 self.bind(id.name.as_str(), value.fact());
-                out.push(format!("{p}{} = {}", target.code, value.code));
+                // J105-MOX (MOR M1): a plain `=` reads nothing first (a compound one reads the
+                // binding, which raises in its dead zone).
+                let code = if op.is_none() {
+                    self.tdz_put(id.name.as_str(), value.code.clone())
+                } else {
+                    value.code.clone()
+                };
+                out.push(format!("{p}{} = {code}", target.code));
             }
             Place::Static(m) if matches!(strip(&m.object), Expression::ThisExpression(_)) => {
                 let target = self.this_member(m.property.name.as_str(), m.span);

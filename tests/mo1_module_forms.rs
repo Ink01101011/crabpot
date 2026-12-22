@@ -297,6 +297,28 @@ fn r4_a_function_run_at_module_time_orders_the_cycle() {
     answers_as_node("r4_fn_at_module_time_b");
 }
 
+/// J105-MOX (MOR M1): in an ordered cycle a partner may run a hoisted function before this
+/// module's own `let`, class or `const` is bound (a read of one, a default parameter's value):
+/// Node's catchable ReferenceError, never Python's NameError; a plain write there throws too,
+/// after its value is evaluated, innermost target first (`x = y = v`). At START: NameError, or a
+/// silent write.
+#[test]
+fn r4_a_partner_running_a_hoisted_function_sees_the_dead_zone() {
+    answers_as_node("r4_own_let_via_fn");
+    answers_as_node("r4_own_class_tdz");
+    answers_as_node("r4_default_param_tdz");
+    answers_as_node("r4_let_write_tdz");
+}
+
+/// J105-MOX (MOR M2): an import of a module outside the cycle is bound at the imports mark, after
+/// the partner ran: a hoisted function reading it before is in its dead zone (Node evaluates the
+/// partner first); imported before the partner, it is bound.
+#[test]
+fn r4_an_import_bound_after_the_partner_is_in_its_dead_zone() {
+    answers_as_node("r4_third_module_tdz");
+    answers_as_node("r4_import_order_c_first");
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as

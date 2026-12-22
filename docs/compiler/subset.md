@@ -957,6 +957,16 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
   module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry;
   `mo1/r4_fn_at_module_time*`: a function run at module time, at START Python's `NameError`).
+  J105-MOX (MOR M1, M2): a partner may run any function declaration of an ordered module (an
+  export, or a value it was given) while the cycle evaluates, before that module's own `let`,
+  `const` and class bindings run and before its imports at the mark bind (a module outside the
+  cycle that it imports after the partner has not run yet, as in Node). Every such name a function
+  may read, through every function it calls, is in the module's `_JS_TDZ_NAMES` table, so the read
+  is Node's catchable `ReferenceError: Cannot access '<name>' before initialization` (the importer's
+  name), and a plain write of such a `let` from a function is checked where it stands
+  (`_js_tdz_put`: after its value is evaluated, innermost target of a chain first). Fixtures
+  `mo1/r4_own_let_via_fn`, `r4_own_class_tdz`, `r4_default_param_tdz`, `r4_let_write_tdz`,
+  `r4_third_module_tdz`, `r4_import_order_c_first`; at START a `NameError`, or a silent write.
 - J105-MO1 (C02, row 5): the `node:` module seam. `import { x as y } from 'node:<module>'`, with no
   host adapter for it, binds `y` to the dictionary rows of `node:<module>.x` when the dictionary
   has a row group for the module (`dictionary/node/<module>.toml`, `docs/compiler/dictionary.md`
