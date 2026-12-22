@@ -1051,6 +1051,10 @@ pub struct Lowerer<'s> {
     /// Per scope in `scopes`, as `scope_twins`.
     twin_candidates: Vec<HashMap<String, Vec<u32>>>,
     renames: Vec<(String, String)>,
+    /// J105-FM2 (FM1 spec 8.3): the name of each named function expression being lowered, the
+    /// Python name of its `def`, and the index its own scope has in `scopes`: inside it (and not
+    /// shadowed there), the name is the function itself.
+    self_names: Vec<(String, String, usize)>,
     rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
     collect_decl_end: u32,
@@ -1657,6 +1661,7 @@ impl<'s> Lowerer<'s> {
             scope_twins: Vec::new(),
             twin_candidates: Vec::new(),
             renames: Vec::new(),
+            self_names: Vec::new(),
             rename_count: 0,
             collect_decl_end: 0,
             scope_const: Vec::new(),
@@ -4903,6 +4908,16 @@ impl<'s> Lowerer<'s> {
         // J88-2: read as a value, it is what was caught; the runtime answers only what JS would
         // read of it (`_js_get`: an fs error's `code`, a JS Error's own properties) and refuses
         // the rest.
+        // J105-FM2 (FM1 spec 8.3): a named function expression's own name, read in its body.
+        if let Some(py) = self.self_name(name) {
+            if self.catch_params.iter().any(|(n, _)| n == name) {
+                return self.refuse(span, "function expression");
+            }
+            return Py {
+                pure: true,
+                ..Py::atom(py)
+            };
+        }
         if let Some(index) = self.catch_params.iter().rposition(|(n, _)| n == name) {
             for frame in &mut self.def_frames {
                 if index < frame.catches {
@@ -6129,6 +6144,9 @@ impl<'s> Lowerer<'s> {
 
     fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
+        if let Some(construct) = self.function_property_target(&a.left) {
+            return self.refuse(a.span, construct);
+        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left else {
             // J105-OP2: a member target (`f(out[k] = [])`, `a.x = b.y = v`, `(o[k] += 1)`,
             // `(o.k ??= v)`), `!` erased: the value assigned (`_js_set`).
@@ -7814,6 +7832,11 @@ impl<'s> Lowerer<'s> {
 
     fn assignment(&mut self, a: &AssignmentExpression<'_>, indent: usize, out: &mut Vec<String>) {
         let p = pad(indent);
+        // J105-FM2 (FM1 spec 1.2, 5.7): the prototype model and expandos come after 1.0.0.
+        if let Some(construct) = self.function_property_target(&a.left) {
+            self.refuse(a.span, construct);
+            return;
+        }
         // J86: `a = b = v` (identifiers only): one value, every target bound to it.
         // J105-OP2: a chain with a member target is the outer assignment of the inner one's value
         // (`assign_expr`, `_js_set`), so the targets are evaluated left to right and written right
@@ -9365,7 +9388,7 @@ impl<'s> Lowerer<'s> {
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             Expression::ClassExpression(c) => self.refuse(c.span, "class"),
-            Expression::FunctionExpression(f) => self.refuse(f.span, "function expression"),
+            Expression::FunctionExpression(f) => self.function_value(f),
             Expression::AssignmentExpression(a) => self.assign_expr(a),
             Expression::UpdateExpression(u) => self.update_expr(u),
             Expression::ChainExpression(c) => self.chain(c),
@@ -9810,6 +9833,15 @@ impl<'s> Lowerer<'s> {
                                 continue;
                             }
                         },
+                        // J105-FM2: `{ 0: v }` (qs, unmasked by function expressions): an integer
+                        // literal key is the string ToPropertyKey makes of it, its decimal digits.
+                        PropertyKey::NumericLiteral(n)
+                            if n.value >= 0.0
+                                && n.value.fract() == 0.0
+                                && n.value < 9_007_199_254_740_992.0 =>
+                        {
+                            format!("{}", n.value as u64)
+                        }
                         other => {
                             self.refuse(other.span(), "property key");
                             continue;
@@ -10479,6 +10511,10 @@ impl<'s> Lowerer<'s> {
             if callback == Some(i) {
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => out.push(self.callback(a)),
+                    // J105-FM2 (FM1 spec 3.4): a function expression is the loose nested `def`
+                    // a block-bodied arrow is (`function_value`); it reads no `this`, so the
+                    // `thisArg` a callback method passes is not observed.
+                    Expression::FunctionExpression(f) => out.push(self.function_value(f)),
                     // J88-2: a module function by name (`rows.map(dumpsLine)`): called with as
                     // many of the callback's arguments as it declares parameters, as JS binds
                     // them (the rest JS passes are ignored by a function that declares none).
@@ -15717,6 +15753,112 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-FM2 (FM1 spec 1.2, 5.7): the C06b refusal of an assignment whose target is a
+    /// function's prototype (`F.prototype = ...`, `F.prototype.m = ...`, `F.prototype[k] = ...`)
+    /// or a property of a name proven a function (`f.x = v`, `f` a module function): the
+    /// prototype model and expandos come after 1.0.0, and a function expression compiling now
+    /// must not leave them to stop at run time.
+    fn function_property_target(&self, left: &AssignmentTarget<'_>) -> Option<&'static str> {
+        const PROTOTYPE: &str = "assignment to a function's prototype (prototype model)";
+        const EXPANDO: &str = "property assignment on a function (expando)";
+        let (object, key) = match left {
+            AssignmentTarget::StaticMemberExpression(m) => {
+                (&m.object, Some(m.property.name.as_str()))
+            }
+            AssignmentTarget::ComputedMemberExpression(m) => (&m.object, None),
+            _ => return None,
+        };
+        let is_prototype = |e: &Expression<'_>| {
+            matches!(strip(e), Expression::StaticMemberExpression(m)
+                if m.property.name == "prototype"
+                    && matches!(strip(&m.object), Expression::Identifier(_)))
+        };
+        if key == Some("prototype") && matches!(strip(object), Expression::Identifier(_)) {
+            return Some(PROTOTYPE);
+        }
+        if is_prototype(object) {
+            return Some(PROTOTYPE);
+        }
+        if let Expression::Identifier(id) = strip(object) {
+            let name = id.name.as_str();
+            if !self.scopes.iter().any(|s| s.contains(name))
+                && self.self_name(name).is_none()
+                && self.sigs.contains_key(name)
+            {
+                return Some(EXPANDO);
+            }
+        }
+        None
+    }
+
+    /// J105-FM2: the `def` a named function expression's own name reads, where `name` is that
+    /// name and no binding inside the function shadows it.
+    fn self_name(&self, name: &str) -> Option<String> {
+        let (_, py, own) = self.self_names.iter().rev().find(|(n, _, _)| n == name)?;
+        let inner = self.scopes.iter().rposition(|s| s.contains(name));
+        inner.is_none_or(|at| at < *own).then(|| py.clone())
+    }
+
+    /// J105-FM2 (FM1 spec sections 1, 8): a function expression that reads no `this`, `super`,
+    /// `arguments` or `new.target` is, as a value, the nested `def` an arrow used as a value is
+    /// (`hoisted_arrow`): every parameter defaults to `undefined` and extra arguments are taken by
+    /// `*_js_extra`. A named one's name is bound inside it to the function itself (`self_name`).
+    /// One that reads `this` is FM3's, an async or generator one stays refused.
+    fn function_value(&mut self, f: &Function<'_>) -> Py {
+        let Some(body) = f.body.as_ref() else {
+            return self.refuse(f.span, "function expression");
+        };
+        if f.r#async || f.generator || f.this_param.is_some() {
+            return self.refuse(f.span, "function expression");
+        }
+        let text = self.code_text(f.span);
+        if names_receiver(&text) {
+            return self.refuse(f.span, "function expression");
+        }
+        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+            return self.refuse(f.span, "function expression");
+        }
+        let name = format!("_js_fn{}", self.tmp);
+        self.tmp += 1;
+        // A `def` made again on each iteration is rebound each time: its own name read inside it
+        // at call time would read a later iteration's function.
+        if let Some(id) = &f.id
+            && self.breaks.contains(&BreakTarget::Loop)
+            && word_count(&text, id.name.as_str()) > 1
+        {
+            self.refuse_loop_def(f.span, "it reads its own name");
+            return Py::atom(name);
+        }
+        let closure = Closure {
+            span: f.span,
+            is_async: false,
+            params: &f.params,
+            body: ClosureBody::Block(body),
+        };
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            module_level: false,
+        });
+        let named = f.id.is_some();
+        if let Some(id) = &f.id {
+            self.self_names
+                .push((id.name.to_string(), name.clone(), self.scopes.len()));
+        }
+        let mut lines = Vec::new();
+        let indent = self.cur_indent;
+        let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
+        if named {
+            self.self_names.pop();
+        }
+        self.pre.extend(lines);
+        Py {
+            returns: returns.map(Box::new),
+            ..Py::atom(name)
+        }
+    }
+
     /// ADLC B3 (#27), R2.7: an object-literal method shorthand (checked by `object`) as the nested
     /// `def` an arrow used as a value is.
     fn hoisted_method(&mut self, f: &Function<'_>) -> Py {
@@ -15992,6 +16134,11 @@ impl<'s> Lowerer<'s> {
     /// `const` or an import, both read-only in JS); one that belongs to an enclosing function is
     /// noted for `nonlocal`.
     fn local_target(&mut self, name: &str, span: Span) -> Py {
+        // J105-FM2 (FM1 spec 8.3): strict code throws `TypeError: Assignment to constant
+        // variable.` there; refused, as any other const binding's assignment is.
+        if self.self_name(name).is_some() {
+            return self.refuse(span, format!("assignment to the const binding `{name}`"));
+        }
         let Some(index) = self.scopes.iter().rposition(|s| s.contains(name)) else {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
@@ -18617,11 +18764,7 @@ fn pad(indent: usize) -> String {
 /// the call, `module_call`), as do the optional (`x?`), defaulted and after-a-default ones, which
 /// always had it.
 fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
-    p.optional
-        || p.initializer.is_some()
-        || after_default
-        || js
-        || p.type_annotation.is_none()
+    p.optional || p.initializer.is_some() || after_default || js || p.type_annotation.is_none()
 }
 
 fn join_params(names: &[(String, String)]) -> String {

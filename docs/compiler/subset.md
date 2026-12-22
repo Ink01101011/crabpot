@@ -2132,6 +2132,21 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   evaluated in order, then dropped). A parameter after the first default always has one
   (`function b(x, y = 1, z)`: `z` reads `undefined`; FM1 probe p03 was Python that does not parse).
   A callback slot (`_js_loosen`) computes its cut once per slot, not per call.
+- **Function expressions** (FM1 spec 1, 8.3). A `function (...) { ... }` that reads no `this`,
+  `super`, `arguments` or `new.target` (a word in a string or comment counts) is, as a value, the
+  nested `def` an arrow used as a value is: every parameter `=_JS_UNDEFINED`, extra arguments in
+  `*_js_extra`, closing over the enclosing function's locals; at module level it is a module `def`
+  made before the binding, as a module arrow initializer is. It is a value, a callee and a callback
+  (`map`, `filter`, `reduce`, `sort`, ...: the `thisArg` such a method passes is not observed, since
+  the body reads no `this`). A named function expression's name is bound, inside it only, to the
+  function itself (recursion through it; a parameter of the same name shadows it); an assignment to
+  that name is refused (`assignment to the const binding`), as is a named one made in a loop that
+  reads its own name (`function defined inside a loop: it reads its own name`: each iteration's
+  `def` is rebound). An async or generator function expression, and one that reads `this`, stay
+  refused (`function expression`; `this` is J105-FM3's). `F.prototype = ...`, `F.prototype.m = ...`
+  and a property assignment on a module function are refused at compile time (C06b, above).
+- **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
+  makes it (an index key: reflective reads answer it first, J105-MA3).
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 
@@ -2268,6 +2283,10 @@ on any C14 line.
 | `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 | `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
+| `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | an assignment to `F.prototype` or `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): the prototype model is after 1.0.0; refused where it is written now that function expressions compile (FM1 spec 1.2) |
+| `property assignment on a function (expando)` (J105-FM2) | C06b | a property assignment on a name proven a function (a module function: `visit.SKIP = 'skip'`): expandos are after 1.0.0 (QUESTIONS-P1 Q7); a function not proven at compile time keeps the run-time stop `property assignment on a non-object` |
+| `global arguments`, `arguments read as a value` (J105-FM2) | C06 | `arguments` outside a function, or read as anything but the strict forms FM2 compiles; `global arguments` classified as C13 until J105-FM2 |
+| `expression: new.target` (J105-FM2) | C06 | `new.target` where FM2 does not compile it; it classified as C14 until J105-FM2 |
 
 ## Supported behaviour that was once a limit (history)
 

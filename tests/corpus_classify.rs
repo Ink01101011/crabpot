@@ -214,6 +214,19 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ("class name that shadows a Python builtin: len", "C09"),
         // J105-FX1 row 8 (NKR c): it classified as C14.
         ("class name that is a Python keyword: lambda", "C09"),
+        // J105-FM2: the function model's refusals (FM1 spec 1.2); `global arguments` was C13 and
+        // `expression: new.target` C14.
+        (
+            "assignment to a function's prototype (prototype model): EventEmitter.prototype.emit = function emit(type) { ...",
+            "C06b",
+        ),
+        (
+            "property assignment on a function (expando): visit.SKIP = SKIP",
+            "C06b",
+        ),
+        ("global arguments: arguments", "C06"),
+        ("arguments read as a value: arguments", "C06"),
+        ("expression: new.target: new.target", "C06"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -230,7 +243,9 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     let research = classify("research");
     assert_eq!(research[..10], ["C14"; 10]);
     assert_eq!(research[10], "C03");
-    assert_eq!(research[13..], ["C14"; 4]);
+    assert_eq!(research[13..17], ["C14"; 4]);
+    // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
+    assert_eq!(research[17..], ["C14", "C14", "C13", "C14", "C14"]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

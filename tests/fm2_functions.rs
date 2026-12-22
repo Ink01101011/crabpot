@@ -47,3 +47,61 @@ fn a_typescript_call_with_fewer_arguments_reads_undefined() {
         fixture!("arity_ts.node.txt"),
     );
 }
+
+/// Row 2 (FM1 spec 1, 8.3): a function expression that reads no `this` or `arguments` is a value
+/// and a callee (module `var`, object-literal property, inside a function, a callback of `map`,
+/// `filter`, `reduce`, `sort`); a named one recurses through its name, which a parameter of the
+/// same name shadows. At the start SHA each was `function expression` or `callback that is not an
+/// inline arrow function`. Also `{ 0: v }` (qs, unmasked here): an integer literal key.
+#[test]
+fn a_function_expression_is_a_value() {
+    agrees(
+        "fn_expr",
+        "mjs",
+        fixture!("fn_expr.mjs"),
+        fixture!("fn_expr.node.txt"),
+    );
+}
+
+/// Row 2: what stays refused, at compile time. A function expression that reads `this` is FM3's;
+/// an assignment to a function's prototype or a property of a function is the prototype model
+/// (C06b, after 1.0.0), refused where it is written, not at run time; a named function
+/// expression made in a loop that reads its own name would read a later iteration's `def`.
+#[test]
+fn what_a_function_expression_still_refuses() {
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "export const o = { n: 1, f: null }; o.f = function () { return this.n };",
+        )],
+        "unsupported function expression",
+    );
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "function F() {}\nF.prototype.m = function (x) { return x };\nexport const f = F;",
+        )],
+        "unsupported assignment to a function's prototype (prototype model)",
+    );
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "function F() {}\nF.prototype = { m: 1 };\nexport const f = F;",
+        )],
+        "unsupported assignment to a function's prototype (prototype model)",
+    );
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "function visit() { return 1 }\nvisit.SKIP = 'skip';\nexport const v = visit;",
+        )],
+        "unsupported property assignment on a function (expando)",
+    );
+    b3_support::refused(
+        &[(
+            "src/t.mjs",
+            "export function f(xs) { const out = []; for (const x of xs) { out.push(function g(n) { return n ? g(n - 1) : x }) } return out }",
+        )],
+        "unsupported function defined inside a loop: it reads its own name",
+    );
+}
