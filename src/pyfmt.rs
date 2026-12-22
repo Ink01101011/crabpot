@@ -292,11 +292,25 @@ pub fn is_py_keyword(name: &str) -> bool {
 ///
 /// J105-MA2 (C09): a source name with the compiler's reserved `_js` prefix (any case) is spelled
 /// `_jsv<snake>` (`_jsFoo` -> `_jsv_js_foo`): every runtime and compiler name starts `_js_`,
-/// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_` or `_jsb`, and no other source name lowers to `_jsv`.
+/// `_Js`, `_JS`, `_jsu_`, `_jsn`, `_jsd_`, `_jsdl_` or `_jsb`, and no other source name lowers to `_jsv`.
 ///
 /// J105-NK1: each test reads the name as Python does, in NFKC (`py_key`): `_ｊｓ_get` is `_js_get`
 /// to Python, `ｌｅｎ` is `len` and `Ｎｏｎｅ` is `None`. An ASCII name is its own key.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
+    // J105-PM2: Python has no `$` in a name. A source name with one is `_jsdl_` and the name with
+    // each `_` doubled and each `$` spelled `_S` (one to one, so `a$b`, `a_Sb` and `a$_b` stay
+    // apart), in its own case; no other source name lowers to `_jsdl_` (the `_js` rule above).
+    if name.contains('$') {
+        let mut out = String::from("_jsdl_");
+        for c in name.chars() {
+            match c {
+                '_' => out.push_str("__"),
+                '$' => out.push_str("_S"),
+                c => out.push(c),
+            }
+        }
+        return out;
+    }
     let mut out = snake_case(name);
     if py_key(name).to_ascii_lowercase().starts_with("_js") {
         out.insert_str(0, "_jsv");
