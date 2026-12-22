@@ -85,3 +85,16 @@ fn b1_s03_error_stack_in_before() {
 fn b2_s01_mro_in() {
     answers_as_node("s01_mro_in");
 }
+
+/// B3: writing an instance property named like a static getter ran the getter (`_js_put`'s
+/// `getattr` invoked the descriptor); Node never calls it.
+#[test]
+fn b3_y01_static_get_outside_write() {
+    answers_as_node("y01_static_get_outside_write");
+}
+
+/// B3: a throwing static getter made the instance write throw; Node writes the property.
+#[test]
+fn b3_y02_static_get_throw_outside_write() {
+    answers_as_node("y02_static_get_throw_outside_write");
+}

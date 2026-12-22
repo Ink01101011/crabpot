@@ -1002,7 +1002,9 @@ def _js_put(obj, key, value):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
-        accessor = getattr(type(obj), key, None)
+        # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
+        # static getter of the same name (`_js_static_get.__get__`), which JS never calls here.
+        accessor = next((k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None)
         if type(accessor) is _js_b_property and accessor.fset is None:
             # A getter-only accessor: Node's strict-mode TypeError, not Python's AttributeError.
             raise _JsTypeError(
