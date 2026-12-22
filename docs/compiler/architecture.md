@@ -27,7 +27,7 @@ the first time one of their names is needed (`python/crabpot/_regex.py` first: t
 loads when the first non-ASCII fold or group name needs one, so an ASCII-only regex never loads them, and since J105-PY2
 the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
 (J105-VR3), `_date` (J105-DT1) and `_url` (J105-NG2) below; `_node` comes with the job that adds its code). A program that never needs a submodule never loads
-it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 800,000 B (owner Q-P6-3). While the P6 branches merge, the core limit is raised to 560,000 B / 380,000 B shipped (owner ruling 2026-12-22); unit J105-RTS restores 455,000 / 309,000 before GT1
+it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 1,500,000 B source (owner ruling 2026-12-22 "total runtime size", was 800,000 by Q-P6-3); before GT1 unit J105-RTS ships every submodule stripped like the core, with a shipped total of at most 1,000,000 B. While the P6 branches merge, the core limit is raised to 560,000 B / 380,000 B shipped (owner ruling 2026-12-22); unit J105-RTS restores 455,000 / 309,000 before GT1
 (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
 
 **How a name in a submodule is reached.** Generated modules do not change: they import every runtime name from

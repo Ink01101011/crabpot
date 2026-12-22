@@ -52,6 +52,7 @@ fn submodule_sizes() {
 
 #[test]
 fn total_size() {
+    // Owner ruling 2026-12-22 "total runtime size": 1,500,000 source; J105-RTS adds a shipped total of 1,000,000.
     // J105-HP3: the core and every submodule together are at most 650,000 bytes; owner ruling Q-P6-3
     // (RULINGS-P1-2026-12-20): 800,000 (J105-NG2 brings `_url`).
     let total = crabpot::RUNTIME.len()
@@ -59,7 +60,7 @@ fn total_size() {
             .iter()
             .map(|(_, text)| text.len())
             .sum::<usize>();
-    assert!(total <= 800_000, "the runtime is {total} bytes in all");
+    assert!(total <= 1_500_000, "the runtime is {total} bytes in all");
 }
 
 #[test]
