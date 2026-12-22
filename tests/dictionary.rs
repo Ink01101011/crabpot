@@ -103,12 +103,12 @@ fn appendix_a_counts() {
         ("ecma/object.toml", 21),
         ("ecma/math.toml", 20),
         ("ecma/number.toml", 13),
-        // J105-FM4 and J105-NG2X: + one row each.
-        ("ecma/collection.toml", 9),
+        // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
+        ("ecma/collection.toml", 10),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
-        // J105-BI1: + 3 rows.
-        ("ecma/global.toml", 64),
+        // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
+        ("ecma/global.toml", 78),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
@@ -130,8 +130,13 @@ fn appendix_a_counts() {
     // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
     // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
     assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 109);
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 91);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 83);
+    // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
+    // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
+    // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
+    // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value). Merged with J105-BY1 (+7 static, +6 global): 65 and 59.
+    // Merged with J105-FM (#91: 91 and 83 from the same base): 60 + 5 + 31 = 96 and 49 + 10 + 34 = 93.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 96);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 93);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -204,7 +209,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 assert!(
                     name == m || (row.guarded && position_value(&row.file, id) && name == value),
                     "{id}"
-                )
+                );
             }
             // J105-VR2: a guarded global row (`global.Function.new`, `global.Error.call`) is named
             // `global.<name>.<position>`.
@@ -480,6 +485,8 @@ fn every_verified_row_is_proven() {
     // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
     // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
     // J105-CM1: + global.Symbol.call and symbol.for.
+    // J105-NG1: + 15 (process, navigator, console, global, self, escape, unescape and their values,
+    // crypto.randomUUID and its value, process.emitWarning, console.debug, console.dir, WeakSet).
     // J105-FM2b row 5: + global.Boolean.
     // J105-FM4: + 54 builtin value rows (row 1) and 11 rows of driver note 3 (the URI functions and
     // AggregateError, calls and values).
@@ -490,5 +497,5 @@ fn every_verified_row_is_proven() {
     // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
     // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
     // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
-    assert_eq!(seen, 232 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
+    assert_eq!(seen, 232 + 15 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
 }

@@ -56,9 +56,10 @@ status = "refuse"
 why    = "builtin method .frob (refused by the host file)"
 
 [[meaning]]
-id     = "h.unescape.value"
-js     = "unescape"
+# J105-NG1: queueMicrotask, a global no core row means (unescape, here before, is a core row now).
+id     = "h.queueMicrotask.value"
+js     = "queueMicrotask"
 when   = { position = "value" }
 arity  = [0, 0]
 status = "refuse"
-why    = "global unescape read as a value (refused by the host file)"
+why    = "global queueMicrotask read as a value (refused by the host file)"

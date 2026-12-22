@@ -1,0 +1,60 @@
+[ ... 3 more items ]
+Set(3) { ... 3 more items }
+Map(3) { ... 3 more items }
+[ ... 5 more items ]
+'abcde'... 7 more characters
+[Object]
+[ ... 3 more items ]
+Set(3) { ... 3 more items }
+Map(3) { ... 3 more items }
+[ ... 5 more items ]
+''... 6 more characters
+{ a: [Object] }
+[ 1, ... 2 more items ]
+Set(3) { 'a', ... 2 more items }
+Map(3) { 'a' => 1, ... 2 more items }
+[ 1, ... 4 more items ]
+'a'... 5 more characters
+{ a: { b: [Object] } }
+[ 1, 2, ... 1.5 more items ]
+Set(3) { 'a', 'b', ... 1.5 more items }
+Map(3) { 'a' => 1, 'b' => 2, ... 1.5 more items }
+[ 1, <2 empty items>, 4, <1 empty item> ]
+'a'... 4.5 more characters
+{ a: { b: [Object] } }
+[ 1, 2, 3, ... 0.5 more item ]
+Set(3) { 'a', 'b', 'c', ... 0.5 more item }
+Map(3) { 'a' => 1, 'b' => 2, 'c' => 3, ... 0.5 more item }
+[ 1, <2 empty items>, 4, <1 empty item> ]
+'ab'... 3.5 more characters
+{ a: { b: { c: {} } } }
+[ 1, 2, 3 ]
+Set(3) { 'a', 'b', 'c' }
+Map(3) { 'a' => 1, 'b' => 2, 'c' => 3 }
+[ 1, <2 empty items>, 4, 5 ]
+'abcdef'
+{ a: { b: { c: {} } } }
+[ ... 3 more items ]
+Set(3) { ... 3 more items }
+Map(3) { ... 3 more items }
+[ ... 5 more items ]
+''... Infinity more characters
+[Object]
+[ 1, 2, 3 ]
+Set(3) { 'a', 'b', 'c' }
+Map(3) { 'a' => 1, 'b' => 2, 'c' => 3 }
+[ 1, <2 empty items>, 4, 5 ]
+'abcdef'
+{ a: { b: { c: {} } } }
+'line one\n' +
+  'line two\n' +
+  'line three is l'... 39 more characters
+[
+    0,   7,  14,  21,  28,  35,  42,  49,
+   56,  63,  70,  77,  84,  91,  98, 105,
+  112, 119, 126, 133, 140, 147, 154, 161,
+  168, 175, 182,
+  ... 3.5 more items
+]
+--stderr--
+--exit 0

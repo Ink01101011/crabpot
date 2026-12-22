@@ -1,0 +1,10 @@
+N 0|[1-9]\d* true undefined
+N v false boolean
+  true undefined
+x 1 true
+1:undefined
+undefined undefined
+a b false boolean 1 number number 4
+26
+--stderr--
+--exit 0

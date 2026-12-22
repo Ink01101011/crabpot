@@ -1,0 +1,10 @@
+process true true true true true true
+env true true true true true true
+stdout true true true true true true
+stderr true true true true true true
+navigator true true true true true true
+console true true true true true true
+versions true true true true true true
+release true true true true true true
+--stderr--
+--exit 0

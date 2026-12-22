@@ -24,6 +24,10 @@ answers of Python 3.15.2 instead, so the engine answers alike on every Python th
   Cased              the code points that are Cased and not Case_Ignorable: U+03A3 after " " and the code
                      point is final (from U+0000 on).
   combining class    `unicodedata.combining`, when it is not 0.
+  column width       J105-NGX (NGR L4): ICU's column width of a code point, as Node's `getStringWidth` asks it
+                     (`node_i18n.cc` GetColumnWidth with Node's defaults): 2 when its East_Asian_Width is W or F,
+                     or it is one of `EMOJI_PRESENTATION_NARROW`; else 0 when its general category is Cc, Cf, Me
+                     or Mn (U+00AD excepted); else 1. Listed from U+007F on, the 0s and the 2s.
 
 The rules (`_JS_RE_FOLD_FIX` and the two category sets) are read from `_regex.py`, so they are
 written once. The engine's tables list code points from U+0080 on: it answers ASCII without a table.
@@ -146,6 +150,27 @@ def case_tables():
     return lower, ignorable, cased, classes
 
 
+# The Emoji_Presentation code points whose East_Asian_Width is N or A (Unicode 17.0 emoji-data.txt: the regional
+# indicators U+1F1E6..U+1F1FF); every other Emoji_Presentation code point is W. Proven against Node 26.13.0 over every
+# code point by tests/ngx_findings.rs (`l4_column_widths_are_icus`).
+EMOJI_PRESENTATION_NARROW = range(0x1F1E6, 0x1F200)
+
+
+def width_tables():
+    """The code points from U+007F on whose column width is 0, and those whose width is 2 (sorted lists)."""
+    zero = []
+    wide = []
+    for c in range(0x7F, 0x110000):
+        if 0xD800 <= c <= 0xDFFF:
+            continue
+        ch = chr(c)
+        if unicodedata.east_asian_width(ch) in ("W", "F") or c in EMOJI_PRESENTATION_NARROW:
+            wide.append(c)
+        elif c != 0xAD and unicodedata.category(ch) in ("Cc", "Cf", "Me", "Mn"):
+            zero.append(c)
+    return zero, wide
+
+
 def encode_classes(classes):
     runs = []
     for c in sorted(classes):
@@ -226,6 +251,7 @@ def literal(name, entries, comment):
 def block():
     nonu, u, ids, idc = tables()
     lower, ignorable, cased, classes = case_tables()
+    zero, wide = width_tables()
     return (
         BEGIN
         + f'_JS_UNIDATA_PINNED: _Final = "{VERSION}"\n'
@@ -237,6 +263,8 @@ def block():
         + literal("_JS_UNIDATA_CASE_IGNORABLE", encode_ranges(ignorable), "Case_Ignorable, U+0000..U+10FFFF")
         + literal("_JS_UNIDATA_CASED", encode_ranges(cased), "Cased and not Case_Ignorable, U+0000..U+10FFFF")
         + literal("_JS_UNIDATA_CCC", encode_classes(classes), "the nonzero combining classes, U+0000..U+10FFFF")
+        + literal("_JS_UNIDATA_WIDTH_ZERO", encode_ranges(zero), "column width 0 (ICU), U+007F..U+10FFFF")
+        + literal("_JS_UNIDATA_WIDTH_WIDE", encode_ranges(wide), "column width 2 (ICU), U+007F..U+10FFFF")
         + END
     )
 

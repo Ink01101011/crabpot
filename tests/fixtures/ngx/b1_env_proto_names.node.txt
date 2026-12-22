@@ -1,0 +1,4 @@
+true true true
+set true false
+--stderr--
+--exit 0

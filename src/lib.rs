@@ -46,6 +46,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_unidata", include_str!("../python/crabpot/_unidata.py")),
     ("_binary", include_str!("../python/crabpot/_binary.py")),
     ("_date", include_str!("../python/crabpot/_date.py")),
+    ("_inspect", include_str!("../python/crabpot/_inspect.py")),
+    ("_node", include_str!("../python/crabpot/_node.py")),
     ("_url", include_str!("../python/crabpot/_url.py")),
     ("_class", include_str!("../python/crabpot/_class.py")),
     ("_async", include_str!("../python/crabpot/_async.py")),
@@ -1713,6 +1715,7 @@ fn emit(
         }
     };
     let mut bound_imports: Vec<&str> = Vec::new();
+    let pm_used = lowerer.pm_used;
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).
@@ -1749,10 +1752,9 @@ fn emit(
                     uses(body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
-                        || (*n == "_js_p_main" && lowerer.pm_used)
-                        || (*n == "_js_program_loop"
-                            && !lowerer.pm_used
-                            && program_loop(options, lowerer))
+                        || (*n == "_js_p_main" && pm_used)
+                        || (*n == "_js_program_loop" && !pm_used && program_loop(options, lowerer))
+                        || (*n == "_js_program_end" && lowerer.program_end)
                         || (*n == "_js_esm_scope" && esm_scope)
                 })
                 .collect();
@@ -1908,9 +1910,10 @@ fn emit(
         out.push_str("    raise\n");
     }
     out.push_str(&program_trailer(
-        lowerer.pm_used,
+        pm_used,
         lowerer.tla_used,
         program_loop(options, lowerer),
+        lowerer.program_end,
     ));
     out
 }
@@ -1925,12 +1928,17 @@ fn program_loop(options: &Options, lowerer: &lower::Lowerer<'_>) -> bool {
 /// pkg.main`): the calls its `if __name__ == "__main__":` block makes, in order, after the module
 /// body and a cycle's late imports ran (so every function the loop calls can read its imports).
 ///
-/// Integration hook for J105-NGX (Q-NGR-1 = A): its `_js_program_end()` (which applies
-/// `process.exitCode` as the exit status) goes in `calls` *after* `_js_p_main()`, so the status
-/// applies once the loop has ended, as in Node: push `"_js_program_end()"` when
-/// `lowerer.program_end` and pass that flag here. `_js_p_main()` exits with status 1 itself on an
-/// unhandled rejection or an uncaught exception in a callback (Node's status there too).
-fn program_trailer(promise_model: bool, tla: bool, imports_compiled: bool) -> String {
+/// J105-NGX (Q-NGR-1 = A): a module that reads `process.argv` or names `process.exitCode` ends
+/// with `_js_program_end()` (which applies `process.exitCode` as the exit status), *after*
+/// `_js_p_main()`, so the status applies once the loop has ended, as in Node. `_js_p_main()` exits
+/// with status 1 itself on an unhandled rejection or an uncaught exception in a callback (Node's
+/// status there too), and 13 on an unsettled top-level `await`. Outside MO's ESM `try`.
+fn program_trailer(
+    promise_model: bool,
+    tla: bool,
+    imports_compiled: bool,
+    program_end: bool,
+) -> String {
     let mut calls: Vec<&str> = Vec::new();
     if tla {
         // J105-ASX: the module's own async evaluation (top-level `await`): Node exits 13 when it
@@ -1940,6 +1948,9 @@ fn program_trailer(promise_model: bool, tla: bool, imports_compiled: bool) -> St
         calls.push("_js_p_main()");
     } else if imports_compiled {
         calls.push("_js_program_loop()");
+    }
+    if program_end {
+        calls.push("_js_program_end()");
     }
     if calls.is_empty() {
         return String::new();

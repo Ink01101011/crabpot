@@ -1,0 +1,3 @@
+he-IL
+--stderr--
+--exit 0
