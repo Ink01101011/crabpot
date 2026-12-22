@@ -2453,7 +2453,9 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | a pattern character beyond the code units that the matcher cannot take | `crabpot: a RegExp pattern character beyond the code units is outside the subset` |
 | any other construct the matcher does not take | `crabpot: this RegExp syntax is outside the subset` |
 | `re.lastIndex` written with a value that is not a number | `crabpot: a RegExp lastIndex that is not a number is outside the subset` |
-| writing any property of a RegExp but `lastIndex` | `crabpot: assigning 'k' on a RegExp (anything but lastIndex) is outside the subset` (`'k'` is the key) |
+| writing an accessor (`source`, `flags`, a flag name) or a method name of a RegExp, or any property of a frozen one (J105-PMX: any other key is an expando, read and deleted by name) | `crabpot: assigning 'k' on a RegExp (an accessor, a method or frozen) is outside the subset` (`'k'` is the key) |
+| listing or serialising the own keys of a RegExp that holds an expando (`Object.keys`, `JSON.stringify`, `Object.hasOwn`, a descriptor, inspect; J105-PMX) | `crabpot: <what> of a RegExp with an expando property is outside the subset` |
+| `delete re.lastIndex` (J105-PMX) | `crabpot: deleting a RegExp's lastIndex is outside the subset` |
 | reading `message` of a RegExp `SyntaxError` whose reason is not in table M | `crabpot: the message of this RegExp SyntaxError is outside the subset` |
 | a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected at load` |
 | a class as a replacement function | `crabpot: a class as a replacement function is outside the subset` |

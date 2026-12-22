@@ -13,6 +13,7 @@
 from .runtime import (  # noqa: F401
     _js_json,
     _js_json_quote,
+    _js_module_getattr,
     _js_weak_key,
     _Final,
     _JS_ARGUMENTS_OBJECTS,
@@ -600,7 +601,7 @@ def _js_ob_own(obj, key):
     if isinstance(obj, _JsRegExp):
         if key == "lastIndex":
             return _JsObProp(False, obj.last_index, None, None, True, False, False)
-        return None
+        return _js_module_getattr("_js_regexp_bare")(obj, "a property descriptor") or None
     if isinstance(obj, _JsProxyBase):
         # J105-RF2 (object model 7.1): a proxy's [[GetOwnProperty]].
         return obj._px_own(key)
@@ -676,7 +677,7 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
     if isinstance(obj, (bool, int, float, _JsBigInt, _JsSymbol, _JsMap, _JsSet)):
         return []
     if isinstance(obj, _JsRegExp):
-        return ["lastIndex"]
+        return _js_module_getattr("_js_regexp_bare")(obj, "the own property names") or ["lastIndex"]
     raise TypeError(f"crabpot: the own property names of {_js_ob_kind(obj)} are outside the subset")
 
 

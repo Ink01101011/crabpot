@@ -1516,6 +1516,8 @@ def _js_delete(obj, key):
         return obj._js_remove(key)
     if type(obj) is _js_types.FunctionType and obj in _JS_FN_PROPS:
         return _js_ob_fn_delete(obj, key)
+    if type(obj) is _JsRegExp:
+        return _js_regexp_delete(obj, key)
     raise TypeError("crabpot: delete on anything but a plain object is outside the subset")
 
 
@@ -2848,7 +2850,7 @@ def _js_json(value, key="", to_json=True):
     if to_json and (type(value) is not dict or "toJSON" in value) and (method := _js_to_json_of(value)) is not None:
         return _js_json(_js_call_this(method, value, (key if type(key) is str else str(key),)), key, False)
     if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsWeakRef, _JsRegExp)):
-        return "{}"
+        return _js_regexp_bare(value, "JSON") or "{}" if type(value) is _JsRegExp else "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
     if kind is not dict and ((kind is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS)):
@@ -3511,14 +3513,15 @@ def _js_m_exec(receiver, text):
 
 
 class _JsRegExp:
-    """A RegExp object made by `new RegExp(...)`: its shared `program` and its own `lastIndex`
-    (`last_index`, as written)."""
+    """A RegExp object made by `new RegExp(...)`: its shared `program`, its own `lastIndex`
+    (`last_index`, as written) and its expandos (`props`, J105-PMX; `None` while it has none)."""
 
-    __slots__ = ("program", "last_index")
+    __slots__ = ("program", "last_index", "props")
 
     def __init__(self, program):
         self.program = program
         self.last_index = 0
+        self.props = None
 
 
 # DR10: V8's plain-search `split` runs only while the regex's own `lastIndex` is a Smi >= 0 (an
@@ -7015,7 +7018,7 @@ def _js_own_property_names(value):
         raise _JsTypeError("Cannot convert undefined or null to object")
     # DR-T12F1: a RegExp's own `lastIndex` is not enumerable, so it has no own keys.
     if isinstance(value, (bool, int, float, _JsBigInt, _JsMap, _JsSet, _JsRegExp)):
-        return []
+        return _js_regexp_bare(value, "the keys") if type(value) is _JsRegExp else []
     if isinstance(value, _JsViewBase):
         return value._js_keys()
     if type(value) is _JsBuiltin:
@@ -8100,8 +8103,8 @@ def _js_object_has_own(obj, key):
         return key in _js_own_property_names(obj)
     if isinstance(obj, _JsRegExp):
         # J105-TF1X (M3): a RegExp's only own property is `lastIndex` (`source`, `flags`, ... are
-        # its prototype's accessors); the subset writes no other property on one.
-        return key == "lastIndex"
+        # its prototype's accessors); an expando (J105-PMX) stops loudly.
+        return key == "lastIndex" or _js_regexp_bare(obj, "the own keys")
     if isinstance(obj, (_JsMap, _JsSet, _JsTimeBase)):
         # J105-TF1X (M3): a Map, Set or Date has no own property (`size` and the methods are its
         # prototype's), and the subset writes none on one.

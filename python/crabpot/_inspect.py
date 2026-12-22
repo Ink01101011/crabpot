@@ -497,6 +497,7 @@ def _js_insp_raw(ctx, value, recurse):
         style = f"{name} "
         kind = "object"
     elif type(value) is _JsRegExp:
+        _js_module_getattr("_js_regexp_bare")(value, "inspect")
         text = _js_module_getattr("_js_regexp_to_string")(value)
         return _js_insp_regexp_colors(text) if ctx.colors else text
     elif isinstance(value, _JsTimeBase) and type(value).__name__ == "_JsDate":

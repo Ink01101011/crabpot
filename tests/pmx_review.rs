@@ -152,3 +152,16 @@ fn proto_literal_key() {
 fn object_assign_functions() {
     agree(&[fixture!("object_assign_functions")]);
 }
+
+/// The gate, after the merge: picomatch's `regex.state = state; ... const state = regex.state;
+/// delete regex.state;` (a RegExp expando) stopped every picomatch case loudly ("assigning 'state'
+/// on a RegExp"). An expando is now written, read and deleted by name; listing or serialising the
+/// own keys of a RegExp that holds one (`Object.keys`, `JSON.stringify`, inspect) stops loudly.
+#[test]
+fn regexp_expando() {
+    agree(&[fixture!("regexp_expando")]);
+    loud(
+        &[source!("regexp_expando_keys")],
+        "crabpot: the keys of a RegExp with an expando property is outside the subset",
+    );
+}

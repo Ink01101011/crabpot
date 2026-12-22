@@ -2,9 +2,11 @@
 # imports it on first use, so a program without a regex never loads it; docs/compiler/architecture.md,
 # "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _JS_FROZEN,
     _JS_LEAD_MAX,
     _JS_LEAD_MIN,
     _JS_REGEXP_METHODS,
+    _JS_REGEXP_PROPS,
     _JS_SAFE_MAX,
     _JS_SMI_MAX,
     _JS_SURROGATE,
@@ -56,6 +58,8 @@ __all__ = [
     "_js_regexp_to_string",
     "_JS_REGEXP_FLAG_PROPS",
     "_js_regexp_get",
+    "_js_regexp_bare",
+    "_js_regexp_delete",
     "_js_regexp_put",
     "_js_regexp_smi",
     "_js_regexp_match",
@@ -382,22 +386,51 @@ def _js_regexp_get(r, key):
     flag = _JS_REGEXP_FLAG_PROPS.get(key)
     if flag is not None:
         return flag in r.program.flags
+    props = r.props
+    if props is not None and key in props:
+        return props[key]
     if key in _JS_REGEXP_METHODS:
         raise _js_method_value(key)
     return _JS_UNDEFINED
 
 
+def _js_regexp_bare(r, what):
+    """J105-PMX: a RegExp's expandos are read, written and deleted by name only; anything that
+    lists or serialises its own keys (`Object.keys`, `JSON.stringify`, `Object.hasOwn`, inspect)
+    while it holds one stops loudly. Without one, the answer the caller had (`[]`, `"{}"`, False)."""
+    if r.props:
+        raise TypeError(f"crabpot: {what} of a RegExp with an expando property is outside the subset")
+    return [] if what == "the keys" else False
+
+
+def _js_regexp_delete(r, key):
+    """J105-PMX: `delete re.key` removes an expando; `lastIndex` (non-configurable) stops loudly."""
+    if not isinstance(key, str):
+        key = _js_str(key)
+    if key == "lastIndex":
+        raise TypeError("crabpot: deleting a RegExp's lastIndex is outside the subset")
+    if r.props:
+        r.props.pop(key, None)
+    return True
+
+
 def _js_regexp_put(r, key, value):
     """DR12 / DR10: `re.lastIndex = value` stores a number as written (ToLength runs where `exec`
     reads it). A value that is not a number (JS would run ToLength on it later, its `valueOf`
-    included) and every other key (a read-only getter, or an expando the subset does not hold) is
-    outside the subset."""
+    included) is outside the subset, and so is a write of an accessor (`source`, `flags`, the flag
+    names) or a method name, or on a frozen RegExp. J105-PMX: any other key is an expando (`props`;
+    picomatch's `regex.state = state`)."""
     if not isinstance(key, str):
         key = _js_str(key)
     if key != "lastIndex":
-        raise TypeError(
-            f"crabpot: assigning {key!r} on a RegExp (anything but lastIndex) is outside the subset"
-        )
+        if key in _JS_REGEXP_PROPS or key in _JS_REGEXP_METHODS or (_JS_FROZEN and id(r) in _JS_FROZEN):
+            raise TypeError(
+                f"crabpot: assigning {key!r} on a RegExp (an accessor, a method or frozen) is outside the subset"
+            )
+        if r.props is None:
+            r.props = {}
+        r.props[key] = value
+        return
     if not _js_is_number(value):
         raise TypeError("crabpot: a RegExp lastIndex that is not a number is outside the subset")
     number = _js_num(value)
